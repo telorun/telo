@@ -43,7 +43,7 @@ carrier it meets.
 - `6. Invocation` — dispatch in both directions, and the per-call concerns that ride with it: cancellation, zones, spans, synchronous calls.
 - `7. Resolution & schema` — turning what a manifest says into what a controller can use: references, schemas, and compiled values.
 - `8. Channels` — flow-controlled byte streams, which is how anything too large or too long-lived to be one payload crosses.
-- `9. Host facilities` — what a controller reads from the runtime hosting it: logging, metrics, child manifests, module files, the environment, the sockets a host supplies.
+- `9. Host facilities` — what a controller reads from the runtime hosting it: logging, metrics, child manifests, module files, the environment, the sockets a host or a kernel holds.
 
 **Out of scope, deliberately:**
 
@@ -98,7 +98,9 @@ written into a native controller's PURL as `abi=telo-<n>`.
   readable.
 - **Generation `11` is the generation this specification defines.** It is `10`'s
   message set plus the six meter messages (§9.5), `Schema.Synthesized`
-  (§7.2) and `Declaration.Prepare` / `Declaration.Release` (§7.9), its zone entry keyed by a `keys` list where `10`'s had one `key`
+  (§7.2), `Declaration.Prepare` / `Declaration.Release` (§7.9), the listener
+  claim answering who holds the socket, with its datagram form (§9.4), and
+  `Runtime.PortsResolved` (§9.2), its zone entry keyed by a `keys` list where `10`'s had one `key`
   (§6.4), with the same value encoding:
   `durable-execution.md` §6's typed frame, whose timestamp payload is RFC 3339
   with a trimmed nanosecond fraction. No carrier speaks it yet, so it grows
@@ -307,6 +309,7 @@ One row per message, in the lexical order of the file names in
 | `Runtime.Cancel` | `controller-to-kernel` | `9. Host facilities` | no | no |
 | `Runtime.Check` | `controller-to-kernel` | `9. Host facilities` | no | yes |
 | `Runtime.Exited` | `kernel-to-controller` | `9. Host facilities` | no | no |
+| `Runtime.PortsResolved` | `kernel-to-controller` | `9. Host facilities` | no | no |
 | `Runtime.Run` | `controller-to-kernel` | `9. Host facilities` | no | yes |
 | `Runtime.Started` | `kernel-to-controller` | `9. Host facilities` | no | no |
 | `Schema.Check` | `controller-to-kernel` | `7. Resolution & schema` | yes | no |
@@ -1287,7 +1290,21 @@ stream from a finished one. A channel whose session closes is closed with it.
 | `stdin` / `stdout` / `stderr` | a controller's own standard streams (§3.6) |
 | `stream` | one `Telo.Stream` value crossing as part of a payload |
 | `runtime.stdin` / `runtime.stdout` / `runtime.stderr` | a child manifest's streams (§9.2) |
-| `connection` | one direction of a connection a host admitted and handed over (§9.4) |
+| `connection` | one direction of a connection admitted on a held socket and handed over (§9.4) |
+| `datagram` | one direction of a held `udp` socket's datagrams, each chunk one whole datagram naming its `peer` (§9.4) |
+
+`Channel.Data` carries `peer` on a `datagram` channel and on no other; a reader
+MUST refuse a chunk that disagrees. A `peer` is numeric — an IPv4 address in
+dotted decimal, or an IPv6 address in brackets with an optional `%zone`, then
+`:` and a port 1–65535 — and is never a name, so no end ever resolves one; the
+grammar is the `pattern` both `Channel.Data` and `Listener.Accept` carry.
+
+A `datagram` chunk is one whole datagram, so its `byteLength` is at most 65535
+(a UDP payload's 16-bit length) and a reader MUST refuse a larger one. A
+datagram channel's receiver grants at least 65535 bytes in its first
+`Channel.Credit`, and tops credit up as it consumes so that, once it has
+consumed everything sent, its outstanding credit is again at least 65535: a
+sender is never left holding a datagram its credit can never admit.
 
 A `Telo.Stream` value is `live`: it is consumed by reading, so it exists exactly
 once and MUST NOT be written into a typed frame. It crosses as a channel, named
@@ -1352,6 +1369,16 @@ way to supply a declared input: an entry whose key a child binds loses to the
 value supplied by name, exactly as a host environment variable loses to one
 supplied by name.
 
+`Runtime.PortsResolved` is sent once the child's load has succeeded — its
+inputs read, every port supplied `0` assigned and held, and every load-time
+refusal passed — and before any of its boot targets is dispatched, so it always
+precedes `Runtime.Started`. `ports` has one key per port the child declares: the
+resolved port (its number, application protocol, transport and exposure, and the
+address and holder of a held socket), or `null` for one the child left
+unresolved; a child declaring no ports sends `{}`. It is sent once per run and
+never for a load that did not succeed, so a controller still waiting for it when
+`Runtime.Exited` arrives knows the child never resolved its ports.
+
 `Runtime.Started` is sent once every one of the child's boot targets has been
 dispatched — so a server it declares is listening — and is never sent for a child
 that exited first. `Runtime.Exited` is sent when it has finished, including after
@@ -1406,43 +1433,109 @@ asks for across a process boundary, and a key the application binds to a declare
 variable or secret MUST read as absent here — that is the same guardrail a
 kernel applies in process.
 
-### 9.4 Host-supplied listeners
+### 9.4 Held listeners
 
-A process embedding a kernel may itself own the socket of a `tcp` port — to
-admit each connection before any server sees it — and supply that port's
-connections to whichever server is configured with its number. The server then
-serves them and binds nothing.
+A socket of a port may be held by someone other than the server configured with
+its number, which then serves the socket — a `tcp` socket's connections, a `udp`
+socket's datagrams — and binds nothing. Two parties hold one:
 
-`Listener.Claim` asks, by port number, whether the host holds such a socket. It
-answers with a listener handle and the address the host's socket is bound to,
-or with a null `listener`, after which the server binds as it otherwise would. A
-port already claimed by another holder is refused with `ERR_LISTENER_CLAIMED`,
-as a bind to a port in use is refused. A claim belongs in the entry point that
-makes the server reachable (`Controller.Run` for a service), never in
-`Controller.Init`.
+- **The host.** A process embedding a kernel may own the socket itself — to
+  admit each connection before any server sees it.
+- **A kernel.** A port of the root Application supplied `0` (its `default:`, its
+  environment or argument text, or a parent's value for it) is bound by the
+  kernel resolving it, on `127.0.0.1` with a number the OS assigns, as an effect
+  of its load whose inverse closes it. The application reads the assigned number
+  wherever it reads the port; it never reads `0`. Releasing the socket and
+  passing the number on instead is not conforming: another process could take the
+  port between the two.
+
+A controller whose kind declares an endpoint of a value type carrying `bind` (the
+built-in `Telo.ListenAddress`) MUST claim the endpoint's port before binding it,
+and MUST serve a held socket instead of binding when the claim answers one. The
+endpoint's address is then ignored: the holder chose it.
+
+`Listener.Claim` asks, by port number and `transport` (`tcp`, the default, or
+`udp` — a `tcp` and a `udp` socket of one number are two sockets), whether such a
+socket is held. It answers with a listener handle, the address the socket is
+bound to and who holds it (`suppliedBy`: `host` or `kernel`), or with a null
+`listener`, after which the server binds as it otherwise would. A kernel looks
+the number up in the sockets it assigned, then in those every kernel that started
+it assigned, nearest first, then in the host's — so a child manifest (§9.2) started with a number its parent
+holds serves the parent's socket. A port already claimed by another holder is
+refused with `ERR_LISTENER_CLAIMED`, as a bind to a port in use is refused. A
+claim belongs in the entry point that makes the server reachable
+(`Controller.Run` for a service), never in `Controller.Init`.
 
 `Listener.Accept` hands one admitted connection over. **No message carries an OS
 handle**: a handle has no form on the ABI carrier and none portable across
 processes on every host, so the connection crosses as two one-way channels of
 purpose `connection` (§8), whose ids the message names. The kernel opens
-`inbound`, and its first bytes are the ones the host already read while
-admitting the connection — a request line and headers, typically — so the server
-reads the connection exactly as the peer wrote it. The controller opens
-`outbound` and writes to the peer through it. Closing `outbound` ends the
-connection once what it carries is delivered; closing it with an `error` resets
-the connection. The end of `inbound` is the peer's end of the connection. Every
-byte is relayed through the kernel. The kernel MUST NOT send a `Listener.Accept`
-naming a listener before the `Listener.Claim` response that minted it.
+`inbound`, and its first bytes are the ones already read while admitting the
+connection — a request line and headers, typically — so the server reads the
+connection exactly as the peer wrote it. The controller opens `outbound` and
+writes to the peer through it. Closing `outbound` ends the connection once what
+it carries is delivered; closing it with an `error` resets the connection. The
+end of `inbound` is the peer's end of the connection. The kernel MUST NOT send a
+`Listener.Accept` naming a listener before the `Listener.Claim` response that
+minted it.
+
+**Every byte is relayed through the kernel**, a datagram's as a connection's. A
+controller outside the kernel's process — across the ABI, or on another host —
+serves a held socket through channels and never receives the socket. Held ports exist on one machine only
+(tests, an embedding host, a local run); a runner supplies concrete port numbers,
+which the server binds itself.
+
+**The datagram form.** A `udp` claim's answer also names two channels of purpose
+`datagram` (§8), modelled on a datagram socket (`recvfrom` / `sendto`, systemd's
+`ListenDatagram=`) rather than on a connection: `inbound`, which the kernel opens
+after the answer and on which it sends each datagram received for the port, and
+`outbound`, which the controller opens and on which it sends each datagram to go
+out from the socket. Each `Channel.Data` on either is exactly one datagram,
+whole, never split or joined, and its `peer` (§8's numeric grammar) is the
+sender on `inbound` and the destination on `outbound`. Credit bounds both as on
+any channel (§8 sets its floor), but a datagram is never waited for: the holder
+keeps at most 262144 bytes of datagrams per socket that it cannot hand over yet
+— before a claim, or while the controller's credit falls short — and drops one
+that would exceed it, as a socket drops a datagram arriving at a full receive
+buffer. The controller closes `outbound` once it has nothing more to send, at
+the latest before it sends the release.
+
+The answer's form is the claim's transport: a `tcp` claim is answered in the
+stream form, a `udp` claim in the datagram form, either with a null `listener`.
+A controller MUST refuse a datagram-form answer to a `tcp` claim and a
+stream-form answer to a `udp` claim, as a protocol violation (§3.5).
+
+**Sending is the same in every SDK.** A controller's send resolves once the
+datagram is taken — on the relay, once its credit admits the chunk; in the
+kernel's process, once the socket has it — and rejects only for what any SDK
+decides before the socket: after the release, a `peer` outside §8's grammar, or
+more than 65535 bytes. A datagram the socket itself refuses to send is dropped,
+never reported to the sender, in process as on the relay, and the kernel logs
+the refusal as `telo.listener.send_refused` with `server.socket.supplied_by`,
+the OS error code (`error.type`) and the destination (`network.peer.address`,
+`network.peer.port`) — once per claim for each error code, so a server sending
+to a dead destination at its own rate cannot flood the log.
+
+**Abnormal closes.** When the held socket fails, the kernel closes `inbound`
+with an `error`. An `error` on the controller's close of `outbound` resets
+nothing — a datagram socket has no connection — and the kernel only logs it.
 
 `Listener.Release` is the claim's inverse. Once it is answered no further
-connection is handed over under the handle, and the host holds what it admits
-until the port is claimed again; connections already handed over are untouched.
-A release of a handle already released is answered and changes nothing.
+connection or datagram is handed over under the handle, and the holder holds
+what arrives until the port is claimed again; connections already handed over are
+untouched, and a datagram claim's `inbound` is closed after the answer. A release
+of a handle already released is answered and changes nothing.
 
-What happens to a connection no holder claims is the host's: a kernel tells its
-host when startup ends and when it stops, and a host answers connections
-unclaimed at those points itself. A child manifest (§9.2) started with a port
-number the host holds a socket for claims that socket as its parent would.
+What arrives is held while the kernel that owns the socket starts, until a claim
+takes it — a connection whole, datagrams within the bound above. What happens to
+what is still unclaimed when startup ends, or fails, or the kernel stops, is the
+holder's: a kernel tells its host at those points and the host answers such
+connections itself; a kernel closes those on a socket it assigned, answering
+nothing, since it names no protocol. Datagrams nobody claimed are dropped by
+either holder. At the end of startup the kernel owning the socket logs each held
+socket no server claimed, once, as `telo.listener.unclaimed` with its
+`suppliedBy`; what arrives on it afterwards, until a claim, is refused or dropped
+without a further record.
 
 ### 9.5 Metrics
 
@@ -1528,7 +1621,7 @@ codes cross unchanged and are not listed here.
 | `ERR_NEED_UNMET` | an observation does not satisfy the outermost need; `data` holds `need`, `type`, `source`, `required` and `actual` | `Need.Verify`, and the entry point whose controller reported it: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |
 | `ERR_NEED_OBSERVATION_INVALID` | an observation at a slot that does not observe, one missing or extra member, or a version that is not semver; or an observing slot left unreported when the entry point its deadline names returns | `Need.Verify`, and that entry point: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |
 | `ERR_LOCAL_REF_PENDING` / `ERR_CROSS_MODULE_REF_PENDING` | a listed translations catalog has not been created yet, or co-referrers are asked for before the application has initialized — a deferral the kernel's initialization retries, raised out of the entry point that asked | `Translations.Lookup`, `Ref.CoReferrers`, and that entry point: `Controller.Init` |
-| `ERR_LISTENER_CLAIMED` | the host's socket for the port is already claimed by another holder | `Listener.Claim` |
+| `ERR_LISTENER_CLAIMED` | the socket held for the port is already claimed by another holder | `Listener.Claim` |
 | `ERR_NATIVE_FILE_UNAVAILABLE` | no `native:` entry of that name matches the host, or its staged file could not be brought to its pin | `Native.File` |
 | `ERR_METRIC_INSTRUMENT_CONFLICT` | an instrument is created under a name another holds with another type or unit, or under the runtime's reserved `telo.` prefix | `Meter.Create` |
 
@@ -1594,10 +1687,13 @@ A conforming runtime:
 15. starts a child manifest as its own session and runs no kernel inside a
     controller host (§9.2);
 16. executes all four vector files, in every language that implements a carrier;
-17. hands a host-admitted connection over as two `connection` channels, the
-    inbound one beginning with the bytes the host read while admitting it, and
+17. hands a connection admitted on a held socket over as two `connection`
+    channels, the inbound one beginning with the bytes read while admitting it, and
     sends no `Listener.Accept` before the claim that minted its listener is
-    answered (§9.4).
+    answered; and hands a held `udp` socket's datagrams over on the two `datagram`
+    channels its claim names, one whole datagram of at most 65535 bytes per chunk
+    with its numeric `peer`, refuses a claim answered in the other transport's
+    form, and drops and logs a datagram the socket refuses to send (§8, §9.4).
 18. checks an instrument's identity at `Meter.Create` whether metrics are on or
     not, pushes whether they are with `Meter.Enabled`, sends no `Meter.Record`
     while they are off, and leaves a failing callback's observations out of a

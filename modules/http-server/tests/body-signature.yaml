@@ -22,6 +22,7 @@ imports:
   BodyEcho: ./__fixtures__/body-echo-mount
   ThirdParty: ./__fixtures__/third-party-verifier
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
   - !ref expectEvents
@@ -157,7 +158,7 @@ serverInfo: { name: signed-mcp, version: 1.0.0 }
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:28544
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -169,7 +170,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 28544 }
+    listen: { port: !cel "ports.http" }
     contentTypeParsers:
       - { contentType: application/octet-stream, stream: true }
     mounts:

@@ -38,6 +38,20 @@ rather than a pod. When a routing base domain is configured the runner also
 creates a per-session Service plus routing objects (an Ingress, or one HTTPRoute
 per port) at `<port>-<sessionId>.<base-domain>`, owned by the pod.
 
+**What gets a URL is decided by the port's application `protocol` and `exposure`.**
+`http` gets an Ingress rule and a URL; `https` the same, reached over TLS (on the
+Ingress layer the object carries `nginx.ingress.kubernetes.io/backend-protocol: HTTPS`,
+and the pod's certificate is not verified — the hop is inside the cluster and the
+certificate names the app's own host); `grpc` is routed through the same annotation
+with `GRPC`. One Ingress carries one backend, so a session may hold `telo-run-<id>`,
+`telo-run-<id>-https` and `telo-run-<id>-grpc`. Gateway API mode routes `http` alone: a
+plain HTTPRoute cannot reach a backend over TLS, so there `https` and `grpc` are
+unknown tokens like any other value (`mqtt`, `dns`), which get no Ingress and no URL
+— only a Service port, by its `transport`. A `local` port gets no Service port,
+Ingress, URL or publish. A `/v1` mapping without `transport` or `exposure` is read
+by the old meaning (its `protocol` is the transport, `tcp` meaning `http`, exposure
+`network`), so an unmigrated app keeps its URL.
+
 **Coming-up progress** is reported over the `/v1` SSE stream as `progress` events
 (`provision` → `boot`) while the session is `starting`; the session is `running`
 once the pod is up, the workspace answers and every app's supervisor has said

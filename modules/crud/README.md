@@ -51,7 +51,7 @@ targets:
   - !ref schema
   - !ref server
 ports:
-  http: { env: PORT, default: 8077 }
+  http: { env: PORT, protocol: http, default: 8077 }
 variables:
   dbFile: { env: DB_FILE, type: string, x-telo-type: Telo.HostPath, default: ./todos.db }
 ---

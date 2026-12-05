@@ -14,6 +14,7 @@ imports:
   Server: ../../../modules/http-server
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: Telo.Sequence
@@ -79,26 +80,26 @@ with:
                 body: { error: { type: invalid_request_error, code: invalid_api_key, message: Incorrect API key } }
   - kind: Server.Server
     metadata: { name: stub }
-    listen: { address: 127.0.0.1, port: 8331 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /v1, mount: !ref openai }
   - kind: App.Instance
     metadata: { name: search }
     source: ../telo.yaml
-    variables: { openaiBaseUrl: "http://127.0.0.1:8331/v1" }
+    variables: { openaiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1" }
     secrets: { openaiApiKey: test-key }
-    ports: { http: 8332 }
+    ports: { http: 0 }
 targets: [!ref stub, !ref search]
 steps:
   - name: retrieved
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: "http://127.0.0.1:8332/search", query: { q: how do i roll back a bad release } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.search.status.ports.http }}/search", query: { q: how do i roll back a bad release } }
   - name: otherTopic
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: "http://127.0.0.1:8332/search", query: { q: database migrations } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.search.status.ports.http }}/search", query: { q: database migrations } }
   - name: answered
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: "http://127.0.0.1:8332/ask", query: { q: how do i roll back a bad release } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.search.status.ports.http }}/ask", query: { q: how do i roll back a bad release } }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

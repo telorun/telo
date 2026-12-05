@@ -115,7 +115,7 @@ export function desiredAppSet(
 
 function specKey(spec: SessionAppSpec): string {
   const ports = [...(spec.ports ?? [])]
-    .map((p) => `${p.protocol}/${p.port}`)
+    .map((p) => `${p.protocol}/${p.transport ?? ""}/${p.exposure ?? ""}/${p.port}`)
     .sort()
     .join(",");
   return `${spec.name}|${spec.entryRelativePath}|${ports}|${spec.telo ?? ""}`;

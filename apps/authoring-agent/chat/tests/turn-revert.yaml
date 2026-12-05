@@ -61,6 +61,10 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/turn-revert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -93,7 +97,7 @@ steps:
   - name: post
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18543/workspace
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
       method: POST
       body:
         write: !cel "inputs.write"
@@ -113,11 +117,11 @@ inputType:
 steps:
   - name: conversation
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18543/conversations, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations", method: POST }
   - name: start
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18543/chat
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
       method: POST
       body:
         conversationId: !cel "steps.conversation.result.body.id"
@@ -141,7 +145,7 @@ steps:
     timeout: 60000
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:18543/chat/${{ inputs.turnId }}/events"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/events"
       responseType: stream
   - name: all
     timeout: 60000
@@ -186,7 +190,7 @@ steps:
   - name: post
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18543/chat/${{ inputs.turnId }}/revert"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/revert"
       method: POST
 outputs:
   status: !cel "steps.post.result.status"
@@ -209,7 +213,7 @@ steps:
   - name: get
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18543/chat/${{ inputs.turnId }}/changes"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/changes"
 outputs:
   status: !cel "steps.get.result.status"
   body: !cel "steps.get.result.body"
@@ -227,7 +231,7 @@ inputType:
 steps:
   - name: sent
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18542/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: notYet
     if: !cel >-
       size(steps.sent.result.body.requests.filter(r, json(r).contains(inputs.text)
@@ -257,7 +261,7 @@ steps:
         - name: get
           invoke: !ref call
           inputs:
-            url: !cel "'http://127.0.0.1:18543/workspace/file?path=' + item"
+            url: !cel "'http://127.0.0.1:' + string(ports.http2) + '/workspace/file?path=' + item"
       outputs:
         content: !cel "steps.get.result.status == 200 ? dyn(steps.get.result.body.content) : null"
     inputs:
@@ -335,7 +339,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18542 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   # Created first so the removal always has something to remove.
@@ -360,13 +364,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18543 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18542/mcp
-            modelEndpoint: http://127.0.0.1:18542/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
             teloProgram: [bun, ../../../../../../../cli/nodejs/bin/telo.ts]
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
@@ -398,7 +402,7 @@ steps:
           inputs: { turnId: !cel "steps.authored.result.turnId" }
         - name: before
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.authored.result.conversationId }}" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.authored.result.conversationId }}" }
         - name: first
           invoke: !ref revert
           inputs: { turnId: !cel "steps.authored.result.turnId" }
@@ -413,7 +417,7 @@ steps:
           inputs: { paths: [f1.txt, f2.txt, f3.txt, f4.txt, f5.txt] }
         - name: authoredRecords
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.authored.result.conversationId }}/records" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.authored.result.conversationId }}/records" }
         # ── a later turn changed the same path ───────────────────────────────
         - name: third
           invoke: !ref turn
@@ -467,7 +471,7 @@ steps:
           inputs: { text: STUB_SLOW wait here, count: 1 }
         - name: slowRelease
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18542/release, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
         - name: slowSecond
           retry: { attempts: 100, initialDelay: 100, factor: 1, jitter: none }
           invoke: !ref stubReceived
@@ -493,14 +497,14 @@ steps:
           inputs: { turnId: !cel "steps.authored.result.turnId" }
         - name: afterElsewhere
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.authored.result.conversationId }}" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.authored.result.conversationId }}" }
         - name: afterElsewhereDisk
           invoke: !ref disk
           inputs: { paths: [f1.txt, f2.txt, f3.txt, f4.txt, f5.txt] }
         - name: abort
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18543/chat/${{ steps.slow.result.turnId }}/abort"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.slow.result.turnId }}/abort"
             method: POST
         - name: slowEnd
           invoke: !ref ended
@@ -548,7 +552,7 @@ steps:
           inputs: { turnId: !cel "steps.idle.result.turnId" }
         - name: idleBefore
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.idle.result.conversationId }}" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.idle.result.conversationId }}" }
         - name: idleFirst
           invoke: !ref revert
           inputs: { turnId: !cel "steps.idle.result.turnId" }
@@ -570,14 +574,14 @@ steps:
         - name: legacyContinue
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18543/chat/${{ steps.legacy.result.turnId }}/continue"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.legacy.result.turnId }}/continue"
             method: POST
         - name: legacyEnd
           invoke: !ref ended
           inputs: { turnId: !cel "steps.legacy.result.turnId" }
         - name: legacyRecords
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.legacy.result.conversationId }}/records" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.legacy.result.conversationId }}/records" }
         - name: legacyRevert
           invoke: !ref revert
           inputs: { turnId: !cel "steps.legacy.result.turnId" }
@@ -606,7 +610,7 @@ steps:
         - name: blockedDirectory
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18543/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             method: POST
             body: { delete: [blocked/dir] }
         - name: blockedInTheWay
@@ -616,16 +620,16 @@ steps:
               - { path: blocked/dir, content: "in the way\n" }
         - name: blockedBefore
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.blocked.result.conversationId }}" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.blocked.result.conversationId }}" }
         - name: blockedRevert
           invoke: !ref revert
           inputs: { turnId: !cel "steps.blocked.result.turnId" }
         - name: blockedRecords
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.blocked.result.conversationId }}/records" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.blocked.result.conversationId }}/records" }
         - name: blockedAfter
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.blocked.result.conversationId }}" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.blocked.result.conversationId }}" }
         - name: blockedDisk
           invoke: !ref disk
           inputs: { paths: [blocked/a.txt, blocked/dir] }
@@ -633,7 +637,7 @@ steps:
         - name: wholeRoot
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18543/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             method: POST
             body: { delete: [hand.txt, .] }
         - name: afterWholeRoot
@@ -656,7 +660,7 @@ steps:
           inputs: { text: STUB_SLOW seal it, count: 1 }
         - name: sealedRelease
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18542/release, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
         - name: sealedSecond
           retry: { attempts: 3000, initialDelay: 100, factor: 1, jitter: none }
           invoke: !ref stubReceived
@@ -690,19 +694,19 @@ steps:
           inputs: { args: [sh, -c, "chmod 311 sealed && ! ls sealed > /dev/null 2>&1"] }
         - name: sealedBefore
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.sealed.result.conversationId }}" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.sealed.result.conversationId }}" }
         - name: sealedGo
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18542/release, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
         - name: sealedEnd
           invoke: !ref ended
           inputs: { turnId: !cel "steps.sealed.result.turnId" }
         - name: sealedAfter
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.sealed.result.conversationId }}" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.sealed.result.conversationId }}" }
         - name: sealedRecords
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.sealed.result.conversationId }}/records" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.sealed.result.conversationId }}/records" }
         - name: sealedEntries
           invoke:
             kind: Telo.Sequence
@@ -770,12 +774,12 @@ steps:
               - { path: t/b.txt, content: "b\n" }
         - name: heldRecords
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.held.result.conversationId }}/records" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.held.result.conversationId }}/records" }
         # ── archived, then deleted ───────────────────────────────────────────
         - name: archive
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.authored.result.conversationId }}"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.authored.result.conversationId }}"
             method: PATCH
             body: { archived: true }
         - name: archivedRevert
@@ -787,7 +791,7 @@ steps:
         - name: delete
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18543/conversations/${{ steps.failed.result.conversationId }}"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.failed.result.conversationId }}"
             method: DELETE
         - name: removedRevert
           invoke: !ref revert
@@ -986,13 +990,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18549 }
+          ports: { http: !cel "ports.http3" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18542/mcp
-            modelEndpoint: http://127.0.0.1:18542/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
             teloProgram: [bun, ../../../../../../../cli/nodejs/bin/telo.ts]
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
@@ -1004,14 +1008,14 @@ steps:
             steps:
               - name: records
                 invoke: !ref call
-                inputs: { url: !interpolate "http://127.0.0.1:18549/conversations/${{ item.conversationId }}/records" }
+                inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/conversations/${{ item.conversationId }}/records" }
               - name: changes
                 invoke: !ref call
-                inputs: { url: !interpolate "http://127.0.0.1:18549/chat/${{ item.turnId }}/changes" }
+                inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat/${{ item.turnId }}/changes" }
               - name: revert
                 invoke: !ref call
                 inputs:
-                  url: !interpolate "http://127.0.0.1:18549/chat/${{ item.turnId }}/revert"
+                  url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat/${{ item.turnId }}/revert"
                   method: POST
             outputs:
               summary: !cel "steps.records.result.body.turns[0].summary"
@@ -1027,12 +1031,12 @@ steps:
               - name: get
                 invoke: !ref call
                 inputs:
-                  url: !cel "'http://127.0.0.1:18549/workspace/file?path=' + item"
+                  url: !cel "'http://127.0.0.1:' + string(ports.http3) + '/workspace/file?path=' + item"
             outputs:
               content: !cel "steps.get.result.status == 200 ? dyn(steps.get.result.body.content) : null"
         - name: sealedRecords
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18549/conversations/${{ inputs.sealed.conversationId }}/records" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/conversations/${{ inputs.sealed.conversationId }}/records" }
         - name: sealedEntries
           invoke:
             kind: Telo.Sequence

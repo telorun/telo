@@ -40,7 +40,8 @@ export function registerValueTypes(environment: CelEnvironment): void {
     });
   }
   for (const entry of VALUE_TYPES.values()) {
-    if (entry.members === undefined) continue;
+    // A structural shape has members and no CEL name: its values are plain maps.
+    if (entry.members === undefined || entry.representation !== "instance") continue;
     const name = celTypeOfValueType(entry);
     const encoding = PLAIN_ENCODINGS[entry.encoding!]!;
     environment.registerType({ name, base: "dyn", fields: fieldTypes(entry), description: entry.description });

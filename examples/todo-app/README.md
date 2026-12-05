@@ -12,7 +12,7 @@ The SQLite file (`todo.db`) is created in the current working directory, so run 
 telo run ./examples/todo-app
 ```
 
-Telo opens <http://127.0.0.1:8077>; set `PORT` to change it.
+The page opens; set `PORT` to change it.
 
 ## Try this
 

@@ -26,6 +26,7 @@ variables:
     type: string
     x-telo-type: { name: Telo.HostPath, entry: directory }
     default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: Telo.Sequence
@@ -103,7 +104,7 @@ with:
     tools: [!ref HubTools]
   - kind: Server.Server
     metadata: { name: stub }
-    listen: { address: 127.0.0.1, port: 8162 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /v1, mount: !ref anthropic }
       - { path: /mcp, mount: !ref hub }
@@ -112,29 +113,32 @@ with:
     source: ../telo.yaml
     variables:
       stateDir: !cel "variables.stateRoot.joinPath('chat-' + uuidv4())"
-      anthropicUrl: http://127.0.0.1:8162/v1
-      hubMcpUrl: http://127.0.0.1:8162/mcp
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+      hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
     secrets: { anthropicApiKey: test-key }
-    ports: { http: 8161 }
+    ports: { http: 0 }
 targets: [!ref stub, !ref chat]
 steps:
   - name: page
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8161/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/_telo/ui/page?path=/" }
   - name: started
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8161/api/chat/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/turns"
       headers: { content-type: application/json }
       body: { message: ping, attachments: [] }
   - name: events
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:8161/api/chat/turns/${{ steps.started.result.body.turn }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/turns/${{ steps.started.result.body.turn }}/events"
       responseType: text
   - name: entries
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:8161/api/chat/conversations/${{ steps.started.result.body.conversation }}/entries" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/conversations/${{ steps.started.result.body.conversation }}/entries" }
   - name: conversations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8161/api/chat/conversations?archived=false&sort=-updatedAt&limit=25" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/conversations?archived=false&sort=-updatedAt&limit=25" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:

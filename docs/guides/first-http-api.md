@@ -28,6 +28,7 @@ targets:
 ports:
   http:
     env: PORT
+    protocol: http
     default: 8080
 ---
 kind: Http.Server
@@ -197,6 +198,7 @@ targets:
 ports:
   http:
     env: PORT
+    protocol: http
     default: 8080
 variables:
   greeting:

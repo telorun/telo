@@ -1,79 +1,57 @@
+import type { ApplicationContract } from "@telorun/editor-protocol";
 import type { DeclaredEnvEntry } from "./DeclaredEnvEditor";
 
-interface ManifestLike {
-  kind: "Application" | "Library";
-  variables?: Record<string, unknown>;
-  secrets?: Record<string, unknown>;
-}
+const SUPPORTED_TYPES: ReadonlySet<string> = new Set(["string", "integer", "number", "boolean", "object", "array"]);
 
-/** Project a parsed Application manifest's declared env contract into the
- *  flat row model the editor's Variables tab renders. Library manifests
- *  (which never carry `env:`) return an empty list — the tab is
- *  Application-only. */
-export function extractDeclaredEnvEntries(
-  manifest: ManifestLike | null | undefined,
-): DeclaredEnvEntry[] {
-  if (!manifest || manifest.kind !== "Application") return [];
+/** The Variables tab's rows for the contract's variables and secrets, in
+ *  declaration order. An entry bound to no env var, or of a type the tab cannot
+ *  edit, has no row. A secret's declared default is never reported, so its row
+ *  carries none. */
+export function declaredEnvEntries(contract: ApplicationContract): DeclaredEnvEntry[] {
   const out: DeclaredEnvEntry[] = [];
-  collect(manifest.variables, false, out);
-  collect(manifest.secrets, true, out);
+  const required = (entry: { required: boolean; requiredWhen?: unknown }) =>
+    entry.required && entry.requiredWhen === undefined;
+  for (const v of contract.variables) {
+    const type = typeof v.schema.type === "string" ? v.schema.type : null;
+    if (v.env === "" || !isSupportedType(type)) continue;
+    out.push({
+      name: v.name,
+      envVar: v.env,
+      type,
+      secret: false,
+      required: required(v),
+      defaultText: "default" in v ? formatDefault(v.default) : undefined,
+      constraints: summariseConstraints(v.schema),
+    });
+  }
+  for (const s of contract.secrets) {
+    const type = typeof s.schema.type === "string" ? s.schema.type : null;
+    if (s.env === "" || !isSupportedType(type)) continue;
+    out.push({ name: s.name, envVar: s.env, type, secret: true, required: required(s) });
+  }
   return out;
 }
 
-/** Declared env entries that the kernel would reject at boot: required (no
- *  `default`) and with no value in the workspace's env files.
- *  Used to pre-flight a run so the user is sent to the Variables tab instead of
- *  hitting `ERR_MANIFEST_VALIDATION_FAILED` on the runner. */
+/** Declared env entries that the kernel would reject at boot: required and with
+ *  no value in the workspace's env files. Used to pre-flight a run so the user
+ *  is sent to the Variables tab instead of hitting `ERR_MANIFEST_VALIDATION_FAILED`
+ *  on the runner. */
 export function findMissingRequiredEnv(
-  manifest: ManifestLike | null | undefined,
+  entries: readonly DeclaredEnvEntry[],
   env: Record<string, string>,
 ): DeclaredEnvEntry[] {
-  return extractDeclaredEnvEntries(manifest).filter(
-    (entry) => entry.defaultText === undefined && !hasValue(env[entry.envVar]),
-  );
+  return entries.filter((entry) => entry.required && !hasValue(env[entry.envVar]));
 }
 
 function hasValue(value: string | undefined): boolean {
   return typeof value === "string" && value.trim() !== "";
 }
 
-function collect(
-  block: Record<string, unknown> | undefined,
-  secret: boolean,
-  out: DeclaredEnvEntry[],
-): void {
-  if (!block || typeof block !== "object" || Array.isArray(block)) return;
-  for (const [name, raw] of Object.entries(block)) {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
-    const entry = raw as Record<string, unknown>;
-    const envVar = typeof entry.env === "string" ? entry.env : null;
-    const type = typeof entry.type === "string" ? entry.type : null;
-    if (!envVar || !isSupportedType(type)) continue;
-    out.push({
-      name,
-      envVar,
-      type,
-      secret,
-      defaultText: formatDefault(entry.default),
-      constraints: summariseConstraints(entry),
-    });
-  }
+export function isSupportedType(value: string | null): value is DeclaredEnvEntry["type"] {
+  return value !== null && SUPPORTED_TYPES.has(value);
 }
 
-function isSupportedType(
-  value: string | null,
-): value is DeclaredEnvEntry["type"] {
-  return (
-    value === "string" ||
-    value === "integer" ||
-    value === "number" ||
-    value === "boolean" ||
-    value === "object" ||
-    value === "array"
-  );
-}
-
-function formatDefault(value: unknown): string | undefined {
+export function formatDefault(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value === "string") return value;
   try {
@@ -83,7 +61,7 @@ function formatDefault(value: unknown): string | undefined {
   }
 }
 
-function summariseConstraints(entry: Record<string, unknown>): string | undefined {
+export function summariseConstraints(entry: Record<string, unknown>): string | undefined {
   const parts: string[] = [];
   const omit = new Set(["env", "default", "type", "description", "title"]);
   if (entry.minimum !== undefined || entry.maximum !== undefined) {

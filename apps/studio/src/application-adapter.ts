@@ -5,6 +5,7 @@ import type {
   ParsedManifest,
   ParsedResource,
 } from "./model";
+import { builtinDocumentSchema } from "@telorun/analyzer";
 import { SIBLING_TYPE_KEY } from "./components/resource-schema-form/sibling-typed-field";
 
 /** The kernel built-ins `Telo.Application` / `Telo.Library` have no
@@ -105,36 +106,21 @@ function defaultValueProperty(description: string): Record<string, unknown> {
   };
 }
 
-/** One `ports:` entry. Application-only, and implicitly a port integer — the
- *  kernel takes the number from the bound env var, so there is no `type:` to
- *  declare. The deployment view edits the VALUE a port resolves to; this is the
- *  binding itself, which had no editor at all before the module bar. */
+/** One `ports:` entry, derived from the built-in `Telo.Application` schema so the
+ *  form cannot drift from what the analyzer accepts. `arg` is left out: the form
+ *  has no editor for it, and a key the form does not declare is preserved on
+ *  commit. */
 export function portEntrySchema(): Record<string, unknown> {
-  return {
-    type: "object",
-    required: ["env"],
-    properties: {
-      env: {
-        type: "string",
-        title: "env",
-        description: "Host environment variable carrying the port number.",
-      },
-      protocol: {
-        type: "string",
-        title: "protocol",
-        description: "Transport protocol. Defaults to tcp.",
-        enum: ["tcp", "udp"],
-      },
-      default: {
-        type: "integer",
-        title: "default",
-        description: "Port used when the env var is unset.",
-        minimum: 1,
-        maximum: 65535,
-      },
-      description: DESCRIPTION_PROPERTY,
-    },
+  const ports = (builtinDocumentSchema("Application").properties as Record<string, any>).ports;
+  const entry = ports.additionalProperties as {
+    required: string[];
+    properties: Record<string, Record<string, unknown>>;
   };
+  const properties: Record<string, unknown> = {};
+  for (const key of ["env", "protocol", "transport", "exposure", "default"]) {
+    properties[key] = { title: key, ...entry.properties[key] };
+  }
+  return { type: "object", required: entry.required, properties };
 }
 
 /** One inline `imports:` entry, as the detail panel edits it.

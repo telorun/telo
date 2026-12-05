@@ -4,15 +4,15 @@ imports:
   Http: ../../../../../../modules/http-server
   Run: ../../../../../../modules/run
 ports:
-  http: { env: WEB_PORT, protocol: tcp }
-  plain: { env: PLAIN_PORT, protocol: tcp }
+  http: { env: WEB_PORT, protocol: http }
+  plain: { env: PLAIN_PORT, protocol: http, exposure: local }
 targets:
   - !ref held
   - !ref plain
 ---
 kind: Http.Server
 metadata: { name: held }
-listen: { address: 127.0.0.1, port: !cel "ports.http" }
+listen: { port: !cel "ports.http" }
 mounts:
   - path: /v1
     mount: !ref api

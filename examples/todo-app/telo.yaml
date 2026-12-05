@@ -32,7 +32,7 @@ targets:
     invoke: !ref openApp
     inputs:
       url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
-ports: { http: { env: PORT, protocol: tcp, default: 8077 } }
+ports: { http: { env: PORT, protocol: http, default: 8077 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   dbFile:

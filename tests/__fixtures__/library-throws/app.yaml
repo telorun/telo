@@ -10,12 +10,8 @@ metadata:
     that matters: a lookup that asked the flat set first would bind the
     library's internal reference to this unrelated resource, and its (empty)
     union would be reported as the entry point's.
-imports:
-  Http: ../../../modules/http-server
-  Run: ../../../modules/run
-  Lib: ./lib
-ports:
-  http: { env: PORT, default: 8099 }
+imports: { Http: ../../../modules/http-server, Run: ../../../modules/run, Lib: ./lib }
+ports: { http: { env: PORT, default: 8099, protocol: http } }
 targets:
   - !ref server
 ---
@@ -33,8 +29,7 @@ routes:
   - request: { path: /go, method: GET }
     handler: !ref Lib.entry
     returns:
-      - status: 200
-        content: { application/json: { body: { ok: true } } }
+      - { status: 200, content: { application/json: { body: { ok: true } } } }
     catches:
       - status: 400
         when: !cel "error.code == 'LIB_INTERNAL'"

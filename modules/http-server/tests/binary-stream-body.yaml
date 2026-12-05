@@ -14,6 +14,7 @@ imports:
   HttpClient: ../../http-client
   Octet: ../../octet-codec
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref testUpload
 ---
@@ -41,7 +42,7 @@ metadata: { name: testUpload }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8958 }
+    listen: { port: !cel "ports.http" }
     contentTypeParsers:
       - { contentType: application/gzip, stream: true }
     mounts:
@@ -53,7 +54,7 @@ steps:
   # The stream parser passes the bytes through undecoded.
   - name: upload
     inputs:
-      url: http://127.0.0.1:8958/upload
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/upload"
       method: POST
       headers: { content-type: application/gzip }
       body: hello stream body

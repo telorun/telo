@@ -1,0 +1,36 @@
+{
+  "$comment": "A legacy `ports:` entry holds `protocol: tcp`, `protocol: udp`, or neither `protocol` nor `transport`; no entry in the current spelling matches. A tcp port is read as `http`, which is how runners routed every tcp port, so no application loses its route. A udp port gets `transport: udp` and no guessed protocol, so the validator then reports the missing `protocol` at the entry. `entryOf` selects each entry whatever the author named it; `withoutKey` leaves an entry already naming either key alone.",
+  "id": "port-transport-protocol",
+  "code": "DEPRECATED_PORT_TRANSPORT_PROTOCOL",
+  "severity": "warning",
+  "reason": "A port's `protocol` names the application protocol it speaks (`http`, `dns`, `mqtt`) and its transport moved to `transport` (`tcp` default, `udp`), so a runner routes a port by what it speaks rather than counting every tcp port as HTTP.",
+  "rules": [
+    {
+      "match": {
+        "key": "protocol",
+        "inKind": ["Telo.Application"],
+        "under": ["ports"],
+        "value": "tcp"
+      },
+      "patch": [{ "op": "set-value", "value": "http" }]
+    },
+    {
+      "match": {
+        "entryOf": "ports",
+        "inKind": ["Telo.Application"],
+        "under": ["ports"],
+        "withoutKey": ["protocol", "transport"]
+      },
+      "patch": [{ "op": "add-key", "key": "protocol", "value": "http" }]
+    },
+    {
+      "match": {
+        "key": "protocol",
+        "inKind": ["Telo.Application"],
+        "under": ["ports"],
+        "value": "udp"
+      },
+      "patch": [{ "op": "rename-key", "to": "transport" }]
+    }
+  ]
+}

@@ -11,6 +11,7 @@ imports:
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
+ports: { http: { env: PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -68,16 +69,16 @@ run: !ref server
 kind: Telo.Sequence
 metadata: { name: test }
 with:
-  - { kind: Self.Greeter, metadata: { name: greeter }, port: 8856 }
+  - { kind: Self.Greeter, metadata: { name: greeter }, port: !cel "ports.http" }
 targets:
   - !ref greeter
 steps:
   - name: ping
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:8856/ping, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/ping", method: GET }
   - name: greet
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:8856/greet, method: POST, body: { name: Ada } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/greet", method: POST, body: { name: Ada } }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

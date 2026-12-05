@@ -18,6 +18,7 @@ import {
   type CheckDiagnostic,
   type CheckDiagnosticSeverity,
   type RuntimeRun,
+  type ResolvedPort,
   type RuntimeRunOptions,
   type RuntimeSeam,
 } from "@telorun/sdk";
@@ -297,8 +298,10 @@ export class KernelRuntimeSeam implements RuntimeSeam {
       // A child reads what the caller writes it, never the host's own input:
       // two children sharing one terminal would race for the same lines.
       stdin: stdin.readable,
-      // A port number the host holds a socket for reaches the child's server.
+      // A port number the host, this kernel or an ancestor holds a socket for
+      // reaches the child's server.
       ...(this.kernel.hostListeners ? { listeners: this.kernel.hostListeners } : {}),
+      inheritedListeners: this.kernel.listenersForChild,
       // One application tree reads one clock: the child reads the parent's, unless the
       // environment handed to it names a clock start of its own.
       clockOffsetMs: this.kernel.clock.offsetMs,
@@ -321,6 +324,12 @@ export class KernelRuntimeSeam implements RuntimeSeam {
     // child down in its own `finally`, so this only has to close the channels.
     // Captured after load: `start()`'s teardown drops the child's own.
     let graph: LoadedGraph | undefined;
+    // Settled once the load succeeds, or with `undefined` once the child exits
+    // without one; never rejected.
+    let settlePorts!: (ports: Record<string, ResolvedPort | null> | undefined) => void;
+    const ports = new Promise<Record<string, ResolvedPort | null> | undefined>((resolve) => {
+      settlePorts = resolve;
+    });
     const exitCode = (async () => {
       try {
         // The child runs a manifest in the SAME workspace as its parent, so it
@@ -336,6 +345,7 @@ export class KernelRuntimeSeam implements RuntimeSeam {
           writeCache: this.kernel.writesCache,
         });
         graph = child.getLoadedGraph();
+        settlePorts(child.portsByName());
         await child.start();
         return child.exitCode;
       } catch (err) {
@@ -349,6 +359,7 @@ export class KernelRuntimeSeam implements RuntimeSeam {
         );
         return child.exitCode === 0 ? 1 : child.exitCode;
       } finally {
+        settlePorts(undefined);
         stdout.end();
         stderr.end();
       }
@@ -384,6 +395,7 @@ export class KernelRuntimeSeam implements RuntimeSeam {
 
     return {
       started: startedOrExited,
+      ports,
       stdout: stdout.stream,
       stderr: stderr.stream,
       stdin: { write: (text: string) => stdin.write(text), end: () => stdin.end() },

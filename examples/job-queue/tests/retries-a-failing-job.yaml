@@ -25,14 +25,14 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8882 }
+    ports: { http: 0 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('job-queue-retries')" } }
 targets:
   - !ref app
 steps:
   - name: add
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8882/api/jobs" }
-    inputs: { body: { jobType: email, seconds: 0, failFirst: 2 } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/jobs", body: { jobType: email, seconds: 0, failFirst: 2 } }
   - { name: seen, value: { n: 0, status: "", attempts: "", lastError: "" } }
   - name: awaitDone
     while: !cel "steps.seen.result.status != 'done' && steps.seen.result.n < 60"
@@ -41,7 +41,8 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 500ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8882/api/jobs" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/jobs" }
       - name: seen
         value:
           n: !cel "steps.seen.result.n + 1"

@@ -25,21 +25,22 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/app/telo.yaml
-    ports: { http: 19341 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
 steps:
   - name: app
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19341/admin/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/app" }
   - name: layout
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: "http://127.0.0.1:19341/admin/_telo/ui/layout"
+      url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/layout"
       query: { id: !cel "steps.app.result.body.layout" }
   - name: glyph
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:19341/admin/_telo/ui/assets/' + steps.layout.result.body.header[0].navigation.items[0].icon.digest + '/' + steps.layout.result.body.header[0].navigation.items[0].icon.name"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/assets/' + steps.layout.result.body.header[0].navigation.items[0].icon.digest + '/' + steps.layout.result.body.header[0].navigation.items[0].icon.name"
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

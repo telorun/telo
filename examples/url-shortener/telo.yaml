@@ -40,7 +40,7 @@ variables:
     type: string
     x-telo-type: { name: Telo.HostPath, entry: file }
     default: ./tmp/url-shortener.db
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 targets:
   - !ref setupDb

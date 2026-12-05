@@ -1,0 +1,5 @@
+units:
+  apps/studio: Added
+body: The Variables tab and a run's port mappings read the engine's applicationContract;
+  a run sends each port's protocol, transport and exposure. A module edited against an
+  older engine keeps the previous file read and sends no transport.

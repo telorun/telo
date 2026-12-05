@@ -51,7 +51,7 @@ targets:
     when: !cel "variables.buildAtBoot"
   - !ref server
   - !ref nightly
-ports: { http: { env: PORT, protocol: tcp, default: 8107 } }
+ports: { http: { env: PORT, protocol: http, default: 8107 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   title:

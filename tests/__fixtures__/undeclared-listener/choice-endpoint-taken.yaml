@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: ChoiceListener, version: 0.0.0 }
+imports: { Acme: ../listen-address/acme, Plain: ./acme-plain }
+variables: { plain: { env: PLAIN, type: boolean, default: false } }
+ports: { api: { env: PORT, protocol: acme, default: 0 } }
+--- !if
+metadata: { name: server }
+if: !cel "variables.plain"
+then: { kind: Plain.Server, port: !cel "ports.api" }
+else: { kind: Acme.Server, listen: { port: !cel "ports.api" } }

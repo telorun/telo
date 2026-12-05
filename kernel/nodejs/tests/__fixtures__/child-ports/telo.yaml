@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: Acme, version: 1.0.0 }
+ports:
+  echo: { env: ECHO_PORT, protocol: acme-echo, transport: udp }
+  admin: { env: ADMIN_PORT, protocol: http }
+targets:
+  - !ref echo
+---
+kind: Telo.Definition
+metadata: { name: Echo }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/echo.mjs#echo]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, transport: udp, protocol: acme-echo }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+---
+kind: Self.Echo
+metadata: { name: echo }
+listen: { port: !cel "ports.echo" }

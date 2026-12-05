@@ -20,37 +20,34 @@ with:
   - kind: App.Instance
     metadata: { name: polish }
     source: ./__fixtures__/builtin-translations/polish.yaml
-    ports: { http: 9741 }
+    ports: { http: 0 }
   - kind: App.Instance
     metadata: { name: overridden }
     source: ./__fixtures__/builtin-translations/overridden.yaml
-    ports: { http: 9743 }
+    ports: { http: 0 }
   - kind: App.Instance
     metadata: { name: english }
     source: ./__fixtures__/builtin-translations/english.yaml
-    ports: { http: 9745 }
+    ports: { http: 0 }
 targets: [!ref polish, !ref overridden, !ref english]
 steps:
   - name: polishRefusal
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:9741/check
-      method: POST
-      body: { name: too long }
+    invoke: { kind: HttpClient.Request, method: POST, body: { name: too long } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.polish.status.ports.http }}/check" }
   - name: overriddenRefusal
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:9743/check
       method: POST
       headers: { accept-language: pl }
       body: { name: too long }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.overridden.status.ports.http }}/check" }
   - name: englishRefusal
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:9745/check
       method: POST
       headers: { accept-language: pl }
       body: { name: too long }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.english.status.ports.http }}/check" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

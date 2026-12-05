@@ -2,8 +2,8 @@ kind: Telo.Application
 metadata: { name: Broken, version: 1.0.0 }
 variables: { icon: { env: ICON, type: string, default: x.png } }
 ports:
-  http: { env: PORT, default: 8080 }
-  metrics: { env: METRICS_PORT, protocol: udp, default: 9090 }
+  http: { env: PORT, default: 8080, protocol: http }
+  metrics: { env: METRICS_PORT, protocol: statsd, transport: udp, default: 9090 }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

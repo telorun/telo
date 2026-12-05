@@ -19,6 +19,7 @@ import {
   resolveEntryDir,
   unresolvedInputsOf,
   writeManifestCache,
+  AssignedPortCarry,
   type ApplicationInputResolver,
   type KernelOptions,
   type RuntimeDiagnostic,
@@ -547,7 +548,7 @@ async function startDebugSession(
     emitEvent: pushEvent,
     markReady(kernel: Kernel): void {
       const ports = kernel.getResolvedPorts();
-      server?.setEndpoints(ports.map(({ port, protocol }) => ({ host: "", port, protocol })));
+      server?.setEndpoints(ports.map(({ port, transport }) => ({ host: "", port, protocol: transport })));
       // The same fact the handshake above carries, put on the STREAM — a host
       // that routes to this app (a runner standing up a Service and an Ingress)
       // holds a stream and would otherwise have to poll for it, or re-parse the
@@ -577,7 +578,7 @@ async function buildKernel(
   /** The first kernel of the process starts its `startup` span at process start. */
   fromProcessStart = false,
   /** What `telo run` as the desktop host supplies: the origin socket, the port and need, the secrets. */
-  host?: Pick<KernelOptions, "listeners" | "inputs" | "redactedValues">,
+  host?: Pick<KernelOptions, "listeners" | "inputs" | "redactedValues" | "carriedPorts">,
   /** Names the kernel as one generation of a `--watch` session. */
   watchGeneration?: string,
 ): Promise<Kernel> {
@@ -1269,6 +1270,8 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
       ? await startDebugSession(first.argv, log, sessionCacheRoot)
       : undefined;
   const openUrl = openUrlHookFor(given, debug, share);
+  // Assigned sockets outlive each generation, so an edit keeps every port's number.
+  const carriedPorts = new AssignedPortCarry();
 
   let stopping = false;
   let signalChange: (() => void) | null = null;
@@ -1398,7 +1401,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
 
     const cacheRoot = cycle.cacheDir ?? resolveCacheRoot(cycle.path);
     // One generation per kernel the session builds: pages open on the previous one reload.
-    const kernel = await buildKernel(cycle, log, cacheRoot, openUrl, false, host?.kernelOptions(), randomUUID());
+    const kernel = await buildKernel(cycle, log, cacheRoot, openUrl, false, { ...host?.kernelOptions(), carriedPorts }, randomUUID());
     debug?.attach(kernel);
     currentKernel = kernel;
     if (host) {
@@ -1429,6 +1432,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
         requestStop();
         await kernel.teardown();
         await desktop.stop();
+        await carriedPorts.close();
         await share?.close();
         return;
       }
@@ -1496,6 +1500,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
     if (!stopping) log.info(log.ok("[watch] reloading..."));
   }
   await desktop.stop();
+  await carriedPorts.close();
   await share?.close();
   if (share?.lost || desktop.exitCode !== 0) process.exitCode = 1;
 }

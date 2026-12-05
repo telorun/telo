@@ -6,7 +6,7 @@ metadata: { name: UiReactClockFixtureApp, version: 1.0.0 }
 lang: en
 timeZone: Europe/Warsaw
 imports: { Http: ../../../../http-server, Ui: ../../../../ui, UiReact: ../../../ }
-ports: { http: { env: PORT, default: 19460 } }
+ports: { http: { env: PORT, default: 0, protocol: http } }
 targets: [!ref server]
 ---
 kind: Http.Api
@@ -25,7 +25,7 @@ routes:
 ---
 kind: Http.Server
 metadata: { name: server }
-listen: { address: 127.0.0.1, port: !cel "ports.http" }
+listen: { port: !cel "ports.http" }
 preferredTimeZones: !cel "'zone' in request.cookies ? [request.cookies.zone] : []"
 mounts:
   - { path: /api, mount: !ref api }

@@ -1,0 +1,7 @@
+units:
+  kernel: Added
+body: "A child application started through the runtime seam reports its ports to its
+  parent: every port it declares, by name, as soon as its load succeeds and before its
+  targets run. A declared port it left unresolved reads `null`. `Kernel.portsByName()`
+  returns that map for a kernel, and the entries of `getResolvedPorts()` are now the
+  SDK's `ResolvedPort` plus `name`."

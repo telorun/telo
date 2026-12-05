@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: TemplateForward, version: 0.0.0 }
+imports: { Acme: ./acme }
+ports: { admin: { env: ADMIN_PORT, protocol: acme, exposure: local, default: 0 } }
+---
+# Forwards its port and its address to the server it stands up; the address
+# defaults to the wildcard.
+kind: Telo.Definition
+metadata: { name: Front }
+capability: Telo.Invocable
+schema:
+  type: object
+  required: [port]
+  properties:
+    port: { type: integer, x-telo-eval: compile }
+    host: { type: string, default: 0.0.0.0 }
+resources:
+  - kind: Acme.Server
+    metadata: { name: server }
+    listen: { address: !cel "self.host", port: !cel "self.port" }
+invoke: !ref server
+---
+kind: Self.Front
+metadata: { name: front }
+port: !cel "ports.admin"

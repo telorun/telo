@@ -64,7 +64,7 @@ fn members_tags() -> &'static [(String, String)] {
     TAGS.get_or_init(|| {
         let mut tags: Vec<(String, String)> = value_types()
             .values()
-            .filter(|entry| entry.members.is_some())
+            .filter(|entry| entry.members.is_some() && entry.representation == crate::value_type::Representation::Instance)
             .map(|entry| (entry.name.clone(), entry.encoding.clone().unwrap_or_default()))
             .collect();
         tags.sort();

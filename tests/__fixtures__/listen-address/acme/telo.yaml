@@ -1,0 +1,27 @@
+kind: Telo.Library
+metadata:
+  name: Acme
+  version: 0.0.0
+  description: An invented serving kind whose listen endpoint is a local bind endpoint.
+exports: { kinds: [Server] }
+---
+kind: Telo.Definition
+metadata:
+  name: Server
+  description: Accepts acme connections on its listen endpoint and answers each call with `ok`.
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, protocol: acme, tlsProtocol: acmes }
+      additionalProperties: false
+      required: [port]
+      properties:
+        address: { x-telo-eval: compile }
+        port: { x-telo-eval: compile }
+        tls: { additionalProperties: false, properties: { cert: { type: string } } }
+  required: [listen]
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: { ok: true } }
+invoke: !ref answer

@@ -27,7 +27,7 @@ targets:
     invoke: !ref openDocs
     inputs:
       url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.server.status.localUrl), '/') + '/docs/'"
-ports: { http: { env: PORT, protocol: tcp, default: 8079 } }
+ports: { http: { env: PORT, protocol: http, default: 8079 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   openaiBaseUrl: { env: OPENAI_BASE_URL, type: string, default: "https://api.openai.com/v1" }

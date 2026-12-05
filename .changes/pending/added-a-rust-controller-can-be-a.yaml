@@ -1,0 +1,13 @@
+units:
+  sdk: Added
+body: "A Rust controller can be a `Telo.Service` or `Telo.Runnable`: `Controller::init`
+  and `Controller::run` each return an `EffectChain` of what undoes them, and `run`
+  alone receives a `RunContext` carrying the run's cancellation, kernel holds
+  (`acquire_hold`) and the held-socket claim. `RunContext::claim_listener` /
+  `claim_datagram_listener` serve a socket the embedding host or a kernel holds for a
+  port (a port supplied `0` included) instead of binding it: each connection a
+  `HandedConnection` read and written through `std::io::Read` / `Write` and ended with
+  `close`, each datagram a `HandedDatagram` answered with `send(data, peer)`. The napi
+  backend implements them over the Node kernel's claim; the Rust kernel still hosts
+  `Telo.Invocable` alone, and refuses a controller defining `init` at creation, which
+  its ABI cannot call."

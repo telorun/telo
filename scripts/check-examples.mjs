@@ -8,6 +8,8 @@
 //                    example has a test outside `tests/live/`
 //   4  deprecated    `telo check` reports no `DEPRECATED_*` diagnostic and applies no migration
 //                    (core entries' codes from `analyzer/migrations/`, libraries' from `migrations:`)
+//   5  test-ports    a test (`tests/**`) of an example or starter names no port: an `App.Instance`
+//                    `ports:` entry other than `0`, or a `url` / `baseUrl` with a loopback host:port
 //   0  argument      a named argument is not an example directory
 //
 // Usage: node scripts/check-examples.mjs [<example> ...]   (exit 1 on any finding)
@@ -19,7 +21,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, posix, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseAllDocuments } from "yaml";
+import { LineCounter, isMap, isScalar, parseAllDocuments, visit } from "yaml";
 
 import { catalogProblems, catalogShapeProblems } from "./example-catalog.mjs";
 import { resolveCli } from "./release-imports.mjs";
@@ -133,6 +135,60 @@ export function tryThisProblems({ dir, readme }) {
   return problems;
 }
 
+const LOOPBACK_ADDRESS = /\b(?:https?|wss?):\/\/(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):\d+/;
+
+/** Rule 5: the findings of one test manifest, each `{ line, message }`. */
+export function testPortProblems(text) {
+  const found = [];
+  const lineCounter = new LineCounter();
+  for (const doc of parseAllDocuments(text, { lineCounter, logLevel: "silent" })) {
+    const lineOf = (node) => lineCounter.linePos(node.range[0]).line;
+    visit(doc, {
+      Map(_, map) {
+        if (map.get("kind") !== "App.Instance") return;
+        const ports = map.get("ports", true);
+        if (!isMap(ports)) return;
+        for (const pair of ports.items) {
+          if (isScalar(pair.value) && typeof pair.value.value === "number" && pair.value.value !== 0) {
+            found.push({
+              line: lineOf(pair.value),
+              message: `App.Instance ports.${pair.key.value} is ${pair.value.value} — supply 0 and read resources.<instance>.status.ports.${pair.key.value} where the test needs the number`,
+            });
+          }
+        }
+      },
+      Pair(_, pair) {
+        if (!isScalar(pair.key) || !["url", "baseUrl"].includes(pair.key.value)) return;
+        if (isScalar(pair.value) && typeof pair.value.value === "string" && LOOPBACK_ADDRESS.test(pair.value.value)) {
+          found.push({
+            line: lineOf(pair.value),
+            message: `${pair.key.value} names a literal port (${pair.value.value.match(LOOPBACK_ADDRESS)[0]}) — build it with !interpolate from resources.<instance>.status.ports.<name> or a root port declared \`default: 0\``,
+          });
+        }
+      },
+    });
+  }
+  return found;
+}
+
+/** Rule 5 over every manifest under a `tests/` directory of `dir`: `[{ file, line, message }]`, file relative to `dir`. */
+export function testPortProblemsUnder(dir) {
+  const found = [];
+  const walk = (current, rel, inTests) => {
+    for (const entry of readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules") walk(join(current, entry.name), `${rel}${entry.name}/`, inTests || entry.name === "tests");
+      } else if (inTests && entry.name.endsWith(".yaml")) {
+        for (const finding of testPortProblems(readFileSync(join(current, entry.name), "utf8"))) {
+          found.push({ file: `${rel}${entry.name}`, ...finding });
+        }
+      }
+    }
+  };
+  if (existsSync(dir)) walk(dir, "", false);
+  return found;
+}
+
 /** Core migration codes: the diagnostic an applied migration reports carries its entry's code. */
 export function coreMigrationCodes(root = ROOT) {
   const dir = join(root, "analyzer", "migrations");
@@ -236,6 +292,7 @@ export function examplesProblems({ examples, only = [], lint = lintWithCli, migr
       for (const message of tryThisProblems({ dir, readme })) add(name, 3, message);
     }
     for (const message of deprecationProblems(diagnostics.filter(own(name)), codes)) add(name, 4, message);
+    for (const { file, line, message } of testPortProblemsUnder(dir)) add(name, 5, `${file}:${line} ${message}`);
   }
   return found;
 }
@@ -245,6 +302,9 @@ function main() {
   const examples = join(ROOT, "examples");
   const found = examplesProblems({ examples, only });
   for (const { example, rule, message } of found) console.log(`examples/${example}  rule ${rule}  ${message}`);
+  const starters = only.length === 0 ? testPortProblemsUnder(join(ROOT, "starters")) : [];
+  for (const { file, line, message } of starters) console.log(`starters/${file}  rule 5  line ${line} ${message}`);
+  found.push(...starters);
   if (found.length > 0) {
     console.log(`${found.length} finding${found.length === 1 ? "" : "s"}`);
     process.exit(1);

@@ -33,7 +33,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8046 }
+    ports: { http: 0 }
     variables:
       # The schedule is switched off, so every run in the history is one this
       # test triggered.
@@ -44,24 +44,20 @@ targets:
   - !ref app
 steps:
   - name: health
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8046/api/healthz
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/healthz" }
   - name: run
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8046/api/run, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/run" }
   - name: runs
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8046/api/runs, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/runs" }
   - name: page
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8046/_telo/ui/page?path=/
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page?path=/" }
   - name: again
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8046/api/runs/recent
-      method: POST
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/runs/recent" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -98,7 +94,7 @@ with:
   - kind: App.Instance
     metadata: { name: broken }
     source: ../telo.yaml
-    ports: { http: 8056 }
+    ports: { http: 0 }
     variables:
       scheduleEnabled: false
       scanPath: !cel "variables.scratchDir.joinPath('no-such-directory-' + uuidv4())"
@@ -107,9 +103,11 @@ targets:
   - !ref broken
 steps:
   - name: run
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8056/api/run, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.broken.status.ports.http }}/api/run" }
   - name: runs
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8056/api/runs, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.broken.status.ports.http }}/api/runs" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

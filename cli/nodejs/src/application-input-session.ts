@@ -30,6 +30,8 @@ export interface SeedOffer {
  */
 export class ApplicationInputSession {
   private readonly answers = new Map<string, string>();
+  /** The refusal each answer was given for, so a reload facing the same one is not asked again. */
+  private readonly answeredFor = new Map<string, string | undefined>();
   private fresh = new Map<string, GivenAnswer>();
 
   seedOffer?: SeedOffer;
@@ -41,7 +43,7 @@ export class ApplicationInputSession {
     const toAsk: UnresolvedApplicationInput[] = [];
     for (const input of unresolved) {
       const known = this.answers.get(input.id);
-      if (known !== undefined && input.refusal === undefined) given.set(input.id, known);
+      if (known !== undefined && input.refusal === this.answeredFor.get(input.id)) given.set(input.id, known);
       else if (input.generable) {
         const seed = await this.generateAndSave(input);
         if (seed === undefined) return undefined;
@@ -56,7 +58,7 @@ export class ApplicationInputSession {
         const value = values.get(input.id);
         if (value === undefined) continue;
         given.set(input.id, value);
-        this.answers.set(input.id, value);
+        this.remember(input, value);
         this.fresh.set(input.id, { input, value });
       }
       return given;
@@ -71,11 +73,16 @@ export class ApplicationInputSession {
       const value = await this.prompter.ask(input);
       if (value === null) return undefined;
       given.set(input.id, value);
-      this.answers.set(input.id, value);
+      this.remember(input, value);
       this.fresh.set(input.id, { input, value });
     }
     return given;
   };
+
+  private remember(input: UnresolvedApplicationInput, value: string): void {
+    this.answers.set(input.id, value);
+    this.answeredFor.set(input.id, input.refusal);
+  }
 
   /** Offer to make the value and keep it in the sensitive env file; generating
    *  and saving are one step, so nothing is used that is not saved. `undefined`

@@ -26,7 +26,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8912 }
+    ports: { http: 0 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('streaming-export-export')" } }
 targets:
   - !ref app
@@ -34,21 +34,18 @@ steps:
   - name: ndjson
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8912/api/export
       method: GET
       headers: { accept: application/x-ndjson }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/export" }
   - name: sse
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8912/api/export
       method: GET
       headers: { accept: text/event-stream }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/export" }
   - name: unsupported
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8912/api/export
-      method: GET
-      headers: { accept: image/png }
+    invoke: { kind: HttpClient.Request, method: GET, headers: { accept: image/png } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/export" }
 
   - name: verifyNegotiation
     invoke: { kind: Assert.Equals }

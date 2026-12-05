@@ -31,11 +31,12 @@ interface Shape {
 
 function manifest(dir: string, shape: Shape): string {
   const desktop = path.relative(dir, path.join(MODULES, "desktop")).split(path.sep).join("/");
+  const http = path.relative(dir, path.join(MODULES, "http-server")).split(path.sep).join("/");
   return `kind: Telo.Application
 metadata: { name: WatchedDesktop, version: 1.0.0 }
 lang: en
-imports: { Desktop: ${desktop}${shape.failing ? `, Console: ${path.relative(dir, path.join(MODULES, "console")).split(path.sep).join("/")}` : ""} }
-ports: { http: { env: WATCHED_DESKTOP_PORT } }
+imports: { Desktop: ${desktop}, Http: ${http}${shape.failing ? `, Console: ${path.relative(dir, path.join(MODULES, "console")).split(path.sep).join("/")}` : ""} }
+ports: { http: { env: WATCHED_DESKTOP_PORT, protocol: http } }
 variables: { zero: { env: WATCHED_DESKTOP_ZERO, type: integer, default: 0 } }
 needs:
   desktopHost:
@@ -49,6 +50,12 @@ metadata: { name: mainWindow }
 host: !ref desktopHost
 title: ${shape.title ?? "One"}
 onClose: hide
+---
+# Reads the port the host holds but is no target, so nothing claims the socket.
+kind: Http.Server
+metadata: { name: unclaimed }
+listen: { port: !cel "ports.http" }
+mounts: []
 ${shape.extra ? "---\nkind: Desktop.Window\nmetadata: { name: extraWindow }\nhost: !ref desktopHost\npath: /extra\ntitle: Extra\nonClose: hide\n" : ""}${
     shape.menu
       ? `---

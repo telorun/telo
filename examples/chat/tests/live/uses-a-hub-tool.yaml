@@ -29,12 +29,13 @@ with:
     variables:
       stateDir: !cel "variables.stateRoot.joinPath('chat-live-' + uuidv4())"
     secrets: { anthropicApiKey: !cel "secrets.anthropicApiKey" }
-    ports: { http: 8171 }
+    ports: { http: 0 }
 targets: [!ref chat]
 steps:
   - name: started
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8171/api/chat/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/turns"
       headers: { content-type: application/json }
       body:
         message: Use the Telo hub to find a module that serves HTTP, then tell me its name.
@@ -42,11 +43,11 @@ steps:
   - name: events
     invoke: { kind: HttpClient.Request, timeout: 150000 }
     inputs:
-      url: !interpolate "http://127.0.0.1:8171/api/chat/turns/${{ steps.started.result.body.turn }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/turns/${{ steps.started.result.body.turn }}/events"
       responseType: text
   - name: entries
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:8171/api/chat/conversations/${{ steps.started.result.body.conversation }}/entries" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/conversations/${{ steps.started.result.body.conversation }}/entries" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:

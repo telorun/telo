@@ -1,0 +1,10 @@
+units:
+  sdk: Added
+body: "`RuntimeRun.ports` reports a child manifest's ports once its load has succeeded
+  and before any of its targets is dispatched. It has one key per port the child
+  declares: a `ResolvedPort` (`port`, `protocol`, `transport`, `exposure`, and `address`
+  / `suppliedBy` / `publicUrls` where they apply), or `null` for a port left unresolved.
+  It resolves `undefined` when the child exits before its load succeeds, and never
+  rejects. `ResolvedPort` is exported. In the controller protocol this is the new notice
+  `Runtime.PortsResolved { session, run, ports }`, added within generation 11 and always
+  sent before `Runtime.Started`."

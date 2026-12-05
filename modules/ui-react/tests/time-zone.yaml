@@ -19,36 +19,35 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/time-zone/telo.yaml
-    ports: { http: 8136 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
 steps:
   - name: noReport
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8136/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
   - name: reported
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8136/_telo/ui/app
-      headers: { cookie: telo-time-zone=Asia/Tokyo }
+    invoke: { kind: HttpClient.Request, headers: { cookie: telo-time-zone=Asia/Tokyo } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
   - name: chosen
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8136/_telo/ui/app
       headers: { cookie: "telo-time-zone=Asia/Tokyo; zone=Europe/Lisbon" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
   - name: forged
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8136/_telo/ui/app
-      headers: { cookie: telo-time-zone=Mars/Olympus }
+    invoke: { kind: HttpClient.Request, headers: { cookie: telo-time-zone=Mars/Olympus } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
   - name: revalidatedChosen
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8136/_telo/ui/app }
+    invoke: { kind: HttpClient.Request}
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app"
       headers:
         cookie: "telo-time-zone=Asia/Tokyo; zone=Europe/Lisbon"
         if-none-match: !cel "steps.chosen.result.headers['etag']"
   - name: revalidatedReported
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8136/_telo/ui/app }
+    invoke: { kind: HttpClient.Request}
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app"
       headers:
         cookie: telo-time-zone=Asia/Tokyo
         if-none-match: !cel "steps.chosen.result.headers['etag']"

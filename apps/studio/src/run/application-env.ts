@@ -1,13 +1,11 @@
 import {
   resolveWorkspaceEnv,
-  sensitiveEnvironmentInputs,
   workspacePathRelative,
-  type SensitiveEnvironmentInput,
   type WorkspaceEnvResolution,
 } from "@telorun/analyzer";
 import { pathDirname } from "../loader/paths";
 import { workspaceFileRead } from "../loader/workspace-file-read";
-import type { ParsedManifest, WorkspaceAdapter } from "../model";
+import type { WorkspaceAdapter } from "../model";
 import type { EnvFileProblem } from "./context";
 
 /** A Studio path in the walk's spelling: `/`-separated on every platform. */
@@ -65,14 +63,4 @@ export function envFileProblems(
     file: workspaceFileOf(rootDir, file.path),
     reason: file.reason,
   }));
-}
-
-/** The environment inputs of an Application whose values belong in a sensitive
- *  env file: its secrets bound by `env:`. Need fields have no row in Studio, so
- *  no need table is consulted. */
-export function applicationSensitiveInputs(
-  manifest: ParsedManifest | null,
-): SensitiveEnvironmentInput[] {
-  if (!manifest || manifest.kind !== "Application") return [];
-  return sensitiveEnvironmentInputs({ kind: "Telo.Application", secrets: manifest.secrets }, []);
 }

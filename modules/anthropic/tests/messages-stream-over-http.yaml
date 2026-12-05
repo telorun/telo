@@ -28,6 +28,7 @@ imports:
   Server: ../../http-server
   Stream: ../../stream
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -40,14 +41,14 @@ kind: Http.Request
 metadata: { name: goodRequest }
 client:
   kind: Http.Client
-  baseUrl: http://127.0.0.1:8921/v1
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
   credential: !ref goodKey
 ---
 kind: Http.Request
 metadata: { name: wrongKeyRequest }
 client:
   kind: Http.Client
-  baseUrl: http://127.0.0.1:8921/v1
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
   credential: { kind: Http.ApiKeyHeader, header: x-api-key, key: wrong-key }
 ---
 kind: Http.Request
@@ -201,7 +202,7 @@ with:
                   data: {"type":"message_stop"}
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 8921 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Fake Messages API event streams, version: 1.0.0 } }
     mounts:
       - path: /v1

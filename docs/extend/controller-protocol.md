@@ -260,11 +260,44 @@ whose first bytes are those the host already read while admitting the
 connection, so you read the connection exactly as the peer wrote it; you open
 the outbound one and write to the peer through it, and closing it ends the
 connection (with an `error`, resets it). A connection admitted before your
-claim, or after a release, is held by the host until the port is claimed again.
+claim, or after a release, is held until the port is claimed again.
 In Node it is `ctx.claimListener(port, accept)`, answering a `ClaimedListener`
-(`address`, `release()`) or `null`, with each `HandedConnection` (`peer`,
+(`address`, `suppliedBy` — `host` or `kernel` — and `release()`) or `null`, with each `HandedConnection` (`peer`,
 `inbound`, `write`, `close`) passed to `accept`; `Http.Server` is the reference
 (its `docs/host-supplied-sockets.md`).
+
+A `udp` port's socket is claimed the same way, with `transport: udp` on the
+claim, and is handed over as datagrams rather than connections — the shape of a
+datagram socket's receive and send, not a stream. The answer names two channels
+of purpose `datagram`: the kernel sends each datagram the socket receives on the
+inbound one, and you send each datagram to go out on the outbound one. Every
+chunk is one whole datagram of at most 65535 bytes, and its `peer` is the
+sender coming in and the destination going out — always numeric
+(`127.0.0.1:5353`, `[::1]:5353`, `[fe80::1%eth0]:5353`), never a name, which
+nothing resolves. Grant at least 65535 bytes of credit on the inbound channel
+first, and top it up as you read, so a whole datagram always fits. A datagram is
+never waited for: what arrives before your claim, or while your credit is short,
+is kept up to a bound and dropped beyond it, as a full socket buffer drops it.
+A claim is answered in the form its transport names: refuse a listener handed
+to a `udp` claim with no channels, or to a `tcp` claim with them.
+
+A send resolves once the datagram is taken, and fails only for what is refused
+before the socket: after the release, a `peer` outside that grammar, or more
+than 65535 bytes. A datagram the socket refuses to send is dropped rather than
+reported to you, and the kernel logs it as `telo.listener.send_refused` (the
+OS error code, the destination and `server.socket.supplied_by`), once per claim
+for each error code — as a held socket no server claimed is logged as
+`telo.listener.unclaimed`. In Node it is
+`ctx.claimDatagramListener(port, receive)`, answering a
+`ClaimedDatagramListener` (`address`, `suppliedBy`, `send(data, peer)`,
+`release()`) or `null`, with each `HandedDatagram` (`peer`, `data`) passed to
+`receive`:
+
+```js
+const claim = await ctx.claimDatagramListener(port, ({ data, peer }) => {
+  claim.send(data, peer).catch((error) => ctx.log.error("echo failed", { "error.message": error.message }));
+});
+```
 
 ## Recording metrics
 
@@ -304,7 +337,8 @@ fraction), `6` was `5` plus the two need messages, `7` was `6` with a child run'
 inputs carrying the child's needs and the declared display message, `8` was `7`
 with the translations lookup, `9` was `8` plus `Span.Carrier`, `10` was `9`
 plus `Ref.CoReferrers` and the three listener messages, and `11` is `10` plus the
-six meter messages, `Schema.Synthesized` and the two prepared-declaration messages. Every handshake in the vectors states `11`, and
+six meter messages, `Schema.Synthesized`, the two prepared-declaration messages and the
+listener messages' datagram form. Every handshake in the vectors states `11`, and
 `pnpm run check:controller-protocol` refuses a conformance vector whose handshake
 states another generation.
 

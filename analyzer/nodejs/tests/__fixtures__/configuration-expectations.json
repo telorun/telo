@@ -122,6 +122,13 @@
   ],
   "tests/__fixtures__/check-run-agreement/configurations/needs/port-null.yaml": [
     {
+      "code": "PORT_LISTENER_UNDECLARED",
+      "severity": 2,
+      "file": "tests/__fixtures__/check-run-agreement/configurations/needs/port-null.yaml",
+      "path": "ports.http",
+      "message": "Telo.Application/PortDefaultNull: ports.http (AGREEMENT_PORT_NULL) reaches no listen endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child application's port. A socket held for it (the port supplied 0, or held by the host) has no server to claim it, so such a run is refused; feed ports.http to the server's listen endpoint, or supply a concrete port number."
+    },
+    {
       "code": "UNUSED_DECLARATION",
       "severity": 2,
       "file": "tests/__fixtures__/check-run-agreement/configurations/needs/port-null.yaml",
@@ -5459,6 +5466,13 @@
   ],
   "tests/__fixtures__/configurations/undecidable-reads.yaml": [
     {
+      "code": "PORT_LISTENER_UNDECLARED",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/undecidable-reads.yaml",
+      "path": "ports.http",
+      "message": "Telo.Application/UndecidableReads: ports.http (PORT) reaches no listen endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child application's port. A socket held for it (the port supplied 0, or held by the host) has no server to claim it, so such a run is refused; feed ports.http to the server's listen endpoint, or supply a concrete port number."
+    },
+    {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/__fixtures__/configurations/undecidable-reads.yaml",
@@ -5503,7 +5517,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/value-type-slot-choice.yaml",
       "path": "inputType.schema.properties.x.then",
-      "message": "'Telo.Bogus' is not a value type. Did you mean 'Telo.Bytes'? Declared types: Telo.Bytes, Telo.Duration, Telo.HostPath, Telo.Stream, Telo.TcpPort, Telo.Timestamp, Telo.UdpPort, Telo.Uint64, Telo.Url. A value type names how a value is REPRESENTED and is kernel-owned; to name a shape, reference it with !ref. (when variables.flag1 is true)",
+      "message": "'Telo.Bogus' is not a value type. Did you mean 'Telo.Bytes'? Declared types: Telo.Bytes, Telo.Duration, Telo.HostPath, Telo.ListenAddress, Telo.Stream, Telo.TcpPort, Telo.Timestamp, Telo.UdpPort, Telo.Uint64, Telo.Url. A value type names how a value is REPRESENTED and is kernel-owned; to name a shape, reference it with !ref. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5803,12 +5817,54 @@
       ]
     }
   ],
+  "tests/__fixtures__/listen-address/loopback-choice.yaml": [
+    {
+      "code": "PORT_LOOPBACK_BIND",
+      "severity": 1,
+      "file": "tests/__fixtures__/listen-address/loopback-choice.yaml",
+      "path": "then.listen.address",
+      "message": "Acme.Server/server: 'listen' binds '127.0.0.1', a loopback address, but its port is ports.api, a network port: a runner exposing the port reaches nothing. Bind '0.0.0.0', or declare 'exposure: local' on ports.api when only this machine may connect. (when variables.loopback is true)",
+      "configurations": [
+        {
+          "variables.loopback": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/resource-inputs/optional/lib/telo.yaml": [],
   "tests/__fixtures__/resource-inputs/optional/shared/telo.yaml": [],
   "tests/__fixtures__/scoped-imports/choice-need-off.yaml": [],
   "tests/__fixtures__/scoped-imports/choice-need-on.yaml": [],
   "tests/__fixtures__/scoped-imports/choice-unresolved-off.yaml": [],
   "tests/__fixtures__/scoped-imports/choice-unresolved-on.yaml": [],
+  "tests/__fixtures__/undeclared-listener/choice-endpoint-taken.yaml": [
+    {
+      "code": "PORT_LISTENER_UNDECLARED",
+      "severity": 2,
+      "file": "tests/__fixtures__/undeclared-listener/choice-endpoint-taken.yaml",
+      "path": "ports.api",
+      "message": "Telo.Application/ChoiceListener: ports.api (PORT) reaches no listen endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child application's port. A socket held for it (the port supplied 0, or held by the host) has no server to claim it, so such a run is refused; feed ports.api to the server's listen endpoint, or supply a concrete port number. (when variables.plain is true)",
+      "configurations": [
+        {
+          "variables.plain": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/undeclared-listener/choice-plain-taken.yaml": [
+    {
+      "code": "PORT_LISTENER_UNDECLARED",
+      "severity": 2,
+      "file": "tests/__fixtures__/undeclared-listener/choice-plain-taken.yaml",
+      "path": "ports.api",
+      "message": "Telo.Application/ChoiceListener: ports.api (PORT) reaches no listen endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child application's port. A socket held for it (the port supplied 0, or held by the host) has no server to claim it, so such a run is refused; feed ports.api to the server's listen endpoint, or supply a concrete port number. (when variables.plain is true)",
+      "configurations": [
+        {
+          "variables.plain": true
+        }
+      ]
+    }
+  ],
   "tests/template-declared-integers.yaml": [
     {
       "code": "DEPRECATED_KIND",

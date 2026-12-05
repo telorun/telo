@@ -612,6 +612,122 @@
         },
         "configurations": {
           "$ref": "#/$defs/ViewModelConfigurations"
+        },
+        "applicationContract": {
+          "description": "The owner Application's contract (variables, secrets, ports); null for a Library. Absent from an engine that predates it.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ApplicationContract"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "ApplicationContract": {
+      "type": "object",
+      "required": [
+        "variables",
+        "secrets",
+        "ports",
+        "dimensions"
+      ],
+      "properties": {
+        "variables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContractEntry"
+          }
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContractEntry"
+          }
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContractEntry",
+            "required": [
+              "protocol",
+              "transport",
+              "exposure"
+            ],
+            "properties": {
+              "protocol": {
+                "type": "string"
+              },
+              "transport": {
+                "enum": [
+                  "tcp",
+                  "udp"
+                ]
+              },
+              "exposure": {
+                "enum": [
+                  "network",
+                  "local"
+                ]
+              }
+            }
+          }
+        },
+        "dimensions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "values",
+              "env"
+            ]
+          }
+        }
+      }
+    },
+    "ContractEntry": {
+      "type": "object",
+      "required": [
+        "name",
+        "description",
+        "required",
+        "env"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "requiredWhen": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "env": {
+          "type": "string"
+        },
+        "default": {},
+        "arg": {
+          "oneOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schema": {
+          "type": "object"
         }
       }
     },

@@ -9,12 +9,15 @@ metadata:
     listener verified wins over a forwarded one. Certificates are test fixtures
     in __fixtures__/tls.
 imports: { Http: ../, Client: ../../http-client, Assert: ../../assert }
+ports:
+  http: { env: TELO_TEST_PORT, protocol: https, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: https, default: 0 }
 targets:
   - !ref test
 ---
 kind: Client.Client
 metadata: { name: requiredWithCert }
-baseUrl: https://127.0.0.1:8932
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http }}"
 tls:
   ca: [{ file: !module-path ./__fixtures__/tls/ca.pem }]
   cert: { file: !module-path ./__fixtures__/tls/client.pem }
@@ -22,13 +25,13 @@ tls:
 ---
 kind: Client.Client
 metadata: { name: optionalNoCert }
-baseUrl: https://127.0.0.1:8933
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http2 }}"
 tls:
   ca: [{ file: !module-path ./__fixtures__/tls/ca.pem }]
 ---
 kind: Client.Client
 metadata: { name: optionalRogue }
-baseUrl: https://127.0.0.1:8933
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http2 }}"
 tls:
   ca: [{ file: !module-path ./__fixtures__/tls/ca.pem }]
   cert: { file: !module-path ./__fixtures__/tls/rogue-client.pem }
@@ -50,23 +53,25 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: requiredServer }
-    listen: { address: 127.0.0.1, port: 8932 }
-    tls:
-      cert: { file: !module-path ./__fixtures__/tls/server.pem }
-      key: { file: !module-path ./__fixtures__/tls/server.key }
-      clientCa: [{ file: !module-path ./__fixtures__/tls/ca.pem }]
-      clientCertificate: required
+    listen:
+      port: !cel "ports.http"
+      tls:
+        cert: { file: !module-path ./__fixtures__/tls/server.pem }
+        key: { file: !module-path ./__fixtures__/tls/server.key }
+        clientCa: [{ file: !module-path ./__fixtures__/tls/ca.pem }]
+        clientCertificate: required
     trustProxy: true
     forwardedClientCertificate: { header: x-forwarded-client-cert, format: xfcc }
     mounts: [{ path: /, mount: !ref api }]
   - kind: Http.Server
     metadata: { name: optionalServer }
-    listen: { address: 127.0.0.1, port: 8933 }
-    tls:
-      cert: { file: !module-path ./__fixtures__/tls/server.pem }
-      key: { file: !module-path ./__fixtures__/tls/server.key }
-      clientCa: [{ file: !module-path ./__fixtures__/tls/ca.pem }]
-      clientCertificate: optional
+    listen:
+      port: !cel "ports.http2"
+      tls:
+        cert: { file: !module-path ./__fixtures__/tls/server.pem }
+        key: { file: !module-path ./__fixtures__/tls/server.key }
+        clientCa: [{ file: !module-path ./__fixtures__/tls/ca.pem }]
+        clientCertificate: optional
     mounts: [{ path: /, mount: !ref api }]
 targets:
   - !ref requiredServer

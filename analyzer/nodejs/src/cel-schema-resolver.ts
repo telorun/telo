@@ -1,5 +1,5 @@
 import type { CelEnvironment, SchemaTypeResolver } from "@telorun/cel";
-import { celTypeOfValueType, valueTypeOf } from "@telorun/sdk";
+import { celTypeOfValueType, structuralShapeSchema, valueTypeOf } from "@telorun/sdk";
 import { isDeclaredDocument } from "./referenced-shape.js";
 import { manifestFragmentRef, withSchemaFragments, X_TELO_FRAGMENT } from "./manifest-schemas.js";
 import { REFERENCE_KEYS } from "./schema-compat.js";
@@ -40,7 +40,8 @@ function pointerOf(fragment: string): string {
  * through, to full depth:
  *
  * - a value type (`x-telo-type`) is its CEL type, by name — one of CEL's own
- *   (`bytes`, a timestamp) or one `env` registers;
+ *   (`bytes`, a timestamp) or one `env` registers — and a structural shape the
+ *   object its members compose ({@link structuralShapeSchema});
  * - a reference leaving its document (`telo:<Module>/<Type>`) is the named
  *   shape `shapes` answers, made canonical by `canonical`, keywords written
  *   beside it kept;
@@ -75,10 +76,18 @@ export function celSchemaResolver(
   // A node handed back inside a node built here keeps the document it was
   // written in.
   const rootOf = new WeakMap<object, Schema>();
+  const composed = new WeakSet<object>();
   const resolver: SchemaTypeResolver = ({ node, root }) => {
     const schema = node as Schema;
     const entry = valueTypeOf(schema);
     if (entry) return { name: celTypeOfValueType(entry) };
+    if (!composed.has(schema)) {
+      const shape = structuralShapeSchema(schema);
+      if (shape) {
+        composed.add(shape);
+        return { document: { node: shape, ...(root === undefined ? {} : { root }) } };
+      }
+    }
     const ref = schema.$ref;
     if (typeof ref === "string" && !ref.startsWith("#")) {
       const target = resolveSchemaReference(ref, root as Schema | undefined, lookup);

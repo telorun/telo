@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata: { name: Acme, version: 1.0.0 }
+ports: { probe: { env: PROBE_PORT, protocol: acme-probe, transport: udp } }
+targets:
+  - !ref probe
+---
+kind: Telo.Definition
+metadata: { name: Probe }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#probe]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, transport: udp, protocol: acme-probe }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+---
+kind: Self.Probe
+metadata: { name: probe }
+listen: { port: !cel "ports.probe" }

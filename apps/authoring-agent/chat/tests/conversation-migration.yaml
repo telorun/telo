@@ -29,6 +29,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/conversation-migration
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -211,7 +212,7 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18535 }
+          ports: { http: !cel "ports.http" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
@@ -226,17 +227,17 @@ steps:
       steps:
         - name: list
           invoke: { kind: HttpClient.Request }
-          inputs: { url: http://127.0.0.1:18535/conversations }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/conversations"}
         - name: records
           invoke: { kind: HttpClient.Request }
-          inputs: { url: http://127.0.0.1:18535/conversations/0190a000-0000-7000-8000-00000000a001/records }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/conversations/0190a000-0000-7000-8000-00000000a001/records"}
         - name: changes
           invoke: { kind: HttpClient.Request }
-          inputs: { url: http://127.0.0.1:18535/chat/0190a000-0000-7000-8000-00000000b003/changes }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/0190a000-0000-7000-8000-00000000b003/changes"}
         - name: revert
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: http://127.0.0.1:18535/chat/0190a000-0000-7000-8000-00000000b003/revert
+            url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/0190a000-0000-7000-8000-00000000b003/revert"
             method: POST
       outputs:
         conversations: !cel "steps.list.result.body.conversations"

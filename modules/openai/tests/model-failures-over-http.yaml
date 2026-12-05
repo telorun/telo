@@ -32,12 +32,13 @@ imports:
   Server: ../../http-server
   Stream: ../../stream
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: Http.Client
 metadata: { name: fakeClient }
-baseUrl: http://127.0.0.1:8914/v1
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
 ---
 kind: Http.Request
 metadata: { name: fakeRequest }
@@ -45,7 +46,7 @@ client: !ref fakeClient
 ---
 kind: Http.Client
 metadata: { name: echoClient }
-baseUrl: http://127.0.0.1:8914/echo/v1
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/echo/v1"
 ---
 kind: Http.Request
 metadata: { name: echoRequest }
@@ -242,7 +243,7 @@ with:
                   usage: { input_tokens: 7, output_tokens: 3, total_tokens: 10 }
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 8914 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Fake OpenAI API, version: 1.0.0 } }
     mounts:
       - path: /v1

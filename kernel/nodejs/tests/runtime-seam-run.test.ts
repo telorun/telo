@@ -1,10 +1,13 @@
 import { RuntimeError } from "@telorun/sdk";
+import * as dgram from "node:dgram";
 import { existsSync, mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 import { classifyInitFailures, summarizeInitFailures } from "../src/init-failure-diagnostics.js";
 import { Kernel } from "../src/kernel.js";
+import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 import { MemorySource } from "../src/manifest-sources/memory-source.js";
 import { KernelRuntimeSeam, refusedRunText } from "../src/runtime-seam.js";
 
@@ -121,5 +124,46 @@ imports:
         "  connect ECONNREFUSED\n" +
         "    host: db.internal\n",
     );
+  });
+});
+
+describe("RuntimeSeam.run — the child's ports", () => {
+  it("are every declared port once the child's load succeeds, before its targets are dispatched", async () => {
+    const fixture = join(dirname(fileURLToPath(import.meta.url)), "__fixtures__", "child-ports");
+    const seam = new KernelRuntimeSeam(new Kernel({ sources: [new LocalFileSource()], env: {} }));
+    const run = await seam.run(fixture, { inputs: { ports: { echo: 0 } } });
+    try {
+      const order: string[] = [];
+      const ports = run.ports.then((value) => (order.push("ports"), value));
+      await run.started.then(() => order.push("started"));
+      const resolved = await ports;
+      expect(order).toEqual(["ports", "started"]);
+      expect(Object.keys(resolved ?? {})).toEqual(["echo", "admin"]);
+      expect(resolved?.admin).toBeNull();
+      const echo = resolved!.echo!;
+      expect(echo).toMatchObject({ protocol: "acme-echo", transport: "udp", address: "127.0.0.1", suppliedBy: "kernel" });
+      // The number announced is the one the child's server answers on.
+      const client = dgram.createSocket("udp4");
+      try {
+        const answer = await new Promise<string>((resolve, reject) => {
+          client.once("error", reject);
+          client.once("message", (data) => resolve(String(data)));
+          client.send("hi", echo.port, "127.0.0.1", (error) => error && reject(error));
+        });
+        expect(answer).toBe("hi");
+      } finally {
+        client.close();
+      }
+    } finally {
+      await run.cancel();
+    }
+  });
+
+  it("are undefined for a child refused at load", async () => {
+    const memory = new MemorySource();
+    memory.set("app", "kind: Telo.Application\nmetadata: { name: Refused }\nports: { http: { env: P, protocol: http, default: 70000 } }\n");
+    const run = await new KernelRuntimeSeam(new Kernel({ sources: [memory], env: {} })).run("memory://app");
+    expect(await run.ports).toBeUndefined();
+    expect(await run.exitCode).not.toBe(0);
   });
 });

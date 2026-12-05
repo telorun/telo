@@ -22,13 +22,14 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 # A browser with no session. Redirects are read, not followed.
 kind: HttpClient.Client
 metadata: { name: page }
-baseUrl: http://127.0.0.1:8156
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 followRedirects: false
 ---
 kind: Telo.Sequence
@@ -39,7 +40,7 @@ with:
     source: ../telo.yaml
     variables:
       dbFile: !cel "variables.dbFile.joinPath('ui-gallery-late-' + uuidv4() + '.db')"
-    ports: { http: 8156 }
+    ports: { http: !cel "ports.http" }
 targets:
   - !ref app
 steps:

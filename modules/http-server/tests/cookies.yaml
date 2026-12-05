@@ -20,6 +20,7 @@ variables:
   prefsName: { env: COOKIES_TEST_PREFS_NAME, type: string, default: prefs }
   prefsDomain: { env: COOKIES_TEST_PREFS_DOMAIN, type: string, default: example.test }
   prefsPath: { env: COOKIES_TEST_PREFS_PATH, type: string, default: /app }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -84,14 +85,14 @@ metadata: { name: docs }
 ---
 kind: HttpClient.Request
 metadata: { name: call }
-client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8986, throwOnHttpError: false }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}", throwOnHttpError: false }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8986 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Cookies, version: 1.0.0 } }
     mounts:
       - { path: /v1, mount: !ref api }

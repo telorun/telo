@@ -17,6 +17,10 @@ logging:
       destination: /tmp/telo-http-time-zone.jsonl
       flush_interval: 20ms
 imports: { Http: ../, HttpClient: ../../http-client, Fs: ../../fs, Timer: ../../timer, Assert: ../../assert }
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -42,7 +46,7 @@ kind: HttpClient.Request
 metadata: { name: call }
 client:
   kind: HttpClient.Client
-  baseUrl: http://127.0.0.1:8901
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
   throwOnHttpError: false
 ---
 kind: Telo.Sequence
@@ -50,17 +54,17 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8901 }
+    listen: { port: !cel "ports.http" }
     preferredTimeZones: !cel "'tz' in request.query ? [request.query.tz] : []"
     mounts: [{ mount: !ref api }]
   - kind: Http.Server
     metadata: { name: headerServer }
-    listen: { address: 127.0.0.1, port: 8902 }
+    listen: { port: !cel "ports.http2" }
     preferredTimeZones: !cel "'x-tz' in request.headers ? [request.headers['x-tz']] : []"
     mounts: [{ mount: !ref api }]
   - kind: Http.Server
     metadata: { name: invalidServer }
-    listen: { address: 127.0.0.1, port: 8903 }
+    listen: { port: !cel "ports.http3" }
     preferredTimeZones: !cel "request.query.tz"
     mounts: [{ mount: !ref api }]
   - { kind: Fs.File, metadata: { name: readLog } }
@@ -89,12 +93,12 @@ steps:
   - name: headerRead
     invoke:
       kind: HttpClient.Request
-      client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8902, throwOnHttpError: false }
+      client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http2 }}", throwOnHttpError: false }
     inputs: { url: /zone, headers: { x-tz: Asia/Tokyo } }
   - name: notAList
     invoke:
       kind: HttpClient.Request
-      client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8903, throwOnHttpError: false }
+      client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http3 }}", throwOnHttpError: false }
     inputs: { url: "/zone?tz=Asia/Tokyo" }
   - { name: settle, invoke: { kind: Timer.Delay }, inputs: { duration: 250ms, value: {} } }
   - { name: read, invoke: !ref readLog, inputs: { path: /tmp/telo-http-time-zone.jsonl } }

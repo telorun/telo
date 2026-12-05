@@ -248,7 +248,7 @@ kernel-declared types `Telo.PublicUrl` (one address) and
 
 ```yaml
 ports:
-  http: { env: PORT, default: 8080 }
+  http: { env: PORT, protocol: http, default: 8080 }
 needs:
   site:
     kind: Telo.PublicUrl

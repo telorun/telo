@@ -66,8 +66,9 @@ out, and delete from it silently.
 
 | key | required | meaning |
 | --- | --- | --- |
-| `key` | one of `key` / `scalar` | the mapping key this rule rewrites |
-| `scalar` | one of `key` / `scalar` | an untagged string scalar whose text is `lone-hole` or `interpolated`; a core entry may pair it with `inKind` / `under` `["*"]` |
+| `key` | one of `key` / `scalar` / `entryOf` | the mapping key this rule rewrites |
+| `scalar` | one of `key` / `scalar` / `entryOf` | an untagged string scalar whose text is `lone-hole` or `interpolated`; a core entry may pair it with `inKind` / `under` `["*"]` |
+| `entryOf` | one of `key` / `scalar` / `entryOf` | each entry of the mapping at this top-level key, whatever it is named (`ports.<name>`); must be one of `under`, with no value test, sibling or wildcard |
 | `inKind` | yes | document `kind:` values this rule may match in |
 | `under` | yes | top-level document keys; the match must be at or below one of them |
 | `value` / `valueOneOf` | no | the value must equal this / be one of these |
@@ -75,7 +76,7 @@ out, and delete from it silently.
 | `withSibling` | no | a key that must be present in the same mapping |
 | `notUnder` | no | narrows within `under` — the data-bearing JSON Schema keywords |
 | `ancestor` | no | `{ path, key, value }`: the matched path ends in `path` (ending at the matched key), and the mapping holding `path`'s first key holds `key` with the scalar `value` |
-| `withoutKey` | no | the matched value must be a mapping that does not hold this key |
+| `withoutKey` | no | the matched value must be a mapping holding none of these keys — one key, or a list |
 
 Matching against the *known* legacy values (`valueOneOf`) rather than any value
 is what leaves an unrecognized one alone for the ordinary validator to report,

@@ -33,6 +33,11 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/reservation-settlement
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
+  http4: { env: TELO_TEST_PORT_4, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -90,13 +95,14 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18495 }
+          ports: { http: !cel "ports.http" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('admission').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('admission').joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18494/mcp
-            # Nothing listens here: the admitted turn fails at its model call,
+            hubMcpUrl: http://127.0.0.1:9/mcp
+            # Nothing listens on either: the turn runs without the hub, and the
+            # admitted turn fails at its model call,
             # which is not what is under test.
             modelEndpoint: http://127.0.0.1:9/v1
             # Exactly one turn's reservation.
@@ -124,15 +130,11 @@ steps:
       targets: [ !ref agent ]
       steps:
         - name: refusedConversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18495/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/conversations" }
         - name: nextConversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18495/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/conversations" }
         # Every `turns` row of one conversation is refused — a failure after
         # the key is claimed.
         - name: refuseTurns
@@ -143,8 +145,9 @@ steps:
               WHEN NEW.conversation_id = '${{ steps.refusedConversation.result.body.id }}'
               BEGIN SELECT RAISE(ABORT, 'turn refused by the test'); END
         - name: refused
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18495/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat"
             body:
               conversationId: !cel "steps.refusedConversation.result.body.id"
               message: add a health endpoint
@@ -157,8 +160,9 @@ steps:
             key: !cel "steps.claimed.result.rows[0].journal_key"
             limit: 0
         - name: next
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18495/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat"
             body:
               conversationId: !cel "steps.nextConversation.result.body.id"
               message: add a health endpoint
@@ -184,17 +188,17 @@ steps:
         - kind: App.Instance
           metadata: { name: stub }
           source: ./__fixtures__/provider-stub/telo.yaml
-          ports: { http: 18494 }
+          ports: { http: !cel "ports.http2" }
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18496 }
+          ports: { http: !cel "ports.http3" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('projection').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('projection').joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18494/mcp
-            modelEndpoint: http://127.0.0.1:18494/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http2 }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http2 }}/v1"
             # One turn's reservation and a little more: a second start fits only
             # once the first turn is settled to what it spent.
             budgetLimit: 60000
@@ -208,15 +212,11 @@ steps:
       targets: [ !ref stub, !ref agent ]
       steps:
         - name: firstConversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18496/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/conversations" }
         - name: secondConversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18496/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/conversations" }
         # The user's row projects; the assistant's reply does not.
         - name: refuseAnswers
           invoke: !ref seed
@@ -226,18 +226,20 @@ steps:
               WHEN NEW.role = 'assistant'
               BEGIN SELECT RAISE(ABORT, 'projection refused by the test'); END
         - name: first
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18496/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat"
             body:
               conversationId: !cel "steps.firstConversation.result.body.id"
               message: hello
         - name: firstEvents
           invoke: !ref readEvents
           inputs:
-            url: !interpolate "http://127.0.0.1:18496/chat/${{ steps.first.result.body.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat/${{ steps.first.result.body.turnId }}/events"
         - name: second
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18496/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat"
             body:
               conversationId: !cel "steps.secondConversation.result.body.id"
               message: hello
@@ -258,13 +260,14 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18497 }
+          ports: { http: !cel "ports.http4" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('continue').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('continue').joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18494/mcp
-            # Nothing listens here: every turn fails at its model call.
+            hubMcpUrl: http://127.0.0.1:9/mcp
+            # Nothing listens on either: the turn runs without the hub, and every
+            # turn fails at its model call.
             modelEndpoint: http://127.0.0.1:9/v1
             # Two reservations: the failed turn is charged its own, which leaves
             # exactly one — the continue's, or the next start's once refunded.
@@ -279,25 +282,22 @@ steps:
       targets: [ !ref agent ]
       steps:
         - name: failingConversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18497/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http4 }}/conversations" }
         - name: nextConversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18497/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http4 }}/conversations" }
         - name: failing
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18497/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http4 }}/chat"
             body:
               conversationId: !cel "steps.failingConversation.result.body.id"
               message: hello
         - name: failingEvents
           invoke: !ref readEvents
           inputs:
-            url: !interpolate "http://127.0.0.1:18497/chat/${{ steps.failing.result.body.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http4 }}/chat/${{ steps.failing.result.body.turnId }}/events"
         # A continue fails after reserving — at the reset of the abort mark.
         - name: refuseTouch
           invoke: !ref seed
@@ -308,11 +308,12 @@ steps:
         - name: continued
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18497/chat/${{ steps.failing.result.body.turnId }}/continue"
+            url: !interpolate "http://127.0.0.1:${{ ports.http4 }}/chat/${{ steps.failing.result.body.turnId }}/continue"
             method: POST
         - name: next
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18497/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http4 }}/chat"
             body:
               conversationId: !cel "steps.nextConversation.result.body.id"
               message: hello

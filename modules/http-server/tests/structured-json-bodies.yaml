@@ -14,6 +14,7 @@ imports:
   HttpClient: ../../http-client
   Octet: ../../octet-codec
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -56,7 +57,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8975 }
+    listen: { port: !cel "ports.http" }
     contentTypeParsers:
       - { contentType: application/ld+json, stream: true }
       - contentType: application/vnd.acme.override+json
@@ -74,21 +75,23 @@ targets:
 steps:
   - name: merge
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo"
       headers: { content-type: application/merge-patch+json }
       body: { name: patch }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/echo", method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: problem
-    inputs: { headers: { content-type: application/problem+json }, body: { name: problem } }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/echo", method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo", headers: { content-type: application/problem+json }, body: { name: problem } }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: vendor
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo"
       headers: { content-type: "application/vnd.acme.v1+json; charset=utf-8" }
       body: { name: vendor }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/echo", method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
   # The route's body schema judges each one.
   - name: refused
-    inputs: { headers: { content-type: application/merge-patch+json }, body: { other: 1 } }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/echo", method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo", headers: { content-type: application/merge-patch+json }, body: { other: 1 } }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: assertParsed
     inputs:
       actual:
@@ -105,19 +108,20 @@ steps:
 
   # A malformed body is the refusal `application/json` gets.
   - name: brokenJson
-    inputs: { headers: { content-type: application/json }, body: "{broken" }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/echo", method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo", headers: { content-type: application/json }, body: "{broken" }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: brokenPatch
-    inputs: { headers: { content-type: application/merge-patch+json }, body: "{broken" }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/echo", method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo", headers: { content-type: application/merge-patch+json }, body: "{broken" }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: brokenProblem
-    inputs: { headers: { content-type: application/problem+json }, body: "{broken" }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/echo", method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo", headers: { content-type: application/problem+json }, body: "{broken" }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: brokenVendor
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo"
       headers: { content-type: "application/vnd.acme.v1+json; charset=utf-8" }
       body: "{broken"
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/echo", method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: assertBroken
     inputs:
       actual:
@@ -130,19 +134,21 @@ steps:
 
   # One type streamed by its own entry; merge-patch still arrives parsed.
   - name: streamed
-    inputs: { headers: { content-type: application/ld+json }, body: '{"streamed":true}' }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/stream", method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/stream", headers: { content-type: application/ld+json }, body: '{"streamed":true}' }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: parsedBesideStream
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo"
       headers: { content-type: application/merge-patch+json }
       body: { name: still-parsed }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/echo", method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
   # An entry for an exact type is given the body instead of the native parse.
   - name: overridden
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/raw"
       headers: { content-type: application/vnd.acme.override+json }
       body: '{"a":1}'
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8975/raw", method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: assertPrecedence
     inputs:
       actual:

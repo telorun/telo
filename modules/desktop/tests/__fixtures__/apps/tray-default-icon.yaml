@@ -7,7 +7,7 @@ metadata:
     the module ships.
 lang: en
 imports: { Desktop: ../../.., Fixture: ../host, Assert: ../../../../assert }
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

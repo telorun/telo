@@ -35,8 +35,9 @@ export interface ConnectionListenerSettings {
   onAddressUnavailable(unavailable: UnavailableAddress): void;
   /** Resolves a hostname to its addresses; DNS by default. */
   resolve?(hostname: string): Promise<string[]>;
-  /** Claims the host's socket for the port, handing each connection it admits
-   *  to `accept`; null when the host holds none, and the port is bound. */
+  /** Claims the socket held for the port — the host's, or one the kernel
+   *  assigned — handing each connection admitted on it to `accept`; null when
+   *  none is held, and the port is bound. */
   claim?(port: number, accept: (connection: HandedConnection) => void): Promise<ClaimedListener | null>;
 }
 
@@ -70,7 +71,7 @@ export class ConnectionListener {
   private readonly served = new WeakMap<Socket, Connection>();
   private http: http.Server | undefined;
   private draining = false;
-  /** The host's socket, when the server serves it instead of binding. */
+  /** The held socket, when the server serves it instead of binding. */
   private supplied: { claim: ClaimedListener; listener: net.Server } | undefined;
   private onIdle: (() => void) | undefined;
 
@@ -109,9 +110,12 @@ export class ConnectionListener {
     return this.listeners.map((listener) => listener.address() as AddressInfo);
   }
 
-  /** The address of the host's socket when the server serves it, else undefined. */
-  get suppliedAddress(): string | undefined {
-    return this.supplied?.claim.address;
+  /** The held socket the server serves — its address and who holds it — else undefined. */
+  get suppliedSocket(): Pick<ClaimedListener, "address" | "suppliedBy"> | undefined {
+    if (!this.supplied) return undefined;
+    const { address, suppliedBy } = this.supplied.claim;
+    // A kernel answering no holder predates kernel-held sockets: its claims are the host's.
+    return { address, suppliedBy: suppliedBy ?? "host" };
   }
 
   /**
@@ -173,7 +177,7 @@ export class ConnectionListener {
   }
 
   /**
-   * Claims the host's socket, before anything binds. Each handed connection is
+   * Claims the held socket, before anything binds. Each handed connection is
    * emitted on a listener that never binds, which serves it as an accepted one —
    * through the TLS handshake when `tls` is set.
    */
@@ -185,14 +189,21 @@ export class ConnectionListener {
         void connection.close({ code: "ECONNREFUSED", message: "the server is closing" });
         return;
       }
-      listener.emit("connection", new HandedSocket(connection));
+      const handed = new HandedSocket(connection);
+      if (!this.settings.tls) {
+        listener.emit("connection", handed);
+        return;
+      }
+      // A TLS socket over a handed connection can name no peer, so each handshake runs on
+      // a server of its own that knows which connection it serves, as a bound socket's does.
+      this.handedTlsServer(this.accept(handed as unknown as Socket)).emit("connection", handed);
     });
     if (!claim) return false;
     this.supplied = { claim, listener };
     return true;
   }
 
-  /** Releases the host's socket, then resolves once every handed connection has closed. */
+  /** Releases the held socket, then resolves once every handed connection has closed. */
   private async releaseSupplied(): Promise<void> {
     await this.supplied!.claim.release();
     if (this.connections.size === 0) return;
@@ -218,6 +229,17 @@ export class ConnectionListener {
       this.handshakeFailed(error, socket),
     );
     return listener;
+  }
+
+  /** A TLS server that never binds, serving one handed connection with the listener's TLS settings. */
+  private handedTlsServer(known: Connection): tls.Server {
+    const { requireVerifiedClient, ...options } = this.settings.tls!;
+    const server = tls.createServer({ ...options, handshakeTimeout: TLS_HANDSHAKE_TIMEOUT_MS });
+    server.on("secureConnection", (socket: TLSSocket) => this.secured(socket, requireVerifiedClient === true, known));
+    server.on("tlsClientError", (error: Error & { code?: string }, socket: TLSSocket) =>
+      this.handshakeFailed(error, socket, known),
+    );
+    return server;
   }
 
   /** Resolves once every listener has closed, failing with every close error. */
@@ -254,17 +276,18 @@ export class ConnectionListener {
     return connection;
   }
 
-  private connectionOf(socket: TLSSocket): Connection {
+  /** The accepted connection a TLS socket secures: by the socket itself, or by its peer. */
+  private findConnection(socket: TLSSocket): Connection | undefined {
     const peer = peerKey(socket);
-    return (
-      this.connections.get(socket) ??
-      (peer === undefined ? undefined : this.handshaking.get(peer)) ??
-      this.accept(socket)
-    );
+    return this.connections.get(socket) ?? (peer === undefined ? undefined : this.handshaking.get(peer));
   }
 
-  private secured(socket: TLSSocket, requireVerifiedClient: boolean): void {
-    const connection = this.connectionOf(socket);
+  private connectionOf(socket: TLSSocket): Connection {
+    return this.findConnection(socket) ?? this.accept(socket);
+  }
+
+  private secured(socket: TLSSocket, requireVerifiedClient: boolean, known?: Connection): void {
+    const connection = known ?? this.connectionOf(socket);
     const peer = peerKey(socket);
     if (peer !== undefined) this.handshaking.delete(peer);
     if (requireVerifiedClient && !socket.authorized) {
@@ -284,10 +307,8 @@ export class ConnectionListener {
   }
 
   /** Recorded on its connection when the socket can still name its peer; reported when it closes. */
-  private handshakeFailed(error: Error & { code?: string }, socket: TLSSocket): void {
-    const peer = peerKey(socket);
-    const connection =
-      this.connections.get(socket) ?? (peer === undefined ? undefined : this.handshaking.get(peer));
+  private handshakeFailed(error: Error & { code?: string }, socket: TLSSocket, known?: Connection): void {
+    const connection = known ?? this.findConnection(socket);
     if (connection && !connection.failure) {
       connection.failure = { type: error.code ?? error.name, message: error.message };
     }

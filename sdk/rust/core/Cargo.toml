@@ -20,5 +20,8 @@ thiserror = "1"
 # The conformance vectors are read with serde_json, whose default float parsing
 # is not correctly rounded; the vectors pin doubles to the last digit.
 serde_json = { version = "1", features = ["float_roundtrip"] }
-# Judges a value type's plain-schema `pattern` in the shared vectors, as RE2 reads it.
+# Judges a value type's plain-schema `pattern` in the shared vectors, as RE2
+# reads it, and proves the hand-recognized peer grammar agrees with the
+# `pattern` text the message schemas carry, without putting a regex engine in a
+# runtime's build.
 regex = "1"

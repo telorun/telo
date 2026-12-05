@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: UdpApp }
+ports: { dns: { env: DNS_PORT, protocol: udp, default: 5353 } }
+---
+kind: Self.Listener
+metadata: { name: listener }
+listen: { port: !cel "ports.dns" }
+---
+kind: Telo.Definition
+metadata: { name: Listener }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, transport: udp }
+      properties: { port: { x-telo-eval: compile } }

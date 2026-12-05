@@ -12,7 +12,7 @@ Http.Server (:8066)
 
 ## What you'll see
 
-A page at http://localhost:8066/ listing the tickets in a table, each open one with a Close button, and the API reference at `/docs`. An MCP client pointed at `http://localhost:8066/mcp` sees two tools, `search_tickets` and `close_ticket`, and the instructions telling it how to use them.
+The page that opens lists the tickets in a table, each open one with a Close button, and the API reference at `/docs`. An MCP client pointed at `http://localhost:8066/mcp` sees two tools, `search_tickets` and `close_ticket`, and the instructions telling it how to use them.
 
 ## Run it
 

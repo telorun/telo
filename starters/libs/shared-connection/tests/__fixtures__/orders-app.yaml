@@ -23,11 +23,7 @@ targets:
   - !ref migrate
   - !ref Audit.install
   - !ref server
-ports:
-  http:
-    env: PORT
-    protocol: tcp
-    default: 8205
+ports: { http: { env: PORT, protocol: http, default: 8205 } }
 variables:
   dbFile:
     env: DB_FILE
@@ -61,10 +57,7 @@ inputType:
     type: object
     additionalProperties: false
     required: [ actor, item, quantity ]
-    properties:
-      actor: { type: string }
-      item: { type: string }
-      quantity: { type: integer }
+    properties: { actor: { type: string }, item: { type: string }, quantity: { type: integer } }
 steps:
   - name: order
     invoke:
@@ -87,9 +80,7 @@ steps:
     if: !cel "inputs.quantity == 0"
     then:
       - name: refuse
-        throw:
-          code: ERR_EMPTY_ORDER
-          displayMessage: An order needs at least one item.
+        throw: { code: ERR_EMPTY_ORDER, displayMessage: An order needs at least one item. }
 ---
 kind: Sql.Transaction
 metadata: { name: placeOrder }
@@ -128,36 +119,24 @@ routes:
       item: !cel "request.body.item"
       quantity: !cel "request.body.quantity"
     returns:
-      - status: 201
-        content:
-          application/json:
-            body: { placed: true }
+      - { status: 201, content: { application/json: { body: { placed: true } } } }
     catches:
-      - status: 422
-        content:
-          application/problem+json: {}
+      - { status: 422, content: { application/problem+json: {} } }
 
-  - request:
-      path: /orders
-      method: GET
+  - request: { path: /orders, method: GET }
     handler:
       kind: Sql.Query
       connection: !ref db
-    inputs:
-      sql: "SELECT item, quantity FROM orders ORDER BY id"
-      bindings: []
+    inputs: { sql: "SELECT item, quantity FROM orders ORDER BY id", bindings: [] }
     returns:
       - status: 200
         content:
           application/json:
             body: !cel "result.rows"
 
-  - request:
-      path: /audit
-      method: GET
+  - request: { path: /audit, method: GET }
     handler: !ref Audit.recent
-    inputs:
-      limit: 10
+    inputs: { limit: 10 }
     returns:
       - status: 200
         content:

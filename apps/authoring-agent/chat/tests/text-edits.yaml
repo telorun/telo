@@ -37,6 +37,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/text-edits
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -62,7 +65,7 @@ steps:
   - name: post
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18571/workspace
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
       method: POST
       body:
         write: !cel "inputs.write"
@@ -86,11 +89,11 @@ inputType:
 steps:
   - name: conversation
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18571/conversations, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations", method: POST }
   - name: start
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18571/chat
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
       method: POST
       body:
         conversationId: !cel "has(inputs.conversationId) ? inputs.conversationId : steps.conversation.result.body.id"
@@ -101,7 +104,7 @@ steps:
     timeout: 60000
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:18571/chat/${{ steps.start.result.body.turnId }}/events"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.start.result.body.turnId }}/events"
       responseType: stream
   - name: all
     timeout: 60000
@@ -125,7 +128,7 @@ inputType:
 steps:
   - name: sent
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18570/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: agent
     value: !cel >-
       steps.sent.result.body.requests.filter(r, json(r).contains(inputs.marker)
@@ -175,7 +178,7 @@ steps:
   - name: post
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18571/chat/${{ inputs.turnId }}/revert"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/revert"
       method: POST
 outputs:
   status: !cel "steps.post.result.status"
@@ -199,7 +202,7 @@ steps:
         - name: get
           invoke: !ref call
           inputs:
-            url: !cel "'http://127.0.0.1:18571/workspace/file?path=' + item"
+            url: !cel "'http://127.0.0.1:' + string(ports.http2) + '/workspace/file?path=' + item"
       outputs:
         content: !cel "steps.get.result.status == 200 ? dyn(steps.get.result.body.content) : null"
     inputs:
@@ -213,7 +216,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18570 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   - name: prepare
@@ -239,13 +242,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18571 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18570/mcp
-            modelEndpoint: http://127.0.0.1:18570/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
             teloProgram: [bun, ../../../../../../../cli/nodejs/bin/telo.ts]
             # Each file below is under it; two of the 100-byte ones are not.
             maxCheckpointBytes: 150

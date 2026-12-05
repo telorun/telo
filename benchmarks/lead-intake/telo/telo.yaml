@@ -10,7 +10,7 @@ imports:
   Run: ../../../modules/run
 include: [./light.yaml, ./medium.yaml, ./heavy.yaml]
 variables: { trace: { env: TRACE, type: boolean, default: false } }
-ports: { http: { env: PORT, default: 8845 } }
+ports: { http: { env: PORT, default: 8845, protocol: http } }
 needs: { state: { kind: Telo.DurableDirectory, env: { path: STATE_DIR } } }
 logging:
   sinks:

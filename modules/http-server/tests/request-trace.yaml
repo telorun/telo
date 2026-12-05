@@ -9,12 +9,15 @@ metadata:
     guard's code and a 401, and holds no handler span. A request carrying a W3C
     `traceparent` lands in the upstream trace, under the upstream span.
 imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+ports:
+  collector: { env: COLLECTOR_PORT, protocol: http, default: 0 }
+  app: { env: APP_PORT, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:18520
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.app }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -28,7 +31,7 @@ metadata: { name: exported }
 steps:
   - name: get
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18521/spans }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.collector }}/spans" }
   - name: spans
     value: !cel >-
       steps.get.result.body.spans.map(s, {
@@ -55,12 +58,12 @@ with:
   - kind: App.Instance
     metadata: { name: collector }
     source: ./__fixtures__/otlp-receiver/telo.yaml
-    ports: { http: 18521 }
+    ports: { http: !cel "ports.collector" }
   - kind: App.Instance
     metadata: { name: app }
     source: ./__fixtures__/request-trace-app/telo.yaml
-    ports: { http: 18520 }
-    variables: { otlpEndpoint: http://127.0.0.1:18521 }
+    ports: { http: !cel "ports.app" }
+    variables: { otlpEndpoint: !interpolate "http://127.0.0.1:${{ ports.collector }}" }
 targets: [ !ref collector, !ref app ]
 steps:
   - name: allowed

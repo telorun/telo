@@ -1,3 +1,18 @@
 kind: Telo.Application
 metadata: { name: Unclaimed, version: 1.0.0 }
-ports: { idle: { env: IDLE_PORT, protocol: tcp } }
+imports: { Http: ../../../../../../modules/http-server }
+ports:
+  idle: { env: IDLE_PORT, protocol: http }
+  http: { env: UNCLAIMED_HTTP_PORT, protocol: http, default: 0 }
+---
+# Neither server is a target, so the sockets held for the ports they read stay unclaimed.
+# `http` exists because the Http module's own examples read `ports.http`.
+kind: Http.Server
+metadata: { name: idleServer }
+listen: { port: !cel "ports.idle" }
+mounts: []
+---
+kind: Http.Server
+metadata: { name: httpServer }
+listen: { port: !cel "ports.http" }
+mounts: []

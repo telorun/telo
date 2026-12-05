@@ -23,43 +23,49 @@ with:
   - kind: App.Instance
     metadata: { name: radix }
     source: ./__fixtures__/radix/telo.yaml
-    ports: { http: 8143 }
+    ports: { http: 0 }
   - kind: App.Instance
     metadata: { name: builtIn }
     source: ../telo.yaml
-    ports: { http: 8144 }
+    ports: { http: 0 }
 targets:
   - !ref radix
   - !ref builtIn
 steps:
   - name: radixApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8143/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.radix.status.ports.http }}/_telo/ui/app" }
   - name: builtInApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8144/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.builtIn.status.ports.http }}/_telo/ui/app" }
   - name: radixPolishApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8143/_telo/ui/app" }
-    inputs: { headers: { accept-language: pl } }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.radix.status.ports.http }}/_telo/ui/app", headers: { accept-language: pl } }
   - name: builtInPolishApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8144/_telo/ui/app" }
-    inputs: { headers: { accept-language: pl } }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.builtIn.status.ports.http }}/_telo/ui/app", headers: { accept-language: pl } }
   - name: radixReports
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8143/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.radix.status.ports.http }}/_telo/ui/page?path=/" }
   - name: builtInReports
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8144/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.builtIn.status.ports.http }}/_telo/ui/page?path=/" }
   - name: radixPolishReports
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8143/_telo/ui/page?path=/" }
-    inputs: { headers: { accept-language: pl } }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.radix.status.ports.http }}/_telo/ui/page?path=/", headers: { accept-language: pl } }
   - name: builtInPolishReports
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8144/_telo/ui/page?path=/" }
-    inputs: { headers: { accept-language: pl } }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.builtIn.status.ports.http }}/_telo/ui/page?path=/", headers: { accept-language: pl } }
   - name: radixProjects
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8143/_telo/ui/page?path=/projects" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.radix.status.ports.http }}/_telo/ui/page?path=/projects" }
   - name: builtInProjects
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8144/_telo/ui/page?path=/projects" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.builtIn.status.ports.http }}/_telo/ui/page?path=/projects" }
   - name: radixSet
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:8143' + steps.radixApp.result.body.controls.sets[0].module"
+      url: !cel "'http://127.0.0.1:' + string(resources.radix.status.ports.http) + '' + steps.radixApp.result.body.controls.sets[0].module"
 
   # The look: the Radix set draws its fourteen controls, the built-ins it does
   # not replace keep their mechanics, and its stylesheets replace the built-in

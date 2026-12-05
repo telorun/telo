@@ -1,0 +1,7 @@
+units:
+  sdk: Added
+body: "`Telo.TcpPort` and `Telo.UdpPort` take the type argument `protocol`, the
+  application protocol a port speaks (`x-telo-type: { name: Telo.TcpPort, protocol: mqtt
+  }`), compared by equality; a value-type parameter may declare `token: { pattern }` for
+  such an argument. The built-in `Telo.Application` schema requires `protocol` on a
+  `ports:` entry and adds `transport` and `exposure`."

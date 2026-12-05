@@ -193,7 +193,7 @@ export const CONFORMANCE_HANDLERS: CelCatalogHandlers = {
  */
 export function withConformanceConversions(env: CelEnvironment, codec: ConformanceValueCodec): CelEnvironment {
   for (const entry of VALUE_TYPES.values()) {
-    if (entry.members === undefined) continue;
+    if (entry.members === undefined || entry.representation !== "instance") continue;
     env.registerFunction(`string(${celTypeOfValueType(entry)}): string`, {
       implementation: (ctx, value) => `string(${JSON.stringify(codec.encode(value))})`,
     });

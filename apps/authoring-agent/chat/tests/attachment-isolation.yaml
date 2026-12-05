@@ -28,6 +28,10 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/attachment-isolation
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -37,7 +41,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18586 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   - name: prepare
@@ -58,13 +62,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18588 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18586/mcp
-            modelEndpoint: http://127.0.0.1:18586/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps: []
@@ -156,32 +160,34 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18589 }
+          ports: { http: !cel "ports.http3" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18586/mcp
-            modelEndpoint: http://127.0.0.1:18586/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps:
         - name: intruder
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18589/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat"
             body: { conversationId: 0190a000-0000-7000-8000-00000000c102, message: and now? }
         - name: intruderEvents
           timeout: 30000
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18589/chat/${{ steps.intruder.result.body.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat/${{ steps.intruder.result.body.turnId }}/events"
             responseType: text
         - name: afterIntruder
           invoke: { kind: HttpClient.Request }
-          inputs: { url: http://127.0.0.1:18586/requests }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
         - name: holder
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18589/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat"
             body:
               conversationId: 0190a000-0000-7000-8000-00000000c101
               message: read it
@@ -190,11 +196,11 @@ steps:
           timeout: 30000
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18589/chat/${{ steps.holder.result.body.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat/${{ steps.holder.result.body.turnId }}/events"
             responseType: text
         - name: afterHolder
           invoke: { kind: HttpClient.Request }
-          inputs: { url: http://127.0.0.1:18586/requests }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
       outputs:
         intruder: !cel >-
           cel.bind(sent, json(steps.afterIntruder.result.body.requests[size(steps.afterIntruder.result.body.requests) - 1]),

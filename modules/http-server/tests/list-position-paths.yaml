@@ -9,6 +9,7 @@ metadata:
     Pointer into the request as CEL reads it (`/body/items/0/name`,
     `/body/items/0/at`) with its keyword and params and no prose.
 imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -36,7 +37,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8997 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref api
@@ -46,15 +47,15 @@ steps:
   - name: tooLong
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8997/events
       method: POST
       body: { items: [{ name: "too long" }] }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/events" }
   - name: undecodable
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8997/events
       method: POST
       body: { items: [{ name: "a", at: "0000-01-01T00:00:00Z" }] }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/events" }
   - name: assertOneShape
     inputs:
       actual:

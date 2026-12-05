@@ -137,6 +137,7 @@ export {
   portsResolvedFrom,
   PORTS_RESOLVED_EVENT,
 } from "./debug/ports-resolved.js";
+export { isExposedTcp, readPortMapping } from "./session/port-mapping.js";
 export { EventRingBuffer, type BufferedEvent } from "./session/ring-buffer.js";
 export { ByteRingBuffer, type BufferedBytes } from "./session/byte-ring-buffer.js";
 export { normalizeBundlePath, validateSessionId, BundlePathError } from "./session/bundle-path.js";

@@ -4,8 +4,8 @@ metadata:
   version: 1.0.0
   description: One window the user closes, and no tray icon, so closing it leaves nothing to reach the app by.
 lang: en
-imports: { Desktop: ../../../../../../modules/desktop }
-ports: { http: { env: DESKTOP_CLOSING_PORT } }
+imports: { Desktop: ../../../../../../modules/desktop, Http: ../../../../../../modules/http-server }
+ports: { http: { env: DESKTOP_CLOSING_PORT, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost
@@ -18,3 +18,9 @@ metadata: { name: onlyWindow }
 host: !ref desktopHost
 title: Only
 onClose: close
+---
+# Reads the port the host holds but is no target, so nothing claims the socket.
+kind: Http.Server
+metadata: { name: unclaimed }
+listen: { port: !cel "ports.http" }
+mounts: []

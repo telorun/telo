@@ -14,22 +14,14 @@ imports:
       eventsUrl: !cel "variables.receiverUrl + '/pager'"
 targets:
   - !ref server
-ports:
-  http:
-    env: PORT
-    protocol: tcp
-    default: 8203
+ports: { http: { env: PORT, protocol: http, default: 8203 } }
 variables:
-  receiverUrl:
-    env: RECEIVER_URL
-    type: string
-    default: http://127.0.0.1:8072
+  receiverUrl: { env: RECEIVER_URL, type: string, default: http://127.0.0.1:8072 }
 ---
 kind: Alerts.Webhook
 metadata: { name: chatAlert }
 url: !cel "variables.receiverUrl + '/chat'"
-headers:
-  x-team: billing
+headers: { x-team: billing }
 ---
 kind: Alerts.PagerDuty
 metadata: { name: pager }
@@ -46,13 +38,9 @@ mounts:
 kind: Http.Api
 metadata: { name: routes }
 routes:
-  - request:
-      path: /chat
-      method: POST
+  - request: { path: /chat, method: POST }
     handler: !ref chatAlert
-    inputs:
-      payload:
-        text: disk almost full
+    inputs: { payload: { text: disk almost full } }
     returns:
       - status: 200
         content:
@@ -65,13 +53,9 @@ routes:
             body:
               error: !cel "error.code"
 
-  - request:
-      path: /page
-      method: POST
+  - request: { path: /page, method: POST }
     handler: !ref pager
-    inputs:
-      summary: database is down
-      severity: critical
+    inputs: { summary: database is down, severity: critical }
     returns:
       - status: 200
         content:

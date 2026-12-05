@@ -14,6 +14,7 @@ imports:
   JS: ../../javascript
   HttpClient: ../../http-client
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -33,7 +34,7 @@ value:
 ---
 kind: HttpClient.Client
 metadata: { name: selfClient }
-baseUrl: http://127.0.0.1:8947
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 ---
 # Helper: fetch a URL and parse the JSON response.
 kind: JS.Script
@@ -61,7 +62,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8947 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: NotFoundHandlerInputsTest, version: 1.0.0 } }
     mounts: []
     notFoundHandler:
@@ -80,7 +81,7 @@ targets:
   - !ref server
 steps:
   - name: hitMissing
-    inputs: { url: http://127.0.0.1:8947/no-such-route }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/no-such-route"}
     invoke: !ref fetchJson
   - name: assertResponse
     inputs:

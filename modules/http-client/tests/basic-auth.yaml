@@ -7,6 +7,7 @@ metadata:
     An empty or colon-bearing username is refused before the app runs, and a
     computed one when the credential is created.
 imports: { Http: ../, Server: ../../http-server, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
   - !ref emptyUsername
@@ -30,17 +31,17 @@ password: ""
 ---
 kind: Http.Client
 metadata: { name: asciiClient }
-baseUrl: http://127.0.0.1:8944
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 credential: !ref ascii
 ---
 kind: Http.Client
 metadata: { name: unicodeClient }
-baseUrl: http://127.0.0.1:8944
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 credential: !ref unicode
 ---
 kind: Http.Client
 metadata: { name: emptyPasswordClient }
-baseUrl: http://127.0.0.1:8944
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 credential: !ref emptyPassword
 ---
 kind: Telo.Sequence
@@ -62,7 +63,7 @@ with:
                   authorization: !cel "request.headers['authorization']"
   - kind: Server.Server
     metadata: { name: srv }
-    listen: { port: 8944 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref api

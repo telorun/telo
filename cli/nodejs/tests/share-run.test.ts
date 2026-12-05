@@ -319,8 +319,19 @@ describe("telo run --share", () => {
 });
 
 describe("the share session", () => {
-  const kernelOf = (ports: Array<{ name: string; port: number; protocol?: "tcp" | "udp" }>) => ({
-    getResolvedPorts: () => ports.map((port) => ({ protocol: "tcp" as const, ...port })),
+  const kernelOf = (
+    ports: Array<{ name: string; port: number; transport?: "tcp" | "udp"; exposure?: "network" | "local" }>,
+  ) => ({
+    getResolvedPorts: () =>
+      ports.map((port) => ({ protocol: "http", transport: "tcp" as const, exposure: "network" as const, ...port })),
+  });
+
+  it("tunnels no local port and names it in the table", () => {
+    const tunnel = fakeTunnel();
+    const session = new ShareSession({ ...SHARE, name: "n" }, "https://runner.test", LIMITS, { credentials: new TestCredentialProvider(), startTunnel: tunnel.startTunnel });
+    session.loaded(kernelOf([{ name: "http", port: 8080 }, { name: "admin", port: 9090, exposure: "local" }]));
+    expect(tunnel.ports).toEqual([[{ name: "http", port: 8080 }]]);
+    expect(text()).toContain("  admin  9090  not shared: local");
   });
 
   it("announces the ports on every load and prints only what a reload added", () => {
@@ -411,7 +422,7 @@ describe("the share session", () => {
     function sharing() {
       const tunnel = fakeTunnel();
       const session = new ShareSession({ ...SHARE, name: "n" }, "https://runner.test", LIMITS, { credentials: new TestCredentialProvider(), startTunnel: tunnel.startTunnel });
-      session.loaded(kernelOf([{ name: "http", port: 8080 }, { name: "stats", port: 8125, protocol: "udp" }]));
+      session.loaded(kernelOf([{ name: "http", port: 8080 }, { name: "stats", port: 8125, transport: "udp" }]));
       const opened: string[] = [];
       const asked: string[] = [];
       const tty = { isTTY: true };
@@ -464,7 +475,9 @@ describe("the share session", () => {
             {
               name: "http",
               port: 8080,
-              protocol: "tcp" as const,
+              protocol: "http",
+              transport: "tcp" as const,
+              exposure: "network" as const,
               publicUrls: [
                 { need: "site", host: "8080-k3xqz2m7ahc4.telorun.test" },
                 { need: "admin", host: "admin-k3xqz2m7ahc4.telorun.test" },

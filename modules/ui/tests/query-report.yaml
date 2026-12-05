@@ -17,12 +17,13 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ./__fixtures__/query-report/telo.yaml
-    ports: { http: 8846 }
+    ports: { http: 0 }
 targets:
   - !ref app
 steps:
   - name: page
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8846/_telo/ui/page?path=/report", method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page?path=/report" }
   - name: specs
     invoke: { kind: Assert.Equals }
     inputs:
@@ -57,8 +58,8 @@ steps:
           reloadOn: []
           reloadEvery: 60000
   - name: report
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8846/api/report, method: QUERY }
-    inputs: { body: { period: { from: "2026-11-01", to: "2026-11-15" }, projects: [acme] } }
+    invoke: { kind: HttpClient.Request, method: QUERY }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/report", body: { period: { from: "2026-11-01", to: "2026-11-15" }, projects: [acme] } }
   - name: answer
     invoke: { kind: Assert.Equals }
     inputs:
@@ -67,8 +68,8 @@ steps:
         status: 200
         body: { totalHours: 12.5, items: [{ name: Acme, hours: 8 }, { name: Core, hours: 4.5 }] }
   - name: partial
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8846/api/report, method: QUERY }
-    inputs: { body: { period: { from: "2026-11-01" } } }
+    invoke: { kind: HttpClient.Request, method: QUERY }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/report", body: { period: { from: "2026-11-01" } } }
   - name: refused
     invoke: { kind: Assert.Equals }
     inputs:

@@ -24,6 +24,7 @@ imports:
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   # A boot target's inline step: its `inputs:` are the boot runner's, decoded
   # before it expands them.
@@ -157,7 +158,7 @@ metadata: { name: verifyLiterals }
 with:
   - kind: Http.Server
     metadata: { name: stampServer }
-    listen: { port: 8849 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref stampApi
@@ -294,8 +295,8 @@ steps:
       expected: "2026-01-15T09:30:00Z"
   # A route's `inputs:`, decoded when the API is created rather than per request.
   - name: fetch
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8849/stamp, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/stamp" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: checkRoute
     invoke: !ref assertEquals
     inputs:

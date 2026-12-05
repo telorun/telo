@@ -32,11 +32,12 @@ An entry declares **how the value is represented** and nothing about any runtime
 | `plainSchema`    | Non-live `instance` only, required beside `encoding`: the JSON Schema of the text its encoding writes, the type's [plain JSON form](#plain-json-form). |
 | `fromHost`       | `json` over `string` only: the anchor a host-supplied relative path resolves against. Makes the type a host path. |
 | `live`           | An instance whose consumption has effects, so it is exempt from validation.    |
-| `members`        | Non-live `instance` only: the members a value holds, each a JSON Schema. They are the CEL fields of its type, its object authoring form beside its text, and — through `x-telo-sensitive: true` — what of it is redacted. Its encoding must build a value from them. |
+| `members`        | Non-live `instance`: the members a value holds, each a JSON Schema. They are the CEL fields of its type, its object authoring form beside its text, and — through `x-telo-sensitive: true` — what of it is redacted. Its encoding must build a value from them. On a `json` entry over `object`: the entry is a structural shape (below), and no member may declare `x-telo-sensitive`. |
 | `acceptsText`    | Non-live `instance` with an `encoding` only: `{ code }`. A CEL `string` stands at a slot of the type and is read through the encoding when the resource holding it is created, or — at a contract — when the call is dispatched. Every refusal of the type is `code` statically, at every site a literal is written (a resource field, a call's `inputs:`, a schema-derived slot, a need supply, an import's `variables:` / `secrets:`, a `default:`), and `ERR_<code>` at runtime: raised as itself at creation and at an import, carried as an entry inside `ERR_INPUT_INVALID` / `ERR_OUTPUT_INVALID` at a contract boundary and inside `ERR_MANIFEST_VALIDATION_FAILED` at load. |
 | `integerForm`    | Non-live `instance` with an `encoding` only: `{ unit }`. A JSON integer written where text is decoded is read as the text `<integer><unit>` through the encoding (`Telo.Duration`: `250` is `250ms`). The encoding must read `0<unit>`, or the entry is a startup error. |
-| `parameters`     | Named type parameters. Each is optional and defaults to *any*. A parameter's own keys: `name`, `description`, `element` (its argument is what iterating a value yields), `member` (its argument is a schema the member of that name must satisfy), `hostEntry` (its argument is a token, `file` or `directory`, saying what a host path names — only on a `fromHost` type, at most one), `hostMediaType` with `signatures` (its argument is a media type, a key of `signatures`, saying what the file a host path names starts with — only on a `fromHost` type, at most one), `hostContains` (its argument is a list of relative paths a directory a host path names must hold — only on a `fromHost` type, at most one) and `bound` (`minimum`, `maximum`, `exclusiveMinimum` or `exclusiveMaximum`: its argument is a value of the type, below). |
-| `description`    | What `telo cel types` and the generated docs section print.                    |
+| `bind`           | Structural shape only: `{ address, port }`, the members that are a local bind endpoint's interface and port. Its presence makes a value of the type a bind endpoint, which the port checks find by this key. |
+| `parameters`     | Named type parameters. Each is optional and defaults to *any*. A parameter's own keys: `name`, `description`, `element` (its argument is what iterating a value yields), `member` (its argument is a schema the member of that name must satisfy), `hostEntry` (its argument is a token, `file` or `directory`, saying what a host path names — only on a `fromHost` type, at most one), `hostMediaType` with `signatures` (its argument is a media type, a key of `signatures`, saying what the file a host path names starts with — only on a `fromHost` type, at most one), `hostContains` (its argument is a list of relative paths a directory a host path names must hold — only on a `fromHost` type, at most one), `bound` (`minimum`, `maximum`, `exclusiveMinimum` or `exclusiveMaximum`: its argument is a value of the type, below), `token` (`{ pattern }`: its argument is a token or a non-empty list of tokens, each fully matching the RE2 `pattern`, read as a set — a source fits a slot when its set is within the slot's), `memberType` and `memberArgument` (structural shapes only, below). `token`, `memberType` and `memberArgument` each take no other role. |
+| `description`    | What `telo builtins` and the generated docs section print.                     |
 
 `binding` is deliberately **not** a constructor name — that is a fact about one
 language. Each runtime carries a binding table (`sdk/nodejs/src/value-type.ts`,
@@ -54,6 +55,14 @@ normalizes to a CEL `uint` the way an `integer` output normalizes to an int64. A
 plain number is exact only up to 2^53 − 1, so a wider one is refused at a
 `Telo.Uint64` slot (the literal `18446744073709551615` already reads as 2^64);
 write it as a CEL uint, `!cel "18446744073709551615u"`.
+
+A port brand takes the token parameter `protocol`, the application protocol the
+port speaks (`x-telo-type: { name: Telo.TcpPort, protocol: mqtt }`); an
+Application's `ports.<name>` carries its entry's `protocol`, so a port declared
+`http` read where a slot declares `mqtt` is `CEL_TYPE_ARGUMENT_MISMATCH`. A token
+outside the parameter's pattern is `X_TELO_TYPE_ARGUMENT_INVALID`. A slot may take
+several protocols as a list (`protocol: [http, https]`); a port fits when its
+protocol is one of them.
 
 In CEL a brand converts to its base with the base's own conversion —
 `int(ports.http)`, `string(variables.dataDir)` — and flows into a slot that
@@ -197,6 +206,38 @@ A value of such a type crosses the typed frame tagged with its type's name, its
 payload its plain encoding's text (`{"$telo":"Telo.Url","value":"<url-text>"}`), so a
 journaled or delivered one comes back the same type. The frame's tag set is the
 domain's own plus one per such entry, derived rather than listed.
+
+## Structural shapes
+
+A `json` entry over `object` that declares `members` is a STRUCTURAL SHAPE
+(`Telo.ListenAddress`): its value is an ordinary object, it has no CEL type name of
+its own and no brand, and nothing about it exists at runtime. A slot naming one
+stands for the object its members compose — the SDK's `structuralShapeSchema`, with
+a Rust twin, which every reader of a schema reads (the analyzer's CEL types, the
+validators, an editor's form):
+
+- each member becomes a property, conjoined with the slot's own property of the same
+  name, so a kind narrows a member (`tls: { properties: { cert: … } }`) — merged where
+  the two agree, both under `allOf` where they clash, a slot's `description` winning;
+- the slot's other properties are kept, and every other keyword of the slot
+  (`required`, `additionalProperties`) applies to the whole object.
+
+Two parameter roles reach into a member's own value type, each found by its flag:
+
+- `memberType: { member, types, default }` — the argument is a token, a key of
+  `types`, picking the value type the member carries (`transport: udp` makes `port` a
+  `Telo.UdpPort`); omitted, `default`.
+- `memberArgument: { member, parameter, when: { present | absent: <member> } }` — the
+  argument is handed to the member's value type as its `parameter`, only where the
+  named sibling member is present (or absent) on the value; it takes that
+  parameter's form. With no written object to judge (an expression), it is left out.
+
+So `x-telo-type: { name: Telo.ListenAddress, protocol: http, tlsProtocol: https }`
+holds `port` to `http` when `tls` is absent and to `https` when it is present; a
+port declared otherwise is `CEL_TYPE_ARGUMENT_MISMATCH` at the port, at `telo check`
+and at load. `bind` marks the type a local bind endpoint — a bind, never a connect
+target — whose written address the port checks hold to the port's exposure
+(`PORT_LOOPBACK_BIND`, `PORT_LOCAL_BIND_EXPOSED`).
 
 ## Plain encodings
 

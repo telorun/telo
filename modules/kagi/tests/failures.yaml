@@ -12,6 +12,7 @@ imports:
   Http: ../../http-client
   Server: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref failures
 ---
@@ -19,13 +20,13 @@ kind: Kagi.WebSearchEngine
 metadata: { name: engine }
 request:
   kind: Http.Request
-  client: { kind: Http.Client, baseUrl: "http://127.0.0.1:18856" }
+  client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 kind: Kagi.WebSearchEngine
 metadata: { name: throwingEngine }
 request:
   kind: Http.Request
-  client: { kind: Http.Client, baseUrl: "http://127.0.0.1:18856", throwOnHttpError: true }
+  client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}", throwOnHttpError: true }
 ---
 # Nothing listens on this port.
 kind: Kagi.WebSearchEngine
@@ -96,7 +97,7 @@ with:
                 body: { meta: { id: test } }
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 18856 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref fakeKagi

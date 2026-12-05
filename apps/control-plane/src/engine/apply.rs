@@ -309,11 +309,15 @@ mod tests {
 
     #[test]
     fn a_port_is_given_its_default_where_it_can_be_had() {
-        let port = |name: &str, default: serde_json::Value| json!({ "name": name, "env": name, "default": default });
-        let inputs = json!({ "ports": [port("a", json!(3000)), port("b", json!(80)), port("c", json!(3000)), port("d", json!(8080)), { "name": "e", "env": "e", "protocol": "udp" }] });
+        let port = |name: &str, default: serde_json::Value| {
+            json!({ "name": name, "env": name, "default": default, "protocol": "http", "transport": "tcp", "exposure": "network" })
+        };
+        let inputs = json!({ "ports": [port("a", json!(3000)), port("b", json!(80)), port("c", json!(3000)), port("d", json!(8080)), { "name": "e", "env": "e", "protocol": "dns", "transport": "udp", "exposure": "network" }] });
         let inputs: Inputs = serde_json::from_value(inputs).unwrap();
         let given: Vec<_> = ports_of(&inputs).into_iter().map(|(port, _)| (port.name, port.port)).collect();
         let of = |name: &str, port| (name.to_owned(), port);
         assert_eq!(given, [of("a", 3000), of("b", 8081), of("c", 8082), of("d", 8080), of("e", 8083)]);
+        let udp = ports_of(&inputs).into_iter().find(|(port, _)| port.name == "e").unwrap().0;
+        assert_eq!(udp.protocol, PortProtocol::Udp, "a udp transport is never counted as tcp, whatever it speaks");
     }
 }

@@ -78,7 +78,7 @@ imports:
   Scheduler: ../../modules/scheduler
   Log: ../../modules/log
   Otlp: ../../modules/otlp
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 # Where the agent keeps its own state: `agent.sqlite`, the turns' checkpoints
 # and the attachments. Outside the workspace, so nothing syncs it and SQLite
 # runs on the filesystem it was opened on. A host names it with

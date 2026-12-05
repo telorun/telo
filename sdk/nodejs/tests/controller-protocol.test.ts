@@ -11,6 +11,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import Ajv, { type ValidateFunction } from "ajv";
 import { describe, expect, it } from "vitest";
 import { decodeFrame, encodeFrame, FrameRefusal, type Frame } from "../src/controller-frame.js";
+import { listenerClaimAnswerForm, MAX_DATAGRAM_BYTES, PEER_PATTERN } from "../src/host-listener.js";
 import { decodeTypedFrame, encodeTypedFrame } from "../src/typed-frame.js";
 
 const PROTOCOL = new URL("../../controller-protocol/", import.meta.url);
@@ -176,6 +177,11 @@ describe("message bodies", () => {
     expect(refusalPointers(validate)).toEqual([row.pointer]);
   });
 
+  it("holds both peers to the SDK's one peer grammar", () => {
+    const peerOf = (message: string) => (MESSAGES.get(message)!.request as any).properties.peer.pattern;
+    expect([peerOf("Channel.Data"), peerOf("Listener.Accept")]).toEqual([PEER_PATTERN, PEER_PATTERN]);
+  });
+
   it("carries a valid body for every message, in every direction it declares", () => {
     const covered = new Set(messageVectors.valid.map((row: any) => `${row.message}#${row.part}`));
     const missing = [...MESSAGES.values()].flatMap((entry) => {
@@ -191,6 +197,7 @@ type Side = "kernel" | "controller";
 interface Outstanding {
   type: string;
   session: string | null;
+  payload: any;
   from: Side;
   synchronous: boolean;
   index: number;
@@ -202,7 +209,10 @@ function checkSequence(row: any): void {
   const open = new Set<string>(row.open);
   const outstanding = new Map<number, Outstanding>();
   const settled: Outstanding[] = [];
-  const channels = new Map<string, { granted: number; spent: number; nextSeq: number; closed: boolean }>();
+  const channels = new Map<
+    string,
+    { purpose: string; granted: number; spent: number; nextSeq: number; closed: boolean; credited: boolean }
+  >();
 
   row.frames.forEach((frame: any, index: number) => {
     const decoded = decodeFrameWithEnvelope(unhex(frame.frame));
@@ -236,7 +246,7 @@ function checkSequence(row: any): void {
       expect(outstanding.has(id), `frame ${index} reuses id ${id}, which is outstanding`).toBe(false);
       expect(validateAgainst(type, "request", payload), `frame ${index}`).toEqual([]);
       if (entry!.response !== null) {
-        outstanding.set(id, { type, session, from, synchronous: entry!.synchronous, index });
+        outstanding.set(id, { type, session, payload, from, synchronous: entry!.synchronous, index });
       }
     } else {
       const request = outstanding.get(id);
@@ -252,6 +262,8 @@ function checkSequence(row: any): void {
       expect(members.length, `frame ${index}: a response payload carries exactly 'ok' or 'error'`).toBe(1);
       if (members[0] === "ok") {
         expect(validateAgainst(type, "response", payload.ok), `frame ${index}`).toEqual([]);
+        // §9.4: the answer's form is the one its claim's transport names.
+        if (type === "Listener.Claim") listenerClaimAnswerForm(request!.payload.transport, payload.ok);
       } else {
         expect(members[0]).toBe("error");
         expect(
@@ -267,16 +279,40 @@ function checkSequence(row: any): void {
     }
 
     // §8: a chunk sits between its channel's Open and Close, in seq order, and
-    // within the credit granted to it.
-    if (type === "Channel.Open") channels.set(payload.channelId, { granted: payload.credit, spent: 0, nextSeq: 0, closed: false });
+    // within the credit granted to it; it names a peer exactly on a datagram
+    // channel, and a datagram chunk is at most one whole datagram.
+    if (type === "Channel.Open") {
+      channels.set(payload.channelId, {
+        purpose: payload.purpose,
+        granted: payload.credit,
+        spent: 0,
+        nextSeq: 0,
+        closed: false,
+        credited: false,
+      });
+    }
     if (type === "Channel.Credit" || type === "Channel.Data" || type === "Channel.Close") {
       const channel = channels.get(payload.channelId);
       expect(channel, `frame ${index} names channel '${payload.channelId}', which is not open`).toBeDefined();
       expect(channel!.closed, `frame ${index} follows channel '${payload.channelId}''s close`).toBe(false);
-      if (type === "Channel.Credit") channel!.granted += payload.bytes;
+      if (type === "Channel.Credit") {
+        // §8: a datagram channel's receiver first grants at least one whole datagram.
+        if (channel!.purpose === "datagram" && !channel!.credited) {
+          expect(payload.bytes, `frame ${index}: a datagram channel's first credit`).toBeGreaterThanOrEqual(MAX_DATAGRAM_BYTES);
+        }
+        channel!.credited = true;
+        channel!.granted += payload.bytes;
+      }
       if (type === "Channel.Data") {
         expect(payload.seq, `frame ${index}: seq starts at 0 and increases by one`).toBe(channel!.nextSeq);
         channel!.nextSeq += 1;
+        expect(
+          "peer" in payload,
+          `frame ${index}: a chunk names a peer exactly when its channel's purpose is datagram`,
+        ).toBe(channel!.purpose === "datagram");
+        if (channel!.purpose === "datagram") {
+          expect(payload.byteLength, `frame ${index}: a datagram chunk`).toBeLessThanOrEqual(MAX_DATAGRAM_BYTES);
+        }
         channel!.spent += payload.byteLength;
         expect(
           channel!.spent <= channel!.granted,
@@ -329,6 +365,15 @@ describe("exchanges", () => {
   it.each(sequenceVectors.sequences)("$name", (row: any) => {
     expect(row.frames.length).toBeGreaterThan(0);
     checkSequence(row);
+  });
+
+  it("refuses a Listener.Claim answer in the form the other transport names", () => {
+    const stream = { listener: "l1", address: "127.0.0.1", suppliedBy: "kernel" } as const;
+    const datagram = { ...stream, inbound: "c20", outbound: "c21" };
+    const violation = expect.objectContaining({ code: "ERR_CONTROLLER_PROTOCOL_VIOLATION" });
+    expect(() => listenerClaimAnswerForm(undefined, datagram)).toThrow(violation);
+    expect(() => listenerClaimAnswerForm("tcp", datagram)).toThrow(violation);
+    expect(() => listenerClaimAnswerForm("udp", stream)).toThrow(violation);
   });
 });
 

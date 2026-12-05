@@ -18,21 +18,20 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/chat/telo.yaml
-    ports: { http: 8140 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
 steps:
   - name: page
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8140/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/" }
   - name: glyph
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:8140/_telo/ui/assets/' + steps.page.result.body.children[0].buttons.regenerate.icon.digest + '/glyph.svg'"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/assets/' + steps.page.result.body.children[0].buttons.regenerate.icon.digest + '/glyph.svg'"
   - name: polishApp
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8140/_telo/ui/app
-      headers: { accept-language: pl }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: pl } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
   - name: chatNode
     invoke: { kind: Assert.Equals }
     inputs:

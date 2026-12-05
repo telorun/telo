@@ -381,7 +381,9 @@ steps:
                 env: PORT
                 default: 8080
                 arg: null
-                protocol: tcp
+                protocol: http
+                transport: tcp
+                exposure: network
             dimensions:
               - { key: secrets.licenseKey, values: [present, absent], env: [LICENSE_KEY] }
     invoke: { kind: Assert.Equals }

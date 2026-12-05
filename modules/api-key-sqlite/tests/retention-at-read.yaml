@@ -18,6 +18,7 @@ imports:
   Http: ../../http-server
   HttpClient: ../../http-client
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref appSchema
   - !ref test
@@ -81,7 +82,7 @@ routes:
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:9332
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: Telo.Sequence
@@ -89,7 +90,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 9332 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /api
         mount: !ref api

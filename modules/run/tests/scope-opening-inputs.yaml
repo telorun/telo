@@ -13,6 +13,9 @@ imports:
   Http: ../../http-client
   Server: ../../http-server
   Assert: ../../assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref concurrentKeys
   - !ref bootDefaults
@@ -47,7 +50,7 @@ with:
     key: !cel "inputs.apiKey"
   - kind: Http.Client
     metadata: { name: upstream }
-    baseUrl: http://127.0.0.1:8961
+    baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
     credential: !ref credential
   - kind: Http.Request
     metadata: { name: model }
@@ -78,7 +81,7 @@ metadata: { name: concurrentKeys }
 with:
   - kind: Server.Server
     metadata: { name: srv }
-    listen: { port: 8961 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /, mount: !ref upstreamApi }
 targets:
@@ -112,7 +115,7 @@ inputType:
 with:
   - kind: Server.Server
     metadata: { name: echoSrv }
-    listen: { port: 8962 }
+    listen: { port: !cel "ports.http2" }
     mounts:
       - { path: /, mount: !ref upstreamApi }
   - kind: Http.ApiKeyHeader
@@ -121,7 +124,7 @@ with:
     key: !cel "inputs.greeting"
   - kind: Http.Client
     metadata: { name: greetingClient }
-    baseUrl: http://127.0.0.1:8962
+    baseUrl: !interpolate "http://127.0.0.1:${{ ports.http2 }}"
     credential: !ref greetingCredential
   - kind: Http.Request
     metadata: { name: greetingRequest }

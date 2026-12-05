@@ -44,6 +44,7 @@ schema:
         secrets: /secretValues
         ports: /listen
         needs: /needs
+        status: { ports: /ports }
     inputs:
       type: object
       properties:
@@ -57,6 +58,10 @@ schema:
         anyOf:
           - x-telo-ref: { kind: Telo.Provider, use: dependency }
           - type: object
+status:
+  type: object
+  properties:
+    ports: { type: object, additionalProperties: { type: [integer, "null"] } }
 ---
 kind: Telo.Definition
 metadata: { name: Scope }
@@ -119,6 +124,22 @@ controllers: ["pkg:telo/local/js?path=./child.mjs"]
 schema: { type: object, properties: { from: { type: string } } }
 `;
 
+/** A child whose ports differ in how certainly each resolves: \`api\` is read
+ *  in every configuration, \`metrics\` has a default, \`http\` and \`admin\`
+ *  neither. */
+const PORTED = `kind: Telo.Application
+metadata: { name: Ported, version: 1.0.0 }
+ports:
+  http: { env: HTTP_PORT, protocol: http }
+  api: { env: API_PORT, protocol: acme-api }
+  admin: { env: ADMIN_PORT, protocol: http }
+  metrics: { env: METRICS_PORT, protocol: http, default: 9090 }
+---
+kind: Telo.Value
+metadata: { name: api }
+value: !cel "ports.api"
+`;
+
 const NEEDER = `kind: Telo.Library
 metadata: { name: Needer, version: 1.0.0 }
 needs:
@@ -131,6 +152,7 @@ const files = (parent: string): Record<string, string> => ({
   "/app/unrelated/telo.yaml": UNRELATED,
   "/app/needer/telo.yaml": NEEDER,
   "/app/child/telo.yaml": CHILD,
+  "/app/ported/telo.yaml": PORTED,
   "/app/storage/telo.yaml": STORAGE,
   "/app/lib/telo.yaml": `kind: Telo.Library\nmetadata: { name: NotAnApp, version: 1.0.0 }\n`,
   "/app/telo.yaml": parent,
@@ -165,7 +187,15 @@ describe("the annotation's reader", () => {
       readApplicationSourceSlot({
         properties: { from: { type: "string", "x-telo-application-source": { variables: "/a/b", ports: "/p" } } },
       }),
-    ).toEqual({ field: "from", feeds: { variables: ["a", "b"], ports: ["p"] } });
+    ).toEqual({ field: "from", feeds: { variables: ["a", "b"], ports: ["p"] }, status: {} });
+  });
+
+  it("reads the status field naming the child's ports", () => {
+    expect(
+      readApplicationSourceSlot({
+        properties: { from: { type: "string", "x-telo-application-source": { status: { ports: "/observed/ports" } } } },
+      })?.status,
+    ).toEqual({ ports: ["observed", "ports"] });
   });
 });
 
@@ -191,6 +221,23 @@ describe("the annotation's strict half", () => {
       "schema.properties.from.x-telo-application-source.ports",
       "schema.properties.from.x-telo-application-source.needs",
     ]);
+  });
+
+  it("refuses a status member other than ports, and a pointer naming no status field", () => {
+    const status = { type: "object", properties: { ports: { type: "object" } } };
+    const judged = (annotation: unknown) =>
+      applicationSourceAnnotationProblems(
+        "Runner",
+        { type: "object", properties: { from: { type: "string", "x-telo-application-source": annotation } } },
+        ["schema"],
+        status,
+      ).map((p) => p.path);
+    expect(judged({ status: { ports: "/ports" } })).toEqual([]);
+    expect(judged({ status: { ports: "/port", exitCode: "/exitCode" } })).toEqual([
+      "schema.properties.from.x-telo-application-source.status",
+      "schema.properties.from.x-telo-application-source.status.ports",
+    ]);
+    expect(judged({ status: "/ports" })).toEqual(["schema.properties.from.x-telo-application-source.status"]);
   });
 
   it("refuses the annotation below the top level, written twice, or not an object", () => {
@@ -300,11 +347,12 @@ needs: { state: !ref address }
   sharedDir: { kind: Telo.DurableDirectory, parameters: { access: shared } }
   address: { kind: Telo.PublicUrl, parameters: { port: http } }
 ports:
-  http: { env: HTTP, default: 1 }
+  http: { env: HTTP, protocol: http, default: 1 }
 `,
       ),
     );
     expect(diagnostics.map(([code, path]) => [code, path])).toEqual([
+      ["PORT_LISTENER_UNDECLARED", "ports.http"],
       ["NEED_SLOT_MISMATCH", "needs.state"],
       ["NEED_FIELD_UNDECLARED", "needs.state.extra"],
       ["NEED_FORWARD_INCOMPATIBLE", "needs.state"],
@@ -385,5 +433,51 @@ needs: { state: !ref stateDir }
         "'second.state' — and each would write over the others' files. Give each its own directory; a " +
         "library that must share one with another declares that in one library, not by forwarding.",
     );
+  });
+
+  it("types the child's ports it reports by the child's own names, nullable where the child may leave one unresolved", async () => {
+    const diagnostics = await check(
+      parentApp(
+        `kind: Sup.Child
+metadata: { name: child }
+from: ./ported/telo.yaml
+listen: { http: 0 }
+---
+kind: Telo.Value
+metadata: { name: reads }
+value:
+  certain: !interpolate "\${{ resources.child.status.ports.http }} \${{ resources.child.status.ports.api }} \${{ resources.child.status.ports.metrics }}"
+  unguarded: !interpolate "\${{ resources.child.status.ports.admin }}"
+  misspelled: !cel "resources.child.status.ports.htp"
+---
+kind: Sup.Child
+metadata: { name: second }
+from: ./ported/telo.yaml
+listen: { http: !cel "resources.child.status.ports.http" }
+`,
+        "targets:\n  - !ref child\n  - !ref second\n",
+      ),
+    );
+    expect(diagnostics.map(([code, path]) => [code, path])).toEqual([
+      ["CEL_NULLABLE_ACCESS", "value.unguarded"],
+      ["CEL_UNKNOWN_FIELD", "value.misspelled"],
+      ["OBSERVED_STATE_IN_STARTUP_FIELD", "listen.http"],
+    ]);
+  });
+
+  it("holds a forwarded port to the transport and protocol of the child's port it feeds", async () => {
+    const diagnostics = await check(
+      parentApp(
+        `kind: Sup.Child
+metadata: { name: child }
+from: ./ported/telo.yaml
+listen: { http: !cel "ports.dns", api: !cel "ports.api" }
+`,
+        "ports:\n  dns: { env: DNS_PORT, protocol: dns, transport: udp, default: 0 }\n  api: { env: API_PORT, protocol: acme-api, default: 0 }\ntargets:\n  - !ref child\n",
+      ),
+    );
+    expect(diagnostics.filter(([code]) => code.startsWith("CEL_")).map(([code, path]) => [code, path])).toEqual([
+      ["CEL_TYPE_ERROR", "listen.http"],
+    ]);
   });
 });

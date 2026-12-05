@@ -29,7 +29,7 @@ secrets:
     type: string
     default: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     description: Secret the signing keys are sealed under in the store. The default is a development value; set one of your own outside a developer's machine.
-ports: { http: { env: ISSUER_PORT, protocol: tcp, default: 9100 } }
+ports: { http: { env: ISSUER_PORT, protocol: http, default: 9100 } }
 targets:
   - !ref server
 ---

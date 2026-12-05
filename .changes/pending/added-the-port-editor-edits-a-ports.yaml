@@ -1,0 +1,5 @@
+units:
+  apps/studio: Added
+body: The port editor edits a ports entry's application protocol, transport and
+  exposure, accepts a default of 0 for an OS-assigned port, and creates a new port as
+  http.

@@ -1,0 +1,4 @@
+units:
+  packages/ide-support: Added
+body: buildViewModel computes applicationContract from the analysis and requirements the
+  outline uses, null for a Library.

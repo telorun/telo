@@ -6,12 +6,14 @@
  * a merged parent) builds a new copy. Because a frozen copy cannot change, a
  * walk over it may be remembered by its identity (`eval-paths.ts`).
  *
- * Each copied node keeps the place and the authored `$ref` of the node it was
- * copied from. A tagged value (`!cel`, `!ref`, a compiled sentinel) is held as
+ * A node naming a structural shape is copied as the object its members compose
+ * (`structuralShapeSchema`). Each copied node keeps the place and the authored `$ref`
+ * of the node it was copied from. A tagged value (`!cel`, `!ref`, a compiled sentinel) is held as
  * it is: it is a value, not schema, and a compiler may annotate it.
  *
  * Browser-safe.
  */
+import { structuralShapeSchema } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { carryAuthoredSchemaRef } from "./authored-schema-refs.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
@@ -56,8 +58,11 @@ function copyOf(value: unknown): unknown {
   } else {
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) return value;
+    // A structural shape is held as the object its members compose, so every reader of
+    // the kind — a validator, a CEL type, a form — sees its members as properties.
+    const node = structuralShapeSchema(value) ?? (value as Record<string, unknown>);
     const record: Record<string, unknown> = {};
-    for (const key of Object.keys(value)) record[key] = copyOf((value as Record<string, unknown>)[key]);
+    for (const key of Object.keys(node)) record[key] = copyOf(node[key]);
     out = record;
   }
   inheritSchemaPlace(out, value);

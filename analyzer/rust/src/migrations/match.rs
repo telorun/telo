@@ -70,8 +70,10 @@ pub struct MatchAncestor {
 /// A rule's `match` block.
 #[derive(Debug, Clone)]
 pub struct MigrationMatch {
-    /// The mapping key this rule rewrites. Exactly one of `key` / `scalar`.
+    /// The mapping key this rule rewrites. Exactly one of `key` / `scalar` / `entry_of`.
     pub key: Option<String>,
+    /// Each entry of the mapping at this top-level key, whatever its key is named.
+    pub entry_of: Option<String>,
     /// An untagged string scalar whose text has this shape.
     pub scalar: Option<ScalarShape>,
     pub in_kind: Vec<String>,
@@ -85,13 +87,15 @@ pub struct MigrationMatch {
     pub not_under: Option<Vec<String>>,
     pub in_schema: bool,
     pub ancestor: Option<MatchAncestor>,
-    pub without_key: Option<String>,
+    /// The matched mapping holds none of these keys.
+    pub without_key: Option<Vec<String>>,
 }
 
 /// The keys a `match` block may hold, in the order a refusal lists them.
-pub const MATCH_KEYS: [&str; 13] = [
+pub const MATCH_KEYS: [&str; 14] = [
     "key",
     "scalar",
+    "entryOf",
     "inKind",
     "under",
     "value",
@@ -146,14 +150,27 @@ pub fn read_migration_match(
     }
     let has = |key: &str| raw.contains_key(key);
     let by_key = has("key");
-    if (!by_key && !has("scalar")) || (by_key && has("scalar")) {
-        return refuse("'match' takes exactly one of 'key' or 'scalar'".into());
+    let by_entry = has("entryOf");
+    if ["key", "scalar", "entryOf"].iter().filter(|key| has(key)).count() != 1 {
+        return refuse("'match' takes exactly one of 'key', 'scalar' or 'entryOf'".into());
     }
     if by_key && non_empty_string(raw.get("key")).is_none() {
         return refuse("'match.key' must be a non-empty string".into());
     }
     let mut scalar = None;
-    if !by_key {
+    if by_entry {
+        let Some(entry_of) = non_empty_string(raw.get("entryOf")) else {
+            return refuse("'match.entryOf' must be a non-empty string".into());
+        };
+        for key in ["value", "valueOneOf", "valuePattern", "valueNotPattern", "withSibling"] {
+            if has(key) {
+                return refuse(format!("'match.{key}' does not apply to an 'entryOf' rule"));
+            }
+        }
+        if !raw.get("under").and_then(Value::as_array).is_some_and(|under| under.iter().any(|root| root.as_str() == Some(entry_of))) {
+            return refuse("'match.entryOf' must be one of 'match.under'".into());
+        }
+    } else if !by_key {
         scalar = match raw.get("scalar").and_then(Value::as_str) {
             Some("lone-hole") => Some(ScalarShape::LoneHole),
             Some("interpolated") => Some(ScalarShape::Interpolated),
@@ -190,9 +207,14 @@ pub fn read_migration_match(
     if has("inSchema") && !raw["inSchema"].is_boolean() {
         return refuse("'match.inSchema' must be a boolean".into());
     }
-    if has("withoutKey") && non_empty_string(raw.get("withoutKey")).is_none() {
-        return refuse("'match.withoutKey' must be a non-empty string".into());
-    }
+    let without_key = match raw.get("withoutKey") {
+        None => None,
+        Some(Value::String(key)) if !key.is_empty() => Some(vec![key.clone()]),
+        Some(Value::Array(keys)) if !keys.is_empty() && keys.iter().all(|key| non_empty_string(Some(key)).is_some()) => {
+            Some(keys.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        }
+        Some(_) => return refuse("'match.withoutKey' must be a non-empty string or a non-empty sequence of them".into()),
+    };
     let key = raw.get("key").and_then(Value::as_str).unwrap_or_default();
     let mut ancestor = None;
     if has("ancestor") {
@@ -208,7 +230,9 @@ pub fn read_migration_match(
         .filter_map(|list| raw.get(*list).and_then(Value::as_array))
         .flatten()
         .any(|value| value.as_str() == Some(MATCH_ANY));
-    if wildcard && !by_key {
+    if wildcard && by_entry {
+        return refuse(format!("an 'entryOf' rule may not reach '{MATCH_ANY}' — it names its own top-level key"));
+    } else if wildcard && !by_key {
         if surface != MigrationSurface::Core {
             return refuse(format!("a module's migration may not reach '{MATCH_ANY}' — it names only kinds it owns"));
         }
@@ -230,6 +254,7 @@ pub fn read_migration_match(
     let [value_pattern, value_not_pattern] = patterns;
     Ok(MigrationMatch {
         key: by_key.then(|| key.to_string()),
+        entry_of: raw.get("entryOf").and_then(Value::as_str).map(str::to_string),
         scalar,
         in_kind,
         under,
@@ -244,7 +269,7 @@ pub fn read_migration_match(
             .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect()),
         in_schema,
         ancestor,
-        without_key: raw.get("withoutKey").and_then(Value::as_str).map(str::to_string),
+        without_key,
     })
 }
 
@@ -330,6 +355,8 @@ pub struct MatchSite<'d> {
 /// shared by every rule that can apply to it.
 pub struct MatchIndex<'d> {
     pub by_key: HashMap<String, Vec<MatchSite<'d>>>,
+    /// Each entry of the mapping at a top-level key some `entryOf` rule names.
+    pub entries: HashMap<String, Vec<MatchSite<'d>>>,
     /// Every string holding `${{` — collected only when some `scalar` rule applies.
     pub scalars: Vec<MatchSite<'d>>,
 }
@@ -385,14 +412,28 @@ pub fn build_match_index<'d>(
     keys: &HashSet<String>,
     roots: &HashSet<String>,
     scalars: bool,
+    entry_roots: &HashSet<String>,
 ) -> MatchIndex<'d> {
     let mut walk = IndexWalk {
         keys,
         scalars,
         stack: Vec::new(),
-        index: MatchIndex { by_key: HashMap::new(), scalars: Vec::new() },
+        index: MatchIndex { by_key: HashMap::new(), entries: HashMap::new(), scalars: Vec::new() },
     };
     let Some(map) = document.as_object() else { return walk.index };
+    // An entry sits one level below its top-level key, so it costs no walk.
+    for root in entry_roots {
+        let Some(entries) = map.get(root).filter(|value| !is_tagged_sentinel(value)).and_then(Value::as_object) else { continue };
+        let sites = entries
+            .iter()
+            .map(|(name, value)| MatchSite {
+                path: vec![PathSegment::Key(root.clone()), PathSegment::Key(name.clone())],
+                value,
+                parent: SiteParent::Mapping(entries),
+            })
+            .collect();
+        walk.index.entries.insert(root.clone(), sites);
+    }
     if (keys.is_empty() && !scalars) || roots.is_empty() {
         return walk.index;
     }
@@ -412,6 +453,7 @@ pub struct ApplicableRules<'r, T> {
     pub keys: HashSet<String>,
     pub roots: HashSet<String>,
     pub scalars: bool,
+    pub entry_roots: HashSet<String>,
 }
 
 pub fn applicable_rules<'r, T>(
@@ -419,7 +461,13 @@ pub fn applicable_rules<'r, T>(
     match_of: impl Fn(&T) -> &MigrationMatch,
     kind: Option<&str>,
 ) -> ApplicableRules<'r, T> {
-    let mut out = ApplicableRules { rules: Vec::new(), keys: HashSet::new(), roots: HashSet::new(), scalars: false };
+    let mut out = ApplicableRules {
+        rules: Vec::new(),
+        keys: HashSet::new(),
+        roots: HashSet::new(),
+        scalars: false,
+        entry_roots: HashSet::new(),
+    };
     let Some(kind) = kind else { return out };
     for rule in rules {
         let matcher = match_of(rule);
@@ -427,6 +475,10 @@ pub fn applicable_rules<'r, T>(
             continue;
         }
         out.rules.push(rule);
+        if let Some(root) = &matcher.entry_of {
+            out.entry_roots.insert(root.clone());
+            continue;
+        }
         match &matcher.key {
             Some(key) => {
                 out.keys.insert(key.clone());
@@ -531,12 +583,16 @@ pub fn select_matches(index: &MatchIndex, document: &Value, matcher: &MigrationM
     if !matcher.in_kind.iter().any(|name| name == kind || name == MATCH_ANY) {
         return Vec::new();
     }
-    let sites = match &matcher.key {
-        Some(key) => match index.by_key.get(key) {
+    let sites = match (&matcher.key, &matcher.entry_of) {
+        (Some(key), _) => match index.by_key.get(key) {
             Some(sites) => sites.as_slice(),
             None => return Vec::new(),
         },
-        None => index.scalars.as_slice(),
+        (None, Some(root)) => match index.entries.get(root) {
+            Some(sites) => sites.as_slice(),
+            None => return Vec::new(),
+        },
+        (None, None) => index.scalars.as_slice(),
     };
     let any_root = matcher.under.iter().any(|root| root == MATCH_ANY);
     let mut out = Vec::new();
@@ -580,7 +636,10 @@ pub fn select_matches(index: &MatchIndex, document: &Value, matcher: &MigrationM
             }
         }
         if let Some(without) = &matcher.without_key {
-            let lacks = site.value.as_object().is_some_and(|map| !is_tagged_sentinel(site.value) && !map.contains_key(without));
+            let lacks = site
+                .value
+                .as_object()
+                .is_some_and(|map| !is_tagged_sentinel(site.value) && !without.iter().any(|key| map.contains_key(key)));
             if !lacks {
                 continue;
             }
@@ -596,8 +655,9 @@ pub fn select_matches(index: &MatchIndex, document: &Value, matcher: &MigrationM
 /// A single match against a document, through a one-rule index.
 pub fn find_matches(document: &Value, matcher: &MigrationMatch) -> Vec<MigrationPath> {
     let keys: HashSet<String> = matcher.key.iter().cloned().collect();
-    let roots: HashSet<String> = matcher.under.iter().cloned().collect();
-    let index = build_match_index(document, &keys, &roots, matcher.scalar.is_some());
+    let entry_roots: HashSet<String> = matcher.entry_of.iter().cloned().collect();
+    let roots: HashSet<String> = if matcher.entry_of.is_some() { HashSet::new() } else { matcher.under.iter().cloned().collect() };
+    let index = build_match_index(document, &keys, &roots, matcher.scalar.is_some(), &entry_roots);
     select_matches(&index, document, matcher)
 }
 
@@ -627,6 +687,34 @@ mod tests {
         for (source, value, expected) in rows {
             assert_eq!(pattern(source).full_match(value), expected, "{source} against {value:?}");
         }
+    }
+
+    /// The refusals `manifest-migrations.test.ts` holds too, worded alike.
+    #[test]
+    fn refuses_a_malformed_entry_of_or_without_key_at_entry_read() {
+        let read = |raw: Value| read_migration_match("r", Some(&raw), MigrationSurface::Core).map(|_| ()).map_err(|err| err.message);
+        let scope = |extra: Value| {
+            let mut raw = json!({ "entryOf": "ports", "inKind": ["Telo.Application"], "under": ["ports"] });
+            raw.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            raw
+        };
+        assert_eq!(
+            read(json!({ "entryOf": "ports", "inKind": ["Telo.Application"], "under": ["variables"] })),
+            Err("r: 'match.entryOf' must be one of 'match.under'".into())
+        );
+        assert_eq!(read(scope(json!({ "key": "protocol" }))), Err("r: 'match' takes exactly one of 'key', 'scalar' or 'entryOf'".into()));
+        assert_eq!(read(scope(json!({ "value": 1 }))), Err("r: 'match.value' does not apply to an 'entryOf' rule".into()));
+        assert_eq!(
+            read(json!({ "entryOf": "ports", "inKind": ["*"], "under": ["ports"] })),
+            Err("r: an 'entryOf' rule may not reach '*' — it names its own top-level key".into())
+        );
+        for bad in [json!([]), json!(["a", ""]), json!(1)] {
+            assert_eq!(
+                read(scope(json!({ "withoutKey": bad }))),
+                Err("r: 'match.withoutKey' must be a non-empty string or a non-empty sequence of them".into())
+            );
+        }
+        assert_eq!(read(scope(json!({ "withoutKey": ["protocol", "transport"] }))), Ok(()));
     }
 
     #[test]

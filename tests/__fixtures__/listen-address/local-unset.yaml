@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: LocalUnset, version: 0.0.0 }
+imports: { Acme: ./acme }
+ports: { admin: { env: ADMIN_PORT, protocol: acme, exposure: local, default: 8091 } }
+---
+kind: Acme.Server
+metadata: { name: server }
+listen: { port: !cel "ports.admin" }

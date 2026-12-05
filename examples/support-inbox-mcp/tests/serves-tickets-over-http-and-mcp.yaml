@@ -28,16 +28,14 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8066 }
+    ports: { http: 0 }
     variables: { dbFile: !cel "variables.stateRoot.joinPath('tickets-' + uuidv4() + '.db')" }
 targets:
   - !ref app
 steps:
   - name: search
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8066/api/tickets?q=login
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/tickets?q=login" }
   - name: verifySearch
     invoke: { kind: Assert.Equals }
     inputs:
@@ -52,17 +50,16 @@ steps:
   - name: tools
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8066/mcp
       method: POST
       headers: { accept: "application/json, text/event-stream" }
-    inputs: { body: { jsonrpc: "2.0", id: 1, method: tools/list }, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/mcp", body: { jsonrpc: "2.0", id: 1, method: tools/list }, responseType: text }
   - name: found
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8066/mcp
       method: POST
       headers: { accept: "application/json, text/event-stream" }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/mcp"
       body:
         jsonrpc: "2.0"
         id: 2
@@ -72,10 +69,10 @@ steps:
   - name: missed
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8066/mcp
       method: POST
       headers: { accept: "application/json, text/event-stream" }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/mcp"
       body:
         jsonrpc: "2.0"
         id: 3
@@ -99,23 +96,17 @@ steps:
   # The third door: a page reads the inbox as an object and closes a ticket
   # through the same `closeTicket` the assistant calls.
   - name: inbox
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8066/api/tickets/inbox
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/tickets/inbox" }
   - name: page
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: "http://127.0.0.1:8066/_telo/ui/page", query: { path: / } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page", query: { path: / } }
   - name: close
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8066/api/tickets/2/close
-      method: POST
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/tickets/2/close" }
   - name: inboxAfter
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8066/api/tickets/inbox
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/tickets/inbox" }
   - name: verifyPage
     invoke: { kind: Assert.Equals }
     inputs:

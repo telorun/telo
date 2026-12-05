@@ -1,0 +1,13 @@
+kind: Telo.Library
+metadata:
+  name: ServerLib
+  version: 0.0.0
+  description: A library serving on the port and address its importer supplies.
+imports: { Acme: ../acme }
+variables: { port: { type: integer }, host: { type: string, default: 127.0.0.1 } }
+---
+kind: Acme.Server
+metadata: { name: server }
+listen:
+  address: !cel "variables.host"
+  port: !cel "variables.port"

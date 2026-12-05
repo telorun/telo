@@ -20,7 +20,7 @@ imports:
     source: ../../blueprints/monitoring
     resources: { connection: !ref db, mail: !ref mail }
     variables:
-      port: !cel "variables.port"
+      port: !cel "ports.http"
       recipient: !cel "variables.recipient"
       groupWait: !cel "variables.groupWait"
   Metrics: ../../modules/metrics-sqlite
@@ -29,11 +29,6 @@ imports:
   Mail: ../../modules/mail
   Http: ../../modules/http-server
 variables:
-  port:
-    env: PORT
-    type: integer
-    default: 8080
-    description: Port the console is served on; the same as `ports.http`.
   dbFile:
     env: DB_FILE
     type: string
@@ -69,8 +64,8 @@ variables:
     default: 10s
     description: How long the manager waits for more alerts before the first email.
 ports:
-  http: { env: PORT, default: 8080 }
-  mailbox: { env: MAILBOX_PORT, default: 8081 }
+  http: { env: PORT, default: 8080, protocol: http }
+  mailbox: { env: MAILBOX_PORT, default: 8081, protocol: http }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 metrics:
   sinks:

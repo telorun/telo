@@ -21,22 +21,13 @@ metadata:
 imports:
   Http: oci://ghcr.io/telorun/http-server@0.29.0#sha256-6OIi1b-_cF4uMZ3O20EWRWAJn6JbgomkE4amBBMofqM
   Fs: oci://ghcr.io/telorun/fs@0.9.4#sha256-w8NLcREIq8SvxtsrULgRVKMPXISnR4iJd7LxeFnBFGM
-ports:
-  http:
-    env: PORT
-    default: 8099
+ports: { http: { env: PORT, default: 8099, protocol: http } }
 variables:
-  root:
-    env: WORKSPACE_DIR
-    type: string
-    default: /workspace
+  root: { env: WORKSPACE_DIR, type: string, default: /workspace }
   # Base names the tree the editor diffs skips at any depth: caches a workspace
   # can always rebuild — deliberately not `dist`, which in a hand-written
   # workspace is ordinary content.
-  excluded:
-    env: WORKSPACE_EXCLUDE
-    type: array
-    default: [node_modules, .telo, .git]
+  excluded: { env: WORKSPACE_EXCLUDE, type: array, default: [node_modules, .telo, .git] }
 targets:
   - !ref server
 ---
@@ -61,9 +52,7 @@ routes:
   # The content-hash tree the editor diffs against its own files. Hashing content
   # rather than comparing sizes or timestamps is what makes two snapshots diff
   # into an exact change set.
-  - request:
-      path: /workspace
-      method: GET
+  - request: { path: /workspace, method: GET }
     handler: !ref treeSnapshot
     inputs:
       exclude: !cel "variables.excluded"
@@ -100,9 +89,7 @@ routes:
                   path: { type: string }
                   content: { type: string }
                   encoding: { type: string, enum: [utf8, base64] }
-            delete:
-              type: array
-              items: { type: string }
+            delete: { type: array, items: { type: string } }
     handler: !ref treeSync
     inputs:
       write: !cel "has(request.body.write) ? request.body.write : []"
@@ -127,9 +114,7 @@ routes:
         query:
           type: object
           required: [path]
-          properties:
-            path: { type: string }
-            encoding: { type: string, enum: [utf8, base64] }
+          properties: { path: { type: string }, encoding: { type: string, enum: [utf8, base64] } }
     handler: !ref readFile
     inputs:
       path: !cel "request.query.path"

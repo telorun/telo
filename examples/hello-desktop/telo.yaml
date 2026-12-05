@@ -14,7 +14,7 @@ imports:
   App: ../../modules/app
   Console: ../../modules/console
   Desktop: ../../modules/desktop
-ports: { http: { env: PORT } }
+ports: { http: { env: PORT, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

@@ -13,7 +13,7 @@ imports:
   HttpClient: ../../../../http-client
   Run: ../../../../run
   Assert: ../../../../assert
-ports: { http: { env: PORT, default: 8941 } }
+ports: { http: { env: PORT, default: 0, protocol: http } }
 needs:
   site: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } }
   admin: { kind: Telo.PublicUrl, parameters: { port: http } }
@@ -87,7 +87,6 @@ with:
   - kind: Http.Server
     metadata: { name: server }
     listen:
-      address: 127.0.0.1
       port: !cel "ports.http"
     trustProxy: true
     openapi: { info: { title: Hosts, version: 1.0.0 } }

@@ -1,0 +1,137 @@
+kind: Telo.Application
+metadata:
+  name: ListenAddressTest
+  version: 1.0.0
+  description: |
+    A serving kind typing its endpoint `Telo.ListenAddress`: the port it binds must
+    carry the protocol the endpoint serves — `tlsProtocol` with `tls` set, else
+    `protocol` — and its written address must agree with the port's exposure,
+    directly, through a templated kind's forwarded field, and through a library input
+    fed from `ports.*` — at the top level or in a scope. An environment value is never
+    judged: the written default is.
+imports: { Assert: ../modules/assert, App: ../modules/app }
+targets:
+  - !ref testListenAddress
+---
+kind: Assert.Manifest
+metadata: { name: localPortOnLoopback }
+source: ./__fixtures__/listen-address/local-loopback.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: networkPortOnVariableDefault }
+source: ./__fixtures__/listen-address/variable-default.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: plainPortOnTlsEndpoint }
+source: ./__fixtures__/listen-address/tls-protocol.yaml
+expect:
+  errors:
+    - code: CEL_TYPE_ARGUMENT_MISMATCH
+      message: "CEL at 'listen.port' produces a value whose type arguments disagree with the field's: <protocol>: source names a \"acme\", target expects a \"acmes\""
+  runFails: "CEL_TYPE_ARGUMENT_MISMATCH"
+---
+kind: Assert.Manifest
+metadata: { name: tlsPortOnPlainEndpoint }
+source: ./__fixtures__/listen-address/plain-protocol.yaml
+expect:
+  errors:
+    - code: CEL_TYPE_ARGUMENT_MISMATCH
+      message: "CEL at 'listen.port' produces a value whose type arguments disagree with the field's: <protocol>: source names a \"acmes\", target expects a \"acme\""
+  runFails: "CEL_TYPE_ARGUMENT_MISMATCH"
+---
+kind: Assert.Manifest
+metadata: { name: loopbackBindTwoImportsDeep }
+source: ./__fixtures__/listen-address/library-nested.yaml
+expect:
+  errors:
+    - code: PORT_LOOPBACK_BIND
+      message: "Imported library 'OuterLib', reached through import 'Outer': Acme.Server/server in library 'ServerLib' ('listen.address', its port fed through variable 'port') binds '127.0.0.1'"
+  runFails: "ERR_PORT_LOOPBACK_BIND"
+---
+# A bind endpoint a choice writes is judged in each configuration, the finding
+# labelled with the one it holds in; the load refuses it like any analysis error.
+kind: Assert.Manifest
+metadata: { name: loopbackBindInRunningChoice }
+source: ./__fixtures__/listen-address/loopback-choice.yaml
+expect:
+  errors:
+    - code: PORT_LOOPBACK_BIND
+      message: "Acme.Server/server: 'listen' binds '127.0.0.1', a loopback address, but its port is ports.api, a network port: a runner exposing the port reaches nothing. Bind '0.0.0.0', or declare 'exposure: local' on ports.api when only this machine may connect. (when variables.loopback is true)"
+  runFails: "ERR_PORT_LOOPBACK_BIND"
+---
+kind: Assert.Manifest
+metadata: { name: loopbackBindThroughScopedImport }
+source: ./__fixtures__/listen-address/scoped-library-loopback.yaml
+expect:
+  errors:
+    - code: PORT_LOOPBACK_BIND
+      message: "Imported library 'ServerLib', reached through import 'Api': Acme.Server/server in library 'ServerLib' ('listen.address', its port fed through variable 'port') binds '127.0.0.1'"
+  runFails: "ERR_PORT_LOOPBACK_BIND"
+---
+# A templated kind forwards its port and address fields to its server: the
+# address left unset is judged as the template field's default.
+kind: Assert.Manifest
+metadata: { name: localPortForwardedThroughTemplate }
+source: ./__fixtures__/listen-address/template-forward.yaml
+expect:
+  errors:
+    - code: PORT_LOCAL_BIND_EXPOSED
+      message: "Self.Front/front: 'port' (forwarded to Acme.Server/server's 'listen') binds '0.0.0.0' (its default, the address left unset)"
+  runFails: "ERR_PORT_LOCAL_BIND_EXPOSED"
+---
+# The variable's `default:` is `0.0.0.0`; a loopback `HOST` supplied by name (the
+# child's env binding) is the operator's choice and boots.
+kind: Telo.Sequence
+metadata: { name: loopbackHostFromEnvironment }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ./__fixtures__/listen-address/variable-default.yaml
+    variables: { host: 127.0.0.1 }
+    ports: { api: 0 }
+targets:
+  - !ref app
+steps:
+  - name: loaded
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "resources.app.status.ports.api != null"
+      expected: true
+---
+kind: Assert.Manifest
+metadata: { name: serverLibraryChecksClean }
+source: ./__fixtures__/listen-address/server-lib/telo.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: forwardingLibraryChecksClean }
+source: ./__fixtures__/listen-address/outer-lib/telo.yaml
+expect: { errors: [] }
+---
+kind: Telo.Sequence
+metadata: { name: testListenAddress }
+steps:
+  - name: localLoopback
+    invoke: !ref localPortOnLoopback
+  - name: variableDefault
+    invoke: !ref networkPortOnVariableDefault
+  - name: plainOnTls
+    invoke: !ref plainPortOnTlsEndpoint
+  - name: tlsOnPlain
+    invoke: !ref tlsPortOnPlainEndpoint
+  - name: nested
+    invoke: !ref loopbackBindTwoImportsDeep
+  - name: runningChoice
+    invoke: !ref loopbackBindInRunningChoice
+  - name: scopedImport
+    invoke: !ref loopbackBindThroughScopedImport
+  - name: throughTemplate
+    invoke: !ref localPortForwardedThroughTemplate
+  - name: hostFromEnvironment
+    invoke: !ref loopbackHostFromEnvironment
+  - name: serverLibrary
+    invoke: !ref serverLibraryChecksClean
+  - name: forwardingLibrary
+    invoke: !ref forwardingLibraryChecksClean

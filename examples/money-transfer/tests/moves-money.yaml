@@ -23,18 +23,20 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8902 }
+    ports: { http: 0 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('money-transfer-moves-' + uuidv4())" } }
 targets:
   - !ref app
 steps:
   - name: before
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8902/api/accounts" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/accounts" }
   - name: transfer
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8902/api/transfers" }
-    inputs: { body: { from: 1, to: 2, amountCents: 2500 } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/transfers", body: { from: 1, to: 2, amountCents: 2500 } }
   - name: after
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8902/api/accounts" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/accounts" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

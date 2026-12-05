@@ -339,7 +339,9 @@ describe("CEL conformance vectors", () => {
     );
     const registered = [
       ...Object.keys(valueBrandBases()),
-      ...[...VALUE_TYPES.values()].filter((entry) => entry.members !== undefined).map(celTypeOfValueType),
+      ...[...VALUE_TYPES.values()]
+        .filter((entry) => entry.members !== undefined && entry.representation === "instance")
+        .map(celTypeOfValueType),
     ];
     expect(registered.filter((type) => !declared.has(type))).toEqual([]);
   });

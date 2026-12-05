@@ -10,7 +10,7 @@ imports:
   Desktop: ../../../../../../modules/desktop
   Http: ../../../../../../modules/http-server
   HttpDispatch: ../../../../../../modules/http-dispatch
-ports: { http: { env: DESKTOP_SIGNIN_PORT } }
+ports: { http: { env: DESKTOP_SIGNIN_PORT, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

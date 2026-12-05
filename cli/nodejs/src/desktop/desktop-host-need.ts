@@ -1,4 +1,4 @@
-import { DESKTOP_HOST_TYPE, needParametersWithDefaults, type NeedEnvironmentEntry } from "@telorun/analyzer";
+import { DESKTOP_HOST_TYPE, needParametersWithDefaults, readApplicationContract, type NeedEnvironmentEntry } from "@telorun/analyzer";
 import { isModulePathSentinel } from "@telorun/templating";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -107,7 +107,11 @@ export async function readDesktopHostNeed(
   const shape = loaded.needType(entry.need.type!);
   const parameters = needParametersWithDefaults(shape, entry.need.parameters) as Record<string, unknown>;
   const portKey = parameters.port as string;
-  const declaredDefault = (loaded.root.ports as Record<string, { default?: unknown }> | undefined)?.[portKey]?.default;
+  const contract = readApplicationContract(loaded.root, {
+    inputs: loaded.requirements.inputs,
+    dimensions: loaded.dimensions,
+  })!;
+  const declaredDefault = contract.ports.find((port) => port.name === portKey)?.default;
   const icon = parameters.icon;
   const iconAt = isModulePathSentinel(icon) ? rootModuleFile(icon.source, entry.declaredBy) : undefined;
   const productName = parameters.productName as string;
@@ -123,19 +127,9 @@ export async function readDesktopHostNeed(
       ...(typeof declaredDefault === "number" && Number.isInteger(declaredDefault) ? { declaredPort: declaredDefault } : {}),
       showInDock: parameters.showInDock !== false,
       callbackPaths: Array.isArray(parameters.callbackPaths) ? (parameters.callbackPaths as string[]) : [],
-      declaredEnv: declaredEnvNames(loaded.root),
+      declaredEnv: [...contract.variables, ...contract.secrets, ...contract.ports].map((input) => input.env).filter(Boolean),
     },
   };
-}
-
-function declaredEnvNames(root: Record<string, any>): string[] {
-  const names: string[] = [];
-  for (const block of ["variables", "secrets", "ports"]) {
-    for (const entry of Object.values((root[block] ?? {}) as Record<string, { env?: unknown } | null>)) {
-      if (typeof entry?.env === "string") names.push(entry.env);
-    }
-  }
-  return names;
 }
 
 function rootNamesDesktopHost(entryPath: string): boolean {

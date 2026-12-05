@@ -4,7 +4,7 @@
   "spec": "9. Host facilities",
   "request": {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "description": "Ask whether the host holds a socket for a `tcp` port number. A server asks before it binds, and binds as it otherwise would when the answer is that the host holds none.",
+    "description": "Ask whether a socket is held for a port number — by the host, or by a kernel that assigned it for a port supplied `0`. `transport` names the socket: `tcp` (the default), whose connections arrive as `Listener.Accept`, or `udp`, whose datagrams cross the two `datagram` channels the answer names. A server asks before it binds, and binds as it otherwise would when the answer is that none is held.",
     "type": "object",
     "properties": {
       "instance": {
@@ -15,6 +15,13 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 65535
+      },
+      "transport": {
+        "description": "The socket's transport; absent, `tcp`.",
+        "enum": [
+          "tcp",
+          "udp"
+        ]
       }
     },
     "required": [
@@ -25,7 +32,7 @@
   },
   "response": {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "description": "The listener handle and the address the host's socket is bound to, or a null `listener` when the host holds no socket for the port. A handle is released by `Listener.Release`; every connection the host admits for the port while it is held arrives as `Listener.Accept` naming it, none before this response.",
+    "description": "The listener handle, the address the held socket is bound to and who holds it, or a null `listener` when no socket is held for the port. A handle is released by `Listener.Release`. For a `tcp` claim, every connection admitted for the port while it is held arrives as `Listener.Accept` naming the handle, none before this response. For a `udp` claim, `inbound` and `outbound` name two channels of purpose `datagram`: the kernel opens `inbound` after this response and sends each datagram received for the port on it, and the controller opens `outbound` and sends each datagram to go out through it. The form matches the claim's transport: a controller refuses a datagram-form answer to a `tcp` claim and a stream-form answer to a `udp` claim.",
     "oneOf": [
       {
         "type": "object",
@@ -37,11 +44,53 @@
           "address": {
             "type": "string",
             "minLength": 1
+          },
+          "suppliedBy": {
+            "enum": [
+              "host",
+              "kernel"
+            ]
           }
         },
         "required": [
           "listener",
-          "address"
+          "address",
+          "suppliedBy"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "listener": {
+            "type": "string",
+            "minLength": 1
+          },
+          "address": {
+            "type": "string",
+            "minLength": 1
+          },
+          "suppliedBy": {
+            "enum": [
+              "host",
+              "kernel"
+            ]
+          },
+          "inbound": {
+            "type": "string",
+            "minLength": 1
+          },
+          "outbound": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "listener",
+          "address",
+          "suppliedBy",
+          "inbound",
+          "outbound"
         ],
         "additionalProperties": false
       },

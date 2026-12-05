@@ -3763,14 +3763,28 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   in a Library (`LIBRARY_ARG_KEY_REJECTED`).
 - `ports:` (Application only) — NAME-KEYED MAP. Each entry binds an `env:` var
   (required), optionally an `arg:` beside it, and optional `default:`; the
-  value is implicitly a port integer. Read as `ports.X`. An `Http.Server`
+  value is implicitly a port integer. Read as `ports.X`. `protocol:` is
+  REQUIRED and names what the port speaks (`http`, `https`, `grpc`, `mqtt`,
+  `dns`, or your own token; never `tcp` / `udp`, which a legacy entry is
+  rewritten from with `DEPRECATED_PORT_TRANSPORT_PROTOCOL`). `transport:`
+  (`tcp` default | `udp`) picks the brand of `ports.X`; `exposure:` (`network`
+  default | `local`) — a `local` port is never exposed by a runner or `--share`.
+  The value `0` (a `default:`, the env var, an `arg:`, an `App.Instance`
+  `ports:` value) asks the kernel for a free port on 127.0.0.1, which it holds
+  and hands to the server; `ports.X` then reads the assigned number, never `0`.
+  Only a server whose `listen` is typed `Telo.ListenAddress` (`{ address, port,
+  tls? }`, with `protocol` / `tlsProtocol` arguments) can serve a held socket;
+  a `ports:` entry no such endpoint reaches is `PORT_LISTENER_UNDECLARED`, and
+  at load with a held socket `ERR_PORT_LISTENER_UNDECLARED`. An `Http.Server`
   binds it under `listen:` — `listen: { port: !cel "ports.http" }`; the
   top-level `port:` / `host:` spelling is refused (`HTTP_SERVER_LISTEN_MOVED`)
   and `baseUrl:` does not exist (`SCHEMA_VIOLATION`). Set NO `listen.address`
   on an application's server — the default `0.0.0.0` is what a container, a
-  runner session and the studio reach it through. `address: 127.0.0.1` there
-  boots clean, reports nothing, and every URL the runner hands out answers 503;
-  loopback is for a mock server inside a test only. The address a server is
+  runner session and the studio reach it through. A loopback `address` on a
+  `network` port is `PORT_LOOPBACK_BIND` (and a non-loopback one on a `local`
+  port `PORT_LOCAL_BIND_EXPOSED`); a local-only app (an MCP server, an admin UI)
+  declares `exposure: local` on the port with `address: 127.0.0.1`. A server on
+  an assigned (`0`) port writes no address. The address a server is
   REACHED at is a public address need (below), never a value in the manifest.
 - **Every application serving HTTP declares its public address** — every
   `Http.Server`, whether or not it builds a link today:
@@ -4651,7 +4665,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   name wins; a prefixed one is `request.cookies['__Host-session']`), and a
   route's `request.schema.cookies` types and validates it.
 
-  HTTPS is `Http.Server.tls: { cert, key }` (each `{ file: … }` or
+  HTTPS is `Http.Server` `listen.tls: { cert, key }` beside `listen.port`, the port declared `protocol: https` (`http` with `tls`, or `https` without, is `CEL_TYPE_ARGUMENT_MISMATCH`; each `{ file: … }` or
   `{ pem: … }`; `minVersion: TLSv1.2 | TLSv1.3`), and mutual TLS adds
   `clientCa: [ … ]` with `clientCertificate: required` (no certificate, no
   connection) or `optional` (asks, admits anyone). Every request context has
@@ -4661,7 +4675,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   `subject.CN` a string, `via` `listener` | `proxy`) — both nullable, so guard
   them: `request.clientCertificate != null && request.clientCertificate.verified`.
   Under `optional` check `verified` yourself. Behind a TLS-terminating proxy
-  leave `tls:` out and set `trustProxy: true` with `forwardedClientCertificate:
+  leave `listen.tls` out and set `trustProxy: true` with `forwardedClientCertificate:
   { header: x-forwarded-client-cert, format: xfcc }` (`pem` for nginx,
   `base64-der` for Traefik); without `trustProxy` it is
   `HTTP_FORWARDED_CERTIFICATE_UNTRUSTED`. A forwarded certificate is
@@ -5970,7 +5984,7 @@ under `targets:`: it starts before the first step and is torn down after the
 last one, so the port is bound for exactly the length of the test and the run
 exits on its own. Supply the child's inputs by the names IT declares —
 `variables:` / `secrets:` / `ports:`, never environment-variable spellings —
-and give each test a port of its own so two can run at once. The child's own
+supply `ports: { <name>: 0 }` and read the number the child got from `resources.<instance>.status.ports.<name>` in a step's `inputs:` (compare it with `int(…)`), so two tests can run at once. The child's own
 `needs:` are supplied the same way, under `needs:` keyed by its need names, in
 an import's two forms: a `!ref` to a need or fulfilment of the test's own
 (handed over whole), or a map of the need type's fields
@@ -5994,15 +6008,14 @@ default and passes it on under the same name
       - kind: App.Instance
         metadata: { name: app }
         source: ../telo.yaml
-        ports: { http: 8931 }
+        ports: { http: 0 }
     targets:
       - !ref app
     steps:
       - name: call
-        invoke:
-          kind: HttpClient.Request
-          url: http://127.0.0.1:8931/v1/hello?name=World
-          method: GET
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs:
+          url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/v1/hello?name=World"
 
 The first step needs no retry: starting a child means its own `targets:` have
 been dispatched, so its server is already listening. `status.exitCode` is null

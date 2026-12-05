@@ -31,7 +31,7 @@ targets:
     invoke: !ref openUi
     inputs:
       url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
-ports: { http: { env: PORT, protocol: tcp, default: 8044 } }
+ports: { http: { env: PORT, protocol: http, default: 8044 } }
 needs:
   site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
   state: { kind: Telo.DurableDirectory }

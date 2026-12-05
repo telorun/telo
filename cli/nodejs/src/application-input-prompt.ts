@@ -196,8 +196,13 @@ export function terminalPrompter(
   return {
     async ask(entry) {
       for (const line of describeInput(entry)) out.errLine(line);
-      out.errPrompt(`${entry.env ?? entry.name}${entry.sensitive ? " (hidden)" : ""}: `);
-      const answer = await readAnswerLine(input, entry.sensitive, interrupts);
+      // A port asked for answers Enter as 0: the OS assigns a free one.
+      const freePort = entry.block === "ports";
+      out.errPrompt(
+        `${entry.env ?? entry.name}${entry.sensitive ? " (hidden)" : ""}${freePort ? " (Enter for a free port)" : ""}: `,
+      );
+      const line = await readAnswerLine(input, entry.sensitive, interrupts);
+      const answer = freePort && line !== null && line.trim() === "" ? "0" : line;
       // A hidden read echoes nothing, its line break included.
       if (entry.sensitive && input.isTTY === true) out.errLine();
       if (answer === null) out.errLine();

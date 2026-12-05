@@ -222,7 +222,7 @@ metadata: { name: HelloApp, version: 1.0.0 }
 imports:
   Http: oci://ghcr.io/telorun/http-server@<version>
   Hello: ./library.yaml
-ports: { http: { env: PORT, default: 8845 } }
+ports: { http: { env: PORT, protocol: http, default: 8845 } }
 targets:
   - !ref server
 ---

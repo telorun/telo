@@ -481,6 +481,14 @@ targets:
   - !ref addressNeedPort
   - !ref addressNeedPortUnknown
   - !ref addressNeedPortUdp
+  - !ref addressNeedPortLocal
+  - !ref portLoopbackBind
+  - !ref portLoopbackBindThroughLibrary
+  - !ref portLocalBindExposed
+  - !ref portLoopbackBindBesideSchemaError
+  - !ref portSupplyZero
+  - !ref portSupplyNegative
+  - !ref portSupplyPastRange
   - !ref addressNeedPrimaries
   - !ref addressNeedCustomDomains
   - !ref needFieldUndeclared
@@ -5440,6 +5448,78 @@ expect:
     - code: NEED_PARAMETERS_INVALID
       message: "Need 'site' names port 'dns', which is a 'udp' port"
   runFails: "ERR_NEED_PARAMETERS_INVALID"
+---
+kind: Assert.Manifest
+metadata: { name: addressNeedPortLocal }
+source: ./__fixtures__/needs/agreement/address-port-local/telo.yaml
+expect:
+  errors:
+    - code: NEED_PARAMETERS_INVALID
+      message: "Need 'site' (type 'Telo.PublicUrl') names port 'admin', which declares 'exposure: local'"
+    - code: NEED_PARAMETERS_INVALID
+      message: "Need 'hosts' (type 'Telo.PublicHostPattern') names port 'admin', which declares 'exposure: local'"
+  runFails: "ERR_NEED_PARAMETERS_INVALID"
+---
+# A bind endpoint's written address against its port's exposure.
+kind: Assert.Manifest
+metadata: { name: portLoopbackBind }
+source: ./__fixtures__/listen-address/loopback-network.yaml
+expect:
+  errors:
+    - code: PORT_LOOPBACK_BIND
+      message: "Acme.Server/server: 'listen' binds '127.0.0.1', a loopback address, but its port is ports.api, a network port"
+  runFails: "ERR_PORT_LOOPBACK_BIND"
+---
+kind: Assert.Manifest
+metadata: { name: portLoopbackBindThroughLibrary }
+source: ./__fixtures__/listen-address/library-loopback.yaml
+expect:
+  errors:
+    - code: PORT_LOOPBACK_BIND
+      message: "Imported library 'ServerLib', reached through import 'Api': Acme.Server/server in library 'ServerLib' ('listen.address', its port fed through variable 'port') binds '127.0.0.1', a loopback address"
+  runFails: "ERR_PORT_LOOPBACK_BIND"
+---
+kind: Assert.Manifest
+metadata: { name: portLocalBindExposed }
+source: ./__fixtures__/listen-address/local-unset.yaml
+expect:
+  errors:
+    - code: PORT_LOCAL_BIND_EXPOSED
+      message: "Acme.Server/server: 'listen' binds '0.0.0.0' (its default, the address left unset), which is not loopback, but its port is ports.admin, which declares 'exposure: local'"
+  runFails: "ERR_PORT_LOCAL_BIND_EXPOSED"
+---
+kind: Assert.Manifest
+metadata: { name: portLoopbackBindBesideSchemaError }
+source: ./__fixtures__/listen-address/loopback-with-schema-error.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/listen must NOT have additional properties ('backlog' is not allowed)" }
+    - { code: PORT_LOOPBACK_BIND, message: "Acme.Server/server: 'listen' binds '127.0.0.1'" }
+  runFails: "ERR_PORT_LOOPBACK_BIND"
+---
+# A port's supply bounds: `0` asks for a free port, which the kernel assigns and
+# holds at load, so it checks and runs clean…
+kind: Assert.Manifest
+metadata: { name: portSupplyZero }
+source: ./__fixtures__/port-supply/zero.yaml
+expect: { runs: true }
+---
+# …and a number outside 0–65535 is refused by both halves.
+kind: Assert.Manifest
+metadata: { name: portSupplyNegative }
+source: ./__fixtures__/port-supply/negative.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Telo.Application/PortNegative: /ports/api/default must be >= 0" }
+  runFails: "[SCHEMA_VIOLATION] Telo.Application/PortNegative: /ports/api/default must be >= 0"
+---
+kind: Assert.Manifest
+metadata: { name: portSupplyPastRange }
+source: ./__fixtures__/port-supply/past-range.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Telo.Application/PortPastRange: /ports/api/default must be <= 65535" }
+  runFails: "[SCHEMA_VIOLATION] Telo.Application/PortPastRange: /ports/api/default must be <= 65535"
 ---
 kind: Assert.Manifest
 metadata: { name: addressNeedPrimaries }

@@ -52,7 +52,7 @@ imports:
 targets:
   - !ref indexCorpus
   - !ref server
-ports: { http: { env: PORT, protocol: tcp, default: 8104 } }
+ports: { http: { env: PORT, protocol: http, default: 8104 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string } }
 variables:

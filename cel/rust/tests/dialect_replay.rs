@@ -67,6 +67,10 @@ fn cel_type_of_schema(schema: &Value, at: &str) -> Result<String, String> {
 
 fn host_type_of(entry: &Value, file: &str) -> Result<Option<NominalTypeDefinition>, String> {
     let name = entry.get("name").and_then(Value::as_str).ok_or_else(|| format!("{file}: has no `name`"))?.to_string();
+    // A structural shape (a `json` entry over `object`) carries no CEL name: its value reads as an object.
+    if entry.get("representation").and_then(Value::as_str) == Some("json") && entry.get("base").and_then(Value::as_str) == Some("object") {
+        return Ok(None);
+    }
     if let Some(members) = entry.get("members").and_then(Value::as_object) {
         let mut fields = PropertyMap::new();
         for (member, schema) in members {
@@ -177,8 +181,10 @@ fn a_schema_or_base_that_derives_no_cel_type_fails_naming_the_file_and_pointer()
     assert!(refusal.starts_with("telo-x.json#/members/a: "), "{refusal}");
     let nested = json!({ "name": "Telo.X", "members": { "a": { "type": "array", "items": { "type": "object" } } } });
     assert!(host_type_of(&nested, "telo-x.json").unwrap_err().starts_with("telo-x.json#/members/a/items: "));
-    let brand = json!({ "name": "Telo.X", "representation": "json", "base": "object" });
+    let brand = json!({ "name": "Telo.X", "representation": "json", "base": "array" });
     assert!(host_type_of(&brand, "telo-x.json").unwrap_err().starts_with("telo-x.json#/base: "));
+    let shape = json!({ "name": "Telo.X", "representation": "json", "base": "object", "members": { "a": { "type": "object" } } });
+    assert!(host_type_of(&shape, "telo-x.json").unwrap().is_none(), "a structural shape is no type");
 }
 
 #[test]

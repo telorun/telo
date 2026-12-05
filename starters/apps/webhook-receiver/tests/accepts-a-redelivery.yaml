@@ -18,12 +18,13 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: HttpClient.Client
 metadata: { name: provider }
-baseUrl: http://127.0.0.1:8047
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 credential: { kind: HttpClient.BearerToken, token: local-dev-token }
 ---
 kind: HttpClient.Request
@@ -60,7 +61,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8047 }
+    ports: { http: !cel "ports.http" }
     variables:
       dbFile: !cel "variables.scratchDir.joinPath('webhook-receiver-test.db')"
       sweepEvery: 200ms
@@ -88,11 +89,8 @@ steps:
   # No token at all, and a body the schema would refuse: the guard answers
   # first, so this is a 401 and not a 400.
   - name: unauthorized
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8047/webhooks/events
-      method: POST
-      body: { nonsense: true }
+    invoke: { kind: HttpClient.Request, method: POST, body: { nonsense: true } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/webhooks/events" }
   - name: letTheSweeperRun
     invoke: { kind: Timer.Delay }
     inputs: { duration: 1s }
@@ -125,7 +123,7 @@ with:
   - kind: App.Instance
     metadata: { name: restarted }
     source: ../telo.yaml
-    ports: { http: 8047 }
+    ports: { http: !cel "ports.http" }
     variables:
       dbFile: !cel "variables.scratchDir.joinPath('webhook-receiver-test.db')"
 targets:

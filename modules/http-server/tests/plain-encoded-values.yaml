@@ -9,6 +9,7 @@ metadata:
     Inbound, a body field declared `Telo.Timestamp` arrives in CEL as a
     timestamp, and text its encoding does not read is a 400.
 imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -51,7 +52,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8983 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref api
@@ -59,7 +60,8 @@ targets:
   - !ref server
 steps:
   - name: read
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8983/values, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/values" }
   - name: assertPlainForms
     inputs:
       actual: !cel "steps.read.result.body"
@@ -68,20 +70,17 @@ steps:
   - name: send
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8983/later
       method: POST
       body: { at: "2026-01-15T09:30:00+02:00" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/later" }
   - name: assertDecoded
     inputs:
       actual: !cel "steps.send.result.body"
       expected: { later: "2026-01-15T08:30:00Z" }
     invoke: { kind: Assert.Equals }
   - name: sendOutOfRange
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8983/later
-      method: POST
-      body: { at: "0000-01-01T00:00:00Z" }
+    invoke: { kind: HttpClient.Request, method: POST, body: { at: "0000-01-01T00:00:00Z" } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/later" }
   - name: assertRefused
     inputs:
       actual:

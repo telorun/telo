@@ -26,7 +26,7 @@ const NETWORK = "telo_default";
 const VOLUME = "telo_runner-bundles";
 const SUPERVISOR = { build: "0123456789abcdef", subpath: ".supervisor/0123456789abcdef" };
 const APPS = [
-  { name: "web", entryRelativePath: "telo.yaml", ports: [{ port: 3000, protocol: "tcp" as const }] },
+  { name: "web", entryRelativePath: "telo.yaml", ports: [{ port: 3000, protocol: "http", transport: "tcp" as const, exposure: "network" as const }] },
   { name: "worker", entryRelativePath: "worker.yaml", ports: [] },
 ];
 const AGENT = {
@@ -237,7 +237,7 @@ describe.skipIf(NO_LOOPBACK_ALIASES)("a session's containers", () => {
     const backend = boot();
     const r = recorder();
     const workload = await backend.create(spec("s1"), r.callbacks);
-    workload.applyDeclaredPorts!("web", [...APPS[0]!.ports, { port: 9331, protocol: "tcp" }, { port: 4000, protocol: "tcp" }]);
+    workload.applyDeclaredPorts!("web", [...APPS[0]!.ports, { port: 9331, protocol: "http", transport: "tcp", exposure: "network" }, { port: 4000, protocol: "http", transport: "tcp", exposure: "network" }]);
     expect(r.endpoints.at(-1)).toEqual({
       app: "web",
       rejected: [
@@ -262,7 +262,7 @@ describe.skipIf(NO_LOOPBACK_ALIASES)("the origins a session's ports are served o
     const agent = { ...AGENT, env: { ...AGENT.env, AGENT_TOKEN: "agent-token" } };
     const workload = await backend.create(spec("s1", { agent }), recorder().callbacks);
     expect(workload.portForOrigin(served)).toBe(3000);
-    await workload.applyDeclaredPorts!("web", [...APPS[0]!.ports, { port: 4000, protocol: "tcp" }]);
+    await workload.applyDeclaredPorts!("web", [...APPS[0]!.ports, { port: 4000, protocol: "http", transport: "tcp", exposure: "network" }]);
     expect(workload.portForOrigin("http://4000-s1.run.telo.localhost:8060")).toBe(4000);
     for (const origin of [
       "http://8080-s1-agent.run.telo.localhost:8060",
@@ -280,7 +280,7 @@ describe.skipIf(NO_LOOPBACK_ALIASES)("the origins a session's ports are served o
   });
 
   it("are none when no app holds the session's name, or ports are published to the host", async () => {
-    const two = [APPS[0]!, { ...APPS[1]!, ports: [{ port: 4000, protocol: "tcp" as const }] }];
+    const two = [APPS[0]!, { ...APPS[1]!, ports: [{ port: 4000, protocol: "http", transport: "tcp" as const, exposure: "network" as const }] }];
     const ambiguous = await boot(BASE).create(spec("s1", { apps: two }), recorder().callbacks);
     expect(ambiguous.portForOrigin(served)).toBeUndefined();
     await engine.close();

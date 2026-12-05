@@ -14,13 +14,17 @@ imports:
   Server: ../../http-server
   Assert: ../../assert
   Private: ./__fixtures__/tls-client/telo.yaml
+ports:
+  http: { env: TELO_TEST_PORT, protocol: https, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: https, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: https, default: 0 }
 targets:
   - !ref test
 ---
 # A client that trusts the private CA.
 kind: Http.Client
 metadata: { name: trusting }
-baseUrl: https://127.0.0.1:8941
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http }}"
 tls:
   ca:
     - file: !module-path ./__fixtures__/tls/ca.pem
@@ -28,19 +32,19 @@ tls:
 # Default trust: the system roots do not know the private CA.
 kind: Http.Client
 metadata: { name: defaultTrust }
-baseUrl: https://127.0.0.1:8941
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http }}"
 ---
 # Trusts a different CA, in the same application as `trusting`.
 kind: Http.Client
 metadata: { name: otherCa }
-baseUrl: https://127.0.0.1:8941
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http }}"
 tls:
   ca:
     - file: !module-path ./__fixtures__/tls/other-ca.pem
 ---
 kind: Http.Client
 metadata: { name: mutual }
-baseUrl: https://127.0.0.1:8942
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http2 }}"
 tls:
   ca:
     - file: !module-path ./__fixtures__/tls/ca.pem
@@ -51,7 +55,7 @@ tls:
 ---
 kind: Http.Client
 metadata: { name: noClientCert }
-baseUrl: https://127.0.0.1:8942
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http2 }}"
 tls:
   ca:
     - file: !module-path ./__fixtures__/tls/ca.pem
@@ -59,7 +63,7 @@ tls:
 # A certificate signed by a CA the server does not trust.
 kind: Http.Client
 metadata: { name: rogueClientCert }
-baseUrl: https://127.0.0.1:8942
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http2 }}"
 tls:
   ca:
     - file: !module-path ./__fixtures__/tls/ca.pem
@@ -71,14 +75,14 @@ tls:
 # The server's certificate lists only `server.test`; the URL says 127.0.0.1.
 kind: Http.Client
 metadata: { name: wrongName }
-baseUrl: https://127.0.0.1:8943
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http3 }}"
 tls:
   ca:
     - file: !module-path ./__fixtures__/tls/ca.pem
 ---
 kind: Http.Client
 metadata: { name: overriddenName }
-baseUrl: https://127.0.0.1:8943
+baseUrl: !interpolate "https://127.0.0.1:${{ ports.http3 }}"
 tls:
   ca:
     - file: !module-path ./__fixtures__/tls/ca.pem
@@ -87,7 +91,7 @@ tls:
 # A derived kind: its own fields reach the inherited tls through base:.
 kind: Private.PrivateApiClient
 metadata: { name: derived }
-host: 127.0.0.1:8942
+host: !interpolate "127.0.0.1:${{ ports.http2 }}"
 caPem: !include-text ./__fixtures__/tls/ca.pem
 clientCertPem: !include-text ./__fixtures__/tls/client.pem
 clientKeyPem: !include-text ./__fixtures__/tls/client.key
@@ -110,34 +114,37 @@ metadata: { name: test }
 with:
   - kind: Server.Server
     metadata: { name: tlsServer }
-    listen: { address: 127.0.0.1, port: 8941 }
+    listen:
+      port: !cel "ports.http"
+      tls:
+        cert: { file: !module-path ./__fixtures__/tls/server.pem }
+        key: { file: !module-path ./__fixtures__/tls/server.key }
     openapi: { info: { title: TLS, version: 1.0.0 } }
-    tls:
-      cert: { file: !module-path ./__fixtures__/tls/server.pem }
-      key: { file: !module-path ./__fixtures__/tls/server.key }
     mounts:
       - path: /
         mount: !ref api
   - kind: Server.Server
     metadata: { name: mutualServer }
-    listen: { address: 127.0.0.1, port: 8942 }
+    listen:
+      port: !cel "ports.http2"
+      tls:
+        cert: { file: !module-path ./__fixtures__/tls/server.pem }
+        key: { file: !module-path ./__fixtures__/tls/server.key }
+        clientCa:
+          - file: !module-path ./__fixtures__/tls/ca.pem
+        clientCertificate: required
     openapi: { info: { title: mTLS, version: 1.0.0 } }
-    tls:
-      cert: { file: !module-path ./__fixtures__/tls/server.pem }
-      key: { file: !module-path ./__fixtures__/tls/server.key }
-      clientCa:
-        - file: !module-path ./__fixtures__/tls/ca.pem
-      clientCertificate: required
     mounts:
       - path: /
         mount: !ref api
   - kind: Server.Server
     metadata: { name: namedServer }
-    listen: { address: 127.0.0.1, port: 8943 }
+    listen:
+      port: !cel "ports.http3"
+      tls:
+        cert: { file: !module-path ./__fixtures__/tls/named-server.pem }
+        key: { file: !module-path ./__fixtures__/tls/named-server.key }
     openapi: { info: { title: Named, version: 1.0.0 } }
-    tls:
-      cert: { file: !module-path ./__fixtures__/tls/named-server.pem }
-      key: { file: !module-path ./__fixtures__/tls/named-server.key }
     mounts:
       - path: /
         mount: !ref api

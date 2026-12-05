@@ -31,7 +31,7 @@ imports:
   CacheMemory: ../../../modules/cache-memory
 targets:
   - !ref app
-ports: { http: { env: PORT, protocol: tcp, default: 8101 } }
+ports: { http: { env: PORT, protocol: http, default: 8101 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   orderLimitCents:

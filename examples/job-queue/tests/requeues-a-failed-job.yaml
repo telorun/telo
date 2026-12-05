@@ -25,14 +25,14 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8883 }
+    ports: { http: 0 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('job-queue-requeue')" } }
 targets:
   - !ref app
 steps:
   - name: add
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8883/api/jobs" }
-    inputs: { body: { jobType: email, seconds: 0, failFirst: 10 } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/jobs", body: { jobType: email, seconds: 0, failFirst: 10 } }
   - { name: seen, value: { n: 0, status: "", attempts: "", lastError: "" } }
   - name: awaitFailed
     while: !cel "steps.seen.result.status != 'failed' && steps.seen.result.n < 60"
@@ -41,7 +41,8 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 500ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8883/api/jobs" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/jobs" }
       - name: seen
         value:
           n: !cel "steps.seen.result.n + 1"
@@ -49,10 +50,11 @@ steps:
           attempts: !cel "steps.read.result.body.jobs.filter(j, j.id == steps.add.result.body.id).map(j, string(j.attempts)).join('')"
           lastError: !cel "steps.read.result.body.jobs.filter(j, j.id == steps.add.result.body.id).map(j, j.lastError).join('')"
   - name: requeue
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8883/api/jobs/requeue" }
-    inputs: { body: { id: !cel "steps.add.result.body.id" } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/jobs/requeue", body: { id: !cel "steps.add.result.body.id" } }
   - name: after
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8883/api/jobs" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/jobs" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

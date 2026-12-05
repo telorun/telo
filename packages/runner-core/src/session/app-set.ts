@@ -7,6 +7,7 @@ import {
   type SessionConfig,
 } from "../contract.js";
 import { BundlePathError, normalizeBundlePath } from "./bundle-path.js";
+import { readPortMapping } from "./port-mapping.js";
 import { SessionRefusal } from "./session-refusal.js";
 
 /** A DNS label — the app name appears in a container name and in every run
@@ -59,15 +60,15 @@ export function resolveApps(declared: SessionAppSpec[], teloVersions: boolean): 
       throw err;
     }
 
-    const ports = spec.ports ?? [];
+    const ports = (spec.ports ?? []).map(readPortMapping);
     for (const port of ports) {
-      const key = `${port.protocol}/${port.port}`;
+      const key = `${port.transport}/${port.port}`;
       const owner = portOwner.get(key);
       if (owner) {
         throw new SessionRefusal(
           400,
           "port_conflict",
-          `apps '${owner}' and '${spec.name}' both declare ${port.protocol} port ${port.port}; ` +
+          `apps '${owner}' and '${spec.name}' both declare ${port.transport} port ${port.port}; ` +
             `session hosts carry no app name, so the two would be indistinguishable`,
         );
       }
@@ -95,7 +96,7 @@ export function resolveApps(declared: SessionAppSpec[], teloVersions: boolean): 
     apps.push({
       name: spec.name,
       entryRelativePath,
-      ports: ports.map((p) => ({ port: p.port, protocol: p.protocol })),
+      ports,
       ...(spec.telo !== undefined ? { telo: spec.telo } : {}),
     });
   }
@@ -162,12 +163,12 @@ export function refuseReservedPorts(backend: RunnerBackend, apps: BackendAppSpec
   const reserved = backend.reservedPorts?.(apps) ?? [];
   for (const app of apps) {
     for (const port of app.ports) {
-      const taken = reserved.find((r) => r.port === port.port && r.protocol === port.protocol);
+      const taken = reserved.find((r) => r.port === port.port && r.protocol === port.transport);
       if (!taken) continue;
       throw new SessionRefusal(
         400,
         "port_conflict",
-        `app '${app.name}' declares ${port.protocol} port ${port.port}, which this runner reserves ` +
+        `app '${app.name}' declares ${port.transport} port ${port.port}, which this runner reserves ` +
           `for ${taken.purpose}${taken.app === undefined ? "" : ` of app '${taken.app}'`}`,
       );
     }
@@ -230,5 +231,5 @@ export function agentPortClash(
   agent: RunnerAgent,
   apps: BackendAppSpec[],
 ): BackendAppSpec | undefined {
-  return apps.find((a) => a.ports.some((p) => p.protocol === "tcp" && p.port === agent.port));
+  return apps.find((a) => a.ports.some((p) => p.transport === "tcp" && p.port === agent.port));
 }

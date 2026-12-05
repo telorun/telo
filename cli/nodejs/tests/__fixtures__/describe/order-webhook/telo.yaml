@@ -20,7 +20,7 @@ targets:
   - !ref migrate
   - !ref server
   - !ref sweeper
-ports: { http: { env: PORT, protocol: tcp, default: 8099 } }
+ports: { http: { env: PORT, protocol: http, default: 8099 } }
 variables:
   sweepEvery: { env: SWEEP_EVERY, type: string, default: "3s" }
   dbFile:

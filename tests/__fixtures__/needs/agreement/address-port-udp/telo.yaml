@@ -4,8 +4,5 @@ metadata:
   version: 0.0.0
   description: An address need naming a udp port.
 ports:
-  dns: { env: DNS_PORT, protocol: udp, default: 5353 }
-needs:
-  site:
-    kind: Telo.PublicUrl
-    parameters: { port: dns }
+  dns: { env: DNS_PORT, protocol: dns, transport: udp, default: 5353 }
+needs: { site: { kind: Telo.PublicUrl, parameters: { port: dns } } }

@@ -1,0 +1,8 @@
+units:
+  packages/runner-core: Added
+body: A /v1 session port mapping now carries the application protocol as `protocol`
+  (`http`, `https`, `grpc`, `mqtt`, ...) with required `transport` (`tcp` | `udp`) and
+  `exposure` (`network` | `local`); a mapping without them is still read with the old
+  meaning (its `protocol` as the transport, `tcp` meaning `http`, exposure `network`).
+  This changes what `protocol` means for implementers of the contract. A runner never
+  exposes, dials or publishes a local port, and tcp/udp decisions use the transport.

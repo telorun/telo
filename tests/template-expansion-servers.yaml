@@ -3,13 +3,17 @@ metadata:
   name: TemplateExpansionServersTest
   version: 1.0.0
   description: >-
-    One server or two, decided by the instance's ports: equal ports mount both
-    APIs on one server, different ports start a second server for the admin API.
+    One server or two, decided by the instance: one mounts both APIs on one
+    server, the other starts a second server for the admin API on its own port.
 imports:
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Run: ../modules/run
   Assert: ../modules/assert
+ports:
+  http: { env: PORT, protocol: http, default: 0 }
+  api: { env: API_PORT, protocol: http, default: 0 }
+  admin: { env: ADMIN_PORT, protocol: http, default: 0 }
 targets:
   - !ref test
   - !ref serversStarted
@@ -45,10 +49,11 @@ metadata: { name: Service }
 capability: Telo.Service
 schema:
   type: object
-  required: [port, adminPort, api, admin]
+  required: [port, api, admin]
   properties:
     port: { type: integer, x-telo-eval: compile }
     adminPort: { type: integer, x-telo-eval: compile }
+    separateAdmin: { type: boolean, default: false }
     api: { x-telo-ref: { kind: Telo.Mount, use: dependency } }
     admin: { x-telo-ref: { kind: Telo.Mount, use: dependency } }
 targets:
@@ -58,10 +63,10 @@ targets:
     mounts:
       - { path: /, mount: !cel "self.api" }
       - !if
-        if: !cel "self.adminPort == self.port"
+        if: !cel "!self.separateAdmin"
         then: { path: /admin, mount: !cel "self.admin" }
   - !if
-    if: !cel "self.adminPort != self.port"
+    if: !cel "self.separateAdmin"
     then:
       kind: Http.Server
       listen:
@@ -73,40 +78,44 @@ kind: Telo.Sequence
 metadata: { name: test }
 with:
   - kind: Self.Service
-    metadata: { name: same }
-    port: 9751
-    adminPort: 9751
+    metadata: { name: shared }
+    port: !cel "ports.http"
     api: !ref api
     admin: !ref admin
   - kind: Self.Service
-    metadata: { name: differ }
-    port: 9752
-    adminPort: 9753
+    metadata: { name: separate }
+    port: !cel "ports.api"
+    adminPort: !cel "ports.admin"
+    separateAdmin: true
     api: !ref api
     admin: !ref admin
 targets:
-  - !ref same
-  - !ref differ
+  - !ref shared
+  - !ref separate
 steps:
-  - name: sameApi
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9751/hello", method: GET, timeout: 60000 }
-  - name: sameAdmin
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9751/admin/hello", method: GET, timeout: 60000 }
-  - name: differApi
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9752/hello", method: GET, timeout: 60000 }
-  - name: differAdmin
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9753/hello", method: GET, timeout: 60000 }
+  - name: sharedApi
+    invoke: { kind: HttpClient.Request, method: GET, timeout: 60000 }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/hello" }
+  - name: sharedAdmin
+    invoke: { kind: HttpClient.Request, method: GET, timeout: 60000 }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/admin/hello" }
+  - name: separateApi
+    invoke: { kind: HttpClient.Request, method: GET, timeout: 60000 }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.api }}/hello" }
+  - name: separateAdmin
+    invoke: { kind: HttpClient.Request, method: GET, timeout: 60000 }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.admin }}/hello" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        - !cel "steps.sameApi.result.body.message"
-        - !cel "steps.sameAdmin.result.body.message"
-        - !cel "steps.differApi.result.body.message"
-        - !cel "steps.differAdmin.result.body.message"
+        - !cel "steps.sharedApi.result.body.message"
+        - !cel "steps.sharedAdmin.result.body.message"
+        - !cel "steps.separateApi.result.body.message"
+        - !cel "steps.separateAdmin.result.body.message"
       expected: [hello, hello, hello, hello]
 ---
-# Two instances start three servers: `same` the first only, `differ` both.
+# Two instances start three servers: `shared` the first only, `separate` both.
 kind: Assert.Events
 metadata: { name: serversStarted }
 filter:

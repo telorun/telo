@@ -1,0 +1,46 @@
+{
+  "$comment": "A structural shape: a `json` entry over `object` declaring `members` is an ordinary object whose members are added to the slot's own properties, never a brand. `bind` marks a value as a local bind endpoint, which the port checks find by that key; `transport` picks the brand of `port`, and `protocol` / `tlsProtocol` hand `port` the protocol it must carry, chosen by whether `tls` is present.",
+  "name": "Telo.ListenAddress",
+  "representation": "json",
+  "base": "object",
+  "members": {
+    "address": {
+      "type": "string",
+      "default": "0.0.0.0",
+      "description": "The local interface to bind. `0.0.0.0` accepts other machines; a loopback address accepts this machine only."
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "description": "The port to bind, a `Telo.TcpPort` or `Telo.UdpPort` as `transport` picks."
+    },
+    "tls": {
+      "type": "object",
+      "description": "Present when the endpoint terminates TLS itself; what it holds is the serving kind's own schema."
+    }
+  },
+  "bind": { "address": "address", "port": "port" },
+  "parameters": [
+    {
+      "name": "transport",
+      "memberType": {
+        "member": "port",
+        "types": { "tcp": "Telo.TcpPort", "udp": "Telo.UdpPort" },
+        "default": "tcp"
+      },
+      "description": "The transport the endpoint binds: `tcp` (the default) or `udp`."
+    },
+    {
+      "name": "protocol",
+      "memberArgument": { "member": "port", "parameter": "protocol", "when": { "absent": "tls" } },
+      "description": "The application protocol (or a list of them) the endpoint serves in the clear. Omitted means any protocol."
+    },
+    {
+      "name": "tlsProtocol",
+      "memberArgument": { "member": "port", "parameter": "protocol", "when": { "present": "tls" } },
+      "description": "The application protocol (or a list of them) the endpoint serves when `tls` is set. Omitted means any protocol."
+    }
+  ],
+  "description": "The local endpoint a server accepts connections on: the interface `address` (default `0.0.0.0`), the `port`, and `tls` when the server terminates TLS itself. A local bind, never a connect target — a client reaching a service names a URL or a host and port instead."
+}

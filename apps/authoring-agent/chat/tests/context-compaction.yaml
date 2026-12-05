@@ -35,6 +35,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/context-compaction
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -51,7 +54,7 @@ metadata: { name: create }
 steps:
   - name: post
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18529/conversations, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations", method: POST }
 outputs:
   id: !cel "steps.post.result.body.id"
 ---
@@ -68,7 +71,7 @@ steps:
   - name: post
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18529/chat
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
       method: POST
       body:
         conversationId: !cel "inputs.conversationId"
@@ -90,7 +93,7 @@ steps:
     timeout: 30000
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18529/chat/${{ inputs.turnId }}/events"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/events"
       responseType: stream
   - name: frames
     invoke: { kind: Sse.Decoder }
@@ -142,7 +145,7 @@ steps:
   - name: send
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18529/conversations/${{ inputs.conversationId }}/turns?from=${{ inputs.from }}&revision=${{ inputs.revision }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ inputs.conversationId }}/turns?from=${{ inputs.from }}&revision=${{ inputs.revision }}"
       method: DELETE
 outputs:
   status: !cel "steps.send.result.status"
@@ -161,7 +164,7 @@ steps:
   - name: get
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18529${{ inputs.path }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}${{ inputs.path }}"
 outputs:
   status: !cel "steps.get.result.status"
   body: !cel "steps.get.result.body"
@@ -179,7 +182,7 @@ inputType:
 steps:
   - name: sent
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18528/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: notYet
     if: !cel >-
       !steps.sent.result.body.requests.exists(r, json(r).contains(inputs.text)
@@ -204,7 +207,7 @@ inputType:
 steps:
   - name: sent
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18528/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
 outputs:
   request: !cel >-
     steps.sent.result.body.requests.filter(r, json(r.input).contains(inputs.text)
@@ -217,7 +220,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18528 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   - name: prepare
@@ -237,13 +240,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18529 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18528/mcp
-            modelEndpoint: http://127.0.0.1:18528/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
             maxContextTokens: 10
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
@@ -272,7 +275,7 @@ steps:
         - name: continued
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18529/chat/${{ steps.t3.result.turnId }}/continue"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.t3.result.turnId }}/continue"
             method: POST
         - name: continuedDrained
           invoke: !ref drain
@@ -319,7 +322,7 @@ steps:
         - name: truncated
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18529/conversations/${{ steps.conversation.result.id }}/turns?from=${{ steps.t3.result.turnId }}&revision=${{ steps.current.result.body.revision }}"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.conversation.result.id }}/turns?from=${{ steps.t3.result.turnId }}&revision=${{ steps.current.result.body.revision }}"
             method: DELETE
         - name: t4
           invoke: !ref turn
@@ -331,7 +334,7 @@ steps:
         - name: branched
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18529/conversations/${{ steps.conversation.result.id }}/branch"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.conversation.result.id }}/branch"
             method: POST
             body: { throughTurnId: !cel "steps.t4.result.turnId" }
         - name: branchRecords
@@ -386,7 +389,7 @@ steps:
         - name: eContinued
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18529/chat/${{ steps.e2.result.turnId }}/continue"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.e2.result.turnId }}/continue"
             method: POST
         - name: eContinuedDrained
           invoke: !ref drain
@@ -416,7 +419,7 @@ steps:
         - name: fContinued
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18529/chat/${{ steps.f2.result.turnId }}/continue"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.f2.result.turnId }}/continue"
             method: POST
         - name: fContinuedDrained
           invoke: !ref drain
@@ -426,7 +429,7 @@ steps:
           inputs: { path: !interpolate "/conversations/${{ steps.f.result.id }}/records" }
         - name: allSent
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18528/requests }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
         - name: unusableSummaries
           invoke: { kind: Assert.Equals }
           inputs:

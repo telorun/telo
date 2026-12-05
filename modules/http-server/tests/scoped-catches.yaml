@@ -10,6 +10,7 @@ metadata:
     mistake shows up as a wrong string rather than as a coincidentally equal
     status code.
 imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -119,7 +120,7 @@ routes:
 # rather than raise on it — that is what `throwOnHttpError: false` is for.
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:8951
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -131,7 +132,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8951 }
+    listen: { port: !cel "ports.http" }
     catches:
       - when: !cel "error.code == 'ERR_OUTPUT_INVALID'"
         status: 502
@@ -148,7 +149,7 @@ targets:
 steps:
   # The router's list renders a code the route says nothing about.
   - name: hitNotFound
-    inputs: { url: "http://127.0.0.1:8951/not-found" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/not-found" }
     invoke: !ref fetchJson
   - name: assertRouterRendered
     inputs:
@@ -160,7 +161,7 @@ steps:
 
   # A route entry beats the router entry matching the same code.
   - name: hitOverridden
-    inputs: { url: "http://127.0.0.1:8951/overridden" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/overridden" }
     invoke: !ref fetchJson
   - name: assertRouteWins
     inputs:
@@ -173,7 +174,7 @@ steps:
   # A route list that declines does not stop the outer rungs: declaring one entry
   # must not opt the route out of everything else its scopes render.
   - name: hitDeclined
-    inputs: { url: "http://127.0.0.1:8951/declined" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/declined" }
     invoke: !ref fetchJson
   - name: assertFallsPastRouteList
     inputs:
@@ -186,7 +187,7 @@ steps:
   # The server's list renders a throw that escaped the whole router — the rung
   # that only exists because an unclaimed throw now leaves the mount.
   - name: hitServerRendered
-    inputs: { url: "http://127.0.0.1:8951/server-rendered" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/server-rendered" }
     invoke: !ref fetchJson
   - name: assertServerRendered
     inputs:
@@ -198,7 +199,7 @@ steps:
 
   # No rung claims it — the 500 problem, its detail the code's built-in text.
   - name: hitUnclaimed
-    inputs: { url: "http://127.0.0.1:8951/unclaimed?id=not-a-number" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/unclaimed?id=not-a-number" }
     invoke: !ref fetchJson
   - name: assertUnclaimedProblem
     inputs:

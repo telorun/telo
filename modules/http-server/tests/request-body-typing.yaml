@@ -8,6 +8,7 @@ metadata:
     slot of any type and its members stay readable. Declaring it types the same
     expression, and `request.headers` is a map whatever the route declares.
 imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
   - !ref testDeclaredBodyIsTyped
@@ -65,7 +66,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8992 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref api
@@ -73,17 +74,11 @@ targets:
   - !ref server
 steps:
   - name: sendArray
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8992/items
-      method: POST
-      body: ["a", "b"]
+    invoke: { kind: HttpClient.Request, method: POST, body: ["a", "b"] }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/items" }
   - name: sendObject
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8992/note
-      method: POST
-      body: { note: "kept" }
+    invoke: { kind: HttpClient.Request, method: POST, body: { note: "kept" } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/note" }
   - name: assertBothReached
     inputs:
       actual:

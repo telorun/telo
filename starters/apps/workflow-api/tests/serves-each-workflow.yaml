@@ -16,7 +16,6 @@ targets:
 ---
 kind: HttpClient.Request
 metadata: { name: call }
-client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8111 }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -24,7 +23,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8111 }
+    ports: { http: 0 }
     variables: { orderLimitCents: 10000 }
 targets:
   - !ref app
@@ -32,7 +31,7 @@ steps:
   - name: standard
     invoke: !ref call
     inputs:
-      url: /orders/quote
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/orders/quote"
       method: POST
       body:
         tier: standard
@@ -40,7 +39,7 @@ steps:
   - name: gold
     invoke: !ref call
     inputs:
-      url: /orders/quote
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/orders/quote"
       method: POST
       body:
         tier: gold
@@ -61,7 +60,7 @@ steps:
   - name: order
     invoke: !ref call
     inputs:
-      url: /orders
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/orders"
       method: POST
       body:
         tier: silver
@@ -69,7 +68,7 @@ steps:
   - name: tooLarge
     invoke: !ref call
     inputs:
-      url: /orders
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/orders"
       method: POST
       body:
         tier: standard
@@ -77,7 +76,7 @@ steps:
   - name: malformed
     invoke: !ref call
     inputs:
-      url: /orders
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/orders"
       method: POST
       body:
         tier: platinum

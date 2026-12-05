@@ -15,6 +15,9 @@ imports:
   CacheMemory: ../../cache-memory
   Run: ../../run
   Assert: ../../assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets: [ !ref testRun ]
 ---
 kind: Run.Value
@@ -56,13 +59,13 @@ window: "60s"
 ---
 kind: McpClient.HttpClient
 metadata: { name: retrying }
-url: http://127.0.0.1:9391/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: telo-test, version: 1.0.0 }
 retry: { attempts: 2, initialDelay: 10ms, jitter: none }
 ---
 kind: McpClient.HttpClient
 metadata: { name: plain }
-url: http://127.0.0.1:9392/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/mcp"
 clientInfo: { name: telo-test, version: 1.0.0 }
 ---
 kind: McpClient.ToolsList
@@ -78,7 +81,7 @@ metadata: { name: testRun }
 with:
   - kind: Http.Server
     metadata: { name: retriedServer }
-    listen: { address: 127.0.0.1, port: 9391 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /mcp
         mount: !ref mcpRetried
@@ -99,7 +102,7 @@ with:
               status: 503
   - kind: Http.Server
     metadata: { name: plainServer }
-    listen: { address: 127.0.0.1, port: 9392 }
+    listen: { port: !cel "ports.http2" }
     mounts:
       - path: /mcp
         mount: !ref mcpPlain

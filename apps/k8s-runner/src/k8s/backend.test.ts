@@ -31,7 +31,7 @@ const config = loadK8sRunnerConfig({
 const log = { info() {}, warn() {} };
 
 const APPS = [
-  { name: "web", entryRelativePath: "telo.yaml", ports: [{ port: 3000, protocol: "tcp" as const }] },
+  { name: "web", entryRelativePath: "telo.yaml", ports: [{ port: 3000, protocol: "http", transport: "tcp" as const, exposure: "network" as const }] },
   { name: "worker", entryRelativePath: "worker.yaml", ports: [] },
 ];
 const AGENT = {
@@ -228,7 +228,7 @@ describe.skipIf(NO_LOOPBACK_ALIASES)("running an app", () => {
     const backend = boot();
     const r = recorder();
     const workload = await backend.create(spec("s1"), r.callbacks);
-    workload.applyDeclaredPorts!("web", [...APPS[0]!.ports, { port: 9331, protocol: "tcp" }]);
+    workload.applyDeclaredPorts!("web", [...APPS[0]!.ports, { port: 9331, protocol: "http", transport: "tcp", exposure: "network" }]);
     await expect.poll(() => r.endpoints.at(-1)).toEqual({
       app: "web",
       rejected: [
@@ -240,7 +240,9 @@ describe.skipIf(NO_LOOPBACK_ALIASES)("running an app", () => {
 
 const tcp = (port: number, ...publicHosts: string[]) => ({
   port,
-  protocol: "tcp" as const,
+  protocol: "http",
+  transport: "tcp" as const,
+  exposure: "network" as const,
   ...(publicHosts.length > 0 ? { publicHosts } : {}),
 });
 

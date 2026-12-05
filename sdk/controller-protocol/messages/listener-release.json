@@ -4,7 +4,7 @@
   "spec": "9. Host facilities",
   "request": {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "description": "Release a listener handle, the inverse of `Listener.Claim`. No connection is handed over after it is answered; the host holds what it admits until the port is claimed again. Connections already handed over are untouched. Idempotent.",
+    "description": "Release a listener handle, the inverse of `Listener.Claim`. No connection or datagram is handed over after it is answered; the holder holds what arrives until the port is claimed again. Connections already handed over are untouched; a datagram claim's `inbound` channel is closed after the answer. Idempotent.",
     "type": "object",
     "properties": {
       "instance": {

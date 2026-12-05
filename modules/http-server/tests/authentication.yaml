@@ -20,6 +20,7 @@ imports:
   Jose: ../../jose
   HttpDispatch: ../../http-dispatch
   KvStoreMemory: ../../kv-store-memory
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -35,35 +36,35 @@ metadata: { name: apiKeys }
 keys: !ref issuerKeys
 issuer: https://login.test
 algorithms: [ES256]
-audience: http://127.0.0.1:8971/api
+audience: !interpolate "http://127.0.0.1:${{ ports.http }}/api"
 ---
 kind: Jose.Sign
 metadata: { name: issue }
 keys: !ref issuerKeys
 type: at+jwt
 issuer: https://login.test
-audience: http://127.0.0.1:8971/api
+audience: !interpolate "http://127.0.0.1:${{ ports.http }}/api"
 ---
 kind: Jose.Sign
 metadata: { name: issueForGuarded }
 keys: !ref issuerKeys
 type: at+jwt
 issuer: https://login.test
-audience: http://127.0.0.1:8971/guarded
+audience: !interpolate "http://127.0.0.1:${{ ports.http }}/guarded"
 ---
 kind: Jose.Sign
 metadata: { name: issueForWeb }
 keys: !ref issuerKeys
 type: at+jwt
 issuer: https://login.test
-audience: http://127.0.0.1:8971/web
+audience: !interpolate "http://127.0.0.1:${{ ports.http }}/web"
 ---
 kind: Jose.Sign
 metadata: { name: issueForFiles }
 keys: !ref issuerKeys
 type: at+jwt
 issuer: https://login.test
-audience: http://127.0.0.1:8971/files
+audience: !interpolate "http://127.0.0.1:${{ ports.http }}/files"
 ---
 kind: Http.Api
 metadata: { name: webApi }
@@ -142,7 +143,7 @@ routes:
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:8971
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -154,7 +155,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8971 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /api
         mount: !ref api
@@ -244,7 +245,7 @@ steps:
     invoke: !ref issue
     inputs: { subject: wanda, claims: { scope: "orders:read orders:write" } }
   - name: forged
-    invoke: { kind: Jose.Sign, keys: !ref issuerKeys, type: at+jwt, issuer: https://elsewhere.test, audience: http://127.0.0.1:8971/api }
+    invoke: { kind: Jose.Sign, keys: !ref issuerKeys, type: at+jwt, issuer: https://elsewhere.test, audience: !interpolate "http://127.0.0.1:${{ ports.http }}/api"}
     inputs: { subject: mallory }
   - name: bob
     invoke: !ref issueForGuarded

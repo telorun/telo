@@ -19,12 +19,13 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: HttpClient.Request
 metadata: { name: call }
-client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8117 }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -32,7 +33,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8117 }
+    ports: { http: !cel "ports.http" }
     variables:
       title: Quarterly sales
       dbFile: !cel "variables.scratchDir.joinPath('report-generator-test-' + uuidv4() + '.db')"

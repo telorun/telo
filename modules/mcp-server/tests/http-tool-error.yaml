@@ -5,6 +5,7 @@ imports:
   Http: ../../http-server
   JS: ../../javascript
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref testRun ]
 ---
 # Same hand-rolled MCP client as http-tool-call.yaml. Inlined because
@@ -113,14 +114,14 @@ metadata: { name: testRun }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8952 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /mcp, mount: !ref mcpHttp }
 targets: [ !ref server ]
 steps:
   - name: callGetWeather
     inputs:
-      url: http://127.0.0.1:8952/mcp
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
       method: tools/call
       params: { name: get_weather, arguments: { city: Atlantis } }
     invoke: !ref mcpFetch

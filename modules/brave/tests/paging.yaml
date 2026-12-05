@@ -12,6 +12,7 @@ imports:
   Http: ../../http-client
   Server: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref paging
 ---
@@ -19,7 +20,7 @@ kind: Brave.WebSearchEngine
 metadata: { name: engine }
 request:
   kind: Http.Request
-  client: { kind: Http.Client, baseUrl: "http://127.0.0.1:18848" }
+  client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 # Offset 9 reports more results: the engine must still issue no cursor there.
 kind: Run.Value
@@ -53,7 +54,7 @@ with:
                     : {'query': {'more_results_available': false}}
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 18848 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref fakeBrave

@@ -20,6 +20,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -103,7 +104,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: provider }
-    listen: { port: 8068 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /openai/v1
         mount: !ref fakeOpenAi
@@ -114,8 +115,8 @@ with:
     source: ../telo.yaml
     variables:
       model: test-model
-      openaiBaseUrl: http://127.0.0.1:8068/openai/v1
-      weatherBaseUrl: http://127.0.0.1:8068/weather
+      openaiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/openai/v1"
+      weatherBaseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/weather"
       historyFile: !cel "variables.scratchDir.joinPath('ai-agent-console-test-' + uuidv4() + '.sqlite')"
     secrets: { openaiApiKey: not-a-real-key }
     # It blocks on its first prompt, so its targets never all finish dispatching.

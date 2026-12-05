@@ -1,0 +1,16 @@
+# A top-level `tls` is rewritten to `listen.tls` by the module's migration.
+kind: Telo.Application
+metadata:
+  name: LegacyTlsTest
+  version: 1.0.0
+  description: A legacy top-level `tls` on a server loads migrated, with the deprecation warning.
+imports: { Assert: ../../assert }
+targets:
+  - !ref legacyTls
+---
+kind: Assert.Manifest
+metadata: { name: legacyTls }
+source: ./__fixtures__/legacy-tls/telo.yaml
+expect:
+  warnings:
+    - { code: DEPRECATED_HTTP_SERVER_TLS }

@@ -5,17 +5,11 @@ metadata:
   description: |
     A mount naming an address need served on another port than the server's is
     refused when the server initializes, naming the need and both ports.
-imports:
-  Http: ../../../
-  Run: ../../../../run
-  Assert: ../../../../assert
+imports: { Http: ../../../, Run: ../../../../run, Assert: ../../../../assert }
 ports:
-  http: { env: PORT, default: 8943 }
-  status: { env: STATUS_PORT, default: 8944 }
-needs:
-  status:
-    kind: Telo.PublicUrl
-    parameters: { port: status }
+  http: { env: PORT, default: 0, protocol: http }
+  status: { env: STATUS_PORT, default: 0, protocol: http }
+needs: { status: { kind: Telo.PublicUrl, parameters: { port: status } } }
 targets:
   - !ref test
 ---
@@ -24,22 +18,24 @@ metadata: { name: statusApi }
 routes:
   - request: { path: /, method: GET }
     returns:
-      - status: 200
-        content: { application/json: { body: { ok: true } } }
+      - { status: 200, content: { application/json: { body: { ok: true } } } }
 ---
 kind: Run.Sequence
 metadata: { name: serve }
 with:
   - kind: Http.Server
+    metadata: { name: statusServer }
+    listen: { port: !cel "ports.status" }
+    mounts: []
+  - kind: Http.Server
     metadata: { name: server }
-    listen:
-      address: 127.0.0.1
-      port: !cel "ports.http"
+    listen: { port: !cel "ports.http" }
     mounts:
       - hostnames: [ !ref status ]
         path: /
         mount: !ref statusApi
 targets:
+  - !ref statusServer
   - !ref server
 steps: []
 ---
@@ -63,8 +59,5 @@ steps:
             # is carried in the message.
             refused: !cel "error.message.contains('[ERR_HOSTNAMES_PORT_MISMATCH]')"
             namesNeed: !cel "error.message.contains(\"need 'status'\")"
-            namesPorts: !cel "error.message.contains(\"port 'status' (8944)\") && error.message.contains('listens on port 8943')"
-          expected:
-            refused: true
-            namesNeed: true
-            namesPorts: true
+            namesPorts: !cel "error.message.contains(\"port 'status' (\" + string(int(ports.status)) + \")\") && error.message.contains('listens on port ' + string(int(ports.http)))"
+          expected: { refused: true, namesNeed: true, namesPorts: true }

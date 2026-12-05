@@ -33,7 +33,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8085 }
+    ports: { http: 0 }
     variables:
       dbFile: !cel "variables.dbFile"
 targets:
@@ -46,8 +46,9 @@ steps:
       code: !cel "'t' + replace(uuidv4(), '-', '')"
 
   - name: create
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8085/links, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/links"
       body:
         code: !cel "steps.link.result.code"
         url: https://telo.run/docs
@@ -61,14 +62,14 @@ steps:
       expected:
         status: 201
         code: !cel "steps.link.result.code"
-        shortUrl: !cel "'http://localhost:8085/' + steps.link.result.code"
+        shortUrl: !cel "'http://127.0.0.1:' + string(resources.app.status.ports.http) + '/' + steps.link.result.code"
 
   # `redirect: manual` — the client must report the 302 rather than follow it,
   # which is the thing under test.
   - name: follow
     invoke: { kind: HttpClient.Request, method: GET, redirect: manual }
     inputs:
-      url: !cel "'http://127.0.0.1:8085/' + steps.link.result.code"
+      url: !cel "'http://127.0.0.1:' + string(resources.app.status.ports.http) + '/' + steps.link.result.code"
   - name: verifyRedirect
     invoke: { kind: Assert.Equals }
     inputs:
@@ -78,16 +79,11 @@ steps:
       expected: { status: 302, location: https://telo.run/docs }
 
   - name: unknown
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8085/nothing-here
-      method: GET
-      redirect: manual
+    invoke: { kind: HttpClient.Request, method: GET, redirect: manual }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/nothing-here" }
   - name: listed
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8085/admin/links
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/admin/links" }
   - name: verifyAdminView
     invoke: { kind: Assert.Equals }
     inputs:
@@ -99,16 +95,16 @@ steps:
 
   # The web form posts only the URL; the code is generated.
   - name: shorten
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8085/ui/api/shorten, method: POST }
-    inputs: { body: { url: https://telo.run/examples } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/ui/api/shorten", body: { url: https://telo.run/examples } }
   - name: refusedUrl
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8085/ui/api/shorten, method: POST }
-    inputs: { body: { url: not-a-url } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/ui/api/shorten", body: { url: not-a-url } }
   - name: verifyForm
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
         status: !cel "steps.shorten.result.status"
-        shortUrl: !cel "steps.shorten.result.body.shortUrl.startsWith('http://localhost:8085/')"
+        shortUrl: !cel "steps.shorten.result.body.shortUrl.startsWith('http://127.0.0.1:' + string(resources.app.status.ports.http) + '/')"
         refused: !cel "steps.refusedUrl.result.status"
       expected: { status: 201, shortUrl: true, refused: 400 }

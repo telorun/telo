@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: LibraryNested, version: 0.0.0 }
+imports:
+  Outer:
+    source: ./outer-lib
+    variables: { port: !cel "ports.api" }
+ports: { api: { env: PORT, protocol: acme, default: 8090 } }

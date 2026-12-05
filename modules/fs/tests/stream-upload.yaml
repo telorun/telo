@@ -13,6 +13,7 @@ imports:
   Http: ../../http-server
   HttpClient: ../../http-client
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -56,7 +57,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8965 }
+    listen: { port: !cel "ports.http" }
     contentTypeParsers:
       - { contentType: application/octet-stream, stream: true }
     mounts:
@@ -85,7 +86,7 @@ steps:
 
   - name: upload
     inputs:
-      url: http://127.0.0.1:8965/upload
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/upload"
       method: PUT
       headers: { content-type: application/octet-stream }
       body: !cel "bytesFromBase64(steps.payload.result)"
@@ -110,7 +111,7 @@ steps:
   # Three bytes over the route's bound.
   - name: tooLarge
     inputs:
-      url: http://127.0.0.1:8965/upload
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/upload"
       method: PUT
       headers: { content-type: application/octet-stream }
       body: !cel "bytesFromBase64(steps.payload.result + 'AP8Q')"

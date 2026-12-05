@@ -14,6 +14,7 @@ imports:
   Http: ../../../../modules/http-server
   HttpClient: ../../../../modules/http-client
   Assert: ../../../../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -51,23 +52,25 @@ with:
             content: { application/json: { body: { status: invalid event } } }
   - kind: Http.Server
     metadata: { name: receiverServer }
-    listen: { port: 8072 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref receiver
   - kind: App.Instance
     metadata: { name: app }
     source: ./__fixtures__/alerting-app.yaml
-    ports: { http: 8203 }
-    variables: { receiverUrl: http://127.0.0.1:8072 }
+    ports: { http: 0 }
+    variables: { receiverUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 targets:
   - !ref receiverServer
   - !ref app
 steps:
   - name: chat
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8203/chat, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/chat" }
   - name: page
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8203/page, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/page" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

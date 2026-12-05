@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata:
+  name: AddressPortLocal
+  version: 0.0.0
+  description: Public address needs naming a port that is reachable only from the same machine.
+ports:
+  admin: { env: ADMIN_PORT, protocol: http, exposure: local, default: 9090 }
+needs:
+  site: { kind: Telo.PublicUrl, parameters: { port: admin } }
+  hosts: { kind: Telo.PublicHostPattern, parameters: { port: admin } }

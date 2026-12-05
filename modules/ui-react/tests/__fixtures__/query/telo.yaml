@@ -1,11 +1,11 @@
 # A page reading who is signed in when drawn: one query over `/api/auth` drawn
 # by two nodes, conditions over its answer and a declared query parameter, a
 # node delivered only when a request header says so. Run it and open
-# http://127.0.0.1:8121/.
+# the address it logs.
 kind: Telo.Application
 metadata: { name: UiQueryFixtureApp, version: 1.0.0 }
 imports: { Http: ../../../../http-server, Ui: ../../../../ui, UiReact: ../../../ }
-ports: { http: { env: PORT, default: 8121 } }
+ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref server
 ---
@@ -68,7 +68,6 @@ routes:
 kind: Http.Server
 metadata: { name: server }
 listen:
-  address: 127.0.0.1
   port: !cel "ports.http"
 mounts:
   - path: /api/auth

@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: ScopedLibraryLoopback, version: 0.0.0 }
+ports: { api: { env: PORT, protocol: acme, default: 8090 } }
+targets: [!ref serve]
+---
+kind: Telo.Sequence
+metadata: { name: serve }
+with:
+  - kind: Telo.Import
+    metadata: { name: Api }
+    source: ./server-lib
+    variables: { port: !cel "ports.api" }
+steps: [{ name: noop, value: 1 }]

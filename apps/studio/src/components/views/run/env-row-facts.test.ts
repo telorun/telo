@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applicationSensitiveInputs, resolveApplicationEnv } from "../../../run/application-env";
+import { resolveApplicationEnv } from "../../../run/application-env";
 import { fileMapAdapter } from "../../../run/__tests__/file-map-adapter";
 import type { ApplicationManifest } from "../../../model";
 import { envRowFacts } from "./env-row-facts";
@@ -11,7 +11,6 @@ const MANIFEST: ApplicationManifest = {
   imports: [],
   resources: [],
   targets: [],
-  secrets: { dbPassword: { env: "DB_PASSWORD", type: "string" } },
 };
 
 async function factsOver(files: Record<string, string>) {
@@ -20,7 +19,7 @@ async function factsOver(files: Record<string, string>) {
     resolution: await resolveApplicationEnv(adapter, "/ws", MANIFEST.filePath),
     rootDir: "/ws",
     manifestPath: MANIFEST.filePath,
-    sensitiveInputs: applicationSensitiveInputs(MANIFEST),
+    sensitiveInputs: [{ env: "DB_PASSWORD", source: "secret", name: "dbPassword" }],
     adapter: () => adapter,
     readOnly: false,
   });

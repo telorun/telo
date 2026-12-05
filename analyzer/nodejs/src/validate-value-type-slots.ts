@@ -25,14 +25,47 @@ import {
   hostContainsArgumentRefusal,
   integerFormText,
   PLAIN_ENCODINGS,
-  readValueTypeSlot,
+  readValueTypeAnnotation,
   valueTypeBoundsOf,
   VALUE_TYPES,
   X_TELO_TYPE,
   type ResourceManifest,
+  type ValueTypeEntry,
+  type ValueTypeMemberArgument,
+  type ValueTypeParameter,
 } from "@telorun/sdk";
+import { re2Pattern } from "@telorun/cel";
 import { distance } from "./levenshtein.js";
 import { isInSchemaRegion } from "./schema-region.js";
+
+/** Whether `written` is a token, or a non-empty list of tokens, each matching `pattern`. */
+function isTokenSet(written: unknown, pattern: string): boolean {
+  const tokens = Array.isArray(written) ? written : [written];
+  return tokens.length > 0 && tokens.every((token) => typeof token === "string" && tokenMatches(pattern, token));
+}
+
+/** The parameter of a member's value type a member argument is handed to — read off the
+ *  first type the member may carry that declares it (the entry's reader holds every one
+ *  to declaring it). */
+function memberArgumentTarget(entry: ValueTypeEntry, argument: ValueTypeMemberArgument): ValueTypeParameter | undefined {
+  const picked = entry.parameters.find((p) => p.memberType?.member === argument.member)?.memberType;
+  const own = entry.members?.[argument.member]?.[X_TELO_TYPE];
+  const names = picked ? Object.values(picked.types) : [typeof own === "string" ? own : (own as { name?: string } | undefined)?.name];
+  for (const name of names) {
+    const parameter = name === undefined ? undefined : VALUE_TYPES.get(name)?.parameters.find((p) => p.name === argument.parameter);
+    if (parameter) return parameter;
+  }
+  return undefined;
+}
+
+/** Whether `token` fully matches a token parameter's RE2 `pattern`. */
+function tokenMatches(pattern: string, token: string): boolean {
+  const compiled = re2Pattern(`^(?:${pattern})$`);
+  if ("refused" in compiled) {
+    throw new Error(`value-type token pattern '${pattern}' is not an RE2 pattern: ${compiled.refused.message}`);
+  }
+  return compiled.pattern.matcher(token).find();
+}
 
 export interface ValueTypeSlotIssue {
   code:
@@ -123,7 +156,7 @@ function checkNode(
   path: string,
   issues: ValueTypeSlotIssue[],
 ): void {
-  const slot = readValueTypeSlot(node);
+  const slot = readValueTypeAnnotation(node);
   if (!slot) return;
 
   if (!slot.entry) {
@@ -198,6 +231,38 @@ function checkNode(
         message:
           `'${slot.entry.name}' parameter '${argument}' takes ${HOST_ENTRY_KINDS.map((k) => `'${k}'`).join(" or ")}, ` +
           `not ${JSON.stringify(token)}.` +
+          (suggestion ? ` Did you mean '${suggestion}'?` : ""),
+      });
+      continue;
+    }
+    // A member argument takes the form of the parameter it is handed to.
+    const target = parameter?.memberArgument ? memberArgumentTarget(slot.entry, parameter.memberArgument) : undefined;
+    const token = parameter?.token ?? target?.token;
+    if (token) {
+      const written = slot.args[argument];
+      if (isTokenSet(written, token.pattern)) continue;
+      issues.push({
+        code: "X_TELO_TYPE_ARGUMENT_INVALID",
+        manifest,
+        path,
+        message:
+          `'${slot.entry.name}' parameter '${argument}' takes a token matching ${token.pattern}, ` +
+          `or a non-empty list of them, not ${JSON.stringify(written)}.`,
+      });
+      continue;
+    }
+    if (parameter?.memberType) {
+      const written = slot.args[argument];
+      const tokens = Object.keys(parameter.memberType.types);
+      if (typeof written === "string" && tokens.includes(written)) continue;
+      const suggestion = typeof written === "string" ? suggestToken(written, tokens) : undefined;
+      issues.push({
+        code: "X_TELO_TYPE_ARGUMENT_INVALID",
+        manifest,
+        path,
+        message:
+          `'${slot.entry.name}' parameter '${argument}' takes ${tokens.map((k) => `'${k}'`).join(" or ")}, ` +
+          `not ${JSON.stringify(written)}.` +
           (suggestion ? ` Did you mean '${suggestion}'?` : ""),
       });
       continue;
@@ -295,7 +360,7 @@ function walk(
       // Walk the NORMALIZED arguments, so a bare-name argument (`of: Telo.Bytes`)
       // is checked exactly as its expanded form is — the sugar must not be a
       // hole in the check that exists to catch a misspelled name.
-      const slot = readValueTypeSlot(node);
+      const slot = readValueTypeAnnotation(node);
       for (const [argName, argValue] of Object.entries(slot?.args ?? {})) {
         walk(
           argValue,

@@ -15,6 +15,7 @@ imports:
   AuthBearer: ../../auth-bearer
   Jose: ../../jose
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref test ]
 ---
 kind: Mcp.HttpEndpoint
@@ -26,11 +27,11 @@ metadata: { name: issue }
 keys: !ref issuerKeys
 type: at+jwt
 issuer: https://login.test
-audience: http://127.0.0.1:8977/mcp
+audience: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:8977
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -42,7 +43,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8977 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /mcp
         mount: !ref endpoint
@@ -93,9 +94,9 @@ steps:
       expected:
         first:
           status: 401
-          challenge: 'Bearer resource_metadata="http://127.0.0.1:8977/.well-known/oauth-protected-resource/mcp"'
+          challenge: !interpolate 'Bearer resource_metadata="http://127.0.0.1:${{ ports.http }}/.well-known/oauth-protected-resource/mcp"'
         metadata:
-          resource: http://127.0.0.1:8977/mcp
+          resource: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
           authorization_servers: ["https://login.test"]
           bearer_methods_supported: [header]
           scopes_supported: [tools]

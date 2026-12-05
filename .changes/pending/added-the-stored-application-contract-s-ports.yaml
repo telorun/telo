@@ -1,0 +1,5 @@
+units:
+  apps/hub: Added
+body: The stored application contract's ports carry the application protocol, transport
+  and exposure; ingest revision 13 re-reads every tracked application so a stored port
+  reads back in the new entry shape.

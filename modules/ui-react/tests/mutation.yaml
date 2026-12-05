@@ -20,12 +20,13 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/mutation/telo.yaml
-    ports: { http: 19331 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
 steps:
   - name: page
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19331/admin/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/" }
   - name: verifyPage
     invoke: { kind: Assert.Equals }
     inputs:
@@ -75,23 +76,20 @@ steps:
   - name: run
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:19331/admin/api/reports
       method: POST
       headers: { content-type: application/json }
       body: !include-text ./__fixtures__/mutation/report-request.json
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/api/reports" }
   - name: refused
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:19331/admin/api/reports
-      method: POST
-      body: { month: September }
+    invoke: { kind: HttpClient.Request, method: POST, body: { month: September } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/api/reports" }
   - name: archive
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:19331/admin/api/archive
       method: POST
       headers: { content-type: application/json }
       body: !include-text ./__fixtures__/mutation/archive-request.json
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/api/archive" }
   - name: verifyRoutes
     invoke: { kind: Assert.Equals }
     inputs:

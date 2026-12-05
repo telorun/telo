@@ -1,0 +1,409 @@
+{
+  "rows": [
+    {
+      "name": "ports carry protocol, transport and exposure",
+      "document": {
+        "kind": "Telo.Application",
+        "metadata": {
+          "name": "Ports"
+        },
+        "ports": {
+          "api": {
+            "env": "PORT",
+            "arg": "port",
+            "protocol": "http",
+            "default": 8080
+          },
+          "dns": {
+            "env": "DNS_PORT",
+            "protocol": "dns",
+            "transport": "udp",
+            "default": 53
+          },
+          "admin": {
+            "env": "ADMIN_PORT",
+            "protocol": "http",
+            "exposure": "local"
+          },
+          "sync": {
+            "env": "SYNC_PORT",
+            "protocol": "acme.example/sync",
+            "arg": {
+              "position": 0
+            }
+          }
+        }
+      },
+      "requirements": {
+        "inputs": [
+          {
+            "block": "ports",
+            "name": "admin",
+            "required": true
+          },
+          {
+            "block": "ports",
+            "name": "sync",
+            "required": true,
+            "requiredWhen": [
+              {
+                "variables.mode": "sync"
+              }
+            ]
+          }
+        ],
+        "dimensions": [
+          {
+            "key": "variables.mode",
+            "values": [
+              "sync",
+              "off"
+            ],
+            "env": [
+              "MODE"
+            ]
+          }
+        ]
+      },
+      "contract": {
+        "variables": [],
+        "secrets": [],
+        "ports": [
+          {
+            "name": "api",
+            "description": "",
+            "required": false,
+            "env": "PORT",
+            "default": 8080,
+            "arg": {
+              "form": "flag",
+              "flag": "port",
+              "short": ""
+            },
+            "protocol": "http",
+            "transport": "tcp",
+            "exposure": "network"
+          },
+          {
+            "name": "dns",
+            "description": "",
+            "required": false,
+            "env": "DNS_PORT",
+            "default": 53,
+            "arg": null,
+            "protocol": "dns",
+            "transport": "udp",
+            "exposure": "network"
+          },
+          {
+            "name": "admin",
+            "description": "",
+            "required": true,
+            "env": "ADMIN_PORT",
+            "arg": null,
+            "protocol": "http",
+            "transport": "tcp",
+            "exposure": "local"
+          },
+          {
+            "name": "sync",
+            "description": "",
+            "required": true,
+            "requiredWhen": [
+              {
+                "variables.mode": "sync"
+              }
+            ],
+            "env": "SYNC_PORT",
+            "arg": {
+              "form": "position",
+              "position": 0
+            },
+            "protocol": "acme.example/sync",
+            "transport": "tcp",
+            "exposure": "network"
+          }
+        ],
+        "dimensions": [
+          {
+            "key": "variables.mode",
+            "values": [
+              "sync",
+              "off"
+            ],
+            "env": [
+              "MODE"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "an entry declaring no protocol reads as the empty protocol",
+      "document": {
+        "kind": "Telo.Application",
+        "metadata": {
+          "name": "Bare"
+        },
+        "ports": {
+          "dns": {
+            "env": "DNS_PORT",
+            "transport": "udp"
+          }
+        }
+      },
+      "requirements": {
+        "inputs": [
+          {
+            "block": "ports",
+            "name": "dns",
+            "required": true
+          }
+        ],
+        "dimensions": []
+      },
+      "contract": {
+        "variables": [],
+        "secrets": [],
+        "ports": [
+          {
+            "name": "dns",
+            "description": "",
+            "required": true,
+            "env": "DNS_PORT",
+            "arg": null,
+            "protocol": "",
+            "transport": "udp",
+            "exposure": "network"
+          }
+        ],
+        "dimensions": []
+      }
+    },
+    {
+      "name": "variables and secrets beside ports",
+      "document": {
+        "kind": "Telo.Application",
+        "metadata": {
+          "name": "Inputs"
+        },
+        "variables": {
+          "greeting": {
+            "env": "GREETING",
+            "arg": {
+              "flag": "greeting",
+              "short": "g"
+            },
+            "type": "string",
+            "default": "hi",
+            "description": "What to say.",
+            "minLength": 1
+          },
+          "tags": {
+            "arg": {
+              "position": 0
+            },
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          }
+        },
+        "secrets": {
+          "token": {
+            "env": "TOKEN",
+            "type": "string",
+            "description": "API token.",
+            "default": "never-reported"
+          }
+        },
+        "ports": {
+          "web": {
+            "env": "PORT",
+            "protocol": "http",
+            "default": null
+          }
+        }
+      },
+      "requirements": {
+        "inputs": [
+          {
+            "block": "secrets",
+            "name": "token",
+            "required": true
+          }
+        ],
+        "dimensions": []
+      },
+      "contract": {
+        "variables": [
+          {
+            "name": "greeting",
+            "description": "What to say.",
+            "required": false,
+            "env": "GREETING",
+            "default": "hi",
+            "arg": {
+              "form": "flag",
+              "flag": "greeting",
+              "short": "g"
+            },
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "tags",
+            "description": "",
+            "required": false,
+            "env": "",
+            "default": [],
+            "arg": {
+              "form": "position",
+              "position": 0
+            },
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "secrets": [
+          {
+            "name": "token",
+            "description": "API token.",
+            "required": true,
+            "env": "TOKEN",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "ports": [
+          {
+            "name": "web",
+            "description": "",
+            "required": false,
+            "env": "PORT",
+            "default": null,
+            "arg": null,
+            "protocol": "http",
+            "transport": "tcp",
+            "exposure": "network"
+          }
+        ],
+        "dimensions": []
+      }
+    },
+    {
+      "name": "a malformed or reserved binding is no binding",
+      "document": {
+        "kind": "Telo.Application",
+        "metadata": {
+          "name": "Args"
+        },
+        "ports": {
+          "a": {
+            "env": "A",
+            "protocol": "http",
+            "arg": "help"
+          },
+          "b": {
+            "env": "B",
+            "protocol": "http",
+            "arg": "no-b"
+          },
+          "c": {
+            "env": "C",
+            "protocol": "http",
+            "arg": {
+              "flag": "c",
+              "short": "cc"
+            }
+          },
+          "d": {
+            "env": "D",
+            "protocol": "http",
+            "arg": {
+              "position": -1
+            }
+          }
+        }
+      },
+      "requirements": {
+        "inputs": [],
+        "dimensions": []
+      },
+      "contract": {
+        "variables": [],
+        "secrets": [],
+        "ports": [
+          {
+            "name": "a",
+            "description": "",
+            "required": false,
+            "env": "A",
+            "arg": null,
+            "protocol": "http",
+            "transport": "tcp",
+            "exposure": "network"
+          },
+          {
+            "name": "b",
+            "description": "",
+            "required": false,
+            "env": "B",
+            "arg": null,
+            "protocol": "http",
+            "transport": "tcp",
+            "exposure": "network"
+          },
+          {
+            "name": "c",
+            "description": "",
+            "required": false,
+            "env": "C",
+            "arg": null,
+            "protocol": "http",
+            "transport": "tcp",
+            "exposure": "network"
+          },
+          {
+            "name": "d",
+            "description": "",
+            "required": false,
+            "env": "D",
+            "arg": null,
+            "protocol": "http",
+            "transport": "tcp",
+            "exposure": "network"
+          }
+        ],
+        "dimensions": []
+      }
+    },
+    {
+      "name": "a library has no contract",
+      "document": {
+        "kind": "Telo.Library",
+        "metadata": {
+          "name": "Lib"
+        },
+        "variables": {
+          "x": {
+            "type": "string"
+          }
+        }
+      },
+      "requirements": {
+        "inputs": [],
+        "dimensions": []
+      },
+      "contract": null
+    }
+  ]
+}

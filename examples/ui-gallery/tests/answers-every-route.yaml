@@ -25,13 +25,14 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 # A browser with no session. Redirects are read, not followed.
 kind: HttpClient.Client
 metadata: { name: visitor }
-baseUrl: http://127.0.0.1:8152
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 followRedirects: false
 ---
 kind: Telo.Sequence
@@ -42,7 +43,7 @@ with:
     source: ../telo.yaml
     variables:
       dbFile: !cel "variables.dbFile.joinPath('ui-gallery-routes-' + uuidv4() + '.db')"
-    ports: { http: 8152 }
+    ports: { http: !cel "ports.http" }
 targets:
   - !ref app
 steps:
@@ -350,13 +351,13 @@ steps:
   # served under.
   - name: langPolish
     invoke: { kind: HttpClient.Request, client: !ref visitor, url: "/api/lang?set=pl" }
-    inputs: { headers: { referer: "http://127.0.0.1:8152/tables?mode=compact#top" } }
+    inputs: { headers: { referer: !interpolate "http://127.0.0.1:${{ ports.http }}/tables?mode=compact#top" } }
   - name: langElsewhere
     invoke: { kind: HttpClient.Request, client: !ref visitor, url: "/radix/api/lang?set=pl" }
     inputs: { headers: { referer: "http://elsewhere.example/tables" } }
   - name: langOtherHost
     invoke: { kind: HttpClient.Request, client: !ref visitor, url: "/api/lang?set=pl" }
-    inputs: { headers: { referer: "http://127.0.0.1:8152//elsewhere.example/tables" } }
+    inputs: { headers: { referer: !interpolate "http://127.0.0.1:${{ ports.http }}//elsewhere.example/tables" } }
   - name: langEnglish
     invoke: { kind: HttpClient.Request, client: !ref visitor, url: "/radix/api/lang?set=en" }
   - name: langOther
@@ -418,8 +419,8 @@ steps:
         - [ !cel "steps.mountProxied.result.status", !cel "steps.mountProxied.result.headers['location']" ]
         - !cel "steps.mountUnknown.result.status"
       expected:
-        - [ 302, "http://127.0.0.1:8152/radix/" ]
-        - [ 302, "https://127.0.0.1:8152/" ]
+        - [ 302, !interpolate "http://127.0.0.1:${{ ports.http }}/radix/" ]
+        - [ 302, !interpolate "https://127.0.0.1:${{ ports.http }}/" ]
         - 400
 
   # ---- The same API under the other three mounts ----

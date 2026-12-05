@@ -16,6 +16,7 @@ imports:
   Http: ../../http-server
   HttpClient: ../../http-client
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref migrate
   - !ref test
@@ -66,7 +67,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 19321 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /tasks
         mount:
@@ -100,13 +101,17 @@ targets:
 steps:
   # ── Filters: the declared pair, and nothing else ──
   - name: declared
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/tasks?text.contains=plan" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/tasks?text.contains=plan" }
   - name: otherOperator
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/tasks?text=Ship" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/tasks?text=Ship" }
   - name: otherProperty
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/tasks?isDone=true" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/tasks?isDone=true" }
   - name: byKey
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/tasks?id=1" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/tasks?id=1" }
   - name: verifyFilters
     invoke: { kind: Assert.Equals }
     inputs:
@@ -140,21 +145,25 @@ steps:
 
   # ── Sort: a listed property pages to the end, each row once ──
   - name: page1
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/tasks?sort=-dueOn&limit=2" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/tasks?sort=-dueOn&limit=2" }
   - name: page2
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:19321/tasks?sort=-dueOn&limit=2&cursor=' + steps.page1.result.body.next"
+      url: !cel "'http://127.0.0.1:' + string(ports.http) + '/tasks?sort=-dueOn&limit=2&cursor=' + steps.page1.result.body.next"
   - name: page3
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:19321/tasks?sort=-dueOn&limit=2&cursor=' + steps.page2.result.body.next"
+      url: !cel "'http://127.0.0.1:' + string(ports.http) + '/tasks?sort=-dueOn&limit=2&cursor=' + steps.page2.result.body.next"
   - name: unsorted
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/tasks" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/tasks" }
   - name: sortUnlisted
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/tasks?sort=text" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/tasks?sort=text" }
   - name: sortByKey
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/tasks?sort=id" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/tasks?sort=id" }
   - name: verifySort
     invoke: { kind: Assert.Equals }
     inputs:
@@ -184,9 +193,11 @@ steps:
 
   # ── One record by its key, on a collection that accepts no filter ──
   - name: readOne
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/bare/3" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/bare/3" }
   - name: bareFilter
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19321/bare?text.contains=plan" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/bare?text.contains=plan" }
   - name: verifyBare
     invoke: { kind: Assert.Equals }
     inputs:

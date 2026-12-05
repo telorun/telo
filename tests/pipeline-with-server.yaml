@@ -5,6 +5,7 @@ imports:
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 ---
 kind: Telo.Sequence
 metadata: { name: testServerWithLifecycle }
@@ -36,18 +37,15 @@ with:
                   message: !cel "result.greeting"
   - kind: Http.Server
     metadata: { name: testServer }
-    listen: { port: 8845 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Test Server, version: 1.0.0 } }
     mounts:
       - path: /api
         mount: !ref testApi
 steps:
   - name: fetchGreeting
-    inputs: {}
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8845/api/hello?name=World
-      method: GET
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/hello?name=World" }
+    invoke: { kind: HttpClient.Request, method: GET }
 
   - name: verifyResponse
     inputs:

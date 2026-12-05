@@ -29,6 +29,7 @@ imports:
   Fs: ../../fs
   Timer: ../../timer
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref testLogEvents
 ---
@@ -111,7 +112,7 @@ metadata: { name: testLogEvents }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8913 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /api
         mount: !ref api
@@ -122,12 +123,12 @@ targets:
 steps:
   - name: matched
     invoke: !ref call
-    inputs: { url: "http://127.0.0.1:8913/api/things/42" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/things/42" }
   # Deliberately high-cardinality: this is what a 404 scan looks like, and what
   # must NOT reach `http.route`.
   - name: unmatched
     invoke: !ref call
-    inputs: { url: "http://127.0.0.1:8913/api/nope-8f3a1c9e-2b7d" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/nope-8f3a1c9e-2b7d" }
   - name: settle
     invoke: { kind: Timer.Delay }
     inputs: { duration: "250ms", value: {} }
@@ -149,5 +150,5 @@ steps:
         matchedRoute: /api/things/:id
         unmatchedHasRoute: false
         durationLooksLikeSeconds: true
-        startedAttributes: [server.address, server.port, url.full, url.scheme]
+        startedAttributes: [server.address, server.port, server.socket.supplied_by, url.full, url.scheme]
         completedAttributes: [http.request.method, http.response.status_code, http.route, http.server.request.duration, httpserver.request_id]

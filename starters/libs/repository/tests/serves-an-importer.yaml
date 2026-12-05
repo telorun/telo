@@ -16,12 +16,13 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: HttpClient.Request
 metadata: { name: call }
-client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8201 }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -29,7 +30,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ./__fixtures__/notes-app.yaml
-    ports: { http: 8201 }
+    ports: { http: !cel "ports.http" }
     variables:
       dbFile: !cel "variables.scratchDir.joinPath('repository-library-test-' + uuidv4() + '.db')"
 targets:

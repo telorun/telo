@@ -7,7 +7,7 @@ imports:
   Ui: ../../../../ui
   UiReact: ../../../../ui-react
   UiLucide: ../../../
-ports: { http: { env: PORT, default: 19341 } }
+ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref server
 ---
@@ -35,7 +35,6 @@ layout:
 kind: Http.Server
 metadata: { name: server }
 listen:
-  address: 127.0.0.1
   port: !cel "ports.http"
 mounts:
   - path: /admin

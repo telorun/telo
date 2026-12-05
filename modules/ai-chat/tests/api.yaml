@@ -32,6 +32,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo/ai-chat-tests
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: SQLite.Connection
@@ -295,11 +296,11 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 19411 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /chat, mount: !ref chatApi }
       - { path: /ejected, mount: !ref Ejected.api }
 targets: [!ref server]
 steps:
-  - { name: mounted, invoke: !ref routes, inputs: { base: "http://127.0.0.1:19411/chat" } }
-  - { name: ejected, invoke: !ref routes, inputs: { base: "http://127.0.0.1:19411/ejected" } }
+  - { name: mounted, invoke: !ref routes, inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http }}/chat" } }
+  - { name: ejected, invoke: !ref routes, inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http }}/ejected" } }

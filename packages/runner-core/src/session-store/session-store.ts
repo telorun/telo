@@ -1,4 +1,5 @@
-import type { PortProtocol, SessionConfig } from "../contract.js";
+import type { PortExposure, PortProtocol, SessionConfig } from "../contract.js";
+import { readPortMapping } from "../session/port-mapping.js";
 import type { ShareStore } from "./share-store.js";
 
 /**
@@ -26,7 +27,10 @@ export type StoredSessionStatus = (typeof STORED_SESSION_STATUSES)[number];
 
 export interface StoredSessionPort {
   port: number;
-  protocol: PortProtocol;
+  /** The application protocol. */
+  protocol: string;
+  transport: PortProtocol;
+  exposure: PortExposure;
 }
 
 /** One application of the session's app set. */
@@ -194,4 +198,17 @@ export function assertReadableVersion(found: number, where: string): void {
         `${SESSION_STORE_SCHEMA_VERSION} this runner reads — run the runner build that wrote it, or a newer one.`,
     );
   }
+}
+
+/** A record's apps as stored: a port written before the application protocol
+ *  has its `protocol` as the transport and no `exposure`, read by the `/v1`
+ *  rule for such a mapping. */
+export function readStoredApps(apps: StoredSessionApp[]): StoredSessionApp[] {
+  return apps.map((app) => ({
+    ...app,
+    ports: app.ports.map(({ port, protocol, transport, exposure }) => {
+      const read = readPortMapping({ port, protocol, transport, exposure });
+      return { port, protocol: read.protocol, transport: read.transport, exposure: read.exposure };
+    }),
+  }));
 }

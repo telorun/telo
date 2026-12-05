@@ -28,6 +28,9 @@ use crate::types::{kind_of, AnalysisDiagnostic, DiagnosticSeverity};
 /// The code a construct this build cannot read is refused under.
 pub const UNSUPPORTED_MANIFEST_FEATURE: &str = "ERR_UNSUPPORTED_MANIFEST_FEATURE";
 const MANIFEST_VALIDATION_FAILED: &str = "ERR_MANIFEST_VALIDATION_FAILED";
+/// The bind checks' codes — the Node analyzer's `validate-port-binds.ts`.
+const PORT_LOOPBACK_BIND: &str = "PORT_LOOPBACK_BIND";
+const PORT_LOCAL_BIND_EXPOSED: &str = "PORT_LOCAL_BIND_EXPOSED";
 
 /// A refusal: its code, its message, and the findings it carries, each under the code the
 /// refusal raises it as.
@@ -121,6 +124,15 @@ pub fn load_refusal<H: LoadRefusalHost>(
     if !unfinished.is_empty() {
         let others = errors.into_iter().filter(|d| !is_unfinished(d)).collect();
         return Ok(Some(own_code_refusal(graph, SCHEMA_NESTING_EXCEEDED, unfinished, others)));
+    }
+    // A bind endpoint's address against its port's exposure, as its twins beside every other
+    // error — the Node group, which cannot fire while this kernel refuses `ports:`.
+    let is_bind = |d: &AnalysisDiagnostic| matches!(d.code.as_deref(), Some(PORT_LOOPBACK_BIND | PORT_LOCAL_BIND_EXPOSED));
+    let binds: Vec<AnalysisDiagnostic> = errors.iter().filter(|d| is_bind(d)).cloned().collect();
+    if !binds.is_empty() {
+        let first = FindingOrder::new(graph).sort(binds.clone()).into_iter().next().and_then(|d| d.code).unwrap_or_default();
+        let others = errors.into_iter().filter(|d| !is_bind(d)).collect();
+        return Ok(Some(own_code_refusal(graph, &first, binds, others)));
     }
     let undecided: Vec<String> =
         analysis.undecided.iter().filter(|hold| !hold.hidden_errors.is_empty()).map(undecided_message).collect();

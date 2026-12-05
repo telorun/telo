@@ -58,7 +58,7 @@ type DomainTag = (typeof DOMAIN_TAGS)[number];
  *  type name — with the plain encoding its payload is. */
 const MEMBERS_TAGS: ReadonlyMap<string, PlainEncoding> = new Map(
   [...VALUE_TYPES.values()]
-    .filter((entry) => entry.members !== undefined)
+    .filter((entry) => entry.members !== undefined && entry.representation === "instance")
     .map((entry) => [celTypeOfValueType(entry), PLAIN_ENCODINGS[entry.encoding!]!] as const),
 );
 

@@ -21,6 +21,7 @@ variables:
     type: string
     x-telo-type: { name: Telo.HostPath, entry: directory }
     default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: Telo.Sequence
@@ -34,11 +35,11 @@ with:
     source: ../telo.yaml
     awaitStart: false
     variables:
-      issuer: http://127.0.0.1:8330
-      apiBaseUrl: http://127.0.0.1:8330
-      authorizationEndpoint: http://127.0.0.1:8330/authorize
-      tokenEndpoint: http://127.0.0.1:8330/token
-      deviceAuthorizationEndpoint: http://127.0.0.1:8330/device
+      issuer: !interpolate "http://127.0.0.1:${{ ports.http }}"
+      apiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+      authorizationEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/authorize"
+      tokenEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/token"
+      deviceAuthorizationEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/device"
       grantsFile: !cel "variables.stateRoot.joinPath('grants-' + inputs.run + '.db')"
     secrets: { clientId: test-client }
   - kind: Channel.ReadUntil
@@ -64,11 +65,11 @@ with:
     source: ../telo.yaml
     awaitStart: false
     variables:
-      issuer: http://127.0.0.1:8330
-      apiBaseUrl: http://127.0.0.1:8330
-      authorizationEndpoint: http://127.0.0.1:8330/authorize
-      tokenEndpoint: http://127.0.0.1:8330/token
-      deviceAuthorizationEndpoint: http://127.0.0.1:8330/device
+      issuer: !interpolate "http://127.0.0.1:${{ ports.http }}"
+      apiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+      authorizationEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/authorize"
+      tokenEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/token"
+      deviceAuthorizationEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/device"
       grantsFile: !cel "variables.stateRoot.joinPath('grants-' + inputs.run + '.db')"
     secrets: { clientId: test-client }
   - kind: Channel.ReadUntil
@@ -98,7 +99,7 @@ with:
                 body:
                   device_code: approve
                   user_code: WDJB-MJHT
-                  verification_uri: http://127.0.0.1:8330/activate
+                  verification_uri: !interpolate "http://127.0.0.1:${{ ports.http }}/activate"
                   expires_in: 30
                   interval: 1
       - request: { method: POST, path: /token, schema: { body: { type: string } } }
@@ -121,7 +122,7 @@ with:
             content: { application/vnd.github+json: { body: { message: Bad credentials } } }
   - kind: Server.Server
     metadata: { name: stub }
-    listen: { address: 127.0.0.1, port: 8330 }
+    listen: { port: !cel "ports.http" }
     contentTypeParsers:
       - { contentType: application/x-www-form-urlencoded }
     mounts:
@@ -139,7 +140,7 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        firstAsksToSignIn: !cel "steps.first.result.text.contains('http://127.0.0.1:8330/activate') && steps.first.result.text.contains('WDJB-MJHT')"
+        firstAsksToSignIn: !cel "steps.first.result.text.contains('http://127.0.0.1:' + string(ports.http) + '/activate') && steps.first.result.text.contains('WDJB-MJHT')"
         firstSignsIn: !cel "steps.first.result.text.contains('signed in')"
         secondSignsInAgain: !cel "steps.second.result.text.contains('WDJB-MJHT')"
         secondReuses: !cel "steps.second.result.text.contains('reusing the stored grant')"

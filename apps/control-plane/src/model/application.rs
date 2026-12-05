@@ -44,8 +44,24 @@ pub struct Port {
     pub env: String,
     #[serde(default, deserialize_with = "stated")]
     pub default: Option<Value>,
-    #[serde(default)]
-    pub protocol: Option<String>,
+    /// What the port speaks (`http`, `dns`), never its transport.
+    pub protocol: String,
+    pub transport: Transport,
+    pub exposure: Exposure,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Transport {
+    Tcp,
+    Udp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Exposure {
+    Network,
+    Local,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -225,15 +241,20 @@ impl Application {
     pub fn main_port(&self) -> Option<String> {
         let needs = self.public_needs();
         let main = needs.iter().find(|need| need.primary).or_else(|| needs.first());
-        let declared = |name: &String| self.inputs.ports.iter().any(|port| &port.name == name);
-        let first = || self.inputs.ports.iter().find(|port| port.is_tcp()).map(|port| port.name.clone());
+        let declared = |name: &String| self.inputs.ports.iter().any(|port| &port.name == name && port.is_exposed());
+        let first = || self.inputs.ports.iter().find(|port| port.is_exposed()).map(|port| port.name.clone());
         main.map(|need| need.port.clone()).filter(declared).or_else(first)
     }
 }
 
 impl Port {
     pub fn is_tcp(&self) -> bool {
-        self.protocol.as_deref() != Some("udp")
+        self.transport == Transport::Tcp
+    }
+
+    /// A tcp port a network may reach; a `local` one is never exposed.
+    pub fn is_exposed(&self) -> bool {
+        self.is_tcp() && self.exposure == Exposure::Network
     }
 }
 
@@ -301,6 +322,19 @@ mod tests {
                 of("Admin.web.jobs.queue", "apps/Admin.web/apps/jobs/needs/queue", 1024),
             ]
         );
+    }
+
+    #[test]
+    fn a_udp_or_local_port_is_never_the_main_port() {
+        let port = |name: &str, protocol: &str, transport: &str, exposure: &str| {
+            json!({ "name": name, "env": name, "protocol": protocol, "transport": transport, "exposure": exposure })
+        };
+        let main = |ports: Vec<Value>| {
+            Application::read(json!({ "ports": ports }), json!({})).unwrap().main_port()
+        };
+        let dns = port("dns", "dns", "udp", "network");
+        assert_eq!(main(vec![dns.clone(), port("admin", "http", "tcp", "local"), port("web", "http", "tcp", "network")]), Some("web".into()));
+        assert_eq!(main(vec![dns, port("admin", "http", "tcp", "local")]), None);
     }
 
     #[test]

@@ -238,6 +238,7 @@ fields:
       "    env: PORT",
       "    default: 8080",
       "    arg: port",
+      "    protocol: http",
       "",
     ].join("\n");
 
@@ -274,11 +275,40 @@ fields:
           env: "PORT",
           default: 8080,
           arg: { form: "flag", flag: "port", short: "" },
-          protocol: "tcp",
+          protocol: "http",
+          transport: "tcp",
+          exposure: "network",
         },
       ],
       dimensions: [],
     });
+  });
+
+  it("reads a legacy tcp port back as the application protocol over a tcp, network port", async () => {
+    const manifest = [
+      "kind: Telo.Application",
+      "metadata:",
+      "  name: Legacy",
+      "  version: 0.1.0",
+      "ports:",
+      "  http:",
+      "    env: PORT",
+      "    protocol: tcp",
+      "",
+    ].join("\n");
+    const payload = await applicationPayload(manifest);
+    expect(payload!.application!.ports).toEqual([
+      {
+        name: "http",
+        description: "",
+        required: false,
+        env: "PORT",
+        arg: null,
+        protocol: "http",
+        transport: "tcp",
+        exposure: "network",
+      },
+    ]);
   });
 
   it("reports which configurations require each input, and the dimensions they are keyed by", async () => {

@@ -1,6 +1,7 @@
 import type { PortMapping, RunnerEndpoint } from "@telorun/runner-core";
 
 import type { K8sRunnerConfig } from "../../config.js";
+import { backendFor } from "./exposure.js";
 
 /** Host fronting a single tcp port: `<port>-<sessionId>.<domain>`. The port rides
  *  as a leading label (no dots), so it stays a single label under the base domain
@@ -54,12 +55,13 @@ export function publicUrlTemplateEnv(config: K8sRunnerConfig, sessionId: string)
 }
 
 /**
- * Endpoints announced on the `running` status. Every tcp port is fronted by its
- * own per-session host (served on 443) and carries an external `url`. udp ports
- * aren't HTTP-routable, so they keep the host-less form. Without a base domain,
- * host is left blank for the client adapter to fill (parity with docker).
+ * Endpoints announced on the `running` status. A port the routing `layer` has a
+ * backend for (`backendFor`) is fronted by its own per-session host (served on
+ * 443) and carries an external `url`; any other network port keeps the host-less
+ * form, and a `local` port is not announced at all. Without a base domain, host
+ * is left blank for the client adapter to fill (parity with docker).
  *
- * `routed` is what says a URL will be served, and it is separate from the base
+ * `layer` is what says a URL will be served, and it is separate from the base
  * domain because the two can disagree: `SESSION_ROUTING_MODE=none` with a domain
  * configured is a valid, documented setup that publishes nothing. Keying on the
  * domain alone handed the editor a URL nothing serves — and the route watch
@@ -69,16 +71,15 @@ export function endpointsFor(
   config: K8sRunnerConfig,
   sessionId: string,
   ports: PortMapping[],
-  routed: boolean,
+  layer: "ingress" | "gateway" | undefined,
 ): RunnerEndpoint[] {
-  if (!routed || !config.sessionRouting.baseDomain || ports.length === 0) {
-    return ports.map((p) => ({ host: "", port: p.port, protocol: p.protocol }));
-  }
-  return ports.map((p) => {
-    if (p.protocol !== "tcp") {
-      return { host: "", port: p.port, protocol: p.protocol };
-    }
-    const host = hostForPort(config, sessionId, p.port);
-    return { host, port: p.port, protocol: p.protocol, url: `https://${host}` };
-  });
+  return ports
+    .filter((p) => p.exposure === "network")
+    .map((p) => {
+      if (!config.sessionRouting.baseDomain || backendFor(p, layer) === undefined) {
+        return { host: "", port: p.port, protocol: p.transport };
+      }
+      const host = hostForPort(config, sessionId, p.port);
+      return { host, port: p.port, protocol: p.transport, url: `https://${host}` };
+    });
 }

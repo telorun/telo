@@ -24,14 +24,15 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8913 }
+    ports: { http: 0 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('streaming-export-malformed')" } }
 targets:
   - !ref app
 steps:
   - name: upload
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8913/api/import" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/import"
       headers: { content-type: "multipart/form-data; boundary=nothing-here" }
       body: not a multipart body
   - name: verify

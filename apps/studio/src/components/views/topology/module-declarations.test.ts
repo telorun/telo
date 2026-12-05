@@ -58,15 +58,15 @@ describe("binding blocks", () => {
     });
     // A port's value is implicitly an integer — no `type:` to declare.
     expect(withBinding({}, "ports", "http", true).ports).toEqual({
-      http: { env: "PORT", default: 8080 },
+      http: { env: "PORT", protocol: "http", default: 8080 },
     });
   });
 
   it("derives a further port's env from its key and takes the next free number", () => {
     const first = withBinding({}, "ports", "http", true);
     expect(withBinding(first, "ports", "adminApi", true).ports).toEqual({
-      http: { env: "PORT", default: 8080 },
-      adminApi: { env: "ADMIN_API_PORT", default: 8081 },
+      http: { env: "PORT", protocol: "http", default: 8080 },
+      adminApi: { env: "ADMIN_API_PORT", protocol: "http", default: 8081 },
     });
     // PORT is taken, so a second `http`-named port reads the longer form.
     expect(
@@ -76,9 +76,9 @@ describe("binding blocks", () => {
         "http",
         true,
       ).ports,
-    ).toEqual({ http: { env: "HTTP_PORT_2", default: 8080 } });
+    ).toEqual({ http: { env: "HTTP_PORT_2", protocol: "http", default: 8080 } });
     expect(withBinding(first, "ports", "http2", true).ports).toMatchObject({
-      http2: { env: "HTTP2_PORT", default: 8081 },
+      http2: { env: "HTTP2_PORT", protocol: "http", default: 8081 },
     });
   });
 

@@ -222,6 +222,7 @@ routes:
     expect(await res.json()).toEqual({ message: "pong" });
     expect(events(dir, "Kernel.Stopped")).toHaveLength(0);
   }, 180_000);
+
   it("starts a new generation when a child application's manifest is edited", async () => {
     const dir = path.join(scratch, "parent");
     const manifest = (word: string) => `kind: Telo.Application
@@ -283,7 +284,7 @@ targets:
 ports:
   http:
     env: PORT
-    protocol: tcp
+    protocol: http
 ---
 kind: Http.Server
 metadata:
@@ -328,5 +329,70 @@ root: !module-path ./site
     const second = await helloOf();
     expect(second).not.toBe(first);
     expect(await taggedWith()).toBe(second);
+  }, 180_000);
+
+  it("keeps the number of a port supplied 0 across an edit, so the URL stays", async () => {
+    const dir = path.join(scratch, "assigned-port");
+    const manifest = (word: string) => `kind: Telo.Application
+metadata:
+  name: WatchAssigned
+imports:
+  Http: ${moduleSource(dir, "http-server")}
+  Run: ${moduleSource(dir, "run")}
+targets:
+  - !ref server
+ports:
+  http:
+    env: PORT
+    protocol: http
+---
+kind: Http.Server
+metadata:
+  name: server
+listen:
+  port: !cel "ports.http"
+mounts:
+  - path: /
+    mount: !ref api
+---
+kind: Http.Api
+metadata:
+  name: api
+routes:
+  - request:
+      path: /ping
+      method: GET
+    handler:
+      kind: Run.Value
+      value:
+        message: ${word}
+    returns:
+      - status: 200
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message: { type: string }
+              required: [message]
+            body:
+              message: !cel "result.message"
+`;
+    appDir("assigned-port", manifest("one"));
+    await watch(dir, { PORT: "0" });
+
+    const started = () => events(dir, "Kernel.Started").length;
+    await until("the first generation to serve", () => started() === 1);
+    const portOf = (nth: number) => events(dir, "Kernel.PortsResolved")[nth]!.payload.ports[0].port as number;
+    const port = portOf(0);
+    expect(port).toBeGreaterThan(0);
+    await settle();
+    expect(await (await fetch(`http://127.0.0.1:${port}/ping`)).json()).toEqual({ message: "one" });
+
+    fs.writeFileSync(path.join(dir, "telo.yaml"), manifest("two"));
+    await until("the second generation to serve", () => started() === 2);
+    await settle();
+    expect(portOf(1)).toBe(port);
+    expect(await (await fetch(`http://127.0.0.1:${port}/ping`)).json()).toEqual({ message: "two" });
   }, 180_000);
 });

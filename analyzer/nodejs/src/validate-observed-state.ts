@@ -13,6 +13,8 @@ import {
   type ModuleScopes,
 } from "./alias-resolver.js";
 import type { CallGraph } from "./call-graph.js";
+import type { ApplicationSourceRecords } from "./child-application.js";
+import { applicationStatusSchema } from "./application-status.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { definitionInScope, type KindResolver } from "./module-alias-scope.js";
 import { injectedNeedOf, needReadingSchema, needTypeOf } from "./need-type.js";
@@ -418,14 +420,32 @@ export function analyzedKind(
   };
 }
 
-/** Every resource a CEL `resources.…` read can name, in index order. */
+/** Every resource a CEL `resources.…` read can name, in index order.
+ *  `applicationSources` types the observed state a resource running a child
+ *  application reports from that child (`applicationStatusSchema`). */
 export function* observedDeclarations(
   declarations: DeclarationRequests,
   defs: Pick<DefinitionRegistry, "resolve" | "effectiveKindOf">,
   aliases?: { resolveKind(kind: string): string | undefined; moduleForAlias?(alias: string): string | undefined },
   scopes?: ModuleScopes,
+  applicationSources?: ApplicationSourceRecords,
 ): Generator<ObservedDeclaration> {
   const resolve = moduleScopedDefResolver(defs, aliases, scopes);
+
+  /** What `read` reports for `manifest`, written in `file`, once its child is known. */
+  const withChild = (read: AnalyzedResource, manifest: ResourceManifest, module: string | undefined, file: unknown): AnalyzedResource => {
+    if (!applicationSources || !read.status) return read;
+    const schema = defs.effectiveKindOf(resolve.in(manifest.kind as string, module))?.schema;
+    const status = applicationStatusSchema(
+      manifest as Record<string, unknown>,
+      typeof file === "string" ? file : undefined,
+      schema,
+      read.status,
+      applicationSources,
+    );
+    return status === read.status ? read : { ...read, ...(status ? { status } : {}) };
+  };
+  const sourceOf = (m: ResourceManifest | undefined) => (m?.metadata as { source?: unknown } | undefined)?.source;
 
   /** `module` is the resource's DECLARING module: an exported instance is
    *  written with that library's aliases (`kind: Self.Listener`), which the
@@ -455,16 +475,23 @@ export function* observedDeclarations(
     const member = scopeMemberOf(manifest);
     if (member) {
       const holder = member.holder;
+      let root: ResourceManifest = holder;
+      for (let outer = scopeMemberOf(root); outer; outer = scopeMemberOf(root)) root = outer.holder;
       yield {
         key: member.address.key,
         name,
         module,
         site: member.site,
-        resource: analyzed(
-          kind,
-          { kind: holder.kind, name: holder.metadata?.name as string | undefined, field: member.site.field },
+        resource: withChild(
+          analyzed(
+            kind,
+            { kind: holder.kind, name: holder.metadata?.name as string | undefined, field: member.site.field },
+            module,
+            isForwardedDeclaration(manifest) ? module : undefined,
+          ),
+          manifest,
           module,
-          isForwardedDeclaration(manifest) ? module : undefined,
+          sourceOf(root),
         ),
       };
       continue;
@@ -478,13 +505,18 @@ export function* observedDeclarations(
       key: forwardedFrom === undefined ? name : forwardedResourceKey(forwardedFrom, name),
       name,
       module,
-      resource: analyzed(
-        kind,
-        undefined,
+      resource: withChild(
+        analyzed(
+          kind,
+          undefined,
+          module,
+          forwardedFrom,
+          injectedNeedOf(manifest)?.optional === true,
+          isOptionalResourceInput(manifest),
+        ),
+        manifest,
         module,
-        forwardedFrom,
-        injectedNeedOf(manifest)?.optional === true,
-        isOptionalResourceInput(manifest),
+        sourceOf(manifest),
       ),
     };
 
@@ -504,7 +536,12 @@ export function* observedDeclarations(
           name: memberName,
           module,
           site: scope,
-          resource: analyzed(entry.kind, { kind, name, field: site.path }, module, forwardedFrom),
+          resource: withChild(
+            analyzed(entry.kind, { kind, name, field: site.path }, module, forwardedFrom),
+            entry as ResourceManifest,
+            module,
+            sourceOf(manifest),
+          ),
         };
       }
     }

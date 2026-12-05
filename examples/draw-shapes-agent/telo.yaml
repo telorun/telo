@@ -26,7 +26,7 @@ targets:
     invoke: !ref openUi
     inputs:
       url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   modelId: { env: MODEL, type: string, default: gpt-5.2 }

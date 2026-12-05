@@ -3,12 +3,7 @@ metadata:
   name: AddressPrimaries
   version: 0.0.0
   description: Two address needs both stating they are the primary.
-ports:
-  http: { env: PORT, default: 8080 }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs:
-  site:
-    kind: Telo.PublicUrl
-    parameters: { port: http, primary: true }
-  admin:
-    kind: Telo.PublicUrl
-    parameters: { port: http, primary: true }
+  site: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } }
+  admin: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } }

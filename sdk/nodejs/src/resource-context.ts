@@ -20,7 +20,7 @@ import type { KindRef } from "./ref.js";
 import type { NeedObservation, NeedResolution } from "./need-resolution.js";
 import type { CoReferrer } from "./co-referrer.js";
 import type { PrepareDeclarationOptions, PreparedDeclarationResult } from "./prepared-declaration.js";
-import type { ClaimedListener, HandedConnection } from "./host-listener.js";
+import type { ClaimedDatagramListener, ClaimedListener, HandedConnection, HandedDatagram } from "./host-listener.js";
 import { ResourceInstance } from "./resource-instance.js";
 import { ResourceManifest } from "./resource-manifest.js";
 import { RuntimeResource } from "./runtime-resource.js";
@@ -447,16 +447,34 @@ export interface ResourceContext extends ControllerContext {
    */
   prepareDeclaration?(text: string, options?: PrepareDeclarationOptions): Promise<PreparedDeclarationResult>;
   /**
-   * Claim the socket the host holds for a `tcp` port number (`Listener.Claim`),
-   * so a server serves the connections the host admitted rather than binding
-   * the port itself. Resolves to `null` when the host holds no socket for the
-   * port — bind as usual then — and refuses with `ERR_LISTENER_CLAIMED` when
-   * another holder has it. Every connection the host admits for the port while
-   * the claim is held reaches `accept`, those it held before the claim
-   * included, none before this resolves. Claim in `run()`, and place the
-   * release in its chain.
+   * Claim the socket held for a `tcp` port number (`Listener.Claim`) — the
+   * host's, or one a kernel bound for a port supplied `0` — so a server serves
+   * the connections admitted on it rather than binding the port itself; the
+   * claim says which supplied it. Resolves to `null` when no socket is held for
+   * the port — bind as usual then — and refuses with `ERR_LISTENER_CLAIMED` when
+   * another holder has it. Every connection admitted for the port while the
+   * claim is held reaches `accept`, those held before the claim included, none
+   * before this resolves. A kind typing an endpoint as a bind endpoint MUST
+   * claim before it binds. Claim in `run()`, and place the release in its chain.
    */
   claimListener(port: number, accept: (connection: HandedConnection) => void): Promise<ClaimedListener | null>;
+  /**
+   * Claim the socket held for a `udp` port number (`Listener.Claim`, datagram
+   * form) — the host's, or one a kernel bound for a port supplied `0` — so a
+   * server receives the datagrams arriving on it and sends from it rather than
+   * binding the port itself. Resolves to `null` when no socket is held for the
+   * port — bind as usual then — and refuses with `ERR_LISTENER_CLAIMED` when
+   * another holder has it. Every datagram arriving while the claim is held
+   * reaches `receive`, those held before the claim included, none before this
+   * resolves. The claim's `send` rejects only for a refusal decided before the
+   * socket; one by the socket is dropped and logged as
+   * `telo.listener.send_refused`. Claim in `run()`, and place the release in
+   * its chain.
+   */
+  claimDatagramListener(
+    port: number,
+    receive: (datagram: HandedDatagram) => void,
+  ): Promise<ClaimedDatagramListener | null>;
   /**
    * The manifest a name was DECLARED with, resolved in the context that OWNS
    * this resource — the same order {@link resolveRef} uses, so a declaration

@@ -1,16 +1,17 @@
 kind: Telo.Application
 metadata: { name: UiReactClockHeader, version: 1.0.0 }
 imports: { App: ../../../../app, HttpClient: ../../../../http-client, Timer: ../../../../timer, Assert: ../../../../assert }
+ports: { clock: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: HttpClient.Request
 metadata: { name: get }
-client: { kind: HttpClient.Client, baseUrl: "http://127.0.0.1:19460", throwOnHttpError: false }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.clock }}", throwOnHttpError: false }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
 with:
-  - { kind: App.Instance, metadata: { name: fixture }, source: ../clock/telo.yaml, ports: { http: 19460 } }
+  - { kind: App.Instance, metadata: { name: fixture }, source: ../clock/telo.yaml, ports: { http: !cel "ports.clock" } }
 targets: [!ref fixture]
 steps:
   - { name: app, invoke: !ref get, inputs: { url: /_telo/ui/app } }

@@ -14,18 +14,19 @@ imports:
   App: ../../../modules/app
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 # A browser with no session. Redirects are read, not followed.
 kind: HttpClient.Client
 metadata: { name: visitor }
-baseUrl: http://127.0.0.1:8142
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 followRedirects: false
 ---
 kind: HttpClient.Client
 metadata: { name: signedIn }
-baseUrl: http://127.0.0.1:8142
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 headers: { cookie: report_session=signed-in }
 ---
 kind: Telo.Sequence
@@ -34,7 +35,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8142 }
+    ports: { http: !cel "ports.http" }
 targets:
   - !ref app
 steps:

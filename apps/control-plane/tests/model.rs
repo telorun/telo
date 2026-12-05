@@ -147,7 +147,7 @@ async fn variables_follow_the_contract_of_what_was_prepared() {
     let made = admin.json(Method::POST, &deployments, &[("idempotency-key", "k")], body).await.ok();
     // What preparing a version records.
     let inputs =
-        json!({ "secrets": [{ "name": "key", "env": "API_KEY" }], "ports": [{ "name": "http", "env": "PORT" }] });
+        json!({ "secrets": [{ "name": "key", "env": "API_KEY" }], "ports": [{ "name": "http", "env": "PORT", "protocol": "http", "transport": "tcp", "exposure": "network" }] });
     let report = json!({ "needs": [
         { "path": "site", "type": { "module": "Telo", "name": "PublicUrl" }, "fields": { "url": { "env": "TELO_NEED_SITE__URL" } } },
         { "path": "db", "type": { "module": "Sql", "name": "Access" }, "fields": { "url": { "env": "DB_URL" } } },

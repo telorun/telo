@@ -12,6 +12,7 @@ imports:
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref verifyIntegerInputs
 ---
@@ -31,7 +32,7 @@ metadata: { name: verifyIntegerInputs }
 with:
   - kind: Http.Server
     metadata: { name: integerServer }
-    listen: { port: 8851 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount:
@@ -62,11 +63,8 @@ steps:
       actual: !cel "steps.direct.result.value"
       expected: 9
   - name: overHttp
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8851/price
-      method: POST
-      body: { price: 10 }
+    invoke: { kind: HttpClient.Request, method: POST, body: { price: 10 } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/price" }
   - name: assertOverHttp
     invoke: { kind: Assert.Equals }
     inputs:

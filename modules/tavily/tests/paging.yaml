@@ -11,6 +11,7 @@ imports:
   Http: ../../http-client
   Server: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref paging
 ---
@@ -18,7 +19,7 @@ kind: Tavily.WebSearchEngine
 metadata: { name: engine }
 request:
   kind: Http.Request
-  client: { kind: Http.Client, baseUrl: "http://127.0.0.1:18860" }
+  client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 # More results than Tavily's maximum exist for `deep`; the mock serves as many as
 # `max_results` asks for.
@@ -52,7 +53,7 @@ with:
                     : []}
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 18860 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref fakeTavily

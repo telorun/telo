@@ -25,7 +25,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8045 }
+    ports: { http: 0 }
     variables: { reportCron: "* * * * * *" }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('nightly-report-schedule')" } }
 targets:
@@ -39,7 +39,8 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 250ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8045/api/reports" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/reports" }
       - name: seen
         value:
           n: !cel "steps.seen.result.n + 1"

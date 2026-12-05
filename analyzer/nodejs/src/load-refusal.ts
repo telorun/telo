@@ -10,6 +10,7 @@ import { describeModuleSource } from "./nested-module-origin.js";
 import { RuntimeError, type ResourceManifest } from "@telorun/sdk";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { isNeedTableDiagnostic } from "./validate-needs.js";
+import { PORT_LOCAL_BIND_EXPOSED, PORT_LOOPBACK_BIND } from "./validate-port-binds.js";
 
 /**
  * How a kernel refuses a load, decided from the loaded graph and what its
@@ -51,6 +52,7 @@ export interface LoadRefusalHost {
 }
 
 const MANIFEST_VALIDATION_FAILED = "ERR_MANIFEST_VALIDATION_FAILED";
+const PORT_BIND_CODES: ReadonlySet<string> = new Set([PORT_LOOPBACK_BIND, PORT_LOCAL_BIND_EXPOSED]);
 const MIGRATION_FAILED = "MIGRATION_FAILED";
 
 /**
@@ -60,8 +62,9 @@ const MIGRATION_FAILED = "MIGRATION_FAILED";
  * (3) the version conflicts; (4) the module-file findings; (5) an entry that is
  * a library; the analysis runs; a failed library migration; (6) the metadata
  * stamps; (7) the validations that could not finish; (8) the analysis's
- * need-table findings, as their twins; each of the last four beside every other
- * error the analysis found; (9) the analysis's errors.
+ * need-table findings, as their twins; (9) the bind findings, as their twins;
+ * each of the last five beside every other error the analysis found; (10) the
+ * analysis's errors.
  */
 export async function loadRefusal(
   graph: LoadedGraph,
@@ -115,6 +118,13 @@ export async function loadRefusal(
       analysed.map((diagnostic) => ({ diagnostic, code: runtimeCodeOf(String(diagnostic.code)) })),
       errors.filter((d) => !isNeedTableDiagnostic(d)),
     );
+  }
+  // A bind endpoint's address against its port's exposure, as its twins beside
+  // every other error.
+  const binds = errors.filter((d) => PORT_BIND_CODES.has(String(d.code)));
+  if (binds.length > 0) {
+    const [first] = new FindingOrder(manifests, collectFilePositions(graph)).sort(binds);
+    return ownCodeRefusal(graph, manifests, String(first!.code), binds, errors.filter((d) => !PORT_BIND_CODES.has(String(d.code))));
   }
   if (errors.length > 0) {
     return {

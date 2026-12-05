@@ -20,26 +20,34 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/page-routing/telo.yaml
-    ports: { http: 19344 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
 steps:
   - name: variable
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19344/plans/p7", responseType: text }
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plans/p7" }
   - name: literal
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19344/plans/new", responseType: text }
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plans/new" }
   - name: deeper
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19344/plans/p7/more", responseType: text }
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plans/p7/more" }
   - name: malformedPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19344/plans/%ZZ", responseType: text }
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plans/%ZZ" }
   - name: truncatedPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19344/plans/%E0%A4%A", responseType: text }
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plans/%E0%A4%A" }
   - name: variableDocument
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19344/_telo/ui/page?path=/plans/p7" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/plans/p7" }
   - name: literalDocument
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19344/_telo/ui/page?path=/plans/new" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/plans/new" }
   - name: malformedDocument
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19344/_telo/ui/page?path=/plans/%25E0%25A4%25A" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/plans/%25E0%25A4%25A" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

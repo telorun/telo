@@ -76,7 +76,7 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
       .filter((line) => line.includes('"Kernel.PortsResolved"'))
       .map((line) => JSON.parse(line) as { payload: { ports: unknown[] } });
     expect(resolved.at(-1)?.payload.ports).toEqual([
-      { name: "http", port, protocol: "tcp", address: "127.0.0.1", suppliedBy: "host" },
+      { name: "http", port, protocol: "http", transport: "tcp", exposure: "network", address: "127.0.0.1", suppliedBy: "host" },
     ]);
 
     // Neither the admission secret nor a need's value reaches the helper, and the host origin is recorded nowhere.

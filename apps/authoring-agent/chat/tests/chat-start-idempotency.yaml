@@ -36,6 +36,12 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/chat-start-idempotency
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
+  http4: { env: TELO_TEST_PORT_4, protocol: http, default: 0 }
+  http5: { env: TELO_TEST_PORT_5, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -60,37 +66,38 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18433 }
+          ports: { http: !cel "ports.http" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('admitted').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('admitted').joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18437/mcp
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http4 }}/mcp"
           secrets: { anthropicApiKey: dummy-key-never-used }
       targets: [ !ref agent ]
       steps:
         - name: conversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18433/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/conversations" }
         - name: first
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18433/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat"
             headers: { idempotency-key: send-1 }
             body:
               conversationId: !cel "steps.conversation.result.body.id"
               message: add a health endpoint
         - name: repeat
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18433/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat"
             headers: { idempotency-key: send-1 }
             body:
               conversationId: !cel "steps.conversation.result.body.id"
               message: add a health endpoint
         - name: reused
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18433/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat"
             headers: { idempotency-key: send-1 }
             body:
               conversationId: !cel "steps.conversation.result.body.id"
@@ -120,7 +127,7 @@ steps:
               - name: read
                 invoke: { kind: HttpClient.Request, method: GET }
                 inputs:
-                  url: !interpolate "http://127.0.0.1:18433/conversations/${{ inputs.conversationId }}/records"
+                  url: !interpolate "http://127.0.0.1:${{ ports.http }}/conversations/${{ inputs.conversationId }}/records"
               - name: notYet
                 if: !cel "size(steps.read.result.body.turns) == 0 || size(steps.read.result.body.turns[0].records) == 0"
                 then:
@@ -148,25 +155,24 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18434 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('refused').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('refused').joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18437/mcp
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http4 }}/mcp"
             # Below one turn's reservation, so every start is refused.
             budgetLimit: 1
           secrets: { anthropicApiKey: dummy-key-never-used }
       targets: [ !ref agent ]
       steps:
         - name: conversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18434/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations" }
         - name: refused
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18434/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
             headers: { idempotency-key: send-1 }
             body:
               conversationId: !cel "steps.conversation.result.body.id"
@@ -174,8 +180,9 @@ steps:
         # A refusal releases the key: the same key is a fresh attempt, refused
         # on its own merits, not a replay of an admission.
         - name: retried
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18434/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
             headers: { idempotency-key: send-1 }
             body:
               conversationId: !cel "steps.conversation.result.body.id"
@@ -183,7 +190,7 @@ steps:
         - name: read
           invoke: { kind: HttpClient.Request, method: GET }
           inputs:
-            url: !interpolate "http://127.0.0.1:18434/conversations/${{ steps.conversation.result.body.id }}/records"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.conversation.result.body.id }}/records"
         - name: nothingWritten
           invoke: { kind: Assert.Equals }
           inputs:
@@ -206,12 +213,12 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18435 }
+          ports: { http: !cel "ports.http3" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('in-flight').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('in-flight').joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18437/mcp
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http4 }}/mcp"
           secrets: { anthropicApiKey: dummy-key-never-used }
         # The instance's own database, reached from outside it.
         - kind: SQLite.Connection
@@ -223,10 +230,8 @@ steps:
       targets: [ !ref agent ]
       steps:
         - name: conversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18435/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/conversations" }
         # An unexpired claim on `<conversationId>:<key>`, as another request
         # admitting under that key leaves it: the record Idempotency.Once writes.
         - name: claim
@@ -240,8 +245,9 @@ steps:
               # 2100-01-01: never lapses within the test.
               - 4102444800000
         - name: overlapping
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18435/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat"
             headers: { idempotency-key: send-1 }
             body:
               conversationId: !cel "steps.conversation.result.body.id"
@@ -249,7 +255,7 @@ steps:
         - name: read
           invoke: { kind: HttpClient.Request, method: GET }
           inputs:
-            url: !interpolate "http://127.0.0.1:18435/conversations/${{ steps.conversation.result.body.id }}/records"
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/conversations/${{ steps.conversation.result.body.id }}/records"
         - name: refusedInFlight
           invoke: { kind: Assert.Equals }
           inputs:
@@ -265,51 +271,52 @@ steps:
         - kind: App.Instance
           metadata: { name: stub }
           source: ./__fixtures__/provider-stub/telo.yaml
-          ports: { http: 18437 }
+          ports: { http: !cel "ports.http4" }
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18436 }
+          ports: { http: !cel "ports.http5" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('lease-refused').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('lease-refused').joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18437/mcp
-            modelEndpoint: http://127.0.0.1:18437/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http4 }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http4 }}/v1"
             # Two turns' reservations, and no more.
             budgetLimit: 80000
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref stub, !ref agent ]
       steps:
         - name: conversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18436/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http5 }}/conversations" }
         # The stub holds its model call until released — never, here — so the
         # turn is still running when the next two starts arrive.
         - name: running
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18436/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http5 }}/chat"
             body:
               conversationId: !cel "steps.conversation.result.body.id"
               message: STUB_SLOW build it
         - name: overlapping
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18436/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http5 }}/chat"
             body:
               conversationId: !cel "steps.conversation.result.body.id"
               message: and another thing
         - name: again
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18436/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http5 }}/chat"
             body:
               conversationId: !cel "steps.conversation.result.body.id"
               message: and another thing
         - name: read
           invoke: { kind: HttpClient.Request, method: GET }
           inputs:
-            url: !interpolate "http://127.0.0.1:18436/conversations/${{ steps.conversation.result.body.id }}/records"
+            url: !interpolate "http://127.0.0.1:${{ ports.http5 }}/conversations/${{ steps.conversation.result.body.id }}/records"
         - name: refusedAndTakenBack
           invoke: { kind: Assert.Equals }
           inputs:

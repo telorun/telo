@@ -17,11 +17,11 @@ Use `ui` when a person browses, filters, edits records or runs an operation.
 
 The **application** imports `ui`, `ui-react` and `http-server`, mounts the
 renderer and owns the pages. A **library** for a domain's interface imports
-`ui` alone and exports composites (a listing, a form, a `Ui.View`), never a renderer.
+`ui` alone and exports composites, never a renderer.
 
 ## The application
 
-`UiReact.App` is a mount: list it under `Http.Server.mounts` after the API
+`UiReact.App` is a mount, listed in `Http.Server.mounts` after the API
 mounts it calls:
 
 ```yaml
@@ -34,7 +34,7 @@ imports:
   Ui: oci://ghcr.io/telorun/ui@<version>#<pin>
   UiReact: oci://ghcr.io/telorun/ui-react@<version>#<pin>
 ports:
-  http: { env: PORT, default: 8080 }
+  http: { env: PORT, protocol: http, default: 8080 }
 targets: [!ref server]
 ---
 kind: Ui.Page
@@ -590,11 +590,11 @@ Change the look in this order and stop at the first that works.
   `tokens:` is the brand over it: a `Ui.DesignTokens`, or a list of `{ tokens, when? }`.
 - **Control sets.** A theme's `controls` lists `UiReact.Controls` sets, each
   declared by the library shipping its browser entry; no two implement one
-  control. The sixteen inline controls may be replaced in any subset, the eleven
+  control. The sixteen inline controls may be replaced singly, the eleven
   layer controls (selects, menus, dialogs, …) only as one unit. `ui-react-radix` exports `theme`.
 - **Stylesheets** (last resort). Everything drawn carries `data-telo-part`; a stylesheet passes `CheckTheme`: tokens only, a rule per `data-size`.
 - **Custom components.** A library ships a browser entry (`abi: ui_react-1`: a
-  named export that is a React function component) and publishes it as an
+  React function component export) and publishes it as an
   instance of `Ui.ComponentExport` (`entry`, `export`, `props` as a shape). An
   application places it with `Ui.Component` (`component: !ref <Alias>.<export>`,
   `props`, `model` when a prop reads `row`), on a page or as a table column
@@ -619,7 +619,8 @@ Start the app with `App.Instance` in a `Telo.Sequence`'s `with:` and request its
   `<mount>/_telo/ui/page?path=<page path>` one page's document, its `children`
   the resolved nodes (`listing`, `form`, `filters`, …, or `error` with a `code`).
 - Assert node types, a listing's layout and `rowActions`; call the routes as the
-  page would, a 400 too. Each test gets its own port.
+  page would, a 400 too. Supply `ports: { http: 0 }`; a step reads
+  `resources.<instance>.status.ports.http`.
 
 ## Before you finish
 

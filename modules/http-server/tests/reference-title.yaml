@@ -7,6 +7,7 @@ metadata:
     the API title of the server's `openapi.info` when it declares none, escaped
     as text either way.
 imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -19,7 +20,7 @@ title: Explicit <Title>
 ---
 kind: HttpClient.Request
 metadata: { name: page }
-client: { kind: HttpClient.Client, baseUrl: "http://127.0.0.1:8968" }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 responseType: text
 ---
 kind: Telo.Sequence
@@ -27,7 +28,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8968 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: "Pets & <Co>", version: 1.0.0 } }
     mounts:
       - { path: /docs, mount: !ref untitled }

@@ -20,7 +20,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8848 }
+    ports: { http: 0 }
   - kind: Channel.ReadUntil
     metadata: { name: read }
     channel: !ref app
@@ -29,7 +29,8 @@ targets:
   - !ref app
 steps:
   - name: call
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8848/v1/payments", method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/v1/payments" }
   - name: logLine
     invoke: !ref read
     inputs: { until: '"attributes":{"amount":40}}' }

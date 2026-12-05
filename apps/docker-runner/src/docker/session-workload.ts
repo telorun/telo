@@ -294,17 +294,17 @@ export class DockerSessionWorkload implements BackendWorkload {
     for (const other of this.apps) {
       if (other.name === appName) continue;
       for (const p of other.ports) {
-        taken.set(portKey(p), `another app in this session already declares ${p.protocol} port ${p.port}`);
+        taken.set(portKey(p), `another app in this session already declares ${p.transport} port ${p.port}`);
       }
     }
     if (this.agent?.port !== undefined) {
       taken.set(
-        portKey({ port: this.agent.port, protocol: "tcp" }),
+        portKey({ port: this.agent.port, transport: "tcp" }),
         `this session's co-resident agent '${this.agent.name}' listens on tcp port ${this.agent.port}`,
       );
     }
     for (const r of reservedPortsFor(this.apps)) {
-      taken.set(portKey(r), `this runner reserves ${r.protocol} port ${r.port} for ${r.purpose} of app '${r.app}'`);
+      taken.set(portKey({ port: r.port, transport: r.protocol }), `this runner reserves ${r.protocol} port ${r.port} for ${r.purpose} of app '${r.app}'`);
     }
     if (!this.deps.publicBaseUrl) {
       for (const p of added) {
@@ -492,7 +492,7 @@ export class DockerSessionWorkload implements BackendWorkload {
   /** One container per app, each with a token of its own and watched from
    *  its start, and its supervisor connected. What fails leaves none of them. */
   private async startApps(rt: Runtime, timeoutMs: number): Promise<void> {
-    const declaring = this.apps.filter((a) => a.ports.length > 0);
+    const declaring = this.apps.filter((a) => a.ports.some((p) => p.exposure === "network"));
     const aliasOwner = declaring.length === 1 ? declaring[0]!.name : undefined;
     rt.aliasOwner = aliasOwner;
     if (declaring.length > 1 && this.deps.publicBaseUrl) {
@@ -644,16 +644,21 @@ export class DockerSessionWorkload implements BackendWorkload {
 
   // ---- Endpoints ----------------------------------------------------------------
 
-  /** Without a proxy `host` is left blank — the runner does not know the
+  /** A `local` port is not announced. Without a proxy `host` is left blank — the runner does not know the
    *  hostname clients reached it by, and the client fills it in. With one, each
-   *  tcp port gets the proxy's `<port>-<sessionId>` URL. */
+   *  `http` port gets the proxy's `<port>-<sessionId>` URL. */
   private endpointsFor(ports: PortMapping[]): RunnerEndpoint[] {
     const base = this.deps.publicBaseUrl ? new URL(this.deps.publicBaseUrl) : null;
     const id = this.spec.sessionId;
-    return ports.map((p) => {
-      if (!base || p.protocol !== "tcp") return { host: "", port: p.port, protocol: p.protocol };
-      return { host: `${id}.${base.hostname}`, port: p.port, protocol: p.protocol, url: `${base.protocol}//${p.port}-${id}.${base.host}` };
-    });
+    return ports
+      .filter((p) => p.exposure === "network")
+      .map((p) => {
+        // The proxy speaks plain http to the container: no other protocol gets a URL.
+        if (!base || p.transport !== "tcp" || p.protocol !== "http") {
+          return { host: "", port: p.port, protocol: p.transport };
+        }
+        return { host: `${id}.${base.hostname}`, port: p.port, protocol: p.transport, url: `${base.protocol}//${p.port}-${id}.${base.host}` };
+      });
   }
 
   /** The agent's own alias is the proxy's trailing capture, so

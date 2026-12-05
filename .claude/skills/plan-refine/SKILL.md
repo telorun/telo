@@ -132,6 +132,8 @@ Apply every decision, fix and removal to the plan yourself:
 - Keep the **Surface** section (right after Constraints) in step with every decision: a name added,
   renamed, dropped or found to exist already moves between **Added**, **Changed** and **Removed**,
   or leaves the list, in the same round.
+- Keep the **Impact** section (right after Surface) in step: two lines, **Performance** and
+  **Complexity**, a sentence each, or `None.` — add it when the plan lacks it.
 
 ### 6. Stop or continue
 
@@ -240,6 +242,11 @@ Copy this section verbatim into every reviewer prompt.
 > prose or examples missing from it, a name marked Added that already exists in the codebase, or a
 > reused name listed at all is an issue.
 >
+> **Then check the Impact section** right after Surface: two short lines, **Performance** and
+> **Complexity**, estimating the codebase once the plan is implemented. A missing section, or an
+> estimate that understates what the plan visibly adds, is an issue. An impact out of proportion
+> to the Problem is an issue, with the smaller design or not implementing as options.
+>
 > **Then list every name** the plan introduces or changes that a user sees — module, kind, key,
 > annotation, tag, diagnostic code, command, flag, env var, file path, event — as a **name
 > inventory**, each with the plan's name and 2–3 alternatives. When settled decisions are given,
@@ -313,6 +320,8 @@ Lead with the verdict:
 - **Ready** — when the last review returned no issues, examples included, or only issues that are
   Hypothetical or lie in machinery the chain check settled.
 - **Not ready** — three rounds ran and real issues remain; list them.
+
+Then the refined plan's **Impact**, quoted, so the user can decide whether to build it at all.
 
 Then **What changed**: compare the refined plan with the original and list only what moved in one
 of four groups, one line each — before → after, and the decision, name or removal that caused it:

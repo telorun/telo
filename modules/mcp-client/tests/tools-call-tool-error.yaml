@@ -6,6 +6,7 @@ imports:
   McpClient: ../
   Http: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref testRun ]
 ---
 # Handler renders an isError: true envelope so the server returns a successful
@@ -42,7 +43,7 @@ tools: [ !ref BrokenTools ]
 ---
 kind: McpClient.HttpClient
 metadata: { name: clientUnderTest }
-url: http://127.0.0.1:8957/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: telo-test, version: 1.0.0 }
 ---
 kind: McpClient.ToolsCall
@@ -54,7 +55,7 @@ metadata: { name: testRun }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8957 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /mcp, mount: !ref mcpHttp }
 targets: [ !ref server ]

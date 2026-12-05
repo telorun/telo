@@ -14,6 +14,7 @@ imports:
   HttpClient: ../../http-client
   Stream: ../../stream
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -35,7 +36,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8973 }
+    listen: { port: !cel "ports.http" }
     contentTypeParsers:
       - { contentType: application/octet-stream, stream: true }
     mounts:
@@ -52,7 +53,7 @@ steps:
     invoke: { kind: Stream.Of }
   - name: ignored
     inputs:
-      url: http://127.0.0.1:8973/api/ignored
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/ignored"
       method: POST
       headers: { content-type: application/octet-stream }
       body: !cel "steps.chunks.result.output"

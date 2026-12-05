@@ -118,11 +118,20 @@ export type AvailabilityReport =
 
 // ---- Sessions ---------------------------------------------------------------
 
+/** The layer below the application protocol: what `protocol` held before the
+ *  application protocol took the key. */
 export type PortProtocol = "tcp" | "udp";
+
+/** `local` is reachable only from the machine; a runner never exposes it. */
+export type PortExposure = "network" | "local";
 
 export interface PortMapping {
   port: number;
-  protocol: PortProtocol;
+  /** The application protocol: an open token (`http`, `https`, `grpc`, `mqtt`, …).
+   *  A runner exposes the tokens it knows and nothing else. */
+  protocol: string;
+  transport: PortProtocol;
+  exposure: PortExposure;
   /** The hosts of the application's public addresses on this port. */
   publicHosts?: string[];
 }

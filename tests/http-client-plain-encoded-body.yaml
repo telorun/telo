@@ -11,6 +11,7 @@ imports:
   Server: ../modules/http-server
   Http: ../modules/http-client
   Assert: ../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -33,7 +34,7 @@ metadata: { name: test }
 with:
   - kind: Server.Server
     metadata: { name: echoServer }
-    listen: { address: 127.0.0.1, port: 8984 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref echoApi
@@ -42,7 +43,7 @@ targets:
 steps:
   - name: sent
     inputs:
-      url: http://127.0.0.1:8984/echo
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/echo"
       method: POST
       body:
         at: !cel "timestamp('2026-01-15T09:30:00+02:00')"

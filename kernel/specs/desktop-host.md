@@ -73,7 +73,7 @@ Everything in this section is the host `telo run` implements; none of it is part
 4. the helper `telo-desktop-host` is located and started (`ERR_DESKTOP_HOST_UNAVAILABLE` for every way that fails);
 5. the control channel is opened (§5.4).
 
-The kernel is then handed the app origin's socket as the host-supplied listener of that port number, the port number for the root's `ports:` entry the need names, and the need's `endpoint` and `token`, all supplied by name — so the port's environment variable needs no value, `Kernel.PortsResolved` reports it as `{ "port": <n>, "protocol": "tcp", "address": "127.0.0.1", "suppliedBy": "host" }`, and neither field is ever in the environment a controller reads. A failure in any step exits 1 with its diagnostic; the lock is released and the sockets removed on every exit path. Under `telo run --watch` the host lives for the whole watch session and serves every kernel generation (§5.10).
+The kernel is then handed the app origin's socket as the host-supplied listener of that port number, the port number for the root's `ports:` entry the need names, and the need's `endpoint` and `token`, all supplied by name — so the port's environment variable needs no value, `Kernel.PortsResolved` reports it as `{ "port": <n>, "protocol": <the entry's protocol>, "transport": "tcp", "exposure": <the entry's exposure>, "address": "127.0.0.1", "suppliedBy": "host" }`, and neither field is ever in the environment a controller reads. A failure in any step exits 1 with its diagnostic; the lock is released and the sockets removed on every exit path. Under `telo run --watch` the host lives for the whole watch session and serves every kernel generation (§5.10).
 
 ### 5.2 Single instance
 

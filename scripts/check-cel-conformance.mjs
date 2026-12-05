@@ -43,6 +43,8 @@ function celTypeOfSchema(schema, at) {
 }
 
 function hostTypeOf(entry, file) {
+  // A structural shape (a `json` entry over `object`) carries no CEL name: its value reads as an object.
+  if (entry.representation === "json" && entry.base === "object") return undefined;
   if (entry.members !== undefined) {
     return {
       name: entry.name,

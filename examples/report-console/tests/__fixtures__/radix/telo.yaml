@@ -31,7 +31,7 @@ translations:
     - !ref polish
 targets:
   - !ref server
-ports: { http: { env: PORT, protocol: tcp, default: 8140 } }
+ports: { http: { env: PORT, protocol: http, default: 8140 } }
 ---
 # What the sign-in check answers: whether a session is open, and why the last
 # sign-in did not complete.

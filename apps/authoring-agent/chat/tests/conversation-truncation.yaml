@@ -27,6 +27,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/conversation-truncation
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -43,7 +46,7 @@ metadata: { name: create }
 steps:
   - name: post
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18525/conversations, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations", method: POST }
 outputs:
   id: !cel "steps.post.result.body.id"
 ---
@@ -60,7 +63,7 @@ steps:
   - name: post
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18525/chat
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
       method: POST
       body:
         conversationId: !cel "inputs.conversationId"
@@ -82,7 +85,7 @@ steps:
     timeout: 30000
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18525/chat/${{ inputs.turnId }}/events"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/events"
       responseType: stream
   - name: frames
     invoke: { kind: Sse.Decoder }
@@ -134,7 +137,7 @@ steps:
   - name: send
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18525/conversations/${{ inputs.conversationId }}/turns?from=${{ inputs.from }}&revision=${{ inputs.revision }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ inputs.conversationId }}/turns?from=${{ inputs.from }}&revision=${{ inputs.revision }}"
       method: DELETE
 outputs:
   status: !cel "steps.send.result.status"
@@ -153,7 +156,7 @@ steps:
   - name: get
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18525${{ inputs.path }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}${{ inputs.path }}"
 outputs:
   status: !cel "steps.get.result.status"
   body: !cel "steps.get.result.body"
@@ -171,7 +174,7 @@ inputType:
 steps:
   - name: sent
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18524/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: notYet
     if: !cel >-
       !steps.sent.result.body.requests.exists(r, json(r).contains(inputs.text)
@@ -213,7 +216,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18524 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   - name: prepare
@@ -233,13 +236,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18525 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18524/mcp
-            modelEndpoint: http://127.0.0.1:18524/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps:
@@ -299,7 +302,7 @@ steps:
           inputs: { conversationId: !cel "steps.conversation.result.id", message: message t7 }
         - name: sent
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18524/requests }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
         - name: truncatedToTwo
           invoke: { kind: Assert.Equals }
           inputs:
@@ -345,7 +348,7 @@ steps:
             revision: !cel "int(steps.current.result.body.revision)"
         - name: release
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18524/release, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
         - name: heldDrained
           invoke: !ref drain
           inputs: { turnId: !cel "steps.held.result.turnId" }

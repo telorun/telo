@@ -1,0 +1,44 @@
+kind: Telo.Application
+metadata: { name: Acme, version: 1.0.0 }
+ports:
+  tcpEcho: { env: TCP_ECHO_PORT, protocol: acme-echo }
+  udpEcho: { env: UDP_ECHO_PORT, protocol: acme-echo, transport: udp }
+targets:
+  - !ref tcpEcho
+  - !ref udpEcho
+---
+kind: Telo.Definition
+metadata: { name: TcpEcho }
+capability: Telo.Service
+controllers: [pkg:cargo/rust-held-listener-echo?local_path=./rust#tcp_echo]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, transport: tcp, protocol: acme-echo }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: UdpEcho }
+capability: Telo.Service
+controllers: [pkg:cargo/rust-held-listener-echo?local_path=./rust#udp_echo]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, transport: udp, protocol: acme-echo }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+---
+kind: Self.TcpEcho
+metadata: { name: tcpEcho }
+listen: { port: !cel "ports.tcpEcho" }
+---
+kind: Self.UdpEcho
+metadata: { name: udpEcho }
+listen: { port: !cel "ports.udpEcho" }

@@ -45,6 +45,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/workspace-lease
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -79,7 +82,7 @@ steps:
   - name: post
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18547/workspace
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
       method: POST
       body:
         write: !cel "inputs.write"
@@ -194,11 +197,11 @@ inputType:
 steps:
   - name: conversation
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18547/conversations, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations", method: POST }
   - name: start
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18547/chat
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
       method: POST
       body:
         conversationId: !cel "steps.conversation.result.body.id"
@@ -222,7 +225,7 @@ steps:
     timeout: 300000
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:18547/chat/${{ inputs.turnId }}/events"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/events"
       responseType: stream
   - name: all
     timeout: 300000
@@ -243,7 +246,7 @@ steps:
   - name: post
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18547/chat/${{ inputs.turnId }}/revert"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/revert"
       method: POST
 outputs:
   status: !cel "steps.post.result.status"
@@ -309,7 +312,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18546 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   # Created first so the removal always has something to remove.
@@ -330,13 +333,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18547 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18546/mcp
-            modelEndpoint: http://127.0.0.1:18546/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
             teloProgram: [bun, ../../../../../../../cli/nodejs/bin/telo.ts]
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
@@ -414,7 +417,7 @@ steps:
           inputs: { turnId: !cel "steps.edit.result.turnId" }
         - name: afterEdit
           invoke: !ref call
-          inputs: { url: "http://127.0.0.1:18547/workspace/file?path=q.txt" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace/file?path=q.txt" }
         # ── a revert and a push issued while the lease is held ───────────────
         - name: target
           invoke: !ref begin
@@ -531,7 +534,7 @@ steps:
           inputs: { turnId: !cel "steps.other.result.turnId" }
         - name: otherBefore
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18547/conversations/${{ steps.other.result.conversationId }}" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.other.result.conversationId }}" }
         # The revert of five hundred paths is twenty holds. The holder is
         # issued once the first path is back, gets the lease in a pause between
         # two of them and stops at its pipe. Once its marker is there, a second
@@ -602,7 +605,7 @@ steps:
                                       inputs: { turnId: !cel "steps.writing.result.turnId" }
                                     - name: written
                                       invoke: !ref call
-                                      inputs: { url: !interpolate "http://127.0.0.1:18547/conversations/${{ steps.writing.result.conversationId }}/records" }
+                                      inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.writing.result.conversationId }}/records" }
                           outputs:
                             answer: !cel >-
                               has(steps.reverted) ? [dyn(steps.reverted.result.status), steps.reverted.result.code]
@@ -636,13 +639,13 @@ steps:
           inputs: { paths: [late.txt, tool.txt, held.txt] }
         - name: manyRecords
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18547/conversations/${{ steps.many.result.conversationId }}/records" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.many.result.conversationId }}/records" }
         - name: otherRecords
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18547/conversations/${{ steps.other.result.conversationId }}/records" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.other.result.conversationId }}/records" }
         - name: otherAfter
           invoke: !ref call
-          inputs: { url: !interpolate "http://127.0.0.1:18547/conversations/${{ steps.other.result.conversationId }}" }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.other.result.conversationId }}" }
         - name: verifyExhausts
           invoke: { kind: Assert.Equals }
           inputs:

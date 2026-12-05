@@ -16,6 +16,7 @@ metadata:
       - a 422 is `ERR_MAIL_REJECTED` carrying Resend's explanation, a 503, a 429, a 408, a
         2xx without an id and an endpoint nothing listens on `ERR_MAIL_UNAVAILABLE`.
 imports: { MailResend: ../, Server: ../../http-server, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -23,7 +24,7 @@ kind: MailResend.Transport
 metadata: { name: resend }
 apiKey: re_test_key
 from: { name: 'Example, "Inc."', address: no-reply@example.com }
-baseUrl: http://127.0.0.1:18871/ok
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/ok"
 ---
 kind: Telo.Sequence
 metadata: { name: noop }
@@ -89,7 +90,7 @@ with:
               application/json: { schema: { type: object, additionalProperties: true }, body: {} }
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 18871 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /, mount: !ref fakeResend }
 targets:
@@ -157,7 +158,7 @@ steps:
           kind: MailResend.Transport
           apiKey: re_test_key
           from: no-reply@example.com
-          baseUrl: http://127.0.0.1:18871/rejecting
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/rejecting"
         inputs: { to: nobody, subject: Hi, text: Hi }
       - name: rejectedSent
         throw: { code: TEST_FAILED, message: a refused message was reported sent }
@@ -171,7 +172,7 @@ steps:
           kind: MailResend.Transport
           apiKey: re_test_key
           from: no-reply@example.com
-          baseUrl: http://127.0.0.1:18871/failing
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/failing"
         inputs: { to: ada@example.com, subject: Hi, text: Hi }
       - name: unavailableSent
         throw: { code: TEST_FAILED, message: a failing service was reported to have sent }
@@ -185,7 +186,7 @@ steps:
           kind: MailResend.Transport
           apiKey: re_test_key
           from: no-reply@example.com
-          baseUrl: http://127.0.0.1:18871/limited
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/limited"
         inputs: { to: ada@example.com, subject: Hi, text: Hi }
       - name: limitedSent
         throw: { code: TEST_FAILED, message: a rate-limited message was reported sent }
@@ -199,7 +200,7 @@ steps:
           kind: MailResend.Transport
           apiKey: re_test_key
           from: no-reply@example.com
-          baseUrl: http://127.0.0.1:18871/timeout
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/timeout"
         inputs: { to: ada@example.com, subject: Hi, text: Hi }
       - name: timedOutSent
         throw: { code: TEST_FAILED, message: a timed-out request was reported sent }
@@ -213,7 +214,7 @@ steps:
           kind: MailResend.Transport
           apiKey: re_test_key
           from: no-reply@example.com
-          baseUrl: http://127.0.0.1:18871/noid
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/noid"
         inputs: { to: ada@example.com, subject: Hi, text: Hi }
       - name: noIdSent
         throw: { code: TEST_FAILED, message: an answer without an id was reported sent }

@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata:
+  name: UdpProtocolPort
+  version: 0.0.0
+  description: A udp port declaring its protocol, read as a `Telo.UdpPort` carrying it.
+ports:
+  dns: { env: DNS_PORT, protocol: dns, transport: udp, default: 5353 }
+targets:
+  - name: read
+    invoke: !ref dnsPort
+    inputs: { port: !cel "ports.dns" }
+---
+kind: Telo.Value
+metadata: { name: dnsPort }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { port: { x-telo-type: { name: Telo.UdpPort, protocol: dns } } }
+    required: [port]
+value: { ok: true }

@@ -52,9 +52,9 @@ function fakeKube(opts: {
 }
 
 const ports: PortMapping[] = [
-  { port: 8080, protocol: "tcp" },
-  { port: 9090, protocol: "tcp" },
-  { port: 5000, protocol: "udp" },
+  { port: 8080, protocol: "http", transport: "tcp", exposure: "network" },
+  { port: 9090, protocol: "http", transport: "tcp", exposure: "network" },
+  { port: 5000, protocol: "dns", transport: "udp", exposure: "network" },
 ];
 
 const publishArgs = {
@@ -99,7 +99,20 @@ describe("createGatewayRouter.publish", () => {
     const { kube, rec } = fakeKube();
     await createGatewayRouter(kube, config, "v1").publish({
       ...publishArgs,
-      ports: [{ port: 5000, protocol: "udp" }],
+      ports: [{ port: 5000, protocol: "dns", transport: "udp", exposure: "network" }],
+    });
+    expect(rec.created).toEqual([]);
+  });
+
+  it("routes neither an https, a grpc nor a local port: a plain HTTPRoute reaches no TLS backend", async () => {
+    const { kube, rec } = fakeKube();
+    await createGatewayRouter(kube, config, "v1").publish({
+      ...publishArgs,
+      ports: [
+        { port: 8443, protocol: "https", transport: "tcp", exposure: "network" },
+        { port: 9000, protocol: "grpc", transport: "tcp", exposure: "network" },
+        { port: 9091, protocol: "http", transport: "tcp", exposure: "local" },
+      ],
     });
     expect(rec.created).toEqual([]);
   });
@@ -134,7 +147,7 @@ describe("createGatewayRouter.publish", () => {
     });
     await createGatewayRouter(kube, config, "v1").publish({
       ...publishArgs,
-      ports: [{ port: 8080, protocol: "tcp" }],
+      ports: [{ port: 8080, protocol: "http", transport: "tcp", exposure: "network" }],
     });
     expect(rec.deleted).toEqual([`telo-run-${sessionId}-9090`]);
   });

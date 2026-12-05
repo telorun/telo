@@ -89,9 +89,10 @@ Structure:
 1. **Problem** — what we're solving and why it matters, together with examples of the current behavior and its shortcomings.
 2. **Constraints** — the lines the user gave as constraints for this plan, copied exactly, one per line; `None.` when there are none. Nothing you worded goes here. Only the user adds, changes or removes one.
 3. **Surface** — a scan list of every observable name the plan adds, changes or removes, under **Added**, **Changed** and **Removed**: one line each, the name exactly as a user sees it (kind, key, annotation, tag, diagnostic code, CLI flag, env var, file path, wire field, ABI member) and a phrase on what it is or what changes. Existing surface the plan only reuses is not listed — check the codebase before listing a name as Added. An internals-only plan writes `None — internal only.`
-4. **Solution** — the chosen approach in prose, with module/file references with examples of how the new feature will be used. Include only public API/manifest surface; internal implementation details are not relevant.
-5. **Decisions** — bullet list of the non-obvious choices made, each with a one-line rationale (and rejected alternative where relevant).
-6. **Complete example after the change** (if relevant) — show how a user would use the new feature (eg. YAML manifest), to clarify the intended behavior.
+4. **Impact** — two lines, each one short estimate of the codebase once the plan is implemented, or `None.`: **Performance** (the slowdown left on any hot path) and **Complexity** (the mechanisms a maintainer keeps working and the packages they spread across). No more than a sentence each.
+5. **Solution** — the chosen approach in prose, with module/file references with examples of how the new feature will be used. Include only public API/manifest surface; internal implementation details are not relevant.
+6. **Decisions** — bullet list of the non-obvious choices made, each with a one-line rationale (and rejected alternative where relevant).
+7. **Complete example after the change** (if relevant) — show how a user would use the new feature (eg. YAML manifest), to clarify the intended behavior.
 
 After writing, report the path and stop. Do not start implementing.
 

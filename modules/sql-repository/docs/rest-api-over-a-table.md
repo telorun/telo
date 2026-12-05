@@ -16,7 +16,7 @@ imports:
   Http: oci://ghcr.io/telorun/http-server@<version>
   SQLite: oci://ghcr.io/telorun/sqlite@<version>
   SqlRepository: oci://ghcr.io/telorun/sql-repository@<version>
-ports: { http: { env: PORT, default: 8844 } }
+ports: { http: { env: PORT, protocol: http, default: 8844 } }
 variables:
   dbFile:
     env: DB_FILE

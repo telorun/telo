@@ -18,24 +18,25 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8851 }
+    ports: { http: 0 }
 targets:
   - !ref app
 steps:
   - name: shell
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8851/", method: GET, responseType: text }
+    invoke: { kind: HttpClient.Request, method: GET, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/" }
   - name: app
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: "http://127.0.0.1:8851/_telo/ui/app" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/app" }
   - name: layout
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: "http://127.0.0.1:8851/_telo/ui/layout", query: { id: !cel "steps.app.result.body.layout" } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/layout", query: { id: !cel "steps.app.result.body.layout" } }
   - name: home
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: "http://127.0.0.1:8851/_telo/ui/page", query: { path: / } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page", query: { path: / } }
   - name: settings
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: "http://127.0.0.1:8851/_telo/ui/page", query: { path: /settings } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page", query: { path: /settings } }
   - name: verifyPages
     invoke: { kind: Assert.Equals }
     inputs:

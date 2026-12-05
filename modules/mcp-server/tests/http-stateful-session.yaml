@@ -6,6 +6,7 @@ imports:
   Http: ../../http-server
   JS: ../../javascript
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref testRun ]
 ---
 # Drives the stateful flow end-to-end so the session-id contract can be
@@ -101,13 +102,13 @@ metadata: { name: testRun }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8955 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /mcp, mount: !ref mcpHttp }
 targets: [ !ref server ]
 steps:
   - name: probe
-    inputs: { url: http://127.0.0.1:8955/mcp }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"}
     invoke: !ref mcpStatefulProbe
   - name: assertContract
     inputs:

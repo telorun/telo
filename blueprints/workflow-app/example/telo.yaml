@@ -17,7 +17,7 @@ requires: { telo: ">=0.128.0" }
 imports: { WorkflowApp: .. }
 targets:
   - !ref app
-ports: { http: { env: PORT, protocol: tcp, default: 8848 } }
+ports: { http: { env: PORT, protocol: http, default: 8848 } }
 ---
 kind: WorkflowApp.App
 metadata: { name: app }

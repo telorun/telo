@@ -241,6 +241,10 @@ export interface ViewModel {
   configurations?: ViewModelConfigurations;
   /** The schema of the owner's module document kind. */
   moduleRootSchema: JsonSchema | null;
+  /** What the owner Application asks of whoever runs it; `null` for a Library
+   *  (or any owner with no root Application). Absent from an engine that predates
+   *  it. */
+  applicationContract?: ApplicationContract | null;
   /** Each `kind:` spelling in the closure, and each constraint in
    *  `refConstraints`, mapped to the canonical kind it resolves to. A spelling
    *  that resolves to nothing is absent. */
@@ -264,6 +268,67 @@ export interface ViewModel {
    *  A host holding a newer version of one of them holds text this model was
    *  not computed from. */
   documents: Record<string, number>;
+}
+
+/** A `{ "<dimension path>": value }` assignment a requirement holds in. */
+export type ContractAssignment = Record<string, unknown>;
+
+export type ContractArg =
+  | { form: "flag"; flag: string; short: string }
+  | { form: "position"; position: number };
+
+interface ContractInput {
+  name: string;
+  /** `''` when the entry declares none. */
+  description: string;
+  /** True when some configuration of the application requires the entry. */
+  required: boolean;
+  /** The configurations requiring it; present only when it is required and not
+   *  in every configuration. */
+  requiredWhen?: ContractAssignment[];
+  /** The environment variable bound by `env:`; `''` when unbound. */
+  env: string;
+}
+
+export interface ContractVariable extends ContractInput {
+  /** Present exactly when the entry declares a `default:`. */
+  default?: unknown;
+  arg: ContractArg | null;
+  /** Every keyword the entry declares other than `description`, `default`, `env`
+   *  and `arg`. */
+  schema: Record<string, unknown>;
+}
+
+export interface ContractSecret extends ContractInput {
+  /** `type` and `x-telo-type` only; a secret's value never appears. */
+  schema: { type?: unknown; "x-telo-type"?: unknown };
+}
+
+export interface ContractPort extends ContractInput {
+  default?: unknown;
+  arg: ContractArg | null;
+  /** The application protocol (`http`, `dns`); `''` when the entry declares none. */
+  protocol: string;
+  transport: "tcp" | "udp";
+  exposure: "network" | "local";
+}
+
+/** One axis a `requiredWhen` is keyed by. */
+export interface ContractDimension {
+  key: string;
+  values: unknown[];
+  /** The environment variables its value is read from. */
+  env: string[];
+  member?: string;
+}
+
+/** The declared inputs of a root Application — the analyzer's application
+ *  contract, as `telo module manifest --json` reports it. */
+export interface ApplicationContract {
+  variables: ContractVariable[];
+  secrets: ContractSecret[];
+  ports: ContractPort[];
+  dimensions: ContractDimension[];
 }
 
 /** One axis of the configuration picker: the path it is read at, its domain

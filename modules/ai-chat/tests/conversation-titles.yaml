@@ -26,6 +26,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo/ai-chat-tests
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: SQLite.Connection
@@ -54,39 +55,41 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 19415 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /chat, mount: !ref chatApi }
 targets: [!ref server]
 steps:
   - name: first
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19415/chat/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { message: Weather in Tokyo., attachments: [] }
   - name: firstEnd
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19415/chat/turns/${{ steps.first.result.body.turn }}/events", responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns/${{ steps.first.result.body.turn }}/events", responseType: text }
   - name: titled
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19415/chat/conversations/${{ steps.first.result.body.conversation }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations/${{ steps.first.result.body.conversation }}" }
   - name: rename
     invoke: { kind: HttpClient.Request, method: PATCH }
     inputs:
-      url: !interpolate "http://127.0.0.1:19415/chat/conversations/${{ steps.first.result.body.conversation }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations/${{ steps.first.result.body.conversation }}"
       headers: { content-type: application/json }
       body: { title: My trip }
   - name: second
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19415/chat/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { conversation: !cel "steps.first.result.body.conversation", message: And in Osaka?, attachments: [] }
   - name: secondEnd
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19415/chat/turns/${{ steps.second.result.body.turn }}/events", responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns/${{ steps.second.result.body.turn }}/events", responseType: text }
   - name: kept
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19415/chat/conversations/${{ steps.first.result.body.conversation }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations/${{ steps.first.result.body.conversation }}" }
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:

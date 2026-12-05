@@ -21,12 +21,13 @@ imports:
   Server: ../../http-server
   Stream: ../../stream
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: Http.Client
 metadata: { name: plainClient }
-baseUrl: http://127.0.0.1:8875/v1
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
 ---
 kind: Http.Request
 metadata: { name: plainRequest }
@@ -34,7 +35,7 @@ client: !ref plainClient
 ---
 kind: Http.Client
 metadata: { name: throwingClient }
-baseUrl: http://127.0.0.1:8875/v1
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
 throwOnHttpError: true
 ---
 kind: Http.Request
@@ -74,7 +75,7 @@ with:
                 body: !cel "result"
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 8875 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Fake Chat API, version: 1.0.0 } }
     mounts:
       - path: /v1

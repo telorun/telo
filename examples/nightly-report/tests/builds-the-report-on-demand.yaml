@@ -25,19 +25,21 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8044 }
+    ports: { http: 0 }
     variables: { reportCron: "7 4 * * *" }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('nightly-report-on-demand')" } }
 targets:
   - !ref app
 steps:
   - name: before
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8044/api/reports" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/reports" }
   - name: runNow
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8044/api/reports" }
-    inputs: { body: {} }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/reports", body: {} }
   - name: after
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8044/api/reports" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/reports" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

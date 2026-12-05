@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata:
+  name: LegacyPorts
+  version: 0.0.0
+  description: Ports in the legacy spelling, read as http ports through the migration.
+ports:
+  web: { env: PORT, default: 8080 }
+  api: { env: API_PORT, protocol: tcp, default: 8081 }
+targets:
+  - name: read
+    invoke: !ref httpPorts
+    inputs: { web: !cel "ports.web", api: !cel "ports.api" }
+---
+kind: Telo.Value
+metadata: { name: httpPorts }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      web: { x-telo-type: { name: Telo.TcpPort, protocol: http } }
+      api: { x-telo-type: { name: Telo.TcpPort, protocol: http } }
+    required: [web, api]
+value: { ok: true }

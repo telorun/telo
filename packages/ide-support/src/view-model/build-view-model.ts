@@ -8,9 +8,11 @@ import {
   type ManifestAnalysis,
   type ModuleGraph,
   type RefSlot,
+  readApplicationContract,
   completeAssignment,
 } from "@telorun/analyzer";
 import type {
+  ApplicationContract,
   KindContract,
   ModuleGraphData,
   RefConstraint,
@@ -105,6 +107,9 @@ export function buildViewModel(input: ViewModelInput): ViewModel {
     ? registry.resolveDefinitionIn(root.kind, (root.metadata as { module?: string }).module)
     : undefined;
 
+  const requirements = analysis.applicationRequirements;
+  const applicationContract = root && requirements ? readApplicationContract(root, requirements) : null;
+
   const configurations = analysis.graphConfigurations;
   return {
     owner: input.owner,
@@ -118,6 +123,7 @@ export function buildViewModel(input: ViewModelInput): ViewModel {
           },
         }
       : {}),
+    applicationContract: applicationContract as ApplicationContract | null,
     moduleRootSchema: (rootDefinition?.schema as Record<string, unknown> | undefined) ?? null,
     kindSpellings,
     refConstraints,

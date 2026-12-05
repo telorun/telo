@@ -18,13 +18,7 @@ targets:
   - !ref test
 ---
 kind: HttpClient.Client
-metadata: { name: first }
-baseUrl: http://127.0.0.1:9335
-throwOnHttpError: false
----
-kind: HttpClient.Client
-metadata: { name: second }
-baseUrl: http://127.0.0.1:9336
+metadata: { name: client }
 throwOnHttpError: false
 ---
 kind: Telo.Sequence
@@ -34,31 +28,31 @@ with:
     metadata: { name: firstReplica }
     source: ./__fixtures__/replica/telo.yaml
     variables: { dbFile: !cel "variables.dbDir.joinPath('api-key-replicas.db')" }
-    ports: { http: 9335 }
+    ports: { http: 0 }
   - kind: App.Instance
     metadata: { name: secondReplica }
     source: ./__fixtures__/replica/telo.yaml
     variables: { dbFile: !cel "variables.dbDir.joinPath('api-key-replicas.db')" }
-    ports: { http: 9336 }
+    ports: { http: 0 }
 targets:
   - !ref firstReplica
   - !ref secondReplica
 steps:
   - name: issued
-    invoke: { kind: HttpClient.Request, client: !ref first, url: /admin/issue, method: POST }
-    inputs: { body: { owner: !cel "'replicas-' + uuidv4()" } }
+    invoke: { kind: HttpClient.Request, client: !ref client, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.firstReplica.status.ports.http }}/admin/issue", body: { owner: !cel "'replicas-' + uuidv4()" } }
   - name: throughSecond
-    invoke: { kind: HttpClient.Request, client: !ref second, url: /api/me }
-    inputs: { headers: { x-api-key: !cel "steps.issued.result.body.key" } }
+    invoke: { kind: HttpClient.Request, client: !ref client }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.secondReplica.status.ports.http }}/api/me", headers: { x-api-key: !cel "steps.issued.result.body.key" } }
   - name: revoked
-    invoke: { kind: HttpClient.Request, client: !ref first, url: /admin/revoke, method: POST }
-    inputs: { body: { id: !cel "steps.issued.result.body.id" } }
+    invoke: { kind: HttpClient.Request, client: !ref client, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.firstReplica.status.ports.http }}/admin/revoke", body: { id: !cel "steps.issued.result.body.id" } }
   - name: refusedBySecond
-    invoke: { kind: HttpClient.Request, client: !ref second, url: /api/me }
-    inputs: { headers: { x-api-key: !cel "steps.issued.result.body.key" } }
+    invoke: { kind: HttpClient.Request, client: !ref client }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.secondReplica.status.ports.http }}/api/me", headers: { x-api-key: !cel "steps.issued.result.body.key" } }
   - name: refusedByFirst
-    invoke: { kind: HttpClient.Request, client: !ref first, url: /api/me }
-    inputs: { headers: { x-api-key: !cel "steps.issued.result.body.key" } }
+    invoke: { kind: HttpClient.Request, client: !ref client }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.firstReplica.status.ports.http }}/api/me", headers: { x-api-key: !cel "steps.issued.result.body.key" } }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

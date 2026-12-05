@@ -2,8 +2,8 @@ kind: Telo.Application
 metadata: { name: Supervisor, version: 1.0.0 }
 imports: { App: ../../../../../../modules/app }
 ports:
-  http: { env: SUPERVISOR_PORT, protocol: tcp }
-  plain: { env: SUPERVISOR_PLAIN_PORT, protocol: tcp }
+  http: { env: SUPERVISOR_PORT, protocol: http }
+  plain: { env: SUPERVISOR_PLAIN_PORT, protocol: http }
 targets:
   - !ref web
 ---

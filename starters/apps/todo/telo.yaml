@@ -33,7 +33,7 @@ imports:
 targets:
   - !ref migrate
   - !ref server
-ports: { http: { env: PORT, protocol: tcp, default: 8077 } }
+ports: { http: { env: PORT, protocol: http, default: 8077 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   dbFile:

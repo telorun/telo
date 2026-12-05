@@ -7,6 +7,7 @@ import {
   OCI_SCHEME,
   manifestCacheKey,
   ociManifestCacheCoords,
+  migrateManifests,
   readApplicationContract,
   readNativeEntries,
   type ApplicationContract,
@@ -21,6 +22,7 @@ import {
   resolveCacheRoot,
   type TransportRegistry,
 } from "@telorun/kernel";
+import type { ResourceManifest } from "@telorun/sdk";
 import { defaultCustomTags } from "@telorun/templating";
 import * as fs from "fs";
 import * as path from "path";
@@ -461,6 +463,8 @@ export async function buildManifestJsonPayload(
   if (!builtins && moduleDoc?.kind === "Telo.Application") {
     const requirements = await requirementsOf();
     if (!requirements) return undefined;
+    // The contract reads the migrated spelling, as a load does: a legacy `ports:` entry reads back current.
+    migrateManifests({ source: ref, manifests: [moduleDoc as ResourceManifest] });
     application = readApplicationContract(moduleDoc, requirements);
   }
   return {

@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: Silent, version: 1.0.0 }
+ports: { idle: { env: IDLE_PORT, protocol: acme-echo, transport: udp } }
+---
+# A listen endpoint reads the port, so its socket may be held; nothing serves it.
+kind: Telo.Definition
+metadata: { name: Echo }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, transport: udp, protocol: acme-echo }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: { ok: true } }
+invoke: !ref answer
+---
+kind: Self.Echo
+metadata: { name: echo }
+listen: { port: !cel "ports.idle" }

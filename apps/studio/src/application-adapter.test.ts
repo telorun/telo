@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindingEntrySchema, importEntrySchema } from "./application-adapter";
+import { bindingEntrySchema, importEntrySchema, portEntrySchema } from "./application-adapter";
 import type { ParsedImport } from "./model";
 import { resolveSiblingTypedProp } from "./components/resource-schema-form/sibling-typed-field";
 
@@ -93,5 +93,18 @@ describe("bindingEntrySchema", () => {
     const library = bindingEntrySchema(false);
     expect(Object.keys(library.properties as object)).not.toContain("env");
     expect(library.required).toBeUndefined();
+  });
+});
+
+describe("portEntrySchema", () => {
+  it("offers the application protocol, transport, exposure and a default from 0", () => {
+    const schema = portEntrySchema();
+    const p = props(schema);
+    expect(schema.required).toEqual(["env", "protocol"]);
+    expect(Object.keys(p)).toEqual(["env", "protocol", "transport", "exposure", "default"]);
+    expect(p.protocol.not).toEqual({ enum: ["tcp", "udp"] });
+    expect(p.transport).toMatchObject({ enum: ["tcp", "udp"], default: "tcp" });
+    expect(p.exposure).toMatchObject({ enum: ["network", "local"], default: "network" });
+    expect(p.default.minimum).toBe(0);
   });
 });

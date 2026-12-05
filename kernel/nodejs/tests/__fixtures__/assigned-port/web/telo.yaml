@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata: { name: Acme, version: 1.0.0 }
+ports: { http: { env: WEB_PORT, protocol: http } }
+targets:
+  - !ref web
+---
+kind: Telo.Definition
+metadata: { name: Web }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/web.mjs#web]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, protocol: http }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+---
+kind: Self.Web
+metadata: { name: web }
+listen: { address: 0.0.0.0, port: !cel "ports.http" }

@@ -15,6 +15,7 @@ imports:
   Http: ../../http-client
   Server: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -23,7 +24,7 @@ metadata: { name: defaulted }
 ---
 kind: OpenAI.Client
 metadata: { name: local }
-baseUrl: http://127.0.0.1:8977/v1
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
 timeout: 1234
 headers: { OpenAI-Organization: org-test }
 credential: { kind: Http.BearerToken, token: test-key }
@@ -72,7 +73,7 @@ with:
                   error: { type: invalid_request_error, code: invalid_api_key, message: Incorrect API key }
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 8977 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /v1
         mount: !ref chatApi
@@ -96,7 +97,7 @@ steps:
           timeout: 600000
           followRedirects: true
         local:
-          baseUrl: http://127.0.0.1:8977/v1
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           headers: { OpenAI-Organization: org-test }
           timeout: 1234
           followRedirects: true

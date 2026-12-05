@@ -28,25 +28,17 @@ imports:
   Http: ../../../modules/http-client
 targets:
   - !ref assistant
-ports:
-  http:
-    env: PORT
-    protocol: tcp
-    default: 8854
+ports: { http: { env: PORT, protocol: http, default: 8854 } }
 variables:
   history:
     env: CONVERSATIONS_FILE
     type: string
     x-telo-type: { name: Telo.HostPath, entry: file }
     default: .telo/shop-conversations.sqlite
-secrets:
-  openaiApiKey:
-    env: OPENAI_API_KEY
-    type: string
+secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string } }
 ---
 kind: AgentApp.App
-metadata:
-  name: assistant
+metadata: { name: assistant }
 port: !cel "ports.http"
 title: Shop assistant
 history: !cel "variables.history"
@@ -73,20 +65,14 @@ tools:
       type: object
       additionalProperties: false
       required: [orderId]
-      properties:
-        orderId: { type: string, description: "The order number, e.g. A-1001." }
+      properties: { orderId: { type: string, description: "The order number, e.g. A-1001." } }
 ---
 # Stands in for the shop's order system: replace it with a query against yours.
 kind: Run.Value
-metadata:
-  name: orderStatus
+metadata: { name: orderStatus }
 inputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    required: [orderId]
-    properties:
-      orderId: { type: string }
+  schema: { type: object, required: [orderId], properties: { orderId: { type: string } } }
 value: !cel >-
   inputs.orderId == 'A-1001'
     ? {'status': 'shipped', 'expected': '2026-09-24'}

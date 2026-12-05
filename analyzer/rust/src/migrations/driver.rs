@@ -79,7 +79,7 @@ fn apply_all<'e>(manifests: &mut [Option<ResourceManifest>], entries: &'e [Migra
         if applicable.rules.is_empty() {
             continue;
         }
-        let index = build_match_index(manifest, &applicable.keys, &applicable.roots, applicable.scalars);
+        let index = build_match_index(manifest, &applicable.keys, &applicable.roots, applicable.scalars, &applicable.entry_roots);
         for rule in applicable.rules {
             for path in select_matches(&index, manifest, rule.matcher) {
                 candidates.push(Candidate { entry: rule.entry, ops: rule.ops, document_index, path });

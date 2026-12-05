@@ -18,15 +18,16 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/query/telo.yaml
-    ports: { http: 8121 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
 steps:
   - name: visitor
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8121/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/" }
   - name: staff
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8121/_telo/ui/page?path=/" }
-    inputs: { headers: { x-role: staff } }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/", headers: { x-role: staff } }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -94,7 +95,8 @@ steps:
                   - { type: value, fill: false, value: { expression: error.message, chain: { root: error, path: [message] } }, present: { type: string }, labels: [] }
         staff: [{ lang: und, message: [Your sign-in was refused.] }, { lang: und, message: [Staff] }, query, query]
   - name: answer
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8121/api/auth" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/api/auth" }
   - name: verifyAnswer
     invoke: { kind: Assert.Equals }
     inputs:

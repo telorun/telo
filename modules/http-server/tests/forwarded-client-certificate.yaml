@@ -8,6 +8,10 @@ metadata:
     request.clientCertificate as verified: false, via: proxy; an unreadable
     header yields null, and declaring the field without trustProxy is refused.
 imports: { Http: ../, Client: ../../http-client, Assert: ../../assert }
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets:
   - !ref untrusted
   - !ref untrustedAtRuntime
@@ -28,15 +32,15 @@ expect: { errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Http.Server/server:
 ---
 kind: Client.Client
 metadata: { name: viaEnvoy }
-baseUrl: http://127.0.0.1:8934
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 ---
 kind: Client.Client
 metadata: { name: viaNginx }
-baseUrl: http://127.0.0.1:8935
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http2 }}"
 ---
 kind: Client.Client
 metadata: { name: viaTraefik }
-baseUrl: http://127.0.0.1:8936
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http3 }}"
 ---
 kind: Http.Api
 metadata: { name: api }
@@ -54,19 +58,19 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: envoyFronted }
-    listen: { address: 127.0.0.1, port: 8934 }
+    listen: { port: !cel "ports.http" }
     trustProxy: true
     forwardedClientCertificate: { header: x-forwarded-client-cert, format: xfcc }
     mounts: [{ path: /, mount: !ref api }]
   - kind: Http.Server
     metadata: { name: nginxFronted }
-    listen: { address: 127.0.0.1, port: 8935 }
+    listen: { port: !cel "ports.http2" }
     trustProxy: true
     forwardedClientCertificate: { header: x-ssl-client-cert, format: pem }
     mounts: [{ path: /, mount: !ref api }]
   - kind: Http.Server
     metadata: { name: traefikFronted }
-    listen: { address: 127.0.0.1, port: 8936 }
+    listen: { port: !cel "ports.http3" }
     trustProxy: true
     forwardedClientCertificate: { header: x-forwarded-tls-client-cert, format: base64-der }
     mounts: [{ path: /, mount: !ref api }]

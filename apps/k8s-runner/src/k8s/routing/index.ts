@@ -6,6 +6,7 @@ import { resolveRouting, type ResolvedRouting } from "./routing-mode.js";
 import type { SessionRouter } from "./session-router.js";
 
 export { createOrReplace } from "./create-or-replace.js";
+export { backendFor, type Backend } from "./exposure.js";
 export { buildSessionIngress } from "./ingress-router.js";
 export { watchRouteHealth, type WatchRouteHealthOptions } from "./route-health.js";
 export {

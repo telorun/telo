@@ -143,7 +143,7 @@ export class FakeWorkload implements BackendWorkload {
     this.callbacks.onStatus({
       kind: "running",
       endpoints: this.apps.flatMap((a) =>
-        a.ports.map((p) => ({ host: "", port: p.port, protocol: p.protocol })),
+        a.ports.filter((p) => p.exposure === "network").map((p) => ({ host: "", port: p.port, protocol: p.transport })),
       ),
       ...(this.agent?.port !== undefined
         ? { agent: { host: "", port: this.agent.port, protocol: "tcp" as const } }

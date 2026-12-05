@@ -15,7 +15,7 @@ imports:
   KvStoreMemory: ../../../modules/kv-store-memory
 variables:
   subject: { env: IDP_SUBJECT, type: string, default: alice, description: The user `/token` answers for. }
-ports: { http: { env: IDP_PORT, default: 9000 } }
+ports: { http: { env: IDP_PORT, default: 9000, protocol: http } }
 targets:
   - !ref server
 ---

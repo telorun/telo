@@ -11,7 +11,7 @@ logging:
   sinks:
     - { kind: Telo.FileSink, destination: /tmp/telo-desktop-tray-unavailable.jsonl, flush_interval: 20ms }
 imports: { Desktop: ../../.., Fixture: ../host }
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

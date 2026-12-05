@@ -29,7 +29,7 @@ imports:
       agentState: { path: !cel "variables.libraryScratch.joinPath('state')" }
     variables:
       workspaceDir: !cel "variables.libraryScratch.joinPath('workspace')"
-      modelEndpoint: http://127.0.0.1:18526/v1
+      modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
   Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   App: ../../../../modules/app
@@ -51,6 +51,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/conversation-branch-library
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref Chat.ensureWorkspace
   - !ref Chat.initSchema
@@ -59,7 +62,7 @@ targets:
 # The hub the chat library discovers modules through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: http://127.0.0.1:18526/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 kind: HttpClient.Client
@@ -75,7 +78,7 @@ metadata: { name: create }
 steps:
   - name: post
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18527/conversations, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations", method: POST }
 outputs:
   id: !cel "steps.post.result.body.id"
 ---
@@ -92,7 +95,7 @@ steps:
   - name: post
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18527/chat
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
       method: POST
       body:
         conversationId: !cel "inputs.conversationId"
@@ -114,7 +117,7 @@ steps:
     timeout: 30000
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18527/chat/${{ inputs.turnId }}/events"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/events"
       responseType: stream
   - name: frames
     invoke: { kind: Sse.Decoder }
@@ -163,7 +166,7 @@ steps:
   - name: get
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18527${{ inputs.path }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}${{ inputs.path }}"
 outputs:
   status: !cel "steps.get.result.status"
   body: !cel "steps.get.result.body"
@@ -181,7 +184,7 @@ inputType:
 steps:
   - name: sent
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18526/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: notYet
     if: !cel >-
       !steps.sent.result.body.requests.exists(r, json(r).contains(inputs.text)
@@ -205,7 +208,7 @@ steps:
   - name: send
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18527/conversations/${{ inputs.conversationId }}/branch"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ inputs.conversationId }}/branch"
       method: POST
       body: { throughTurnId: !cel "inputs.throughTurnId" }
 outputs:
@@ -369,7 +372,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18526 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   - name: prepare
@@ -389,13 +392,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18527 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18526/mcp
-            modelEndpoint: http://127.0.0.1:18526/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps:
@@ -428,7 +431,7 @@ steps:
         - name: abort
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18527/chat/${{ steps.slow.result.turnId }}/abort"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.slow.result.turnId }}/abort"
             method: POST
         - name: aborted
           invoke: !ref drain
@@ -525,7 +528,7 @@ steps:
         - name: renameFull
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18527/conversations/${{ steps.long.result.id }}"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.long.result.id }}"
             method: PATCH
             body: { title: !cel "steps.longTitles.result.full" }
         - name: fullBranch
@@ -536,13 +539,13 @@ steps:
         - name: fullPatched
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18527/conversations/${{ steps.fullBranch.result.body.id }}"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.fullBranch.result.body.id }}"
             method: PATCH
             body: { title: !cel "steps.fullBranch.result.body.title" }
         - name: renameFits
           invoke: !ref call
           inputs:
-            url: !interpolate "http://127.0.0.1:18527/conversations/${{ steps.long.result.id }}"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.long.result.id }}"
             method: PATCH
             body: { title: !cel "steps.longTitles.result.fits" }
         - name: fitsBranch

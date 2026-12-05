@@ -17,6 +17,7 @@ variables:
     type: string
     x-telo-type: { name: Telo.HostPath, entry: directory }
     default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -27,17 +28,17 @@ with:
   - kind: App.Instance
     metadata: { name: first }
     source: ../telo.yaml
-    ports: { http: 8885 }
+    ports: { http: !cel "ports.http" }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('job-queue-restart')" } }
 targets:
   - !ref first
 steps:
   - name: slow
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8885/api/jobs" }
-    inputs: { body: { jobType: report, seconds: 4, failFirst: 0 } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/jobs", body: { jobType: report, seconds: 4, failFirst: 0 } }
   - name: waiting
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8885/api/jobs" }
-    inputs: { body: { jobType: export, seconds: 0, failFirst: 0 } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/jobs", body: { jobType: export, seconds: 0, failFirst: 0 } }
   - { name: seen, value: { n: 0, slow: "", waiting: "" } }
   - name: awaitRunning
     while: !cel "steps.seen.result.slow != 'running' && steps.seen.result.n < 40"
@@ -46,7 +47,8 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 250ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8885/api/jobs" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/jobs" }
       - name: seen
         value:
           n: !cel "steps.seen.result.n + 1"
@@ -71,7 +73,7 @@ with:
   - kind: App.Instance
     metadata: { name: second }
     source: ../telo.yaml
-    ports: { http: 8885 }
+    ports: { http: !cel "ports.http" }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('job-queue-restart')" } }
 targets:
   - !ref second
@@ -84,7 +86,8 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 500ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8885/api/jobs" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/jobs" }
       - name: seen
         value:
           n: !cel "steps.seen.result.n + 1"

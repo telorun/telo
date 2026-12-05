@@ -19,6 +19,7 @@ imports:
   PlainText: ../../plain-text-codec
   JS: ../../javascript
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref testAllFormats
 ---
@@ -208,7 +209,7 @@ metadata: { name: testAllFormats }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8946 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: TextStream via HTTP test, version: 1.0.0 } }
     mounts:
       - path: /
@@ -217,7 +218,7 @@ targets:
   - !ref server
 steps:
   - name: hitNdjson
-    inputs: { url: http://127.0.0.1:8946/ndjson, prompt: "hi" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/ndjson", prompt: "hi" }
     invoke: !ref fetchAndDrain
   - name: assertNdjson
     inputs:
@@ -239,7 +240,7 @@ steps:
         required: [ status, contentType, body ]
 
   - name: hitSse
-    inputs: { url: http://127.0.0.1:8946/sse, prompt: "hi" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/sse", prompt: "hi" }
     invoke: !ref fetchAndDrain
   - name: assertSse
     inputs:
@@ -258,7 +259,7 @@ steps:
         required: [ status, contentType, body ]
 
   - name: hitPlain
-    inputs: { url: http://127.0.0.1:8946/plain, prompt: "hi" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/plain", prompt: "hi" }
     invoke: !ref fetchAndDrain
   - name: assertPlain
     inputs:
@@ -278,7 +279,7 @@ steps:
   # Negotiation — Accept: application/x-ndjson picks NDJSON.
   - name: negotiateNdjson
     inputs:
-      url: http://127.0.0.1:8946/chat
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat"
       prompt: "hi"
       accept: "application/x-ndjson"
     invoke: !ref fetchAndDrain
@@ -294,7 +295,7 @@ steps:
 
   # Accept: text/event-stream picks SSE.
   - name: negotiateSse
-    inputs: { url: http://127.0.0.1:8946/chat, prompt: "hi", accept: "text/event-stream" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", prompt: "hi", accept: "text/event-stream" }
     invoke: !ref fetchAndDrain
   - name: assertNegotiateSse
     inputs:
@@ -308,7 +309,7 @@ steps:
 
   # No Accept (or */*) — first declared key wins (NDJSON, by declaration order).
   - name: negotiateDefault
-    inputs: { url: http://127.0.0.1:8946/chat, prompt: "hi", accept: "*/*" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", prompt: "hi", accept: "*/*" }
     invoke: !ref fetchAndDrain
   - name: assertNegotiateDefault
     inputs:
@@ -322,7 +323,7 @@ steps:
 
   # No matching Accept → 406.
   - name: notAcceptable
-    inputs: { url: http://127.0.0.1:8946/chat, prompt: "hi", accept: "image/png" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", prompt: "hi", accept: "image/png" }
     invoke: !ref fetchAndDrain
   - name: assert406
     inputs:

@@ -12,6 +12,7 @@ imports:
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -73,7 +74,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { port: 9754 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Hooks, version: 1.0.0 } }
     mounts:
       - { path: /, mount: !ref receiver }
@@ -82,11 +83,14 @@ targets:
   - !ref server
 steps:
   - name: post
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9754/hooks/github", method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/hooks/github" }
   - name: who
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9754/hooks/pager/who", method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/hooks/pager/who" }
   - name: openapi
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:9754/docs/openapi.json", method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/docs/openapi.json" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

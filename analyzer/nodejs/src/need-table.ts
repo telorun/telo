@@ -63,7 +63,8 @@ import type { ReachSite } from "./reference-reach.js";
 import type { NeedConstraint } from "./ref-slot.js";
 import { isUnsatisfiable, parseVersionRange, rangeWithin, type VersionRange } from "./version-range.js";
 import { callbackPathRefusal, DESKTOP_HOST_TYPE, isPortNeedType } from "./desktop-host.js";
-import { PUBLIC_URL_TYPE } from "./public-address.js";
+import { isAddressNeedType, PUBLIC_URL_TYPE } from "./public-address.js";
+import { readApplicationPorts } from "./application-ports.js";
 import {
   directoryForwardRefusal,
   DURABLE_DIRECTORY_TYPE,
@@ -480,15 +481,11 @@ function checkLibraryAddressNeeds(graph: NeedGraph, report: Report): void {
 
 /**
  * The parameters of the application's own address needs: each names a `tcp` key
- * of `ports:`, at most one `Telo.PublicUrl` is the primary, and at most one per
- * port takes custom domains.
+ * of `ports:` — a public address one whose exposure is `network` — at most one
+ * `Telo.PublicUrl` is the primary, and at most one per port takes custom domains.
  */
 function checkAddressNeeds(root: NeedGraphModule, report: Report): void {
-  const ports = (root.doc as { ports?: unknown } | undefined)?.ports;
-  const declaredPorts =
-    ports && typeof ports === "object" && !Array.isArray(ports)
-      ? (ports as Record<string, { protocol?: unknown } | null>)
-      : {};
+  const declaredPorts = new Map(readApplicationPorts(root.doc).map((port) => [port.name, port]));
   let primary: string | undefined;
   const customDomains = new Map<string, string>();
   for (const need of root.needs) {
@@ -505,18 +502,18 @@ function checkAddressNeeds(root: NeedGraphModule, report: Report): void {
         "NEED_PARAMETERS_INVALID",
         `Need '${need.name}' (type '${need.type}') names no port. It is served on a ` +
           `port of this application: write 'parameters: { port: <key of ports:> }'. Ports: ` +
-          `${list(Object.keys(declaredPorts))}.`,
+          `${list([...declaredPorts.keys()])}.`,
         { path },
       );
-    } else if (!Object.hasOwn(declaredPorts, port)) {
+    } else if (!declaredPorts.has(port)) {
       report(
         root,
         "NEED_PARAMETERS_INVALID",
         `Need '${need.name}' names port '${port}', which this application's 'ports:' does not ` +
-          `declare. Ports: ${list(Object.keys(declaredPorts))}.`,
+          `declare. Ports: ${list([...declaredPorts.keys()])}.`,
         { path: `${path}.port` },
       );
-    } else if (declaredPorts[port]?.protocol === "udp") {
+    } else if (declaredPorts.get(port)!.transport === "udp") {
       report(
         root,
         "NEED_PARAMETERS_INVALID",
@@ -525,6 +522,15 @@ function checkAddressNeeds(root: NeedGraphModule, report: Report): void {
             `${DESKTOP_HOST_TYPE} names a tcp key of ports:.`
           : `Need '${need.name}' names port '${port}', which is a 'udp' port. An address is ` +
             `served over HTTP, on a 'tcp' port.`,
+        { path: `${path}.port` },
+      );
+    } else if (isAddressNeedType(need.type) && declaredPorts.get(port)!.exposure === "local") {
+      report(
+        root,
+        "NEED_PARAMETERS_INVALID",
+        `Need '${need.name}' (type '${need.type}') names port '${port}', which declares ` +
+          `'exposure: local' — it is never reachable from another machine, so it has no public ` +
+          `address. Name a port with 'exposure: network', or drop the need.`,
         { path: `${path}.port` },
       );
     }

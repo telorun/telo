@@ -32,7 +32,15 @@ export * from "./resource-context.js";
 export * from "./prepared-declaration.js";
 export type { NeedConstraints, NeedObservation, NeedResolution } from "./need-resolution.js";
 export type { CoReferrer } from "./co-referrer.js";
-export type { ClaimedListener, HandedConnection } from "./host-listener.js";
+export type {
+  ClaimedDatagramListener,
+  ClaimedListener,
+  HandedConnection,
+  HandedDatagram,
+  ListenerClaimAnswer,
+  ListenerSupplier,
+} from "./host-listener.js";
+export { listenerClaimAnswerForm, MAX_DATAGRAM_BYTES, PEER_PATTERN, readPeer } from "./host-listener.js";
 export * from "./resource-instance.js";
 export * from "./resource-manifest.js";
 export * from "./builtin-error-codes.js";

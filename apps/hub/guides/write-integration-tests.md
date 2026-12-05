@@ -337,7 +337,7 @@ on, never written down:
     - kind: App.Instance
       metadata: { name: app }
       source: ../../telo.yaml
-      ports: { http: 19471 }
+      ports: { http: 0 }
       variables:
         dbHost: !cel "resources.Pg.endpoint.status.host"
         dbPort: !cel "resources.Pg.endpoint.status.port"
@@ -345,8 +345,14 @@ on, never written down:
     - !ref app
   steps:
     - name: call
-      invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19471/orders" }
+      invoke: { kind: HttpClient.Request }
+      inputs:
+        url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/orders"
   ```
+
+  Supply `0` for the child's port and read the number the system assigned
+  from `resources.app.status.ports.http` in a step's `inputs:`. A test never
+  writes a port number.
 
   The application binds `dbHost` / `dbPort` to its own environment variables
   and builds its connection from them, so production configures it the same
@@ -406,8 +412,11 @@ variable reads that value instead. Write the time in manifests as `clock.now`.
 - **Start clean where state persists across boots.** A multi-boot test drops
   its own schema or namespace first, so a previous run's leftovers never
   decide what this one sees.
-- **One port per test.** A server the test starts (an `App.Instance`, a mock)
-  gets a port no other test uses, so tests can run concurrently.
+- **No port numbers.** A server the test starts (an `App.Instance`, a mock)
+  takes the port `0` and is addressed by the number it reports, so tests run
+  concurrently and never collide with something already listening. A mock
+  the test serves itself declares a root port with `default: 0` and reads
+  `ports.<name>`.
 - **One directory per test.** An application that keeps state declares a
   `Telo.DurableDirectory` need; the test supplies it under `App.Instance`'s
   `needs:` by the child's need name (`needs: { state: { path: <dir> } }`, or a

@@ -27,12 +27,15 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: ./.telo/background-worker-test.db
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
 kind: HttpClient.Request
 metadata: { name: replicaA }
-client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8105 }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 kind: Telo.Sequence
 metadata: { name: enqueue }
@@ -62,7 +65,7 @@ with:
   - kind: App.Instance
     metadata: { name: workerA }
     source: ../telo.yaml
-    ports: { http: 8105 }
+    ports: { http: !cel "ports.http" }
     variables:
       instanceId: a
       dbFile: !cel "variables.dbFile"
@@ -81,7 +84,7 @@ with:
   - kind: App.Instance
     metadata: { name: workerB }
     source: ../telo.yaml
-    ports: { http: 8115 }
+    ports: { http: !cel "ports.http2" }
     variables:
       instanceId: b
       dbFile: !cel "variables.dbFile"
@@ -129,7 +132,8 @@ steps:
         inputs: { url: /api/jobs, method: GET }
 
   - name: other
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8115/api/status, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/api/status" }
   - name: shell
     invoke: !ref replicaA
     inputs: { url: /, method: GET }

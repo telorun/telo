@@ -3,20 +3,16 @@ metadata:
   name: McpClientHttpConfiguredByCelTest
   version: 1.0.0
   description: >-
-    An `Mcp.HttpClient` whose `url` comes from a variable and whose `headers` come
+    An `Mcp.HttpClient` whose `url` is built from a variable and whose `headers` come
     from a secret connects to the endpoint at that address.
 imports:
   Mcp: ../../mcp-server
   McpClient: ../
   Http: ../../http-server
   Assert: ../../assert
-variables:
-  endpoint:
-    env: MCP_CLIENT_TEST_ENDPOINT
-    type: string
-    x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
-    default: http://127.0.0.1:8958/mcp
+variables: { host: { env: MCP_CLIENT_TEST_HOST, type: string, default: 127.0.0.1 } }
 secrets: { token: { env: MCP_CLIENT_TEST_TOKEN, type: string, default: s3cret } }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: Telo.Value
@@ -43,7 +39,7 @@ tools: [!ref WhoamiTools]
 ---
 kind: McpClient.HttpClient
 metadata: { name: clientUnderTest }
-url: !cel "variables.endpoint"
+url: !interpolate "http://${{ variables.host }}:${{ ports.http }}/mcp"
 headers: { authorization: !interpolate "Bearer ${{ secrets.token }}" }
 clientInfo: { name: telo-test, version: 1.0.0 }
 ---
@@ -56,7 +52,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8958 }
+    listen: { port: !cel "ports.http" }
     mounts:
       # Answers 401 unless the header the client's secret builds is present.
       - path: /mcp

@@ -35,8 +35,8 @@ variables:
     x-telo-type: { name: Telo.HostPath, entry: file }
     default: ./tmp/orders-api.db
 ports:
-  http: { env: PORT, protocol: tcp, default: 8080 }
-  issuer: { env: ISSUER_PORT, protocol: tcp, default: 9100 }
+  http: { env: PORT, protocol: http, default: 8080 }
+  issuer: { env: ISSUER_PORT, protocol: http, default: 9100 }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 targets:
   - !ref devIssuer

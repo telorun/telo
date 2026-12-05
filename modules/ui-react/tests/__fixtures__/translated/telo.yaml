@@ -1,6 +1,6 @@
 # Translated into Polish: its own texts by a catalog, ui's by the shipped
 # `Ui.polishTranslations`. One server negotiates by Accept-Language and the
-# `lang` query, the second by a cookie as well. Open http://127.0.0.1:8130/.
+# `lang` query, the second by a cookie as well. Open the first address it logs.
 kind: Telo.Application
 metadata: { name: UiTranslatedFixtureApp, version: 1.0.0 }
 requires: { telo: ">=0.129.0" }
@@ -11,8 +11,8 @@ imports:
   DataModel: ../../../../data-model
   UiReact: ../../../
 ports:
-  http: { env: PORT, default: 8130 }
-  cookie: { env: COOKIE_PORT, default: 8131 }
+  http: { env: PORT, default: 0, protocol: http }
+  cookie: { env: COOKIE_PORT, default: 0, protocol: http }
 translations:
   catalogs:
     - !ref Ui.polishTranslations
@@ -110,7 +110,6 @@ pages:
 kind: Http.Server
 metadata: { name: server }
 listen:
-  address: 127.0.0.1
   port: !cel "ports.http"
 preferredLanguages: !cel "'lang' in request.query ? [request.query.lang] : []"
 mounts:
@@ -120,7 +119,6 @@ mounts:
 kind: Http.Server
 metadata: { name: cookieServer }
 listen:
-  address: 127.0.0.1
   port: !cel "ports.cookie"
 preferredLanguages: !cel "'cookie' in request.headers && request.headers.cookie.contains('lang=pl') ? ['pl'] : []"
 mounts:

@@ -15,10 +15,12 @@ export interface DeclaredEnvEntry {
   constraints?: string;
   /** True for entries under `secrets:`. */
   secret: boolean;
+  /** A run needs a value: no default and some configuration requires it. */
+  required: boolean;
 }
 
 export interface DeclaredEnvEditorProps {
-  /** Application's parsed manifest entries projected via `extractDeclaredEnvEntries`. */
+  /** The Application's variables and secrets, from its contract. */
   entries: DeclaredEnvEntry[];
   /** What the env files say about one env var, and how to write it. */
   facts: (envVar: string) => EnvRowFacts;

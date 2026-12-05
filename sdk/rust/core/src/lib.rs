@@ -20,8 +20,10 @@
 //! * `cel_value_identity.rs` — `sdk/nodejs/src/cel-value-identity.ts`
 //! * `compiled_value.rs` — `sdk/nodejs/src/compiled-value.ts` (its data half)
 //! * `controller_protocol.rs` — `sdk/nodejs/tests/controller-protocol.test.ts`
+//! * `effect.rs` — `sdk/nodejs/src/effect.ts`
 //! * `failure_trace.rs` — `sdk/nodejs/src/failure-trace.ts`
 //! * `function_controller.rs` — `sdk/nodejs/src/function-controller.ts`
+//! * `host_listener.rs` — `sdk/nodejs/src/host-listener.ts`
 //! * `logging.rs` — `sdk/nodejs/src/{logger,log-record,log-severity,log-sink}.ts`
 //! * `meter.rs` — `sdk/nodejs/src/meter.ts` (its recording half)
 //! * `plain_encoding.rs` — `sdk/nodejs/src/plain-encoding.ts`
@@ -39,9 +41,11 @@ mod cel_host_value;
 mod cel_value_identity;
 pub mod compiled_value;
 mod controller_protocol;
+pub mod effect;
 mod error;
 pub mod failure_trace;
 pub mod function_controller;
+pub mod host_listener;
 mod invoke_context;
 pub mod logging;
 pub mod meter;
@@ -64,7 +68,12 @@ pub use cel_value_identity::{
     parse_timestamp, timestamp_nanos, CelDuration, CelError, CelEvaluationCode, CelHostValue, CelList, CelMap,
     CelMapKey, CelOptional, CelRecord, CelTimestamp, CelTypeValue, CelValue, PropertyMap, ReservedTypeName, SourceRange,
 };
+pub use effect::{inverse, EffectBody, EffectChain, Inverse};
 pub use function_controller::{Function, FunctionContext};
+pub use host_listener::{
+    listener_claim_answer_form, read_peer, ClaimedDatagramListener, ClaimedListener, CloseError, HandedConnection,
+    HandedDatagram, ListenerClaimForm, ListenerSupplier, ListenerTransport, Peer, MAX_DATAGRAM_BYTES,
+};
 pub use text_record::{MessageSource, TextRecord};
 pub use text_values::text_values_from_sources;
 
@@ -80,7 +89,7 @@ pub use meter::{
     Counter, Gauge, Histogram, InstrumentAdvice, InstrumentOptions, Meter, MetricAttributes,
     ObservableCallback, ObservableRegistration, ObservableResult, Observation, UpDownCounter,
 };
-pub use traits::{Controller, ControllerContext, DataValidator, ResourceContext, Result};
+pub use traits::{Controller, ControllerContext, DataValidator, ResourceContext, Result, RunContext};
 
 // The backends' panic boundary; public only so `telorun-sdk` can reach it.
 #[doc(hidden)]

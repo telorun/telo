@@ -6,19 +6,9 @@ metadata:
     Test fixture: a server with a guarded mount (`/api`, which refuses a request
     without `Bearer good`) and an unguarded one (`/probes`), exporting every span
     to the OTLP/JSON collector at OTLP_ENDPOINT.
-imports:
-  Http: ../../../
-  Run: ../../../../run
-  Otlp: ../../../../otlp
-ports:
-  http:
-    env: PORT
-    default: 18520
-variables:
-  otlpEndpoint:
-    env: OTLP_ENDPOINT
-    type: string
-    default: http://127.0.0.1:18521
+imports: { Http: ../../../, Run: ../../../../run, Otlp: ../../../../otlp }
+ports: { http: { env: PORT, default: 0, protocol: http } }
+variables: { otlpEndpoint: { env: OTLP_ENDPOINT, type: string } }
 tracing:
   sinks:
     - kind: Otlp.TraceSink
@@ -34,11 +24,9 @@ routes:
     handler:
       kind: Run.Sequence
       steps:
-        - name: items
-          value: []
+        - { name: items, value: [] }
     returns:
-      - status: 200
-        content: { application/json: { body: { ok: true } } }
+      - { status: 200, content: { application/json: { body: { ok: true } } } }
 ---
 kind: Http.Api
 metadata: { name: probes }
@@ -47,16 +35,13 @@ routes:
     handler:
       kind: Run.Sequence
       steps:
-        - name: ready
-          value: true
+        - { name: ready, value: true }
     returns:
-      - status: 200
-        content: { application/json: { body: { ready: true } } }
+      - { status: 200, content: { application/json: { body: { ready: true } } } }
 ---
 kind: Http.Server
 metadata: { name: server }
 listen:
-  address: 127.0.0.1
   port: !cel "ports.http"
 mounts:
   - path: /api
@@ -70,8 +55,7 @@ mounts:
             type: object
             additionalProperties: false
             required: [ authorization ]
-            properties:
-              authorization: { type: string }
+            properties: { authorization: { type: string } }
         steps:
           - name: presented
             value: !cel "inputs.authorization"
@@ -85,7 +69,6 @@ mounts:
       catches:
         - when: !cel "error.code == 'ERR_UNAUTHENTICATED'"
           status: 401
-          headers:
-            WWW-Authenticate: Bearer
+          headers: { WWW-Authenticate: Bearer }
   - path: /probes
     mount: !ref probes

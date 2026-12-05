@@ -47,7 +47,7 @@ archive. The document:
 | `refusals` | `{ code, message, details? }`, `code` one of §3 |
 | `archive` | `{ file, digest, bytes, unpackedBytes, files }` — `file` absolute, in `<dir>`; `files` counts the archive's entries, its index included |
 | `application` | `{ name, version?, description? }`, null when the manifest is no application that loads |
-| `inputs` | `{ variables, secrets, ports }`, each entry as `telo module manifest --json` reports an application's; null unless checked clean |
+| `inputs` | `{ variables, secrets, ports }`, each entry as `telo module manifest --json` reports an application's; null unless checked clean. A port entry is `{ name, description, required, requiredWhen?, env, default?, arg, protocol, transport, exposure }`: `protocol` the application protocol (`http`, `mqtt`, …), `transport` `tcp` \| `udp`, `exposure` `network` \| `local` — a `local` port is never exposed beyond the machine |
 | `needs` | the `telo needs report` document; null unless checked clean |
 | `sources` | the absolute path of every file read to make the archive, each one there: the inputs of each build included, with the `package.json` and the `tsconfig.json` (its `extends` chain too) that govern those that are the author's and no installed package's; a file reached through a link as the link and what it leads to |
 
@@ -106,7 +106,7 @@ A closure is a warmed tree, always read at the absolute path it was prepared at:
 - `app/…` — the archive's, with the files its `sources:` fetch for the platform; absent for `oci://`
 - `cache/` — a cache root (`manifests`, `layers`, `analysis`, `validators`, `yaml-parses`, `cel`)
 - `closure.json` — `{ format: 1, telo, kernel, platform: { os, arch, libc, abi }, entry, application,
-  inputs, needs, warnings }`; `libc` is null where the platform states none, `entry` is a path in the
+  inputs, needs, warnings }` (`inputs.ports` as in §2.1); `libc` is null where the platform states none, `entry` is a path in the
   tree or the `oci://` reference, `warnings` the diagnostics that refused nothing
 
 `telo run --no-input <entry>` with `TELO_CACHE_DIR` naming the tree's `cache`, by the release and on

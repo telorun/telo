@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 
-import { examplesProblems, libraryMigrationCodes } from "../check-examples.mjs";
+import { examplesProblems, libraryMigrationCodes, testPortProblems } from "../check-examples.mjs";
 
 const made = [];
 after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -138,5 +138,37 @@ describe("check-examples", () => {
     assert.deepEqual(run(tree(), () => [], ["greeter", "greter"]), [
       ["greter", 0, "not an example directory (no examples/greter/telo.yaml)"],
     ]);
+  });
+
+  it("refuses a literal port in an App.Instance ports map and in a request URL, and accepts 0 and interpolated ones", () => {
+    const test = [
+      "kind: Telo.Sequence",
+      "with:",
+      "  - kind: App.Instance",
+      "    metadata: { name: app }",
+      "    source: ../telo.yaml",
+      "    ports: { http: 8881, admin: 0, metrics: !cel \"ports.metrics\" }",
+      "steps:",
+      "  - name: fixed",
+      "    invoke: { kind: HttpClient.Request, url: \"http://127.0.0.1:8881/api\" }",
+      "  - name: assigned",
+      "    invoke: { kind: HttpClient.Request }",
+      "    inputs: { url: !interpolate \"http://127.0.0.1:${{ resources.app.status.ports.http }}/api\" }",
+    ].join("\n");
+    assert.deepEqual(
+      testPortProblems(test).map(({ line, message }) => [line, message.split(" — ")[0]]),
+      [
+        [6, "App.Instance ports.http is 8881"],
+        [9, "url names a literal port (http://127.0.0.1:8881)"],
+      ],
+    );
+    const found = run(tree({ "greeter/tests/says-hello.yaml": test }));
+    assert.deepEqual(
+      found.map(([example, rule, message]) => [example, rule, message.split(" — ")[0]]),
+      [
+        ["greeter", 5, "tests/says-hello.yaml:6 App.Instance ports.http is 8881"],
+        ["greeter", 5, "tests/says-hello.yaml:9 url names a literal port (http://127.0.0.1:8881)"],
+      ],
+    );
   });
 });

@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: EndpointAndSender, version: 0.0.0 }
+imports: { Acme: ../listen-address/acme, Mail: ./acme-plain }
+ports: { smtp: { env: SMTP_PORT, protocol: acme, default: 0 } }
+---
+kind: Acme.Server
+metadata: { name: server }
+listen: { port: !cel "ports.smtp" }
+---
+kind: Mail.Sender
+metadata: { name: sender }
+port: !cel "ports.smtp"

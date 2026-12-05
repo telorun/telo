@@ -37,7 +37,7 @@ use telorun_cel::{
     RE2_PATTERN_ERROR_KINDS,
 };
 use telorun_cel_value::CEL_EVALUATION_CODES;
-use telorun_sdk_core::value_type::{cel_type_of_value_type, value_brand_bases, value_types_in_order};
+use telorun_sdk_core::value_type::{cel_type_of_value_type, value_brand_bases, value_types_in_order, Representation};
 
 /// The dialect files: every row of each is answered here, with the rows each holds.
 const DRIVEN_FILES: [(&str, usize); 5] =
@@ -357,7 +357,11 @@ fn registered_types() -> Vec<String> {
     value_brand_bases()
         .into_iter()
         .map(|(brand, _)| brand.to_owned())
-        .chain(value_types_in_order().filter(|entry| entry.members.is_some()).map(|entry| cel_type_of_value_type(entry).to_owned()))
+        .chain(
+            value_types_in_order()
+                .filter(|entry| entry.members.is_some() && entry.representation == Representation::Instance)
+                .map(|entry| cel_type_of_value_type(entry).to_owned()),
+        )
         .collect()
 }
 

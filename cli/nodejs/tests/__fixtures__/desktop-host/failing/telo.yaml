@@ -7,9 +7,9 @@ lang: en
 imports:
   Desktop: ../../../../../../modules/desktop
   Console: ../../../../../../modules/console
-ports: { http: { env: DESKTOP_FAILING_PORT } }
-variables:
-  zero: { env: DESKTOP_FAILING_ZERO, type: integer, default: 0 }
+  Http: ../../../../../../modules/http-server
+ports: { http: { env: DESKTOP_FAILING_PORT, protocol: http } }
+variables: { zero: { env: DESKTOP_FAILING_ZERO, type: integer, default: 0 } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost
@@ -17,3 +17,9 @@ needs:
 targets:
   - invoke: !ref Console.writeLine
     inputs: { output: !interpolate "${{ 1 / variables.zero }}" }
+---
+# Reads the port the host holds but is no target, so nothing claims the socket.
+kind: Http.Server
+metadata: { name: unclaimed }
+listen: { port: !cel "ports.http" }
+mounts: []

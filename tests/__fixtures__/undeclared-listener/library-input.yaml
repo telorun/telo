@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: LibraryInput, version: 0.0.0 }
+imports:
+  Api:
+    source: ../listen-address/server-lib
+    variables: { port: !cel "ports.api" }
+ports: { api: { env: PORT, protocol: acme, exposure: local, default: 0 } }

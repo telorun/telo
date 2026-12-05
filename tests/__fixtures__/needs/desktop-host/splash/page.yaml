@@ -1,7 +1,7 @@
 kind: Telo.Application
 metadata: { name: SplashPage, version: 1.0.0 }
 requires: { telo: ">=unreleased" }
-ports: { http: { env: SPLASH_TEST_PORT, default: 8080 } }
+ports: { http: { env: SPLASH_TEST_PORT, default: 8080, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

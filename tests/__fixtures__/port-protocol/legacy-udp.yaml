@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata:
+  name: LegacyUdpPort
+  version: 0.0.0
+  description: A legacy udp port, whose transport moves to `transport` and whose protocol nothing says.
+ports: { dns: { env: DNS_PORT, protocol: udp, default: 5353 } }
+targets:
+  - name: read
+    invoke: !ref anyPort
+    inputs: { port: !cel "ports.dns" }
+---
+kind: Telo.Value
+metadata: { name: anyPort }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { port: { type: integer } }, required: [port] }
+value: { ok: true }

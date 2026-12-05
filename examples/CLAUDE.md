@@ -16,11 +16,12 @@ An example is a runnable **scenario** named after what a person does (`job-queue
 - **`tests/live/`** holds a test that needs a real remote service; only `test-suite-live.yaml` runs it (`examples/test-suite.yaml` excludes it). Every example still has a test outside `tests/live/`, pointing a remote API's base URL at a stand-in.
 - **Current surface only**: `telo check` reports no `DEPRECATED_*` diagnostic and applies no migration.
 
-`pnpm run check:examples [<name> …]` enforces all of it (names narrow the README, test and surface rules to those examples; the catalog rule always reads the whole directory) and runs in CI whenever a diff reaches `examples/`. Its unit tests are `scripts/tests/check-examples.test.mjs`.
+`pnpm run check:examples [<name> …]` enforces all of it (names narrow the README, test and surface rules to those examples; the catalog rule always reads the whole directory) and runs in CI whenever a diff reaches `examples/`. The check also reads the tests of `starters/`. Its unit tests are `scripts/tests/check-examples.test.mjs`.
 
 ## Tests
 
 An example or starter is tested from its own `tests/` beside its `telo.yaml`, run by `examples/test-suite.yaml` / `starters/test-suite.yaml`. They import the working copy's modules by relative path (`pnpm run imports -- --as=relative --check` keeps it so).
 
 - Stand the application up with `App.Instance` in a `Telo.Sequence`'s `with:` and call it; a one-shot application is `Assert.Manifest`; one that prompts is driven with `Channel.ReadUntil` / `Channel.SendLine` / `Channel.End`.
-- Give each test its own port, and identify each row it writes per run (`uuidv4()`) — the database file outlives the test.
+- **A test names no port.** It supplies `ports: { <name>: 0 }` on the `App.Instance` and reads the assigned number as `resources.<instance>.status.ports.<name>` in a step's `inputs:` (`!interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/…"`). Where observed state cannot be read — a client's `baseUrl`, an import's variables — the test declares a root port `default: 0` (`protocol: http`, `env: TELO_TEST_PORT`) and forwards it with `ports: { http: !cel "ports.http" }`. A server the test serves itself listens on such a root port and writes no `address:`. The example's own `telo.yaml` keeps its fixed default port; a README names the page opening, never `http://localhost:<n>`. `pnpm run check:examples` refuses a literal port in a test's `App.Instance` `ports:` or a `url` / `baseUrl`.
+- Identify each row a test writes per run (`uuidv4()`) — the database file outlives the test.

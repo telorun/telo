@@ -17,6 +17,9 @@ use crate::meter::{
 use super::off_meter::OffMeter;
 use crate::{ControllerContext, DataValidator, ResourceContext, Result, Timestamp};
 
+mod lifecycle;
+pub use lifecycle::{init_controller, run_controller};
+
 // A function, not `From`: `ControllerError` lives in `telorun-sdk-core`, and the
 // orphan rule forbids implementing a foreign trait between two foreign types.
 fn napi_failure(err: napi::Error) -> ControllerError {

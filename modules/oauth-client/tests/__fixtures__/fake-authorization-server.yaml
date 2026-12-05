@@ -2,7 +2,7 @@
 # something that behaves like a provider without reaching one.
 #
 # Included as a partial, so the port and issuer come from the including
-# application's `variables:` and each test file can pick its own port.
+# application's `ports:`.
 #
 # Deliberately stateless: the device grant encodes its own outcome in the
 # device_code (`approve:<epochMs>`, `deny`, `slow`, `expire`) rather than counting
@@ -55,15 +55,8 @@ code: |
   }
 inputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      body: { type: string }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: true
+  schema: { type: object, properties: { body: { type: string } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
 ---
 kind: JS.Script
 metadata: { name: deviceEndpoint }
@@ -88,15 +81,8 @@ code: |
   }
 inputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      body: { type: string }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: true
+  schema: { type: object, properties: { body: { type: string } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
 ---
 # A protected resource: 200 only for the token a refresh produces, so a call
 # carrying a stale token exercises the 401 refresh-and-retry-once path in
@@ -109,19 +95,14 @@ code: |
   }
 inputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      authorization: { type: string }
+  schema: { type: object, properties: { authorization: { type: string } } }
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
     required: [authorized, seen]
-    properties:
-      authorized: { type: boolean }
-      seen: { type: string }
+    properties: { authorized: { type: boolean }, seen: { type: string } }
 ---
 # Echoes what the request actually carried, so a credentialed POST can assert that
 # attaching a credential did not strip the content-type derived from the body.
@@ -133,20 +114,14 @@ code: |
   }
 inputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      contentType: { type: string }
-      body: {}
+  schema: { type: object, properties: { contentType: { type: string }, body: {} } }
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
     required: [contentType, parsedBody]
-    properties:
-      contentType: { type: string }
-      parsedBody: {}
+    properties: { contentType: { type: string }, parsedBody: {} }
 ---
 kind: JS.Script
 metadata: { name: discoveryDocument }
@@ -164,25 +139,16 @@ code: |
   }
 inputType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      issuer: { type: string }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: true
+  schema: { type: object, properties: { issuer: { type: string } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }
 ---
 kind: Http.Api
 metadata: { name: fakeServerApi }
 routes:
   - operationId: discovery
-    request:
-      method: GET
-      path: /.well-known/openid-configuration
+    request: { method: GET, path: /.well-known/openid-configuration }
     inputs:
-      issuer: !cel "variables.issuer"
+      issuer: !cel "'http://127.0.0.1:' + string(ports.http)"
     handler: !ref discoveryDocument
     returns:
       - status: 200
@@ -190,11 +156,7 @@ routes:
           application/json:
             body: !cel "result"
   - operationId: token
-    request:
-      method: POST
-      path: /token
-      schema:
-        body: { type: string }
+    request: { method: POST, path: /token, schema: { body: { type: string } } }
     inputs:
       body: !cel "request.body"
     handler: !ref tokenEndpoint
@@ -204,11 +166,7 @@ routes:
           application/json:
             body: !cel "result"
   - operationId: device
-    request:
-      method: POST
-      path: /device
-      schema:
-        body: { type: string }
+    request: { method: POST, path: /device, schema: { body: { type: string } } }
     inputs:
       body: !cel "request.body"
     handler: !ref deviceEndpoint
@@ -221,11 +179,7 @@ routes:
     request:
       method: POST
       path: /echo
-      schema:
-        body:
-          type: object
-          properties:
-            hello: { type: string }
+      schema: { body: { type: object, properties: { hello: { type: string } } } }
     inputs:
       contentType: !cel "request.headers['content-type']"
       body: !cel "request.body"
@@ -236,20 +190,14 @@ routes:
           application/json:
             body: !cel "result"
   - operationId: protectedResource
-    request:
-      method: GET
-      path: /resource
+    request: { method: GET, path: /resource }
     inputs:
       authorization: !cel "request.headers.authorization"
     handler: !ref protectedResource
     returns:
       - when: !cel "result.authorized"
         status: 200
-        content:
-          application/json:
-            body: { ok: true }
+        content: { application/json: { body: { ok: true } } }
       - when: !cel "!result.authorized"
         status: 401
-        content:
-          application/json:
-            body: { error: "invalid_token" }
+        content: { application/json: { body: { error: "invalid_token" } } }

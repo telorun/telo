@@ -1,6 +1,6 @@
 # A form running a mutation, a listing offering one per row and a list of
 # the months the address names offering the first on each, over routes naming
-# the same shapes. Run it with `pnpm run telo` and open :19330/admin/.
+# the same shapes. Run it with `pnpm run telo` and open the address it logs, under /admin/.
 kind: Telo.Application
 metadata: { name: UiMutationFixtureApp, version: 1.0.0 }
 imports:
@@ -10,7 +10,7 @@ imports:
   UiReact: ../../../
   Api: ../collection-api
   Operations: ../operation-api
-ports: { http: { env: PORT, default: 19330 } }
+ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref server
 ---
@@ -170,7 +170,6 @@ pages:
 kind: Http.Server
 metadata: { name: server }
 listen:
-  address: 127.0.0.1
   port: !cel "ports.http"
 # The page's paths are app-relative, so its routes are served under its mount.
 mounts:

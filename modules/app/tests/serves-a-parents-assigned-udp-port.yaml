@@ -1,0 +1,33 @@
+kind: Telo.Application
+metadata:
+  name: ServesAParentsAssignedUdpPortTest
+  version: 1.0.0
+  description: >-
+    A parent whose own udp port is supplied 0 forwards it to a child declaring a udp
+    port of the same protocol: the child's echo server serves the datagram socket the
+    parent's kernel holds, and `status.ports` reports the number the parent forwarded.
+imports: { App: ../, Udp: ./__fixtures__/udp-kit, Assert: ../../assert }
+ports: { echo: { env: SERVES_A_PARENTS_ASSIGNED_UDP_PORT, protocol: acme-echo, transport: udp, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: udpEcho }
+    source: ./__fixtures__/udp-echo/telo.yaml
+    ports: { echo: !cel "ports.echo" }
+targets:
+  - !ref udpEcho
+steps:
+  - name: exchange
+    invoke: { kind: Udp.Exchange }
+    inputs: { port: !cel "int(ports.echo)", text: hello }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        answer: !cel "steps.exchange.result.answer"
+        reported: !cel "int(resources.udpEcho.status.ports.echo) == int(ports.echo)"
+      expected: { answer: "kernel:hello", reported: true }

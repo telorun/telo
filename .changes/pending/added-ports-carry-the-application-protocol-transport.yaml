@@ -1,0 +1,8 @@
+units:
+  cli: Added
+body: "Ports carry the application protocol, transport and exposure: `telo run --share`
+  tunnels only network tcp ports and the desktop-host need reads the application
+  contract; `application.ports[]` of `telo module manifest --json` (a legacy `protocol:
+  tcp` reads back as `http`) and `inputs.ports[]` of the `telo deploy build` document
+  and `closure.json` (in place, within deploy contract 1) now report `protocol`
+  (application protocol), `transport` and `exposure`."

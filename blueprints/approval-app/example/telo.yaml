@@ -20,12 +20,10 @@ requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
-imports:
-  ApprovalApp: ..
-  Console: ../../../modules/console
+imports: { ApprovalApp: .., Console: ../../../modules/console }
 targets:
   - !ref approvals
-ports: { http: { env: PORT, protocol: tcp, default: 8850 } }
+ports: { http: { env: PORT, protocol: http, default: 8850 } }
 variables:
   journal:
     env: EXPENSES_JOURNAL

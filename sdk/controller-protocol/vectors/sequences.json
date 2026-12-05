@@ -1,5 +1,5 @@
 {
-  "$comment": "Conformance vectors for whole exchanges, normative in kernel/specs/controller-protocol.md §11. Every table here is normative. Each row is one exchange on one carrier instance, `open` naming the sessions already open when it begins. A frame's `frame` is its bytes in lowercase hex and MUST decode to its `meta` and `data`. A row asserts: every payload satisfies its message's schema; the kernel end mints even ids and the controller end odd ones (§3.2), so a frame's id alone says whether it is a request or a response; every response answers an outstanding request of the same id, session and type; Session.Hello carries no session and nothing else carries none, and every other frame names a session that is open; a message whose `response` is null draws no response frame; a synchronous request's sender sends nothing but responses while it is outstanding; a channel's chunks sit between its Open and Close with contiguous seq and within the credit granted to it; an error answer names a code its message declares. `reentrancy` names the outer synchronous request and the inner request served while it is outstanding; `signal` names a code raised by one message and re-raised unchanged by another, which is what a signal is.",
+  "$comment": "Conformance vectors for whole exchanges, normative in kernel/specs/controller-protocol.md §11. Every table here is normative. Each row is one exchange on one carrier instance, `open` naming the sessions already open when it begins. A frame's `frame` is its bytes in lowercase hex and MUST decode to its `meta` and `data`. A row asserts: every payload satisfies its message's schema; the kernel end mints even ids and the controller end odd ones (§3.2), so a frame's id alone says whether it is a request or a response; every response answers an outstanding request of the same id, session and type; Session.Hello carries no session and nothing else carries none, and every other frame names a session that is open; a message whose `response` is null draws no response frame; a synchronous request's sender sends nothing but responses while it is outstanding; a channel's chunks sit between its Open and Close with contiguous seq and within the credit granted to it, and a chunk names a peer exactly when its channel's purpose is datagram; a datagram chunk is at most 65535 bytes, and the first Channel.Credit on a datagram channel grants at least 65535; a Listener.Claim answer takes the form its claim's transport names (tcp, the default: the stream form; udp: the datagram form) or the null one; an error answer names a code its message declares. `reentrancy` names the outer synchronous request and the inner request served while it is outstanding; `signal` names a code raised by one message and re-raised unchanged by another, which is what a signal is.",
   "sequences": [
     {
       "name": "the handshake, then a session",
@@ -462,7 +462,7 @@
     },
     {
       "name": "a child manifest, as its own session on the same carrier instance",
-      "note": "The child is a session of its own, served by the same carrier instance; its output flows on channels while the request that started it is still settling.",
+      "note": "The child is a session of its own, served by the same carrier instance; its output flows on channels while the request that started it is still settling. Its ports are announced once its load succeeds, before its targets are dispatched: one key per declared port, null for one left unresolved.",
       "open": [
         "s1"
       ],
@@ -484,24 +484,53 @@
         },
         {
           "from": "kernel",
-          "meta": "{\"id\":2,\"payload\":{\"run\":\"run1\",\"session\":\"s2\"},\"session\":\"s2\",\"type\":\"Runtime.Started\"}",
-          "frame": "0000005d01000000587b226964223a322c227061796c6f6164223a7b2272756e223a2272756e31222c2273657373696f6e223a227332227d2c2273657373696f6e223a227332222c2274797065223a2252756e74696d652e53746172746564227d"
+          "meta": "{\"id\":2,\"payload\":{\"ports\":{\"admin\":null,\"http\":{\"address\":\"127.0.0.1\",\"exposure\":\"network\",\"port\":49213,\"protocol\":\"http\",\"suppliedBy\":\"kernel\",\"transport\":\"tcp\"}},\"run\":\"run1\",\"session\":\"s2\"},\"session\":\"s2\",\"type\":\"Runtime.PortsResolved\"}",
+          "frame": "000000f501000000f07b226964223a322c227061796c6f6164223a7b22706f727473223a7b2261646d696e223a6e756c6c2c2268747470223a7b2261646472657373223a223132372e302e302e31222c226578706f73757265223a226e6574776f726b222c22706f7274223a34393231332c2270726f746f636f6c223a2268747470222c22737570706c6965644279223a226b65726e656c222c227472616e73706f7274223a22746370227d7d2c2272756e223a2272756e31222c2273657373696f6e223a227332227d2c2273657373696f6e223a227332222c2274797065223a2252756e74696d652e506f7274735265736f6c766564227d"
         },
         {
           "from": "kernel",
-          "meta": "{\"id\":4,\"payload\":{\"byteLength\":6,\"channelId\":\"c-out\",\"seq\":0,\"session\":\"s2\"},\"session\":\"s2\",\"type\":\"Channel.Data\"}",
-          "frame": "0000007e02000000737b226964223a342c227061796c6f6164223a7b22627974654c656e677468223a362c226368616e6e656c4964223a22632d6f7574222c22736571223a302c2273657373696f6e223a227332227d2c2273657373696f6e223a227332222c2274797065223a224368616e6e656c2e44617461227d72656164790a",
+          "meta": "{\"id\":4,\"payload\":{\"run\":\"run1\",\"session\":\"s2\"},\"session\":\"s2\",\"type\":\"Runtime.Started\"}",
+          "frame": "0000005d01000000587b226964223a342c227061796c6f6164223a7b2272756e223a2272756e31222c2273657373696f6e223a227332227d2c2273657373696f6e223a227332222c2274797065223a2252756e74696d652e53746172746564227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":6,\"payload\":{\"byteLength\":6,\"channelId\":\"c-out\",\"seq\":0,\"session\":\"s2\"},\"session\":\"s2\",\"type\":\"Channel.Data\"}",
+          "frame": "0000007e02000000737b226964223a362c227061796c6f6164223a7b22627974654c656e677468223a362c226368616e6e656c4964223a22632d6f7574222c22736571223a302c2273657373696f6e223a227332227d2c2273657373696f6e223a227332222c2274797065223a224368616e6e656c2e44617461227d72656164790a",
           "data": "72656164790a"
         },
         {
           "from": "kernel",
-          "meta": "{\"id\":6,\"payload\":{\"channelId\":\"c-out\",\"session\":\"s2\"},\"session\":\"s2\",\"type\":\"Channel.Close\"}",
-          "frame": "00000062010000005d7b226964223a362c227061796c6f6164223a7b226368616e6e656c4964223a22632d6f7574222c2273657373696f6e223a227332227d2c2273657373696f6e223a227332222c2274797065223a224368616e6e656c2e436c6f7365227d"
+          "meta": "{\"id\":8,\"payload\":{\"channelId\":\"c-out\",\"session\":\"s2\"},\"session\":\"s2\",\"type\":\"Channel.Close\"}",
+          "frame": "00000062010000005d7b226964223a382c227061796c6f6164223a7b226368616e6e656c4964223a22632d6f7574222c2273657373696f6e223a227332227d2c2273657373696f6e223a227332222c2274797065223a224368616e6e656c2e436c6f7365227d"
         },
         {
           "from": "kernel",
-          "meta": "{\"id\":8,\"payload\":{\"exitCode\":0,\"run\":\"run1\",\"session\":\"s2\"},\"session\":\"s2\",\"type\":\"Runtime.Exited\"}",
-          "frame": "0000006901000000647b226964223a382c227061796c6f6164223a7b2265786974436f6465223a302c2272756e223a2272756e31222c2273657373696f6e223a227332227d2c2273657373696f6e223a227332222c2274797065223a2252756e74696d652e457869746564227d"
+          "meta": "{\"id\":10,\"payload\":{\"exitCode\":0,\"run\":\"run1\",\"session\":\"s2\"},\"session\":\"s2\",\"type\":\"Runtime.Exited\"}",
+          "frame": "0000006a01000000657b226964223a31302c227061796c6f6164223a7b2265786974436f6465223a302c2272756e223a2272756e31222c2273657373696f6e223a227332227d2c2273657373696f6e223a227332222c2274797065223a2252756e74696d652e457869746564227d"
+        }
+      ]
+    },
+    {
+      "name": "a child manifest refused at load",
+      "note": "A child whose load does not succeed never announces its ports: the run goes from the answer straight to its exit, and a controller still waiting for the ports reads that as none.",
+      "open": [
+        "s1"
+      ],
+      "frames": [
+        {
+          "from": "controller",
+          "meta": "{\"id\":1,\"payload\":{\"instance\":\"h1\",\"source\":\"./broken.yaml\"},\"session\":\"s1\",\"type\":\"Runtime.Run\"}",
+          "frame": "0000006601000000617b226964223a312c227061796c6f6164223a7b22696e7374616e6365223a226831222c22736f75726365223a222e2f62726f6b656e2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":1,\"payload\":{\"ok\":{\"run\":\"run2\",\"session\":\"s3\",\"stderr\":\"c-err\",\"stdin\":\"c-in\",\"stdout\":\"c-out\"}},\"session\":\"s1\",\"type\":\"Runtime.Run\"}",
+          "frame": "00000091010000008c7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a2272756e32222c2273657373696f6e223a227333222c22737464657272223a22632d657272222c22737464696e223a22632d696e222c227374646f7574223a22632d6f7574227d7d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":2,\"payload\":{\"exitCode\":1,\"run\":\"run2\",\"session\":\"s3\"},\"session\":\"s3\",\"type\":\"Runtime.Exited\"}",
+          "frame": "0000006901000000647b226964223a322c227061796c6f6164223a7b2265786974436f6465223a312c2272756e223a2272756e32222c2273657373696f6e223a227333227d2c2273657373696f6e223a227333222c2274797065223a2252756e74696d652e457869746564227d"
         }
       ]
     },
@@ -558,8 +587,8 @@
         },
         {
           "from": "kernel",
-          "meta": "{\"id\":1,\"payload\":{\"ok\":{\"address\":\"127.0.0.1\",\"listener\":\"l1\"}},\"session\":\"s1\",\"type\":\"Listener.Claim\"}",
-          "frame": "0000006d01000000687b226964223a312c227061796c6f6164223a7b226f6b223a7b2261646472657373223a223132372e302e302e31222c226c697374656e6572223a226c31227d7d2c2273657373696f6e223a227331222c2274797065223a224c697374656e65722e436c61696d227d"
+          "meta": "{\"id\":1,\"payload\":{\"ok\":{\"address\":\"127.0.0.1\",\"listener\":\"l1\",\"suppliedBy\":\"host\"}},\"session\":\"s1\",\"type\":\"Listener.Claim\"}",
+          "frame": "00000081010000007c7b226964223a312c227061796c6f6164223a7b226f6b223a7b2261646472657373223a223132372e302e302e31222c226c697374656e6572223a226c31222c22737570706c6965644279223a22686f7374227d7d2c2273657373696f6e223a227331222c2274797065223a224c697374656e65722e436c61696d227d"
         },
         {
           "from": "kernel",
@@ -617,6 +646,89 @@
           "from": "kernel",
           "meta": "{\"id\":11,\"payload\":{\"ok\":{}},\"session\":\"s1\",\"type\":\"Listener.Release\"}",
           "frame": "0000004b01000000467b226964223a31312c227061796c6f6164223a7b226f6b223a7b7d7d2c2273657373696f6e223a227331222c2274797065223a224c697374656e65722e52656c65617365227d"
+        }
+      ]
+    },
+    {
+      "name": "datagrams on a socket a kernel assigned, from claim to release",
+      "note": "A udp claim is answered in the datagram form, naming two channels of purpose datagram: the kernel opens the inbound one after the answer, the controller the outbound one. Every chunk on either is one whole datagram of at most 65535 bytes, and its peer — numeric, never a name — is the sender inbound and the destination outbound. Each receiver's first Channel.Credit grants at least 65535 bytes, and it tops credit up as it consumes, so its outstanding credit is back to at least 65535 once it has consumed everything sent. The controller closes outbound before it releases; the kernel closes inbound once the release is answered.",
+      "open": [
+        "s1"
+      ],
+      "frames": [
+        {
+          "from": "controller",
+          "meta": "{\"id\":1,\"payload\":{\"instance\":\"h1\",\"port\":53818,\"transport\":\"udp\"},\"session\":\"s1\",\"type\":\"Listener.Claim\"}",
+          "frame": "0000006f010000006a7b226964223a312c227061796c6f6164223a7b22696e7374616e6365223a226831222c22706f7274223a35333831382c227472616e73706f7274223a22756470227d2c2273657373696f6e223a227331222c2274797065223a224c697374656e65722e436c61696d227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":1,\"payload\":{\"ok\":{\"address\":\"127.0.0.1\",\"inbound\":\"c20\",\"listener\":\"l2\",\"outbound\":\"c21\",\"suppliedBy\":\"kernel\"}},\"session\":\"s1\",\"type\":\"Listener.Claim\"}",
+          "frame": "000000a4010000009f7b226964223a312c227061796c6f6164223a7b226f6b223a7b2261646472657373223a223132372e302e302e31222c22696e626f756e64223a22633230222c226c697374656e6572223a226c32222c226f7574626f756e64223a22633231222c22737570706c6965644279223a226b65726e656c227d7d2c2273657373696f6e223a227331222c2274797065223a224c697374656e65722e436c61696d227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":2,\"payload\":{\"channelId\":\"c20\",\"credit\":0,\"encoding\":\"bytes\",\"purpose\":\"datagram\",\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Open\"}",
+          "frame": "00000092010000008d7b226964223a322c227061796c6f6164223a7b226368616e6e656c4964223a22633230222c22637265646974223a302c22656e636f64696e67223a226279746573222c22707572706f7365223a22646174616772616d222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e4f70656e227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":3,\"payload\":{\"channelId\":\"c21\",\"credit\":0,\"encoding\":\"bytes\",\"purpose\":\"datagram\",\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Open\"}",
+          "frame": "00000092010000008d7b226964223a332c227061796c6f6164223a7b226368616e6e656c4964223a22633231222c22637265646974223a302c22656e636f64696e67223a226279746573222c22707572706f7365223a22646174616772616d222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e4f70656e227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":5,\"payload\":{\"bytes\":65536,\"channelId\":\"c20\",\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Credit\"}",
+          "frame": "0000006f010000006a7b226964223a352c227061796c6f6164223a7b226279746573223a36353533362c226368616e6e656c4964223a22633230222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e437265646974227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":4,\"payload\":{\"bytes\":65536,\"channelId\":\"c21\",\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Credit\"}",
+          "frame": "0000006f010000006a7b226964223a342c227061796c6f6164223a7b226279746573223a36353533362c226368616e6e656c4964223a22633231222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e437265646974227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":6,\"payload\":{\"byteLength\":4,\"channelId\":\"c20\",\"peer\":\"127.0.0.1:40000\",\"seq\":0,\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Data\"}",
+          "frame": "00000093020000008a7b226964223a362c227061796c6f6164223a7b22627974654c656e677468223a342c226368616e6e656c4964223a22633230222c2270656572223a223132372e302e302e313a3430303030222c22736571223a302c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e44617461227d70696e67",
+          "data": "70696e67"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":8,\"payload\":{\"byteLength\":5,\"channelId\":\"c20\",\"peer\":\"127.0.0.1:40001\",\"seq\":1,\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Data\"}",
+          "frame": "00000094020000008a7b226964223a382c227061796c6f6164223a7b22627974654c656e677468223a352c226368616e6e656c4964223a22633230222c2270656572223a223132372e302e302e313a3430303031222c22736571223a312c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e44617461227d68656c6c6f",
+          "data": "68656c6c6f"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":7,\"payload\":{\"byteLength\":11,\"channelId\":\"c21\",\"peer\":\"127.0.0.1:40000\",\"seq\":0,\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Data\"}",
+          "frame": "0000009b020000008b7b226964223a372c227061796c6f6164223a7b22627974654c656e677468223a31312c226368616e6e656c4964223a22633231222c2270656572223a223132372e302e302e313a3430303030222c22736571223a302c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e44617461227d6b65726e656c3a70696e67",
+          "data": "6b65726e656c3a70696e67"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":9,\"payload\":{\"byteLength\":12,\"channelId\":\"c21\",\"peer\":\"127.0.0.1:40001\",\"seq\":1,\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Data\"}",
+          "frame": "0000009c020000008b7b226964223a392c227061796c6f6164223a7b22627974654c656e677468223a31322c226368616e6e656c4964223a22633231222c2270656572223a223132372e302e302e313a3430303031222c22736571223a312c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e44617461227d6b65726e656c3a68656c6c6f",
+          "data": "6b65726e656c3a68656c6c6f"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":11,\"payload\":{\"channelId\":\"c21\",\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Close\"}",
+          "frame": "00000061010000005c7b226964223a31312c227061796c6f6164223a7b226368616e6e656c4964223a22633231222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e436c6f7365227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":13,\"payload\":{\"instance\":\"h1\",\"listener\":\"l2\"},\"session\":\"s1\",\"type\":\"Listener.Release\"}",
+          "frame": "00000063010000005e7b226964223a31332c227061796c6f6164223a7b22696e7374616e6365223a226831222c226c697374656e6572223a226c32227d2c2273657373696f6e223a227331222c2274797065223a224c697374656e65722e52656c65617365227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":13,\"payload\":{\"ok\":{}},\"session\":\"s1\",\"type\":\"Listener.Release\"}",
+          "frame": "0000004b01000000467b226964223a31332c227061796c6f6164223a7b226f6b223a7b7d7d2c2273657373696f6e223a227331222c2274797065223a224c697374656e65722e52656c65617365227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":10,\"payload\":{\"channelId\":\"c20\",\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Channel.Close\"}",
+          "frame": "00000061010000005c7b226964223a31302c227061796c6f6164223a7b226368616e6e656c4964223a22633230222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a224368616e6e656c2e436c6f7365227d"
         }
       ]
     }

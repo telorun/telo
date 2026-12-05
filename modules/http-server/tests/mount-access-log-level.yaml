@@ -29,6 +29,7 @@ imports:
   Fs: ../../fs
   Timer: ../../timer
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref testMountLevels
 ---
@@ -119,7 +120,7 @@ metadata: { name: testMountLevels }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8912 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /health
         mount: !ref healthApi
@@ -134,13 +135,13 @@ targets:
 steps:
   - name: hitQuiet
     invoke: !ref call
-    inputs: { url: "http://127.0.0.1:8912/health/live" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/health/live" }
   - name: hitLoud
     invoke: !ref call
-    inputs: { url: "http://127.0.0.1:8912/api/things" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/things" }
   - name: hitQuietFailure
     invoke: !ref call
-    inputs: { url: "http://127.0.0.1:8912/health/broken" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/health/broken" }
   - name: settle
     invoke: { kind: Timer.Delay }
     inputs: { duration: "250ms", value: {} }

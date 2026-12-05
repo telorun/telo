@@ -11,6 +11,7 @@ imports:
   HttpDispatch: ../../http-dispatch
   HttpClient: ../../http-client
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -24,7 +25,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8905 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: One instant, version: 1.0.0 } }
     mounts:
       - path: /v1
@@ -33,7 +34,8 @@ targets:
   - !ref server
 steps:
   - name: call
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8905/v1/stamp, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/v1/stamp" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
