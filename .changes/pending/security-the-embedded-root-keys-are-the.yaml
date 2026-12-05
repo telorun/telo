@@ -1,0 +1,7 @@
+units:
+  packages/release-signature: Security
+body: The embedded root keys are the real offline roots and the embedded keys file lists
+  the real release key, so a published verifier no longer trusts the committed test
+  roots, whose private keys anyone can derive. Rust tests embed the test roots through
+  the crate's new test-roots feature, which a build with TELO_REQUIRE_RELEASE_ROOTS=1
+  refuses.

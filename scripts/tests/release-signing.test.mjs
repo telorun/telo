@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { after, before, describe, it } from "node:test";
 import { redirectChanges, redirectMoves } from "../control-plane-release.mjs";
 import { renderInstallFile, thirdPartyNotices, treeNotices, INSTALL_FILES } from "../control-plane-files.mjs";
@@ -23,7 +24,17 @@ const digest = (bytes) => `sha256:${createHash("sha256").update(bytes).digest("h
 /** The committed TEST release key: its seed is the SHA-256 of a label anyone can re-derive. */
 const seedOf = (label) => createHash("sha256").update(`telo-release-signature-test/${label}`).digest().toString("base64url");
 const RELEASE_KEY = seedOf("release-key");
-const KEYS = readFileSync(join(ROOT, "packages", "release-signature", "release-keys.dsse.json"));
+const signature = await import(pathToFileURL(join(ROOT, "packages", "release-signature", "nodejs", "dist", "index.js")).href);
+/** A keys file the committed TEST root signs, listing the test release key: never the tree's own trust. */
+const TEST_ROOT = signature.keyPairFromSeed(seedOf("root-in-use"));
+const TEST_RELEASE_KEY = signature.keyPairFromSeed(RELEASE_KEY);
+const KEYS = Buffer.from(
+  signature.serializeEnvelope(
+    signature.signReleaseKeys({ version: 1, keys: [{ keyid: TEST_RELEASE_KEY.keyid, publicKey: TEST_RELEASE_KEY.publicKey }] }, TEST_ROOT),
+  ),
+);
+const ROOTS = [{ keyid: TEST_ROOT.keyid, publicKey: TEST_ROOT.publicKey }];
+const TRUST = { keys: KEYS.toString(), roots: ROOTS };
 
 function scratch() {
   return mkdtempSync(join(tmpdir(), "release-signing-"));
@@ -135,9 +146,9 @@ describe("the release payload", () => {
       contracts: [1],
     });
     assert.deepEqual(payload.files.map((file) => file.name), ["telo-0.150.0-linux-amd64-gnu.tar.gz"]);
-    const envelope = signPayload(payload, RELEASE_KEY);
+    const envelope = signPayload(payload, RELEASE_KEY, TRUST);
     assert.equal(envelope.payloadType, "application/vnd.telo.release.v1+json");
-    assert.throws(() => signPayload(payload, seedOf("stranger")), /not listed/);
+    assert.throws(() => signPayload(payload, seedOf("stranger"), TRUST), /not listed/);
     assert.throws(() => signPayload(payload, undefined), /TELO_RELEASE_SIGNING_KEY is not set/);
     rmSync(files, { recursive: true });
   });
@@ -187,7 +198,7 @@ function signedRelease(dir, images) {
     files: productFiles({ product: "control-plane", version: "0.1.0", directory: dir }),
     generations: [1],
   });
-  writeFileSync(join(dir, "release.dsse.json"), JSON.stringify(signPayload(payload, RELEASE_KEY)));
+  writeFileSync(join(dir, "release.dsse.json"), JSON.stringify(signPayload(payload, RELEASE_KEY, TRUST)));
   writeFileSync(join(dir, "release-keys.dsse.json"), KEYS);
   return payload;
 }
@@ -230,12 +241,12 @@ describe("a release pulled from its registry", () => {
     try {
       const options = { endpoints: { "registry.test": { origin: registry.origin } }, credentials: async () => null };
       const pulled = join(root, "pulled");
-      await pullRelease({ product: "control-plane", version: "0.1.0", dir: pulled, repository: "registry.test/releases", options });
+      await pullRelease({ product: "control-plane", version: "0.1.0", dir: pulled, repository: "registry.test/releases", options, trust: { embedded: KEYS, roots: ROOTS } });
       for (const name of ["release.dsse.json", "release-keys.dsse.json", "compose.yaml", "THIRD_PARTY_NOTICES"]) {
         assert.deepEqual(readFileSync(join(pulled, name)), readFileSync(join(published, name)), name);
       }
       await assert.rejects(
-        pullRelease({ product: "control-plane", version: "0.1.0", dir: join(root, "refused"), repository: "registry.test/forged", options }),
+        pullRelease({ product: "control-plane", version: "0.1.0", dir: join(root, "refused"), repository: "registry.test/forged", options, trust: { embedded: KEYS, roots: ROOTS } }),
         (error) => error.code === "release_signature_invalid",
       );
       assert.ok(!existsSync(join(root, "refused")));
@@ -346,13 +357,13 @@ describe("the record of signed releases", () => {
     const dir = join(scratch(), "release");
     signedRelease(dir, []);
     const release = readFileSync(join(dir, "release.dsse.json"), "utf8");
-    const row = rowOf({ tag: "apps/control-plane@0.1.0", release, keys: KEYS.toString() });
+    const row = rowOf({ tag: "apps/control-plane@0.1.0", release, keys: KEYS.toString(), roots: ROOTS });
     assert.equal(row.product, "control-plane");
     assert.match(row.payload, /^sha256:[0-9a-f]{64}$/);
-    assert.throws(() => rowOf({ tag: "apps/control-plane@0.2.0", release, keys: KEYS.toString() }), /signs control-plane 0.1.0/);
+    assert.throws(() => rowOf({ tag: "apps/control-plane@0.2.0", release, keys: KEYS.toString(), roots: ROOTS }), /signs control-plane 0.1.0/);
     const forged = JSON.parse(release);
     forged.signatures[0].sig = Buffer.alloc(64).toString("base64url");
-    assert.throws(() => rowOf({ tag: "apps/control-plane@0.1.0", release: JSON.stringify(forged), keys: KEYS.toString() }), /no signature of a key/);
+    assert.throws(() => rowOf({ tag: "apps/control-plane@0.1.0", release: JSON.stringify(forged), keys: KEYS.toString(), roots: ROOTS }), /no signature of a key/);
   });
 
   it("adds each release once, ordered, and refuses a release attached again with another payload", () => {
