@@ -1,4 +1,4 @@
-import { celMapFromEntries } from "@telorun/cel";
+import { CelCostBudget, celMapFromEntries } from "@telorun/cel";
 import { describe, expect, it } from "vitest";
 import { buildCelEnvironment } from "../src/cel/environment.js";
 import { extractAccessChains } from "../src/cel/analyze.js";
@@ -208,6 +208,16 @@ describe("names a module call takes over", () => {
       expect(seen[0]).toEqual({ a: 1n });
       expect(Object.getPrototypeOf(seen[0])).toBe(Object.prototype);
     }
+  });
+
+  it("hands a module function the calling evaluation's cost budget", () => {
+    const budget = new CelCostBudget(10);
+    const handed: unknown[] = [];
+    const dispatch = namespaceDispatchOf(
+      new Map([["Billing.total", (args: readonly unknown[], now: unknown, costBudget: unknown) => (handed.push(costBudget), 1n)]]),
+    );
+    dispatch?.("Billing", "total")?.([], { costBudget: budget });
+    expect(handed).toEqual([budget]);
   });
 
   it("binds nothing when no table was bound, so the call is refused before its arguments run", () => {

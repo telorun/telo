@@ -7,6 +7,9 @@
  * key in the file must be one the loader reads. A file that fails any of those would
  * register a function nothing can call, or silently drop one.
  *
+ * A declared `cost` (what a call's evaluation cost grows with) must name only positions the call
+ * has, since a port charges by the same table.
+ *
  * It also holds the line between CEL and this engine: **a declaration CEL itself does not
  * define must say so and say why** (`"spec": false` with a `reason`). Without that gate the
  * library grows a member nobody decided was outside the language, and a port inherits it
@@ -21,6 +24,7 @@ import {
   catalogLibraryProblems,
   catalogReplacementProblems,
   functionCatalog,
+  functionCostProblem,
   parseSignature,
   parseTypeExpression,
   registerFunctionCatalog,
@@ -44,7 +48,18 @@ const FILE_KEYS = [
   "symmetricOperators",
   "crossNumericOperators",
 ];
-const FUNCTION_KEYS = ["signature", "spec", "reason", "deterministic", "description"];
+const FUNCTION_KEYS = ["signature", "spec", "reason", "deterministic", "description", "cost"];
+const OPERATOR_KEYS = ["operator", "parameters", "returns", "cost"];
+const SYMMETRIC_KEYS = ["operators", "types", "returns", "cost", "description"];
+
+/** A declared cost, held to the arity of the call it is declared on. */
+const noteCost = (cost, arity, where) => {
+  if (cost === undefined) return;
+  const problem = functionCostProblem(cost, arity);
+  if (problem) problems.push(`${where}: ${problem}`);
+};
+/** A signature's arity as an implementation sees it: a receiver first, then its parameters. */
+const arityOf = (signature) => signature.parameters.length + (signature.form === "receiver" ? 1 : 0);
 const OPERATOR_SYMBOLS = ["!", "-", "+", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "in"];
 
 for (const key of Object.keys(data)) {
@@ -80,6 +95,7 @@ for (const group of ["functions", "optionalTypeFunctions"]) {
     try {
       const signature = parseSignature(entry.signature);
       noteKey(signatureKey(signature), entry.signature);
+      noteCost(entry.cost, arityOf(signature), entry.signature);
     } catch (error) {
       problems.push(`${entry.signature}: ${error.message}`);
       continue;
@@ -99,11 +115,19 @@ for (const entry of [...data.operators, ...data.optionalTypeOperators]) {
   if (!OPERATOR_SYMBOLS.includes(entry.operator)) {
     problems.push(`${entry.operator} is not an operator of the language`);
   }
+  for (const key of Object.keys(entry)) {
+    if (!OPERATOR_KEYS.includes(key)) problems.push(`operator ${entry.operator}: unknown key ${JSON.stringify(key)}`);
+  }
   for (const text of [...entry.parameters, entry.returns]) readType(text, `operator ${entry.operator}`);
   noteKey(`${entry.operator}(${entry.parameters.join(", ")})`, `operator ${entry.operator}`);
+  noteCost(entry.cost, entry.parameters.length, `operator ${entry.operator}(${entry.parameters.join(", ")})`);
 }
 
 for (const group of data.symmetricOperators) {
+  for (const key of Object.keys(group)) {
+    if (!SYMMETRIC_KEYS.includes(key)) problems.push(`symmetric operators ${group.operators.join("/")}: unknown key ${JSON.stringify(key)}`);
+  }
+  noteCost(group.cost, 2, `symmetric operators ${group.operators.join("/")}`);
   for (const operator of group.operators) {
     if (!OPERATOR_SYMBOLS.includes(operator)) problems.push(`${operator} is not an operator of the language`);
     for (const type of group.types) {
@@ -162,6 +186,7 @@ const CATALOG_ENTRY_KEYS = [
   "library",
   "checksLiteralArguments",
   "deprecated",
+  "cost",
 ];
 
 for (const key of Object.keys(catalog)) {
@@ -230,6 +255,7 @@ for (const entry of catalog.functions) {
     if (signature.name !== entry.name) {
       problems.push(`${text}: registered under ${entry.name}, which is not the name it declares`);
     }
+    noteCost(entry.cost, arityOf(signature), text);
     const key = signatureKey(signature);
     const held = catalogKeys.get(key);
     if (held) problems.push(`${text} answers the same call as ${held}: ${key}`);

@@ -15,6 +15,7 @@
 import library from "./signatures/standard-library.json" with { type: "json" };
 import type { CelType } from "./cel-type.js";
 import { TYPE } from "./cel-type.js";
+import type { FunctionCost } from "./evaluation-cost.js";
 import type { FunctionRegistry } from "./function-registry.js";
 import type { FunctionMetadata } from "./signature.js";
 import { parseSignature } from "./signature.js";
@@ -32,12 +33,15 @@ interface FunctionEntryData {
   readonly reason?: string;
   readonly deterministic?: boolean;
   readonly description?: string;
+  /** What a call's evaluation cost grows with (`evaluation-cost.ts`). */
+  readonly cost?: FunctionCost;
 }
 
 interface OperatorEntryData {
   readonly operator: string;
   readonly parameters: readonly string[];
   readonly returns: string;
+  readonly cost?: FunctionCost;
 }
 
 interface LibraryData {
@@ -53,6 +57,7 @@ interface LibraryData {
     readonly operators: readonly string[];
     readonly types: readonly string[];
     readonly returns: string;
+    readonly cost?: FunctionCost;
   }[];
   readonly crossNumericOperators: {
     readonly operators: readonly string[];
@@ -100,6 +105,7 @@ const metadataOf = (entry: FunctionEntryData): FunctionMetadata => ({
   deterministic: entry.deterministic ?? true,
   origin: "standard-library",
   ...(entry.description === undefined ? {} : { description: entry.description }),
+  ...(entry.cost === undefined ? {} : { cost: entry.cost }),
 });
 
 /**
@@ -123,7 +129,12 @@ export function registerStandardLibrary(
   for (const group of DATA.symmetricOperators) {
     for (const operator of group.operators) {
       for (const type of group.types) {
-        registerOperatorData(registry, { operator, parameters: [type, type], returns: group.returns });
+        registerOperatorData(registry, {
+          operator,
+          parameters: [type, type],
+          returns: group.returns,
+          ...(group.cost === undefined ? {} : { cost: group.cost }),
+        });
       }
     }
   }
@@ -143,7 +154,7 @@ function registerOperatorData(registry: FunctionRegistry, entry: OperatorEntryDa
       parameters: entry.parameters.map((text) => parseTypeExpression(text)),
       returns: parseTypeExpression(entry.returns),
     },
-    { deterministic: true, origin: "standard-library" },
+    { deterministic: true, origin: "standard-library", ...(entry.cost === undefined ? {} : { cost: entry.cost }) },
   );
 }
 

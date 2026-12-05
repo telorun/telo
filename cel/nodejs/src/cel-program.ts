@@ -10,23 +10,13 @@
 import type { CelActivation } from "./activation.js";
 import type { CelStep, CompileTarget, NamespaceDispatch } from "./backend-runtime.js";
 import { compileTree } from "./closure-backend.js";
-import type { CelError, CelEvaluationCode, CelTimestamp, CelValue } from "./cel-value.js";
+import type { CelError, CelTimestamp, CelValue } from "./cel-value.js";
 import { celError, isCelError, isThenable } from "./cel-value.js";
 import type { CelExpression } from "./cel-expression.js";
-import type { SourceRange } from "./syntax-tree.js";
+import type { CelCostBudget } from "./evaluation-cost.js";
+import { CelEvaluationError } from "./evaluation-error.js";
 
-/** A failure an evaluation could not carry any further. */
-export class CelEvaluationError extends Error {
-  readonly code: CelEvaluationCode;
-  readonly range?: SourceRange;
-
-  constructor(code: CelEvaluationCode, message: string, range?: SourceRange) {
-    super(message);
-    this.name = "CelEvaluationError";
-    this.code = code;
-    if (range) this.range = range;
-  }
-}
+export { CelEvaluationError };
 
 export interface EvaluateOptions {
   /**
@@ -42,6 +32,12 @@ export interface EvaluateOptions {
    * `unbound_function`.
    */
   readonly now?: CelTimestamp;
+  /**
+   * The meter this evaluation charges (`evaluation-cost.ts`). Spending past it throws
+   * `cost_budget_exhausted`, which no error value carries; one meter may be shared across
+   * evaluations, and a namespaced call hands it on to what it evaluates.
+   */
+  readonly costBudget?: CelCostBudget;
 }
 
 export interface CelProgram {
@@ -96,6 +92,7 @@ class Program implements CelProgram {
       slots: this.slots === 0 ? NO_SLOTS : new Array<CelValue>(this.slots),
       namespaceFunction: options.namespaceFunction,
       now: options.now,
+      costBudget: options.costBudget,
     });
     // The backstop, one check per evaluation: every door refuses a thenable where the value
     // enters, and this is what catches a door nobody has thought of yet rather than handing a

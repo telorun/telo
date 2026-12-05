@@ -130,6 +130,11 @@ export const CEL_EVALUATION_CODES = [
   "unbound_function",
   /** A thenable reached evaluation. Evaluation is synchronous on both backends. */
   "async_value_unsupported",
+  /**
+   * The evaluation spent its cost budget (`EvaluateOptions.costBudget`). Terminal: thrown where
+   * it is spent, never an error value `||`, `exists` or `all` could absorb.
+   */
+  "cost_budget_exhausted",
 ] as const;
 
 export type CelEvaluationCode = (typeof CEL_EVALUATION_CODES)[number];

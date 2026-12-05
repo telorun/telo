@@ -20,6 +20,8 @@ import type { CelActivation } from "./activation.js";
 import { activationHolds } from "./activation.js";
 import { BoundedCache } from "./bounded-cache.js";
 import type { CelType, NominalType } from "./cel-type.js";
+import type { CelCostBudget, FunctionCost } from "./evaluation-cost.js";
+import { callCost, chargeOne } from "./evaluation-cost.js";
 import {
   BOOL,
   BYTES,
@@ -95,7 +97,12 @@ export interface EvaluationFrame {
   readonly namespaceFunction: NamespaceDispatch | undefined;
   /** The evaluation's instant (`EvaluateOptions.now`), handed to every call's context. */
   readonly now: CelTimestamp | undefined;
+  /** The evaluation's cost meter (`EvaluateOptions.costBudget`), charged by this runtime alone. */
+  readonly costBudget: CelCostBudget | undefined;
 }
+
+/** What a call reads of its evaluation's frame. */
+export type CallFrame = Pick<EvaluationFrame, "now" | "costBudget">;
 
 /**
  * One evaluation of one expression. The closure backend builds these by composition and
@@ -156,7 +163,9 @@ export function readName(
   constants: ReadonlyMap<string, CelValue>,
   name: string,
   range: SourceRange,
+  costBudget: CelCostBudget | undefined,
 ): CelValue {
+  chargeOne(costBudget);
   if (activationHolds(activation, name)) return readHostValue(activation[name], range);
   const held = constants.get(name);
   if (held !== undefined) return held;
@@ -174,8 +183,10 @@ export function readNameChain(
   name: string,
   rest: readonly string[],
   range: SourceRange,
+  costBudget: CelCostBudget | undefined,
   fields?: HostFields,
 ): CelValue {
+  chargeOne(costBudget);
   let held: CelValue;
   if (activationHolds(activation, name)) held = readHostValue(activation[name], range);
   else {
@@ -185,7 +196,7 @@ export function readNameChain(
   }
   for (const field of rest) {
     if (isCelError(held)) return held;
-    held = readThrough(held, field, false, range, fields);
+    held = readThrough(held, field, false, range, costBudget, fields);
   }
   return held;
 }
@@ -216,13 +227,15 @@ export function searchNameChain(
   candidates: readonly ChainCandidate[],
   written: string,
   range: SourceRange,
+  costBudget: CelCostBudget | undefined,
   fields?: HostFields,
 ): CelValue {
   for (let at = 0; at < candidates.length; at += 1) {
     const candidate = candidates[at]!;
     if (!activationHolds(activation, candidate.name) && !constants.has(candidate.name)) continue;
-    return readNameChain(activation, constants, candidate.name, candidate.rest, range, fields);
+    return readNameChain(activation, constants, candidate.name, candidate.rest, range, costBudget, fields);
   }
+  chargeOne(costBudget);
   return celError("no_such_variable", `no such variable: ${written}`, range);
 }
 
@@ -266,8 +279,10 @@ export function readThrough(
   key: CelValue,
   optionalForm: boolean,
   range: SourceRange,
+  costBudget: CelCostBudget | undefined,
   fields?: HostFields,
 ): CelValue {
+  chargeOne(costBudget);
   // The shape nearly every read has — a record's own string-keyed entry — decided by asking
   // what the container is ONCE. The general path below is three total steps, so it reads the
   // type key twice and the prototype again; this asks each question once and falls through
@@ -329,8 +344,10 @@ export function hasMember(
   container: CelValue,
   field: CelValue,
   range: SourceRange,
+  costBudget: CelCostBudget | undefined,
   fields?: HostFields,
 ): CelValue {
+  chargeOne(costBudget);
   if (isCelOptional(container)) {
     return container.present ? celHas(container.held as CelValue, field, range, fields) : false;
   }
@@ -344,14 +361,26 @@ export function hasMember(
  * names, so the text it writes is the same whatever the environment declares.
  */
 export interface MemberReads {
-  readonly readThrough: (container: CelValue, key: CelValue, optionalForm: boolean, range: SourceRange) => CelValue;
-  readonly hasMember: (container: CelValue, field: CelValue, range: SourceRange) => CelValue;
+  readonly readThrough: (
+    container: CelValue,
+    key: CelValue,
+    optionalForm: boolean,
+    range: SourceRange,
+    costBudget: CelCostBudget | undefined,
+  ) => CelValue;
+  readonly hasMember: (
+    container: CelValue,
+    field: CelValue,
+    range: SourceRange,
+    costBudget: CelCostBudget | undefined,
+  ) => CelValue;
   readonly readNameChain: (
     activation: CelActivation,
     constants: ReadonlyMap<string, CelValue>,
     name: string,
     rest: readonly string[],
     range: SourceRange,
+    costBudget: CelCostBudget | undefined,
   ) => CelValue;
   readonly searchNameChain: (
     activation: CelActivation,
@@ -359,18 +388,20 @@ export interface MemberReads {
     candidates: readonly ChainCandidate[],
     written: string,
     range: SourceRange,
+    costBudget: CelCostBudget | undefined,
   ) => CelValue;
 }
 
 export function memberReadsOf(target: CompileTarget): MemberReads {
   const fields = target.nominalFields;
   return {
-    readThrough: (container, key, optionalForm, range) => readThrough(container, key, optionalForm, range, fields),
-    hasMember: (container, field, range) => hasMember(container, field, range, fields),
-    readNameChain: (activation, constants, name, rest, range) =>
-      readNameChain(activation, constants, name, rest, range, fields),
-    searchNameChain: (activation, constants, candidates, written, range) =>
-      searchNameChain(activation, constants, candidates, written, range, fields),
+    readThrough: (container, key, optionalForm, range, costBudget) =>
+      readThrough(container, key, optionalForm, range, costBudget, fields),
+    hasMember: (container, field, range, costBudget) => hasMember(container, field, range, costBudget, fields),
+    readNameChain: (activation, constants, name, rest, range, costBudget) =>
+      readNameChain(activation, constants, name, rest, range, costBudget, fields),
+    searchNameChain: (activation, constants, candidates, written, range, costBudget) =>
+      searchNameChain(activation, constants, candidates, written, range, costBudget, fields),
   };
 }
 
@@ -389,6 +420,25 @@ export function optionalEntry(value: CelValue, range: SourceRange): CelOptional 
   return celError("no_matching_overload", "an entry written with '?' holds an optional", range);
 }
 
+// --- one namespaced call ----------------------------------------------------
+
+/**
+ * A namespaced call, once its arguments are in hand: one unit, then the host's function with a
+ * context carrying the evaluation's instant and meter, its answer admitted as a host value.
+ */
+export function namespaceCall(
+  implementation: NamespaceImplementation,
+  values: readonly CelValue[],
+  range: SourceRange,
+  frame: CallFrame,
+): CelValue {
+  chargeOne(frame.costBudget);
+  return readHostValue(
+    implementation(values, { range, now: frame.now, costBudget: frame.costBudget }),
+    range,
+  );
+}
+
 // --- one call site ---------------------------------------------------------
 
 /**
@@ -399,20 +449,23 @@ export function optionalEntry(value: CelValue, range: SourceRange): CelOptional 
 interface Dispatch {
   readonly implementation: CelImplementation;
   readonly foreign: boolean;
+  /** What the call's evaluation cost grows with, as its registration declares. */
+  readonly cost: FunctionCost | undefined;
 }
 
 function dispatchOf(name: string, resolution: Resolution | ResolutionFailure): Dispatch | null {
   if ("resolved" in resolution) {
-    const host = resolution.resolved.metadata.implementation;
-    if (host) return { implementation: host, foreign: true };
-    const own = implementationOf(resolution.resolved.signature);
-    return { implementation: own ?? unimplemented(name, resolution.resolved.signature), foreign: false };
+    const { metadata, signature } = resolution.resolved;
+    const host = metadata.implementation;
+    if (host) return { implementation: host, foreign: true, cost: metadata.cost };
+    const own = implementationOf(signature);
+    return { implementation: own ?? unimplemented(name, signature), foreign: false, cost: metadata.cost };
   }
   // **Equality is universal at runtime**, over every pair of types: the checker refuses
   // `1 == 1u` deliberately, but `dyn(1) == 1u` reaches evaluation and cel-spec answers
   // `true` there. A host's own registration still wins, because it resolved first.
   const equality = equalityFallback(name);
-  return equality ? { implementation: equality, foreign: false } : null;
+  return equality ? { implementation: equality, foreign: false, cost: undefined } : null;
 }
 
 /**
@@ -448,8 +501,8 @@ function equalityFallback(name: string): CelImplementation | null {
 export class CallSite {
   private readonly resolved = new BoundedCache<string, Dispatch | null>(CALL_SITE_CACHE_CAPACITY);
   private readonly context: EngineCallContext;
-  /** The context last built for an evaluation carrying an instant, reused while it holds. */
-  private timed: EngineCallContext | undefined;
+  /** The context last built for an evaluation carrying an instant or a meter, reused while both hold. */
+  private framed: EngineCallContext | undefined;
   /** The arity the last resolution was made under; `-1` until there is one. */
   private count = -1;
   private t0: string | undefined;
@@ -470,41 +523,41 @@ export class CallSite {
   }
 
   /**
-   * Each entry point takes the evaluation's instant first — `frame.now`, `undefined` when
-   * the host gave none — so an implementation reading the time answers from the one
-   * instant of its evaluation, and a site shared by evaluations at different instants
-   * hands each its own.
+   * Each entry point takes the evaluation's frame first — its instant and its meter — so an
+   * implementation reading the time answers from the one instant of its evaluation, a site
+   * shared by evaluations at different instants hands each its own, and the call is charged
+   * to the evaluation that made it.
    */
-  call0(now: CelTimestamp | undefined): CelValue {
-    if (this.count === 0) return this.answer(this.lastDispatch, now);
-    return this.resolve(now, 0, undefined, undefined, undefined, undefined);
+  call0(frame: CallFrame): CelValue {
+    if (this.count === 0) return this.answer(this.lastDispatch, frame);
+    return this.resolve(frame, 0, undefined, undefined, undefined, undefined);
   }
 
-  call1(now: CelTimestamp | undefined, a: CelValue): CelValue {
-    if (this.count === 1 && celTypeNameOf(a) === this.t0) return this.answer(this.lastDispatch, now, a);
-    return this.resolve(now, 1, a, undefined, undefined, undefined);
+  call1(frame: CallFrame, a: CelValue): CelValue {
+    if (this.count === 1 && celTypeNameOf(a) === this.t0) return this.answer(this.lastDispatch, frame, a);
+    return this.resolve(frame, 1, a, undefined, undefined, undefined);
   }
 
-  call2(now: CelTimestamp | undefined, a: CelValue, b: CelValue): CelValue {
+  call2(frame: CallFrame, a: CelValue, b: CelValue): CelValue {
     if (this.count === 2 && celTypeNameOf(a) === this.t0 && celTypeNameOf(b) === this.t1) {
-      return this.answer(this.lastDispatch, now, a, b);
+      return this.answer(this.lastDispatch, frame, a, b);
     }
-    return this.resolve(now, 2, a, b, undefined, undefined);
+    return this.resolve(frame, 2, a, b, undefined, undefined);
   }
 
-  call3(now: CelTimestamp | undefined, a: CelValue, b: CelValue, c: CelValue): CelValue {
+  call3(frame: CallFrame, a: CelValue, b: CelValue, c: CelValue): CelValue {
     if (
       this.count === 3 &&
       celTypeNameOf(a) === this.t0 &&
       celTypeNameOf(b) === this.t1 &&
       celTypeNameOf(c) === this.t2
     ) {
-      return this.answer(this.lastDispatch, now, a, b, c);
+      return this.answer(this.lastDispatch, frame, a, b, c);
     }
-    return this.resolve(now, 3, a, b, c, undefined);
+    return this.resolve(frame, 3, a, b, c, undefined);
   }
 
-  call4(now: CelTimestamp | undefined, a: CelValue, b: CelValue, c: CelValue, d: CelValue): CelValue {
+  call4(frame: CallFrame, a: CelValue, b: CelValue, c: CelValue, d: CelValue): CelValue {
     if (
       this.count === 4 &&
       celTypeNameOf(a) === this.t0 &&
@@ -512,9 +565,9 @@ export class CallSite {
       celTypeNameOf(c) === this.t2 &&
       celTypeNameOf(d) === this.t3
     ) {
-      return this.answer(this.lastDispatch, now, a, b, c, d);
+      return this.answer(this.lastDispatch, frame, a, b, c, d);
     }
-    return this.resolve(now, 4, a, b, c, d);
+    return this.resolve(frame, 4, a, b, c, d);
   }
 
   /**
@@ -523,19 +576,20 @@ export class CallSite {
    * the conformance and identity gates, and a host comparing a site cold against warm. It
    * routes to the same entry points, so there is one dispatch path and not two.
    */
-  call(values: readonly CelValue[], now?: CelTimestamp): CelValue {
+  call(values: readonly CelValue[], frame: CallFrame = NO_CALL_FRAME): CelValue {
     switch (values.length) {
       case 0:
-        return this.call0(now);
+        return this.call0(frame);
       case 1:
-        return this.call1(now, values[0]!);
+        return this.call1(frame, values[0]!);
       case 2:
-        return this.call2(now, values[0]!, values[1]!);
+        return this.call2(frame, values[0]!, values[1]!);
       case 3:
-        return this.call3(now, values[0]!, values[1]!, values[2]!);
+        return this.call3(frame, values[0]!, values[1]!, values[2]!);
       case 4:
-        return this.call4(now, values[0]!, values[1]!, values[2]!, values[3]!);
+        return this.call4(frame, values[0]!, values[1]!, values[2]!, values[3]!);
       default:
+        chargeOne(frame.costBudget);
         return this.wide(values);
     }
   }
@@ -566,7 +620,7 @@ export class CallSite {
   }
 
   private resolve(
-    now: CelTimestamp | undefined,
+    frame: CallFrame,
     count: number,
     a: CelValue | undefined,
     b: CelValue | undefined,
@@ -584,6 +638,7 @@ export class CallSite {
         // shape, so this is the door a host actually uses. `readHostValue` names it for what
         // it is; anything else is the overload failure it was going to be. The cost is on the
         // slow path only: dispatch was about to fail either way.
+        chargeOne(frame.costBudget);
         const named = readHostValue(value, this.range);
         if (isCelError(named)) return named;
         return noCelTypeRefusal(this.name, value, this.range);
@@ -611,17 +666,20 @@ export class CallSite {
     this.t2 = names[2];
     this.t3 = names[3];
     this.lastDispatch = dispatch;
-    return this.answer(dispatch, now, a, b, c, d);
+    return this.answer(dispatch, frame, a, b, c, d);
   }
 
   private answer(
     dispatch: Dispatch | null,
-    now: CelTimestamp | undefined,
+    frame: CallFrame,
     a?: CelValue,
     b?: CelValue,
     c?: CelValue,
     d?: CelValue,
   ): CelValue {
+    // Charged before the work, so a call that would build what the budget cannot afford never runs.
+    const budget = frame.costBudget;
+    if (budget !== undefined) budget.charge(dispatch ? callCost(dispatch.cost, a, b, c, d) : 1);
     if (!dispatch) {
       const names = [this.t0, this.t1, this.t2, this.t3].slice(0, Math.max(this.count, 0));
       return celError(
@@ -630,17 +688,22 @@ export class CallSite {
         this.range,
       );
     }
-    const value = dispatch.implementation(now === undefined ? this.context : this.contextAt(now), a, b, c, d);
+    const { now } = frame;
+    const context = now === undefined && budget === undefined ? this.context : this.contextAt(now, budget);
+    const value = dispatch.implementation(context, a, b, c, d);
     return dispatch.foreign ? readHostValue(value, this.range) : value;
   }
 
-  /** The site's context carrying `now`, rebuilt only when the instant changes. */
-  private contextAt(now: CelTimestamp): EngineCallContext {
-    const held = this.timed;
-    if (held !== undefined && held.now === now) return held;
-    return (this.timed = { ...this.context, now });
+  /** The site's context carrying the frame's instant and meter, rebuilt only when either changes. */
+  private contextAt(now: CelTimestamp | undefined, costBudget: CelCostBudget | undefined): EngineCallContext {
+    const held = this.framed;
+    if (held !== undefined && held.now === now && held.costBudget === costBudget) return held;
+    return (this.framed = { ...this.context, now, costBudget });
   }
 }
+
+/** The frame of a call made outside any evaluation: no instant, no meter. */
+const NO_CALL_FRAME: CallFrame = { now: undefined, costBudget: undefined };
 
 /** A call site over an environment, which both backends build one of per call. */
 export function callSiteOf(

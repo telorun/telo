@@ -25,11 +25,15 @@
  * The second class it cannot reach is a case where **both** backends are wrong the same
  * way, which is what the conformance replay is for. This gate proves agreement; that one
  * proves the answer.
+ *
+ * Each case is evaluated under a cost budget on both backends, and what it SPENT is part of
+ * the answer compared, so a charge one backend makes and the other does not is a difference.
  */
 import { describe, expect, it } from "vitest";
 import {
   CEL_VALUE_TYPE,
   CelCompileError,
+  CelCostBudget,
   CelEnvironment,
   celError,
   celUint,
@@ -416,8 +420,8 @@ describe("the emitter and the closure backend answer identically", () => {
       for (let at = 0; at < group.cases.length; at += 1) {
         const held = group.cases[at]!;
         const activation = (held.activation ?? ACTIVATION) as Record<string, CelValue>;
-        const closure = answerText(group.environment.compile(held.source), activation, OPTIONS);
-        const emitted = answerText(group.programs[at]!, activation, OPTIONS);
+        const closure = metered(group.environment.compile(held.source), activation);
+        const emitted = metered(group.programs[at]!, activation);
         if (closure !== emitted) {
           differences.push(`${held.source}: closure ${closure}, emitted ${emitted}`);
         }
@@ -479,6 +483,12 @@ describe("the emitter and the closure backend answer identically", () => {
     }
   });
 });
+
+/** The answer under a fresh budget no case exhausts, and what the evaluation spent of it. */
+function metered(program: Parameters<typeof answerText>[0], activation: Record<string, CelValue>): string {
+  const costBudget = new CelCostBudget(1_000_000);
+  return `${answerText(program, activation, { ...OPTIONS, costBudget })}, spent ${costBudget.spent}`;
+}
 
 function refusal(run: () => unknown): string {
   try {

@@ -24,6 +24,7 @@
  */
 import { ruleKindsProblems } from "./rule-kinds.js";
 import type { ResourceManifest } from "@telorun/sdk";
+import type { CelCostBudget } from "@telorun/cel";
 import { MODULE_CALL_DISPATCH_KEY, type ModuleCallDispatch } from "@telorun/templating";
 import type { CallableFlags } from "./callable-flags.js";
 import {
@@ -51,12 +52,14 @@ import {
 } from "./resource-rule.js";
 import { manifestDeclarationKey, markDeclarationIdentity } from "./rule-binding-marks.js";
 import {
-  RULE_BUDGET_MS,
+  RULE_BUDGET_EXHAUSTED,
   UNTAGGED_CONDITION,
   compileRuleCondition,
   conditionCallRefusals,
   conditionRefused,
   conditionRefusals,
+  exhaustedRuleBudget,
+  ruleCostBudget,
   untaggedConditionFix,
 } from "./rule-condition.js";
 import { failedOnRefusedData, typedElementAt, type DeclarationTyping, type RuleRoot } from "./rule-failing-read.js";
@@ -88,7 +91,8 @@ export type ReferrerRuleFinding =
   | { kind: "skipped"; rule: ReferrerRule; referrer: Referrer; dynamic: DynamicLeaf }
   | { kind: "unbound"; rule: ReferrerRule; referrer: Referrer; failure: PeerBindingFailure }
   | { kind: "failed"; rule: ReferrerRule; referrer?: Referrer; reason: string }
-  | { kind: "over-budget"; rule: ReferrerRule; referrer: Referrer; elapsedMs: number };
+  /** The rule spent its cost budget judging `referrer`; the referrers after it went unjudged. */
+  | { kind: "over-budget"; rule: ReferrerRule; referrer: Referrer };
 
 /** What a peer rule needs beyond the referrers themselves: the binder that
  *  resolves a referrer's collection into declarations. Absent for a host that
@@ -496,24 +500,18 @@ export function evaluateReferrerRules(
     // would share one bucket and the second violation would be dropped in
     // silence — the trap the migration provenance index names.
     const seen = new Set<ResourceManifest>();
-    // The budget stops the loop, so it is asked before a referrer is judged:
-    // one slow evaluation with nothing left to judge has skipped nothing.
-    const started = Date.now();
+    // One meter for the whole referrer loop: spending it stops the loop.
+    const costBudget = ruleCostBudget();
     for (const referrer of referrers) {
       if (rule.referrer !== undefined && !kindMatches(rule.referrer, referrer.kind)) continue;
-      const elapsed = Date.now() - started;
-      if (elapsed > RULE_BUDGET_MS) {
-        findings.push({ kind: "over-budget", rule, referrer, elapsedMs: elapsed });
-        break;
-      }
       if (coSlot !== undefined && referrer.path !== coSlot) continue;
       if (rule.peers === undefined) {
         if (seen.has(referrer.manifest)) continue;
         seen.add(referrer.manifest);
       }
-      const found = evaluateReferrerRuleAt(manifest, rule, referrer, throughSlot, kindMatches, context);
+      const found = evaluateReferrerRuleAt(manifest, rule, referrer, throughSlot, kindMatches, context, costBudget);
       if (found) findings.push(found);
-      if (found?.kind === "failed") break;
+      if (found?.kind === "failed" || found?.kind === "over-budget") break;
     }
   }
   return findings;
@@ -524,7 +522,8 @@ export function evaluateReferrerRules(
  * through — `undefined` when the rule holds, or does not apply there (the
  * referrer's kind is not the one it names, or a `coReferrers:` rule's slot is
  * not this one). `coReferrers` are the referrers reaching `manifest` through
- * that slot, this one among them or not. A `peers:` rule is judged per entry,
+ * that slot, this one among them or not. `costBudget` is the meter of the
+ * caller's loop; spending it is `over-budget`. A `peers:` rule is judged per entry,
  * so per slot; every other rule is the referrer's whole, so a caller judging
  * one referrer at several slots keeps the first verdict. A condition that does
  * not compile is `failed` here, and reported once per rule by
@@ -536,7 +535,8 @@ export function evaluateReferrerRuleAt(
   referrer: Referrer,
   coReferrers: readonly Referrer[],
   kindMatches: (filter: string, kind: string) => boolean,
-  context: ReferrerRuleContext = {},
+  context: ReferrerRuleContext,
+  costBudget: CelCostBudget,
 ): ReferrerRuleFinding | undefined {
   if (rule.referrer !== undefined && !kindMatches(rule.referrer, referrer.kind)) return undefined;
   // A `coReferrers:` rule judges only the referrers reaching `self` through
@@ -593,8 +593,9 @@ export function evaluateReferrerRuleAt(
   if (dynamic !== undefined) return { kind: "skipped", rule, referrer, dynamic };
   let held: unknown;
   try {
-    held = parsed(scope);
+    held = parsed(scope, costBudget);
   } catch (err) {
+    if (exhaustedRuleBudget(err)) return { kind: "over-budget", rule, referrer };
     const { typing } = context;
     if (typing) {
       const element = rule.peers === undefined ? undefined : typedElementAt(always.referrer, rule.peers, typing);
@@ -775,8 +776,7 @@ export function reportReferrerRules(
     const because =
       finding.kind === "failed"
         ? `failed to evaluate: ${finding.reason}. Guard an optional field with 'in' or '.?'.`
-        : `exceeded its evaluation budget (${finding.elapsedMs}ms) and was stopped, so ` +
-          "coverage from here on is incomplete. Simplify the condition.";
+        : RULE_BUDGET_EXHAUSTED;
     out.push({
       code: "REFERRER_RULE_INVALID",
       // Once for the whole analysis, not per referrer. An ERROR when this

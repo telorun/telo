@@ -31,7 +31,10 @@
       "category": "collection",
       "summary": "Join list elements into a string with a separator.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "keys",
@@ -42,7 +45,10 @@
       "category": "collection",
       "summary": "List a map's keys.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "values",
@@ -53,7 +59,10 @@
       "category": "collection",
       "summary": "List a map's values.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "distinct",
@@ -64,7 +73,10 @@
       "category": "collection",
       "summary": "Remove duplicate elements, preserving order.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "reverse",
@@ -75,7 +87,10 @@
       "category": "collection",
       "summary": "Reverse a list (copy; never mutates the input).",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "flatten",
@@ -86,7 +101,10 @@
       "category": "collection",
       "summary": "Flatten one level of nested lists.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "sort",
@@ -97,7 +115,10 @@
       "category": "collection",
       "summary": "Sort a list numerically (numbers) or lexicographically; copy.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "range",
@@ -108,7 +129,10 @@
       "category": "collection",
       "summary": "Integers [0, n-1] (empty for n <= 0); materializes indices for an unknown-length list.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "count": 0
+      }
     },
     {
       "name": "enumerate",
@@ -119,7 +143,10 @@
       "category": "collection",
       "summary": "Pair each element with its zero-based position as {index, value}.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "lower",
@@ -130,7 +157,10 @@
       "category": "string",
       "summary": "Lowercase a string.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "upper",
@@ -141,7 +171,10 @@
       "category": "string",
       "summary": "Uppercase a string.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "trim",
@@ -152,7 +185,10 @@
       "category": "string",
       "summary": "Strip leading/trailing whitespace.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "replace",
@@ -163,7 +199,10 @@
       "category": "string",
       "summary": "Replace all occurrences of a substring.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "split",
@@ -174,7 +213,10 @@
       "category": "string",
       "summary": "Split a string on a separator into a list.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "regexReplace",
@@ -187,7 +229,10 @@
       "summary": "Replace every regex match (RE2 syntax) with a replacement ($1 backrefs); flags like 'i', 'm', 's'.",
       "deterministic": true,
       "hostBacked": false,
-      "checksLiteralArguments": true
+      "checksLiteralArguments": true,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "regexExtract",
@@ -200,7 +245,10 @@
       "summary": "First whole match of a regex (RE2 syntax), or '' when there is none.",
       "deterministic": true,
       "hostBacked": false,
-      "checksLiteralArguments": true
+      "checksLiteralArguments": true,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "regexExtractAll",
@@ -213,7 +261,10 @@
       "summary": "Every whole match of a regex (RE2 syntax), in order.",
       "deterministic": true,
       "hostBacked": false,
-      "checksLiteralArguments": true
+      "checksLiteralArguments": true,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "regexGroups",
@@ -226,7 +277,10 @@
       "summary": "Capture groups of the first regex match (RE2 syntax); empty list when there is no match.",
       "deterministic": true,
       "hostBacked": false,
-      "checksLiteralArguments": true
+      "checksLiteralArguments": true,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "trimPrefix",
@@ -237,7 +291,10 @@
       "category": "string",
       "summary": "Strip a leading prefix if present.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "trimSuffix",
@@ -248,7 +305,10 @@
       "category": "string",
       "summary": "Strip a trailing suffix if present.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "slice",
@@ -261,7 +321,10 @@
       "category": "collection",
       "summary": "Take the half-open range [start, end) of a string, bytes or list.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "abs",
@@ -320,7 +383,10 @@
       "category": "math",
       "summary": "Smallest element (by numeric value); null for an empty list.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "max",
@@ -331,7 +397,10 @@
       "category": "math",
       "summary": "Largest element (by numeric value); null for an empty list.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "sum",
@@ -342,7 +411,10 @@
       "category": "math",
       "summary": "Sum of a list's numeric elements; 0 for an empty list.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "avg",
@@ -353,7 +425,10 @@
       "category": "math",
       "summary": "Arithmetic mean of a list's numeric elements; null for an empty list.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "json",
@@ -368,6 +443,9 @@
       "library": {
         "name": "json",
         "version": 1
+      },
+      "cost": {
+        "size": 0
       }
     },
     {
@@ -379,7 +457,10 @@
       "category": "json",
       "summary": "Parse a JSON string into a value (numbers come back as doubles).",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "plainSchema",
@@ -394,6 +475,9 @@
       "library": {
         "name": "plainSchema",
         "version": 1
+      },
+      "cost": {
+        "size": 0
       }
     },
     {
@@ -409,6 +493,9 @@
       "library": {
         "name": "filePath",
         "version": 1
+      },
+      "cost": {
+        "size": "all"
       }
     },
     {
@@ -424,6 +511,9 @@
       "library": {
         "name": "base64",
         "version": 1
+      },
+      "cost": {
+        "size": 0
       }
     },
     {
@@ -439,6 +529,9 @@
       "library": {
         "name": "base64",
         "version": 1
+      },
+      "cost": {
+        "size": 0
       }
     },
     {
@@ -450,7 +543,10 @@
       "category": "encoding",
       "summary": "Decode a base64 string to raw bytes.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "bytesToBase64",
@@ -461,7 +557,10 @@
       "category": "encoding",
       "summary": "Encode raw bytes as a base64 string.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "urlEncode",
@@ -472,7 +571,10 @@
       "category": "encoding",
       "summary": "Percent-encode a URI component.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "urlDecode",
@@ -483,7 +585,10 @@
       "category": "encoding",
       "summary": "Decode a percent-encoded URI component.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "sha256",
@@ -498,6 +603,9 @@
       "library": {
         "name": "hashing",
         "version": 1
+      },
+      "cost": {
+        "size": 0
       }
     },
     {
@@ -513,6 +621,9 @@
       "library": {
         "name": "hashing",
         "version": 1
+      },
+      "cost": {
+        "size": 0
       }
     },
     {
@@ -528,6 +639,9 @@
       "library": {
         "name": "hashing",
         "version": 1
+      },
+      "cost": {
+        "size": 0
       }
     },
     {
@@ -543,6 +657,9 @@
       "library": {
         "name": "hashing",
         "version": 1
+      },
+      "cost": {
+        "size": 0
       }
     },
     {
@@ -558,6 +675,9 @@
       "library": {
         "name": "hashing",
         "version": 1
+      },
+      "cost": {
+        "size": "all"
       }
     },
     {
@@ -580,7 +700,10 @@
       "category": "null",
       "summary": "First non-null element of a list, or null.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "now",
@@ -792,7 +915,10 @@
       "category": "collection",
       "summary": "Drop entries whose value is null or the empty string, from a map or a list.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "merge",
@@ -803,7 +929,10 @@
       "category": "collection",
       "summary": "Combine two maps, with the right-hand map winning on a shared key. Use it to add to a map rather than replace it — `merge(defaults, overrides)`.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "uuidv1",
@@ -874,7 +1003,10 @@
       "category": "uuid",
       "summary": "Name-based UUID (v3, MD5) under a namespace UUID.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "uuidv5",
@@ -885,7 +1017,10 @@
       "category": "uuid",
       "summary": "Name-based UUID (v5, SHA-1) under a namespace UUID.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": "all"
+      }
     },
     {
       "name": "uuidValidate",

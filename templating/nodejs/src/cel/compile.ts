@@ -228,7 +228,8 @@ export function namespaceDispatchOf(
   if (!table) return undefined;
   return (namespace, name) => {
     const bound = table.get(`${namespace}.${name}`);
-    // The caller's instant is the callee's: a CEL body reads the time of the pass calling it.
-    return bound ? (args, ctx) => bound(args.map(hostValueOf), ctx.now) as never : undefined;
+    // The caller's instant and meter are the callee's: a CEL body reads the time of the pass
+    // calling it and is charged to the same budget.
+    return bound ? (args, ctx) => bound(args.map(hostValueOf), ctx.now, ctx.costBudget) as never : undefined;
   };
 }

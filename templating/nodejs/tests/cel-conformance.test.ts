@@ -75,8 +75,9 @@ const ENGINE_ERROR_CODE_SET: Record<CelEngineErrorCode, true> = {
   emitted_module_rejected: true,
   signature_too_wide: true,
 };
-/** An evaluation code no row can reach: evaluation is synchronous, so no thenable reaches it. */
-const UNREACHABLE_EVALUATION_CODES = ["async_value_unsupported"];
+/** Evaluation codes no row can reach: evaluation is synchronous, so no thenable reaches it,
+ *  and a row hands no cost budget, so none is spent. */
+const UNREACHABLE_EVALUATION_CODES = ["async_value_unsupported", "cost_budget_exhausted"];
 
 interface DialectFile {
   rows: DialectRow[];

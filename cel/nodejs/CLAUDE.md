@@ -311,7 +311,7 @@ with no replacement.
 **Signature data is the contract a port reads** (`src/signatures/standard-library.json`, documented in
 `docs/signature-data.md`, validated by `pnpm --filter @telorun/cel run check:signatures`). A library
 written as registration calls becomes a second library the day a port is written; written as data it is
-one artifact both read.
+one artifact both read. That includes what a call COSTS (`cost`, below).
 
 **A declaration CEL itself does not define says so, and says why** — `"spec": false` with a required
 `reason`, gated by the validator in both directions. **Nineteen** declarations carry it: the eighteen
@@ -421,7 +421,8 @@ call's context carries the same instant, so a host can hand it to the function i
 source behind `uuidv1`/`v4`/`v6`/`v7` (and v1/v6/v7's own timestamp) is the one host facility the catalog
 still reaches, present in a browser as in Node; the clock family and the UUID family are what
 `deterministic: false` MEANS. The language itself reaches neither. The conformance rows hand an
-instant as a row's `now`.
+instant as a row's `now`. (A site's context is rebuilt only when the frame's instant or cost meter
+changes.)
 
 **A host-backed or non-deterministic function belongs to one versioned library** — `library: { name, version }` on its catalog entry, the version it JOINED at, none on a pure function (`catalog-libraries.ts`). Version 1 holds `base64`, `json`, `hashing`, `clock`, `random`, `filePath` and `plainSchema`. A host evaluating somewhere other than the engine that registered the catalog names what it supplies as `{ name: version }`, and `catalogFunctionSupply` answers whether a function is supplied (its library named at a version at or above the one it joined at) or which library and version is missing; `catalogKnownLibraries` is the data a schema for such a declaration is generated from; which libraries a dialect answers itself under every host is that host's declaration (Telo's is templating's `DIALECT_SUPPLIED_LIBRARIES`), never catalog data; `registerFunctionCatalog({ libraries })` registers only what the set supplies, so a browser host binds exactly the handlers of the libraries it names. The membership of a released version never changes (`tests/__fixtures__/catalog-libraries.json` pins it; a new function opens a library or joins one at its next version), and `check:signatures` fails a host-backed or non-deterministic function with no library and a pure one with one. Each answer takes the entries to read as its last argument, which is how a later version is tested without a real function.
 
@@ -1132,6 +1133,22 @@ surviving one into a throw (`cel-program.ts`, `CelEvaluationError` with the code
 where it was found, the short-circuit rules would be unimplementable. The codes are closed
 (`CEL_EVALUATION_CODES`) and each is decided where the cause is known, never derived from a message.
 
+**An evaluation's cost is metered here, never in a tree walk** (`evaluation-cost.ts`, cel-go's
+`CostLimit`): `EvaluateOptions.costBudget` is a mutable `CelCostBudget` the frame carries, charged one
+abstract unit per activation read, member read (each segment of a chain), call dispatch (a namespaced
+one through `namespaceCall`) and comprehension element, plus the size a function's `cost` declares —
+data on its signature (`{ size: <position> | "all" }`, `{ count: <position> }`), so a port charges by
+the same table; literals, aggregates, `&&` / `||` / `?:` and `cel.bind` are free. Every charge sits in
+`backend-runtime.ts`, `comprehension-runtime.ts` or the call site, which both backends call, so they
+spend identically by construction (`tests/backend-identity.test.ts` compares `spent` per case) and the
+emitted text is the same with or without a budget. A charge is made BEFORE the work, so a doubling
+`xs + xs` is stopped before it allocates. Exhaustion throws `CelEvaluationError` with
+`cost_budget_exhausted` from the charge point — TERMINAL, never an error value, so no `||`, `exists`
+or `all` absorbs it — and leaves the meter spent, so a later charge throws too. The meter rides
+`CelCallContext.costBudget`, so a host function that evaluates another expression hands it on. With no
+budget a charge is one absent-check. No conformance row hands a budget (the Rust engine has no meter
+yet), so the templating `celCode` gate holds the code unreachable.
+
 **A comprehension's meaning is a function of its range and its body** (`comprehension-runtime.ts`), so
 both backends lower a macro to the same calls. Error handling follows `&&`: `all` is `false` as soon as one
 element is, even if another errors.
@@ -1392,7 +1409,7 @@ policy). Nothing under `cel/nodejs` names a path outside it, the cache root incl
 
 **No bare property access implements a CEL read**, and the gate for it is over the whole emitted text
 rather than over the names of a probe: every property the emitted code reads must be one of the
-structural fields (`activation`, `namespaceFunction`, `present`, `held`, `push`, `call` and its `call0` … `call4` entry points, and a construction site's `build`), so a CEL field
+structural fields (`activation`, `costBudget`, `namespaceFunction`, `present`, `held`, `push`, `call` and its `call0` … `call4` entry points, and a construction site's `build`), so a CEL field
 name can never be among them however it was computed — which is the form (`a[request.query.k]`) no word
 list could have protected.
 
@@ -1631,6 +1648,8 @@ filter is a result waiting to be re-derived by hand.
 - Whether the emitter writes the text it wrote before → `tests/emitter-text.test.ts`, over
   `tests/emitter-text-corpus.ts`, pinned in `tests/__fixtures__/emitter-text.json`
 - A bounded cache → `src/bounded-cache.ts`
+- What an evaluation costs, the meter and the size table's reader → `src/evaluation-cost.ts`, the
+  `cost` data in `src/signatures/*.json`, `tests/evaluation-cost.test.ts`
 - Whether the whole package type-checks — `src`, `tests` and `conformance` → `check:types`
 - The conformance drivers → `conformance/language-replay.ts` (`language.json`, whole),
   `conformance/dialect-replay.ts` (`catalog.json` and `types.json`, through the projection, over a

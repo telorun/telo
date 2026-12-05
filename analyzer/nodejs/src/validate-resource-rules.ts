@@ -26,12 +26,14 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { MODULE_CALL_DISPATCH_KEY, type ModuleCallDispatch } from "@telorun/templating";
 import type { CallableFlags } from "./callable-flags.js";
 import {
-  RULE_BUDGET_MS,
+  RULE_BUDGET_EXHAUSTED,
   UNTAGGED_CONDITION,
   compileRuleCondition,
   conditionCallRefusals,
   conditionRefused,
   conditionRefusals,
+  exhaustedRuleBudget,
+  ruleCostBudget,
   untaggedConditionFix,
 } from "./rule-condition.js";
 import {
@@ -69,9 +71,6 @@ import {
 } from "./resource-rule.js";
 import { resolveSchemaReference } from "./schema-reference.js";
 
-/** Published name for the shared budget — see `rule-condition.ts`. */
-export const RESOURCE_RULE_BUDGET_MS = RULE_BUDGET_MS;
-
 export interface ResourceRuleIssue {
   /** The family's own refusal, or the engine's verdict on a condition under its code. */
   code: string;
@@ -103,7 +102,8 @@ export type ResourceRuleFinding =
   | { kind: "skipped"; rule: ResourceRule; path: string; dynamic: DynamicLeaf; reached?: ReachedAt }
   | { kind: "unbound"; rule: ResourceRule; failure: PeerBindingFailure; reached?: ReachedAt }
   | { kind: "failed"; rule: ResourceRule; path: string; reason: string }
-  | { kind: "over-budget"; rule: ResourceRule; path: string; elapsedMs: number };
+  /** The rule spent its cost budget at `path`; the subjects after it went unjudged. */
+  | { kind: "over-budget"; rule: ResourceRule; path: string };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -874,16 +874,10 @@ export function evaluateResourceRules(
       return true;
     };
 
-    // The budget stops the loop, so it is asked before a subject is evaluated:
-    // one slow evaluation with nothing left to judge has skipped nothing.
-    const started = Date.now();
+    // One meter for the whole subject loop: spending it stops the loop.
+    const costBudget = ruleCostBudget();
     let unboundReported = false;
     for (const subject of subjects) {
-      const elapsed = Date.now() - started;
-      if (elapsed > RESOURCE_RULE_BUDGET_MS) {
-        findings.push({ kind: "over-budget", rule, path: subject.path, elapsedMs: elapsed });
-        break;
-      }
       // The collection itself is known only once the resource is created.
       if (subject.dynamic) {
         findings.push({ kind: "skipped", rule, path: subject.path, dynamic: subject.dynamic });
@@ -914,12 +908,19 @@ export function evaluateResourceRules(
           this: subject.value,
           key: subject.key ?? null,
         } satisfies Record<(typeof RESOURCE_RULE_BINDINGS)[number], unknown>;
-        held = parsed({
-          ...activation,
-          ...bindings,
-          ...(functions ? { [MODULE_CALL_DISPATCH_KEY]: functions } : {}),
-        });
+        held = parsed(
+          {
+            ...activation,
+            ...bindings,
+            ...(functions ? { [MODULE_CALL_DISPATCH_KEY]: functions } : {}),
+          },
+          costBudget,
+        );
       } catch (err) {
+        if (exhaustedRuleBudget(err)) {
+          findings.push({ kind: "over-budget", rule, path: subject.path });
+          break;
+        }
         if (typing && failedOnRefusedData(err, root, {
           self: { value: self },
           this: {
@@ -1158,8 +1159,7 @@ export function reportResourceRules(
     const because =
       finding.kind === "failed"
         ? `failed to evaluate: ${finding.reason}. Guard an optional field with \`in\` or \`.?\`.`
-        : `exceeded its evaluation budget (${finding.elapsedMs}ms) and was stopped, so ` +
-          "coverage from here on is incomplete. Simplify the condition.";
+        : RULE_BUDGET_EXHAUSTED;
     out.push({
       code: "RESOURCE_RULE_INVALID",
       // Once for the whole analysis, not per site: see `evaluationFailure`. An

@@ -5,7 +5,7 @@
  * Shared by `x-telo-resource-rules` (fields of one resource) and
  * `x-telo-referrer-rules` (a requirement on whoever references it). The two
  * families differ in what they bind — `this` and `key` versus `referrer` — and
- * in nothing else: same polarity, same cache, same refusals, same budget. Two
+ * in nothing else: same polarity, same cache, same refusals, same cost budget. Two
  * copies would eventually disagree about which functions a rule may call, which
  * is a soundness property rather than a style one.
  *
@@ -24,6 +24,8 @@ import {
 } from "@telorun/templating";
 import {
   BOOL,
+  CelCostBudget,
+  CelEvaluationError,
   DYN,
   celEqual,
   celError,
@@ -46,22 +48,33 @@ import { declarationIdentityOf } from "./rule-binding-marks.js";
 import { kindTestOf } from "./rule-kinds.js";
 
 /**
- * Wall-clock ceiling for one rule over one resource. The rules run on the
- * kernel's boot path and at the editor's keystroke-time analysis, and the
- * comprehension nesting is the RULE AUTHOR's — a dependency's quadratic rule
- * must not be able to hang a consumer's `telo check`.
- *
- * It bounds the SUBJECT LOOP, not one expression: cel-js offers no step limit,
- * so a single pathological expression over one huge element still runs to
- * completion. Stated rather than hidden — the budget catches the shape that
- * actually occurs (a cheap expression over many subjects) and reports the rule
- * as defective rather than truncating coverage silently.
+ * The evaluation cost one rule may spend over one subject loop, in the engine's
+ * abstract units (`@telorun/cel`'s `costBudget`). A dependency's quadratic rule
+ * must not hang a consumer's `telo check` or the editor's keystroke-time
+ * analysis, and a count, unlike a clock, gives every host and every load the
+ * same verdict. The most expensive rule in the standard library and the
+ * analyzer's fixtures spends under a tenth of it.
  */
-export const RULE_BUDGET_MS = 50;
+export const RULE_COST_BUDGET = 1_000_000;
+
+/** A fresh meter for one rule's subject loop, shared by every subject it judges. */
+export function ruleCostBudget(): CelCostBudget {
+  return new CelCostBudget(RULE_COST_BUDGET);
+}
+
+/** Whether an evaluation stopped because it spent the rule's cost budget. */
+export function exhaustedRuleBudget(err: unknown): boolean {
+  return err instanceof CelEvaluationError && err.code === "cost_budget_exhausted";
+}
+
+/** The sentence a rule stopped by its budget is reported with, after its name. */
+export const RULE_BUDGET_EXHAUSTED =
+  `exceeded its evaluation cost budget of ${RULE_COST_BUDGET} units and was stopped, so ` +
+  "coverage from here on is incomplete. Simplify the condition.";
 
 /**
  * Collapses an EVALUATION-TIME rule failure — a condition that threw on a
- * subject the static check could not foresee, or one that exhausted its budget —
+ * subject the static check could not foresee, or one that exhausted its cost budget —
  * to one diagnostic per `(declaring kind, rule code)` per analysis.
  *
  * It used to report per SITE. One upstream defect produced 107 diagnostics
@@ -147,6 +160,7 @@ export function registerSatisfies(env: ReturnType<typeof buildCelEnvironment>): 
   env.registerFunction(
     { name: "satisfies", form: "global", parameters: [DYN, DYN], returns: BOOL },
     {
+      cost: { size: 1 },
       implementation: (ctx, declaration, kinds) => {
         const test = kindTestOf(declaration);
         if (!test || !Array.isArray(kinds) || !kinds.every((kind) => typeof kind === "string")) {
@@ -168,11 +182,12 @@ export function ruleEnv(): ReturnType<typeof buildCelEnvironment> {
   const env = buildCelEnvironment();
   env.registerFunction(
     { name: SAME_VALUE, form: "global", parameters: [DYN, DYN], returns: BOOL },
-    { implementation: (_ctx, a, b) => ruleValuesEqual(a, b) },
+    { cost: { size: "all" }, implementation: (_ctx, a, b) => ruleValuesEqual(a, b) },
   );
   env.registerFunction(
     { name: MEMBER_OF, form: "global", parameters: [DYN, DYN], returns: BOOL },
     {
+      cost: { size: 1 },
       implementation: (ctx, a, b) => {
         if (Array.isArray(b)) return b.some((held) => ruleValuesEqual(a, held));
         const found = celLookup(b as CelValue, a as CelValue);
@@ -253,7 +268,8 @@ function withoutComparedOperands(node: CelNode): CelNode {
 
 export type CompiledRule =
   | {
-      parsed: (ctx: Record<string, unknown>) => unknown;
+      /** The condition's value; past `costBudget` it throws, read by {@link exhaustedRuleBudget}. */
+      parsed: (ctx: Record<string, unknown>, costBudget?: CelCostBudget) => unknown;
       chains: readonly (readonly string[])[];
       /** The same reads told apart by what a range holds, for the check of which
        *  VALUES a condition reads (`findDynamicRead`): an iteration variable and
@@ -338,12 +354,13 @@ export function compileRuleCondition(
       // seam instead — nothing in an activation can name a function — so it is
       // lifted out here rather than left as a binding the expression could
       // never read.
-      parsed: (ctx) => {
+      parsed: (ctx, costBudget) => {
         const { [MODULE_CALL_DISPATCH_KEY]: table, ...activation } = ctx;
         return program.evaluate(activation as never, {
           namespaceFunction: namespaceDispatchOf(table as ModuleCallDispatch | undefined),
           // Decided at load, so a deprecated clock call reads the time it is decided at.
           now: loadTimeNow(),
+          ...(costBudget ? { costBudget } : {}),
         });
       },
       // What the condition reads, a comprehension's iteration variable followed

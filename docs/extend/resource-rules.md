@@ -446,7 +446,7 @@ reported:
 | Code | Severity | Means |
 | --- | --- | --- |
 | `RESOURCE_RULE_VIOLATED` | the rule's `severity` | a resource broke the rule; `data.rule` names it, `data.path` anchors it |
-| `RESOURCE_RULE_INVALID` | error for a malformed declaration, and for an evaluation failure in a rule this workspace declares; warning for an evaluation failure in a dependency's | the rule itself is malformed, throws, or exceeded its budget |
+| `RESOURCE_RULE_INVALID` | error for a malformed declaration, and for an evaluation failure in a rule this workspace declares; warning for an evaluation failure in a dependency's | the rule itself is malformed, throws, or exceeded its evaluation cost budget |
 | `RESOURCE_RULE_SKIPPED` | information | the rule could not run here: a value it reads is not known until creation, or a reference it reads through — `resolve:`, the `coReferrers:` slot, or a hop of the `reachable:` walk — names nothing it can compare |
 | `RESOURCE_RULE_UNEXERCISED` | information | the rule never ran anywhere |
 
@@ -458,7 +458,7 @@ greppable without entering that space.
 
 ## Where a failure lands
 
-A rule that **throws** or **exhausts its budget** is a defect in the rule, found
+A rule that **throws** or **exhausts its cost budget** is a defect in the rule, found
 while checking someone else's data. It is reported **once per rule per analysis**
 — not once per resource the rule met — anchored where the reader can act on it,
 and its severity follows from whether that reader can fix it:
@@ -492,11 +492,19 @@ not an actionable error.
 
 ## Budget
 
-A rule gets 50 ms per resource. Beyond it, evaluation stops and the rule is
-reported as defective — a dependency's quadratic rule must not hang a consumer's
-`telo check` or the editor's keystroke-time analysis. The ceiling bounds the
-subject loop, not one expression: cel-js offers no step limit, so a single
-pathological expression over one huge element still runs to completion.
+A rule gets an evaluation cost budget of 1,000,000 units per resource, shared by
+every element its `in:` collection holds. A unit is one read of a name or a
+member, one function call or one element of a comprehension; a function whose
+work grows with its arguments — concatenation, comparison, `in` over a list,
+the string and list functions — is also charged their size. Past the budget,
+evaluation stops and the rule is reported as defective — a dependency's
+quadratic rule must not hang a consumer's `telo check` or the editor's
+keystroke-time analysis.
+
+The budget counts work, not time, so the same manifest gets the same verdict on
+every machine and under any load. It stops a single expression as well as a long
+loop: `self.columns.all(a, self.columns.all(b, …))` over thousands of columns
+is stopped part-way, wherever it runs.
 
 ## Inheritance
 

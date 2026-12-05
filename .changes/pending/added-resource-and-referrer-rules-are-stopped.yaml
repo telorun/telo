@@ -1,0 +1,9 @@
+units:
+  analyzer: Added
+body: "Resource and referrer rules are stopped by a deterministic evaluation cost budget
+  (`RULE_COST_BUDGET`, 1,000,000 units per rule per subject loop) instead of 50 ms of
+  wall-clock time, so one manifest gets the same `RESOURCE_RULE_INVALID` /
+  `REFERRER_RULE_INVALID` verdict on every machine and under any load, and a single
+  pathological expression is stopped as well as a long loop. Breaking: the exports
+  `RULE_BUDGET_MS` and `RESOURCE_RULE_BUDGET_MS` are removed (read `RULE_COST_BUDGET`),
+  and an over-budget rule finding no longer carries `elapsedMs`."

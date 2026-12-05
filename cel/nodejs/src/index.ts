@@ -295,6 +295,8 @@ export { celMapFromEntries, celMapKeys } from "./cel-map-value.js";
 
 export { CelEvaluationError, programOfStep } from "./cel-program.js";
 export type { CelProgram, EvaluateOptions } from "./cel-program.js";
+export { CelCostBudget, functionCostProblem } from "./evaluation-cost.js";
+export type { FunctionCost } from "./evaluation-cost.js";
 
 // --- the emitter: JavaScript source, its key, and the one store seam --------
 
