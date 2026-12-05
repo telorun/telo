@@ -1,0 +1,5 @@
+units:
+  packages/editor-protocol: Added
+body: "The view model gains applicationContract: the owner Application's variables,
+  secrets and ports (each port with its protocol, transport and exposure), null for a
+  Library."

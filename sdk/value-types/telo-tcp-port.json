@@ -3,5 +3,14 @@
   "name": "Telo.TcpPort",
   "representation": "json",
   "base": "integer",
+  "parameters": [
+    {
+      "name": "protocol",
+      "token": {
+        "pattern": "(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/)?[a-z][a-z0-9-]*"
+      },
+      "description": "The application protocol the port speaks: an IANA service name (`http`, `dns`) or a domain-prefixed name (`acme.example/sync`). Omitted means any protocol."
+    }
+  ],
   "description": "A TCP port number. Distinct from a UDP port even though both are integers, so wiring one into the other's slot is a static error."
 }

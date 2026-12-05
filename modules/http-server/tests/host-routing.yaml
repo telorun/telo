@@ -16,8 +16,8 @@ include: ["__fixtures__/host-routing/*.yaml"]
 # These fixtures ARE the test, so the default fixture exclusion is dropped.
 exclude: []
 env:
-  TELO_NEED_SITE__URL: http://shop.localhost:8941
-  TELO_NEED_ADMIN__URL: http://admin.shop.localhost:8941
-  TELO_NEED_TENANTS__PATTERN: http://*.t.shop.localhost:8941
-  TELO_NEED_REGIONAL__PATTERN: http://*.shop.localhost:8941
-  TELO_NEED_STATUS__URL: http://status.shop.localhost:8944
+  TELO_NEED_SITE__URL: http://shop.localhost
+  TELO_NEED_ADMIN__URL: http://admin.shop.localhost
+  TELO_NEED_TENANTS__PATTERN: http://*.t.shop.localhost
+  TELO_NEED_REGIONAL__PATTERN: http://*.shop.localhost
+  TELO_NEED_STATUS__URL: http://status.shop.localhost

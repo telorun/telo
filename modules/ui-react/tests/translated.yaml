@@ -30,94 +30,77 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/translated/telo.yaml
-    ports: { http: 8132, cookie: 8133 }
+    ports: { http: 0, cookie: 0 }
   - kind: App.Instance
     metadata: { name: english }
     source: ./__fixtures__/english-only/telo.yaml
-    ports: { http: 8134 }
+    ports: { http: 0 }
   - kind: App.Instance
     metadata: { name: keyed }
     source: ./__fixtures__/keyed-texts/telo.yaml
-    ports: { http: 8135 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
   - !ref english
   - !ref keyed
 steps:
   - name: polishApp
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8132/_telo/ui/app
-      headers: { accept-language: "pl-PL, en;q=0.5" }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: "pl-PL, en;q=0.5" } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
   - name: englishApp
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8132/_telo/ui/app
-      headers: { accept-language: en-GB }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: en-GB } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
   - name: staffApp
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8132/_telo/ui/app
-      headers: { accept-language: en-GB, x-role: staff }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: en-GB, x-role: staff } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
   - name: polishLayout
     invoke: { kind: HttpClient.Request, headers: { accept-language: "pl-PL, en;q=0.5" } }
     inputs:
-      url: !cel "'http://127.0.0.1:8132/_telo/ui/layout?id=' + steps.polishApp.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/layout?id=' + steps.polishApp.result.body.layout"
   - name: englishLayout
     invoke: { kind: HttpClient.Request, headers: { accept-language: en-GB } }
     inputs:
-      url: !cel "'http://127.0.0.1:8132/_telo/ui/layout?id=' + steps.englishApp.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/layout?id=' + steps.englishApp.result.body.layout"
   - name: staffLayout
     invoke: { kind: HttpClient.Request, headers: { accept-language: en-GB, x-role: staff } }
     inputs:
-      url: !cel "'http://127.0.0.1:8132/_telo/ui/layout?id=' + steps.staffApp.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/layout?id=' + steps.staffApp.result.body.layout"
   - name: polishPage
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8132/_telo/ui/page?path=/
-      headers: { accept-language: pl }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: pl } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/" }
   - name: germanApp
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8132/_telo/ui/app
-      headers: { accept-language: de }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: de } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
   - name: queryApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8132/_telo/ui/app?lang=pl" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app?lang=pl" }
   - name: polishShell
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8132/
       headers: { accept-language: pl }
       responseType: text
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/" }
   - name: cookieApp
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8133/_telo/ui/app
-      headers: { cookie: lang=pl }
+    invoke: { kind: HttpClient.Request, headers: { cookie: lang=pl } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.cookie }}/_telo/ui/app" }
   - name: englishOnlyApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8134/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.english.status.ports.http }}/_telo/ui/app" }
   - name: englishOnlyShell
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8134/", responseType: text }
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.english.status.ports.http }}/" }
   - name: keyedPolishApp
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8135/_telo/ui/app
-      headers: { accept-language: pl }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: pl } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.keyed.status.ports.http }}/_telo/ui/app" }
   - name: keyedGermanApp
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8135/_telo/ui/app
-      headers: { accept-language: de }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: de } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.keyed.status.ports.http }}/_telo/ui/app" }
   - name: keyedPolishPage
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8135/_telo/ui/page?path=/
-      headers: { accept-language: pl }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: pl } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.keyed.status.ports.http }}/_telo/ui/page?path=/" }
   - name: keyedGermanPage
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8135/_telo/ui/page?path=/
-      headers: { accept-language: de }
+    invoke: { kind: HttpClient.Request, headers: { accept-language: de } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.keyed.status.ports.http }}/_telo/ui/page?path=/" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -257,8 +240,9 @@ steps:
     while: !cel "steps.seen.result.n < 1000"
     do:
       - name: asked
-        invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8132/_telo/ui/app }
+        invoke: { kind: HttpClient.Request}
         inputs:
+          url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app"
           headers:
             accept-language: !cel "(steps.seen.result.n % 2 == 0 ? 'pl-x-v' : 'de-x-v') + string(steps.seen.result.n)"
       - name: seen

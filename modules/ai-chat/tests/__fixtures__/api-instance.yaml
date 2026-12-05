@@ -23,7 +23,7 @@ variables:
     env: AI_CHAT_INSTANCE_BLOBS
     type: string
     x-telo-type: { name: Telo.HostPath, entry: directory }
-ports: { http: { env: PORT, protocol: tcp, default: 19420 } }
+ports: { http: { env: PORT, protocol: http, default: 0 } }
 targets: [!ref server]
 ---
 kind: SQLite.Connection
@@ -89,6 +89,6 @@ detector: { kind: MediaType.Detector }
 ---
 kind: Http.Server
 metadata: { name: server }
-listen: { address: 127.0.0.1, port: !cel "ports.http" }
+listen: { port: !cel "ports.http" }
 mounts:
   - { path: /chat, mount: { kind: Chat.Api, conversation: !ref chat } }

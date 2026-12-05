@@ -19,7 +19,7 @@ imports:
       agentState: { path: !cel "variables.scratch.joinPath('state')" }
     variables:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-      modelEndpoint: http://127.0.0.1:18533/v1
+      modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
   App: ../../../../modules/app
   Stream: ../../../../modules/stream
   Assert: ../../../../modules/assert
@@ -29,6 +29,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/tool-result-bound
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref Chat.ensureWorkspace
   - !ref Chat.initSchema
@@ -37,7 +38,7 @@ targets:
 # The hub the chat library discovers modules through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: http://127.0.0.1:18533/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 kind: Telo.Sequence
@@ -46,7 +47,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18533 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   # 1000 lines of 100 bytes.

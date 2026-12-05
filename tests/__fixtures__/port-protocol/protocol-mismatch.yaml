@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata:
+  name: ProtocolMismatch
+  version: 0.0.0
+  description: An http port wired into a slot that takes an mqtt port.
+ports: { web: { env: PORT, protocol: http, default: 8080 } }
+targets:
+  - name: read
+    invoke: !ref mqttPort
+    inputs: { port: !cel "ports.web" }
+---
+kind: Telo.Value
+metadata: { name: mqttPort }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { port: { x-telo-type: { name: Telo.TcpPort, protocol: mqtt } } }
+    required: [port]
+value: { ok: true }

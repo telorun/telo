@@ -294,11 +294,6 @@ export type EditorTab =
   | { type: "module"; path: string }
   | { type: "file"; path: string };
 
-export interface PortMapping {
-  port: number;
-  protocol: "tcp" | "udp";
-}
-
 /** Per-file record projected from `workspace.documents` for the active module.
  *  Owner file first, then partials in deterministic (alphabetical) order.
  *  `text` is the authoritative on-disk source text (pre-any-dirty edit);

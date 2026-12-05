@@ -1,3 +1,4 @@
+import type { ListenerSupplier } from "./host-listener.js";
 import type { Stream } from "./stream.js";
 import type { TextChannelInput } from "./text-channel.js";
 
@@ -93,6 +94,27 @@ export interface RuntimeRunInputs {
 }
 
 /**
+ * One resolved inbound port of a root application — what a runner is told before
+ * boot and what a parent learns of its child. Keyed by the port's declared name
+ * wherever it is listed in a map.
+ */
+export interface ResolvedPort {
+  /** The number the port resolved to: 1–65535, never `0`. */
+  port: number;
+  /** The application protocol the port speaks (`http`, `dns`). */
+  protocol: string;
+  transport: "tcp" | "udp";
+  /** `local`: never reachable from another machine. */
+  exposure: "network" | "local";
+  /** Set when a socket is held for the port — by the host, or by a kernel that
+   *  assigned it for a `0` — the address it is bound to. */
+  address?: string;
+  suppliedBy?: ListenerSupplier;
+  /** Each `Telo.PublicUrl` naming the port, with the host its URL resolved to. */
+  publicUrls?: Array<{ need: string; host: string }>;
+}
+
+/**
  * A started child manifest.
  *
  * Output is a stream rather than a captured string because the two useful
@@ -137,6 +159,15 @@ export interface RuntimeRun {
    * when the child is finished.
    */
   readonly started: Promise<void>;
+  /**
+   * The child's ports, once its load has succeeded — its inputs read, every
+   * port supplied `0` assigned and held — and before any of its targets is
+   * dispatched. One key per port the child declares, `null` for one it left
+   * unresolved; `{}` for a child declaring none. `undefined` when the child
+   * exits before its load succeeds (refused, failed or cancelled). Never
+   * rejects, so a caller awaits it whether or not it awaits {@link started}.
+   */
+  readonly ports: Promise<Record<string, ResolvedPort | null> | undefined>;
   /** Settles when the child has finished — including after {@link cancel}. Both
    *  streams have ended by then. */
   readonly exitCode: Promise<number>;

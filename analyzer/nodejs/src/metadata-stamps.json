@@ -26,6 +26,7 @@
   { "field": "requiredNeeds", "holds": "the needs an import's library declares" },
   { "field": "declaredResources", "holds": "every resource an import's library declares" },
   { "field": "hostPathInputs", "holds": "the host-path inputs an import's library declares" },
+  { "field": "listenPortInputs", "holds": "the library inputs an import feeds that reach a bind endpoint's port" },
   { "field": "xTeloOrigin", "holds": "the declaration an extracted inline resource was written in" },
   { "field": "xTeloInvocationContext", "holds": "the context an extracted inline resource is invoked in" },
   { "field": "xTeloChoice", "holds": "that a declaration was chosen by a choice" },

@@ -80,8 +80,13 @@ export type ScalarShape = (typeof SCALAR_SHAPES)[number];
 export type MigrationSurface = "core" | "module";
 
 export interface MigrationMatch {
-  /** The mapping key this rule rewrites. Exactly one of `key` / `scalar`. */
+  /** The mapping key this rule rewrites. Exactly one of `key` / `scalar` / `entryOf`. */
   readonly key?: string;
+  /** Each ENTRY of the mapping at this top-level key — the value under every key
+   *  of that mapping, whatever the key is named (`ports.<name>`). The one selector
+   *  for an entry whose name the author chose, which `key` cannot spell. It must
+   *  be one of `under`. */
+  readonly entryOf?: string;
   /** An UNTAGGED string scalar — a mapping value or a sequence item, never a
    *  key — whose text has this shape. It selects by the value a legacy spelling
    *  IS rather than by where it sits, which is the one case a key cannot name:
@@ -137,9 +142,10 @@ export interface MigrationMatch {
    *  places a member by a structure it is written in when a key name alone would
    *  reach every mapping spelling that key. */
   readonly ancestor?: MatchAncestor;
-  /** The matched value must be a mapping that does not hold this key — the rule
-   *  rewrites only a node the current spelling has not already reached. */
-  readonly withoutKey?: string;
+  /** The matched value must be a mapping that holds none of these keys — the rule
+   *  rewrites only a node the current spelling has not already reached. Written as
+   *  one key or a list. */
+  readonly withoutKey?: readonly string[];
 }
 
 export interface MatchAncestor {
@@ -151,6 +157,7 @@ export interface MatchAncestor {
 export const MATCH_KEYS = [
   "key",
   "scalar",
+  "entryOf",
   "inKind",
   "under",
   "value",
@@ -212,10 +219,11 @@ export function readMigrationMatch(
       );
     }
   }
-  const bySelector = Object.hasOwn(raw, "key") ? "key" : Object.hasOwn(raw, "scalar") ? "scalar" : undefined;
-  if (bySelector === undefined || (Object.hasOwn(raw, "key") && Object.hasOwn(raw, "scalar"))) {
-    throw new Error(`${describe}: 'match' takes exactly one of 'key' or 'scalar'`);
+  const selectors = (["key", "scalar", "entryOf"] as const).filter((key) => Object.hasOwn(raw, key));
+  if (selectors.length !== 1) {
+    throw new Error(`${describe}: 'match' takes exactly one of 'key', 'scalar' or 'entryOf'`);
   }
+  const bySelector = selectors[0]!;
   if (bySelector === "key" && (typeof raw.key !== "string" || raw.key.length === 0)) {
     throw new Error(`${describe}: 'match.key' must be a non-empty string`);
   }
@@ -231,6 +239,21 @@ export function readMigrationMatch(
       if (Object.hasOwn(raw, key)) {
         throw new Error(`${describe}: 'match.${key}' does not apply to a 'scalar' rule`);
       }
+    }
+  }
+  if (bySelector === "entryOf") {
+    if (typeof raw.entryOf !== "string" || raw.entryOf.length === 0) {
+      throw new Error(`${describe}: 'match.entryOf' must be a non-empty string`);
+    }
+    // An entry is a mapping selected by where it sits; a value test or a sibling
+    // would be a second selector reading something else.
+    for (const key of ["value", "valueOneOf", "valuePattern", "valueNotPattern", "withSibling"] as const) {
+      if (Object.hasOwn(raw, key)) {
+        throw new Error(`${describe}: 'match.${key}' does not apply to an 'entryOf' rule`);
+      }
+    }
+    if (!Array.isArray(raw.under) || !raw.under.includes(raw.entryOf)) {
+      throw new Error(`${describe}: 'match.entryOf' must be one of 'match.under'`);
     }
   }
   if (Object.hasOwn(raw, "value") && Object.hasOwn(raw, "valueOneOf")) {
@@ -259,9 +282,7 @@ export function readMigrationMatch(
   if (Object.hasOwn(raw, "inSchema") && typeof raw.inSchema !== "boolean") {
     throw new Error(`${describe}: 'match.inSchema' must be a boolean`);
   }
-  if (Object.hasOwn(raw, "withoutKey") && (typeof raw.withoutKey !== "string" || raw.withoutKey.length === 0)) {
-    throw new Error(`${describe}: 'match.withoutKey' must be a non-empty string`);
-  }
+  if (Object.hasOwn(raw, "withoutKey")) readWithoutKey(describe, raw.withoutKey);
   if (Object.hasOwn(raw, "ancestor")) {
     if (bySelector !== "key") {
       throw new Error(`${describe}: 'match.ancestor' applies only to a 'key' rule`);
@@ -278,7 +299,9 @@ export function readMigrationMatch(
     ...(Array.isArray(raw.inKind) ? (raw.inKind as unknown[]) : []),
     ...(Array.isArray(raw.under) ? (raw.under as unknown[]) : []),
   ].filter((value) => value === MATCH_ANY);
-  if (wildcards.length > 0 && bySelector === "scalar") {
+  if (wildcards.length > 0 && bySelector === "entryOf") {
+    throw new Error(`${describe}: an 'entryOf' rule may not reach '${MATCH_ANY}' — it names its own top-level key`);
+  } else if (wildcards.length > 0 && bySelector === "scalar") {
     // The reach is exactly the strings the loader compiled as CEL before the
     // tag existed — every field of every kind — so the wildcard claims no more
     // than the spelling already meant. Core only: a module names its own kinds.
@@ -306,6 +329,7 @@ export function readMigrationMatch(
   const match: {
     key?: string;
     scalar?: ScalarShape;
+    entryOf?: string;
     inKind: readonly string[];
     under: readonly string[];
     value?: unknown;
@@ -316,9 +340,13 @@ export function readMigrationMatch(
     notUnder?: readonly string[];
     inSchema?: boolean;
     ancestor?: MatchAncestor;
-    withoutKey?: string;
+    withoutKey?: readonly string[];
   } = {
-    ...(bySelector === "key" ? { key: raw.key as string } : { scalar: raw.scalar as ScalarShape }),
+    ...(bySelector === "key"
+      ? { key: raw.key as string }
+      : bySelector === "entryOf"
+        ? { entryOf: raw.entryOf as string }
+        : { scalar: raw.scalar as ScalarShape }),
     inKind: requireStringList(describe, raw, "inKind"),
     under: requireStringList(describe, raw, "under"),
   };
@@ -330,8 +358,21 @@ export function readMigrationMatch(
   if (Object.hasOwn(raw, "notUnder")) match.notUnder = raw.notUnder as string[];
   if (raw.inSchema === true) match.inSchema = true;
   if (Object.hasOwn(raw, "ancestor")) match.ancestor = readAncestor(describe, raw.ancestor, raw.key as string);
-  if (Object.hasOwn(raw, "withoutKey")) match.withoutKey = raw.withoutKey as string;
+  if (Object.hasOwn(raw, "withoutKey")) match.withoutKey = readWithoutKey(describe, raw.withoutKey);
   return match;
+}
+
+/** Read `match.withoutKey`: one non-empty key, or a non-empty list of them. */
+function readWithoutKey(describe: string, raw: unknown): string[] {
+  const keys = typeof raw === "string" ? [raw] : raw;
+  if (
+    !Array.isArray(keys) ||
+    keys.length === 0 ||
+    keys.some((key) => typeof key !== "string" || key.length === 0)
+  ) {
+    throw new Error(`${describe}: 'match.withoutKey' must be a non-empty string or a non-empty sequence of them`);
+  }
+  return keys as string[];
 }
 
 const ANCESTOR_KEYS = ["path", "key", "value"] as const;
@@ -414,6 +455,8 @@ interface MatchSite {
  *  all. Only keys some rule asked for allocate a path array. */
 export interface MatchIndex {
   readonly byKey: ReadonlyMap<string, readonly MatchSite[]>;
+  /** Each entry of the mapping at a top-level key some `entryOf` rule names. */
+  readonly entries: ReadonlyMap<string, readonly MatchSite[]>;
   /** Every string value — collected only when some `scalar` rule applies. */
   readonly scalars: readonly MatchSite[];
 }
@@ -430,11 +473,23 @@ export function buildMatchIndex(
   keys: ReadonlySet<string>,
   roots: ReadonlySet<string>,
   scalars = false,
+  entryRoots: ReadonlySet<string> = new Set(),
 ): MatchIndex {
   const index = new Map<string, MatchSite[]>();
   const scalarSites: MatchSite[] = [];
-  const result: MatchIndex = { byKey: index, scalars: scalarSites };
-  if ((keys.size === 0 && !scalars) || roots.size === 0 || !isPlainObject(document)) return result;
+  const entries = new Map<string, MatchSite[]>();
+  const result: MatchIndex = { byKey: index, entries, scalars: scalarSites };
+  if (!isPlainObject(document)) return result;
+  // An entry sits one level below its top-level key, so it costs no walk.
+  for (const root of entryRoots) {
+    const map = document[root];
+    if (!isPlainObject(map) || isTaggedSentinel(map)) continue;
+    entries.set(
+      root,
+      Object.entries(map).map(([name, value]) => ({ path: [root, name], value, parent: map })),
+    );
+  }
+  if ((keys.size === 0 && !scalars) || roots.size === 0) return result;
 
   // A mutable stack, materialized into an array only when a site is recorded.
   const stack: (string | number)[] = [];
@@ -496,20 +551,25 @@ export function buildMatchIndex(
 export function applicableRules<T extends { readonly match: MigrationMatch }>(
   rules: Iterable<T>,
   kind: unknown,
-): { rules: T[]; keys: Set<string>; roots: Set<string>; scalars: boolean } {
+): { rules: T[]; keys: Set<string>; roots: Set<string>; scalars: boolean; entryRoots: Set<string> } {
   const applicable: T[] = [];
   const keys = new Set<string>();
   const roots = new Set<string>();
+  const entryRoots = new Set<string>();
   let scalars = false;
-  if (typeof kind !== "string") return { rules: applicable, keys, roots, scalars };
+  if (typeof kind !== "string") return { rules: applicable, keys, roots, scalars, entryRoots };
   for (const rule of rules) {
     if (!rule.match.inKind.includes(kind) && !rule.match.inKind.includes(MATCH_ANY)) continue;
     applicable.push(rule);
+    if (rule.match.entryOf !== undefined) {
+      entryRoots.add(rule.match.entryOf);
+      continue;
+    }
     if (rule.match.key !== undefined) keys.add(rule.match.key);
     else scalars = true;
     for (const root of rule.match.under) roots.add(root);
   }
-  return { rules: applicable, keys, roots, scalars };
+  return { rules: applicable, keys, roots, scalars, entryRoots };
 }
 
 function valueMatches(match: MigrationMatch, value: unknown): boolean {
@@ -608,7 +668,11 @@ export function selectMatches(
   if (!match.inKind.includes(kind) && !match.inKind.includes(MATCH_ANY)) return [];
 
   const sites =
-    match.key !== undefined ? index.byKey.get(match.key) : index.scalars;
+    match.key !== undefined
+      ? index.byKey.get(match.key)
+      : match.entryOf !== undefined
+        ? index.entries.get(match.entryOf)
+        : index.scalars;
   if (!sites) return [];
 
   const anyRoot = match.under.includes(MATCH_ANY);
@@ -635,7 +699,9 @@ export function selectMatches(
     if (match.withSibling !== undefined && !Object.hasOwn(site.parent, match.withSibling)) continue;
     if (
       match.withoutKey !== undefined &&
-      (!isPlainObject(site.value) || isTaggedSentinel(site.value) || Object.hasOwn(site.value, match.withoutKey))
+      (!isPlainObject(site.value) ||
+        isTaggedSentinel(site.value) ||
+        match.withoutKey.some((key) => Object.hasOwn(site.value as Record<string, unknown>, key)))
     ) {
       continue;
     }
@@ -652,8 +718,9 @@ export function findMatches(document: unknown, match: MigrationMatch): Migration
   const index = buildMatchIndex(
     document,
     new Set(match.key !== undefined ? [match.key] : []),
-    new Set(match.under),
+    new Set(match.entryOf !== undefined ? [] : match.under),
     match.scalar !== undefined,
+    new Set(match.entryOf !== undefined ? [match.entryOf] : []),
   );
   return selectMatches(index, document, match);
 }

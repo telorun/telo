@@ -24,7 +24,8 @@ ports:
   http:
     env: STARTERS_PORT
     arg: port
-    protocol: tcp
+    protocol: http
+    exposure: local
     default: 8787
 variables:
   host:

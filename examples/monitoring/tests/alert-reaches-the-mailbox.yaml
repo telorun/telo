@@ -20,6 +20,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  mailbox: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -29,9 +32,8 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 19556, mailbox: 19557 }
+    ports: { http: !cel "ports.http", mailbox: !cel "ports.mailbox" }
     variables:
-      port: 19556
       # A fresh database per run: the file outlives the test.
       dbFile: !cel "variables.scratchDir.joinPath('monitoring-test-' + uuidv4() + '.db')"
       recipient: oncall@example.com
@@ -43,20 +45,25 @@ targets:
   - !ref app
 steps:
   - name: read
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19557/messages", method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.mailbox }}/messages" }
   - name: untilDelivered
     while: !cel "size(steps.read.result.body.messages) < 1"
     maxIterations: 200
     do:
       - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 100ms } }
       - name: read
-        invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19557/messages", method: GET }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ ports.mailbox }}/messages" }
   - name: alerts
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19556/api/alerting/alerts", method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/alerting/alerts" }
   - name: groups
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19556/api/rules/groups", method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/rules/groups" }
   - name: rulesPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19556/rules", method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/rules" }
   - name: delivered
     invoke: { kind: Assert.Equals }
     inputs:

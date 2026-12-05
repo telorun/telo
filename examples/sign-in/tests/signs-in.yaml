@@ -136,13 +136,13 @@ with:
   - kind: App.Instance
     metadata: { name: notes }
     source: ../telo.yaml
-    ports: { http: 8861, provider: 8862 }
+    ports: { http: 0, provider: 0 }
     variables: { responseMode: query }
 targets: [!ref notes]
 steps:
   - name: flow
     invoke: !ref signInFlow
-    inputs: { notes: "http://127.0.0.1:8861", idp: "http://127.0.0.1:8862", mode: query, shown: alice }
+    inputs: { notes: !interpolate "http://127.0.0.1:${{ resources.notes.status.ports.http }}", idp: !interpolate "http://127.0.0.1:${{ resources.notes.status.ports.provider }}", mode: query, shown: alice }
 ---
 kind: Telo.Sequence
 metadata: { name: formPostMode }
@@ -150,13 +150,13 @@ with:
   - kind: App.Instance
     metadata: { name: notes }
     source: ../telo.yaml
-    ports: { http: 8863, provider: 8864 }
+    ports: { http: 0, provider: 0 }
     variables: { responseMode: form_post }
 targets: [!ref notes]
 steps:
   - name: flow
     invoke: !ref signInFlow
-    inputs: { notes: "http://127.0.0.1:8863", idp: "http://127.0.0.1:8864", mode: form_post, shown: alice }
+    inputs: { notes: !interpolate "http://127.0.0.1:${{ resources.notes.status.ports.http }}", idp: !interpolate "http://127.0.0.1:${{ resources.notes.status.ports.provider }}", mode: form_post, shown: alice }
 ---
 # A user name carrying markup is handed over as data; the page draws it as text. Signs in
 # through `localhost`, as a runner opens the page, while the app listens as 127.0.0.1.
@@ -166,10 +166,10 @@ with:
   - kind: App.Instance
     metadata: { name: notes }
     source: ../telo.yaml
-    ports: { http: 8865, provider: 8866 }
+    ports: { http: 0, provider: 0 }
     variables: { responseMode: query, standInUser: "<script>alert(1)</script>" }
 targets: [!ref notes]
 steps:
   - name: flow
     invoke: !ref signInFlow
-    inputs: { notes: "http://localhost:8865", idp: "http://127.0.0.1:8866", mode: query, shown: "<script>alert(1)</script>" }
+    inputs: { notes: !interpolate "http://localhost:${{ resources.notes.status.ports.http }}", idp: !interpolate "http://127.0.0.1:${{ resources.notes.status.ports.provider }}", mode: query, shown: "<script>alert(1)</script>" }

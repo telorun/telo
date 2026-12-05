@@ -1,0 +1,35 @@
+kind: Telo.Application
+metadata: { name: InlineStepListener, version: 0.0.0 }
+ports: { http: { env: PORT, protocol: http } }
+targets:
+  - !ref boot
+---
+kind: Telo.Definition
+metadata: { name: Endpoint, description: Takes a bind endpoint and answers each call with `ok`. }
+capability: Telo.Invocable
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, protocol: http }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: { ok: true } }
+invoke: !ref answer
+---
+# The only listener sits in a scope of a sequence written inline in a step.
+kind: Telo.Sequence
+metadata: { name: boot }
+steps:
+  - name: serve
+    invoke:
+      kind: Telo.Sequence
+      with:
+        - kind: Self.Endpoint
+          metadata: { name: endpoint }
+          listen: { address: 0.0.0.0, port: !cel "ports.http" }
+      steps:
+        - { name: call, invoke: !ref endpoint }

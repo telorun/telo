@@ -23,7 +23,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8087 }
+    ports: { http: 0 }
 targets:
   - !ref app
 steps:
@@ -35,8 +35,9 @@ steps:
       text: !cel "'write the tests ' + uuidv4()"
 
   - name: create
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8087/api/todos, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/todos"
       body:
         text: !cel "steps.subject.result.text"
   - name: verifyCreated
@@ -63,7 +64,7 @@ steps:
   - name: list
     invoke: { kind: HttpClient.Request, method: GET }
     inputs:
-      url: http://127.0.0.1:8087/api/todos
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/todos"
       query:
         text.contains: !cel "steps.subject.result.text"
   - name: verifyListed
@@ -88,14 +89,16 @@ steps:
   # A create takes the title alone. `createdAt` is read, never written, and
   # `isDone` is an update's to set: the create shape declares neither.
   - name: backdated
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8087/api/todos, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/todos"
       body:
         text: !cel "steps.subject.result.text"
         createdAt: "1999-01-01 00:00:00"
   - name: bornDone
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8087/api/todos, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/todos"
       body:
         text: !cel "steps.subject.result.text"
         isDone: true
@@ -120,8 +123,8 @@ steps:
   # `text` is required and may not be empty, so an empty one is refused before the
   # database is touched — and the refusal names the field.
   - name: emptyText
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8087/api/todos, method: POST }
-    inputs: { body: { text: "" } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/todos", body: { text: "" } }
   - name: verifyRefused
     invoke: { kind: Assert.Equals }
     inputs:
@@ -144,7 +147,7 @@ steps:
   - name: complete
     invoke: { kind: HttpClient.Request, method: PUT }
     inputs:
-      url: !cel "'http://127.0.0.1:8087/api/todos/' + string(steps.created.result.id)"
+      url: !cel "'http://127.0.0.1:' + string(resources.app.status.ports.http) + '/api/todos/' + string(steps.created.result.id)"
       body:
         text: !cel "steps.subject.result.text"
         isDone: true
@@ -156,7 +159,7 @@ steps:
   - name: dueInRange
     invoke: { kind: HttpClient.Request, method: GET }
     inputs:
-      url: http://127.0.0.1:8087/api/todos
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/todos"
       query:
         text.contains: !cel "steps.subject.result.text"
         dueOn.gte: "2026-10-15"
@@ -164,7 +167,7 @@ steps:
   - name: dueEarlier
     invoke: { kind: HttpClient.Request, method: GET }
     inputs:
-      url: http://127.0.0.1:8087/api/todos
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/todos"
       query:
         text.contains: !cel "steps.subject.result.text"
         dueOn.gte: "2026-10-01"
@@ -183,11 +186,11 @@ steps:
   - name: remove
     invoke: { kind: HttpClient.Request, method: DELETE }
     inputs:
-      url: !cel "'http://127.0.0.1:8087/api/todos/' + string(steps.created.result.id)"
+      url: !cel "'http://127.0.0.1:' + string(resources.app.status.ports.http) + '/api/todos/' + string(steps.created.result.id)"
   - name: gone
     invoke: { kind: HttpClient.Request, method: GET }
     inputs:
-      url: !cel "'http://127.0.0.1:8087/api/todos/' + string(steps.created.result.id)"
+      url: !cel "'http://127.0.0.1:' + string(resources.app.status.ports.http) + '/api/todos/' + string(steps.created.result.id)"
   - name: verifyLifecycle
     invoke: { kind: Assert.Equals }
     inputs:
@@ -200,17 +203,14 @@ steps:
   # The frontend is declared, not written: the shell at `/` and the page document
   # it renders both come from the UiReact.App in the same manifest.
   - name: shell
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8087/
-      method: GET
-      responseType: text
+    invoke: { kind: HttpClient.Request, method: GET, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/" }
   - name: page
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: http://127.0.0.1:8087/_telo/ui/page, query: { path: / } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page", query: { path: / } }
   - name: statusPage
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: http://127.0.0.1:8087/_telo/ui/page, query: { path: /status } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page", query: { path: /status } }
   - name: verifyUi
     invoke: { kind: Assert.Equals }
     inputs:
@@ -308,7 +308,7 @@ steps:
   # starts again after a save, and the edit form's key is read from the record.
   - name: newPage
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: http://127.0.0.1:8087/_telo/ui/page, query: { path: /todos/new } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page", query: { path: /todos/new } }
   - name: verifyNewPage
     invoke: { kind: Assert.Equals }
     inputs:

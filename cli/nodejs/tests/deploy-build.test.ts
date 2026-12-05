@@ -98,6 +98,8 @@ metadata: { name: Shop, version: 1.2.3 }
 imports: { Greet: ../../libs/greet, Acme: ./acme }
 variables:
   pages: { type: string, x-telo-type: { name: Telo.HostPath }, env: PAGES, default: /pages }
+ports:
+  broker: { env: BROKER_PORT, protocol: mqtt, exposure: local, default: 1883 }
 targets: [!ref hello]
 ---
 kind: Greet.Hello
@@ -191,6 +193,19 @@ describe("the archive of an application", () => {
     });
     expect(first.application).toEqual({ name: "Shop", version: "1.2.3" });
     expect(first.inputs!.variables.map((variable) => variable.env)).toEqual(["PAGES"]);
+    expect(first.inputs!.ports).toEqual([
+      {
+        name: "broker",
+        description: "",
+        required: false,
+        env: "BROKER_PORT",
+        default: 1883,
+        arg: null,
+        protocol: "mqtt",
+        transport: "tcp",
+        exposure: "local",
+      },
+    ]);
     expect(first.needs!.applications.map((application) => application.path)).toEqual(["child"]);
     expect(first.sources).toContain(path.join(dir, "one/libs/greet/nodejs/src/index.ts"));
     expect(first.sources).toContain(path.join(dir, "one/node_modules/leftpadx/index.js"));

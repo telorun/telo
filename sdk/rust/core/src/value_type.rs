@@ -75,7 +75,45 @@ pub struct Parameter {
     /// slot must be at least / at most / above / below. Only on a non-live instance
     /// with an encoding whose binding is [`Binding::ordered`]; each kind at most once.
     pub bound: Option<String>,
+    /// This parameter's argument is a TOKEN SET — a string, or a non-empty list of
+    /// strings, each fully matching this RE2 pattern (the entry's `token.pattern`), read
+    /// as a set: a source fits a slot when its set is within the slot's.
+    pub token: Option<String>,
+    /// This parameter's argument is a token picking a member's value type — only on a
+    /// structural shape.
+    pub member_type: Option<MemberType>,
+    /// This parameter's argument supplies a type argument of a member's value type, only
+    /// where a sibling member is present (or absent) — only on a structural shape.
+    pub member_argument: Option<MemberArgument>,
     pub description: Option<String>,
+}
+
+/// A member whose value type a token picks: `types` maps each token to a declared type,
+/// `default` the token an omitted argument reads as. The Node reader's `ValueTypeMemberType`.
+#[derive(Debug, Clone)]
+pub struct MemberType {
+    pub member: String,
+    pub types: Vec<(String, String)>,
+    pub default: String,
+}
+
+/// A member's type argument a parameter supplies, under a condition on the value.
+#[derive(Debug, Clone)]
+pub struct MemberArgument {
+    pub member: String,
+    /// The parameter of the member's value type the argument is handed to.
+    pub parameter: String,
+    /// The member whose presence makes the argument apply (`present: true`), or whose
+    /// absence does (`present: false`).
+    pub sibling: String,
+    pub present: bool,
+}
+
+/// Which members of a structural shape are a local bind endpoint's interface and port.
+#[derive(Debug, Clone)]
+pub struct Bind {
+    pub address: String,
+    pub port: String,
 }
 
 /// The closed vocabulary of a bound parameter, mirroring the Node reader's
@@ -184,6 +222,8 @@ pub struct ValueType {
     /// Non-live `instance` with an encoding only — the unit a JSON integer is read in:
     /// the integer `n` is the text `<n><unit>` read through the encoding.
     pub integer_unit: Option<String>,
+    /// A structural shape only — which members are a bind endpoint's interface and port.
+    pub bind: Option<Bind>,
     pub parameters: Vec<Parameter>,
     pub description: String,
 }
@@ -260,6 +300,7 @@ const ENTRY_FILES: &[(&str, &str)] = &[
     ("telo-bytes.json", include_str!("../../../value-types/telo-bytes.json")),
     ("telo-duration.json", include_str!("../../../value-types/telo-duration.json")),
     ("telo-host-path.json", include_str!("../../../value-types/telo-host-path.json")),
+    ("telo-listen-address.json", include_str!("../../../value-types/telo-listen-address.json")),
     ("telo-stream.json", include_str!("../../../value-types/telo-stream.json")),
     ("telo-tcp-port.json", include_str!("../../../value-types/telo-tcp-port.json")),
     ("telo-timestamp.json", include_str!("../../../value-types/telo-timestamp.json")),
@@ -285,6 +326,7 @@ const ENTRY_KEYS: &[&str] = &[
     "members",
     "acceptsText",
     "integerForm",
+    "bind",
     "parameters",
     "description",
     "$comment",
@@ -402,8 +444,18 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
                     if let Some(map) = item.as_object() {
                         for key in map.keys() {
                             assert!(
-                                matches!(key.as_str(), "name" | "description" | "element" | "member" | "hostEntry" | "hostMediaType" | "signatures" | "hostContains" | "bound"),
+                                matches!(key.as_str(), "name" | "description" | "element" | "member" | "hostEntry" | "hostMediaType" | "signatures" | "hostContains" | "bound" | "token" | "memberType" | "memberArgument"),
                                 "Invalid value-type entry '{file}': a parameter has no key '{key}'"
+                            );
+                        }
+                        let roles = ["element", "member", "hostEntry", "hostMediaType", "hostContains", "bound", "token", "memberType", "memberArgument"]
+                            .iter()
+                            .filter(|role| map.contains_key(**role))
+                            .count();
+                        for role in ["token", "memberType", "memberArgument"] {
+                            assert!(
+                                !map.contains_key(role) || roles == 1,
+                                "Invalid value-type entry '{file}': a parameter declares '{role}' beside another role"
                             );
                         }
                     }
@@ -456,6 +508,24 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
                             ))
                             .to_owned()
                     }),
+                    token: item.get("token").map(|token| {
+                        let pattern = token
+                            .as_object()
+                            .filter(|map| map.keys().all(|key| key == "pattern"))
+                            .unwrap_or_else(|| panic!(
+                                "Invalid value-type entry '{file}': a parameter's 'token' must be a mapping holding only 'pattern'"
+                            ))
+                            .get("pattern")
+                            .and_then(Value::as_str)
+                            .filter(|pattern| !pattern.is_empty());
+                        pattern
+                            .unwrap_or_else(|| panic!(
+                                "Invalid value-type entry '{file}': a parameter's 'token.pattern' must be a non-empty string"
+                            ))
+                            .to_owned()
+                    }),
+                    member_type: item.get("memberType").map(|raw| read_member_type(file, raw)),
+                    member_argument: item.get("memberArgument").map(|raw| read_member_argument(file, raw)),
                     description: item
                         .get("description")
                         .and_then(Value::as_str)
@@ -516,10 +586,11 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
 
     // `members` and `acceptsText`, by the Node reader's rules: an entry refused on one
     // runtime is refused on the other.
+    let structural = representation == Representation::Json && base.as_deref() == Some("object");
     let members = obj.get("members").map(|raw| {
         assert!(
-            representation == Representation::Instance && !live,
-            "Invalid value-type entry '{file}': 'members' belongs to a non-live 'instance' representation"
+            structural || (representation == Representation::Instance && !live),
+            "Invalid value-type entry '{file}': 'members' belongs to a non-live 'instance' representation or a 'json' one over 'object'"
         );
         let members = raw
             .as_object()
@@ -533,6 +604,10 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
                 "Invalid value-type entry '{file}': member '{member}' is not spelled as a name, which a CEL field must be"
             );
             assert!(schema.is_object(), "Invalid value-type entry '{file}': member '{member}' must be a schema");
+            assert!(
+                !structural || schema.get("x-telo-sensitive").is_none(),
+                "Invalid value-type entry '{file}': member '{member}' of a 'json' entry cannot declare 'x-telo-sensitive'"
+            );
         }
         if let Some(name) = encoding.as_deref() {
             assert!(
@@ -579,15 +654,65 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
         );
         unit.to_owned()
     });
+    let has_member = |member: &str| members.as_ref().is_some_and(|members| members.contains_key(member));
     for parameter in &parameters {
         if let Some(member) = &parameter.member {
             assert!(
-                members.as_ref().is_some_and(|members| members.contains_key(member)),
+                has_member(member),
                 "Invalid value-type entry '{file}': parameter '{}' binds 'member: {member}', which is not one of its 'members'",
                 parameter.name
             );
         }
+        let targeted = parameter
+            .member_type
+            .as_ref()
+            .map(|t| &t.member)
+            .or(parameter.member_argument.as_ref().map(|a| &a.member));
+        if let Some(member) = targeted {
+            assert!(
+                has_member(member),
+                "Invalid value-type entry '{file}': parameter '{}' names member '{member}', which is not one of its 'members'",
+                parameter.name
+            );
+        }
+        if let Some(argument) = &parameter.member_argument {
+            assert!(
+                has_member(&argument.sibling),
+                "Invalid value-type entry '{file}': parameter '{}' is conditioned on member '{}', which is not one of its 'members'",
+                parameter.name,
+                argument.sibling
+            );
+        }
     }
+    for member in members.iter().flat_map(|members| members.keys()) {
+        assert!(
+            parameters.iter().filter(|p| p.member_type.as_ref().is_some_and(|t| &t.member == member)).count() <= 1,
+            "Invalid value-type entry '{file}': at most one parameter may declare 'memberType' for member '{member}'"
+        );
+    }
+    let bind = obj.get("bind").map(|raw| {
+        assert!(
+            representation == Representation::Json && members.is_some(),
+            "Invalid value-type entry '{file}': 'bind' belongs to a 'json' entry declaring 'members'"
+        );
+        let object = raw
+            .as_object()
+            .filter(|object| object.len() == 2 && object.contains_key("address") && object.contains_key("port"))
+            .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': 'bind' is a mapping holding exactly 'address' and 'port'"));
+        let member = |key: &str| -> String {
+            let name = object
+                .get(key)
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': '{key}' must be a non-empty string"));
+            assert!(
+                has_member(name),
+                "Invalid value-type entry '{file}': 'bind' names member '{name}', which is not one of its 'members'"
+            );
+            name.to_owned()
+        };
+        Bind { address: member("address"), port: member("port") }
+    });
 
     ValueType {
         name,
@@ -602,8 +727,124 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
         members,
         accepts_text,
         integer_unit,
+        bind,
         parameters,
         description: string("description").unwrap_or_default(),
+    }
+}
+
+fn read_member_type(file: &str, raw: &Value) -> MemberType {
+    let object = raw
+        .as_object()
+        .filter(|object| object.keys().all(|key| matches!(key.as_str(), "member" | "types" | "default")))
+        .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': a parameter's 'memberType' must be a mapping holding only 'member', 'types' and 'default'"));
+    let text = |key: &str| -> String {
+        object
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': '{key}' must be a non-empty string"))
+            .to_owned()
+    };
+    let member = text("member");
+    let types: Vec<(String, String)> = object
+        .get("types")
+        .and_then(Value::as_object)
+        .filter(|types| !types.is_empty())
+        .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': a parameter's 'memberType.types' must be a non-empty mapping of tokens to value type names"))
+        .iter()
+        .map(|(token, name)| {
+            let name = name
+                .as_str()
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': 'memberType.types.{token}' must be a value type name"));
+            (token.clone(), name.to_owned())
+        })
+        .collect();
+    let default = text("default");
+    assert!(
+        types.iter().any(|(token, _)| *token == default),
+        "Invalid value-type entry '{file}': 'memberType.default' '{default}' is not a key of its 'types'"
+    );
+    MemberType { member, types, default }
+}
+
+fn read_member_argument(file: &str, raw: &Value) -> MemberArgument {
+    let object = raw
+        .as_object()
+        .filter(|object| object.keys().all(|key| matches!(key.as_str(), "member" | "parameter" | "when")))
+        .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': a parameter's 'memberArgument' must be a mapping holding only 'member', 'parameter' and 'when'"));
+    let text = |key: &str| -> String {
+        object
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': '{key}' must be a non-empty string"))
+            .to_owned()
+    };
+    let when = object
+        .get("when")
+        .and_then(Value::as_object)
+        .filter(|when| when.len() == 1 && (when.contains_key("present") || when.contains_key("absent")))
+        .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': 'memberArgument.when' must be a mapping holding exactly one of 'present' or 'absent'"));
+    let (key, sibling) = when.iter().next().expect("one key");
+    let sibling = sibling
+        .as_str()
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': '{key}' must be a non-empty string"))
+        .to_owned();
+    MemberArgument { member: text("member"), parameter: text("parameter"), sibling, present: key == "present" }
+}
+
+/// Whether `entry` is a STRUCTURAL SHAPE: a `json` entry over `object` declaring
+/// `members` — an ordinary object with no CEL name and no brand.
+pub fn is_structural_shape(entry: &ValueType) -> bool {
+    entry.representation == Representation::Json && entry.members.is_some()
+}
+
+/// The value types a member of a structural shape may carry: each `memberType` choice,
+/// else the type its own schema names.
+fn member_type_names<'a>(entry: &'a ValueType, member: &str) -> Vec<&'a str> {
+    if let Some(picked) = entry.parameters.iter().find_map(|p| p.member_type.as_ref().filter(|t| t.member == member)) {
+        return picked.types.iter().map(|(_, name)| name.as_str()).collect();
+    }
+    entry.members.as_ref().and_then(|members| members.get(member)).and_then(declared_name).into_iter().collect()
+}
+
+/// The member roles of `entry` against the whole vocabulary, by the Node reader's rules.
+fn check_member_roles(file: &str, entry: &ValueType, by_name: &HashMap<String, ValueType>) {
+    for parameter in &entry.parameters {
+        if parameter.member_type.is_none() && parameter.member_argument.is_none() {
+            continue;
+        }
+        assert!(
+            is_structural_shape(entry),
+            "Invalid value-type entry '{file}': parameter '{}' declares a member role, which belongs to a 'json' entry declaring 'members'",
+            parameter.name
+        );
+        for (_, name) in parameter.member_type.iter().flat_map(|t| t.types.iter()) {
+            assert!(
+                by_name.get(name).is_some_and(|target| !is_structural_shape(target)),
+                "Invalid value-type entry '{file}': parameter '{}' picks '{name}', which is not a declared value type other than a structural shape",
+                parameter.name
+            );
+        }
+        let Some(argument) = &parameter.member_argument else { continue };
+        let types = member_type_names(entry, &argument.member);
+        assert!(
+            !types.is_empty(),
+            "Invalid value-type entry '{file}': parameter '{}' supplies an argument to member '{}', which carries no value type",
+            parameter.name,
+            argument.member
+        );
+        for name in types {
+            assert!(
+                by_name.get(name).is_some_and(|target| target.parameters.iter().any(|p| p.name == argument.parameter)),
+                "Invalid value-type entry '{file}': parameter '{}' supplies '{}', which '{name}' does not declare",
+                parameter.name,
+                argument.parameter
+            );
+        }
     }
 }
 
@@ -628,6 +869,9 @@ fn registry() -> &'static Registry {
             );
             registry.order.push(entry.name.clone());
             registry.by_name.insert(entry.name.clone(), entry);
+        }
+        for (file, name) in ENTRY_FILES.iter().map(|(file, _)| *file).zip(registry.order.iter()) {
+            check_member_roles(file, &registry.by_name[name], &registry.by_name);
         }
         registry
     })
@@ -670,7 +914,7 @@ pub fn cel_base_of_value_type(entry: &ValueType) -> Option<&'static str> {
 /// order. An entry declaring a `celType` is not a brand: its values carry that type.
 pub fn value_brand_bases() -> Vec<(&'static str, &'static str)> {
     value_types_in_order()
-        .filter(|entry| entry.cel_type.is_none())
+        .filter(|entry| entry.cel_type.is_none() && !is_structural_shape(entry))
         .filter_map(|entry| cel_base_of_value_type(entry).map(|base| (entry.name.as_str(), base)))
         .collect()
 }
@@ -711,9 +955,135 @@ pub fn declared_name(schema: &Value) -> Option<&str> {
     }
 }
 
-/// The entry a schema node declares, or `None`.
+/// The entry a schema node declares, or `None` — a node naming a structural shape
+/// declares no value type ([`structural_shape_of`] reads it).
 pub fn value_type_of(schema: &Value) -> Option<&'static ValueType> {
-    value_types().get(declared_name(schema)?)
+    value_types().get(declared_name(schema)?).filter(|entry| !is_structural_shape(entry))
+}
+
+/// The structural shape a schema node names, or `None`.
+pub fn structural_shape_of(schema: &Value) -> Option<&'static ValueType> {
+    value_types().get(declared_name(schema)?).filter(|entry| is_structural_shape(entry))
+}
+
+/// Keywords that describe rather than constrain: a slot's own wording wins over a member's.
+const ANNOTATION_KEYWORDS: &[&str] = &["title", "description", "$comment", "examples", "deprecated"];
+
+/// Whether `when` holds on `value`: `Some` where the value is a written object, `None`
+/// where it is not (an expression, or no value at all).
+fn member_condition_holds(argument: &MemberArgument, value: Option<&Value>) -> Option<bool> {
+    let object = value?.as_object()?;
+    if object.get("__tagged") == Some(&Value::Bool(true)) || object.get("__compiled") == Some(&Value::Bool(true)) {
+        return None;
+    }
+    let present = object.get(&argument.sibling).is_some_and(|v| !v.is_null());
+    Some(present == argument.present)
+}
+
+/// A member's schema with its value type laid over it — the Node SDK's
+/// `structuralMemberSchema`.
+fn structural_member_schema(entry: &ValueType, args: &serde_json::Map<String, Value>, member: &str, value: Option<&Value>) -> Value {
+    let mut own = entry.members.as_ref().and_then(|m| m.get(member)).cloned().unwrap_or_else(|| Value::Object(Default::default()));
+    let picked = entry.parameters.iter().find(|p| p.member_type.as_ref().is_some_and(|t| t.member == member));
+    let type_name: Option<String> = match picked {
+        Some(parameter) => {
+            let picked = parameter.member_type.as_ref().expect("a member type");
+            let token = args.get(&parameter.name).and_then(Value::as_str);
+            let chosen = token.filter(|token| picked.types.iter().any(|(t, _)| t == token)).unwrap_or(&picked.default);
+            picked.types.iter().find(|(t, _)| t == chosen).map(|(_, name)| name.clone())
+        }
+        None => member_type_names(entry, member).first().map(|name| (*name).to_owned()),
+    };
+    let Some(type_name) = type_name else { return own };
+    let mut annotation = match own.get(X_TELO_TYPE) {
+        Some(Value::Object(map)) => map.clone(),
+        _ => serde_json::Map::new(),
+    };
+    annotation.insert("name".into(), Value::String(type_name.clone()));
+    for parameter in &entry.parameters {
+        let Some(argument) = parameter.member_argument.as_ref().filter(|a| a.member == member) else { continue };
+        let Some(written) = args.get(&parameter.name) else { continue };
+        if member_condition_holds(argument, value) != Some(true) {
+            continue;
+        }
+        annotation.insert(argument.parameter.clone(), written.clone());
+    }
+    let laid = if annotation.len() == 1 { Value::String(type_name) } else { Value::Object(annotation) };
+    own.as_object_mut().expect("a member schema is an object").insert(X_TELO_TYPE.into(), laid);
+    own
+}
+
+/// The written arguments of an annotation, `name` aside.
+fn annotation_args(schema: &Value) -> serde_json::Map<String, Value> {
+    match schema.get(X_TELO_TYPE) {
+        Some(Value::Object(map)) => map.iter().filter(|(key, _)| *key != "name").map(|(k, v)| (k.clone(), v.clone())).collect(),
+        _ => serde_json::Map::new(),
+    }
+}
+
+/// One annotation holding both, or `None` when they name different types.
+fn merged_type_annotation(member: &Value, sibling: &Value) -> Option<Value> {
+    let wrap = |annotation: &Value| serde_json::json!({ X_TELO_TYPE: annotation });
+    let (a, b) = (wrap(member), wrap(sibling));
+    let name = declared_name(&a)?;
+    if declared_name(&b)? != name {
+        return None;
+    }
+    let mut merged = annotation_args(&b);
+    merged.extend(annotation_args(&a));
+    if merged.is_empty() {
+        return Some(Value::String(name.to_owned()));
+    }
+    merged.insert("name".into(), Value::String(name.to_owned()));
+    Some(Value::Object(merged))
+}
+
+/// A member's schema conjoined with the slot's own property of that name — the Node
+/// SDK's `conjoinMember`.
+fn conjoin_member(member: Value, sibling: Option<&Value>) -> Value {
+    let Some(Value::Object(sibling)) = sibling else { return member };
+    if sibling.get("allOf").and_then(Value::as_array).is_some_and(|all| all.contains(&member)) {
+        return Value::Object(sibling.clone());
+    }
+    let mut merged = sibling.clone();
+    for (key, value) in member.as_object().into_iter().flatten() {
+        let Some(theirs) = sibling.get(key) else {
+            merged.insert(key.clone(), value.clone());
+            continue;
+        };
+        if ANNOTATION_KEYWORDS.contains(&key.as_str()) || theirs == value {
+            continue;
+        }
+        if key == X_TELO_TYPE {
+            if let Some(annotation) = merged_type_annotation(value, theirs) {
+                merged.insert(key.clone(), annotation);
+                continue;
+            }
+        }
+        return serde_json::json!({ "allOf": [member, Value::Object(sibling.clone())] });
+    }
+    Value::Object(merged)
+}
+
+/// The schema a node naming a structural shape stands for — the Node SDK's
+/// `structuralShapeSchema`: the members as `properties`, each conjoined with the node's
+/// own property of that name, beside the node's other properties, every other keyword of
+/// the node applying to the whole; a member's type is the one its `memberType` argument
+/// picks, carrying each `memberArgument` whose condition holds on `value`.
+pub fn structural_shape_schema(schema: &Value, value: Option<&Value>) -> Option<Value> {
+    let entry = structural_shape_of(schema)?;
+    let node = schema.as_object()?;
+    let args = annotation_args(schema);
+    let siblings = node.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut properties = siblings.clone();
+    for member in entry.members.as_ref().expect("a structural shape has members").keys() {
+        let composed = conjoin_member(structural_member_schema(entry, &args, member, value), siblings.get(member));
+        properties.insert(member.clone(), composed);
+    }
+    let mut out = node.clone();
+    out.entry("type").or_insert_with(|| Value::String("object".into()));
+    out.insert("properties".into(), Value::Object(properties));
+    Some(Value::Object(out))
 }
 
 /// What a host-path slot says its path names — a token of [`HOST_ENTRY_KINDS`] —
@@ -937,6 +1307,7 @@ mod tests {
                 "Telo.Bytes",
                 "Telo.Duration",
                 "Telo.HostPath",
+                "Telo.ListenAddress",
                 "Telo.Stream",
                 "Telo.TcpPort",
                 "Telo.Timestamp",
@@ -945,8 +1316,11 @@ mod tests {
                 "Telo.Url",
             ]
         );
-        let faces: Vec<(&str, &str)> =
-            value_types_in_order().map(|entry| (entry.name.as_str(), cel_type_of_value_type(entry))).collect();
+        // A structural shape has no CEL face of its own.
+        let faces: Vec<(&str, &str)> = value_types_in_order()
+            .filter(|entry| !is_structural_shape(entry))
+            .map(|entry| (entry.name.as_str(), cel_type_of_value_type(entry)))
+            .collect();
         assert_eq!(
             faces,
             [
@@ -1144,6 +1518,98 @@ mod tests {
                 "fromHost": "working-directory",
                 "description": "x",
                 "parameters": [{ "name": "mediaType", "hostMediaType": true, "signatures": { "image/png": ["89PN"] } }],
+            }),
+        );
+    }
+
+    #[test]
+    fn a_structural_shape_is_read_by_its_own_reader_and_composes_its_members() {
+        let node = json!({
+            "x-telo-type": { "name": "Telo.ListenAddress", "transport": "udp", "protocol": "dns", "tlsProtocol": ["dns-over-tls"] },
+            "additionalProperties": false,
+            "properties": { "tls": { "type": "object", "properties": { "cert": { "type": "string" } } } }
+        });
+        assert!(value_type_of(&node).is_none());
+        let entry = structural_shape_of(&node).expect("a structural shape");
+        assert_eq!(entry.bind.as_ref().map(|b| (b.address.as_str(), b.port.as_str())), Some(("address", "port")));
+        assert!(!value_brand_bases().iter().any(|(name, _)| *name == "Telo.ListenAddress"));
+        let composed = structural_shape_schema(&node, None).expect("composed");
+        assert_eq!(composed["type"], json!("object"));
+        assert_eq!(composed["additionalProperties"], json!(false));
+        assert_eq!(composed["properties"]["address"]["default"], json!("0.0.0.0"));
+        assert_eq!(composed["properties"]["port"]["x-telo-type"], json!("Telo.UdpPort"));
+        assert_eq!(composed["properties"]["tls"]["properties"]["cert"], json!({ "type": "string" }));
+        let plain = structural_shape_schema(&node, Some(&json!({ "port": 53 }))).expect("composed");
+        assert_eq!(plain["properties"]["port"]["x-telo-type"], json!({ "name": "Telo.UdpPort", "protocol": "dns" }));
+        let secure = structural_shape_schema(&node, Some(&json!({ "port": 853, "tls": {} }))).expect("composed");
+        assert_eq!(secure["properties"]["port"]["x-telo-type"], json!({ "name": "Telo.UdpPort", "protocol": ["dns-over-tls"] }));
+        assert_eq!(structural_shape_schema(&composed, None), Some(composed.clone()));
+    }
+
+    #[test]
+    #[should_panic(expected = "cannot declare 'x-telo-sensitive'")]
+    fn a_sensitive_member_of_a_structural_shape_is_refused() {
+        read_entry(
+            "shape.json",
+            &json!({
+                "name": "Telo.Shape", "representation": "json", "base": "object", "description": "x",
+                "members": { "host": { "type": "string", "x-telo-sensitive": true } }
+            }),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "'bind' names member 'nope'")]
+    fn a_bind_naming_no_member_is_refused() {
+        read_entry(
+            "shape.json",
+            &json!({
+                "name": "Telo.Shape", "representation": "json", "base": "object", "description": "x",
+                "members": { "host": { "type": "string" } },
+                "bind": { "address": "host", "port": "nope" }
+            }),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "is not a key of its 'types'")]
+    fn a_member_type_default_outside_its_types_is_refused() {
+        read_entry(
+            "shape.json",
+            &json!({
+                "name": "Telo.Shape", "representation": "json", "base": "object", "description": "x",
+                "members": { "port": { "type": "integer" } },
+                "parameters": [{ "name": "t", "memberType": { "member": "port", "types": { "tcp": "Telo.TcpPort" }, "default": "udp" } }]
+            }),
+        );
+    }
+
+    #[test]
+    fn a_token_parameter_reads_its_pattern() {
+        let entry = read_entry(
+            "token.json",
+            &json!({
+                "name": "Telo.Port2",
+                "representation": "json",
+                "base": "integer",
+                "description": "x",
+                "parameters": [{ "name": "protocol", "token": { "pattern": "[a-z]+" } }],
+            }),
+        );
+        assert_eq!(entry.parameters[0].token.as_deref(), Some("[a-z]+"));
+    }
+
+    #[test]
+    #[should_panic(expected = "a parameter declares 'token' beside another role")]
+    fn a_token_parameter_beside_another_role_is_refused() {
+        read_entry(
+            "token.json",
+            &json!({
+                "name": "Telo.Port2",
+                "representation": "json",
+                "base": "integer",
+                "description": "x",
+                "parameters": [{ "name": "protocol", "token": { "pattern": "x" }, "element": true }],
             }),
         );
     }

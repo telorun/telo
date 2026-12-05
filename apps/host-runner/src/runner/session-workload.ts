@@ -254,7 +254,7 @@ export class LocalSessionWorkload implements BackendWorkload {
         ? {
             rejected: conflicting.map((p) => ({
               port: p.port,
-              reason: `another app in this session already declares ${p.protocol} port ${p.port}`,
+              reason: `another app in this session already declares ${p.transport} port ${p.port}`,
             })),
           }
         : {}),
@@ -441,7 +441,8 @@ async function seedWorkspaceMarker(workspace: string): Promise<void> {
  *  to report — `host` is empty and the client fills it from the base URL it
  *  reached the runner on, which is the same machine by construction. */
 function endpointsFor(ports: PortMapping[]): RunnerEndpoint[] {
-  return ports.map((p) => ({ host: "", port: p.port, protocol: p.protocol }));
+  // A `local` port is not announced; the rest are reached at this host's own ports.
+  return ports.filter((p) => p.exposure === "network").map((p) => ({ host: "", port: p.port, protocol: p.transport }));
 }
 
 /**

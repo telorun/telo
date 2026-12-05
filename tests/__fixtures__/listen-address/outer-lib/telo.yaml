@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata:
+  name: OuterLib
+  version: 0.0.0
+  description: A library forwarding the port its importer supplies to a library that serves on it.
+imports:
+  Inner:
+    source: ../server-lib
+    variables: { port: !cel "variables.port" }
+variables: { port: { type: integer } }

@@ -97,8 +97,13 @@ record and storage so `resume` rebuilds it under the same id.
 | `POST /v1/sessions/:id/io-tickets` | `{ app }` → `201 { ticket, expiresAt }`. |
 
 An app is `{ name, entryRelativePath, ports?, telo? }`: `name` a DNS label of at
-most 63 characters unique in the session, `ports` `{ port, protocol: tcp|udp,
-publicHosts? }` unique across the whole session, `telo` a plain release version
+most 63 characters unique in the session, `ports` `{ port, protocol, transport: tcp|udp,
+exposure: network|local, publicHosts? }` unique (by `transport` and `port`) across the
+whole session — `protocol` is the application protocol (`http`, `https`, `grpc`,
+`mqtt`, …), an open token a runner exposes only when it knows it, and a `local`
+port is never exposed. A mapping without `transport` or `exposure` comes from an
+older client and is read with the old meaning: its `protocol` (`tcp` | `udp`) is
+the transport, `tcp` meaning `http`, and its exposure `network`, `telo` a plain release version
 (every app names one, or none does).
 
 Refusals by status: `400` `invalid_app_name`, `reserved_app_name`,

@@ -22,6 +22,7 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { celExpressionsOf, walkCelExpressions } from "@telorun/templating";
 import { argumentSynopsisOf } from "./application-arguments.js";
 import { readApplicationContract, type ContractRequirements } from "./application-contract.js";
+import { portBrand } from "./application-ports.js";
 import type { Assignment } from "./configuration-dimensions.js";
 import { accessChains } from "./cel-access-chains.js";
 import { nodeIdFor, type CallGraph } from "./call-graph.js";
@@ -661,7 +662,7 @@ function inputsOf(
         block: "ports",
         name: p.name,
         ...bindingOf(root, "ports", p.name, p.env),
-        type: p.protocol === "udp" ? "Telo.UdpPort" : "Telo.TcpPort",
+        type: portBrand(p),
         required: p.required,
         ...requiredWhen(p),
         ...("default" in p ? { default: writtenValueOf(p.default, "") } : {}),

@@ -17,10 +17,44 @@ ports:
 | `source` | Where the child's manifest is — a path relative to the module declaring this resource, or a published module reference. Always a literal, and followed by `telo check` (below). |
 | `variables` | Values for the child's declared `variables:`, keyed by the child's own names. |
 | `secrets` | Values for the child's declared `secrets:`. |
-| `ports` | Ports for the child's declared `ports:`, keyed by the child's own port names. |
+| `ports` | Ports for the child's declared `ports:`, keyed by the child's own port names. `0` has the child's kernel assign a free port at its load, read back from `status.ports`. A forwarded port (`!cel "ports.dns"`) must have the transport and protocol of the child's port it feeds. |
 | `needs` | Fulfilments of the child's own `needs:`, keyed by the child's need names: a `!ref` to a need or fulfilment of this module, or a map of the need type's fields. |
 
-Observed state: `status.exitCode` is `null` while the child is running, and the code it exited with once it is gone.
+Observed state:
+
+- `status.exitCode` is `null` while the child is running, and the code it exited with once it is gone.
+- `status.ports` holds the child's ports, keyed by the child's own port names: the number each resolved to, or `null` for one the child left unresolved. It is reported once the child has loaded, before this resource finishes starting, whatever `awaitStart` says. A child that fails to load reports no `status.ports`, and reading it is `ERR_OBSERVED_STATE_UNAVAILABLE`.
+
+## Reading the child's ports
+
+Supply `0` and read the number the child was given from `status.ports`, in a field evaluated when it runs, such as a step's `inputs:`:
+
+```yaml
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: 0 }
+targets:
+  - !ref app
+steps:
+  - name: add
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/jobs"
+      body: { jobType: report }
+```
+
+`telo check` types `status.ports` from the child's own `ports:`:
+
+- It holds exactly the child's port names, so `status.ports.htp` is `CEL_UNKNOWN_FIELD`.
+- Each port is a `Telo.TcpPort` or `Telo.UdpPort`, by its `transport`, and carries its `protocol`. Compare one with `int(…)`.
+- A port is never null when the child is certain to resolve it: you supply it under `ports:`, it has a `default:`, or the child requires it in every configuration. Any other port may be null, and reading it unguarded is `CEL_NULLABLE_ACCESS`.
+- It exists only once the child has started, so reading it in a field evaluated at load is `OBSERVED_STATE_IN_STARTUP_FIELD`.
+
+Only ports are reported: the scheme, TLS, host and path are configuration inside the child, and a raw `tcp` or `udp` port has no URL.
 
 ## Lifecycle
 
@@ -148,6 +182,10 @@ a child declared in a `with:` scope or inline in a step is **not** type-checked
 against the child's declarations. Its literals are checked; an expression of the
 wrong type there is refused only by the child, when it boots.
 
+The limit concerns what you hand to the child. What you read back, `status.ports`, is
+typed from the child's declared ports for an `App.Instance` in a `with:` scope or
+inline in a step as well.
+
 The child's own manifest is not checked here — `telo check` it on its own. A kind
 extending `App.Instance` through `base:` writes no `source` of its own, so its
 members are checked when each child boots.
@@ -163,16 +201,14 @@ with:
   - kind: App.Instance
     metadata: { name: api }
     source: ../telo.yaml
-    ports:
-      http: 8931
+    ports: { http: 0 }
 targets:
   - !ref api
 steps:
   - name: call
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8931/v1/echo?say=hello
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.api.status.ports.http }}/v1/echo?say=hello"
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -180,7 +216,7 @@ steps:
       expected: 200
 ```
 
-The scope is created when the sequence starts and torn down when it ends, so the port is bound for exactly the length of the test and the run exits on its own. Two tests can each stand up the same application without coordinating, as long as each hands it a port of its own — and, when it keeps state, a directory of its own under `needs:`.
+The scope is created when the sequence starts and torn down when it ends, so the port is bound for exactly the length of the test and the run exits on its own. Two tests can each stand up the same application without coordinating: each is assigned a free port, and, when it keeps state, needs a directory of its own under `needs:`.
 
 ## Several copies
 

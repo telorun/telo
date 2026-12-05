@@ -19,6 +19,7 @@ imports:
   Http: ../../http-client
   Server: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -46,7 +47,7 @@ with:
                   usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
   - kind: Server.Server
     metadata: { name: modelServer }
-    listen: { address: 127.0.0.1, port: 8974 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /v1
         mount: !ref modelApi
@@ -61,7 +62,7 @@ steps:
         model: gpt-test
         request:
           kind: Http.Request
-          client: { kind: Http.Client, baseUrl: http://127.0.0.1:8974/v1 }
+          client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"}
       toolProviders:
         - provider: { kind: AiMcp.PromptToolProvider, client: { kind: Stub.StubClient } }
           prefix: guide_

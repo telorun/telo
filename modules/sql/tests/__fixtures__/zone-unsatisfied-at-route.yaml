@@ -6,41 +6,28 @@
 # Today this throws only when the route is first exercised, possibly in
 # production. The whole answer is in the manifest.
 kind: Telo.Application
-metadata:
-  name: ZoneUnsatisfiedAtRoute
-  version: 1.0.0
-imports:
-  Sql: ../../
-  SQLite: ../../../sqlite
-  Http: ../../../http-server
-ports:
-  http:
-    env: PORT
-    default: 8080
+metadata: { name: ZoneUnsatisfiedAtRoute, version: 1.0.0 }
+imports: { Sql: ../../, SQLite: ../../../sqlite, Http: ../../../http-server }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 targets:
   - !ref server
 ---
 kind: SQLite.Connection
-metadata:
-  name: appDb
+metadata: { name: appDb }
 file: ":memory:"
 ---
 kind: Sql.Transaction
-metadata:
-  name: accountTx
+metadata: { name: accountTx }
 connection: !ref appDb
 steps: !ref unrelated
 ---
 kind: Sql.Command
-metadata:
-  name: unrelated
+metadata: { name: unrelated }
 connection: !ref appDb
-inputs:
-  sql: "SELECT 1"
+inputs: { sql: "SELECT 1" }
 ---
 kind: Http.Server
-metadata:
-  name: server
+metadata: { name: server }
 listen:
   port: !cel "ports.http"
 mounts:
@@ -48,12 +35,9 @@ mounts:
     mount: !ref accountsApi
 ---
 kind: Http.Api
-metadata:
-  name: accountsApi
+metadata: { name: accountsApi }
 routes:
-  - request:
-      path: /accounts
-      method: POST
+  - request: { path: /accounts, method: POST }
     handler: !ref insertAccount
     returns:
       - status: 200
@@ -62,9 +46,7 @@ routes:
             body: !cel "result"
 ---
 kind: Sql.Command
-metadata:
-  name: insertAccount
+metadata: { name: insertAccount }
 connection: !ref appDb
 transaction: !ref accountTx
-inputs:
-  sql: "INSERT INTO accounts (email) VALUES ('x')"
+inputs: { sql: "INSERT INTO accounts (email) VALUES ('x')" }

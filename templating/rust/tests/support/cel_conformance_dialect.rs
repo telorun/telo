@@ -33,7 +33,7 @@ use telorun_cel::{
     NamespaceOptions, NominalTypeDefinition, PropertyMap, SchemaTypeAnswer, SchemaTypeResolver, TypeDeclaration,
     WithheldReturns,
 };
-use telorun_sdk_core::value_type::{cel_type_of_value_type, value_type_of, value_types_in_order};
+use telorun_sdk_core::value_type::{cel_type_of_value_type, value_type_of, value_types_in_order, Representation};
 use telorun_cel_value::{cel_error, es_number, json_quote, CelEvaluationCode, CelValue};
 
 use super::cel_conformance_value::{decode, encode, typed_frame_text};
@@ -139,7 +139,7 @@ fn write_json(node: &Value, out: &mut String) {
 /// pins what the engine hands the host's encoder rather than the encoder's text. Read off the
 /// value-type entries; no type is named here.
 pub fn with_conformance_conversions(mut env: CelEnvironment) -> CelEnvironment {
-    for entry in value_types_in_order().filter(|entry| entry.members.is_some()) {
+    for entry in value_types_in_order().filter(|entry| entry.members.is_some() && entry.representation == Representation::Instance) {
         let name = cel_type_of_value_type(entry);
         let implementation = Arc::new(|context: &CelCallContext, args: &[CelValue]| match args {
             [value] => match encode(value) {

@@ -1,0 +1,19 @@
+units:
+  kernel: Added
+  analyzer: Added
+  sdk: Added
+body: "A port supplied `0` — its `default:`, its environment variable or argument, or an
+  `App.Instance` `ports:` value — asks for any free port: the kernel resolving it binds
+  a socket on `127.0.0.1` with a number the OS assigns, holds it while the application
+  runs and serves it to the server configured with that number, so two copies of one
+  application never collide and `ports.<name>` is never `0`. The port is announced on
+  `Kernel.PortsResolved` with `address: 127.0.0.1` and `suppliedBy: kernel`. A child
+  application handed a number its parent holds serves the parent's socket; one handed
+  `0` is assigned its own. A connection no server claimed by the end of startup is
+  closed. The OS refusing is `ERR_PORT_ASSIGNMENT_FAILED`, naming the port's key, its
+  environment variable and the reason. `telo check` and the kernel now accept 0–65535
+  where a port is supplied (was 1–65535). `ctx.claimListener`'s claim and the protocol's
+  `Listener.Claim` answer say who holds the socket (`suppliedBy`: `host` or `kernel`).
+  Breaking for log consumers: the unclaimed-socket warning's event is renamed from
+  `telo.host_listener.unclaimed` to `telo.listener.unclaimed`, carrying
+  `server.socket.supplied_by`."

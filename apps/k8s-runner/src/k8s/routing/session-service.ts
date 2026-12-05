@@ -44,12 +44,15 @@ export function buildSessionService(
     },
     spec: {
       selector: { "telo.run/session-id": sessionId },
-      ports: ports.map((p) => ({
-        name: `p${p.port}`,
-        port: p.port,
-        targetPort: p.port,
-        protocol: p.protocol.toUpperCase(),
-      })),
+      // A `local` port is never exposed, so it gets no Service port.
+      ports: ports
+        .filter((p) => p.exposure === "network")
+        .map((p) => ({
+          name: `p${p.port}`,
+          port: p.port,
+          targetPort: p.port,
+          protocol: p.transport.toUpperCase(),
+        })),
     },
   };
 }

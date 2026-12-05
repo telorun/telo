@@ -1,0 +1,13 @@
+[package]
+name = "rust-held-listener-echo"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Kernel test fixture: tcp and udp echo servers built on the Rust SDK, serving the sockets a kernel holds through RunContext's claims. Not a real controller."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+telorun-sdk = { path = "../../../../../../sdk/rust" }

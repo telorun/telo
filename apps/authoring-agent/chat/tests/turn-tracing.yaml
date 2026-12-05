@@ -25,6 +25,10 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/turn-tracing
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -53,7 +57,7 @@ inputType:
 steps:
   - name: get
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18512/spans }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/spans"}
   - name: spans
     value: !cel >-
       steps.get.result.body.spans.map(s, {
@@ -83,11 +87,11 @@ with:
   - kind: App.Instance
     metadata: { name: collector }
     source: ./__fixtures__/otlp-receiver/telo.yaml
-    ports: { http: 18512 }
+    ports: { http: !cel "ports.http" }
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18513 }
+    ports: { http: !cel "ports.http2" }
 targets: [ !ref collector, !ref stub ]
 steps:
   - name: prepare
@@ -107,14 +111,14 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18514 }
+          ports: { http: !cel "ports.http3" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18513/mcp
-            modelEndpoint: http://127.0.0.1:18513/v1
-            otlpEndpoint: http://127.0.0.1:18512
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http2 }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http2 }}/v1"
+            otlpEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}"
             # The repo's own CLI, relative to the workspace the check runs in.
             teloProgram: [bun, ../../../../../../../cli/nodejs/bin/telo.ts]
           secrets: { anthropicApiKey: stub-key }
@@ -122,11 +126,11 @@ steps:
       steps:
         - name: conversation
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18514/conversations, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/conversations", method: POST }
         - name: start
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18514/chat
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat"
             method: POST
             body:
               conversationId: !cel "steps.conversation.result.body.id"
@@ -151,10 +155,10 @@ steps:
           args: [ bun, ./cli/nodejs/bin/telo.ts, run, apps/authoring-agent/telo.yaml ]
           timeoutMs: 60000
           env:
-            PORT: "18515"
+            PORT: "0"
             WORKSPACE_DIR: !cel "string(variables.scratch.joinPath('console').joinPath('workspace'))"
             AGENT_STATE_DIR: !cel "string(variables.scratch.joinPath('console').joinPath('agent-state'))"
-            MODEL_ENDPOINT: http://127.0.0.1:18513/v1
+            MODEL_ENDPOINT: !interpolate "http://127.0.0.1:${{ ports.http2 }}/v1"
             ANTHROPIC_API_KEY: stub-key
             OTLP_ENDPOINT: ""
             AGENT_TOKEN: ""

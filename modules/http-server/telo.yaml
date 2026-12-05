@@ -14,7 +14,7 @@ metadata:
     and static files with SPA fallback.
 requires:
   # Measured floor; what raised it is in docs/design-notes.md.
-  telo: ">=0.141.0"
+  telo: ">=unreleased"
 restrictions:
   - requires: { telo: ">=0.133.0" }
     reason: "The server reports `status.localUrl` from `run()`, which an older kernel refuses when a templated kind's `run:` starts the server, so that start fails."
@@ -37,6 +37,13 @@ imports:
 exports:
   kinds: [Server, Api, Reference, Static, CredentialSource, FromAuthorization, FromBasic, FromHeader, FromQuery, FromCookie, FromClientCertificate, FromForwardedIdentity, FromMessageSignature, FromBodySignature]
   resources: [Authentication, Authorization, AuthScheme, CredentialRequest]
+migrations:
+  DEPRECATED_HTTP_SERVER_TLS:
+    reason: "`tls` on a server moved under `listen`, beside the address and port it secures: write `listen.tls`."
+    rules:
+      - rewrite: Self.Server
+        match: { type: object, required: [tls] }
+        move: { /tls: /listen/tls }
 # Scalar's browser bundle, fetched lazily; its version is tied to the pins in
 # nodejs/package.json (docs/design-notes.md).
 assets: [./assets/]
@@ -148,30 +155,78 @@ schema:
     listen:
       title: Listen
       description: >-
-        The interface and TCP port this server binds; when the host supplies the
-        port's socket, the server serves that one and binds nothing. The address it
-        is reached at is a public address need a mount names in `hostnames`.
-      type: "object"
+        The interface and TCP port this server binds, and the TLS it terminates;
+        when the host supplies the port's socket, the server serves that one and
+        binds nothing. The address it is reached at is a public address need a
+        mount names in `hostnames`.
+      x-telo-type: { name: Telo.ListenAddress, protocol: http, tlsProtocol: https }
       additionalProperties: false
-      required: [ "port" ]
+      required: [port]
       properties:
         address:
           title: Address
           description: >-
             Network interface to listen on. The default `0.0.0.0` accepts other
             machines, as a container or proxy requires; `127.0.0.1` accepts the same
-            machine only, for a mock server in a test.
-          type: "string"
+            machine only, on a port declared `exposure: local`.
           x-telo-eval: compile
-          default: "0.0.0.0"
         port:
           title: Port
           description: TCP port the server listens on — `!cel "ports.http"` in an application.
-          type: "integer"
           x-telo-eval: compile
-          x-telo-type: Telo.TcpPort
-          minimum: 1
-          maximum: 65535
+        tls:
+          title: TLS
+          description: >-
+            Serve HTTPS with the certificate and private key, and optionally client
+            certificates for mutual TLS. Unreadable or mismatched material fails creation;
+            omitted, the server speaks plain HTTP, as behind a TLS-terminating proxy.
+          type: object
+          additionalProperties: false
+          required: [cert, key]
+          x-telo-eval: compile
+          if:
+            required: [clientCertificate]
+            properties: { clientCertificate: { enum: [optional, required] } }
+          then: { required: [clientCa], properties: { clientCa: { minItems: 1 } } }
+          else: { not: { required: [clientCa] } }
+          properties:
+            cert:
+              title: Certificate
+              $ref: "#/$defs/PemSource"
+              description: Server certificate chain, PEM.
+            key:
+              title: Private key
+              $ref: "#/$defs/PemSource"
+              description: >-
+                Private key of `cert`. The TLS checks never log or echo it; use a
+                secret or a file.
+            passphrase:
+              title: Key passphrase
+              type: string
+              description: Passphrase of an encrypted `key`.
+            clientCa:
+              title: Client CA certificates
+              type: array
+              items: { $ref: "#/$defs/PemSource" }
+              description: >-
+                Authorities that sign accepted client certificates. Required with
+                `clientCertificate` `optional` or `required`, refused with `none`.
+            clientCertificate:
+              title: Client certificate
+              type: string
+              enum: [none, optional, required]
+              default: none
+              description: >-
+                Mutual TLS. `required` rejects a connection that presents no
+                certificate signed by `clientCa`; `optional` asks, completes the
+                handshake whatever is presented and records it in
+                `request.clientCertificate`; `none` does not ask.
+            minVersion:
+              title: Minimum TLS version
+              type: string
+              enum: [TLSv1.2, TLSv1.3]
+              default: TLSv1.2
+              description: The oldest protocol version the server negotiates.
     # Kept only so a manifest still writing the old spelling is told where it
     # moved (HTTP_SERVER_LISTEN_MOVED) rather than that the key is unknown.
     host:
@@ -194,59 +249,6 @@ schema:
       enum: [ "serve", "reject" ]
       default: "serve"
       x-telo-eval: compile
-    tls:
-      title: TLS
-      description: >-
-        Serve HTTPS with the certificate and private key, and optionally client
-        certificates for mutual TLS. Unreadable or mismatched material fails creation;
-        omitted, the server speaks plain HTTP, as behind a TLS-terminating proxy.
-      type: object
-      additionalProperties: false
-      required: [cert, key]
-      x-telo-eval: compile
-      if:
-        required: [clientCertificate]
-        properties: { clientCertificate: { enum: [optional, required] } }
-      then: { required: [clientCa], properties: { clientCa: { minItems: 1 } } }
-      else: { not: { required: [clientCa] } }
-      properties:
-        cert:
-          title: Certificate
-          $ref: "#/$defs/PemSource"
-          description: Server certificate chain, PEM.
-        key:
-          title: Private key
-          $ref: "#/$defs/PemSource"
-          description: >-
-            Private key of `cert`. The TLS checks never log or echo it; use a
-            secret or a file.
-        passphrase:
-          title: Key passphrase
-          type: string
-          description: Passphrase of an encrypted `key`.
-        clientCa:
-          title: Client CA certificates
-          type: array
-          items: { $ref: "#/$defs/PemSource" }
-          description: >-
-            Authorities that sign accepted client certificates. Required with
-            `clientCertificate` `optional` or `required`, refused with `none`.
-        clientCertificate:
-          title: Client certificate
-          type: string
-          enum: [none, optional, required]
-          default: none
-          description: >-
-            Mutual TLS. `required` rejects a connection that presents no
-            certificate signed by `clientCa`; `optional` asks, completes the
-            handshake whatever is presented and records it in
-            `request.clientCertificate`; `none` does not ask.
-        minVersion:
-          title: Minimum TLS version
-          type: string
-          enum: [TLSv1.2, TLSv1.3]
-          default: TLSv1.2
-          description: The oldest protocol version the server negotiates.
     trustForwardedHeaders:
       title: Trust Forwarded Headers
       description: >-
@@ -1065,7 +1067,7 @@ status:
   properties:
     localUrl:
       description: >-
-        The URL the socket listens on, set once it listens: `https` under `tls`,
+        The URL the socket listens on, set once it listens: `https` under `listen.tls`,
         otherwise `http`; a wildcard address is written as `localhost`. It is
         the socket's own URL, not a public address.
       x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }

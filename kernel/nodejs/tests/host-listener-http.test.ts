@@ -95,8 +95,17 @@ describe("a host-supplied listener", () => {
     expect(await request(held, "replayed")).toMatch(/\{"probe":"replayed"\}$/);
     expect(await request(plain, "bound")).toMatch(/\{"probe":"bound"\}$/);
     expect(kernel.getResolvedPorts()).toEqual([
-      { name: "http", port: held, protocol: "tcp", address: "127.0.0.1", suppliedBy: "host" },
-      { name: "plain", port: plain, protocol: "tcp" },
+      // `http` is written in the legacy spelling, read through its migration.
+      {
+        name: "http",
+        port: held,
+        protocol: "http",
+        transport: "tcp",
+        exposure: "network",
+        address: "127.0.0.1",
+        suppliedBy: "host",
+      },
+      { name: "plain", port: plain, protocol: "http", transport: "tcp", exposure: "local" },
     ]);
   }, 60_000);
 

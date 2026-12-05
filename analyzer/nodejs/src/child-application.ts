@@ -1,4 +1,5 @@
 import type { ResourceManifest } from "@telorun/sdk";
+import { requiredInEveryConfiguration } from "./child-port-requirements.js";
 import { kindDocumentIn } from "./loaded-kind-scope.js";
 import type { ApplicationSourceLoad, GraphLoadError, LoadedGraph, LoadedModule } from "./loaded-types.js";
 import { isModuleKind } from "./module-kinds.js";
@@ -41,8 +42,16 @@ export interface ChildApplication {
   variables: Record<string, Record<string, unknown>>;
   secrets: Record<string, Record<string, unknown>>;
   ports: Record<string, Record<string, unknown>>;
+  /** The ports the child resolves whatever its parent supplies: each with a
+   *  `default:`, or required in every configuration — the child refuses to
+   *  boot without it. */
+  alwaysResolved: string[];
   needs: ChildApplicationNeed[];
 }
+
+/** The ports a child's requirements demand in every configuration, read from
+ *  its own graph — asked only for a child with a port declaring no default. */
+export type ChildPortRequirements = (child: LoadedGraph) => ReadonlySet<string>;
 
 export type ApplicationSourceRecord =
   | { application: ChildApplication }
@@ -52,24 +61,27 @@ export type ApplicationSourceRecord =
 export type ApplicationSourceRecords = Record<string, Record<string, ApplicationSourceRecord>>;
 
 /** Every child application `graph` loaded, by declaring file and source as written. */
-export function collectApplicationSources(graph: LoadedGraph): ApplicationSourceRecords {
+export function collectApplicationSources(
+  graph: LoadedGraph,
+  requiredPorts: ChildPortRequirements = requiredInEveryConfiguration,
+): ApplicationSourceRecords {
   const out: ApplicationSourceRecords = {};
   for (const [file, loads] of graph.applicationSources ?? []) {
     const records: Record<string, ApplicationSourceRecord> = {};
-    for (const [source, load] of loads) records[source] = recordOf(load);
+    for (const [source, load] of loads) records[source] = recordOf(load, requiredPorts);
     out[file] = records;
   }
   return out;
 }
 
-function recordOf(load: ApplicationSourceLoad): ApplicationSourceRecord {
+function recordOf(load: ApplicationSourceLoad, requiredPorts: ChildPortRequirements): ApplicationSourceRecord {
   if ("failure" in load) {
     const { url, source, reason, error } = load.failure;
     return {
       failure: { url, ...(source !== undefined ? { source } : {}), ...(reason ? { reason } : {}), message: error.message },
     };
   }
-  return { application: childApplicationOf(load.graph) };
+  return { application: childApplicationOf(load.graph, requiredPorts) };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -85,18 +97,25 @@ function entriesOf(doc: Record<string, unknown>, block: string): Record<string, 
   return out;
 }
 
-function childApplicationOf(graph: LoadedGraph): ChildApplication {
+function childApplicationOf(graph: LoadedGraph, requiredPorts: ChildPortRequirements): ChildApplication {
   const doc = graph.entry.owner.manifests.find((m) => m && isModuleKind(m.kind)) as
     | (ResourceManifest & Record<string, unknown>)
     | undefined;
   const record = (doc ?? {}) as Record<string, unknown>;
   const name = typeof doc?.metadata?.name === "string" ? doc.metadata.name : "";
+  const ports = entriesOf(record, "ports");
+  const defaulted = (entry: Record<string, unknown>) => entry.default !== undefined && entry.default !== null;
+  const open = Object.values(ports).some((entry) => !defaulted(entry));
+  const required = open ? requiredPorts(graph) : new Set<string>();
   return {
     source: graph.rootSource,
     name,
     variables: entriesOf(record, "variables"),
     secrets: entriesOf(record, "secrets"),
-    ports: entriesOf(record, "ports"),
+    ports,
+    alwaysResolved: Object.entries(ports)
+      .filter(([port, entry]) => defaulted(entry) || required.has(port))
+      .map(([port]) => port),
     needs: readNeeds(doc).map((need) => ({
       ...need,
       ...resolveNeedType(graph, graph.entry, need.kind),

@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata: { name: PortsApp }
+ports:
+  web: { env: PORT, default: 8080 }
+  api: { env: API_PORT, protocol: tcp, default: 8081 }
+  dns: { env: DNS_PORT, protocol: dns, transport: udp, default: 5353 }
+---
+kind: Self.Listener
+metadata: { name: listeners }
+endpoints:
+  web: { port: !cel "ports.web" }
+  api: { port: !cel "ports.api" }
+  dns: { port: !cel "ports.dns" }
+---
+kind: Telo.Definition
+metadata: { name: Greeter }
+capability: Telo.Invokable
+---
+kind: Telo.Definition
+metadata: { name: Listener }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    endpoints:
+      type: object
+      properties:
+        web: { x-telo-type: Telo.ListenAddress, properties: { port: { x-telo-eval: compile } } }
+        api: { x-telo-type: Telo.ListenAddress, properties: { port: { x-telo-eval: compile } } }
+        dns:
+          x-telo-type: { name: Telo.ListenAddress, transport: udp }
+          properties: { port: { x-telo-eval: compile } }

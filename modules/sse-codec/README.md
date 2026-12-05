@@ -161,7 +161,7 @@ imports:
   Http: oci://ghcr.io/telorun/http-server@<version>
   Stream: oci://ghcr.io/telorun/stream@<version>
 ports:
-  http: { env: PORT, default: 3000 }
+  http: { env: PORT, protocol: http, default: 3000 }
 targets: [!ref server]
 ---
 kind: Telo.Sequence

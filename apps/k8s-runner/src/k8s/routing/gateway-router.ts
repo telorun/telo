@@ -4,6 +4,7 @@ import type { K8sRunnerConfig } from "../../config.js";
 import type { KubeClient } from "../client.js";
 import { is404 } from "../pod-status.js";
 import { createOrReplace } from "./create-or-replace.js";
+import { backendFor } from "./exposure.js";
 import { hostForPort, hostsForPort } from "./session-endpoints.js";
 import { podOwnerRef, sessionObjectName } from "./session-service.js";
 import type {
@@ -120,7 +121,7 @@ export function createGatewayRouter(
     layer: "gateway",
 
     async publish(args: PublishRouteArgs): Promise<PublishedRoute[]> {
-      const tcp = args.ports.filter((p) => p.protocol === "tcp");
+      const tcp = args.ports.filter((p) => backendFor(p, "gateway") === "http");
       const desired = new Set(tcp.map((p) => routeName(args.sessionId, p.port)));
 
       for (const p of tcp) {

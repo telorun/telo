@@ -6,14 +6,8 @@ metadata:
     Test fixture: an in-test OpenTelemetry collector. It accepts OTLP/JSON on
     POST /v1/traces, keeps every body, and answers GET /spans with every span
     received, in arrival order, so a test reads what an application exported.
-imports:
-  Http: ../../../
-  Sql: ../../../../sql
-  SQLite: ../../../../sqlite
-ports:
-  http:
-    env: PORT
-    default: 18521
+imports: { Http: ../../../, Sql: ../../../../sql, SQLite: ../../../../sqlite }
+ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref schema
   - !ref server
@@ -35,21 +29,16 @@ routes:
   - request:
       path: /v1/traces
       method: POST
-      schema:
-        body: { type: object, additionalProperties: true }
+      schema: { body: { type: object, additionalProperties: true } }
     handler: { kind: Sql.Command, connection: !ref db }
     inputs:
       sql: "INSERT INTO payloads (body) VALUES (?)"
       bindings: [ !cel "json(request.body)" ]
     returns:
-      - status: 200
-        content: { application/json: { body: {} } }
-  - request:
-      path: /spans
-      method: GET
+      - { status: 200, content: { application/json: { body: {} } } }
+  - request: { path: /spans, method: GET }
     handler: { kind: Sql.Query, connection: !ref db }
-    inputs:
-      sql: "SELECT body FROM payloads ORDER BY id"
+    inputs: { sql: "SELECT body FROM payloads ORDER BY id" }
     returns:
       - status: 200
         content:
@@ -62,7 +51,6 @@ routes:
 kind: Http.Server
 metadata: { name: server }
 listen:
-  address: 127.0.0.1
   port: !cel "ports.http"
 mounts:
   - path: /

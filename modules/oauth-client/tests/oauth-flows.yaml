@@ -15,8 +15,7 @@ imports:
   JS: ../../javascript
   Assert: ../../assert
 include: [__fixtures__/fake-authorization-server.yaml]
-variables:
-  issuer: { env: OAUTH_TEST_ISSUER, type: string, default: http://127.0.0.1:8991 }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -27,7 +26,7 @@ metadata: { name: tokenStore }
 # server's discovery document, which is what keeps the module provider-neutral.
 kind: OAuth.AuthorizationServer
 metadata: { name: fakeServer }
-issuer: !cel "variables.issuer"
+issuer: !cel "'http://127.0.0.1:' + string(ports.http)"
 ---
 kind: OAuth.Client
 metadata: { name: testClient }
@@ -96,7 +95,7 @@ key: console
 # header wiring at the call site, and no unauthenticated inner request exists.
 kind: HttpClient.Client
 metadata: { name: apiClient }
-baseUrl: !cel "variables.issuer"
+baseUrl: !cel "'http://127.0.0.1:' + string(ports.http)"
 credential: !ref testCredential
 ---
 kind: HttpClient.Request
@@ -151,7 +150,7 @@ steps:
     invoke: !ref browser
     inputs:
       method: GET
-      url: !cel "steps.auth.result.redirectUri + '?code=good-code&iss=' + variables.issuer + '&state=' + steps.auth.result.state"
+      url: !cel "steps.auth.result.redirectUri + '?code=good-code&iss=' + 'http://127.0.0.1:' + string(ports.http) + '&state=' + steps.auth.result.state"
   - name: redirect
     invoke: !ref awaitRedirect
     inputs:
@@ -246,7 +245,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: fakeServer8991 }
-    listen: { address: 127.0.0.1, port: 8991 }
+    listen: { port: !cel "ports.http" }
     contentTypeParsers:
       - { contentType: application/x-www-form-urlencoded }
     mounts:
@@ -334,7 +333,7 @@ steps:
   # ---- Browser-served callback ---------------------------------------------
   - name: browserAuth
     invoke: !ref authorize
-    inputs: { redirectUri: http://127.0.0.1:8991/callback, key: web-user }
+    inputs: { redirectUri: !interpolate "http://127.0.0.1:${{ ports.http }}/callback", key: web-user }
   # The server advertises that it sends `iss`, so a callback without one is refused
   # rather than skipped — the case a mix-up attack produces.
   - name: callbackNoIss
@@ -349,7 +348,7 @@ steps:
       expected: issuer_missing
   - name: browserAuth2
     invoke: !ref authorize
-    inputs: { redirectUri: http://127.0.0.1:8991/callback, key: web-user }
+    inputs: { redirectUri: !interpolate "http://127.0.0.1:${{ ports.http }}/callback", key: web-user }
   - name: callbackWrongIss
     invoke: !ref handleCallback
     inputs:
@@ -363,13 +362,13 @@ steps:
       expected: issuer_mismatch
   - name: browserAuth3
     invoke: !ref authorize
-    inputs: { redirectUri: http://127.0.0.1:8991/callback, key: web-user }
+    inputs: { redirectUri: !interpolate "http://127.0.0.1:${{ ports.http }}/callback", key: web-user }
   - name: callbackOk
     invoke: !ref handleCallback
     inputs:
       code: good-code
       state: !cel "steps.browserAuth3.result.state"
-      iss: !cel "variables.issuer"
+      iss: !cel "'http://127.0.0.1:' + string(ports.http)"
   - name: assertCallbackOk
     invoke: !ref assertEquals
     inputs:
@@ -381,7 +380,7 @@ steps:
     inputs:
       code: good-code
       state: !cel "steps.browserAuth3.result.state"
-      iss: !cel "variables.issuer"
+      iss: !cel "'http://127.0.0.1:' + string(ports.http)"
   - name: assertReplayRefused
     invoke: !ref assertEquals
     inputs:

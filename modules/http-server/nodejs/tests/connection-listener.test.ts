@@ -165,7 +165,12 @@ function handed() {
 describe("ConnectionListener on a host-supplied socket", () => {
   it("serves a WebSocket upgrade over a handed connection, the bytes after its head included, and releases at close", async () => {
     let accept: ((connection: HandedConnection) => void) | undefined;
-    const claim = { address: "127.0.0.1", released: 0, release: async () => void claim.released++ };
+    const claim = {
+      address: "127.0.0.1",
+      suppliedBy: "host" as const,
+      released: 0,
+      release: async () => void claim.released++,
+    };
     const listener = new ConnectionListener({
       address: "0.0.0.0",
       port: 53817,
@@ -188,7 +193,7 @@ describe("ConnectionListener on a host-supplied socket", () => {
       socket.on("data", (chunk: Buffer) => socket.write(`echo:${chunk.toString()}`));
     });
     await listener.listen();
-    expect(listener.suppliedAddress).toBe("127.0.0.1");
+    expect(listener.suppliedSocket).toEqual({ address: "127.0.0.1", suppliedBy: "host" });
 
     const peer = handed();
     accept!(peer.connection);

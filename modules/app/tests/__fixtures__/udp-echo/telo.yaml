@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata:
+  name: UdpEcho
+  version: 1.0.0
+  description: A child application serving a udp echo on its one port.
+imports: { Udp: ../udp-kit }
+ports: { echo: { env: ECHO_PORT, protocol: acme-echo, transport: udp } }
+targets:
+  - !ref echo
+---
+kind: Udp.Echo
+metadata: { name: echo }
+listen: { port: !cel "ports.echo" }

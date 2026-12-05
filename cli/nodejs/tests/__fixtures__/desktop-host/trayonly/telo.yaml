@@ -4,8 +4,8 @@ metadata:
   version: 1.0.0
   description: A tray icon and one window declared hidden, so the application opens no visible window of its own.
 lang: en
-imports: { Desktop: ../../../../../../modules/desktop }
-ports: { http: { env: DESKTOP_TRAYONLY_PORT } }
+imports: { Desktop: ../../../../../../modules/desktop, Http: ../../../../../../modules/http-server }
+ports: { http: { env: DESKTOP_TRAYONLY_PORT, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost
@@ -27,3 +27,9 @@ host: !ref desktopHost
 icon: !module-path icon.png
 menu:
   - { type: item, label: Quit, action: { invoke: { kind: Desktop.Quit, host: !ref desktopHost } } }
+---
+# Reads the port the host holds but is no target, so nothing claims the socket.
+kind: Http.Server
+metadata: { name: unclaimed }
+listen: { port: !cel "ports.http" }
+mounts: []

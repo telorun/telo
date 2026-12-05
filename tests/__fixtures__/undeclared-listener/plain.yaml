@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: PlainPort, version: 0.0.0 }
+imports: { Acme: ./acme-plain }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+---
+kind: Acme.Server
+metadata: { name: server }
+port: !cel "ports.http"

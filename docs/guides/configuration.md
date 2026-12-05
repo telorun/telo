@@ -16,6 +16,7 @@ metadata:
 ports:
   http:
     env: PORT
+    protocol: http
     default: 8080
 variables:
   apiBaseUrl:
@@ -142,6 +143,7 @@ variables:
 ports:
   http:
     env: PORT
+    protocol: http
     arg: port                       # --port 9000
     default: 8080
 ```
@@ -194,18 +196,19 @@ secret, systemd `EnvironmentFile`, a wrapper that fetches from Vault and
 ports:
   http:
     env: PORT
-    protocol: tcp     # tcp (default) | udp
+    protocol: http    # what the port speaks; transport: tcp (default) | udp
+    exposure: network # network (default) | local
     default: 8080
 ```
 
-The value is implicitly a port integer (1–65535), so no `type:` is written. Two
+The value is implicitly a port integer (1–65535; `0` asks for a free port), so no `type:` is written. Two
 things follow from declaring it rather than hardcoding a number:
 
 - A binding resource reads `!cel "ports.http"` as the single source of truth,
   so the value in the container's `-p` flag and the value the server binds
   cannot drift apart.
-- The analyzer brands each port by protocol, so wiring a UDP port into a field
-  that wants a TCP one is a static error even though both are integers.
+- The analyzer brands each port by transport and carries its protocol, so wiring a UDP port into a field
+  that wants a TCP one, or an `https` port into a plain-HTTP endpoint, is a static error even though both are integers.
 
 ## Passing configuration into an import
 
@@ -246,7 +249,7 @@ imports:
 targets:
   - !ref server
 ports:
-  http: { env: PORT, default: 4444 }
+  http: { env: PORT, protocol: http, default: 4444 }
 variables:
   apiBaseUrl: { env: API_BASE_URL, type: string, default: https://api.example.com }
 secrets:

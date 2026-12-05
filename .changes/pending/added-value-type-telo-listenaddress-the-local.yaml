@@ -1,0 +1,12 @@
+units:
+  sdk: Added
+  templating: Added
+body: "Value type `Telo.ListenAddress`, the local endpoint a server binds: `{ address,
+  port, tls? }` with `address` defaulting to `0.0.0.0`, and type arguments `transport`
+  (`tcp` | `udp`, picking `Telo.TcpPort` or `Telo.UdpPort` for `port`), `protocol` and
+  `tlsProtocol` (the protocol `port` must carry without and with `tls`). It is a
+  structural shape — a `json` entry over `object` declaring `members`, composed into the
+  slot's own properties by `structuralShapeSchema` — with new parameter roles
+  `memberType` and `memberArgument` and the entry key `bind`. A `token` argument may now
+  be a list, read as a set: a source fits a slot when its tokens are within the slot's
+  (`protocol: [http, https]`)."

@@ -19,6 +19,10 @@ imports:
   AuthBearer: ../../auth-bearer
   Auth: ../../auth
   Jose: ../../jose
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -40,17 +44,17 @@ routes:
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:8975
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Client
 metadata: { name: rootClient }
-baseUrl: http://127.0.0.1:8976
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http2 }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Client
 metadata: { name: gatewayClient }
-baseUrl: http://127.0.0.1:8978
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http3 }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -70,7 +74,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8975 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /api
         mount: !ref api
@@ -92,7 +96,7 @@ with:
               from: { kind: Http.FromAuthorization, schemes: [Bearer] }
   - kind: Http.Server
     metadata: { name: rootServer }
-    listen: { address: 127.0.0.1, port: 8976 }
+    listen: { port: !cel "ports.http2" }
     mounts:
       - path: /
         mount: !ref api
@@ -103,7 +107,7 @@ with:
         protectedResource: {}
   - kind: Http.Server
     metadata: { name: gatewayServer }
-    listen: { address: 127.0.0.1, port: 8978 }
+    listen: { port: !cel "ports.http3" }
     trustProxy: true
     mounts:
       - path: /
@@ -160,7 +164,7 @@ steps:
           status: 200
           type: application/json
           body:
-            resource: http://127.0.0.1:8975/api
+            resource: !interpolate "http://127.0.0.1:${{ ports.http }}/api"
             authorization_servers: ["https://login.test"]
             bearer_methods_supported: [header, query]
             scopes_supported: ["orders:read", "orders:write"]
@@ -168,12 +172,12 @@ steps:
             resource_documentation: https://docs.test/orders
         refused:
           status: 401
-          challenge: 'Bearer resource_metadata="http://127.0.0.1:8975/.well-known/oauth-protected-resource/api"'
+          challenge: !interpolate 'Bearer resource_metadata="http://127.0.0.1:${{ ports.http }}/.well-known/oauth-protected-resource/api"'
         plainDocument: 404
         plainRefused: Bearer
         rootDocument:
-          resource: http://127.0.0.1:8976/
+          resource: !interpolate "http://127.0.0.1:${{ ports.http2 }}/"
           authorization_servers: ["https://login.test"]
           bearer_methods_supported: [header]
-        rootRefused: 'Bearer resource_metadata="http://127.0.0.1:8976/.well-known/oauth-protected-resource"'
-        gatewayDocument: { resource: http://127.0.0.1:8978/ }
+        rootRefused: !interpolate 'Bearer resource_metadata="http://127.0.0.1:${{ ports.http2 }}/.well-known/oauth-protected-resource"'
+        gatewayDocument: { resource: !interpolate "http://127.0.0.1:${{ ports.http3 }}/"}

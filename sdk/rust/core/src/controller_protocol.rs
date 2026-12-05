@@ -18,6 +18,7 @@ mod tests {
 
     use serde_json::Value as Json;
 
+    use crate::host_listener::{listener_claim_answer_form, read_peer, ListenerTransport, MAX_DATAGRAM_BYTES};
     use crate::typed_frame::{decode_typed_frame, encode_typed_frame, CelValue};
 
     const FRAMING: &str = include_str!("../../../controller-protocol/vectors/framing.json");
@@ -255,9 +256,34 @@ mod tests {
         assert_eq!(missing, Vec::<String>::new());
     }
 
+    #[test]
+    fn reads_every_peer_a_valid_body_names_and_refuses_every_one_an_invalid_body_is_refused_for() {
+        let file = vectors(MESSAGES);
+        let mut read = 0;
+        for row in rows(&file, "valid") {
+            if let Some(peer) = row["body"].get("peer") {
+                let peer = peer.as_str().expect("peer");
+                read_peer(peer).unwrap_or_else(|err| panic!("{}: {err}", text(row, "message")));
+                read += 1;
+            }
+        }
+        let mut refused = 0;
+        for row in rows(&file, "invalid") {
+            if row["pointer"] != "/peer" {
+                continue;
+            }
+            if let Some(peer) = row["body"].get("peer") {
+                assert!(read_peer(peer.as_str().expect("peer")).is_err(), "{}", text(row, "name"));
+                refused += 1;
+            }
+        }
+        assert!(read > 0 && refused > 0, "the message vectors name peers both ways ({read}, {refused})");
+    }
+
     struct Outstanding {
         message: String,
         session: Option<String>,
+        payload: Json,
         from: String,
         synchronous: bool,
         index: usize,
@@ -265,6 +291,8 @@ mod tests {
     }
 
     struct Channel {
+        datagram: bool,
+        credited: bool,
         granted: i64,
         spent: i64,
         next_seq: u64,
@@ -297,6 +325,11 @@ mod tests {
             let is_request = envelope.id % 2 == if from == "kernel" { 0 } else { 1 };
             let payload = &envelope.payload;
 
+            // §8: a peer is read by the SDK's one grammar wherever a frame names one.
+            if let Some(peer) = payload.get("peer") {
+                read_peer(peer.as_str().expect("peer")).unwrap_or_else(|err| panic!("{at}: {err}"));
+            }
+
             if is_request && message == "Session.Open" {
                 open.insert(payload["session"].as_str().expect("session").to_string());
             }
@@ -321,6 +354,7 @@ mod tests {
                         Outstanding {
                             message: message.clone(),
                             session: envelope.session.clone(),
+                            payload: payload.clone(),
                             from: from.clone(),
                             synchronous: entry["synchronous"].as_bool().expect("synchronous"),
                             index,
@@ -342,6 +376,16 @@ mod tests {
                 let members: Vec<&String> = payload.as_object().expect("a response payload").keys().collect();
                 assert_eq!(members.len(), 1, "{at}: a response payload carries exactly 'ok' or 'error'");
                 if members[0] == "ok" {
+                    // §9.4: the answer's form is the one its claim's transport names.
+                    if message == "Listener.Claim" {
+                        let transport = match request.payload["transport"].as_str() {
+                            None | Some("tcp") => Some(ListenerTransport::Tcp),
+                            Some("udp") => Some(ListenerTransport::Udp),
+                            Some(other) => panic!("{at}: a claim names transport '{other}'"),
+                        };
+                        listener_claim_answer_form(transport, &payload["ok"])
+                            .unwrap_or_else(|err| panic!("{at}: {err}"));
+                    }
                     if message == "Session.Close" {
                         if let Some(session) = &request.session {
                             open.remove(session);
@@ -362,11 +406,19 @@ mod tests {
             }
 
             // §8: a chunk sits between its channel's Open and Close, in seq order,
-            // and within the credit granted to it.
+            // and within the credit granted to it; it names a peer exactly on a
+            // datagram channel, and a datagram chunk is at most one whole datagram.
             if message == "Channel.Open" {
                 channels.insert(
                     payload["channelId"].as_str().expect("channelId").to_string(),
-                    Channel { granted: payload["credit"].as_i64().expect("credit"), spent: 0, next_seq: 0, closed: false },
+                    Channel {
+                        datagram: payload["purpose"].as_str() == Some("datagram"),
+                        credited: false,
+                        granted: payload["credit"].as_i64().expect("credit"),
+                        spent: 0,
+                        next_seq: 0,
+                        closed: false,
+                    },
                 );
             } else if ["Channel.Credit", "Channel.Data", "Channel.Close"].contains(&message.as_str()) {
                 let id = payload["channelId"].as_str().expect("channelId").to_string();
@@ -375,7 +427,16 @@ mod tests {
                     .unwrap_or_else(|| panic!("{at} names channel '{id}', which is not open"));
                 assert!(!channel.closed, "{at} follows channel '{id}''s close");
                 match message.as_str() {
-                    "Channel.Credit" => channel.granted += payload["bytes"].as_i64().expect("bytes"),
+                    "Channel.Credit" => {
+                        let bytes = payload["bytes"].as_i64().expect("bytes");
+                        // §8: a datagram channel's receiver first grants at least one whole datagram.
+                        assert!(
+                            !channel.datagram || channel.credited || bytes >= MAX_DATAGRAM_BYTES as i64,
+                            "{at}: a datagram channel's first credit grants {bytes} bytes, under {MAX_DATAGRAM_BYTES}"
+                        );
+                        channel.credited = true;
+                        channel.granted += bytes;
+                    }
                     "Channel.Data" => {
                         assert_eq!(
                             payload["seq"].as_u64().expect("seq"),
@@ -383,7 +444,17 @@ mod tests {
                             "{at}: seq starts at 0 and increases by one"
                         );
                         channel.next_seq += 1;
-                        channel.spent += payload["byteLength"].as_i64().expect("byteLength");
+                        assert_eq!(
+                            payload.get("peer").is_some(),
+                            channel.datagram,
+                            "{at}: a chunk names a peer exactly when its channel's purpose is datagram"
+                        );
+                        let length = payload["byteLength"].as_i64().expect("byteLength");
+                        assert!(
+                            !channel.datagram || length <= MAX_DATAGRAM_BYTES as i64,
+                            "{at}: a datagram chunk of {length} bytes exceeds {MAX_DATAGRAM_BYTES}"
+                        );
+                        channel.spent += length;
                         assert!(
                             channel.spent <= channel.granted,
                             "{at} spends {} bytes of {} granted",

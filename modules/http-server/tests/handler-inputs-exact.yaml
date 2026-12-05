@@ -11,6 +11,9 @@ imports:
   HttpClient: ../../http-client
   Run: ../../run
   Assert: ../../assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -35,7 +38,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 9318 }
+    listen: { port: !cel "ports.http" }
     notFoundHandler:
       invoke: { kind: Run.Value, value: !cel "inputs" }
       returns:
@@ -45,7 +48,7 @@ with:
       - { path: /, mount: !ref api }
   - kind: Http.Server
     metadata: { name: emptyServer }
-    listen: { address: 127.0.0.1, port: 9319 }
+    listen: { port: !cel "ports.http2" }
     notFoundHandler:
       invoke: { kind: Run.Value, value: !cel "inputs" }
       inputs: {}
@@ -58,13 +61,17 @@ targets:
   - !ref emptyServer
 steps:
   - name: omitted
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:9318/omitted, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/omitted" }
   - name: written
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:9318/written, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/written" }
   - name: notFoundOmitted
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:9318/nothing-here, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/nothing-here" }
   - name: notFoundEmpty
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:9319/nothing-here, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/nothing-here" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

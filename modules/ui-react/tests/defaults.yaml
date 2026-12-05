@@ -22,56 +22,73 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/defaults/telo.yaml
-    ports: { http: 19370 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
 steps:
   - name: plainPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/page?path=/" }
   - name: emptyPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/empty/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/empty/_telo/ui/page?path=/" }
   - name: elementsPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/elements/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/elements/_telo/ui/page?path=/" }
   - name: plainApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/app" }
   - name: plainLayout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:19370/plain/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/plain/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
   - name: emptyLayout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:19370/empty/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/empty/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
   - name: elementsLayout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:19370/elements/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/elements/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
   - name: plainNarrow
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/page?path=/narrow" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/page?path=/narrow" }
   - name: smallPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/small/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/small/_telo/ui/page?path=/" }
   - name: customApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/custom/_telo/ui/app" }
   - name: customPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/custom/_telo/ui/page?path=/" }
   - name: customNarrow
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/page?path=/narrow" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/custom/_telo/ui/page?path=/narrow" }
   - name: customExtras
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/page?path=/extras" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/custom/_telo/ui/page?path=/extras" }
   - name: plainExtras
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/page?path=/extras" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/page?path=/extras" }
   - name: sizedPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/sized/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/sized/_telo/ui/page?path=/" }
   - name: foldingApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/folding/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/folding/_telo/ui/app" }
   - name: foldingLayout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:19370/folding/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/folding/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
   - name: foldingPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/folding/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/folding/_telo/ui/page?path=/" }
   - name: legacyPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/legacy/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/legacy/_telo/ui/page?path=/" }
   - name: customCounted
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/custom/_telo/ui/page?path=/counted" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/custom/_telo/ui/page?path=/counted" }
   - name: plainCounted
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19370/plain/_telo/ui/page?path=/counted" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/page?path=/counted" }
   - name: verifyOmitted
     invoke: { kind: Assert.Equals }
     inputs:

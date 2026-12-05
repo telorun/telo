@@ -8,6 +8,7 @@ metadata:
     and the SPA fallback (an unmatched deep path returns the index, not a 404), so
     client-side routing survives a refresh.
 imports: { Http: ../, JS: ../../javascript, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -47,7 +48,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8971 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref site
@@ -55,7 +56,7 @@ targets:
   - !ref server
 steps:
   - name: hitIndex
-    inputs: { url: http://127.0.0.1:8971/ }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/"}
     invoke: !ref fetch
   - name: assertIndex
     inputs:
@@ -69,7 +70,7 @@ steps:
         required: [ status, hasMarker ]
 
   - name: hitAsset
-    inputs: { url: http://127.0.0.1:8971/app.js }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/app.js"}
     invoke: !ref fetch
   - name: assertAsset
     inputs:
@@ -84,7 +85,7 @@ steps:
         required: [ status, isJs, hasMarker ]
 
   - name: hitDeepLink
-    inputs: { url: http://127.0.0.1:8971/some/client/route }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/some/client/route"}
     invoke: !ref fetch
   - name: assertDeepLink
     inputs:

@@ -25,7 +25,8 @@
           "runtime.stdin",
           "runtime.stdout",
           "runtime.stderr",
-          "connection"
+          "connection",
+          "datagram"
         ]
       },
       "instance": {

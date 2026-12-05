@@ -9,12 +9,13 @@ metadata:
 imports:
   Suite:
     source: ../../api-key-sql/tests/__fixtures__/store-suite
-    variables: { port: 9331 }
+    variables: { port: !cel "ports.http" }
     resources:
       store: !ref store
       boundedStore: !ref boundedStore
   SQLite: ../../sqlite
   Keys: ../
+ports: { http: { env: PORT, protocol: http, default: 0 } }
 targets:
   - !ref appSchema
   - !ref Suite.listing

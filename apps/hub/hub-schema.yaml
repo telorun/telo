@@ -1043,6 +1043,63 @@ migrations:
               OR COALESCE(root_kind, '') = 'Builtins'
               OR COALESCE(reach @> ARRAY[wanted]::text[], FALSE)
         $$
+  # A port's transport and exposure, beside its application protocol, as
+  # `telo module manifest --json` reports them. NULL on a row ingested before the
+  # columns existed; the ingest revision that writes them re-ingests every version.
+  "20261205090000_AddPortTransportExposure":
+    statements:
+      - ALTER TABLE application_inputs ADD COLUMN transport TEXT, ADD COLUMN exposure TEXT
+      - |
+        CREATE OR REPLACE FUNCTION application_contract(mid BIGINT, ver TEXT) RETURNS JSON
+        LANGUAGE sql STABLE STRICT AS $$
+          SELECT CASE WHEN mv.root_kind = 'Application' THEN json_build_object(
+            'variables', (SELECT COALESCE(json_agg((jsonb_build_object(
+                'name', i.name, 'description', i.description, 'required', i.required,
+                'env', i.env,
+                'arg', CASE i.arg_form
+                         WHEN 'flag' THEN jsonb_build_object('form', 'flag', 'flag', i.arg_flag,
+                                                             'short', i.arg_short)
+                         WHEN 'position' THEN jsonb_build_object('form', 'position',
+                                                                 'position', i.arg_position)
+                       END,
+                'schema', i.schema)
+                || CASE WHEN i.default_value IS NULL THEN '{}'::jsonb
+                        ELSE jsonb_build_object('default', i.default_value) END
+                || CASE WHEN i.required_when IS NULL THEN '{}'::jsonb
+                        ELSE jsonb_build_object('requiredWhen', i.required_when) END
+              ) ORDER BY i.ordinal), '[]'::json)
+              FROM application_inputs i
+              WHERE i.module_id = mid AND i.version = ver AND i.block = 'variables'),
+            'secrets', (SELECT COALESCE(json_agg((jsonb_build_object(
+                'name', i.name, 'description', i.description, 'required', i.required,
+                'env', i.env, 'schema', i.schema)
+                || CASE WHEN i.required_when IS NULL THEN '{}'::jsonb
+                        ELSE jsonb_build_object('requiredWhen', i.required_when) END
+              ) ORDER BY i.ordinal), '[]'::json)
+              FROM application_inputs i
+              WHERE i.module_id = mid AND i.version = ver AND i.block = 'secrets'),
+            'ports', (SELECT COALESCE(json_agg((jsonb_build_object(
+                'name', i.name, 'description', i.description, 'required', i.required,
+                'env', i.env,
+                'arg', CASE i.arg_form
+                         WHEN 'flag' THEN jsonb_build_object('form', 'flag', 'flag', i.arg_flag,
+                                                             'short', i.arg_short)
+                         WHEN 'position' THEN jsonb_build_object('form', 'position',
+                                                                 'position', i.arg_position)
+                       END,
+                'protocol', i.protocol, 'transport', i.transport, 'exposure', i.exposure)
+                || CASE WHEN i.default_value IS NULL THEN '{}'::jsonb
+                        ELSE jsonb_build_object('default', i.default_value) END
+                || CASE WHEN i.required_when IS NULL THEN '{}'::jsonb
+                        ELSE jsonb_build_object('requiredWhen', i.required_when) END
+              ) ORDER BY i.ordinal), '[]'::json)
+              FROM application_inputs i
+              WHERE i.module_id = mid AND i.version = ver AND i.block = 'ports'),
+            'dimensions', COALESCE(mv.application_dimensions, '[]'::jsonb)
+          ) END
+          FROM module_versions mv
+          WHERE mv.module_id = mid AND mv.version = ver
+        $$
 ---
 # CLAIM — the single statement that decides a version is due and mints the
 # identity of the attempt that will ingest it.

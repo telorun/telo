@@ -4,7 +4,7 @@ metadata:
   version: 1.0.0
   description: A point whose hold is zero.
 imports: { Rendezvous: ../../../, Http: ../../../../http-server }
-ports: { http: { env: PORT, protocol: tcp, default: 8081 } }
+ports: { http: { env: PORT, protocol: http, default: 8081 } }
 targets:
   - !ref server
 ---

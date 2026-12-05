@@ -25,6 +25,7 @@ imports:
   Assert: ../../assert
 variables:
   raisedLimit: { env: HTTP_BODY_LIMIT_TEST_RAISED, type: integer, default: 256 }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
   - !ref dispatches
@@ -130,7 +131,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8972 }
+    listen: { port: !cel "ports.http" }
     maxBodyBytes: 64
     contentTypeParsers:
       - { contentType: application/octet-stream, stream: true }
@@ -148,7 +149,7 @@ steps:
 
   - name: buffered
     inputs:
-      url: http://127.0.0.1:8972/api/buffered
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/buffered"
       method: POST
       headers: { content-type: application/json }
       body: !cel "steps.document.result"
@@ -175,7 +176,7 @@ steps:
 
   - name: raised
     inputs:
-      url: http://127.0.0.1:8972/api/raised
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/raised"
       method: POST
       headers: { content-type: application/json }
       body: !cel "steps.document.result"
@@ -189,7 +190,7 @@ steps:
   # 20 bytes: under the server's limit, over this route's.
   - name: lowered
     inputs:
-      url: http://127.0.0.1:8972/api/lowered
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/lowered"
       method: POST
       headers: { content-type: application/json }
       body: '{"padding":"012345"}'
@@ -210,7 +211,7 @@ steps:
     invoke: { kind: Stream.Of }
   - name: streamed
     inputs:
-      url: http://127.0.0.1:8972/api/streamed
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/streamed"
       method: POST
       headers: { content-type: application/octet-stream }
       body: !cel "steps.chunks.result.output"
@@ -242,7 +243,7 @@ steps:
     invoke: { kind: Stream.Of }
   - name: form
     inputs:
-      url: http://127.0.0.1:8972/api/form
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/form"
       method: POST
       headers: { content-type: multipart/form-data; boundary=b }
       body: !cel "steps.formChunks.result.output"
@@ -258,7 +259,7 @@ steps:
   # A mount that is not an Http.Api is held to the server's limit all the same.
   - name: mcp
     inputs:
-      url: http://127.0.0.1:8972/mcp
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
       method: POST
       headers: { content-type: application/json }
       body: !cel "steps.document.result"

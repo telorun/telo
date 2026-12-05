@@ -12,7 +12,7 @@ variables:
   expectedToken: { env: FIXTURE_EXPECTED_TOKEN, type: string, default: s3cret-token }
   expectCode: { env: EXPECT_CODE, type: string }
   expectMessage: { env: EXPECT_MESSAGE, type: string }
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

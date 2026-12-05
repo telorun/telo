@@ -1,0 +1,35 @@
+kind: Telo.Library
+metadata:
+  name: UdpKit
+  version: 1.0.0
+  description: >-
+    A udp echo server serving the socket held for its port, and a call that sends
+    one datagram to a local port and returns the answer.
+exports: { kinds: [Echo, Exchange] }
+---
+kind: Telo.Definition
+metadata: { name: Echo }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/udp-kit.mjs#echo]
+schema:
+  type: object
+  additionalProperties: false
+  required: [listen]
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, transport: udp, protocol: acme-echo }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: Exchange }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/udp-kit.mjs#exchange]
+schema: { type: object, additionalProperties: false }
+inputType:
+  type: object
+  additionalProperties: false
+  required: [port, text]
+  properties: { port: { type: integer }, text: { type: string } }
+outputType: { type: object, required: [answer], properties: { answer: { type: string } } }

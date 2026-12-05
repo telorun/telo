@@ -2,6 +2,7 @@ import {
   DESKTOP_HOST_TYPE,
   PUBLIC_URL_SECONDARY_TEMPLATE_ENV,
   PUBLIC_URL_TEMPLATE_ENV,
+  readApplicationContract,
   type NeedEnvironmentEntry,
 } from "@telorun/analyzer";
 import type { Share, SharesFeature } from "@telorun/runner-protocol";
@@ -21,12 +22,19 @@ import { refusalOfSignIn, ShareRefusal } from "./share-refusal.js";
 import { shareNameFor } from "./share-names.js";
 import { shareOwnAddress, sharePageAddress } from "./share-page-address.js";
 
+/** A port a share tunnels: a `network` one over tcp. */
+function isTunnelled(port: { transport: string; exposure: string }): boolean {
+  return port.transport === "tcp" && port.exposure === "network";
+}
+
 /** What a booted kernel tells the share about the ports it resolved. */
 export interface SharedKernel {
   getResolvedPorts(): ReadonlyArray<{
     name: string;
     port: number;
-    protocol: "tcp" | "udp";
+    protocol: string;
+    transport: "tcp" | "udp";
+    exposure: "network" | "local";
     publicUrls?: Array<{ need: string; host: string }>;
   }>;
   readonly needTable?: { environment: readonly NeedEnvironmentEntry[] };
@@ -73,8 +81,11 @@ export async function prepareShare(options: ShareOptions): Promise<ShareSession 
       `${application} declares Telo.DesktopHost, whose window admission answers every visitor 403`,
     );
   }
-  const ports = (loaded.root.ports ?? {}) as Record<string, { protocol?: string } | null>;
-  if (!Object.values(ports).some((port) => port?.protocol !== "udp")) {
+  const { ports } = readApplicationContract(loaded.root, {
+    inputs: loaded.requirements.inputs,
+    dimensions: loaded.dimensions,
+  })!;
+  if (!ports.some(isTunnelled)) {
     throw new ShareRefusal("ERR_SHARE_APP_UNSUPPORTED", `${application} declares no tcp port`);
   }
 
@@ -169,7 +180,7 @@ export class ShareSession {
    *  shared — the whole table the first time, the ports a reload added after. */
   loaded(kernel: SharedKernel): void {
     const resolved = kernel.getResolvedPorts();
-    const tcp = resolved.filter((port) => port.protocol === "tcp");
+    const tcp = resolved.filter(isTunnelled);
     this.tcpPorts = new Set(tcp.map((port) => port.port));
     this.shareHosts = this.hostsOf(kernel, tcp);
     this.tunnel.setPorts(tcp.map<SharePort>(({ name, port }) => ({ name, port })));
@@ -180,7 +191,7 @@ export class ShareSession {
       for (const port of tcp) this.shared.add(portKey(port));
       return;
     }
-    const added = resolved.filter((port) => port.protocol === "tcp" && !this.shared.has(portKey(port)));
+    const added = resolved.filter((port) => isTunnelled(port) && !this.shared.has(portKey(port)));
     for (const port of tcp) this.shared.add(portKey(port));
     if (added.length === 0) return;
     outErrLine("Reloaded: now also sharing");
@@ -241,8 +252,12 @@ export class ShareSession {
     const rows: string[][] = [];
     const outside: string[][] = [];
     for (const port of ports) {
-      if (port.protocol === "udp") {
+      if (port.transport === "udp") {
         rows.push([port.name, `${port.port}/udp`, "not shared: udp"]);
+        continue;
+      }
+      if (port.exposure === "local") {
+        rows.push([port.name, String(port.port), "not shared: local"]);
         continue;
       }
       const own = template.replaceAll("{port}", String(port.port));

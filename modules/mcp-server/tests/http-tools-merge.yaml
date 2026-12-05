@@ -6,6 +6,7 @@ imports:
   Http: ../../http-server
   JS: ../../javascript
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref testRun ]
 ---
 kind: JS.Script
@@ -123,13 +124,13 @@ metadata: { name: testRun }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8953 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /mcp, mount: !ref mcpHttp }
 targets: [ !ref server ]
 steps:
   - name: listTools
-    inputs: { url: http://127.0.0.1:8953/mcp, method: tools/list }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp", method: tools/list }
     invoke: !ref mcpFetch
   - name: assertListed
     inputs:
@@ -148,7 +149,7 @@ steps:
 
   - name: callWeather
     inputs:
-      url: http://127.0.0.1:8953/mcp
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
       method: tools/call
       params: { name: get_weather, arguments: { city: Mars } }
     invoke: !ref mcpFetch
@@ -164,7 +165,7 @@ steps:
 
   - name: callDb
     inputs:
-      url: http://127.0.0.1:8953/mcp
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
       method: tools/call
       params: { name: count_rows, arguments: { table: users } }
     invoke: !ref mcpFetch

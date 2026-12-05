@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: Hello, version: 1.0.0 }
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

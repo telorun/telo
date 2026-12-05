@@ -6,7 +6,7 @@ imports:
   Ui: ../../../
   UiReact: ../../../../ui-react
   DataModel: ../../../../data-model
-ports: { http: { env: PORT, protocol: tcp, default: 8160 } }
+ports: { http: { env: PORT, protocol: http, default: 0 } }
 translations:
   catalogs: [{ kind: Ui.Translations, lang: en, messages: { saving: Saving the draft…, retry: Try again } }]
 targets:

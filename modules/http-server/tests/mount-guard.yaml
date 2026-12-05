@@ -9,6 +9,7 @@ metadata:
     built-in 500 envelope. CORS preflight, a sibling mount without a guard and a
     request matching no route never reach it.
 imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -34,7 +35,7 @@ routes:
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:8966
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -46,7 +47,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8966 }
+    listen: { port: !cel "ports.http" }
     cors:
       origin: "*"
       methods: [ GET, POST, OPTIONS ]

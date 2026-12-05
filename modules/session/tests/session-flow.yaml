@@ -17,12 +17,13 @@ imports:
   KvStoreMemory: ../../kv-store-memory
   HttpClient: ../../http-client
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:9341
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -34,7 +35,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 9341 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /entry
         mount: !ref entry

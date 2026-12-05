@@ -11,12 +11,13 @@ imports:
   App: ../../../../modules/app
   HttpClient: ../../../../modules/http-client
   Assert: ../../../../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: HttpClient.Client
 metadata: { name: api }
-baseUrl: http://127.0.0.1:8847
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 credential: { kind: HttpClient.BearerToken, token: local-dev-token }
 ---
 kind: HttpClient.Request
@@ -29,19 +30,18 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8847 }
+    ports: { http: !cel "ports.http" }
     # Two writes a minute, so the third one this test sends is the refused one.
     variables: { writeLimit: 2 }
 targets:
   - !ref app
 steps:
   - name: health
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8847/healthz, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/healthz" }
   - name: anonymous
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8847/v1/bookmarks
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/v1/bookmarks" }
   - name: verifyGuard
     invoke: { kind: Assert.Equals }
     inputs:

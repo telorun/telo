@@ -2,7 +2,7 @@ kind: Telo.Application
 metadata: { name: Broken, version: 1.0.0 }
 lang: en
 imports: { Desktop: ../../.. }
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

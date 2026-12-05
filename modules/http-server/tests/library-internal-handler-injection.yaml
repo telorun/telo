@@ -24,6 +24,7 @@ imports:
   Lib: ./__fixtures__/internal-handler-lib
   HttpClient: ../../http-client
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -32,7 +33,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8957 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref Lib.api
@@ -40,11 +41,8 @@ targets:
   - !ref server
 steps:
   - name: hit
-    inputs: {}
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8957/greet?name=World
-      method: GET
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/greet?name=World" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: assertOk
     inputs:
       status: !cel "steps.hit.result.status"

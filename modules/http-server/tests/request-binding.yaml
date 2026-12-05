@@ -9,12 +9,13 @@
 kind: Telo.Application
 metadata: { name: HttpServerRequestBindingTest, version: 1.0.0 }
 imports: { Server: ../, Http: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: Http.Client
 metadata: { name: client }
-baseUrl: "http://127.0.0.1:8993"
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -49,7 +50,7 @@ with:
                   computed: !cel "{'echo': request.query.page}"
   - kind: Server.Server
     metadata: { name: srv }
-    listen: { port: 8993 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref api

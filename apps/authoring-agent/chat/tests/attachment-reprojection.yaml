@@ -28,6 +28,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/attachment-reprojection
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -299,17 +302,17 @@ steps:
         - kind: App.Instance
           metadata: { name: stub }
           source: ./__fixtures__/provider-stub/telo.yaml
-          ports: { http: 18580 }
+          ports: { http: !cel "ports.http" }
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18581 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18580/mcp
-            modelEndpoint: http://127.0.0.1:18580/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
             # The seeded turn has no recent activity; retention must not take it.
             retentionDays: 3650
           secrets: { anthropicApiKey: stub-key }
@@ -328,18 +331,19 @@ steps:
             sql: "SELECT content FROM messages WHERE turn_id = ? AND seq = 0"
             bindings: [ 0190a000-0000-7000-8000-00000000d001 ]
         - name: start
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18581/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
             body: { conversationId: 0190a000-0000-7000-8000-00000000c001, message: and now? }
         - name: events
           timeout: 30000
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18581/chat/${{ steps.start.result.body.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.start.result.body.turnId }}/events"
             responseType: text
         - name: sent
           invoke: { kind: HttpClient.Request }
-          inputs: { url: http://127.0.0.1:18580/requests }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
       outputs:
         projected: !cel "parseJson(steps.projected.result.rows[0].content)"
         finished: !cel "steps.events.result.body.contains('\"type\":\"finish\"')"

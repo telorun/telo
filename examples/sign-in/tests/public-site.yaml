@@ -29,7 +29,7 @@ with:
   - kind: App.Instance
     metadata: { name: notes }
     source: ../telo.yaml
-    ports: { http: 8872, provider: 8873 }
+    ports: { http: 0, provider: 0 }
     needs:
       site: { url: "https://localhost" }
       provider: { url: "https://idp.example.test" }
@@ -37,10 +37,10 @@ targets: [!ref notes]
 steps:
   - name: atSite
     invoke: !ref visit
-    inputs: { url: "http://localhost:8872/auth/login" }
+    inputs: { url: !interpolate "http://localhost:${{ resources.notes.status.ports.http }}/auth/login" }
   - name: elsewhere
     invoke: !ref visit
-    inputs: { url: "http://127.0.0.1:8872/auth/login" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.notes.status.ports.http }}/auth/login" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -57,4 +57,4 @@ steps:
           location: https://idp.example.test/authorize?response_type=code&client_id=notes-example&redirect_uri=https%3A%2F%2Flocalhost%2Fauth%2Fcallback
           stateCookieSecure: true
         elsewhere:
-          location: https://idp.example.test/authorize?response_type=code&client_id=notes-example&redirect_uri=http%3A%2F%2F127.0.0.1%3A8872%2Fauth%2Fcallback
+          location: !interpolate "https://idp.example.test/authorize?response_type=code&client_id=notes-example&redirect_uri=http%3A%2F%2F127.0.0.1%3A${{ resources.notes.status.ports.http }}%2Fauth%2Fcallback"

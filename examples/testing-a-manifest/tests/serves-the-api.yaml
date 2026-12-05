@@ -13,6 +13,7 @@ imports:
   Http: ../../../modules/http-server
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -21,7 +22,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { port: 8971, address: 127.0.0.1 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Cart pricing under test, version: 1.0.0 } }
     mounts:
       - path: /cart
@@ -30,11 +31,9 @@ targets:
   - !ref server
 steps:
   - name: price
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8971/cart/price
-      method: POST
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/cart/price"
       body:
         items:
           - { sku: jacket, unitCents: 10000, quantity: 1 }
@@ -53,11 +52,9 @@ steps:
   # the handler runs. Asserting the 400 is what keeps that guarantee from being
   # quietly removed later.
   - name: badBody
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8971/cart/price
-      method: POST
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/cart/price"
       body:
         items:
           - { sku: pin, unitCents: 500 }

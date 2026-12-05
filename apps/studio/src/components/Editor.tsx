@@ -62,6 +62,7 @@ import type {
 import { closeTab, findTab, neighborTab, upsertTab } from "../tabs";
 import { DEFAULT_SETTINGS } from "../model";
 import { envFileProblems, resolveApplicationEnv } from "../run/application-env";
+import { applicationInputsOf } from "./views/run/application-inputs";
 import { resolveDeclaredPorts } from "./views/run/declared-ports";
 import {
   AGENT_APP_NAME,
@@ -109,6 +110,7 @@ import { editorWorkspaceBridge } from "./editor-workspace-bridge";
 import { AgentPanel } from "./agent/AgentPanel";
 import { EmptyWorkspacePanel } from "./EmptyWorkspacePanel";
 import { findMissingRequiredEnv } from "./views/run/declared-env";
+import { settledViewModel } from "../language/settled-view-model";
 import { buildModuleViewData } from "../view-data";
 import {
   AlertDialog,
@@ -138,6 +140,7 @@ import { FileEditor } from "./views/FileEditor";
 import { DiagnosticsProvider } from "./diagnostics/DiagnosticsContext";
 import { RegionErrorBoundary } from "./RegionErrorBoundary";
 import { useLanguageSession } from "../hooks/useLanguageSession";
+import { useApplicationViewModels } from "../hooks/useApplicationViewModels";
 import { useViewModel } from "../hooks/useViewModel";
 import { CelFieldContext, type CelFieldSource } from "../language/cel-field-context";
 import { locateSlice } from "./detail-yaml-slice";
@@ -503,33 +506,6 @@ export function Editor() {
     [workspaceChanges],
   );
   const sessionWorkspaceModules = sessionMode ? (state.workspace ?? null) : null;
-  useEffect(() => {
-    const workspace = sessionWorkspaceModules;
-    const adapter = workspaceAdapterRef.current;
-    if (!workspace || !adapter) {
-      setAppPorts(null);
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      const ports = new Map<string, SessionPort[]>();
-      for (const manifest of workspaceApplications(workspace)) {
-        let env: Record<string, string> = {};
-        try {
-          env = (await resolveApplicationEnv(adapter, workspace.rootDir, manifest.filePath)).values;
-        } catch (err) {
-          // The set takes the declared defaults; Run reads the files again and
-          // shows this failure as the app's blocker.
-          console.warn(`Couldn't read the env files of ${manifest.filePath}:`, err);
-        }
-        ports.set(manifest.filePath, resolveDeclaredPorts(manifest, env));
-      }
-      if (!cancelled) setAppPorts(ports);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionWorkspaceModules, workspaceAdapterRef, envEpoch]);
 
   // Every write to the workspace — a save, a form edit, a file operation, the
   // agent's own sync — reaches its session, which a running app reads.
@@ -824,7 +800,12 @@ export function Editor() {
     // Pre-flight required variables/secrets so a missing value sends the user to
     // the Variables tab instead of failing at boot with a validation error.
     const manifest = workspace.modules.get(filePath) ?? null;
-    const missing = findMissingRequiredEnv(manifest, env);
+    const read = applicationInputsOf(await settledViewModel(viewModels, filePath), manifest);
+    if (read.state !== "read") {
+      setError(`Couldn't read what ${filePath} asks for: ${read.state === "unavailable" ? read.reason : "no answer from the telo engine"}`);
+      return null;
+    }
+    const missing = findMissingRequiredEnv(read.inputs.env, env);
     if (missing.length > 0) {
       runContext.showBlocker(filePath, {
         kind: "missing-config",
@@ -1602,6 +1583,57 @@ export function Editor() {
     navigate: navigateToDiagnostic,
     onShowMessage: (message) => setToast({ title: "Telo", description: message }),
   });
+
+  // The engines' view of each Application: its contract is what a run's ports
+  // and the Variables tab are read from.
+  const applicationPaths = useMemo(
+    () => (state.workspace ? workspaceApplications(state.workspace).map((m) => m.filePath) : []),
+    [state.workspace],
+  );
+  const applicationModels = useApplicationViewModels(viewModels, applicationPaths);
+
+  // The ports each Application declares, resolved against its env files —
+  // read again when a manifest, an engine's answer or an env file changes.
+  useEffect(() => {
+    const workspace = sessionWorkspaceModules;
+    const adapter = workspaceAdapterRef.current;
+    if (!workspace || !adapter) {
+      setAppPorts(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const ports = new Map<string, SessionPort[]>();
+      for (const manifest of workspaceApplications(workspace)) {
+        const read = applicationInputsOf(applicationModels.get(manifest.filePath), manifest);
+        // The set waits for the engines to answer: every change to it recreates the pod.
+        if (read.state === "pending") {
+          setAppPorts(null);
+          return;
+        }
+        if (read.state === "unavailable") {
+          // The app carries no ports; its engine's failure is shown by the telo status.
+          console.warn(`Couldn't read the ports of ${manifest.filePath}: ${read.reason}`);
+          ports.set(manifest.filePath, []);
+          continue;
+        }
+        let env: Record<string, string> = {};
+        try {
+          env = (await resolveApplicationEnv(adapter, workspace.rootDir, manifest.filePath)).values;
+        } catch (err) {
+          // The set takes the declared defaults; Run reads the files again and
+          // shows this failure as the app's blocker.
+          console.warn(`Couldn't read the env files of ${manifest.filePath}:`, err);
+        }
+        ports.set(manifest.filePath, resolveDeclaredPorts(read.inputs.ports, env));
+      }
+      if (!cancelled) setAppPorts(ports);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionWorkspaceModules, workspaceAdapterRef, envEpoch, applicationModels]);
+
 
   // The workspace's app set: every Application with its ports and the telo
   // version it is edited against, sent to the session when it changes.

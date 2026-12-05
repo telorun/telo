@@ -64,18 +64,18 @@ describe("ports namespace typing", () => {
       kind: "Telo.Application",
       metadata: { name: "app" },
       ports: {
-        http: { env: "PORT", protocol: "tcp" },
-        dns: { env: "DNS_PORT", protocol: "udp" },
-        legacy: { env: "LEGACY" }, // protocol defaults to tcp
+        http: { env: "PORT", protocol: "http", transport: "tcp" },
+        dns: { env: "DNS_PORT", protocol: "dns", transport: "udp" },
+        plain: { env: "PLAIN", protocol: "http" }, // transport defaults to tcp
       },
     } as unknown as ResourceManifest;
   }
 
-  it("types ports.<name> by the entry's protocol brand", () => {
+  it("types ports.<name> by the entry's transport brand", () => {
     const env = buildTypedCelEnvironment(buildCelEnvironment(), appWithPorts());
     expect(env.check("ports.http").typeName).toBe("Telo.TcpPort");
     expect(env.check("ports.dns").typeName).toBe("Telo.UdpPort");
-    expect(env.check("ports.legacy").typeName).toBe("Telo.TcpPort");
+    expect(env.check("ports.plain").typeName).toBe("Telo.TcpPort");
   });
 
   it("flags an unknown port name", () => {
@@ -116,8 +116,8 @@ describe("cross-doc port wiring", () => {
         kind: "Telo.Application",
         metadata: { name: "app", source: "telo.yaml" },
         ports: {
-          http: { env: "PORT", protocol: "tcp" },
-          dns: { env: "DNS_PORT", protocol: "udp" },
+          http: { env: "PORT", protocol: "http" },
+          dns: { env: "DNS_PORT", protocol: "dns", transport: "udp" },
         },
       },
       serverDef,
@@ -154,5 +154,80 @@ describe("cross-doc port wiring", () => {
 
   it("accepts a TcpPort via a !cel-tagged value", () => {
     expect(analyzeWith(makeTaggedSentinel("cel", "ports.http"))).toHaveLength(0);
+  });
+});
+
+describe("port protocol argument", () => {
+  function analyzeWith(slotProtocol: unknown) {
+    const manifests = [
+      {
+        kind: "Telo.Application",
+        metadata: { name: "App", source: "telo.yaml" },
+        ports: { http: { env: "PORT", protocol: "http" } },
+      },
+      {
+        kind: "Telo.Definition",
+        metadata: { name: "Broker", module: "App" },
+        capability: "Telo.Service",
+        schema: {
+          type: "object",
+          properties: {
+            port: { "x-telo-eval": "compile", "x-telo-type": { name: "Telo.TcpPort", protocol: slotProtocol } },
+          },
+        },
+      },
+      {
+        kind: "App.Broker",
+        metadata: { name: "main", source: "telo.yaml" },
+        port: makeTaggedSentinel("cel", "ports.http"),
+      },
+    ] as unknown as ResourceManifest[];
+    return new StaticAnalyzer()
+      .analyze(withSyntheticPositions(manifests))
+      .filter((d) => d.severity === 1)
+      .map((d) => d.code);
+  }
+
+  it("refuses a port whose protocol disagrees with the slot's", () => {
+    expect(analyzeWith("mqtt")).toEqual(["CEL_TYPE_ARGUMENT_MISMATCH"]);
+  });
+
+  it("accepts a port whose protocol is the slot's", () => {
+    expect(analyzeWith("http")).toEqual([]);
+  });
+
+  it("refuses a protocol argument that is no token", () => {
+    expect(analyzeWith("Not A Token")).toContain("X_TELO_TYPE_ARGUMENT_INVALID");
+  });
+});
+
+describe("port protocol token set", () => {
+  function analyzeWith(slotProtocol: unknown) {
+    const manifests = [
+      { kind: "Telo.Application", metadata: { name: "App", source: "telo.yaml" }, ports: { http: { env: "PORT", protocol: "http" } } },
+      {
+        kind: "Telo.Definition",
+        metadata: { name: "Broker", module: "App" },
+        capability: "Telo.Service",
+        schema: {
+          type: "object",
+          properties: { port: { "x-telo-eval": "compile", "x-telo-type": { name: "Telo.TcpPort", protocol: slotProtocol } } },
+        },
+      },
+      { kind: "App.Broker", metadata: { name: "main", source: "telo.yaml" }, port: makeTaggedSentinel("cel", "ports.http") },
+    ] as unknown as ResourceManifest[];
+    return new StaticAnalyzer()
+      .analyze(withSyntheticPositions(manifests))
+      .filter((d) => d.severity === 1)
+      .map((d) => d.code);
+  }
+
+  it("accepts a port whose protocol is one of the slot's", () => {
+    expect(analyzeWith(["mqtt", "http"])).toEqual([]);
+    expect(analyzeWith(["mqtt", "amqp"])).toEqual(["CEL_TYPE_ARGUMENT_MISMATCH"]);
+  });
+
+  it("refuses an empty list", () => {
+    expect(analyzeWith([])).toContain("X_TELO_TYPE_ARGUMENT_INVALID");
   });
 });

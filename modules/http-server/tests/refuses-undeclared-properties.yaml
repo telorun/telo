@@ -9,6 +9,7 @@ metadata:
     field is the common case, and it was indistinguishable from success until
     someone read the row back. A schema that leaves the object open still accepts.
 imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -17,7 +18,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8939 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Undeclared properties, version: 1.0.0 } }
     mounts:
       - path: /v1
@@ -26,14 +27,14 @@ targets:
   - !ref server
 steps:
   - name: declaredOnly
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8939/v1/closed, method: POST }
-    inputs: { body: { text: hello } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/v1/closed", body: { text: hello } }
   - name: withUndeclared
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8939/v1/closed, method: POST }
-    inputs: { body: { text: hello, colour: blue } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/v1/closed", body: { text: hello, colour: blue } }
   - name: openBody
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8939/v1/open, method: POST }
-    inputs: { body: { text: hello, colour: blue } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/v1/open", body: { text: hello, colour: blue } }
 
   - name: verify
     invoke: { kind: Assert.Equals }

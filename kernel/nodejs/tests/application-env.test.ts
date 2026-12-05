@@ -661,8 +661,8 @@ describe("resolveApplicationEnv", () => {
       const result = resolveApplicationEnv(
         {
           ports: {
-            http: { env: "PORT", protocol: "tcp" },
-            dns: { env: "DNS_PORT", protocol: "udp" },
+            http: { env: "PORT", protocol: "http" },
+            dns: { env: "DNS_PORT", protocol: "dns", transport: "udp" },
           },
         },
         { PORT: "8080", DNS_PORT: "5353" },
@@ -698,19 +698,21 @@ describe("resolveApplicationEnv", () => {
       );
     });
 
-    it("rejects a port outside the 1–65535 range", () => {
-      let thrown: unknown;
-      try {
-        resolveApplicationEnv(
-          { ports: { http: { env: "PORT" } } },
-          { PORT: "70000" },
-          buildValidator(), demandingEvery(),
-        );
-      } catch (e) {
-        thrown = e;
+    it("admits 0–65535 from host text, 0 asking for a free port, and rejects a port outside it", () => {
+      const read = (text: string) =>
+        resolveApplicationEnv({ ports: { http: { env: "PORT" } } }, { PORT: text }, buildValidator(), demandingEvery());
+      expect(read("0").ports).toEqual({ http: 0 });
+      expect(read("65535").ports).toEqual({ http: 65535 });
+      for (const text of ["-1", "65536"]) {
+        let thrown: unknown;
+        try {
+          read(text);
+        } catch (e) {
+          thrown = e;
+        }
+        expect(thrown).toBeInstanceOf(RuntimeError);
+        expect((thrown as Error).message).toContain("http:");
       }
-      expect(thrown).toBeInstanceOf(RuntimeError);
-      expect((thrown as Error).message).toContain("http:");
     });
 
     it("rejects a non-integer port value", () => {

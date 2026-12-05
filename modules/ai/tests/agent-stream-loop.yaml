@@ -17,6 +17,7 @@ imports:
   Ndjson: ../../ndjson-codec
   JS: ../../javascript
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref testAgentStream
 ---
@@ -128,7 +129,7 @@ metadata: { name: testAgentStream }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8951 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: AgentStream test, version: 1.0.0 } }
     mounts:
       - path: /
@@ -137,7 +138,7 @@ targets:
   - !ref server
 steps:
   - name: hit
-    inputs: { url: http://127.0.0.1:8951/chat, prompt: "multiply 6 and 7" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat", prompt: "multiply 6 and 7" }
     invoke: !ref fetchAndSummarize
   - name: assertStream
     inputs:

@@ -19,6 +19,7 @@ imports:
   Http: ../modules/http-client
   Assert: ../modules/assert
   JS: ../modules/javascript
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -73,7 +74,7 @@ with:
                     type: !cel "result.error.type"
   - kind: Server.Server
     metadata: { name: testServer }
-    listen: { port: 8879 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Failure Detail, version: 1.0.0 } }
     mounts:
       - path: /api
@@ -87,7 +88,7 @@ steps:
     try:
       - name: call
         inputs:
-          url: http://127.0.0.1:8879/api/deny
+          url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/deny"
           method: POST
           headers: { content-type: application/json }
           body: '"x"'
@@ -117,7 +118,7 @@ steps:
     try:
       - name: call
         inputs:
-          url: http://127.0.0.1:8879/api/deny
+          url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/deny"
           method: POST
           headers: { content-type: application/json }
           body: '"x"'

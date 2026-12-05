@@ -7,13 +7,13 @@ lang: en
 imports:
   Desktop: ../../../../../../modules/desktop
   Console: ../../../../../../modules/console
-ports: { http: { env: DESKTOP_ASKING_PORT } }
+  Http: ../../../../../../modules/http-server
+ports: { http: { env: DESKTOP_ASKING_PORT, protocol: http } }
 variables:
   greeting: { env: DESKTOP_ASKING_GREETING, type: string, title: The greeting }
   count: { env: DESKTOP_ASKING_COUNT, type: integer, minimum: 1 }
   mode: { env: DESKTOP_ASKING_MODE, type: string, enum: [fast, slow] }
-secrets:
-  token: { env: DESKTOP_ASKING_TOKEN, type: string }
+secrets: { token: { env: DESKTOP_ASKING_TOKEN, type: string } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost
@@ -28,3 +28,9 @@ metadata: { name: onlyWindow }
 host: !ref desktopHost
 title: Only
 onClose: close
+---
+# Reads the port the host holds but is no target, so nothing claims the socket.
+kind: Http.Server
+metadata: { name: unclaimed }
+listen: { port: !cel "ports.http" }
+mounts: []

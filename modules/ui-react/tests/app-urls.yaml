@@ -28,16 +28,19 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/app/telo.yaml
-    ports: { http: 19311 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
 steps:
   - name: shell
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/admin/done", responseType: text }
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/done" }
   - name: undeclared
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/admin/no/such/page", responseType: text }
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/no/such/page" }
   - name: reserved
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/admin/_telo/ui/nothing" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/nothing" }
   - name: verifyShell
     invoke: { kind: Assert.Equals }
     inputs:
@@ -75,11 +78,12 @@ steps:
           body: { type: about:blank, title: Not Found, status: 404 }
 
   - name: components
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/admin/_telo/ui/page?path=/components" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/components" }
   - name: modules
     invoke: { kind: Probe.ImportMap }
     inputs:
-      url: http://127.0.0.1:19311/admin/
+      url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/"
       alsoRead: !cel >-
         '/admin/_telo/ui/assets/' + steps.components.result.body.children[0].children[0].module.digest
         + '/' + steps.components.result.body.children[0].children[0].module.name
@@ -112,39 +116,46 @@ steps:
         componentImports: ["@telorun/ui-react", react, react-dom, react/jsx-runtime]
 
   - name: app
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/admin/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/app" }
   - name: plainApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/plain/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/app" }
   - name: plainPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/plain/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/page?path=/" }
   - name: appAgain
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: http://127.0.0.1:19311/admin/_telo/ui/app
+      url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/app"
       headers:
         if-none-match: !cel "steps.app.result.headers['etag']"
   - name: page
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/admin/_telo/ui/page?path=/done" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/done" }
   - name: pageAgain
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: http://127.0.0.1:19311/admin/_telo/ui/page?path=/done
+      url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/done"
       headers:
         if-none-match: !cel "steps.page.result.headers['etag']"
   - name: containedPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/admin/_telo/ui/page?path=/all" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/all" }
   - name: noPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/admin/_telo/ui/page?path=/nowhere" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/nowhere" }
   - name: noPageWritten
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/wide/_telo/ui/page?path=/nowhere" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/wide/_telo/ui/page?path=/nowhere" }
   - name: stylesheet
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:19311' + steps.app.result.body.stylesheets[0]"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.app.result.body.stylesheets[0]"
   - name: mechanics
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:19311' + steps.app.result.body.controls.stylesheets['Select']"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.app.result.body.controls.stylesheets['Select']"
   - name: verifyDocuments
     invoke: { kind: Assert.Equals }
     inputs:
@@ -268,23 +279,24 @@ steps:
         mechanics: { status: 200, type: true, controlLayer: true }
 
   - name: themedApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19311/themed/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/themed/_telo/ui/app" }
   - name: setModule
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:19311' + steps.themedApp.result.body.controls.sets[0].module"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.themedApp.result.body.controls.sets[0].module"
   - name: setSheet
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:19311' + steps.themedApp.result.body.stylesheets[1]"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.themedApp.result.body.stylesheets[1]"
   - name: lookSheet
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:19311' + steps.themedApp.result.body.stylesheets[3]"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.themedApp.result.body.stylesheets[3]"
   - name: look
     invoke: { kind: HttpClient.Request, responseType: text }
     inputs:
-      url: !cel "'http://127.0.0.1:19311' + steps.lookSheet.result.body.substring(steps.lookSheet.result.body.indexOf('\"') + 1, steps.lookSheet.result.body.lastIndexOf('\"'))"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '' + steps.lookSheet.result.body.substring(steps.lookSheet.result.body.indexOf('\"') + 1, steps.lookSheet.result.body.lastIndexOf('\"'))"
   - name: verifyTheme
     invoke: { kind: Assert.Equals }
     inputs:

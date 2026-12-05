@@ -145,17 +145,20 @@ impl DataValidator for NativeDataValidator {
 // ---------------------------------------------------------------------------
 
 /// Build the vtable for `C`. Called from the `static` the macro emits, so the
-/// vtable's storage is the controller crate's, not a leak.
+/// vtable's storage is the controller crate's, not a leak. `init_present` says
+/// the controller defines `init`, which this ABI cannot call: its `create` then
+/// refuses rather than skipping it.
 pub const fn vtable<C: Controller>(
     invoke: Option<
         unsafe extern "C" fn(*mut c_void, *const u8, usize, *const TeloHost, *mut TeloBuf) -> i32,
     >,
     snapshot: Option<unsafe extern "C" fn(*mut c_void, *mut TeloBuf) -> i32>,
+    init_present: bool,
 ) -> TeloController {
     TeloController {
         abi_version: TELO_ABI_VERSION,
         register: register::<C>,
-        create: create::<C>,
+        create: if init_present { create_refusing_init } else { create::<C> },
         invoke,
         snapshot,
         destroy: destroy::<C>,
@@ -208,6 +211,26 @@ pub unsafe extern "C" fn create<C: Controller>(
             std::ptr::null_mut()
         }
     }
+}
+
+/// The `create` of a controller defining `init`, which `abi=telo-3` cannot call.
+///
+/// # Safety
+/// `out_err` must point at a writable [`TeloBuf`].
+pub unsafe extern "C" fn create_refusing_init(
+    manifest: *const u8,
+    manifest_len: usize,
+    host: *const TeloHost,
+    out_err: *mut TeloBuf,
+) -> *mut c_void {
+    let _ = (manifest, manifest_len, host);
+    let refusal = ControllerError::new(
+        "ERR_CAPABILITY_UNSUPPORTED",
+        "the controller defines init(), which a kernel loading it over abi=telo-3 cannot call; this kernel hosts \
+         controllers through create() and invoke() only",
+    );
+    unsafe { write_error(out_err, &refusal) };
+    std::ptr::null_mut()
 }
 
 /// # Safety

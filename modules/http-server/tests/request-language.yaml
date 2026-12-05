@@ -19,6 +19,13 @@ translations:
       texts:
         - { text: "Order {$id} does not exist.", translation: "Zamówienie {$id} nie istnieje." }
 imports: { Http: ../, HttpClient: ../../http-client, Run: ../../run, Assert: ../../assert }
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
+  http4: { env: TELO_TEST_PORT_4, protocol: http, default: 0 }
+  http5: { env: TELO_TEST_PORT_5, protocol: http, default: 0 }
+  http6: { env: TELO_TEST_PORT_6, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -60,7 +67,7 @@ kind: HttpClient.Request
 metadata: { name: call }
 client:
   kind: HttpClient.Client
-  baseUrl: http://127.0.0.1:8960
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
   throwOnHttpError: false
 ---
 kind: Telo.Sequence
@@ -68,32 +75,32 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8960 }
+    listen: { port: !cel "ports.http" }
     preferredLanguages: !cel "'lang' in request.query ? [request.query.lang] : []"
     mounts: [{ mount: !ref api }]
   - kind: Http.Server
     metadata: { name: headerServer }
-    listen: { address: 127.0.0.1, port: 8961 }
+    listen: { port: !cel "ports.http2" }
     preferredLanguages: !cel "'x-lang' in request.headers ? [request.headers['x-lang']] : []"
     mounts: [{ mount: !ref api }]
   - kind: Http.Server
     metadata: { name: cookieServer }
-    listen: { address: 127.0.0.1, port: 8987 }
+    listen: { port: !cel "ports.http3" }
     preferredLanguages: !cel "'lang' in request.cookies ? [request.cookies.lang] : []"
     mounts: [{ mount: !ref api }]
   - kind: Http.Server
     metadata: { name: computedServer }
-    listen: { address: 127.0.0.1, port: 8962 }
+    listen: { port: !cel "ports.http4" }
     preferredLanguages: !cel "[request.headers[request.query.header]]"
     mounts: [{ mount: !ref api }]
   - kind: Http.Server
     metadata: { name: invalidServer }
-    listen: { address: 127.0.0.1, port: 8978 }
+    listen: { port: !cel "ports.http5" }
     preferredLanguages: !cel "request.query.lang"
     mounts: [{ mount: !ref api }]
   - kind: Http.Server
     metadata: { name: mixedServer }
-    listen: { address: 127.0.0.1, port: 8979 }
+    listen: { port: !cel "ports.http6" }
     preferredLanguages: !cel "[request.query.lang, dyn(1)]"
     mounts: [{ mount: !ref api }]
 targets:
@@ -131,27 +138,27 @@ steps:
   - name: headerRead
     invoke:
       kind: HttpClient.Request
-      client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8961, throwOnHttpError: false }
+      client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http2 }}", throwOnHttpError: false }
     inputs: { url: /lang, headers: { x-lang: pl } }
   - name: cookieRead
     invoke:
       kind: HttpClient.Request
-      client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8987, throwOnHttpError: false }
+      client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http3 }}", throwOnHttpError: false }
     inputs: { url: /lang, headers: { cookie: "theme=dark; lang=pl", accept-language: en } }
   - name: computedRead
     invoke:
       kind: HttpClient.Request
-      client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8962, throwOnHttpError: false }
+      client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http4 }}", throwOnHttpError: false }
     inputs: { url: "/lang?header=x-lang", headers: { x-lang: pl } }
   - name: notAList
     invoke:
       kind: HttpClient.Request
-      client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8978, throwOnHttpError: false }
+      client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http5 }}", throwOnHttpError: false }
     inputs: { url: "/lang?lang=pl" }
   - name: nonStringEntry
     invoke:
       kind: HttpClient.Request
-      client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8979, throwOnHttpError: false }
+      client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http6 }}", throwOnHttpError: false }
     inputs: { url: "/lang?lang=pl" }
   - name: verify
     invoke: { kind: Assert.Equals }

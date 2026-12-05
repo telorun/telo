@@ -17,17 +17,20 @@ imports:
   App: ../../../modules/app
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
 kind: HttpClient.Client
 metadata: { name: api }
-baseUrl: http://127.0.0.1:8601
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Client
 metadata: { name: issuerClient }
-baseUrl: http://127.0.0.1:8602
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http2 }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -45,7 +48,7 @@ with:
   - kind: App.Instance
     metadata: { name: service }
     source: ../telo.yaml
-    ports: { http: 8601, issuer: 8602 }
+    ports: { http: !cel "ports.http", issuer: !cel "ports.http2" }
     variables:
       dbFile: !cel "variables.dbFile"
 targets:
@@ -55,12 +58,12 @@ steps:
     invoke: !ref mint
     inputs:
       url: /token
-      body: { subject: ops, audience: http://127.0.0.1:8601/admin, scope: keys:admin }
+      body: { subject: ops, audience: !interpolate "http://127.0.0.1:${{ ports.http }}/admin", scope: keys:admin }
   - name: readerToken
     invoke: !ref mint
     inputs:
       url: /token
-      body: { subject: alice, audience: http://127.0.0.1:8601/api, scope: orders:read }
+      body: { subject: alice, audience: !interpolate "http://127.0.0.1:${{ ports.http }}/api", scope: orders:read }
   - name: withToken
     invoke: !ref call
     inputs:

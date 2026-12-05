@@ -51,21 +51,21 @@ with:
   - kind: App.Instance
     metadata: { name: alicesNotes }
     source: ../telo.yaml
-    ports: { http: 8867, provider: 8868 }
+    ports: { http: 0, provider: 0 }
     variables: { standInUser: alice }
   - kind: App.Instance
     metadata: { name: bobsNotes }
     source: ../telo.yaml
-    ports: { http: 8869, provider: 8870 }
+    ports: { http: 0, provider: 0 }
     variables: { standInUser: bob }
 targets: [!ref alicesNotes, !ref bobsNotes]
 steps:
   - name: alice
     invoke: !ref signIn
-    inputs: { notes: http://127.0.0.1:8867 }
+    inputs: { notes: !interpolate "http://127.0.0.1:${{ resources.alicesNotes.status.ports.http }}" }
   - name: bob
     invoke: !ref signIn
-    inputs: { notes: http://127.0.0.1:8869 }
+    inputs: { notes: !interpolate "http://127.0.0.1:${{ resources.bobsNotes.status.ports.http }}" }
   # A write carries the page's origin, as a browser's does: the session cookie is
   # refused on a write from any other. The database outlives the test, so this run's note is told apart by its text.
   - name: tag
@@ -73,72 +73,72 @@ steps:
   - name: created
     invoke: !ref visit
     inputs:
-      url: http://127.0.0.1:8867/api/notes
+      url: !interpolate "http://127.0.0.1:${{ resources.alicesNotes.status.ports.http }}/api/notes"
       method: POST
-      headers: { cookie: !cel "steps.alice.result.cookie", origin: http://127.0.0.1:8867 }
+      headers: { cookie: !cel "steps.alice.result.cookie", origin: !interpolate "http://127.0.0.1:${{ resources.alicesNotes.status.ports.http }}" }
       body: { text: !cel "'buy milk ' + steps.tag.result" }
   - name: id
     value: !cel "string(steps.created.result.body.id)"
   - name: alicesList
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8867/api/notes?text.contains=' + steps.tag.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.alicesNotes.status.ports.http) + '/api/notes?text.contains=' + steps.tag.result"
       headers: { cookie: !cel "steps.alice.result.cookie" }
   - name: edited
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8867/api/notes/' + steps.id.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.alicesNotes.status.ports.http) + '/api/notes/' + steps.id.result"
       method: PATCH
-      headers: { cookie: !cel "steps.alice.result.cookie", origin: http://127.0.0.1:8867 }
+      headers: { cookie: !cel "steps.alice.result.cookie", origin: !interpolate "http://127.0.0.1:${{ resources.alicesNotes.status.ports.http }}" }
       body: { text: !cel "'buy oat milk ' + steps.tag.result" }
   - name: clears
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8867/api/notes/' + steps.id.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.alicesNotes.status.ports.http) + '/api/notes/' + steps.id.result"
       method: PATCH
-      headers: { cookie: !cel "steps.alice.result.cookie", origin: http://127.0.0.1:8867 }
+      headers: { cookie: !cel "steps.alice.result.cookie", origin: !interpolate "http://127.0.0.1:${{ resources.alicesNotes.status.ports.http }}" }
       body: { text: null }
   - name: bobReads
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8869/api/notes/' + steps.id.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.bobsNotes.status.ports.http) + '/api/notes/' + steps.id.result"
       headers: { cookie: !cel "steps.bob.result.cookie" }
   - name: bobEdits
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8869/api/notes/' + steps.id.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.bobsNotes.status.ports.http) + '/api/notes/' + steps.id.result"
       method: PATCH
-      headers: { cookie: !cel "steps.bob.result.cookie", origin: http://127.0.0.1:8869 }
+      headers: { cookie: !cel "steps.bob.result.cookie", origin: !interpolate "http://127.0.0.1:${{ resources.bobsNotes.status.ports.http }}" }
       body: { text: mine now }
   - name: bobDeletes
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8869/api/notes/' + steps.id.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.bobsNotes.status.ports.http) + '/api/notes/' + steps.id.result"
       method: DELETE
-      headers: { cookie: !cel "steps.bob.result.cookie", origin: http://127.0.0.1:8869 }
+      headers: { cookie: !cel "steps.bob.result.cookie", origin: !interpolate "http://127.0.0.1:${{ resources.bobsNotes.status.ports.http }}" }
   - name: bobsList
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8869/api/notes?text.contains=' + steps.tag.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.bobsNotes.status.ports.http) + '/api/notes?text.contains=' + steps.tag.result"
       headers: { cookie: !cel "steps.bob.result.cookie" }
   - name: anonymous
     invoke: !ref visit
-    inputs: { url: http://127.0.0.1:8867/api/notes }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.alicesNotes.status.ports.http }}/api/notes" }
   - name: aliceReads
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8867/api/notes/' + steps.id.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.alicesNotes.status.ports.http) + '/api/notes/' + steps.id.result"
       headers: { cookie: !cel "steps.alice.result.cookie" }
   - name: deleted
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8867/api/notes/' + steps.id.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.alicesNotes.status.ports.http) + '/api/notes/' + steps.id.result"
       method: DELETE
-      headers: { cookie: !cel "steps.alice.result.cookie", origin: http://127.0.0.1:8867 }
+      headers: { cookie: !cel "steps.alice.result.cookie", origin: !interpolate "http://127.0.0.1:${{ resources.alicesNotes.status.ports.http }}" }
   - name: gone
     invoke: !ref visit
     inputs:
-      url: !cel "'http://127.0.0.1:8867/api/notes/' + steps.id.result"
+      url: !cel "'http://127.0.0.1:' + string(resources.alicesNotes.status.ports.http) + '/api/notes/' + steps.id.result"
       headers: { cookie: !cel "steps.alice.result.cookie" }
   - name: verify
     invoke: { kind: Assert.Equals }

@@ -181,7 +181,7 @@ describe("the scalar match and set-tag source", () => {
   it("refuses a key beside a scalar selector, and a value test on a scalar rule", () => {
     expect(() =>
       parseMigrationEntry("m.json", entry({ key: "a", scalar: "lone-hole", inKind: ["X"], under: ["a"] }, [{ op: "remove-entry" }])),
-    ).toThrow(/exactly one of 'key' or 'scalar'/);
+    ).toThrow(/exactly one of 'key', 'scalar' or 'entryOf'/);
     expect(() =>
       parseMigrationEntry("m.json", entry({ scalar: "lone-hole", value: "x", inKind: ["X"], under: ["a"] }, [{ op: "remove-entry" }])),
     ).toThrow(/does not apply to a 'scalar' rule/);

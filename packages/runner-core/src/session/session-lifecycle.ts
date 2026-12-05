@@ -38,6 +38,7 @@ import type {
 } from "../session-store/session-store.js";
 import { agentPortClash } from "./app-set.js";
 import type { IoTickets } from "./io-tickets.js";
+import { endpointMapping, isExposedTcp } from "./port-mapping.js";
 import type { AppChannel, AppRunState, SessionEntry, SessionRegistry } from "./registry.js";
 import { randomBase32 } from "./session-id.js";
 import { SessionRefusal } from "./session-refusal.js";
@@ -718,9 +719,10 @@ export class SessionLifecycle {
         const channel = entry.apps.get(appName);
         if (channel) {
           const removed = new Set((change.removed ?? []).map((e) => `${e.protocol}/${e.port}`));
+          const declared = channel.ports;
           channel.ports = [
-            ...channel.ports.filter((p) => !removed.has(`${p.protocol}/${p.port}`)),
-            ...(change.added ?? []).map((e) => ({ port: e.port, protocol: e.protocol })),
+            ...declared.filter((p) => !removed.has(`${p.transport}/${p.port}`)),
+            ...(change.added ?? []).map((e) => endpointMapping(e, declared)),
           ];
           const added = (change.added ?? []).filter((e) => e.protocol === "tcp").map((e) => e.port);
           if (channel.run?.started && added.length > 0) this.watchPorts(entry, channel, added);
@@ -799,7 +801,7 @@ export class SessionLifecycle {
               "debug stream not answering yet",
             ),
         });
-        const tcp = channel.ports.filter((p) => p.protocol === "tcp").map((p) => p.port);
+        const tcp = channel.ports.filter(isExposedTcp).map((p) => p.port);
         if (tcp.length > 0) this.watchPorts(entry, channel, tcp);
       },
       (err) =>
@@ -861,7 +863,7 @@ export class SessionLifecycle {
         declared: () =>
           [...entry.apps.values()].map((c) => ({
             app: c.name,
-            ports: c.ports.filter((p) => p.protocol === "tcp").map((p) => p.port),
+            ports: c.ports.filter(isExposedTcp).map((p) => p.port),
           })),
         portForOrigin: (origin) => entry.workload?.portForOrigin(origin),
       });
@@ -1092,7 +1094,7 @@ function storedApp(app: BackendAppSpec): StoredSessionApp {
   return {
     name: app.name,
     entryRelativePath: app.entryRelativePath,
-    ports: app.ports.map((p) => ({ port: p.port, protocol: p.protocol })),
+    ports: app.ports.map(({ port, protocol, transport, exposure }) => ({ port, protocol, transport, exposure })),
     ...(app.telo !== undefined ? { telo: app.telo } : {}),
   };
 }

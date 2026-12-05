@@ -7,10 +7,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { InputPrompter } from "../src/application-input-prompt.js";
+import { terminalPrompter, type InputPrompter, type PromptInterrupts } from "../src/application-input-prompt.js";
 import { ApplicationInputSession, offerToSaveAnswers, unresolvedInputsHint } from "../src/application-input-session.js";
 import { resolveEnvFiles } from "../src/env-files.js";
 import { createLogger } from "../src/logger.js";
+import { Output } from "../src/output.js";
+import { PassThrough } from "node:stream";
 
 const silent = { write: () => true } as unknown as NodeJS.WritableStream;
 
@@ -306,5 +308,44 @@ describe("the hint a refusal ends with when nothing could ask", () => {
         "TELO_HOST_SECRET_SEED has no value: run in a terminal without `--no-input` to have one generated and saved, " +
         "or set it to 32 random bytes as unpadded base64url.",
     );
+  });
+});
+
+describe("a default port in use", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "telo-busy-port-")));
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it("is asked as a refused input that Enter answers 0, which saving writes as PORT=0, and a reload does not ask again", async () => {
+    const quiet: PromptInterrupts = { subscribe: () => () => {}, raise: () => {} };
+    const stderr: string[] = [];
+    const terminal = new PassThrough();
+    terminal.write("\ny\n");
+    const prompter = terminalPrompter(
+      terminal,
+      new Output({ format: "text", stdout: silent, stderr: { write: (c: string) => void stderr.push(c) } as never, env: {} }),
+      quiet,
+    );
+    const busy = {
+      id: "ports.http",
+      block: "ports" as const,
+      name: "http",
+      env: "PORT",
+      sensitive: false,
+      type: "tcp port",
+      schema: { type: "integer", minimum: 0, maximum: 65535 },
+      refusal: "port 8082 is in use",
+    };
+    const session = new ApplicationInputSession(prompter);
+    expect(await session.resolve([busy])).toEqual(new Map([["ports.http", "0"]]));
+    expect(stderr.join("")).toContain("refused: port 8082 is in use");
+    // The next generation meets the same refusal and is not asked again.
+    expect(await session.resolve([busy])).toEqual(new Map([["ports.http", "0"]]));
+    await offerToSaveAnswers(session.takeFresh(), { directory: dir, envFiles: DEFAULT_ENV_FILES, prompter, log: createLogger(false) });
+    const written = fs.readdirSync(dir).map((name) => fs.readFileSync(path.join(dir, name), "utf8"));
+    expect(written).toHaveLength(1);
+    expect(written[0]).toContain("PORT=0");
   });
 });

@@ -1,0 +1,35 @@
+kind: Telo.Application
+metadata:
+  name: ServesAParentsAssignedPortTest
+  version: 1.0.0
+  description: >-
+    A parent whose own port is supplied 0 forwards the number its kernel assigned
+    to a child: the child's server serves the socket the parent's kernel holds,
+    with no second bind and no claim conflict, and the parent reaches it there.
+imports: { App: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: SERVES_A_PARENTS_ASSIGNED_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: echoApi }
+    source: ./__fixtures__/echo-api/telo.yaml
+    ports: { http: !cel "ports.http" }
+targets:
+  - !ref echoApi
+steps:
+  - name: call
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/v1/echo?say=hello"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        assigned: !cel "int(ports.http) > 0"
+        status: !cel "steps.call.result.status"
+        body: !cel "steps.call.result.body"
+      expected: { assigned: true, status: 200, body: { said: hello } }

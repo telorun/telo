@@ -13,6 +13,7 @@ imports:
   KvStoreMemory: ../../kv-store-memory
   Http: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -26,7 +27,7 @@ rotation: { retireAfter: 1h }
 kind: Jose.Sign
 metadata: { name: sign }
 keys: !ref issuerKeys
-issuer: http://127.0.0.1:9471
+issuer: !interpolate "http://127.0.0.1:${{ ports.http }}"
 ---
 kind: Http.Api
 metadata: { name: wellKnown }
@@ -53,23 +54,23 @@ routes:
       - status: 200
         content:
           application/json:
-            body: { issuer: http://127.0.0.1:9471, jwks_uri: http://127.0.0.1:9471/.well-known/jwks.json }
+            body: { issuer: !interpolate "http://127.0.0.1:${{ ports.http }}", jwks_uri: !interpolate "http://127.0.0.1:${{ ports.http }}/.well-known/jwks.json" }
 ---
 kind: Jose.Verify
 metadata: { name: verifyByUrl }
 keys:
   kind: Jose.RemoteKeySet
-  url: http://127.0.0.1:9471/.well-known/jwks.json
+  url: !interpolate "http://127.0.0.1:${{ ports.http }}/.well-known/jwks.json"
   cooldown: 0s
 algorithms: [ES256]
-issuer: http://127.0.0.1:9471
+issuer: !interpolate "http://127.0.0.1:${{ ports.http }}"
 ---
 kind: Telo.Sequence
 metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 9471 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref wellKnown
@@ -84,13 +85,13 @@ steps:
   - name: firstWithBrokenKey
     invoke:
       kind: Jose.Verify
-      keys: { kind: Jose.RemoteKeySet, url: "http://127.0.0.1:9471/broken-jwks.json" }
+      keys: { kind: Jose.RemoteKeySet, url: !interpolate "http://127.0.0.1:${{ ports.http }}/broken-jwks.json" }
       algorithms: [ES256]
     inputs: { token: !cel "steps.first.result.token" }
   - name: firstByDiscovery
     invoke:
       kind: Jose.Verify
-      keys: { kind: Jose.RemoteKeySet, issuer: http://127.0.0.1:9471 }
+      keys: { kind: Jose.RemoteKeySet, issuer: !interpolate "http://127.0.0.1:${{ ports.http }}"}
       algorithms: [ES256]
     inputs: { token: !cel "steps.first.result.token" }
   - name: rotated

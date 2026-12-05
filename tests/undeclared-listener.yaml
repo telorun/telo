@@ -1,0 +1,73 @@
+kind: Telo.Application
+metadata:
+  name: UndeclaredListenerTest
+  version: 1.0.0
+  description: |
+    A root port no listen endpoint reaches is marked `PORT_LISTENER_UNDECLARED` and
+    still boots on a concrete number; one a listen endpoint reaches — beside a plain
+    reader, through a library input, or through a scoped import — is not marked, so
+    it boots supplied 0. Under a choice the mark is the configuration's: refused
+    where the branch taken reads the port only through a plain field.
+imports: { Assert: ../modules/assert }
+targets:
+  - !ref testUndeclaredListener
+---
+kind: Assert.Manifest
+metadata: { name: plainPortMarked }
+source: ./__fixtures__/undeclared-listener/plain.yaml
+expect:
+  errors: []
+  warnings:
+    - code: PORT_LISTENER_UNDECLARED
+      message: "Telo.Application/PlainPort: ports.http (PORT) reaches no listen endpoint"
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: endpointBesideSender }
+source: ./__fixtures__/undeclared-listener/endpoint-and-sender.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: endpointThroughLibrary }
+source: ./__fixtures__/undeclared-listener/library-input.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: endpointThroughScopedImport }
+source: ./__fixtures__/undeclared-listener/scoped-import.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: plainBranchTaken }
+source: ./__fixtures__/undeclared-listener/choice-plain-taken.yaml
+expect:
+  errors: []
+  warnings:
+    - code: PORT_LISTENER_UNDECLARED
+      message: "ports.api (PORT) reaches no listen endpoint"
+  runFails: "ports.api (PORT) is served from a socket a kernel holds (the port was supplied 0), but no listen endpoint reads it"
+---
+kind: Assert.Manifest
+metadata: { name: endpointBranchTaken }
+source: ./__fixtures__/undeclared-listener/choice-endpoint-taken.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: PORT_LISTENER_UNDECLARED, message: "(when variables.plain is true)" }
+  runs: true
+---
+kind: Telo.Sequence
+metadata: { name: testUndeclaredListener }
+steps:
+  - name: plainPort
+    invoke: !ref plainPortMarked
+  - name: besideSender
+    invoke: !ref endpointBesideSender
+  - name: throughLibrary
+    invoke: !ref endpointThroughLibrary
+  - name: throughScopedImport
+    invoke: !ref endpointThroughScopedImport
+  - name: plainBranch
+    invoke: !ref plainBranchTaken
+  - name: endpointBranch
+    invoke: !ref endpointBranchTaken

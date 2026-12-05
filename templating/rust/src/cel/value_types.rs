@@ -20,7 +20,8 @@ use telorun_cel::{CelCallContext, CelEnvironment, FunctionMetadata, NominalTypeD
 use telorun_cel_value::{cel_error, CelEvaluationCode, CelValue};
 use telorun_sdk_core::plain_encoding::host_text;
 use telorun_sdk_core::value_type::{
-    cel_type_of_value_type, value_brand_bases, value_type_of, value_types, value_types_in_order, ValueType,
+    cel_type_of_value_type, value_brand_bases, value_type_of, value_types, value_types_in_order, Representation,
+    ValueType,
 };
 
 /// Registers every value type's CEL face. A refusal is a defect in the entries or the
@@ -45,7 +46,8 @@ pub fn register_value_types(environment: &mut CelEnvironment) {
             .unwrap_or_else(|refusal| panic!("the value type {brand} does not register: {refusal}"));
     }
     for entry in value_types_in_order() {
-        if entry.members.is_none() {
+        // A structural shape has members and no CEL name: its values are plain maps.
+        if entry.members.is_none() || entry.representation != Representation::Instance {
             continue;
         }
         let name = cel_type_of_value_type(entry).to_owned();

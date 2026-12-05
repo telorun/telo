@@ -1,5 +1,5 @@
 ---
-description: "Share a local telo run publicly with telo run --share: every tcp port gets an HTTPS address through a runner, the app's Telo.PublicUrl needs are answered from it, names, takeover, watch, shares list and delete, and what a visitor sees when the run is away."
+description: "Share a local telo run publicly with telo run --share: every network tcp port gets an HTTPS address through a runner, the app's Telo.PublicUrl needs are answered from it, names, takeover, watch, shares list and delete, and what a visitor sees when the run is away."
 ---
 
 # Sharing a local run
@@ -32,15 +32,16 @@ not shared:
 kind: Telo.Application
 metadata: { name: WebhookDemo }
 ports:
-  http: { env: PORT, default: 8080 }
-  admin: { env: ADMIN_PORT, default: 9090 }
-  stats: { env: STATS_PORT, protocol: udp, default: 8125 }
+  http: { env: PORT, protocol: http, default: 8080 }
+  admin: { env: ADMIN_PORT, protocol: http, default: 9090 }
+  stats: { env: STATS_PORT, protocol: dns, transport: udp, default: 8125 }
 needs:
   site: { kind: Telo.PublicUrl, parameters: { port: http } }
 ```
 
-- Every `tcp` port gets its own `<port>-<id>` address, and every address the
+- Every `network` `tcp` port gets its own `<port>-<id>` address, and every address the
   runner's templates derive for a `Telo.PublicUrl` is added.
+- A port declared `exposure: local` is never shared.
 - A `Telo.PublicUrl` whose `TELO_NEED_…__URL` you set keeps that value and is
   listed as `not shared: set by TELO_NEED_SITE__URL`: whoever sets it is its host.
 - A `Telo.PublicHostPattern` need, or a `customDomains` one, still comes from

@@ -1,0 +1,43 @@
+kind: Telo.Application
+metadata:
+  name: AssignsEachChildItsOwnPortTest
+  version: 1.0.0
+  description: >-
+    Two copies of one application, each given `ports: { http: 0 }`, are each
+    assigned a free port by their own kernel at load: both start, `status.ports`
+    reports a different number for each, and each serves its own.
+imports: { App: ../, HttpClient: ../../http-client, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: first }
+    source: ./__fixtures__/port-reporter/telo.yaml
+    ports: { http: 0 }
+  - kind: App.Instance
+    metadata: { name: second }
+    source: ./__fixtures__/port-reporter/telo.yaml
+    ports: { http: 0 }
+targets:
+  - !ref first
+  - !ref second
+steps:
+  - name: callFirst
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/v1/port"
+  - name: callSecond
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/v1/port"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        distinct: !cel "int(resources.first.status.ports.http) != int(resources.second.status.ports.http)"
+        firstServesItsOwn: !cel "steps.callFirst.result.body.port == int(resources.first.status.ports.http)"
+        secondServesItsOwn: !cel "steps.callSecond.result.body.port == int(resources.second.status.ports.http)"
+      expected: { distinct: true, firstServesItsOwn: true, secondServesItsOwn: true }

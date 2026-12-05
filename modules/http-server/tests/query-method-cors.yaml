@@ -7,6 +7,9 @@ metadata:
     allows: the default allowed methods do not include `QUERY`, so it is allowed
     only where `cors.methods` lists it.
 imports: { Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -19,12 +22,12 @@ routes:
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:8972
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Client
 metadata: { name: listedClient }
-baseUrl: http://127.0.0.1:8973
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http2 }}"
 throwOnHttpError: false
 ---
 kind: Telo.Sequence
@@ -32,13 +35,13 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: defaults }
-    listen: { address: 127.0.0.1, port: 8972 }
+    listen: { port: !cel "ports.http" }
     cors: { origin: "*" }
     mounts:
       - { path: /api, mount: !ref api }
   - kind: Http.Server
     metadata: { name: listed }
-    listen: { address: 127.0.0.1, port: 8973 }
+    listen: { port: !cel "ports.http2" }
     cors: { origin: "*", methods: [GET, POST, QUERY] }
     mounts:
       - { path: /api, mount: !ref api }

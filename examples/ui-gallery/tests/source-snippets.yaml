@@ -19,12 +19,13 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: HttpClient.Client
 metadata: { name: browser }
-baseUrl: http://127.0.0.1:8160
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -34,7 +35,7 @@ with:
     source: ../telo.yaml
     variables:
       dbFile: !cel "variables.dbFile.joinPath('ui-gallery-source-' + uuidv4() + '.db')"
-    ports: { http: 8160 }
+    ports: { http: !cel "ports.http" }
 targets:
   - !ref app
 steps:

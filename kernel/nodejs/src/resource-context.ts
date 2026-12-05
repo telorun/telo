@@ -50,9 +50,11 @@ import {
 } from "@telorun/sdk";
 import type {
   ApplicationTranslations,
+  ClaimedDatagramListener,
   ClaimedListener,
   ErrorValue,
   HandedConnection,
+  HandedDatagram,
   TextRecord,
   TimeZoneCandidate,
 } from "@telorun/sdk";
@@ -1705,6 +1707,13 @@ export class ResourceContextImpl implements ResourceContext {
     accept: (connection: HandedConnection) => void,
   ): Promise<ClaimedListener | null> {
     return this.kernel.claimListener(port, accept, this.#describeSelf());
+  }
+
+  async claimDatagramListener(
+    port: number,
+    receive: (datagram: HandedDatagram) => void,
+  ): Promise<ClaimedDatagramListener | null> {
+    return this.kernel.claimDatagramListener(port, receive, this.#describeSelf(), this.log);
   }
 
   requestExit(code: number): void {

@@ -21,7 +21,7 @@ fn need(path: &str, kind: &str, parameters: Value) -> Value {
 }
 
 fn declaring(of: &Stepped, needs: Vec<Value>) {
-    let ports = json!({ "ports": [{ "name": "http", "env": "PORT", "default": 8080, "protocol": "tcp" }] });
+    let ports = json!({ "ports": [{ "name": "http", "env": "PORT", "default": 8080, "protocol": "http", "transport": "tcp", "exposure": "network" }] });
     of.agent.script().lock().unwrap().contract = contract(ports, json!({ "needs": needs }));
 }
 

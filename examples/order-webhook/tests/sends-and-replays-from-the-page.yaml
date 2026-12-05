@@ -26,26 +26,29 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8098 }
+    ports: { http: 0 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('order-webhook-control-room')" } }
 targets:
   - !ref app
 steps:
   - name: send
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8098/api/send" }
-    inputs: { body: {} }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/send", body: {} }
   - name: afterSend
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8098/api/board" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/board" }
   - name: replay
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8098/api/replay" }
-    inputs: { body: { orderId: !cel "steps.afterSend.result.body.orders[0].orderId" } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/replay", body: { orderId: !cel "steps.afterSend.result.body.orders[0].orderId" } }
   - name: afterReplay
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8098/api/board" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/board" }
   - name: forge
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8098/api/forge" }
-    inputs: { body: {} }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/forge", body: {} }
   - name: afterForge
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8098/api/board" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/board" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: TlsProtocol, version: 0.0.0 }
+imports: { Acme: ./acme }
+ports: { web: { env: PORT, protocol: acme, default: 8092 } }
+---
+kind: Acme.Server
+metadata: { name: server }
+listen: { port: !cel "ports.web", tls: { cert: server.pem } }

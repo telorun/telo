@@ -10,8 +10,28 @@ const frame = (event: string, payload?: unknown): DebugFrame => ({
   payload,
 });
 
+const NET = { exposure: "network" } as const;
+
 describe("portsResolvedFrom", () => {
-  it("reads the declared port set the kernel resolved", () => {
+  it("reads the declared port set with its application protocol, transport and exposure", () => {
+    expect(
+      portsResolvedFrom(
+        frame(PORTS_RESOLVED_EVENT, {
+          ports: [
+            { name: "http", port: 3000, protocol: "http", transport: "tcp", exposure: "network" },
+            { name: "dns", port: 5353, protocol: "dns", transport: "udp", exposure: "network" },
+            { name: "admin", port: 9090, protocol: "http", transport: "tcp", exposure: "local" },
+          ],
+        }),
+      ),
+    ).toEqual([
+      { port: 3000, protocol: "http", transport: "tcp", ...NET },
+      { port: 5353, protocol: "dns", transport: "udp", ...NET },
+      { port: 9090, protocol: "http", transport: "tcp", exposure: "local" },
+    ]);
+  });
+
+  it("reads an entry from before the application protocol with its protocol as the transport", () => {
     expect(
       portsResolvedFrom(
         frame(PORTS_RESOLVED_EVENT, {
@@ -22,8 +42,8 @@ describe("portsResolvedFrom", () => {
         }),
       ),
     ).toEqual([
-      { port: 3000, protocol: "tcp" },
-      { port: 9100, protocol: "udp" },
+      { port: 3000, protocol: "http", transport: "tcp", ...NET },
+      { port: 9100, protocol: "udp", transport: "udp", ...NET },
     ]);
   });
 
@@ -35,7 +55,9 @@ describe("portsResolvedFrom", () => {
             {
               name: "http",
               port: 3000,
-              protocol: "tcp",
+              protocol: "http",
+              transport: "tcp",
+              exposure: "network",
               publicUrls: [
                 { need: "site", host: "3000-s1.example.dev" },
                 { need: "admin", host: "admin--3000-s1.example.dev" },
@@ -48,7 +70,9 @@ describe("portsResolvedFrom", () => {
     ).toEqual([
       {
         port: 3000,
-        protocol: "tcp",
+        protocol: "http",
+        transport: "tcp",
+        ...NET,
         publicHosts: ["3000-s1.example.dev", "admin--3000-s1.example.dev"],
       },
     ]);
@@ -74,20 +98,12 @@ describe("portsResolvedFrom", () => {
     expect(portsResolvedFrom(frame(PORTS_RESOLVED_EVENT, { ports: "3000" }))).toBeUndefined();
     expect(
       portsResolvedFrom(frame(PORTS_RESOLVED_EVENT, { ports: [{ port: "3000" }, { port: 80 }] })),
-    ).toEqual([{ port: 80, protocol: "tcp" }]);
-  });
-
-  it("defaults an unstated protocol to tcp", () => {
-    expect(portsResolvedFrom(frame(PORTS_RESOLVED_EVENT, { ports: [{ port: 80 }] }))).toEqual([
-      { port: 80, protocol: "tcp" },
-    ]);
+    ).toEqual([{ port: 80, protocol: "http", transport: "tcp", ...NET }]);
   });
 });
 
 describe("portKey", () => {
-  it("separates the two protocols on one number", () => {
-    expect(portKey({ port: 3000, protocol: "tcp" })).not.toBe(
-      portKey({ port: 3000, protocol: "udp" }),
-    );
+  it("separates the two transports on one number", () => {
+    expect(portKey({ port: 3000, transport: "tcp" })).not.toBe(portKey({ port: 3000, transport: "udp" }));
   });
 });

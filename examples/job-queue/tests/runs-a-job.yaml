@@ -24,15 +24,17 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8881 }
+    ports: { http: 0 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('job-queue-runs-a-job')" } }
 targets:
   - !ref app
 steps:
   - name: add
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8881/api/jobs" }
+    invoke: { kind: HttpClient.Request, method: POST }
     # Five seconds of running, so a sample every 500ms sees it even on a loaded machine.
-    inputs: { body: { jobType: report, seconds: 5, failFirst: 0 } }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/jobs"
+      body: { jobType: report, seconds: 5, failFirst: 0 }
   - { name: seen, value: { n: 0, status: "", attempts: "", sawRunning: false } }
   - name: awaitDone
     while: !cel "steps.seen.result.status != 'done' && steps.seen.result.n < 40"
@@ -41,7 +43,8 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 500ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8881/api/jobs" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/jobs" }
       - name: seen
         value:
           n: !cel "steps.seen.result.n + 1"

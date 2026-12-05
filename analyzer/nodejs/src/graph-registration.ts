@@ -6,6 +6,8 @@ import { collectModuleDocuments, declarationPlaneOf, flattenForAnalyzer } from "
 import { runLibraryMigrationStage, takeLibraryMigrationCopies } from "./library-migrations/stage.js";
 import type { LoadedGraph } from "./loaded-types.js";
 import type { ModuleDocuments } from "./module-documents.js";
+import { bindReaderOf } from "./bind-endpoints.js";
+import { listenPortInputsOf, type ListenPortGraph, type ListenPortInput } from "./listen-port-inputs.js";
 
 /** A loaded graph ready for {@link StaticAnalyzer.analyzeRegistered}: its
  *  declaration plane registered, then the graph flattened over it. */
@@ -42,10 +44,59 @@ export function registerLoadedGraph(graph: LoadedGraph, registry: AnalysisRegist
       plane = declarationPlaneOf(graph);
     }
   }
+  const manifests = flattenForAnalyzer(graph, plane);
+  stampListenPortInputs(graph, registry, registration.rootModules, manifests, moduleDocuments);
   return {
     registration,
-    manifests: flattenForAnalyzer(graph, plane),
+    manifests,
     moduleDocuments,
     applicationSources: collectApplicationSources(graph),
   };
+}
+
+/**
+ * Stamp each import — an `imports:` entry and a scoped `Telo.Import` member alike —
+ * with the inputs of its library that reach a bind endpoint's port
+ * (`metadata.listenPortInputs`), nested imports followed — read here, where the
+ * registry resolves each library resource's kind in the library's own scope.
+ */
+function stampListenPortInputs(
+  graph: LoadedGraph,
+  registry: AnalysisRegistry,
+  rootModules: ReadonlySet<string>,
+  manifests: readonly ResourceManifest[],
+  moduleDocuments: readonly ModuleDocuments[],
+): void {
+  if (!registry._context().definitions) return;
+  const documents = new Map<string, readonly ResourceManifest[]>();
+  for (const library of moduleDocuments) {
+    if (library.reached !== false && !documents.has(library.module)) documents.set(library.module, library.manifests);
+  }
+  const scopedTargets = new Map<object, string>();
+  for (const edges of graph.scopedImportEdges?.values() ?? []) {
+    for (const edge of edges) scopedTargets.set(edge.member, edge.targetModuleName);
+  }
+  const listenGraph: ListenPortGraph = {
+    documentsOf: (module) => documents.get(module),
+    targetOf: (importDoc) => {
+      const scoped = scopedTargets.get(importDoc);
+      if (scoped !== undefined) return scoped;
+      const metadata = (importDoc.metadata ?? {}) as { source?: unknown; name?: unknown };
+      if (typeof metadata.source !== "string" || typeof metadata.name !== "string") return undefined;
+      return graph.importEdges.get(metadata.source)?.get(metadata.name)?.targetModuleName ?? undefined;
+    },
+    reader: bindReaderOf(registry, rootModules),
+  };
+  const memo = new Map<string, ListenPortInput[]>();
+  const stamp = (importDoc: Record<string, unknown>): void => {
+    const target = listenGraph.targetOf(importDoc as unknown as ResourceManifest);
+    const inputs = target === undefined ? [] : listenPortInputsOf(target, listenGraph, memo);
+    if (inputs.length === 0) return;
+    if (!importDoc.metadata || typeof importDoc.metadata !== "object") importDoc.metadata = {};
+    (importDoc.metadata as Record<string, unknown>).listenPortInputs = inputs;
+  };
+  for (const manifest of manifests) {
+    if (manifest.kind === "Telo.Import") stamp(manifest as unknown as Record<string, unknown>);
+  }
+  for (const member of scopedTargets.keys()) stamp(member as Record<string, unknown>);
 }

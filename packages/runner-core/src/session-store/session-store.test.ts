@@ -134,7 +134,7 @@ function record(id: string, owner: SessionOwner, workspace: string, at = 1_000):
     workspace,
     agent: "assistant",
     apps: [
-      { name: "api", entryRelativePath: "api/telo.yaml", ports: [{ port: 8080, protocol: "tcp" }], telo: "0.121.0" },
+      { name: "api", entryRelativePath: "api/telo.yaml", ports: [{ port: 8080, protocol: "http", transport: "tcp", exposure: "network" }], telo: "0.121.0" },
       { name: "worker", entryRelativePath: "worker/telo.yaml", ports: [] },
     ],
     config: { image: "telorun/node:0.121.0-slim", nested: { flag: true } },
@@ -196,7 +196,7 @@ describe.each(backends)("%s session store", (_name, makeBackend) => {
   it("updates status, timestamps, app set, agent and container engine, leaving the rest", async () => {
     const original = record("s1", ALICE, "project-1");
     await create(original);
-    const apps = [{ name: "web", entryRelativePath: "telo.yaml", ports: [{ port: 3000, protocol: "tcp" as const }] }];
+    const apps = [{ name: "web", entryRelativePath: "telo.yaml", ports: [{ port: 3000, protocol: "http", transport: "tcp" as const, exposure: "network" as const }] }];
     const containerEngine = {
       tokenHashes: ["b".repeat(64)],
       containers: [{ id: "c1", image: "postgres:16", labels: { "run.telo.session": "s1" }, ports: [5432], bound: [5432] }],

@@ -62,10 +62,7 @@ imports:
   SQLite: ../../../../../../modules/sqlite
   Timer: ../../../../../../modules/timer
   Run: ../../../../../../modules/run
-ports:
-  http:
-    env: PORT
-    default: 18440
+ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref schema
   - !ref server
@@ -364,7 +361,6 @@ kind: Http.Server
 metadata: { name: server }
 listen:
   port: !cel "ports.http"
-  address: 127.0.0.1
 mounts:
   - path: /
     mount: !ref api

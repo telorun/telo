@@ -7,14 +7,14 @@ metadata: { name: UiReactChatFixtureApp, version: 1.0.0 }
 requires: { telo: ">=0.129.0" }
 lang: en
 imports: { Http: ../../../../http-server, Ui: ../../../../ui, Fixture: ../../../../ui/tests/__fixtures__/conversation, UiReact: ../../../ }
-ports: { http: { env: PORT, default: 8140 } }
+ports: { http: { env: PORT, default: 0, protocol: http } }
 translations:
   catalogs: [!ref Ui.polishTranslations]
 targets: [!ref server]
 ---
 kind: Http.Server
 metadata: { name: server }
-listen: { address: 127.0.0.1, port: !cel "ports.http" }
+listen: { port: !cel "ports.http" }
 mounts:
   - path: /
     mount:

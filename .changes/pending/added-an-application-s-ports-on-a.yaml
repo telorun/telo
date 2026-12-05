@@ -1,0 +1,3 @@
+units:
+  apps/hub-web: Added
+body: An application's ports on a module page show their transport and exposure.

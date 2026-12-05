@@ -1,63 +1,119 @@
 ---
-description: "How Telo.Application declares the inbound ports it listens on: name-keyed, env-bound entries that resolve into the ports.<name> CEL scope, with transport brands for static wiring checks."
+description: "How Telo.Application declares the inbound ports it listens on: name-keyed, env-bound entries with an application protocol, transport and exposure that resolve into the ports.<name> CEL scope, with bind checks and OS-assigned free ports."
 ---
 
 # Application ports
 
-`Telo.Application` accepts a `ports:` block declaring the inbound ports the app listens on. It mirrors [`variables:`](./application-env-variables.md) — a name-keyed map, env-bound, resolved at `kernel.load()` — but is specialised for ports: each value is implicitly an integer in the IANA range (1–65535, no `type:` needed) and surfaces in its own `ports.<name>` CEL scope. `ports:` is **Application-only**; `Telo.Library` does not declare ports.
+`Telo.Application` accepts a `ports:` block declaring the inbound ports the app listens on. It mirrors [`variables:`](./application-env-variables.md) — a name-keyed map, env-bound, resolved at `kernel.load()` — but is specialised for ports: each value is implicitly an integer (no `type:` needed) and surfaces in its own `ports.<name>` CEL scope. `ports:` is **Application-only**; `Telo.Library` does not declare ports.
 
 ```yaml
 kind: Telo.Application
 metadata:
-  name: my-api
+  name: AcmeApi
   version: 1.0.0
-
+imports:
+  Http: oci://ghcr.io/telorun/http-server@<version>
 ports:
   http:
     env: PORT
-    protocol: tcp
+    arg: port
+    protocol: http
     default: 8080
-targets: [Server]
+targets: [!ref server]
 ---
 kind: Http.Server
-metadata: { name: Server }
+metadata: { name: server }
 listen:
   port: !cel "ports.http"
+mounts:
+  - path: /v1
+    mount: !ref api
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /greet, method: GET }
+    handler: !ref greet
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: { message: !cel "result.message" }
+---
+kind: Telo.Value
+metadata: { name: greet }
+value: { message: Hello! }
 ```
 
 Because the binding resource reads `!cel "ports.http"`, the declaration is the single source of truth — and because the `env:` knob is named directly on the entry, a runner or the editor knows which ports the app exposes (and which env var configures each) **before** starting the process.
 
-| Field      | Required | Description                                                                                          |
-| ---------- | -------- | ---------------------------------------------------------------------------------------------------- |
-| `env`      | yes      | Name of the host environment variable supplying the port number.                                     |
-| `protocol` | no       | `tcp` (default) or `udp`. Selects the transport and the value's nominal type (see below).            |
-| `default`  | no       | Fallback port used when the env var is unset. Missing env var with no default fails `kernel.load()`. |
+| Field       | Required | Description                                                                                                                                         |
+| ----------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `env`       | yes      | Name of the host environment variable supplying the port number.                                                                                    |
+| `protocol`  | yes      | What the port speaks: an IANA service name (`http`, `https`, `grpc`, `mqtt`, `dns`) or a domain-prefixed name. An open token — `tcp` / `udp` are transports, never values of it. |
+| `transport` | no       | `tcp` (default) or `udp`. Selects the value's nominal type (see below).                                                                             |
+| `exposure`  | no       | `network` (default) or `local`. A `local` port is reachable only from the same machine: runners never expose it, `telo run --share` never tunnels it, and a public address need naming it is refused. |
+| `arg`       | no       | A command-line flag beside the env var.                                                                                                             |
+| `default`   | no       | Fallback port used when the env var is unset. Missing env var with no default fails `kernel.load()`.                                                |
 
-Resolution mirrors `variables` exactly: read the env var, coerce as an integer, validate against the 1–65535 range, and fall back to `default` when unset. Failures aggregate into the same `ERR_MANIFEST_VALIDATION_FAILED` error.
+A runner decides from `protocol` and `exposure` what it makes reachable: it exposes `http`, `https` and `grpc` and nothing it does not know. An entry in the older spelling (`protocol: tcp` / `udp`, or no `protocol`) still loads, rewritten with a `DEPRECATED_PORT_TRANSPORT_PROTOCOL` warning; `telo migrate` writes it back.
+
+Resolution mirrors `variables` exactly: read the env var, coerce as an integer, validate against the 0–65535 range (`0` asks the kernel for a free port on `127.0.0.1`, which it assigns and holds; `ports.<name>` then reads that number), and fall back to `default` when unset. Failures aggregate into the same `ERR_MANIFEST_VALIDATION_FAILED` error.
 
 A declared port that no CEL expression references is flagged with an `UNUSED_DECLARATION` warning — an unbound port is dead weight and would make a runner advertise a port the app never listens on. See [Application Environment Variables](./application-env-variables.md#unused-declarations).
 
 ## Typed values and static wiring checks
 
-The analyzer brands each resolved port value by its `protocol`: `tcp → TcpPort`, `udp → UdpPort`. These are **nominal** types — structurally identical (both integers) but intentionally distinct — that exist only for static analysis; at runtime the value is a plain integer, so there is no runtime cost.
+The analyzer brands each resolved port value by its `transport`: `tcp → TcpPort`, `udp → UdpPort`, and carries the `protocol` as a type argument. These are **nominal** types — structurally identical (both integers) but intentionally distinct — that exist only for static analysis; at runtime the value is a plain integer, so there is no runtime cost. The resolved `ports.<name>` is always 1–65535.
 
-A resource field can declare which brand it accepts with the analyzer-only `x-telo-type` annotation in its `Telo.Definition` schema (e.g. `Http.Server`'s `listen.port` is branded `TcpPort`). Wiring a `UdpPort` into a `TcpPort`-branded field is then a static error:
+A serving kind types its listen endpoint `Telo.ListenAddress` — `{ address, port, tls? }` — with the application `protocol` it serves in the clear and the `tlsProtocol` it serves when `tls` is set. Wiring a port of another transport, or another protocol, into it is a static error (`CEL_TYPE_ARGUMENT_MISMATCH`), as is a port declared `http` on an endpoint with `tls`, or `https` on one without:
 
-```txt
-CEL returns 'UdpPort' but field expects 'TcpPort'
+```yaml
+kind: Http.Server
+metadata: { name: server }
+listen:
+  port: !cel "ports.web"   # declared protocol: https
+  tls:
+    cert: { file: !module-path ./tls/server.pem }
+    key: { file: !module-path ./tls/server.key }
 ```
 
-`x-telo-type` is a general value-brand mechanism, not port-specific — the same annotation can brand other value shapes in future (`Url`, `Duration`, …). Standard JSON Schema keywords (`type`, `minimum`/`maximum`) still perform the actual validation; the brand only carries the nominal identity. A plain integer flows freely into a branded field (gradual typing); only a _conflicting_ brand is rejected.
+A plain integer flows freely into a branded field (gradual typing); only a _conflicting_ brand is rejected.
+
+## Bind checks
+
+The bind address stays on the serving resource; the analyzer holds it to the port's `exposure`:
+
+- `PORT_LOOPBACK_BIND` — a `network` port fed to an endpoint whose written address is loopback (`localhost`, `127.0.0.0/8`, `::1`): a runner could not reach it.
+- `PORT_LOCAL_BIND_EXPOSED` — a `local` port fed to an endpoint whose written address is not loopback, including an address left to the `0.0.0.0` default.
+
+A local-only app writes `exposure: local` on the port and `address: 127.0.0.1` on the server. Only written values are judged: an address supplied through the environment is the operator's choice. The kernel refuses the same facts at load as `ERR_PORT_LOOPBACK_BIND` / `ERR_PORT_LOCAL_BIND_EXPOSED`.
+
+## Any free port: `0`
+
+`0` is accepted wherever a port value is supplied — the env var, an `arg:`, `default:`, and the `ports:` value of a resource running a child application (`x-telo-application-source`) — and means "the OS picks". The kernel that resolves the entry binds a socket on `127.0.0.1`, holds it, and a server configured with that number serves the held socket instead of binding (`suppliedBy: kernel` on its `Kernel.PortsResolved` entry, with `address: 127.0.0.1`). It is always loopback, so a port reachable from elsewhere is agreed as a concrete number; a server on an assigned port writes no `address`. CEL never sees `0`: `ports.<name>` carries the assigned number. An assignment the OS refuses is `ERR_PORT_ASSIGNMENT_FAILED`. Under `telo run --watch` the number survives edits, so the URL stays the same.
+
+A held socket is served only by a kind whose endpoint is typed `Telo.ListenAddress`. A root `ports:` entry that no such endpoint reaches — directly, through a field a templated kind forwards to one, through a library input fed `ports.*` (an `imports:` entry or an import declared in a `with:` scope), or forwarded to a child application's `ports:` — is `PORT_LISTENER_UNDECLARED` (a warning, labelled with the configurations it holds in when the application has choices), and when its socket is held (supplied `0`, or by the host) the kernel refuses it at load as `ERR_PORT_LISTENER_UNDECLARED`, judged in the configuration the application runs in and naming the entry and its env var. A concrete number boots as before.
+
+### Reading a child's ports
+
+A parent with a resource running a child application (`x-telo-application-source`) supplies `ports: { http: 0 }` and reads the number the child got as `resources.<instance>.status.ports.<name>` — typed from the child's declared ports, so a misspelt name is `CEL_UNKNOWN_FIELD`. It is observed state: read it in a step's `inputs:`, never a compile-evaluated field.
+
+### A busy default at the terminal
+
+When a port's value came from its `default:` and a person is at the terminal (no `--no-input`), `telo run` test-binds it once; a port in use is asked for with the reason "in use", and Enter answers `0`. The offer to save answers writes `PORT=0` to the env file. Without a terminal nothing changes and the server's own bind is the refusal.
 
 ## Public addresses on a port
 
 A port is where the application listens; the address it is *reached* at is a
 need naming that port — `Telo.PublicUrl` (`parameters: { port: http }`) or
 `Telo.PublicHostPattern` — which an `Http.Server` mount names in `hostnames`. A
-need must name a `tcp` key of `ports:` (`NEED_PARAMETERS_INVALID` otherwise).
+need must name a `tcp` key of `ports:` that is not `exposure: local` (`NEED_PARAMETERS_INVALID` otherwise).
 Each port entry of `Kernel.PortsResolved` carries `publicUrls: [{ need, host }]`
 when a `Telo.PublicUrl` names it, so a host deriving addresses from
 `TELO_HOST_PUBLIC_URL_TEMPLATE` routes those hosts to the port. See
 [Providing needs](../../docs/guides/providing-needs.md#public-addresses).
-A port whose socket the process embedding the kernel holds carries `address`
-and `suppliedBy: "host"`.
+A port whose socket is held carries `address` and `suppliedBy`: `host` when the
+process embedding the kernel holds it, `kernel` when the kernel assigned it for
+a port supplied `0`. Each entry also carries `protocol`, `transport` and
+`exposure`.

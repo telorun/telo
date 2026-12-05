@@ -1,17 +1,19 @@
 import { TriangleAlert } from "lucide-react";
 import type { ParsedManifest } from "../../../model";
-import { applicationSensitiveInputs, envFileProblems, workspaceFileOf } from "../../../run/application-env";
+import { envFileProblems, workspaceFileOf } from "../../../run/application-env";
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
+import type { ViewModelStatus } from "../../../language/view-model-store";
 import type { ViewProps } from "../types";
 import { DeclaredEnvEditor } from "./DeclaredEnvEditor";
-import { extractDeclaredEnvEntries } from "./declared-env";
-import { extractDeclaredPorts } from "./declared-ports";
+import { applicationInputsOf } from "./application-inputs";
 import { envRowFacts } from "./env-row-facts";
 import { PortsEditor } from "./PortsEditor";
 import { useApplicationEnv } from "./use-application-env";
 
 export interface RunConfigViewProps {
   manifest: ParsedManifest;
+  /** What the module's engine says of it; the Application's contract is read from it. */
+  viewModelStatus: ViewModelStatus;
   environment: ViewProps["environment"];
   readOnly: boolean;
 }
@@ -21,16 +23,16 @@ export interface RunConfigViewProps {
  *  and the file it comes from, edited in that file. Variables nothing declares
  *  live in the same files, opened in the code editor. The trigger and status
  *  live in the run bar above this view, the output in the dock below it. */
-export function RunConfigView({ manifest, environment, readOnly }: RunConfigViewProps) {
-  const declared = extractDeclaredEnvEntries(manifest);
-  const declaredPorts = extractDeclaredPorts(manifest);
+export function RunConfigView({ manifest, viewModelStatus, environment, readOnly }: RunConfigViewProps) {
+  const read = applicationInputsOf(viewModelStatus, manifest);
+  const inputs = read.state === "read" ? read.inputs : null;
   const { resolution, error } = useApplicationEnv(manifest.filePath, environment);
   const { rootDir } = environment;
   const facts = envRowFacts({
     resolution,
     rootDir,
     manifestPath: manifest.filePath,
-    sensitiveInputs: applicationSensitiveInputs(manifest),
+    sensitiveInputs: inputs?.sensitive ?? [],
     adapter: environment.adapter,
     readOnly,
   });
@@ -71,12 +73,19 @@ export function RunConfigView({ manifest, environment, readOnly }: RunConfigView
           </AlertDescription>
         </Alert>
       )}
-      {resolution || error ? (
+      {read.state === "unavailable" && (
+        <Alert variant="destructive">
+          <TriangleAlert aria-hidden />
+          <AlertTitle>The Application's variables and ports cannot be read</AlertTitle>
+          <AlertDescription>{read.reason}</AlertDescription>
+        </Alert>
+      )}
+      {inputs && (resolution || error) ? (
         <>
-          <DeclaredEnvEditor entries={declared} facts={facts} />
-          <PortsEditor entries={declaredPorts} facts={facts} />
+          <DeclaredEnvEditor entries={inputs.env} facts={facts} />
+          <PortsEditor entries={inputs.ports} facts={facts} />
         </>
-      ) : (
+      ) : read.state === "unavailable" ? null : (
         <span className="text-xs text-zinc-500 dark:text-zinc-400">Reading the env files…</span>
       )}
     </div>

@@ -16,6 +16,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/context-floor
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -25,20 +26,16 @@ with:
   - kind: App.Instance
     metadata: { name: agent }
     source: ../../../../telo.yaml
-    ports: { http: 18599 }
+    ports: { http: !cel "ports.http" }
     needs:
       agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
     variables:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
       modelEndpoint: http://127.0.0.1:18598/v1
       maxContextTokens: 7
-    secrets:
-      anthropicApiKey: stub-key
+    secrets: { anthropicApiKey: stub-key }
 targets: [ !ref agent ]
 steps:
   - name: health
-    invoke:
-      kind: HttpClient.Request
-      client: { kind: HttpClient.Client }
-      url: http://127.0.0.1:18599/health
-      method: GET
+    invoke: { kind: HttpClient.Request, client: { kind: HttpClient.Client }, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/health" }

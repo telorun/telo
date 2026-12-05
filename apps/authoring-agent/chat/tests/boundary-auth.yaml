@@ -31,6 +31,10 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/primer.md
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -92,7 +96,7 @@ with:
   - kind: App.Instance
     metadata: { name: collector }
     source: ./__fixtures__/otlp-receiver/telo.yaml
-    ports: { http: 18510 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref collector ]
 steps:
   - name: prepare
@@ -127,7 +131,7 @@ steps:
         - kind: App.Instance
           metadata: { name: guarded }
           source: ../../telo.yaml
-          ports: { http: 18501 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('guarded').joinPath('agent-state')" }
           variables:
@@ -135,54 +139,54 @@ steps:
             hubMcpUrl: http://127.0.0.1:9/mcp
             modelEndpoint: http://127.0.0.1:18519/v1
             allowedOrigins: "https://studio.example, "
-            otlpEndpoint: http://127.0.0.1:18510
+            otlpEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}"
             allowManifestRuns: true
           secrets: { anthropicApiKey: stub-key, agentToken: test-token-2b7f }
         # Open, and with no model key.
         - kind: App.Instance
           metadata: { name: open }
           source: ../../telo.yaml
-          ports: { http: 18502 }
+          ports: { http: !cel "ports.http3" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('open').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('open').joinPath('workspace')"
             hubMcpUrl: http://127.0.0.1:9/mcp
             modelEndpoint: http://127.0.0.1:18519/v1
-            otlpEndpoint: http://127.0.0.1:18510
+            otlpEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}"
           secrets: { anthropicApiKey: "" }
       targets: [ !ref guarded, !ref open ]
       steps:
         - name: refused
           invoke: !ref everyRoute
-          inputs: { base: http://127.0.0.1:18501 }
+          inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http2 }}"}
         - name: served
           invoke: !ref everyRoute
-          inputs: { base: http://127.0.0.1:18501, authorization: Bearer test-token-2b7f }
+          inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http2 }}", authorization: Bearer test-token-2b7f }
         - name: wrongToken
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18501/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             headers: { authorization: Bearer not-the-token }
         - name: admitted
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18501/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             headers: { authorization: bearer test-token-2b7f }
         - name: foreignOrigin
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18501/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             headers: { authorization: Bearer test-token-2b7f, origin: https://evil.example }
         - name: listedOrigin
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18501/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             headers: { authorization: Bearer test-token-2b7f, origin: https://studio.example }
         - name: preflight
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18501/chat
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
             method: OPTIONS
             headers:
               origin: https://studio.example
@@ -190,21 +194,21 @@ steps:
               access-control-request-headers: authorization, content-type
         - name: health
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18501/health }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/health"}
         - name: guardedCapabilities
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18501/capabilities
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/capabilities"
             headers: { authorization: Bearer test-token-2b7f }
         - name: guardedReady
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18501/ready }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/ready"}
         - name: openCapabilities
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18502/capabilities }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/capabilities"}
         - name: openReady
           invoke: !ref call
-          inputs: { url: http://127.0.0.1:18502/ready }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/ready"}
         - name: primer
           invoke: { kind: Fs.File }
           inputs: { path: !cel "string(variables.primer)" }
@@ -217,10 +221,10 @@ steps:
             steps:
               - name: get
                 invoke: !ref call
-                inputs: { url: http://127.0.0.1:18510/logs }
+                inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/logs"}
               - name: notYet
                 if: !cel >-
-                  !([18501, 18502].all(port, steps.get.result.body.records.exists(r,
+                  !([ports.http2, ports.http3].all(port, steps.get.result.body.records.exists(r,
                     has(r.eventName) && r.eventName == 'http.server.started'
                       && r.attributes.exists(a, a.key == 'server.port' && a.value.intValue == string(port)))))
                 then:
@@ -331,4 +335,4 @@ steps:
                     - { code: MODEL_CREDENTIAL_MISSING, message: "No model API key is configured (ANTHROPIC_API_KEY is empty)." }
                     - { code: WORKSPACE_NOT_WRITABLE, message: The workspace is not writable. }
               # Exactly one, from the open agent — the guarded one said nothing.
-              exposure: [ [ WARN, "18502" ] ]
+              exposure: [ [ WARN, !cel "string(ports.http3)" ] ]

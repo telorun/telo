@@ -98,7 +98,7 @@ function newPortEntry(name: string, fields: Record<string, unknown>): Record<str
   const used = new Set(entries.map((entry) => entry.default));
   let port = 8080;
   while (used.has(port)) port++;
-  return { env: portEnvFor(name, envs as Set<string>), default: port };
+  return { env: portEnvFor(name, envs as Set<string>), protocol: "http", default: port };
 }
 
 /** Root fields with one binding entry added. A variable or secret carries the

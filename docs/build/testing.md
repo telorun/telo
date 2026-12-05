@@ -99,16 +99,15 @@ with:
   - kind: App.Instance
     metadata: { name: greetingApp }
     source: ../telo.yaml
-    ports: { http: 8942 }
+    ports: { http: 0 }
     variables: { greeting: Hej }
 targets:
   - !ref greetingApp
 steps:
   - name: greet
-    invoke:
-      kind: HttpClient.Request
-      method: GET
-      url: http://127.0.0.1:8942/v1/greet?name=World
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.greetingApp.status.ports.http }}/v1/greet?name=World"
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -123,8 +122,10 @@ steps:
 - **Inputs are supplied by the name the child declares** — `ports.http` and
   `variables.greeting` here, never `PORT` or `GREETING`. `telo check` follows
   `source` and refuses a name the child does not declare.
-- **Give every test a port of its own.** Tests in a suite run side by side, and a
-  port two of them bind is a test that fails for no reason in the code.
+- **Supply `0` and read the port back.** Tests in a suite run side by side, and a
+  port two of them bind is a test that fails for no reason in the code. `0`
+  has the child take a free port; read it as `resources.<instance>.status.ports.<name>`
+  in a step's `inputs:`, as above.
 - **Assert on `steps.<name>.result.status` and `.body`** with `Assert.Equals`,
   as above.
 
@@ -155,23 +156,21 @@ with:
   - kind: App.Instance
     metadata: { name: notesApp }
     source: ../telo.yaml
-    ports: { http: 8941 }
+    ports: { http: 0 }
     variables: { dbFile: ":memory:" }
 targets:
   - !ref notesApp
 steps:
   - name: create
-    invoke:
-      kind: HttpClient.Request
-      method: POST
-      url: http://127.0.0.1:8941/v1/notes
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.notesApp.status.ports.http }}/v1/notes"
       headers: { content-type: application/json }
       body: { title: first, body: hello }
   - name: list
-    invoke:
-      kind: HttpClient.Request
-      method: GET
-      url: http://127.0.0.1:8941/v1/notes
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.notesApp.status.ports.http }}/v1/notes"
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

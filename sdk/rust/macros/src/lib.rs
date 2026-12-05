@@ -47,6 +47,8 @@ pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
     let bridge_struct = format_ident!("{}Bridge", type_ident);
     let has_invoke = method_present(&input, "invoke");
     let has_snapshot = method_present(&input, "snapshot");
+    let has_init = method_present(&input, "init");
+    let has_run = method_present(&input, "run");
 
     let entry = explicit_entry
         .clone()
@@ -89,6 +91,28 @@ pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
     });
 
+    // `init` runs on the JavaScript thread. `run` is exported as `runWith`, which
+    // the Node loader projects as the instance's `run` handed the resource's
+    // context; it answers a promise, running off the JavaScript thread, so only a
+    // `Send + Sync` controller compiles with one.
+    let init_fn = has_init.then(|| {
+        quote! {
+            #[napi]
+            pub fn init(&self, env: Env, ctx: JsObject) -> Result<JsUnknown> {
+                ::telorun_sdk::backend::napi::init_controller::<super::#self_ty>(&env, &self.inner, ctx)
+            }
+        }
+    });
+
+    let run_fn = has_run.then(|| {
+        quote! {
+            #[napi]
+            pub fn run_with(&self, env: Env, ctx: JsObject, invoke_ctx: Option<JsObject>) -> Result<JsObject> {
+                ::telorun_sdk::backend::napi::run_controller::<super::#self_ty>(&env, &self.inner, ctx, invoke_ctx)
+            }
+        }
+    });
+
     let snapshot_fn = has_snapshot.then(|| {
         quote! {
             #[napi]
@@ -112,6 +136,11 @@ pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
     } else {
         quote! { ::core::option::Option::None }
     };
+    // `abi=telo-3` has no `init` slot, so a controller defining one is refused at
+    // creation there rather than created with its `init` silently skipped. It has
+    // no `run` slot either; the Rust kernel refuses every kind that is not
+    // `Telo.Invocable` before creating it.
+    let native_init_present = has_init;
     let default_entry_export = default_entry_fn.map(|name| {
         quote! {
             #[no_mangle]
@@ -161,13 +190,15 @@ pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
 
             #napi_attr
             pub struct #bridge_struct {
-                pub(super) inner: super::#self_ty,
+                pub(super) inner: ::std::sync::Arc<super::#self_ty>,
             }
 
             #napi_attr
             impl #bridge_struct {
                 #invoke_fn
                 #snapshot_fn
+                #init_fn
+                #run_fn
             }
 
             #napi_attr
@@ -183,7 +214,7 @@ pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
                 let ctx_impl = ::telorun_sdk::backend::napi::NapiResourceContext::new(env, ctx)?;
                 let inner = <super::#self_ty as ::telorun_sdk::Controller>::create(manifest, &ctx_impl)
                     .map_err(|err| ::telorun_sdk::backend::napi::controller_error(&env, err))?;
-                Ok(#bridge_struct { inner })
+                Ok(#bridge_struct { inner: ::std::sync::Arc::new(inner) })
             }
         }
         }
@@ -200,6 +231,7 @@ pub fn controller(attr: TokenStream, item: TokenStream) -> TokenStream {
                 ::telorun_sdk::backend::native::vtable::<super::#self_ty>(
                     #native_invoke,
                     #native_snapshot,
+                    #native_init_present,
                 );
 
             #[no_mangle]

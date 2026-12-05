@@ -1,0 +1,96 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "CAPABILITY_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Greeter': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Greeter"
+        },
+        "filePath": "telo.yaml",
+        "path": "capability"
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 12
+        },
+        "end": {
+          "line": 16,
+          "character": 26
+        }
+      }
+    },
+    {
+      "severity": 2,
+      "code": "DEPRECATED_PORT_TRANSPORT_PROTOCOL",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "`protocol: tcp` is now written `protocol: http`.\nA port's `protocol` names the application protocol it speaks (`http`, `dns`, `mqtt`) and its transport moved to `transport` (`tcp` default, `udp`), so a runner routes a port by what it speaks rather than counting every tcp port as HTTP.\nRun `telo migrate` to apply it.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "ports.api.protocol",
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "PortsApp"
+        },
+        "fix": {
+          "replacement": "http"
+        },
+        "migration": {
+          "id": "port-transport-protocol",
+          "legacyPath": "ports.api.protocol",
+          "migratedPath": "ports.api.protocol"
+        }
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 34
+        },
+        "end": {
+          "line": 4,
+          "character": 37
+        }
+      }
+    },
+    {
+      "severity": 2,
+      "code": "DEPRECATED_PORT_TRANSPORT_PROTOCOL",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "`web` gains `protocol: http`.\nA port's `protocol` names the application protocol it speaks (`http`, `dns`, `mqtt`) and its transport moved to `transport` (`tcp` default, `udp`), so a runner routes a port by what it speaks rather than counting every tcp port as HTTP.\nno quick fix (adds a key) — run `telo migrate`",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "ports.web",
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "PortsApp"
+        },
+        "migration": {
+          "id": "port-transport-protocol",
+          "legacyPath": "ports.web",
+          "migratedPath": "ports.web"
+        }
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 7
+        },
+        "end": {
+          "line": 3,
+          "character": 35
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CAPABILITY_UNKNOWN] Telo.Definition 'Greeter': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+}

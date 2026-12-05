@@ -11,6 +11,9 @@ metadata:
         `trustForwardedHeaders` is on.
     Also asserts the documented path carries the mount prefix (`/v1/ping`).
 imports: { Run: ../../run, Http: ../, JS: ../../javascript, Assert: ../../assert }
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -80,7 +83,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: relativeServer }
-    listen: { address: 127.0.0.1, port: 8961 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: RelativeServer, version: 1.0.0 } }
     mounts:
       - path: /v1
@@ -89,7 +92,7 @@ with:
         mount: !ref docs
   - kind: Http.Server
     metadata: { name: forwardedServer }
-    listen: { address: 127.0.0.1, port: 8962 }
+    listen: { port: !cel "ports.http2" }
     trustForwardedHeaders: true
     openapi: { info: { title: ForwardedServer, version: 1.0.0 } }
     mounts:
@@ -102,7 +105,7 @@ targets:
   - !ref forwardedServer
 steps:
   - name: hitRelative
-    inputs: { url: http://127.0.0.1:8961/reference/openapi.json }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/reference/openapi.json"}
     invoke: !ref fetchServerUrl
   - name: assertRelative
     inputs:
@@ -116,7 +119,7 @@ steps:
         required: [ serverUrl, path ]
   - name: hitForwarded
     inputs:
-      url: http://127.0.0.1:8962/reference/openapi.json
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/reference/openapi.json"
       headers: { X-Forwarded-Host: api.example.com, X-Forwarded-Proto: https }
     invoke: !ref fetchServerUrl
   - name: assertForwarded

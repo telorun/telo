@@ -1,13 +1,7 @@
 kind: Telo.Application
-metadata:
-  name: NonDeterministicCompileFieldFixture
-  version: 1.0.0
-imports:
-  Http: ../../../modules/http-server
-ports:
-  http:
-    env: PORT
-    default: 8080
+metadata: { name: NonDeterministicCompileFieldFixture, version: 1.0.0 }
+imports: { Http: ../../../modules/http-server }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 targets:
   - !ref server
 ---
@@ -16,8 +10,7 @@ targets:
 # id), so it warns rather than blocking — but nothing said so at all before, and
 # `deterministic: false` was read only to print a label in `telo cel functions`.
 kind: Http.Server
-metadata:
-  name: server
+metadata: { name: server }
 listen:
   address: !cel "nowIso()"
   port: !cel "ports.http"

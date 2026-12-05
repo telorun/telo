@@ -120,11 +120,16 @@ never yours.
   Then check it, never assume it: `git rev-list --count HEAD..origin/<base>` must print 0 before
   the push. A pull request that is behind its base is tested against code that no longer exists,
   and one that conflicts cannot be merged at all.
-  - **A conflict whose resolution is not in doubt** (both sides added different entries to the
-    same list, a lockfile to regenerate with `pnpm install`) is resolved, and the report says
-    which files. Re-run what the conflicted files' tests cover before pushing.
-  - **Any other conflict:** `git rebase --abort`, then stop and report the files and the two
-    sides. Never pick a side to get past it.
+  - **Every conflict is resolved, however many there are** — never abort the rebase and stop over
+    them. Resolve each file by keeping what both sides meant: read what the base's commits changed
+    there (`git log -p ORIG_HEAD..origin/<base> -- <file>`) and carry this change's intent onto
+    the new code, never dropping either side's behaviour to get past it. A lockfile is
+    regenerated (`pnpm install`, `cargo update -w`), never hand-merged. A conflict whose intents
+    truly contradict goes to `decider`; build its answer.
+  - **After resolving, prove it:** no conflict markers left (`git diff --check`), every touched
+    package type-checks, and the tests the conflicted files reach pass — run before the push. The
+    report lists every conflicted file and, for each one that was more than both sides adding
+    different entries, how it was merged.
 - **Push** with `git push -u origin <branch>`; once the branch has been rebased after a push,
   `git push --force-with-lease origin <branch>`.
 - **Open the PR** against its base — `main`, or the branch it is stacked on — with

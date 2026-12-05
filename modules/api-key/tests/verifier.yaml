@@ -16,6 +16,7 @@ secrets:
   aliceDigest: { env: API_KEY_TEST_ALICE_DIGEST, type: string, default: WVcUd8T3Sn3cezCILhJsrGfWoKvVMHMtViI8qtcidak }
   expiredDigest: { env: API_KEY_TEST_EXPIRED_DIGEST, type: string, default: FHg16LDLiasoGXBZ2Wh2GPlDwBOrYeMVLDjStSx9tPk }
   acmeDigest: { env: API_KEY_TEST_ACME_DIGEST, type: string, default: dqtBT2i0yemAQ82iuoLAU8Lt2KXiMMBRaVhLOhGkoCg }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -65,7 +66,7 @@ routes:
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:8994
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
 ---
 kind: HttpClient.Request
@@ -77,7 +78,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8994 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /api
         mount: !ref api

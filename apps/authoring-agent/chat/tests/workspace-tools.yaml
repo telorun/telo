@@ -40,7 +40,7 @@ imports:
       agentState: { path: !cel "variables.scratch.joinPath('state')" }
     variables:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-      modelEndpoint: http://127.0.0.1:18504/v1
+      modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       # The repo's own CLI, relative to the workspace the tools run in.
       teloProgram: [bun, ../../../../../../../cli/nodejs/bin/telo.ts]
   App: ../../../../modules/app
@@ -48,6 +48,9 @@ imports:
   HttpClient: ../../../../modules/http-client
   Stream: ../../../../modules/stream
   Assert: ../../../../modules/assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref reset
   - !ref Chat.ensureWorkspace
@@ -57,7 +60,7 @@ targets:
 # The hub the chat library discovers modules through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: http://127.0.0.1:18504/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 # The workspaces are emptied; the state directory is not — the conversation
@@ -134,7 +137,7 @@ metadata: { name: modelSaw }
 steps:
   - name: requests
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18504/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
 outputs:
   outputs: !cel >-
     flatten(steps.requests.result.body.requests.map(q,
@@ -148,18 +151,18 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18504 }
+    ports: { http: !cel "ports.http" }
   # The routes, over a workspace of their own.
   - kind: App.Instance
     metadata: { name: agent }
     source: ../../telo.yaml
-    ports: { http: 18505 }
+    ports: { http: !cel "ports.http2" }
     needs:
       agentState: { path: !cel "variables.scratch.joinPath('routes').joinPath('agent-state')" }
     variables:
       workspaceDir: !cel "variables.scratch.joinPath('routes').joinPath('workspace')"
-      hubMcpUrl: http://127.0.0.1:18504/mcp
-      modelEndpoint: http://127.0.0.1:18504/v1
+      hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+      modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
     secrets: { anthropicApiKey: stub-key }
 targets: [ !ref stub, !ref agent ]
 steps:
@@ -224,11 +227,11 @@ steps:
         secretWritten: !cel "!has(steps.secretAbsent)"
   - name: routeRead
     invoke: !ref call
-    inputs: { url: "http://127.0.0.1:18505/workspace/file?path=/etc/passwd" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace/file?path=/etc/passwd" }
   - name: routeSync
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18505/workspace
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
       method: POST
       body:
         write:
@@ -237,7 +240,7 @@ steps:
         delete: [ /etc/hosts ]
   - name: routeAfter
     invoke: !ref call
-    inputs: { url: "http://127.0.0.1:18505/workspace/file?path=inside.txt" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace/file?path=inside.txt" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

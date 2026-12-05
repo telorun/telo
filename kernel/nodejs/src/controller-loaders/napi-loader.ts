@@ -522,6 +522,25 @@ function structuredInstance(instance: unknown): unknown {
   return instance;
 }
 
+/**
+ * The Rust SDK's bridge exports a controller's `run` as `runWith(ctx, invokeCtx)`:
+ * its `RunContext` claims listeners and takes holds through the resource's
+ * context, which the kernel hands `create` and not `run`. Projected here as the
+ * instance's `run`, handed the context `create` received.
+ */
+function withRunContext(instance: unknown, ctx: unknown): unknown {
+  if (typeof instance !== "object" || instance === null) return instance;
+  const runWith = (instance as { runWith?: unknown }).runWith;
+  if (typeof runWith !== "function") return instance;
+  Object.defineProperty(instance, "run", {
+    value: (invokeCtx: unknown) => runWith.call(instance, ctx, invokeCtx),
+    writable: true,
+    configurable: true,
+    enumerable: false,
+  });
+  return instance;
+}
+
 const _structuredControllers = new WeakMap<object, ControllerInstance>();
 
 /**
@@ -551,9 +570,8 @@ export function structuredNapiController(raw: object): ControllerInstance {
   if (typeof create === "function") {
     controller.create = (...args: unknown[]) => {
       const created = callStructured(() => create.apply(raw, args));
-      return isPromiseLike(created)
-        ? Promise.resolve(created).then(structuredInstance)
-        : structuredInstance(created);
+      const project = (instance: unknown) => withRunContext(structuredInstance(instance), args[1]);
+      return isPromiseLike(created) ? Promise.resolve(created).then(project) : project(created);
     };
   }
   _structuredControllers.set(raw, controller as ControllerInstance);

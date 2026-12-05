@@ -56,8 +56,8 @@ variables:
     default: sign-in.db
     description: The SQLite file the notes are kept in.
 ports:
-  http: { env: PORT, default: 8080 }
-  provider: { env: PROVIDER_PORT, default: 8081 }
+  http: { env: PORT, default: 8080, protocol: http }
+  provider: { env: PROVIDER_PORT, default: 8081, protocol: http }
 needs:
   site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http, primary: true } }
   provider: { kind: Telo.PublicUrl, optional: true, parameters: { port: provider } }

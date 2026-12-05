@@ -8,7 +8,7 @@ imports:
   Desktop: ../../../../../../modules/desktop
   Http: ../../../../../../modules/http-server
   Timer: ../../../../../../modules/timer
-ports: { http: { env: DESKTOP_STARTING_PORT } }
+ports: { http: { env: DESKTOP_STARTING_PORT, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

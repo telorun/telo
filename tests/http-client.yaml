@@ -1,13 +1,14 @@
 kind: Telo.Application
 metadata: { name: HttpClientTest, version: 1.0.0 }
 imports: { Http: ../modules/http-client, Server: ../modules/http-server, Assert: ../modules/assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 # Shared Http.Client with baseUrl for tests that exercise client resolution
 kind: Http.Client
 metadata: { name: localApi }
-baseUrl: http://127.0.0.1:18761
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 timeout: 10000
 ---
 # The requests are served by a local stand-in, so the test needs no network.
@@ -45,7 +46,7 @@ with:
                   title: !cel "request.body.title"
   - kind: Server.Server
     metadata: { name: server }
-    listen: { port: 18761 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref api
@@ -54,8 +55,8 @@ targets:
 steps:
   # GET with absolute URL — verifies status + JSON body deserialization
   - name: fetchTodo
-    inputs: {}
-    invoke: { kind: Http.Request, url: http://127.0.0.1:18761/todos/1, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: Http.Request, method: GET }
   - name: assertGetResponse
     inputs:
       actual:
@@ -82,10 +83,9 @@ steps:
 
   # POST with JSON body — verifies serialization + 201 response
   - name: createPost
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/posts" }
     invoke:
       kind: Http.Request
-      url: http://127.0.0.1:18761/posts
       method: POST
       body: { title: Hello, body: World, userId: 1 }
   - name: assertPostResponse
@@ -98,8 +98,8 @@ steps:
 
   # 4xx response must NOT throw — returns response object per spec section 3.1
   - name: fetchMissing
-    inputs: {}
-    invoke: { kind: Http.Request, url: http://127.0.0.1:18761/todos/999999, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/999999" }
+    invoke: { kind: Http.Request, method: GET }
   - name: assertNotFoundGraceful
     inputs:
       actual: !cel "steps.fetchMissing.result.status"

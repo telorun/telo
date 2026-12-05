@@ -1,0 +1,58 @@
+kind: Telo.Application
+metadata:
+  name: PortProtocolTest
+  version: 1.0.0
+  description: |
+    A `ports:` entry names the application protocol it speaks (`protocol`), its
+    transport (`transport`) and its exposure. Legacy entries load through the
+    migration, and `ports.<name>` carries its entry's protocol as the brand's
+    argument.
+imports: { Assert: ../modules/assert }
+targets:
+  - !ref testPortProtocol
+---
+kind: Assert.Manifest
+metadata: { name: legacyEntriesReadAsHttp }
+source: ./__fixtures__/port-protocol/legacy.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: DEPRECATED_PORT_TRANSPORT_PROTOCOL, message: "`web` gains `protocol: http`" }
+    - { code: DEPRECATED_PORT_TRANSPORT_PROTOCOL, message: "`protocol: tcp` is now written `protocol: http`" }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: legacyUdpEntryNeedsAProtocol }
+source: ./__fixtures__/port-protocol/legacy-udp.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/ports/dns is missing required property 'protocol'" }
+  warnings:
+    - { code: DEPRECATED_PORT_TRANSPORT_PROTOCOL, message: "`protocol: udp` is now written `transport: udp`" }
+  runFails: "missing required property 'protocol'"
+---
+kind: Assert.Manifest
+metadata: { name: udpPortCarriesItsProtocol }
+source: ./__fixtures__/port-protocol/udp-protocol.yaml
+expect: { errors: [], runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: protocolMismatchIsRefused }
+source: ./__fixtures__/port-protocol/protocol-mismatch.yaml
+expect:
+  errors:
+    - code: CEL_TYPE_ARGUMENT_MISMATCH
+      message: "<protocol>: source names a \"http\", target expects a \"mqtt\""
+  runFails: "CEL_TYPE_ARGUMENT_MISMATCH"
+---
+kind: Telo.Sequence
+metadata: { name: testPortProtocol }
+steps:
+  - name: legacy
+    invoke: !ref legacyEntriesReadAsHttp
+  - name: legacyUdp
+    invoke: !ref legacyUdpEntryNeedsAProtocol
+  - name: udpProtocol
+    invoke: !ref udpPortCarriesItsProtocol
+  - name: mismatch
+    invoke: !ref protocolMismatchIsRefused

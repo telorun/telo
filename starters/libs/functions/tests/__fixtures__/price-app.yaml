@@ -11,11 +11,7 @@ imports:
   Pricing: ../..
 targets:
   - !ref server
-ports:
-  http:
-    env: PORT
-    protocol: tcp
-    default: 8204
+ports: { http: { env: PORT, protocol: http, default: 8204 } }
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -39,9 +35,7 @@ routes:
             name: { type: string }
             unitNet: { type: integer, minimum: 0 }
             quantity: { type: integer, minimum: 1 }
-    handler:
-      kind: Run.Value
-      value: {}
+    handler: { kind: Run.Value, value: {} }
     inputs: {}
     returns:
       - status: 200

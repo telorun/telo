@@ -1,0 +1,30 @@
+kind: Telo.Application
+metadata:
+  name: PortReporter
+  version: 1.0.0
+  description: >-
+    A child application that serves its own port number, so whoever runs it with
+    a port supplied 0 can check that the number it was told is the one serving.
+imports: { Http: ../../../../http-server }
+ports: { http: { env: PORT, protocol: http } }
+targets:
+  - !ref server
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /v1
+    mount: !ref api
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /port, method: GET }
+    handler: { kind: Telo.Value, value: { port: !cel "ports.http" } }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body:
+              port: !cel "result.port"

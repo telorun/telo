@@ -4,7 +4,7 @@ metadata:
   version: 1.0.0
   description: A delivery whose literal payload does not fit the point's payload type.
 imports: { Rendezvous: ../../../, Http: ../../../../http-server }
-ports: { http: { env: PORT, protocol: tcp, default: 8081 } }
+ports: { http: { env: PORT, protocol: http, default: 8081 } }
 targets:
   - !ref server
 ---

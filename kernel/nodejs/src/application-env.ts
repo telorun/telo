@@ -1,5 +1,6 @@
 import {
   admitsAbsence,
+  type ApplicationPortDeclaration,
   type ApplicationUsageRequirements,
   type ArgBinding,
   type InputRequirement,
@@ -11,6 +12,7 @@ import {
   inputValueTypeName,
   isGeneratedSecretType,
   readApplicationArguments,
+  readApplicationPorts,
   SECRET_SEED_HOST_VALUE,
   renderApplicationUsage,
   residualEntrySchema,
@@ -57,12 +59,6 @@ interface EnvEntry {
   items?: { type?: EntryType };
   default?: unknown;
   [key: string]: unknown;
-}
-
-interface PortEntry {
-  env?: string;
-  protocol?: "tcp" | "udp";
-  default?: number;
 }
 
 export interface EnvResolutionResult {
@@ -195,14 +191,23 @@ export interface ApplicationInputSources {
     readonly secrets: ReadonlySet<string>;
     readonly needs?: ReadonlySet<string>;
   };
+  /** Binds and holds a socket for a port supplied `0`, resolving to the number
+   *  the OS assigned — which the port resolves to from then on, so nothing reads
+   *  `0`. Without it a `0` is resolved as it is. */
+  assignPort?(port: ApplicationPortDeclaration): Promise<number>;
+  /** Whether a socket is already bound to `number` on the port's transport. Set
+   *  only for a root a person can be asked about: a port whose value is its
+   *  `default:` and is in use reaches the resolver as a refused input. Advisory —
+   *  the server's own bind stays the refusal. */
+  portInUse?(port: ApplicationPortDeclaration, number: number): Promise<boolean>;
 }
 
-/** Residual schema every resolved port value is validated against. Ports are
- *  implicitly integers in the IANA range; `protocol` selects transport and
- *  carries no validation. */
+/** Residual schema every supplied port value is validated against. Ports are
+ *  implicitly integers in the IANA range, `0` asking the OS for a free one;
+ *  `protocol`, `transport` and `exposure` carry no validation. */
 const PORT_RESIDUAL_SCHEMA: Record<string, unknown> = {
   type: "integer",
-  minimum: 1,
+  minimum: 0,
   maximum: 65535,
 };
 
@@ -239,7 +244,7 @@ export function resolveApplicationEnv(
   needs?: NeedEnvironmentRequest,
 ): EnvResolutionResult {
   refuseInPlaceCycleModuleInputs(manifest as ResourceManifest);
-  const reading = readApplicationInputs(manifest, env, validator, { demand, inputs, argv, needs }, new Map());
+  const reading = readApplicationInputs(manifest, env, validator, { demand, inputs, argv, needs }, new Map(), new Map());
   const refusal = refusalOf(reading);
   if (refusal) throw refusal;
   return reading.result;
@@ -263,16 +268,57 @@ export async function resolveApplicationInputs(
   // An entry recursing in place is one no value can be validated against.
   refuseInPlaceCycleModuleInputs(manifest as ResourceManifest);
   const answers = new Map<string, string>();
+  const assigned = new Map<string, number>();
+  // Only a resolver can be asked about a busy default, so only then is one probed.
+  const busy = resolver ? await portsInUse(manifest, env, sources) : new Set<string>();
   for (;;) {
-    const reading = readApplicationInputs(manifest, env, validator, sources, answers);
+    const reading = readApplicationInputs(manifest, env, validator, sources, answers, assigned, busy);
     const refusal = refusalOf(reading);
+    // Assigned once every input reads clean, then read again with the numbers,
+    // so what is derived from a port (a public URL) reads the assigned one.
+    const unassigned =
+      !refusal && sources.assignPort
+        ? readApplicationPorts(manifest).filter((port) => reading.result.ports[port.name] === 0)
+        : [];
+    if (unassigned.length > 0) {
+      for (const port of unassigned) assigned.set(port.name, await sources.assignPort!(port));
+      continue;
+    }
     if (!refusal) return reading.result;
     const unresolved = unresolvedInputsOf(refusal);
     if (!resolver || !unresolved) throw refusal;
     const given = await resolver(unresolved);
-    if (!given || unresolved.some((input) => !given.has(input.id))) throw refusal;
-    for (const input of unresolved) answers.set(input.id, given.get(input.id)!);
+    const unanswered = unresolved.filter((input) => !given?.has(input.id));
+    if (unanswered.length > 0) {
+      // A busy default left unanswered is declined: the default stands, and the
+      // server's own bind is the refusal. Anything else unanswered is the refusal.
+      const declined = unanswered.filter((input) => input.block === "ports" && busy.has(input.name));
+      if (declined.length < unanswered.length) throw refusal;
+      for (const input of declined) busy.delete(input.name);
+    }
+    for (const input of unresolved) if (given?.has(input.id)) answers.set(input.id, given.get(input.id)!);
   }
+}
+
+/** The ports whose value would be their `default:` and whose default is in use. */
+async function portsInUse(
+  manifest: Record<string, any>,
+  env: Record<string, string | undefined>,
+  sources: ApplicationInputSources,
+): Promise<Set<string>> {
+  const busy = new Set<string>();
+  if (!sources.portInUse) return busy;
+  const declared = readApplicationArguments(manifest);
+  const parsed = parseApplicationArguments(declared.bindings, sources.argv ?? []);
+  for (const port of readApplicationPorts(manifest)) {
+    if (sources.inputs?.ports && Object.hasOwn(sources.inputs.ports, port.name)) continue;
+    const bound = declared.bindings.some((b) => b.block === "ports" && b.name === port.name);
+    if (bound && Object.hasOwn(parsed.values.ports, port.name)) continue;
+    if (port.env && env[port.env] !== undefined && env[port.env] !== null) continue;
+    if (typeof port.default !== "number" || port.default < 1) continue;
+    if (await sources.portInUse(port, port.default)) busy.add(port.name);
+  }
+  return busy;
 }
 
 /** The needs a root reads from the environment, and the type each is of. */
@@ -320,6 +366,8 @@ function readApplicationInputs(
   validator: SchemaValidator,
   sources: ApplicationInputSources,
   answers: ReadonlyMap<string, string>,
+  assigned: ReadonlyMap<string, number>,
+  busy: ReadonlySet<string> = new Set(),
 ): InputReading {
   const reading: InputReading = {
     result: { variables: {}, secrets: {}, ports: {} },
@@ -380,13 +428,15 @@ function readApplicationInputs(
     only && !onlyNeeds?.size
       ? {}
       : resolvePorts(
-          manifest.ports ?? {},
+          readApplicationPorts(manifest),
           env,
           validator,
           findings,
           (name) => demand.required("ports", name),
           inputs?.ports,
           channel("ports"),
+          assigned,
+          busy,
         );
   reading.result = { variables, secrets, ports };
   if (needs && (!only || onlyNeeds?.size)) {
@@ -798,7 +848,7 @@ const ENTRY_TYPES = new Set<EntryType>(["string", "integer", "number", "boolean"
  */
 export function collectDeclaredEnvKeys(manifest: Record<string, any>): string[] {
   const keys: string[] = [];
-  for (const block of [manifest.variables, manifest.secrets, manifest.ports]) {
+  for (const block of [manifest.variables, manifest.secrets]) {
     if (!block || typeof block !== "object" || Array.isArray(block)) continue;
     for (const entry of Object.values(block as Record<string, { env?: unknown }>)) {
       if (entry && typeof entry === "object" && typeof entry.env === "string") {
@@ -806,6 +856,7 @@ export function collectDeclaredEnvKeys(manifest: Record<string, any>): string[] 
       }
     }
   }
+  for (const port of readApplicationPorts(manifest)) if (port.env) keys.push(port.env);
   return keys;
 }
 
@@ -842,15 +893,7 @@ export function precompileApplicationEnvSchemas(
       compile(residualEntrySchema(entry as Record<string, unknown>));
     }
   }
-  const ports = manifest.ports;
-  if (
-    ports &&
-    typeof ports === "object" &&
-    !Array.isArray(ports) &&
-    Object.keys(ports).length > 0
-  ) {
-    compile(PORT_RESIDUAL_SCHEMA);
-  }
+  if (readApplicationPorts(manifest).length > 0) compile(PORT_RESIDUAL_SCHEMA);
 }
 
 /**
@@ -997,27 +1040,48 @@ export function precompileDefinitionSchemas(
 
 /**
  * Populate the root Application's `ports` namespace. Mirrors `resolveBlock` but
- * fixes the value type to a port integer (1–65535): the host text — from the
+ * fixes the value type to a port integer (0–65535): the host text — from the
  * command line, else `entry.env`, else an answer — is coerced as an integer and
  * validated against `PORT_RESIDUAL_SCHEMA`, falling back to `entry.default`
- * before an answer. Failures go to the shared findings so they surface
- * alongside variable/secret problems.
+ * before an answer. A port resolving to `0` resolves to the number `assigned`
+ * holds for it, when it holds one. Failures go to the shared findings so they
+ * surface alongside variable/secret problems.
  */
 function resolvePorts(
-  block: Record<string, PortEntry> | unknown,
+  ports: readonly ApplicationPortDeclaration[],
   env: Record<string, string | undefined>,
   validator: SchemaValidator,
   findings: Findings,
   required: (name: string) => boolean,
   supplied: Record<string, number> | undefined,
   args: ArgumentChannel,
+  assigned: ReadonlyMap<string, number>,
+  busy: ReadonlySet<string>,
+): Record<string, number> {
+  const out = readPorts(ports, env, validator, findings, required, supplied, args, busy);
+  for (const [name, port] of assigned) if (out[name] === 0) out[name] = port;
+  return out;
+}
+
+function readPorts(
+  ports: readonly ApplicationPortDeclaration[],
+  env: Record<string, string | undefined>,
+  validator: SchemaValidator,
+  findings: Findings,
+  required: (name: string) => boolean,
+  supplied: Record<string, number> | undefined,
+  args: ArgumentChannel,
+  busy: ReadonlySet<string> = new Set(),
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  if (!block || typeof block !== "object" || Array.isArray(block)) {
-    return out;
-  }
-  for (const [name, entry] of Object.entries(block as Record<string, PortEntry>)) {
-    if (!entry || typeof entry !== "object") continue;
+  for (const port of ports) {
+    const { name } = port;
+    // What the host reads of the entry: its binding, description and transport.
+    const entry = {
+      ...(port.env ? { env: port.env } : {}),
+      ...(port.description ? { description: port.description } : {}),
+      transport: port.transport,
+    };
     // A supplied value is already in the value domain — it came from a parent
     // manifest, not from host text — so it is validated but never coerced.
     if (supplied && Object.hasOwn(supplied, name)) {
@@ -1029,22 +1093,25 @@ function resolvePorts(
     const input = (refusal?: string) =>
       entryInput("ports", name, entry as Record<string, unknown>, PORT_RESIDUAL_SCHEMA, args, refusal);
     const host = hostText(name, entry, env, args);
-    if (host === undefined && (entry.default as unknown) === null) {
+    if (host === undefined && port.default === null) {
       findings.fail(
         `${name}: 'default: null' — a port never admits absence; every declared port is assigned ` +
           `wherever the application runs. Give it a port number, or leave 'default:' out to require one`,
       );
       continue;
     }
-    if (host === undefined && entry.default !== undefined) {
-      const validation = validateResidual(entry.default, PORT_RESIDUAL_SCHEMA, validator);
+    if (host === undefined && port.default !== undefined && !busy.has(name)) {
+      const validation = validateResidual(port.default, PORT_RESIDUAL_SCHEMA, validator);
       if (validation) findings.fail(`${name}: ${validation}`);
-      else out[name] = entry.default;
+      else out[name] = port.default as number;
       continue;
     }
     const read = host ?? answerText(findings, input().id);
     if (read === undefined) {
-      if (required(name)) findings.miss(`${name}: ${describeMissing(name, entry, args)}`, input());
+      if (busy.has(name)) {
+        const reason = `port ${port.default} is in use`;
+        findings.miss(`${name}: ${reason}`, input(reason));
+      } else if (required(name)) findings.miss(`${name}: ${describeMissing(name, entry, args)}`, input());
       continue;
     }
     const report = (line: string) => (read.answered ? findings.miss(line, input(line)) : findings.fail(line));
@@ -1280,9 +1347,11 @@ function reportUndeclaredInputs(
     if (!supplied) continue;
     const declared = manifest[block];
     const names =
-      declared && typeof declared === "object" && !Array.isArray(declared)
-        ? Object.keys(declared)
-        : [];
+      block === "ports"
+        ? readApplicationPorts(manifest).map((port) => port.name)
+        : declared && typeof declared === "object" && !Array.isArray(declared)
+          ? Object.keys(declared)
+          : [];
     for (const name of Object.keys(supplied)) {
       if (names.includes(name)) continue;
       findings.fail(

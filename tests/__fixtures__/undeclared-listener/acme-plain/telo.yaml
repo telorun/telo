@@ -1,0 +1,32 @@
+kind: Telo.Library
+metadata:
+  name: AcmePlain
+  version: 0.0.0
+  description: Invented kinds reading a port as a plain integer, never as a listen endpoint.
+exports: { kinds: [Server, Sender] }
+---
+kind: Telo.Definition
+metadata:
+  name: Server
+  description: Accepts acme connections on the port it is given and answers each call with `ok`.
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { port: { type: integer, x-telo-eval: compile } }
+  required: [port]
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: { ok: true } }
+invoke: !ref answer
+---
+kind: Telo.Definition
+metadata:
+  name: Sender
+  description: Sends acme mail to the port it is given and answers each call with `ok`.
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { port: { type: integer, x-telo-eval: compile } }
+  required: [port]
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: { ok: true } }
+invoke: !ref answer

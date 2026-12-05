@@ -26,6 +26,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/conversations
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -51,7 +54,7 @@ steps:
   - name: start
     invoke: !ref call
     inputs:
-      url: http://127.0.0.1:18521/chat
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
       method: POST
       body:
         conversationId: !cel "inputs.conversationId"
@@ -60,7 +63,7 @@ steps:
     timeout: 30000
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18521/chat/${{ steps.start.result.body.turnId }}/events"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.start.result.body.turnId }}/events"
       responseType: stream
   - name: frames
     invoke: { kind: Sse.Decoder }
@@ -81,7 +84,7 @@ metadata: { name: create }
 steps:
   - name: post
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18521/conversations, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations", method: POST }
 outputs:
   status: !cel "steps.post.result.status"
   conversation: !cel "steps.post.result.body"
@@ -99,7 +102,7 @@ steps:
   - name: get
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18521${{ inputs.path }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}${{ inputs.path }}"
 outputs:
   status: !cel "steps.get.result.status"
   body: !cel "steps.get.result.body"
@@ -117,7 +120,7 @@ steps:
   - name: send
     invoke: !ref call
     inputs:
-      url: !interpolate "http://127.0.0.1:18521/conversations/${{ inputs.conversationId }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ inputs.conversationId }}"
       method: PATCH
       body: !cel "inputs.body"
 outputs:
@@ -130,7 +133,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18520 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   - name: prepare
@@ -150,13 +153,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18521 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18520/mcp
-            modelEndpoint: http://127.0.0.1:18520/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps:
@@ -216,7 +219,7 @@ steps:
         - name: seedFile
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18521/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             method: POST
             body:
               write: [ { path: notes.txt, content: zebra quartz } ]
@@ -280,13 +283,13 @@ steps:
         - name: chatArchived
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18521/chat
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
             method: POST
             body: { conversationId: !cel "steps.b.result.conversation.id", message: hello }
         - name: chatUnknown
           invoke: !ref call
           inputs:
-            url: http://127.0.0.1:18521/chat
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
             method: POST
             body: { conversationId: 01a0deb2-0000-7000-8000-000000000000, message: hello }
         - name: getUnknown

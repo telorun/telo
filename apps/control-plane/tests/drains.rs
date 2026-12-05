@@ -354,7 +354,7 @@ fn elsewhere(url: &str) -> FakeAgentOptions {
 /// at `url`.
 async fn addressed(running: &Running, url: &str) -> (Stepped, FakeAgent) {
     let mut of = Stepped::start(running, FakeAgentOptions::default()).await;
-    let ports = json!({ "ports": [{ "name": "http", "env": "PORT", "default": 8080, "protocol": "tcp" }] });
+    let ports = json!({ "ports": [{ "name": "http", "env": "PORT", "default": 8080, "protocol": "http", "transport": "tcp", "exposure": "network" }] });
     let site = json!({
         "path": "site", "type": { "module": "Telo", "name": "PublicUrl" },
         "parameters": { "port": "http", "primary": true, "customDomains": true },
@@ -1337,7 +1337,7 @@ async fn sent_together(
 async fn a_copy_back_opens_with_the_source_holding_the_app_it_served_waiting_for_its_volume_and_forwarding_no_more() {
     let running = Running::sqlite().await;
     let mut of = Stepped::start(&running, storing(None)).await;
-    let ports = json!({ "ports": [{ "name": "http", "env": "PORT", "default": 8080, "protocol": "tcp" }] });
+    let ports = json!({ "ports": [{ "name": "http", "env": "PORT", "default": 8080, "protocol": "http", "transport": "tcp", "exposure": "network" }] });
     let site = json!({
         "path": "site", "type": { "module": "Telo", "name": "PublicUrl" },
         "parameters": { "port": "http", "primary": true },

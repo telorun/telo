@@ -25,7 +25,9 @@ const config = {
  *  derived, one the session's own env supplied. */
 const port: PortMapping = {
   port: 8080,
-  protocol: "tcp",
+  protocol: "http",
+  transport: "tcp",
+  exposure: "network",
   publicHosts: [`8080-${sessionId}.telo.run`, `admin--8080-${sessionId}.telo.run`, "shop.example"],
 };
 
@@ -45,7 +47,7 @@ describe("a routed session's public addresses", () => {
   });
 
   it("never route another port's own host, so one hostname reaches one port", () => {
-    const other: PortMapping = { port: 8081, protocol: "tcp" };
+    const other: PortMapping = { port: 8081, protocol: "http", transport: "tcp", exposure: "network" };
     const announcing: PortMapping = {
       ...port,
       publicHosts: [`8081-${sessionId}.telo.run`, `9000-${sessionId}.telo.run`, `admin--8080-${sessionId}.telo.run`],

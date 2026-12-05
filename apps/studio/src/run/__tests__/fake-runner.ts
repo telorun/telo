@@ -239,7 +239,7 @@ export const emptyBridge: WorkspaceBridge = {
 };
 
 export function app(name: string, ports: number[] = []): SessionAppSpec {
-  return { name, entryRelativePath: `${name}/telo.yaml`, ports: ports.map((port) => ({ port, protocol: "tcp" })) };
+  return { name, entryRelativePath: `${name}/telo.yaml`, ports: ports.map((port) => ({ port, protocol: "http", transport: "tcp", exposure: "network" })) };
 }
 
 /** Let queued promise work settle. */

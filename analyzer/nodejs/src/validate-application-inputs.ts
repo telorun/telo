@@ -1,4 +1,5 @@
 import type { ResourceManifest } from "@telorun/sdk";
+import { portValueSchema, readApplicationPorts } from "./application-ports.js";
 import {
   APPLICATION_INPUT_BLOCKS,
   readApplicationSourceSlot,
@@ -34,8 +35,9 @@ import { declaredInputFindings } from "./validate-import-inputs.js";
 
 const SOURCE = "telo-analyzer";
 
-/** What a value supplied to a child application's port is held to — the kernel's. */
-const PORT_SCHEMA: Record<string, unknown> = { type: "integer", minimum: 1, maximum: 65535 };
+/** What a value supplied to a child application's port is held to — the kernel's;
+ *  `0` asks the child's kernel to assign one. */
+const PORT_SCHEMA: Record<string, unknown> = { type: "integer", minimum: 0, maximum: 65535 };
 
 const SINGULAR: Record<ApplicationInputBlock, string> = {
   variables: "variable",
@@ -371,10 +373,14 @@ export function applicationInputsSlotSchema(
         const shape = need.shape ?? (need.type?.startsWith("Telo.") ? needType(need.type) : undefined);
         if (shape) properties[need.name] = { type: "object", properties: shape.fields };
       }
-    } else {
-      for (const [name, entry] of Object.entries(child[block])) {
-        properties[name] = block === "ports" ? PORT_SCHEMA : inputValueSchema(entry);
+    } else if (block === "ports") {
+      // Each value takes the brand and protocol of the child's port, so a
+      // forwarded `ports.*` is held to what the child serves on it.
+      for (const port of readApplicationPorts({ ports: child.ports })) {
+        properties[port.name] = { ...PORT_SCHEMA, ...portValueSchema(port) };
       }
+    } else {
+      for (const [name, entry] of Object.entries(child[block])) properties[name] = inputValueSchema(entry);
     }
     schema = mergeNested(schema, keys, { type: "object", properties });
   }

@@ -242,7 +242,8 @@
         "additionalProperties": {
           "type": "object",
           "required": [
-            "env"
+            "env",
+            "protocol"
           ],
           "properties": {
             "env": {
@@ -253,6 +254,18 @@
               "$ref": "telo://manifest#/$defs/ArgBinding"
             },
             "protocol": {
+              "description": "The application protocol the port speaks: an IANA service name (`http`, `dns`) or a domain-prefixed name (`acme.example/sync`). `tcp` and `udp` are transports, written under `transport`.",
+              "type": "string",
+              "pattern": "^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/)?[a-z][a-z0-9-]*$",
+              "not": {
+                "enum": [
+                  "tcp",
+                  "udp"
+                ]
+              }
+            },
+            "transport": {
+              "description": "The transport beneath the protocol.",
               "type": "string",
               "enum": [
                 "tcp",
@@ -260,9 +273,19 @@
               ],
               "default": "tcp"
             },
+            "exposure": {
+              "description": "`network`: a runner may make the port reachable from other machines. `local`: reachable only from the same machine.",
+              "type": "string",
+              "enum": [
+                "network",
+                "local"
+              ],
+              "default": "network"
+            },
             "default": {
+              "description": "The port when nothing else supplies one. `0` asks for a free port on 127.0.0.1, which the kernel assigns and holds for the application's server.",
               "type": "integer",
-              "minimum": 1,
+              "minimum": 0,
               "maximum": 65535
             }
           },

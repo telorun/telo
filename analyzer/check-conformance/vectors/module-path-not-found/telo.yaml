@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: ModulePathApp }
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
 needs:
   shell:
     kind: Telo.DesktopHost
@@ -17,12 +17,12 @@ schema:
   type: object
   properties:
     root: { x-telo-type: Telo.HostPath }
-    port: { type: integer, x-telo-eval: compile }
+    listen: { x-telo-type: Telo.ListenAddress, properties: { port: { x-telo-eval: compile } } }
 ---
 kind: Self.Site
 metadata: { name: public }
 root: !module-path ./public
-port: !cel "ports.http"
+listen: { port: !cel "ports.http" }
 ---
 kind: Self.Site
 metadata: { name: logo }

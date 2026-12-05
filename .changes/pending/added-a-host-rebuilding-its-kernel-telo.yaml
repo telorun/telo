@@ -1,0 +1,7 @@
+units:
+  kernel: Added
+body: "A host rebuilding its kernel (telo run --watch) can share an AssignedPortCarry
+  through KernelOptions.carriedPorts, so a port supplied 0 keeps its socket and number
+  across generations. With an input resolver, a root port whose value is its default:
+  and is in use reaches the resolver as a refused input (port N is in use), and an
+  unanswered one keeps the default."

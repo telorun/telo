@@ -7,6 +7,7 @@ metadata:
     route declares, each with its schema when it declares one, and says nothing
     of how a response is sent.
 imports: { Http: ../, HttpClient: ../../http-client, Run: ../../run, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref test ]
 ---
 kind: Http.Api
@@ -44,14 +45,14 @@ routes:
 ---
 kind: HttpClient.Request
 metadata: { name: call }
-client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8919, throwOnHttpError: false }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}", throwOnHttpError: false }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8919 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Response media, version: 1.0.0 } }
     mounts:
       - { path: /v1, mount: !ref api }

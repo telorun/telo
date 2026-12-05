@@ -1,0 +1,16 @@
+units:
+  kernel: Added
+  sdk: Added
+body: "A held `udp` socket's datagram API keeps the same promises in every SDK.
+  `send(data, peer)` resolves once the datagram is taken and rejects only for what is
+  refused before the socket: after the release, a `peer` that is not numeric (a name
+  such as `localhost:53` is refused, never resolved; an IPv6 address is written in
+  brackets, `[::1]:53`) or a datagram over 65535 bytes. A datagram the socket itself
+  refuses to send is dropped rather than rejected, and logged once per claim for each OS
+  error code as `telo.listener.send_refused` (`server.socket.supplied_by`, `error.type`,
+  `network.peer.address`, `network.peer.port`). The SDK exports the grammar and bound as
+  `PEER_PATTERN`, `readPeer` and `MAX_DATAGRAM_BYTES`, and `listenerClaimAnswerForm`
+  refuses a `Listener.Claim` answer in the other transport's form. In the controller
+  protocol, `peer` on `Channel.Data` and `Listener.Accept` gains that numeric pattern, a
+  `datagram` chunk is at most 65535 bytes, a datagram channel's first credit is at least
+  65535, and the inbound channel closes with an error when the held socket fails."

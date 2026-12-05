@@ -21,6 +21,7 @@ variables:
     type: string
     x-telo-type: { name: Telo.HostPath, entry: directory }
     default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: Telo.Sequence
@@ -93,28 +94,28 @@ with:
                   usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
   - kind: Server.Server
     metadata: { name: stub }
-    listen: { address: 127.0.0.1, port: 8333 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /v1, mount: !ref openai }
   - kind: App.Instance
     metadata: { name: draw }
     source: ../telo.yaml
     variables:
-      openaiBaseUrl: "http://127.0.0.1:8333/v1"
+      openaiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       drawingsDir: !cel "variables.stateRoot.joinPath('drawings-example')"
     secrets: { openaiApiKey: test-key }
-    ports: { http: 8334 }
+    ports: { http: 0 }
 targets: [!ref stub, !ref draw]
 steps:
   - name: page
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: "http://127.0.0.1:8334/_telo/ui/page", query: { path: / } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.draw.status.ports.http }}/_telo/ui/page", query: { path: / } }
   - name: drawn
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8334/v1/drawings" }
-    inputs: { body: { prompt: a red square top-left } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.draw.status.ports.http }}/v1/drawings", body: { prompt: a red square top-left } }
   - name: picture
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: !interpolate "http://127.0.0.1:8334${{ steps.drawn.result.body.url }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.draw.status.ports.http }}${{ steps.drawn.result.body.url }}" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

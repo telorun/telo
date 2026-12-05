@@ -21,6 +21,7 @@ imports:
   Fs: ../../fs
   Timer: ../../timer
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -53,7 +54,7 @@ with:
   - { kind: Fs.FileWrite, metadata: { name: truncateLog } }
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 9761 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /, mount: !ref api }
 targets:
@@ -64,7 +65,8 @@ steps:
     invoke: !ref truncateLog
     inputs: { path: /tmp/telo-http-failure-trace.jsonl, content: "" }
   - name: request
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:9761/users, method: POST }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/users" }
   - name: settle
     invoke: { kind: Timer.Delay }
     inputs: { duration: "300ms", value: {} }
@@ -92,8 +94,8 @@ steps:
       expected:
         type: ERR_USER_EXISTS
         stack: |-
-          at HttpFailureTraceFixtures.Refuse.insertUser (failure-trace.yaml:27:1)
-          at Telo.Sequence.createUser#/steps/1 (failure-trace.yaml:34:5)
-          at HttpServer.Api.api#/routes/1/handler (failure-trace.yaml:45:19)
-        frames: ["HttpFailureTraceFixtures.Refuse insertUser pointer= at 27:1", "Telo.Sequence createUser pointer=/steps/1 at 34:5", "HttpServer.Api api pointer=/routes/1/handler at 45:19"]
+          at HttpFailureTraceFixtures.Refuse.insertUser (failure-trace.yaml:28:1)
+          at Telo.Sequence.createUser#/steps/1 (failure-trace.yaml:35:5)
+          at HttpServer.Api.api#/routes/1/handler (failure-trace.yaml:46:19)
+        frames: ["HttpFailureTraceFixtures.Refuse insertUser pointer= at 28:1", "Telo.Sequence createUser pointer=/steps/1 at 35:5", "HttpServer.Api api pointer=/routes/1/handler at 46:19"]
         hasHostStack: false

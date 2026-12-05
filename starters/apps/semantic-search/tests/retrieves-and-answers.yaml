@@ -17,12 +17,13 @@ imports:
   Http: ../../../../modules/http-server
   HttpClient: ../../../../modules/http-client
   Assert: ../../../../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 }, stub: { env: TELO_TEST_PORT_STUB, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: HttpClient.Request
 metadata: { name: call }
-client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8114 }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -73,16 +74,16 @@ with:
                   usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
   - kind: Http.Server
     metadata: { name: provider }
-    listen: { port: 8070 }
+    listen: { port: !cel "ports.stub" }
     mounts:
       - path: /v1
         mount: !ref fakeOpenAi
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8114 }
+    ports: { http: !cel "ports.http" }
     variables:
-      openaiBaseUrl: http://127.0.0.1:8070/v1
+      openaiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.stub }}/v1"
       answerModel: test-model
       dimensions: 6
     secrets: { openaiApiKey: not-a-real-key }

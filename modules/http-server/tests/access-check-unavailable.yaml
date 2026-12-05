@@ -24,6 +24,7 @@ imports:
   Assert: ../../assert
   AuthBearer: ../../auth-bearer
   Jose: ../../jose
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -40,7 +41,7 @@ with:
   - { kind: Fs.FileWrite, metadata: { name: truncateLog } }
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8996 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref api
@@ -61,11 +62,11 @@ steps:
     invoke: !ref truncateLog
     inputs: { path: /tmp/telo-http-access-unavailable.jsonl, content: "" }
   - name: token
-    invoke: { kind: Jose.Sign, keys: !ref issuerKeys, type: at+jwt, issuer: https://login.test, audience: http://127.0.0.1:8996/ }
+    invoke: { kind: Jose.Sign, keys: !ref issuerKeys, type: at+jwt, issuer: https://login.test, audience: !interpolate "http://127.0.0.1:${{ ports.http }}/"}
     inputs: { subject: alice }
   - name: request
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8996/ping, throwOnHttpError: false }
-    inputs: { headers: { authorization: !interpolate "Bearer ${{ steps.token.result.token }}" } }
+    invoke: { kind: HttpClient.Request, throwOnHttpError: false }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/ping", headers: { authorization: !interpolate "Bearer ${{ steps.token.result.token }}" } }
   - name: settle
     invoke: { kind: Timer.Delay }
     inputs: { duration: "300ms", value: {} }

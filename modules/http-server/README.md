@@ -18,7 +18,7 @@ Language- and framework-agnostic HTTP server for Telo. Declarative routes, schem
 - **Serve a frontend** — `Http.Static` serves a directory of assets (a built SPA, plain HTML) so one application delivers both its API and its UI.
 - **Cookies with checked attributes** — a cookie is declared once (`HttpDispatch.HostCookie`, `SecureCookie`, `UnprefixedCookie`) with secure defaults, an entry's `cookies:` sets or clears it, and every handler reads `request.cookies`; a cookie a browser would reject is refused before the app runs.
 - **CORS and content-type parsers** — first-class manifest fields; no controller code needed.
-- **HTTPS and mutual TLS** — `tls:` serves HTTPS with a `minVersion` floor and client certificates `required` or `optional`; handlers read `request.tls` and `request.clientCertificate` (subject, issuer, validity, whether this listener verified it), and `forwardedClientCertificate` reads one a TLS-terminating proxy forwards (Envoy XFCC, nginx PEM, Traefik base64 DER) behind `trustProxy`.
+- **HTTPS and mutual TLS** — `listen.tls` serves HTTPS with a `minVersion` floor and client certificates `required` or `optional`; handlers read `request.tls` and `request.clientCertificate` (subject, issuer, validity, whether this listener verified it), and `forwardedClientCertificate` reads one a TLS-terminating proxy forwards (Envoy XFCC, nginx PEM, Traefik base64 DER) behind `trustProxy`.
 - **Request language** — `request.lang` is negotiated per request from `preferredLanguages` (a cookie, a query parameter), then `Accept-Language`, against the application's `translations:`; a response that depends on it carries `Content-Language` and `Vary`, and a problem's `detail` is shown in it.
 - **Bounded request bodies** — no more than `maxBodyBytes` (1 MiB by default, replaceable per route) of a body, buffered, streamed or multipart, is ever buffered or handed to a handler; a larger one is answered 413 by the server itself, and a body nobody reads to its end is never handed on: its connection is closed rather than drained.
 
@@ -98,7 +98,7 @@ value:
 
 - [`Http.Server` / `Http.Api` returns & catches](docs/returns-and-catches.md) — outcome lists, MIME negotiation, stream mode.
 - [Request bodies](docs/request-bodies.md) — buffered, parsed and streamed bodies, `maxBodyBytes` on the server and per route, the 413 a larger body gets and why no `catches:` entry sees it.
-- [Serving a host-supplied socket](docs/host-supplied-sockets.md) — a port whose socket the embedding host owns: the server serves the connections it admits instead of binding, what is held and what gets `503`.
+- [Serving a held socket](docs/host-supplied-sockets.md) — a port supplied `0`, whose socket the kernel assigns on `127.0.0.1`, or one the embedding host owns: the server serves the held socket instead of binding, what is held, and what is closed or gets `503`.
 - [Design notes](docs/design-notes.md) — why the manifest is shaped as it is, the Scalar bundle pin and the history of the floor.
 - [Routing by host](docs/host-routing.md) — `listen:`, `mounts[].hostnames` over `Telo.PublicUrl` / `Telo.PublicHostPattern` needs, precedence, `unknownHosts`, `request.host`, and the scenario table: one server with several addresses, several servers, tenant subdomains, customer domains, and `status.localUrl`, the URL the socket listens on (not a public address).
 - [Authentication and authorization](docs/authentication.md) — `mounts[].authentication` and `authorization`, the credential sources, throttling sign-in per client, route overrides, how `request.principal` is typed, the 401 / 403 / 503 refusals and their `catches:`, `protectedResource` and its derived metadata, the origin check, and what is refused before the app runs.
@@ -107,7 +107,7 @@ value:
 - [Live reload under `telo run --watch`](docs/live-reload.md) — the event stream, the client script and the tag a page gets while a watch session runs, and the `telo:live-reload` event a renderer cancels.
 - [API reference docs](docs/api-reference.md) — `Http.Reference`, the document's OpenAPI 3.2.0 version, choosing its prefix, and leaving the docs out of production with `when:`.
 - [Serving static files & frontends](docs/static-files.md) — `Http.Static`, `!module-path` and host-path roots, SPA fallback, asset caching.
-- [Serving HTTPS](docs/tls.md) — `tls`: the server certificate and key, `minVersion`, mutual TLS with `clientCa` / `clientCertificate` (`none`, `optional`, `required`), `request.tls`, `request.clientCertificate`, and `forwardedClientCertificate` behind a terminating proxy.
+- [Serving HTTPS](docs/tls.md) — `listen.tls`: the server certificate and key, `minVersion`, mutual TLS with `clientCa` / `clientCertificate` (`none`, `optional`, `required`), `request.tls`, `request.clientCertificate`, and `forwardedClientCertificate` behind a terminating proxy.
 - [Cookies](docs/cookies.md) — declaring a cookie, setting and clearing it from `returns:` / `catches:`, reading `request.cookies`, `request.schema.cookies`, and what is refused.
 - [Request language](docs/request-language.md) — `request.lang`, `preferredLanguages`, the order of preference, `Content-Language` / `Vary`, and problem details in the request language.
 - [Request time zone](docs/request-time-zone.md) — `request.timeZone`, `preferredTimeZones`, the `telo-time-zone` cookie, the order of preference, `Vary`, and `dateIn(clock.now, request.timeZone)`.
@@ -268,11 +268,16 @@ network interface. Leave the address unset for an application: the default
 `0.0.0.0` accepts connections from other machines, which a container, a runner
 session or a proxy in front of the app requires. `127.0.0.1` accepts connections
 from the same machine only — right for a mock server inside a test. A hostname
-(`localhost`) is bound on every address it resolves to. The top-level
+(`localhost`) is bound on every address it resolves to. `listen` is a
+`Telo.ListenAddress` serving `http` (`https` under `listen.tls`), so a port wired
+in from `ports:` declares that `protocol`, and a loopback address on a `network`
+port is `PORT_LOOPBACK_BIND`; a local-only server declares `exposure: local` on
+its port. The top-level `tls:` spelling is rewritten to `listen.tls`
+(`DEPRECATED_HTTP_SERVER_TLS`). The top-level
 `host:` / `port:` spelling is refused (`HTTP_SERVER_LISTEN_MOVED`, `ERR_HTTP_SERVER_LISTEN_MOVED`
-at creation), naming where each moved. When the process embedding the kernel holds
-the socket of `listen.port` itself, the server serves the connections that host
-admits and binds nothing — see [host-supplied sockets](docs/host-supplied-sockets.md).
+at creation), naming where each moved. When a socket of `listen.port` is held — by the
+kernel, for a port supplied `0`, or by the process embedding the kernel — the
+server serves it and binds nothing — see [held sockets](docs/host-supplied-sockets.md).
 
 The address a server is REACHED at is not its socket. It is a public address need
 the application declares, and a mount names in `hostnames` — see

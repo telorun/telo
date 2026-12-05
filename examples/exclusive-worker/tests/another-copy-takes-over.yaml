@@ -28,7 +28,7 @@ with:
   - kind: App.Instance
     metadata: { name: first }
     source: ../telo.yaml
-    ports: { http: 8454 }
+    ports: { http: 0 }
     variables: { instanceId: a, tickEvery: 500ms, workSeconds: 8, leaseSeconds: 8 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('exclusive-worker-takeover')" } }
 targets:
@@ -42,7 +42,8 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 250ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8454/api/board" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/api/board" }
       - name: seen
         value:
           n: !cel "steps.seen.result.n + 1"
@@ -57,14 +58,15 @@ with:
   - kind: App.Instance
     metadata: { name: second }
     source: ../telo.yaml
-    ports: { http: 8455 }
+    ports: { http: 0 }
     variables: { instanceId: b, tickEvery: 500ms, workSeconds: 1, leaseSeconds: 8 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('exclusive-worker-takeover')" } }
 targets:
   - !ref second
 steps:
   - name: start
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8455/api/board" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/api/board" }
   - { name: seen, value: { n: 0, doneByB: false } }
   - name: awaitTakeover
     while: !cel "!steps.seen.result.doneByB && steps.seen.result.n < 100"
@@ -73,7 +75,8 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 250ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8455/api/board" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/api/board" }
       - name: seen
         value:
           n: !cel "steps.seen.result.n + 1"

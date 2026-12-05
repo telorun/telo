@@ -31,6 +31,7 @@ imports:
   Stream: ../modules/stream
   Sse: ../modules/sse-codec
   Assert: ../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -58,7 +59,7 @@ value: { ok: true }
 ---
 kind: Http.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:8883
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -86,7 +87,7 @@ with:
                   ok: !cel "result.ok"
   - kind: Server.Server
     metadata: { name: testServer }
-    listen: { port: 8883 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Stream Abandonment, version: 1.0.0 } }
     mounts:
       - path: /api

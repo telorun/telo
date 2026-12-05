@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: LocalLoopback, version: 0.0.0 }
+imports: { Acme: ./acme }
+ports: { admin: { env: ADMIN_PORT, protocol: acme, exposure: local, default: 8091 } }
+---
+kind: Acme.Server
+metadata: { name: server }
+listen: { address: 127.0.0.1, port: !cel "ports.admin" }

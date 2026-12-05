@@ -19,15 +19,13 @@ with:
   - kind: App.Instance
     metadata: { name: echoApi }
     source: ./__fixtures__/echo-api/telo.yaml
-    ports: { http: 8931 }
+    ports: { http: 0 }
 targets:
   - !ref echoApi
 steps:
   - name: call
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8931/v1/echo?say=hello
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.echoApi.status.ports.http }}/v1/echo?say=hello" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

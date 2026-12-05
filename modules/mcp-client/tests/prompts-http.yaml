@@ -11,6 +11,7 @@ imports:
   McpClient: ../
   Http: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [ !ref testRun ]
 ---
 kind: Mcp.HttpEndpoint
@@ -42,7 +43,7 @@ prompts:
 ---
 kind: McpClient.HttpClient
 metadata: { name: clientUnderTest }
-url: http://127.0.0.1:8975/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: telo-test, version: 1.0.0 }
 ---
 kind: Telo.Sequence
@@ -50,7 +51,7 @@ metadata: { name: testRun }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8975 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /mcp, mount: !ref mcpHttp }
 targets: [ !ref server ]

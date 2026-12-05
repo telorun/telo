@@ -86,8 +86,9 @@ variables:
   # the dimensions it is keyed by, and a `default` only where one is declared.
   # 11 records a member dimension's `member` with its dimension, which a reader
   # no longer splits out of the key. 12 records each version's components and
-  # whether its bill of materials is complete.
-  ingestRev: { type: integer, default: 12 }
+  # whether its bill of materials is complete. 13 records each port's
+  # application protocol, transport and exposure.
+  ingestRev: { type: integer, default: 13 }
   # The one ref whose `Telo.Builtins` root is indexed — the built-in vocabulary
   # every `Telo.<Kind>` names. Registration is open, so at any other ref such a
   # root is refused: nobody else may publish "built-in" kinds.
@@ -784,7 +785,7 @@ steps:
       sql: >-
         INSERT INTO application_inputs
           (module_id, version, block, name, ordinal, description, required, env,
-           arg_form, arg_flag, arg_short, arg_position, protocol, default_value, schema,
+           arg_form, arg_flag, arg_short, arg_position, protocol, transport, exposure, default_value, schema,
            required_when)
         SELECT $1, $2, b.block, e.value->>'name', e.ord::int,
                COALESCE(e.value->>'description', ''), (e.value->>'required')::boolean,
@@ -792,6 +793,8 @@ steps:
                e.value->'arg'->>'form', e.value->'arg'->>'flag', e.value->'arg'->>'short',
                (e.value->'arg'->>'position')::int,
                CASE WHEN b.block = 'ports' THEN e.value->>'protocol' END,
+               CASE WHEN b.block = 'ports' THEN e.value->>'transport' END,
+               CASE WHEN b.block = 'ports' THEN e.value->>'exposure' END,
                CASE WHEN b.block = 'secrets' THEN NULL ELSE e.value->'default' END,
                CASE WHEN b.block = 'secrets'
                     THEN jsonb_strip_nulls(jsonb_build_object(

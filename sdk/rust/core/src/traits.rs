@@ -1,5 +1,7 @@
+use crate::effect::{EffectChain, Inverse};
 use crate::error::ControllerError;
-use crate::invoke_context::InvokeContext;
+use crate::host_listener::{ClaimedDatagramListener, ClaimedListener};
+use crate::invoke_context::{CancellationToken, InvokeContext};
 use crate::meter::Meter;
 use crate::Value;
 use crate::Timestamp;
@@ -19,6 +21,26 @@ pub trait Controller: Sized + 'static {
 
     /// Per-resource constructor. Called once per resource of this kind.
     fn create(manifest: Value, ctx: &dyn ResourceContext) -> Result<Self>;
+
+    /// Initialization, after `create` (`Controller.Init`): allocates, performs no
+    /// externally visible I/O, and RETURNS what undoes it. Bridged only when the
+    /// impl block defines it. The Rust kernel (`abi=telo-3`) cannot call it, so a
+    /// controller defining it is refused there at creation.
+    fn init(&self, ctx: &dyn ResourceContext) -> Result<EffectChain> {
+        let _ = ctx;
+        Ok(EffectChain::new())
+    }
+
+    /// The `Telo.Service` / `Telo.Runnable` entry point (`Controller.Run`): makes
+    /// the resource reachable — a service returns once it is — and RETURNS what
+    /// undoes it. `ctx` is handed to `run` alone, so a held socket can be claimed
+    /// nowhere else. Bridged only when the impl block defines it, and then only for
+    /// a controller that is `Send + Sync`: the napi backend runs it off the host's
+    /// thread, since a claim waits on the host. The native backend exports none.
+    fn run(&self, ctx: &dyn RunContext) -> Result<EffectChain> {
+        let _ = ctx;
+        Ok(EffectChain::new())
+    }
 
     /// One-shot invocation entry point. Default: not supported (the macro
     /// only emits an FFI binding when the impl block defines this method).
@@ -79,6 +101,100 @@ pub trait ResourceContext {
     /// resource's kind: what a controller records about its own behaviour. Mirrors
     /// the JS-side `ctx.controllerMeter`.
     fn controller_meter(&self) -> Result<Box<dyn Meter>>;
+}
+
+/// What `Controller::run` is handed, and no other entry point: the run's
+/// cancellation, kernel holds and the §9.4 claim of a held socket
+/// (`kernel/specs/controller-protocol.md`). Borrowed for the call, so nothing
+/// built on it outlives `run` except what it returns.
+///
+/// A kind typing an endpoint `Telo.ListenAddress` claims the endpoint's port
+/// before binding it, and serves the held socket instead when the claim answers
+/// one:
+///
+/// ```
+/// use std::sync::Arc;
+/// use telorun_sdk_core::{inverse, Controller, ControllerError, EffectChain, ResourceContext, Result, RunContext, Value};
+///
+/// struct Echo { port: u16 }
+///
+/// impl Controller for Echo {
+///     fn create(manifest: Value, ctx: &dyn ResourceContext) -> Result<Self> { Ok(Echo { port: 8080 }) }
+///     fn run(&self, ctx: &dyn RunContext) -> Result<EffectChain> {
+///         let hold = ctx.acquire_hold("echo")?;
+///         let Some(claim) = ctx.claim_listener(self.port)? else {
+///             return Err(ControllerError::new("ERR_ECHO_UNHELD", "no socket is held; bind the port instead"));
+///         };
+///         let claim = Arc::new(claim);
+///         let serving = claim.clone();
+///         std::thread::spawn(move || while let Ok(Some(connection)) = serving.accept() { drop(connection) });
+///         Ok(EffectChain::new()
+///             .effect("kernel hold", move || Ok(Some(hold)))
+///             .effect("held socket", move || Ok(inverse(move || claim.release()))))
+///     }
+/// }
+/// ```
+///
+/// A claim written in `create` does not compile — its context has no claim:
+///
+/// ```compile_fail
+/// use telorun_sdk_core::{Controller, ResourceContext, Result, Value};
+///
+/// struct Echo;
+///
+/// impl Controller for Echo {
+///     fn create(manifest: Value, ctx: &dyn ResourceContext) -> Result<Self> {
+///         ctx.claim_listener(8080)?;
+///         Ok(Echo)
+///     }
+/// }
+/// ```
+///
+/// Nor does one written in `init`, by keeping `run`'s context for later:
+///
+/// ```compile_fail
+/// use std::sync::Mutex;
+/// use telorun_sdk_core::{Controller, EffectChain, ResourceContext, Result, RunContext, Value};
+///
+/// struct Echo { kept: Mutex<Option<&'static dyn RunContext>> }
+///
+/// impl Controller for Echo {
+///     fn create(manifest: Value, ctx: &dyn ResourceContext) -> Result<Self> { Ok(Echo { kept: Mutex::new(None) }) }
+///     fn init(&self, ctx: &dyn ResourceContext) -> Result<EffectChain> {
+///         if let Some(ctx) = *self.kept.lock().unwrap() { ctx.claim_listener(8080)?; }
+///         Ok(EffectChain::new())
+///     }
+///     fn run(&self, ctx: &dyn RunContext) -> Result<EffectChain> {
+///         *self.kept.lock().unwrap() = Some(ctx);
+///         Ok(EffectChain::new())
+///     }
+/// }
+/// ```
+pub trait RunContext {
+    /// The run's cancellation: poll it between units of work a `Telo.Runnable`
+    /// performs inside `run`.
+    fn cancellation(&self) -> &CancellationToken;
+
+    /// Take a kernel hold, which keeps the application running while it is held,
+    /// and answer the inverse that releases it — placed in the returned chain,
+    /// never self-registered. Every inbound source takes one while it is armed.
+    fn acquire_hold(&self, reason: &str) -> Result<Inverse>;
+
+    /// Claim the socket held for a `tcp` port number (`Listener.Claim`) — the
+    /// host's, or one a kernel bound for a port supplied `0` — so the server
+    /// serves the connections admitted on it rather than binding the port itself.
+    /// `None` when no socket is held for the port: bind as usual then.
+    /// `ERR_LISTENER_CLAIMED` when another holder has it. Every connection
+    /// admitted while the claim is held reaches its `accept`, those held before the
+    /// claim included. Place its release in the returned chain.
+    fn claim_listener(&self, port: u16) -> Result<Option<ClaimedListener>>;
+
+    /// Claim the socket held for a `udp` port number (`Listener.Claim`, datagram
+    /// form): the server receives the datagrams arriving on it and sends from it
+    /// rather than binding the port itself. `None` when no socket is held for the
+    /// port; `ERR_LISTENER_CLAIMED` when another holder has it. Place its release
+    /// in the returned chain.
+    fn claim_datagram_listener(&self, port: u16) -> Result<Option<ClaimedDatagramListener>>;
 }
 
 /// Schema/type validator. Returned by `ResourceContext::create_type_validator`.

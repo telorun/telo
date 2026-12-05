@@ -1,0 +1,6 @@
+units:
+  apps/control-plane: Added
+body: "A closure's port entry carries the application protocol, transport and exposure
+  (deploy contract 1, changed in place): tcp is decided by the transport, so a dns port
+  over udp is never counted as tcp, and a local port is never the application's main
+  port."

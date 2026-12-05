@@ -8,7 +8,8 @@ lang: en
 imports:
   Desktop: ../../../../../../modules/desktop
   Timer: ../../../../../../modules/timer
-ports: { http: { env: DESKTOP_SPLASH_DRAWN_PORT } }
+  Http: ../../../../../../modules/http-server
+ports: { http: { env: DESKTOP_SPLASH_DRAWN_PORT, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost
@@ -34,3 +35,9 @@ host: !ref desktopHost
 title: Hidden
 visible: false
 onClose: hide
+---
+# Reads the port the host holds but is no target, so nothing claims the socket.
+kind: Http.Server
+metadata: { name: unclaimed }
+listen: { port: !cel "ports.http" }
+mounts: []

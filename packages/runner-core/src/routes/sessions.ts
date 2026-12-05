@@ -85,7 +85,9 @@ const portsSchema = {
     required: ["port", "protocol"],
     properties: {
       port: { type: "integer", minimum: 1, maximum: 65535 },
-      protocol: { type: "string", enum: ["tcp", "udp"] },
+      protocol: { type: "string", pattern: "^[a-z][a-z0-9-]*$" },
+      transport: { type: "string", enum: ["tcp", "udp"] },
+      exposure: { type: "string", enum: ["network", "local"] },
     },
   },
 } as const;

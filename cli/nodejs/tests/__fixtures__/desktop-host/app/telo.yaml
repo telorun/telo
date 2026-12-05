@@ -10,7 +10,7 @@ lang: en
 imports:
   Desktop: ../../../../../../modules/desktop
   Http: ../../../../../../modules/http-server
-ports: { http: { env: DESKTOP_FIXTURE_PORT } }
+ports: { http: { env: DESKTOP_FIXTURE_PORT, protocol: http } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

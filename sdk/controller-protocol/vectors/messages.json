@@ -108,6 +108,28 @@
       }
     },
     {
+      "message": "Channel.Data",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "channelId": "c20",
+        "seq": 0,
+        "byteLength": 4,
+        "peer": "127.0.0.1:40000"
+      }
+    },
+    {
+      "message": "Channel.Data",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "channelId": "c20",
+        "seq": 1,
+        "byteLength": 65535,
+        "peer": "[fe80::1%eth0]:40000"
+      }
+    },
+    {
       "message": "Channel.Open",
       "part": "request",
       "body": {
@@ -1130,6 +1152,32 @@
       }
     },
     {
+      "message": "Runtime.PortsResolved",
+      "part": "request",
+      "body": {
+        "session": "s2",
+        "run": "run1",
+        "ports": {
+          "http": {
+            "port": 49213,
+            "protocol": "http",
+            "transport": "tcp",
+            "exposure": "network",
+            "address": "127.0.0.1",
+            "suppliedBy": "kernel"
+          },
+          "dns": {
+            "port": 5353,
+            "protocol": "dns",
+            "transport": "udp",
+            "exposure": "local",
+            "publicUrls": []
+          },
+          "admin": null
+        }
+      }
+    },
+    {
       "message": "Runtime.Run",
       "part": "request",
       "body": {
@@ -1899,6 +1947,17 @@
       }
     },
     {
+      "message": "Channel.Open",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "channelId": "c20",
+        "purpose": "datagram",
+        "credit": 0,
+        "encoding": "bytes"
+      }
+    },
+    {
       "message": "Listener.Accept",
       "part": "request",
       "body": {
@@ -1907,6 +1966,17 @@
         "inbound": "c12",
         "outbound": "c13",
         "peer": "127.0.0.1:53901"
+      }
+    },
+    {
+      "message": "Listener.Accept",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "listener": "l1",
+        "inbound": "c14",
+        "outbound": "c15",
+        "peer": "[::ffff:192.0.2.7]:53902"
       }
     },
     {
@@ -1919,10 +1989,40 @@
     },
     {
       "message": "Listener.Claim",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "port": 53818,
+        "transport": "udp"
+      }
+    },
+    {
+      "message": "Listener.Claim",
       "part": "response",
       "body": {
         "listener": "l1",
-        "address": "127.0.0.1"
+        "address": "127.0.0.1",
+        "suppliedBy": "host"
+      }
+    },
+    {
+      "message": "Listener.Claim",
+      "part": "response",
+      "body": {
+        "listener": "l2",
+        "address": "127.0.0.1",
+        "suppliedBy": "kernel"
+      }
+    },
+    {
+      "message": "Listener.Claim",
+      "part": "response",
+      "body": {
+        "listener": "l3",
+        "address": "127.0.0.1",
+        "suppliedBy": "kernel",
+        "inbound": "c20",
+        "outbound": "c21"
       }
     },
     {
@@ -2274,6 +2374,24 @@
       "pointer": "/exitCode"
     },
     {
+      "name": "a child's port announced as 0, which is never a resolved number",
+      "message": "Runtime.PortsResolved",
+      "part": "request",
+      "body": {
+        "session": "s2",
+        "run": "run1",
+        "ports": {
+          "http": {
+            "port": 0,
+            "protocol": "http",
+            "transport": "tcp",
+            "exposure": "network"
+          }
+        }
+      },
+      "pointer": "/ports/http/port"
+    },
+    {
       "name": "a child run supplying a need as text rather than its fields",
       "message": "Runtime.Run",
       "part": "request",
@@ -2497,6 +2615,121 @@
         "instance": "h1"
       },
       "pointer": ""
+    },
+    {
+      "name": "a claim for a transport no port has",
+      "message": "Listener.Claim",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "port": 53818,
+        "transport": "sctp"
+      },
+      "pointer": "/transport"
+    },
+    {
+      "name": "a datagram naming an empty peer",
+      "message": "Channel.Data",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "channelId": "c20",
+        "seq": 0,
+        "byteLength": 4,
+        "peer": ""
+      },
+      "pointer": "/peer"
+    },
+    {
+      "name": "an accepted connection whose peer is a name, which nothing resolves",
+      "message": "Listener.Accept",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "listener": "l1",
+        "inbound": "c12",
+        "outbound": "c13",
+        "peer": "localhost:53901"
+      },
+      "pointer": "/peer"
+    },
+    {
+      "name": "an accepted connection whose IPv6 peer is not in brackets",
+      "message": "Listener.Accept",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "listener": "l1",
+        "inbound": "c12",
+        "outbound": "c13",
+        "peer": "::1:53901"
+      },
+      "pointer": "/peer"
+    },
+    {
+      "name": "an accepted connection whose peer names port 0",
+      "message": "Listener.Accept",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "listener": "l1",
+        "inbound": "c12",
+        "outbound": "c13",
+        "peer": "127.0.0.1:0"
+      },
+      "pointer": "/peer"
+    },
+    {
+      "name": "a datagram whose peer is a name, which nothing resolves",
+      "message": "Channel.Data",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "channelId": "c20",
+        "seq": 0,
+        "byteLength": 4,
+        "peer": "localhost:53"
+      },
+      "pointer": "/peer"
+    },
+    {
+      "name": "a datagram whose IPv6 peer is not in brackets",
+      "message": "Channel.Data",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "channelId": "c20",
+        "seq": 0,
+        "byteLength": 4,
+        "peer": "::1:53"
+      },
+      "pointer": "/peer"
+    },
+    {
+      "name": "a datagram whose peer names port 0",
+      "message": "Channel.Data",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "channelId": "c20",
+        "seq": 0,
+        "byteLength": 4,
+        "peer": "127.0.0.1:0"
+      },
+      "pointer": "/peer"
+    },
+    {
+      "name": "a datagram over 65535 bytes",
+      "message": "Channel.Data",
+      "part": "request",
+      "body": {
+        "session": "s1",
+        "channelId": "c20",
+        "seq": 0,
+        "byteLength": 65536,
+        "peer": "127.0.0.1:40000"
+      },
+      "pointer": "/byteLength"
     }
   ]
 }

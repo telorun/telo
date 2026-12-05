@@ -86,7 +86,46 @@ export interface ValueTypeParameter {
    *  ordering ({@link ValueTypeBinding.compare}). Only on a non-live instance with an
    *  encoding whose binding is ordered; each bound kind at most once per entry. */
   readonly bound?: ValueTypeBound;
+  /** This parameter's argument is a TOKEN SET — a string, or a non-empty list of
+   *  strings, each fully matching `pattern` (RE2), read as a set: a source fits a slot
+   *  when its set is within the slot's. An open vocabulary, unlike {@link hostEntry}'s. */
+  readonly token?: ValueTypeToken;
+  /** This parameter's argument is a token picking the value type of a member — only on
+   *  an entry declaring `members`. Found by this flag, never by the parameter's name. */
+  readonly memberType?: ValueTypeMemberType;
+  /** This parameter's argument supplies a type argument of a member's value type, only
+   *  where a sibling member is present (or absent) on the value — only on an entry
+   *  declaring `members`. The argument takes the target parameter's form. */
+  readonly memberArgument?: ValueTypeMemberArgument;
   readonly description?: string;
+}
+
+/** A member whose value type the argument picks: `types` maps each token to a declared
+ *  value type, `default` the token an omitted argument reads as. */
+export interface ValueTypeMemberType {
+  readonly member: string;
+  readonly types: Readonly<Record<string, string>>;
+  readonly default: string;
+}
+
+/** A member's type argument a parameter supplies, under a condition on the value. */
+export interface ValueTypeMemberArgument {
+  readonly member: string;
+  /** The parameter of the member's value type the argument is handed to. */
+  readonly parameter: string;
+  /** The member whose presence (or absence) on the value makes the argument apply. */
+  readonly when: { readonly present: string } | { readonly absent: string };
+}
+
+/** Which members of a structural shape are a local bind endpoint's interface and port. */
+export interface ValueTypeBind {
+  readonly address: string;
+  readonly port: string;
+}
+
+/** What a token parameter's argument must look like. */
+export interface ValueTypeToken {
+  readonly pattern: string;
 }
 
 /** The closed vocabulary of a bound parameter, named as JSON Schema names the same
@@ -129,10 +168,13 @@ export interface ValueTypeEntry {
   /** An instance whose consumption has effects, so it is exempt from validation
    *  rather than asserted. Exemption is from VALIDATION, never from TYPING. */
   readonly live: boolean;
-  /** Non-live `instance` only — the members a value holds, each a JSON Schema: the
+  /** On a non-live `instance` — the members a value holds, each a JSON Schema: the
    *  CEL fields of its type, the object authoring form beside its text, and, through
    *  `x-telo-sensitive: true`, which members are redacted. Its encoding builds a value
-   *  from them ({@link PlainEncoding.members}). */
+   *  from them ({@link PlainEncoding.members}). On a `json` entry over `object` — the
+   *  entry is a STRUCTURAL SHAPE ({@link isStructuralShape}): the members are the
+   *  properties of an ordinary object, composed with the slot's own
+   *  ({@link structuralShapeSchema}), and the type carries no CEL name. */
   readonly members?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   /** Non-live `instance` with an encoding only — a CEL `string` stands at a slot of the
    *  type and is read through the encoding when the resource holding it is created. A
@@ -143,6 +185,9 @@ export interface ValueTypeEntry {
    *  the type: the integer `n` is read as the text `<n><unit>` through the encoding, so
    *  the encoding's own grammar and range decide what it holds. */
   readonly integerForm?: { readonly unit: string };
+  /** A structural shape only — the value is a local bind endpoint: which member is the
+   *  interface it binds and which the port. */
+  readonly bind?: ValueTypeBind;
   readonly parameters: readonly ValueTypeParameter[];
   readonly description: string;
 }
@@ -363,6 +408,7 @@ const ENTRY_KEYS = [
   "members",
   "acceptsText",
   "integerForm",
+  "bind",
   "parameters",
   "description",
   "$comment",
@@ -385,6 +431,55 @@ function requireString(file: string, node: Record<string, unknown>, key: string)
   return value;
 }
 
+function readToken(file: string, i: number, raw: unknown): ValueTypeToken {
+  if (!isPlainObject(raw) || Object.keys(raw).some((key) => key !== "pattern")) {
+    throw new ValueTypeEntryError(file, `parameters[${i}].token must be a mapping holding only 'pattern'`);
+  }
+  if (typeof raw.pattern !== "string" || raw.pattern.length === 0) {
+    throw new ValueTypeEntryError(file, `parameters[${i}].token.pattern must be a non-empty string`);
+  }
+  return { pattern: raw.pattern };
+}
+
+function readMemberType(file: string, i: number, raw: unknown): ValueTypeMemberType {
+  const at = `parameters[${i}].memberType`;
+  if (!isPlainObject(raw) || Object.keys(raw).some((key) => !["member", "types", "default"].includes(key))) {
+    throw new ValueTypeEntryError(file, `${at} must be a mapping holding only 'member', 'types' and 'default'`);
+  }
+  const member = requireString(file, raw, "member");
+  if (!isPlainObject(raw.types) || Object.keys(raw.types).length === 0) {
+    throw new ValueTypeEntryError(file, `${at}.types must be a non-empty mapping of tokens to value type names`);
+  }
+  const types: Record<string, string> = {};
+  for (const [token, type] of Object.entries(raw.types)) {
+    if (typeof type !== "string" || type.length === 0) {
+      throw new ValueTypeEntryError(file, `${at}.types.${token} must be a value type name`);
+    }
+    types[token] = type;
+  }
+  const fallback = requireString(file, raw, "default");
+  if (!Object.hasOwn(types, fallback)) {
+    throw new ValueTypeEntryError(file, `${at}.default '${fallback}' is not a key of its 'types'`);
+  }
+  return { member, types, default: fallback };
+}
+
+function readMemberArgument(file: string, i: number, raw: unknown): ValueTypeMemberArgument {
+  const at = `parameters[${i}].memberArgument`;
+  if (!isPlainObject(raw) || Object.keys(raw).some((key) => !["member", "parameter", "when"].includes(key))) {
+    throw new ValueTypeEntryError(file, `${at} must be a mapping holding only 'member', 'parameter' and 'when'`);
+  }
+  const member = requireString(file, raw, "member");
+  const parameter = requireString(file, raw, "parameter");
+  const when = raw.when;
+  const keys = isPlainObject(when) ? Object.keys(when) : [];
+  if (!isPlainObject(when) || keys.length !== 1 || (keys[0] !== "present" && keys[0] !== "absent")) {
+    throw new ValueTypeEntryError(file, `${at}.when must be a mapping holding exactly one of 'present' or 'absent'`);
+  }
+  const sibling = requireString(file, when, keys[0]!);
+  return { member, parameter, when: keys[0] === "present" ? { present: sibling } : { absent: sibling } };
+}
+
 function readParameters(file: string, raw: unknown): ValueTypeParameter[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) throw new ValueTypeEntryError(file, "'parameters' must be a sequence");
@@ -402,7 +497,10 @@ function readParameters(file: string, raw: unknown): ValueTypeParameter[] {
         key !== "hostMediaType" &&
         key !== "signatures" &&
         key !== "hostContains" &&
-        key !== "bound"
+        key !== "bound" &&
+        key !== "token" &&
+        key !== "memberType" &&
+        key !== "memberArgument"
       ) {
         throw new ValueTypeEntryError(file, `parameters[${i}] has no key '${key}'`);
       }
@@ -428,9 +526,21 @@ function readParameters(file: string, raw: unknown): ValueTypeParameter[] {
         `parameters[${i}].bound must be one of ${VALUE_TYPE_BOUNDS.join(", ")} when present`,
       );
     }
+    const roles = ["element", "member", "hostEntry", "hostMediaType", "hostContains", "bound", "token", "memberType", "memberArgument"]
+      .filter((role) => entry[role] !== undefined);
+    for (const role of ["token", "memberType", "memberArgument"]) {
+      if (entry[role] !== undefined && roles.length > 1) {
+        throw new ValueTypeEntryError(file, `parameters[${i}] declares '${role}' beside another role`);
+      }
+    }
     const name = requireString(file, entry, "name");
     return {
       name,
+      ...(entry.token === undefined ? {} : { token: readToken(file, i, entry.token) }),
+      ...(entry.memberType === undefined ? {} : { memberType: readMemberType(file, i, entry.memberType) }),
+      ...(entry.memberArgument === undefined
+        ? {}
+        : { memberArgument: readMemberArgument(file, i, entry.memberArgument) }),
       ...(entry.element === true ? { element: true as const } : {}),
       ...(entry.bound === undefined ? {} : { bound: entry.bound as ValueTypeBound }),
       ...(entry.member === undefined ? {} : { member: requireString(file, entry, "member") }),
@@ -646,7 +756,28 @@ export function parseValueTypeEntry(file: string, data: unknown): ValueTypeEntry
         `parameter '${parameter.name}' binds 'member: ${parameter.member}', which is not one of its 'members'`,
       );
     }
+    const targeted = parameter.memberType ?? parameter.memberArgument;
+    if (targeted && !(members && targeted.member in members)) {
+      throw new ValueTypeEntryError(
+        file,
+        `parameter '${parameter.name}' names member '${targeted.member}', which is not one of its 'members'`,
+      );
+    }
+    const when = parameter.memberArgument?.when;
+    const sibling = when && ("present" in when ? when.present : when.absent);
+    if (sibling !== undefined && !(members && sibling in members)) {
+      throw new ValueTypeEntryError(
+        file,
+        `parameter '${parameter.name}' is conditioned on member '${sibling}', which is not one of its 'members'`,
+      );
+    }
   }
+  for (const member of Object.keys(members ?? {})) {
+    if (parameters.filter((p) => p.memberType?.member === member).length > 1) {
+      throw new ValueTypeEntryError(file, `at most one parameter may declare 'memberType' for member '${member}'`);
+    }
+  }
+  const bind = readBind(file, data, members, representation);
 
   const entry: ValueTypeEntry = {
     name,
@@ -668,6 +799,7 @@ export function parseValueTypeEntry(file: string, data: unknown): ValueTypeEntry
     ...(members === undefined ? {} : { members }),
     ...(acceptsText === undefined ? {} : { acceptsText }),
     ...(integerForm === undefined ? {} : { integerForm }),
+    ...(bind === undefined ? {} : { bind }),
     parameters,
     description: requireString(file, data, "description"),
   };
@@ -681,8 +813,12 @@ function readMembers(
   representation: string,
 ): Record<string, Record<string, unknown>> | undefined {
   if (data.members === undefined) return undefined;
-  if (representation !== "instance" || data.live === true) {
-    throw new ValueTypeEntryError(file, "'members' belongs to a non-live 'instance' representation");
+  const structural = representation === "json" && data.base === "object";
+  if (!structural && (representation !== "instance" || data.live === true)) {
+    throw new ValueTypeEntryError(
+      file,
+      "'members' belongs to a non-live 'instance' representation or a 'json' one over 'object'",
+    );
   }
   if (!isPlainObject(data.members) || Object.keys(data.members).length === 0) {
     throw new ValueTypeEntryError(file, "'members' must be a non-empty mapping of member names to schemas");
@@ -693,6 +829,10 @@ function readMembers(
       throw new ValueTypeEntryError(file, `member '${member}' is not spelled as a name, which a CEL field must be`);
     }
     if (!isPlainObject(schema)) throw new ValueTypeEntryError(file, `member '${member}' must be a schema`);
+    // A structural shape is plain data with no host value to redact a member of.
+    if (structural && schema["x-telo-sensitive"] !== undefined) {
+      throw new ValueTypeEntryError(file, `member '${member}' of a 'json' entry cannot declare 'x-telo-sensitive'`);
+    }
     members[member] = schema;
   }
   // A value built from members is built by the encoding, so an encoding that cannot is a
@@ -705,6 +845,31 @@ function readMembers(
     );
   }
   return members;
+}
+
+/** Which members of a structural shape are a bind endpoint's interface and port. */
+function readBind(
+  file: string,
+  data: Record<string, unknown>,
+  members: Record<string, Record<string, unknown>> | undefined,
+  representation: string,
+): ValueTypeBind | undefined {
+  if (data.bind === undefined) return undefined;
+  if (representation !== "json" || members === undefined) {
+    throw new ValueTypeEntryError(file, "'bind' belongs to a 'json' entry declaring 'members'");
+  }
+  const raw = data.bind;
+  if (!isPlainObject(raw) || Object.keys(raw).length !== 2 || !("address" in raw) || !("port" in raw)) {
+    throw new ValueTypeEntryError(file, "'bind' is a mapping holding exactly 'address' and 'port'");
+  }
+  const address = requireString(file, raw, "address");
+  const port = requireString(file, raw, "port");
+  for (const member of [address, port]) {
+    if (!(member in members)) {
+      throw new ValueTypeEntryError(file, `'bind' names member '${member}', which is not one of its 'members'`);
+    }
+  }
+  return { address, port };
 }
 
 /** Whether a CEL string stands at the type's slot, and the code its refusal carries. */
@@ -753,6 +918,57 @@ function readIntegerForm(
   return { unit };
 }
 
+/** The value types a member of a structural shape may carry: each `memberType` choice,
+ *  else the type its own schema names. */
+function memberTypeNames(entry: ValueTypeEntry, member: string): string[] {
+  const picked = entry.parameters.find((p) => p.memberType?.member === member)?.memberType;
+  if (picked) return Object.values(picked.types);
+  const own = entry.members?.[member]?.[X_TELO_TYPE];
+  const name = typeof own === "string" ? own : isPlainObject(own) ? own.name : undefined;
+  return typeof name === "string" ? [name] : [];
+}
+
+/** The member roles of `entry` against the whole vocabulary: only a structural shape
+ *  takes them, every type a `memberType` names is declared and not itself a shape, and
+ *  a `memberArgument` names a parameter of every type its member may carry. */
+function checkMemberRoles(file: string, entry: ValueTypeEntry, registry: ReadonlyMap<string, ValueTypeEntry>): void {
+  for (const parameter of entry.parameters) {
+    if (!parameter.memberType && !parameter.memberArgument) continue;
+    if (!isStructuralShape(entry)) {
+      throw new ValueTypeEntryError(
+        file,
+        `parameter '${parameter.name}' declares a member role, which belongs to a 'json' entry declaring 'members'`,
+      );
+    }
+    for (const type of Object.values(parameter.memberType?.types ?? {})) {
+      const target = registry.get(type);
+      if (!target || isStructuralShape(target)) {
+        throw new ValueTypeEntryError(
+          file,
+          `parameter '${parameter.name}' picks '${type}', which is not a declared value type other than a structural shape`,
+        );
+      }
+    }
+    const argument = parameter.memberArgument;
+    if (!argument) continue;
+    const types = memberTypeNames(entry, argument.member);
+    if (types.length === 0) {
+      throw new ValueTypeEntryError(
+        file,
+        `parameter '${parameter.name}' supplies an argument to member '${argument.member}', which carries no value type`,
+      );
+    }
+    for (const type of types) {
+      if (!registry.get(type)?.parameters.some((p) => p.name === argument.parameter)) {
+        throw new ValueTypeEntryError(
+          file,
+          `parameter '${parameter.name}' supplies '${argument.parameter}', which '${type}' does not declare`,
+        );
+      }
+    }
+  }
+}
+
 function buildRegistry(): ReadonlyMap<string, ValueTypeEntry> {
   const registry = new Map<string, ValueTypeEntry>();
   for (const [file, data] of VALUE_TYPE_ENTRY_FILES) {
@@ -780,6 +996,9 @@ function buildRegistry(): ReadonlyMap<string, ValueTypeEntry> {
     }
     registry.set(entry.name, entry);
   }
+  for (const [file, data] of VALUE_TYPE_ENTRY_FILES) {
+    checkMemberRoles(file, registry.get((data as { name: string }).name)!, registry);
+  }
   // Defence in depth against the packaging mistake, because the failure it
   // produces is indistinguishable from an author's typo: every `x-telo-type`
   // becomes an unknown name, reported against manifests that are correct. The
@@ -798,7 +1017,7 @@ function buildRegistry(): ReadonlyMap<string, ValueTypeEntry> {
 /** Every declared value type, keyed by its `Telo.`-qualified name. */
 export const VALUE_TYPES: ReadonlyMap<string, ValueTypeEntry> = buildRegistry();
 
-/** The declared names, in entry order — what `telo cel types` and the generated
+/** The declared names, in entry order — what `telo builtins` and the generated
  *  docs section enumerate. */
 export function valueTypeNames(): string[] {
   return [...VALUE_TYPES.keys()];
@@ -827,6 +1046,152 @@ export interface ValueTypeSlot {
  * value type" is the degrade this annotation replaced.
  */
 export function readValueTypeSlot(schema: unknown): ValueTypeSlot | undefined {
+  const slot = readValueTypeAnnotation(schema);
+  return slot?.entry && isStructuralShape(slot.entry) ? undefined : slot;
+}
+
+/** Whether `entry` is a STRUCTURAL SHAPE: a `json` entry over `object` declaring
+ *  `members` — an ordinary object whose properties the entry adds to the slot's, with no
+ *  CEL name and no brand. {@link readValueTypeSlot} reads a node naming one as declaring
+ *  no value type; {@link readStructuralShapeSlot} and {@link structuralShapeSchema} read it. */
+export function isStructuralShape(entry: ValueTypeEntry): boolean {
+  return entry.representation === "json" && entry.members !== undefined;
+}
+
+/** The structural shape a schema node names, with its arguments, or undefined. */
+export function readStructuralShapeSlot(schema: unknown): ValueTypeSlot | undefined {
+  const slot = readValueTypeAnnotation(schema);
+  return slot?.entry && isStructuralShape(slot.entry) ? slot : undefined;
+}
+
+/** Keywords that describe rather than constrain: a slot's own wording wins over a member's. */
+const ANNOTATION_KEYWORDS: ReadonlySet<string> = new Set(["title", "description", "$comment", "examples", "deprecated"]);
+
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((item, i) => sameJson(item, b[i]));
+  if (!isPlainObject(a) || !isPlainObject(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
+}
+
+/** Whether `when` holds on `value`: true or false where the value is a written object,
+ *  undefined where it is not (an expression, or no value at all). */
+function memberConditionHolds(when: ValueTypeMemberArgument["when"], value: unknown): boolean | undefined {
+  // A tagged or compiled expression is not a written object.
+  if (!isPlainObject(value) || value.__tagged === true || value.__compiled === true) return undefined;
+  if ("present" in when) return value[when.present] !== undefined;
+  return value[when.absent] === undefined;
+}
+
+/** A member's schema with its value type laid over it: the type `memberType` picks, and
+ *  each `memberArgument` whose condition holds on `value`. */
+function structuralMemberSchema(slot: ValueTypeSlot, member: string, value: unknown): Record<string, unknown> {
+  const entry = slot.entry!;
+  const own: Record<string, unknown> = { ...entry.members![member] };
+  const picked = entry.parameters.find((p) => p.memberType?.member === member);
+  let typeName: string | undefined;
+  if (picked) {
+    const token = slot.args[picked.name];
+    typeName =
+      typeof token === "string" && Object.hasOwn(picked.memberType!.types, token)
+        ? picked.memberType!.types[token]
+        : picked.memberType!.types[picked.memberType!.default];
+  } else {
+    typeName = memberTypeNames(entry, member)[0];
+  }
+  if (typeName === undefined) return own;
+  const written = own[X_TELO_TYPE];
+  const annotation: Record<string, unknown> = isPlainObject(written) ? { ...written } : {};
+  annotation.name = typeName;
+  for (const parameter of entry.parameters) {
+    const argument = parameter.memberArgument;
+    if (argument?.member !== member || !(parameter.name in slot.args)) continue;
+    if (memberConditionHolds(argument.when, value) !== true) continue;
+    annotation[argument.parameter] = slot.args[parameter.name];
+  }
+  own[X_TELO_TYPE] = Object.keys(annotation).length === 1 ? typeName : annotation;
+  return own;
+}
+
+/** One annotation holding both: the same type with the member's arguments over the slot's,
+ *  or undefined when the two name different types. */
+function mergedTypeAnnotation(member: unknown, sibling: unknown): unknown {
+  const a = readValueTypeAnnotation({ [X_TELO_TYPE]: member });
+  const b = readValueTypeAnnotation({ [X_TELO_TYPE]: sibling });
+  if (!a || !b || a.name !== b.name) return undefined;
+  const merged = {
+    ...(isPlainObject(sibling) ? sibling : {}),
+    ...(isPlainObject(member) ? member : {}),
+    name: a.name,
+  };
+  return Object.keys(merged).length === 1 ? a.name : merged;
+}
+
+/** A member's schema conjoined with the slot's own property of the same name: merged
+ *  where they agree (a slot's wording winning), both under `allOf` where they clash. */
+function conjoinMember(member: Record<string, unknown>, sibling: unknown): Record<string, unknown> {
+  if (!isPlainObject(sibling)) return member;
+  if (Array.isArray(sibling.allOf) && sibling.allOf.some((conjunct) => sameJson(conjunct, member))) return sibling;
+  const merged: Record<string, unknown> = { ...sibling };
+  for (const [key, value] of Object.entries(member)) {
+    if (!Object.hasOwn(sibling, key)) {
+      merged[key] = value;
+      continue;
+    }
+    if (ANNOTATION_KEYWORDS.has(key) || sameJson(sibling[key], value)) continue;
+    if (key === X_TELO_TYPE) {
+      const annotation = mergedTypeAnnotation(value, sibling[key]);
+      if (annotation !== undefined) {
+        merged[key] = annotation;
+        continue;
+      }
+    }
+    return { allOf: [member, sibling] };
+  }
+  return merged;
+}
+
+/**
+ * The schema a node naming a structural shape stands for: an object whose `properties`
+ * are the shape's members — each conjoined with the node's own property of that name, so
+ * a kind narrows a member — beside the node's other properties, with every other keyword
+ * of the node (`required`, `additionalProperties`, the annotation itself) applying to the
+ * whole. A member's value type is the one its `memberType` argument picks, carrying each
+ * `memberArgument` whose condition holds on `value` (a member present or absent); with
+ * no written object to judge, a conditional argument is left out. Undefined for a node
+ * naming no structural shape. Applying it to its own result changes nothing.
+ */
+export function structuralShapeSchema(schema: unknown, value?: unknown): Record<string, unknown> | undefined {
+  const slot = readStructuralShapeSlot(schema);
+  if (!slot) return undefined;
+  const node = schema as Record<string, unknown>;
+  const siblings: Record<string, unknown> = isPlainObject(node.properties) ? node.properties : {};
+  const properties: Record<string, unknown> = { ...siblings };
+  for (const member of Object.keys(slot.entry!.members!)) {
+    properties[member] = conjoinMember(structuralMemberSchema(slot, member, value), siblings[member]);
+  }
+  return { ...node, type: node.type ?? "object", properties };
+}
+
+/** Whether a parameter's argument is a written value — a token, a bound, a member type —
+ *  rather than a schema. A member argument takes its target parameter's form. */
+function writtenArgument(entry: ValueTypeEntry | undefined, key: string): boolean {
+  const parameter = entry?.parameters.find((p) => p.name === key);
+  if (!parameter) return false;
+  if (parameter.hostEntry || parameter.hostMediaType || parameter.hostContains || parameter.token || parameter.bound || parameter.memberType) {
+    return true;
+  }
+  const argument = parameter.memberArgument;
+  if (!argument) return false;
+  return memberTypeNames(entry!, argument.member).some((type) => writtenArgument(VALUE_TYPES.get(type), argument.parameter));
+}
+
+/**
+ * {@link readValueTypeSlot} for every declared name, a structural shape's included —
+ * what a reader of the annotation itself (its names and arguments) reads.
+ */
+export function readValueTypeAnnotation(schema: unknown): ValueTypeSlot | undefined {
   if (!isPlainObject(schema)) return undefined;
   const raw = schema[X_TELO_TYPE];
   if (raw === undefined) return undefined;
@@ -840,9 +1205,9 @@ export function readValueTypeSlot(schema: unknown): ValueTypeSlot | undefined {
     const args: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(raw)) {
       if (key === "name") continue;
-      // A host-entry or media-type argument is a token, a contained-entries argument a
-      // list of paths and a bound a written value, never a schema.
-      if (entry?.parameters.some((p) => (p.hostEntry || p.hostMediaType || p.hostContains || p.bound) && p.name === key)) {
+      // A token (a host entry, a media type), a contained-entries argument (a list of
+      // paths) and a bound a written value, never a schema.
+      if (writtenArgument(entry, key)) {
         args[key] = value;
         continue;
       }
@@ -1195,7 +1560,7 @@ export function sensitiveMembersOf(entry: ValueTypeEntry): string[] {
 /** Each declared type with members, by the CEL type its values carry. */
 const MEMBERS_ENTRIES: ReadonlyMap<string, ValueTypeEntry> = new Map(
   [...VALUE_TYPES.values()]
-    .filter((entry) => entry.members !== undefined)
+    .filter((entry) => entry.members !== undefined && entry.representation === "instance")
     .map((entry) => [celTypeOfValueType(entry), entry] as const),
 );
 
@@ -1250,7 +1615,7 @@ export function celBaseOfValueType(entry: ValueTypeEntry): string | undefined {
 export function valueBrandBases(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const entry of VALUE_TYPES.values()) {
-    if (entry.celType !== undefined) continue;
+    if (entry.celType !== undefined || isStructuralShape(entry)) continue;
     const base = celBaseOfValueType(entry);
     if (base !== undefined) out[entry.name] = base;
   }

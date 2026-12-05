@@ -23,7 +23,13 @@ import {
 
 type Booted = Awaited<ReturnType<typeof bootTestServer>>;
 
-const APPS = [{ name: "web", entryRelativePath: "web/telo.yaml", ports: [{ port: 3000, protocol: "tcp" }] }];
+const APPS = [
+  {
+    name: "web",
+    entryRelativePath: "web/telo.yaml",
+    ports: [{ port: 3000, protocol: "http", transport: "tcp", exposure: "network" }],
+  },
+];
 const AGENT = loadAgentFromEnv({
   AGENT_IMAGE: "acme/agent:1",
   AGENT_ENV: JSON.stringify({ KEY: "operator" }),
@@ -87,7 +93,13 @@ describe("creating a session", () => {
     expect(record).toMatchObject({
       workspace: "ws-1",
       owner: { kind: "secret", secretHash: resumeSecretHash(s.secret) },
-      apps: [{ name: "web", entryRelativePath: "web/telo.yaml", ports: [{ port: 3000, protocol: "tcp" }] }],
+      apps: [
+        {
+          name: "web",
+          entryRelativePath: "web/telo.yaml",
+          ports: [{ port: 3000, protocol: "http", transport: "tcp", exposure: "network" }],
+        },
+      ],
       status: "running",
     });
     expect(JSON.stringify(record)).not.toContain(s.secret);
@@ -769,6 +781,27 @@ describe("the app set and the agent", () => {
     });
     expect([replaced.statusCode, replaced.json().error]).toEqual([400, "port_conflict"]);
     expect(b.backend.workloadOf(s.id).apps.map((a) => a.ports)).toEqual([APPS[0]!.ports]);
+  });
+
+  it("reads a mapping without transport or exposure with the old meaning, and keeps a local port local", async () => {
+    const b = await boot({});
+    const s = await create(b, {
+      workspace: "ws-legacy",
+      apps: [
+        {
+          name: "web",
+          entryRelativePath: "telo.yaml",
+          ports: [
+            { port: 3000, protocol: "tcp" },
+            { port: 9090, protocol: "http", transport: "tcp", exposure: "local" },
+          ],
+        },
+      ],
+    });
+    expect(b.backend.workloadOf(s.id).apps[0]!.ports).toEqual([
+      { port: 3000, protocol: "http", transport: "tcp", exposure: "network" },
+      { port: 9090, protocol: "http", transport: "tcp", exposure: "local" },
+    ]);
   });
 
   it("refuses an app set larger than the backend's slots, on create and on replace", async () => {

@@ -6,7 +6,7 @@ imports:
   Ui: ../../../
   UiReact: ../../../../ui-react
   DataModel: ../../../../data-model
-ports: { http: { env: PORT, protocol: tcp, default: 8170 } }
+ports: { http: { env: PORT, protocol: http, default: 0 } }
 targets:
   - !ref server
 ---

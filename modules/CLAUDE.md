@@ -6,6 +6,8 @@ Loaded when working under `modules/`. Repo-wide rules live in the root `CLAUDE.m
 
 **A module has no integration tests in Node.** A test that needs something running (a database, a network service, a container) is a Telo manifest under `modules/<name>/tests/integration/*.yaml`, run by `pnpm run test:integration`, and it **starts that infrastructure itself** as containers (`Container.Instance` over `Docker.Engine`), so the only thing the CI job provides is a container engine. A PostgreSQL test imports the fixture library `modules/postgres/tests/__fixtures__/container` (exports `server`, `endpoint` and `databaseAccess` — the fulfilment a connection takes as `access: !ref Pg.databaseAccess`; one server per import), which is the pattern for any other service. `nodejs/` may carry vitest unit tests that need nothing running, and never a `test:integration` script: `pnpm -r test:integration` is the kernel's Docker job, which has no database, so a module script there fails CI. A module whose unit tests reach a workspace sibling resolves it from source, the way the controller bundler does — a `vitest.config.ts` setting `resolve.conditions: ["source"]` — so no sibling must be built first and a test never runs against a stale `dist/`.
 
+**A test names no port.** An `App.Instance` the test starts takes `ports: { <name>: 0 }` and the test reads `resources.<instance>.status.ports.<name>` in a step's `inputs:`; a server the test serves itself declares a root port `default: 0` and reads `ports.<name>`. Never a literal number, so tests run in parallel and survive a busy machine.
+
 ## Standard library notes
 
 `modules/` — standard library: `http-server`, `http-client`, `sql`, `javascript`, `config`, `run`, `assert`, `test`, `console`, etc.

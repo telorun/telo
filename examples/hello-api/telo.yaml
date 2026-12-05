@@ -15,7 +15,7 @@ targets:
     invoke: !ref openDocs
     inputs:
       url: !cel "trimSuffix(string(resources.site != null ? resources.site.url : resources.exampleServer.status.localUrl), '/') + '/docs/'"
-ports: { http: { env: PORT, protocol: tcp, default: 8845 } }
+ports: { http: { env: PORT, protocol: http, default: 8845 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 ---
 kind: Http.Server

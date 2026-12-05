@@ -49,7 +49,7 @@ fn application() -> telo_deploy_agent_protocol::ApplicationContract {
         json!({
             "variables": [{ "name": "region", "env": "REGION", "required": true, "schema": { "type": "string" } }],
             "secrets": [{ "name": "key", "env": "API_KEY", "required": true, "schema": { "type": "string" } }],
-            "ports": [{ "name": "http", "env": "PORT", "default": 3000, "protocol": "tcp" }],
+            "ports": [{ "name": "http", "env": "PORT", "default": 3000, "protocol": "http", "transport": "tcp", "exposure": "network" }],
         }),
         json!({
             "needs": [

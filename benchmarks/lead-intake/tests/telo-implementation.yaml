@@ -5,7 +5,8 @@ metadata:
   description: Runs the lead-intake contract tests against the Telo implementation, started as a child application.
 imports:
   App: ../../../modules/app
-  Contract: { source: ../contract, variables: { baseUrl: "http://127.0.0.1:8871" } }
+  Contract: { source: ../contract, variables: { baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" } }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 variables:
   stateDirectory:
     env: LEAD_INTAKE_TELO_TEST_STATE
@@ -21,7 +22,7 @@ with:
   - kind: App.Instance
     metadata: { name: implementation }
     source: ../telo/telo.yaml
-    ports: { http: 8871 }
+    ports: { http: !cel "ports.http" }
     needs:
       state: { path: !cel "variables.stateDirectory" }
 targets:

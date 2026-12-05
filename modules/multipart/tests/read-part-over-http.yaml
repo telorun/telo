@@ -13,6 +13,7 @@ imports:
   Multipart: ../
   PlainText: ../../plain-text-codec
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -61,7 +62,7 @@ metadata: { name: test }
 with:
   - kind: Server.Server
     metadata: { name: server }
-    listen: { port: 18874 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /, mount: !ref api }
 targets:
@@ -77,7 +78,7 @@ steps:
   - name: sent
     invoke: { kind: Http.Request }
     inputs:
-      url: http://127.0.0.1:18874/upload
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/upload"
       method: POST
       headers: { content-type: !cel "steps.withFile.result.contentType" }
       body: !cel "steps.withFile.result.output"
@@ -89,7 +90,7 @@ steps:
   - name: missing
     invoke: { kind: Http.Request, throwOnHttpError: false }
     inputs:
-      url: http://127.0.0.1:18874/upload
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/upload"
       method: POST
       headers: { content-type: !cel "steps.withoutFile.result.contentType" }
       body: !cel "steps.withoutFile.result.output"

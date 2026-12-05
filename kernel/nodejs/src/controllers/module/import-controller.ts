@@ -207,8 +207,8 @@ export async function create(
   // snapshot value-flow surface, so they can never diverge.
   //
   // NOTE: `expandValue` evaluates against the importer's FULL context. The
-  // config-only import contract — no resources/env/ports in import inputs — is
-  // enforced by the analyzer, not here.
+  // config-only import contract — no resources/env in import inputs, and ports
+  // only from an Application — is enforced by the analyzer, not here.
   const written = importBlocksOf(resource, ctx);
   const lang = moduleLangOf(libraryDocument);
 

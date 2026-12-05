@@ -17,6 +17,7 @@ imports:
   HttpClient: ../../http-client
   Assert: ../../assert
   Run: ../../run
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref migrate
   - !ref test
@@ -86,7 +87,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8971 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Todos API, version: 1.0.0 } }
     mounts:
       - path: /todos
@@ -100,8 +101,8 @@ steps:
   # each item lives at the renamed `/todos/{todoId}` (idParam default), and the
   # operations are named from singular/plural.
   - name: spec
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/reference/openapi.json", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/reference/openapi.json" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: assertSpec
     inputs:
       listOp: !cel "steps.spec.result.body.paths['/todos'].get.operationId"
@@ -122,10 +123,9 @@ steps:
         required: [listOp, getOp, createOp, updateOp, replaceOp]
 
   - name: create
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos" }
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos
       method: POST
       body: { text: "Buy milk", dueDate: "2026-07-01" }
   # The answer is the record as stored: the key the table assigned, and `done`,
@@ -143,15 +143,14 @@ steps:
   # Body missing the required `text` is rejected by the model schema before the
   # handler runs — no row is created, so the List below still sees exactly one.
   - name: badCreate
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos", method: POST, body: { done: 1 } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos" }
+    invoke: { kind: HttpClient.Request, method: POST, body: { done: 1 } }
   # A value the model refuses is named by its property, in the validator's own
   # words — which is what lets a form mark the field it was typed into.
   - name: tooLongCreate
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos" }
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos
       method: POST
       body: { text: "Buy bread", dueDate: "2026-07-01T09:00" }
   - name: assertBadCreate
@@ -178,8 +177,8 @@ steps:
     invoke: { kind: Assert.Equals }
 
   - name: list
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos" }
+    invoke: { kind: HttpClient.Request, method: GET }
   # The list answers with an envelope: one page of rows, the count of every
   # match, and no cursor because nothing follows.
   - name: assertList
@@ -197,8 +196,8 @@ steps:
     invoke: { kind: Assert.Equals }
 
   - name: read
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: assertRead
     inputs:
       status: !cel "steps.read.result.status"
@@ -217,15 +216,11 @@ steps:
   # leaves out, is cleared — an optional property, so the row read back has no
   # such key. The answer is the record as stored.
   - name: update
-    inputs: {}
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos/1
-      method: PUT
-      body: { text: "Buy milk", done: 1 }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: PUT, body: { text: "Buy milk", done: 1 } }
   - name: readUpdated
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: assertUpdated
     inputs:
       actual:
@@ -241,31 +236,26 @@ steps:
   # A body without the required `text` is no whole record: refused naming it,
   # and the row is left as it was.
   - name: partialUpdate
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: PUT, body: { done: 0 } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: PUT, body: { done: 0 } }
   # `done: 5` is outside the model's enum [0, 1].
   - name: badUpdate
-    inputs: {}
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos/1
-      method: PUT
-      body: { text: "Buy milk", done: 5 }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: PUT, body: { text: "Buy milk", done: 5 } }
   # A `null` is not a way to clear a property: the body is validated as the
   # JSON it is, so it is refused naming the property. Leaving it out clears it.
   - name: nullUpdate
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos/1
       method: PUT
       body: { text: "Buy oat milk", done: 0, dueDate: null }
   - name: readAfterRefusals
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: updateMissing
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/99", method: PUT, body: { text: "Nobody" } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/99" }
+    invoke: { kind: HttpClient.Request, method: PUT, body: { text: "Nobody" } }
   - name: assertRefusedUpdates
     inputs:
       actual:
@@ -300,18 +290,19 @@ steps:
   # A strong ETag rides on read-one and on every write answer; a record the
   # patches below leave alone keeps the same one.
   - name: readValidator
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
 
   # PATCH sets the members that hold a value and leaves the rest: `done` is
   # not in the body and stays 1.
   - name: patchSet
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1"
       headers:
         content-type: application/merge-patch+json
         if-match: !cel "steps.readValidator.result.headers.etag"
       body: { text: "Buy oat milk", dueDate: "2026-08-01" }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: PATCH }
+    invoke: { kind: HttpClient.Request, method: PATCH }
   - name: assertPatchSet
     inputs:
       actual:
@@ -326,19 +317,17 @@ steps:
 
   # A `null` clears an optional property, which then reads as absent.
   - name: patchClear
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos/1
       method: PATCH
       headers: { content-type: application/merge-patch+json }
       body: { dueDate: null }
   # An empty patch writes nothing and answers the stored record.
   - name: patchEmpty
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos/1
       method: PATCH
       headers: { content-type: application/merge-patch+json }
       body: {}
@@ -362,40 +351,36 @@ steps:
   # cannot be cleared, and a member outside the shape is refused — the row is
   # left as it was.
   - name: patchRequiredCleared
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos/1
       method: PATCH
       headers: { content-type: application/merge-patch+json }
       body: { text: null }
   - name: patchUnknownMember
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos/1
       method: PATCH
       headers: { content-type: application/merge-patch+json }
       body: { nope: 1 }
   - name: patchWrongType
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos/1
       method: PATCH
       headers: { content-type: application/merge-patch+json }
       body: { done: 5 }
   - name: patchMissing
-    inputs: {}
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/99" }
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8971/todos/99
       method: PATCH
       headers: { content-type: application/merge-patch+json }
       body: { text: "Nobody" }
   - name: readAfterRefusedPatches
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: assertRefusedPatches
     inputs:
       actual:
@@ -425,23 +410,26 @@ steps:
   # is refused with 412 and changes nothing.
   - name: stalePatch
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1"
       headers:
         content-type: application/merge-patch+json
         if-match: !cel "steps.readValidator.result.headers.etag"
       body: { text: "Stale" }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: PATCH }
+    invoke: { kind: HttpClient.Request, method: PATCH }
   - name: staleReplace
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1"
       headers: { if-match: !cel "steps.readValidator.result.headers.etag" }
       body: { text: "Stale" }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: PUT }
+    invoke: { kind: HttpClient.Request, method: PUT }
   - name: staleDelete
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1"
       headers: { if-match: !cel "steps.readValidator.result.headers.etag" }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: DELETE }
+    invoke: { kind: HttpClient.Request, method: DELETE }
   - name: readAfterStale
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: assertStale
     inputs:
       actual:
@@ -461,8 +449,8 @@ steps:
   # Two patches made against one validator: the first takes the row's write
   # lock and wins, the second reads the changed row and is refused.
   - name: raceStart
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: race
     inputs: { validator: !cel "steps.raceStart.result.headers.etag" }
     invoke:
@@ -472,11 +460,12 @@ steps:
       steps:
         - name: patchRacing
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1"
             headers:
               content-type: application/merge-patch+json
               if-match: !cel "inputs.validator"
             body: { text: "Raced" }
-          invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: PATCH }
+          invoke: { kind: HttpClient.Request, method: PATCH }
       outputs: { status: !cel "steps.patchRacing.result.status" }
   - name: assertRace
     inputs:
@@ -486,13 +475,14 @@ steps:
 
   # A matching validator lets a replace and a delete through.
   - name: readRaced
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: replaceMatching
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1"
       headers: { if-match: !cel "steps.readRaced.result.headers.etag" }
       body: { text: "Replaced", done: 1 }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: PUT }
+    invoke: { kind: HttpClient.Request, method: PUT }
   - name: assertReplaceMatching
     inputs:
       actual:
@@ -509,8 +499,9 @@ steps:
 
   - name: delete
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1"
       headers: { if-match: !cel "steps.replaceMatching.result.headers.etag" }
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: DELETE }
+    invoke: { kind: HttpClient.Request, method: DELETE }
   - name: assertDeleted
     inputs:
       status: !cel "steps.delete.result.status"
@@ -519,8 +510,8 @@ steps:
       schema: { type: object, properties: { status: { const: 204 } }, required: [status] }
 
   - name: readGone
-    inputs: {}
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8971/todos/1", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/todos/1" }
+    invoke: { kind: HttpClient.Request, method: GET }
   - name: assertGone
     inputs:
       status: !cel "steps.readGone.result.status"

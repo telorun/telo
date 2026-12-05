@@ -833,6 +833,8 @@ function ApplicationInputs({ application }: { application: ApplicationContract }
                     </Badge>
                   )}
                   {input.protocol && <Badge>{input.protocol}</Badge>}
+                  {input.transport && <Badge title="Transport">{input.transport}</Badge>}
+                  {input.exposure === "local" && <Badge title="Reachable only from the machine it runs on">local</Badge>}
                   {input.env && (
                     <Badge title="Environment variable">
                       <span className="font-mono">{input.env}</span>

@@ -9,6 +9,7 @@ metadata:
     object, not a string. Typing it as a string refused the route at boot, with a
     message about the header rather than about CEL.
 imports: { Run: ../../run, Http: ../, HttpClient: ../../http-client, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -17,7 +18,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8938 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Computed headers, version: 1.0.0 } }
     mounts:
       - path: /v1
@@ -26,7 +27,8 @@ targets:
   - !ref server
 steps:
   - name: call
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8938/v1/limited, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/v1/limited" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -39,10 +41,8 @@ steps:
   # says so here, naming the header and the entry, rather than failing inside the
   # server with a message naming neither.
   - name: badHeader
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8938/v1/bad-header
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/v1/bad-header" }
   - name: verifyRefused
     invoke: { kind: Assert.Equals }
     inputs:

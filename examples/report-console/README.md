@@ -10,7 +10,7 @@ A report console declared in one manifest, with no hand-written frontend, served
 telo run ./examples/report-console
 ```
 
-Telo opens <http://127.0.0.1:8140>; set `PORT` to change it and set the browser's language to Polish to see it translated. **Connect Google** goes to a consent stand-in that grants at once; `/api/auth/consent?outcome=denied` and `?outcome=expired` answer as a refused or lapsed consent would.
+The page opens; set `PORT` to change it and set the browser's language to Polish to see it translated. **Connect Google** goes to a consent stand-in that grants at once; `/api/auth/consent?outcome=denied` and `?outcome=expired` answer as a refused or lapsed consent would.
 
 ## Try this
 

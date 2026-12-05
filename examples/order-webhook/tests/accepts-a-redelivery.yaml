@@ -27,7 +27,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8096 }
+    ports: { http: 0 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('order-webhook-redelivery')" } }
 targets:
   - !ref app
@@ -51,11 +51,9 @@ steps:
       input: !cel "steps.payload.result.body"
 
   - name: first
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8096/webhooks/orders
-      method: POST
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/webhooks/orders"
       headers:
         content-type: application/json
         x-signature: !interpolate "sha256=${{ steps.signature.result.value }}"
@@ -73,11 +71,9 @@ steps:
           state: fresh
 
   - name: redelivery
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8096/webhooks/orders
-      method: POST
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/webhooks/orders"
       headers:
         content-type: application/json
         x-signature: !interpolate "sha256=${{ steps.signature.result.value }}"
@@ -95,12 +91,9 @@ steps:
           state: replayed
 
   - name: forged
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8096/webhooks/orders
-      method: POST
-      throwOnHttpError: false
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/webhooks/orders"
       headers: { content-type: application/json, x-signature: sha256=00 }
       body: !cel "steps.payload.result.body"
   - name: verifyForged
@@ -110,7 +103,8 @@ steps:
       expected: 401
 
   - name: board
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8096/api/board, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/board" }
   - name: verifyOnce
     invoke: { kind: Assert.Equals }
     inputs:

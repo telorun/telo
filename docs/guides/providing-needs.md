@@ -627,7 +627,7 @@ metadata: { name: NotesDesktop, version: 1.0.0 }
 imports:
   App: oci://ghcr.io/telorun/app@<version>
   Desktop: oci://ghcr.io/telorun/desktop@<version>
-ports: { http: { env: PORT, default: 53817 } }
+ports: { http: { env: PORT, protocol: http, default: 53817 } }
 needs:
   desktopHost:
     kind: Telo.DesktopHost

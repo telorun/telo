@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata:
+  name: HttpServerAssignedPortTest
+  version: 1.0.0
+  description: >-
+    A port supplied 0 is assigned a free number by the kernel, which holds its
+    socket on 127.0.0.1: the server configured with it serves that socket, so
+    the URL it reports is on 127.0.0.1 whatever `listen.address` it writes.
+imports: { Http: ../, Assert: ../../assert }
+ports: { http: { env: HTTP_SERVER_ASSIGNED_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 0.0.0.0, port: !cel "ports.http" }
+    mounts: []
+targets:
+  - !ref server
+steps:
+  - name: assertLocalUrl
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        assigned: !cel "int(ports.http) > 0"
+        localUrl: !cel "string(resources.server.status.localUrl)"
+      expected:
+        assigned: true
+        localUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"

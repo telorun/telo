@@ -31,25 +31,16 @@ secrets:
     env: TRIAL_TOKEN
     type: string
     description: Presented upstream without a license.
-ports:
-  http:
-    env: PORT
-    default: 8080
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 ---
 kind: Telo.Definition
-metadata:
-  name: Greeter
-  description: Composes one greeting.
+metadata: { name: Greeter, description: Composes one greeting. }
 capability: Telo.Invocable
-schema:
-  type: object
+schema: { type: object }
 ---
 kind: Telo.NeedType
-metadata:
-  name: Credential
-  description: What the greeter presents upstream.
-fields:
-  value: { type: string }
+metadata: { name: Credential, description: What the greeter presents upstream. }
+fields: { value: { type: string } }
 --- !if
 metadata: { name: upstream }
 if: !cel "secrets.licenseKey != null"

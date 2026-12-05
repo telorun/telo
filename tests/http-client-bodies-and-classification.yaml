@@ -23,6 +23,7 @@ imports:
   Assert: ../modules/assert
   JS: ../modules/javascript
   Stream: ../modules/stream
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -108,7 +109,7 @@ with:
                   attempt: !cel "result.attempt"
   - kind: Server.Server
     metadata: { name: testServer }
-    listen: { port: 8871 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Bodies And Classification, version: 1.0.0 } }
     mounts:
       - path: /api
@@ -121,7 +122,7 @@ steps:
   # be bytes.
   - name: postBytes
     inputs:
-      url: http://127.0.0.1:8871/api/echo
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/echo"
       method: POST
       headers: { content-type: application/json }
       body: !cel "bytesFromBase64('ImhlbGxvIGJ5dGVzIg==')"
@@ -136,7 +137,7 @@ steps:
   # value really is a byte buffer and survived unmangled.
   - name: readAsBytes
     inputs:
-      url: http://127.0.0.1:8871/api/echo
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/echo"
       method: POST
       headers: { content-type: application/json }
       body: '"abc"'
@@ -151,7 +152,7 @@ steps:
   # 308 declared successful: it neither raises under throwOnHttpError nor is
   # followed as a redirect.
   - name: resume
-    inputs: { url: http://127.0.0.1:8871/api/resume, method: PUT }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/resume", method: PUT }
     invoke: { kind: Http.Request, throwOnHttpError: true, success: [200, 201, 308] }
   - name: assertResume
     inputs:
@@ -163,7 +164,7 @@ steps:
   # field a narrowing rather than a widening.
   - name: unexpectedStatus
     inputs:
-      url: http://127.0.0.1:8871/api/echo
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/echo"
       method: POST
       headers: { content-type: application/json }
       body: '"x"'
@@ -179,7 +180,7 @@ steps:
   # writable at all.
   - name: predicateSuccess
     inputs:
-      url: http://127.0.0.1:8871/api/echo
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/echo"
       method: POST
       headers: { content-type: application/json }
       body: '"p"'
@@ -197,7 +198,7 @@ steps:
   # type fills — one output shape, so `status` and `headers` stay typed.
   - name: streamed
     inputs:
-      url: http://127.0.0.1:8871/api/echo
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/echo"
       method: POST
       headers: { content-type: application/json }
       body: '"streamed"'
@@ -217,7 +218,7 @@ steps:
   # last response. The endpoint counts requests, so `attempt == 3` is the exact
   # statement that one attempt and two re-attempts were issued.
   - name: flaky
-    inputs: { url: http://127.0.0.1:8871/api/flaky, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/flaky", method: GET }
     invoke:
       kind: Http.Request
       retryOn: [503]
@@ -238,7 +239,7 @@ steps:
   # `retryAfter` read the failure — a retried response is `ERR_HTTP_STATUS` with
   # its status in `data` — and waited what it yielded instead. Two requests.
   - name: waitAsAsked
-    inputs: { url: http://127.0.0.1:8871/api/flaky, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/flaky", method: GET }
     invoke:
       kind: Http.Request
       retryOn: [503]
@@ -250,7 +251,7 @@ steps:
         retryAfter: !cel "error.code == 'ERR_HTTP_STATUS' && error.data.status == 503 ? duration('5ms') : dyn(null)"
   # The same response's code named non-retryable: one request, whatever the budget.
   - name: notRetried
-    inputs: { url: http://127.0.0.1:8871/api/flaky, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/flaky", method: GET }
     invoke:
       kind: Http.Request
       retryOn: [503]
@@ -263,7 +264,7 @@ steps:
       kind: Http.Request
       client:
         kind: Http.Client
-        baseUrl: http://127.0.0.1:8871
+        baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
         retry:
           attempts: 1
           initialDelay: 1h

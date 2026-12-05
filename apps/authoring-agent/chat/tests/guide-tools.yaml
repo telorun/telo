@@ -24,7 +24,7 @@ imports:
       agentState: { path: !cel "variables.scratch.joinPath('state')" }
     variables:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-      modelEndpoint: http://127.0.0.1:18562/v1
+      modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       hubPublisher: example.test
   App: ../../../../modules/app
   Stream: ../../../../modules/stream
@@ -36,6 +36,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/guide-tools
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref Chat.ensureWorkspace
   - !ref Chat.initSchema
@@ -44,7 +47,7 @@ targets:
 # The local hub stand-in the chat library discovers through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: http://127.0.0.1:18563/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/mcp"
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 kind: Telo.Sequence
@@ -53,11 +56,11 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18562 }
+    ports: { http: !cel "ports.http" }
   - kind: App.Instance
     metadata: { name: hubStub }
     source: ./__fixtures__/hub-stub/telo.yaml
-    ports: { http: 18563 }
+    ports: { http: !cel "ports.http2" }
 targets: [ !ref stub, !ref hubStub ]
 steps:
   - name: conversation
@@ -100,7 +103,7 @@ steps:
       input: !cel "steps.readNext.result.output"
   - name: sent
     invoke: { kind: HttpClient.Request, client: { kind: HttpClient.Client } }
-    inputs: { url: http://127.0.0.1:18562/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: after
     invoke: !ref Chat.getConversation
     inputs: { conversationId: !cel "steps.conversation.result.conversation.id" }

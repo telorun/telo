@@ -41,7 +41,7 @@ imports:
       agentState: { path: !cel "variables.scratch.joinPath('state')" }
     variables:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-      modelEndpoint: http://127.0.0.1:18544/v1
+      modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       teloProgram: [bun, ../../../../../../../cli/nodejs/bin/telo.ts]
       allowManifestRuns: true
       maxSteps: 2
@@ -52,6 +52,7 @@ imports:
   Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Assert: ../../../../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref reset
   - !ref Chat.ensureWorkspace
@@ -61,7 +62,7 @@ targets:
 # The hub the chat library discovers modules through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: http://127.0.0.1:18544/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 # The workspace is emptied; the state directory is not — the conversation
@@ -170,7 +171,7 @@ inputType:
 steps:
   - name: sent
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18544/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: notYet
     if: !cel >-
       size(steps.sent.result.body.requests.filter(r, json(r).contains(inputs.text)
@@ -187,7 +188,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18544 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   - name: samples
@@ -275,7 +276,7 @@ steps:
     inputs: { text: STUB_SLOW hold on, count: 1 }
   - name: slowRelease
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18544/release, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
   - name: slowSecond
     retry: { attempts: 100, initialDelay: 100, factor: 1, jitter: none }
     invoke: !ref stubReceived
@@ -313,7 +314,7 @@ steps:
     inputs: { conversationId: !cel "steps.long.result.conversationId", turnId: !cel "steps.long.result.turnId" }
   - name: sent
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18544/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

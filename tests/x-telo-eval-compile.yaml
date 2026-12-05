@@ -4,6 +4,7 @@ imports:
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 ---
 # Http.Server declares x-telo-eval: compile on port, host, baseUrl, etc.
 # Using a CEL expression for port verifies compile expansion runs before the
@@ -21,8 +22,7 @@ with:
   - kind: Http.Server
     metadata: { name: testServer }
     listen:
-      address: !cel "'127.0.0.1'"
-      port: !cel "8857"
+      port: !cel "ports.http"
     mounts:
       - path: /api
         mount: !ref testApi
@@ -30,7 +30,8 @@ targets:
   - !ref testServer
 steps:
   - name: ping
-    invoke: { kind: HttpClient.Request, url: http://127.0.0.1:8857/api/ping, method: GET }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/ping" }
 
   - name: assertPong
     inputs:

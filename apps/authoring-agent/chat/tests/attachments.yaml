@@ -27,7 +27,7 @@ imports:
       agentState: { path: !cel "variables.scratch.joinPath('state')" }
     variables:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-      modelEndpoint: http://127.0.0.1:18555/v1
+      modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       maxAttachmentBytes: 2000
       maxToolResultBytes: 1200
       maxConversationAttachments: 2
@@ -45,6 +45,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/attachments
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref Chat.ensureWorkspace
   - !ref Chat.initSchema
@@ -53,7 +54,7 @@ targets:
 # The hub the chat library discovers modules through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: http://127.0.0.1:18555/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 # The directory the library keeps its uploads in, read here to see what a
@@ -133,7 +134,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18555 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   # A 1×1 PNG, 70 bytes.
@@ -243,7 +244,7 @@ steps:
       input: !cel "steps.read.result.output"
   - name: sent
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:18555/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   # The turn's own model call: the last request that is not a naming call.
   - name: request
     value: !cel >-
@@ -283,7 +284,7 @@ steps:
       input: !cel "steps.readFilesOnly.result.output"
   - name: sentFilesOnly
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:18555/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   # That turn's two calls: the naming call, then its own.
   - name: filesOnlyRequests
     value: !cel >-
@@ -341,7 +342,7 @@ steps:
       input: !cel "steps.readAfterGone.result.output"
   - name: sentAfterGone
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:18555/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: afterGoneRequest
     value: !cel >-
       cel.bind(all, steps.sentAfterGone.result.body.requests, json(all[size(all) - 1]))

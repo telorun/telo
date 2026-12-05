@@ -11,12 +11,13 @@ imports:
   Http: ../../http-client
   Server: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref requestMapping
 ---
 kind: Http.Request
 metadata: { name: request }
-client: { kind: Http.Client, baseUrl: "http://127.0.0.1:18864" }
+client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 kind: Exa.WebSearchEngine
 metadata: { name: moderated }
@@ -53,7 +54,7 @@ with:
                       url: https://echo.example/
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 18864 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount: !ref fakeExa

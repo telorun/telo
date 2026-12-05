@@ -16,6 +16,7 @@ metadata:
       - a 400 is `ERR_SMS_REJECTED` carrying Twilio's explanation, a 503, a 429, a 408, a
         2xx without a SID and an endpoint nothing listens on `ERR_SMS_UNAVAILABLE`.
 imports: { SmsTwilio: ../, Server: ../../http-server, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -24,7 +25,7 @@ metadata: { name: twilio }
 accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
 authToken: test-token
 from: "+15557654321"
-baseUrl: http://127.0.0.1:18872/ok
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/ok"
 ---
 kind: Telo.Sequence
 metadata: { name: noop }
@@ -111,7 +112,7 @@ with:
               application/json: { schema: { type: object, additionalProperties: true }, body: {} }
   - kind: Server.Server
     metadata: { name: fakeServer }
-    listen: { port: 18872 }
+    listen: { port: !cel "ports.http" }
     contentTypeParsers:
       - { contentType: application/x-www-form-urlencoded }
     mounts:
@@ -144,7 +145,7 @@ steps:
       accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
       authToken: test-token
       from: "+15557654321"
-      baseUrl: http://127.0.0.1:18872/sent
+      baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/sent"
     inputs: { to: "+15551234567", text: Hi }
   - name: delivered
     invoke:
@@ -152,7 +153,7 @@ steps:
       accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
       authToken: test-token
       from: "+15557654321"
-      baseUrl: http://127.0.0.1:18872/delivered
+      baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/delivered"
     inputs: { to: "+15551234567", text: Hi }
   - name: assertResults
     invoke: !ref Assert.equals
@@ -174,7 +175,7 @@ steps:
           accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
           authToken: test-token
           from: "+15557654321"
-          baseUrl: http://127.0.0.1:18872/rejecting
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/rejecting"
         inputs: { to: "+15551234567", text: Hi }
       - name: rejectedSent
         throw: { code: TEST_FAILED, message: a refused message was reported sent }
@@ -189,7 +190,7 @@ steps:
           accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
           authToken: test-token
           from: "+15557654321"
-          baseUrl: http://127.0.0.1:18872/limited
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/limited"
         inputs: { to: "+15551234567", text: Hi }
       - name: limitedSent
         throw: { code: TEST_FAILED, message: a rate-limited message was reported sent }
@@ -204,7 +205,7 @@ steps:
           accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
           authToken: test-token
           from: "+15557654321"
-          baseUrl: http://127.0.0.1:18872/failing
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/failing"
         inputs: { to: "+15551234567", text: Hi }
       - name: unavailableSent
         throw: { code: TEST_FAILED, message: a failing service was reported to have sent }
@@ -219,7 +220,7 @@ steps:
           accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
           authToken: test-token
           from: "+15557654321"
-          baseUrl: http://127.0.0.1:18872/timeout
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/timeout"
         inputs: { to: "+15551234567", text: Hi }
       - name: timedOutSent
         throw: { code: TEST_FAILED, message: a timed-out request was reported sent }
@@ -234,7 +235,7 @@ steps:
           accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
           authToken: test-token
           from: "+15557654321"
-          baseUrl: http://127.0.0.1:18872/noid
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/noid"
         inputs: { to: "+15551234567", text: Hi }
       - name: noSidSent
         throw: { code: TEST_FAILED, message: an answer without a SID was reported sent }

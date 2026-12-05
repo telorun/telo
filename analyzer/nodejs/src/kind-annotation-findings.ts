@@ -329,7 +329,10 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
     const registered = defs.withCanonicalKinds(m) as unknown as ResourceDefinition;
     always("TEXT_KEYS_INVALID", textKeysProblems(name, registered.schema, (kind) => defs.resolve(kind)));
     always("BROWSER_EXPORT_ANNOTATION_INVALID", browserExportAnnotationProblems(name, m.schema));
-    always("APPLICATION_SOURCE_ANNOTATION_INVALID", applicationSourceAnnotationProblems(name, m.schema));
+    always(
+      "APPLICATION_SOURCE_ANNOTATION_INVALID",
+      applicationSourceAnnotationProblems(name, m.schema, ["schema"], defs.effectiveKindOf(registered)?.status ?? (m as { status?: unknown }).status),
+    );
     for (const { code, ...problem } of schemaExpressionAnnotationProblems(name, schema, kindSchemaOf, true)) always(code, [problem]);
     held(
       "PATH_PARAMS_FOR_INVALID",

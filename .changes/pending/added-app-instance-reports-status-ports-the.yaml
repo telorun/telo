@@ -1,0 +1,9 @@
+units:
+  modules/app: Added
+body: "`App.Instance` reports `status.ports`: the child's ports keyed by the child's own
+  port names, each the number it resolved to or `null`. It is reported once the child
+  has loaded, before the resource finishes starting, whatever `awaitStart` says, so a
+  test supplies `ports: { http: 0 }` and reads `resources.<name>.status.ports.http`.
+  `telo check` types it from the child's `ports:`. A `ports:` value is now held to the
+  transport and protocol of the child's port, so a parent can forward its own udp port
+  to a child's udp port; it was typed `Telo.TcpPort` for every port."

@@ -7,6 +7,7 @@ import type {
   ByteStreamTag,
   IoMode,
   PortMapping,
+  PortProtocol,
   ProbeConfig,
   RouteState,
   RunnerEndpoint,
@@ -123,7 +124,7 @@ export interface ReservedPort {
   /** The app it is reserved for; absent for a port every app of the workload shares. */
   app?: string;
   port: number;
-  protocol: PortMapping["protocol"];
+  protocol: PortProtocol;
   /** What binds it, as a refusal names it: `"the session supervisor"`. */
   purpose: string;
 }

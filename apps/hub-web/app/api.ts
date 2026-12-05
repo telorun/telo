@@ -250,7 +250,8 @@ export interface ModuleHit {
 /** One input an application asks for. `arg` is how the command line supplies
  *  it, `env` the environment variable; a secret has neither `arg` nor
  *  `default`, a `default` is present only where one is declared, and only a
- *  port has a `protocol`. `required` is true when some configuration of the
+ *  port has a `protocol` (the application protocol), a `transport` and an
+ *  `exposure`. `required` is true when some configuration of the
  *  application requires the input, and `requiredWhen` lists the ones that do
  *  when not every one does. */
 export interface ApplicationInput {
@@ -262,6 +263,9 @@ export interface ApplicationInput {
   default?: unknown;
   arg?: { form: "flag"; flag: string; short?: string } | { form: "position"; position: number } | null;
   protocol?: string;
+  transport?: "tcp" | "udp";
+  /** `local` is reachable only from the machine it runs on. */
+  exposure?: "network" | "local";
 }
 
 /** A dimension a `requiredWhen` is keyed by: its values, and the environment

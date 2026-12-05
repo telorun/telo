@@ -31,6 +31,10 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/journal-history
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -116,7 +120,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18450 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   # Created first so the removal always has something to remove.
@@ -137,44 +141,44 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18451 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18450/mcp
-            modelEndpoint: http://127.0.0.1:18450/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps:
         - name: conversation
           invoke: !ref newConversation
-          inputs: { port: 18451 }
+          inputs: { port: !cel "ports.http2" }
         - name: plain
           invoke: !ref startTurn
-          inputs: { port: 18451, conversationId: !cel "steps.conversation.result.id", message: hello }
+          inputs: { port: !cel "ports.http2", conversationId: !cel "steps.conversation.result.id", message: hello }
         - name: plainEvents
           timeout: 30000
           invoke: !ref readEvents
           inputs:
-            url: !interpolate "http://127.0.0.1:18451/chat/${{ steps.plain.result.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.plain.result.turnId }}/events"
         - name: tool
           invoke: !ref startTurn
-          inputs: { port: 18451, conversationId: !cel "steps.conversation.result.id", message: STUB_TOOL list the workspace }
+          inputs: { port: !cel "ports.http2", conversationId: !cel "steps.conversation.result.id", message: STUB_TOOL list the workspace }
         - name: toolEvents
           timeout: 30000
           invoke: !ref readEvents
           inputs:
-            url: !interpolate "http://127.0.0.1:18451/chat/${{ steps.tool.result.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.tool.result.turnId }}/events"
         - name: refused
           invoke: !ref startTurn
-          inputs: { port: 18451, conversationId: !cel "steps.conversation.result.id", message: STUB_FAIL please }
+          inputs: { port: !cel "ports.http2", conversationId: !cel "steps.conversation.result.id", message: STUB_FAIL please }
         # Bounded: a failed turn must END its stream, never tail it.
         - name: refusedEvents
           timeout: 30000
           invoke: !ref readEvents
           inputs:
-            url: !interpolate "http://127.0.0.1:18451/chat/${{ steps.refused.result.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.refused.result.turnId }}/events"
         - name: streamsEnd
           invoke: { kind: Assert.Equals }
           inputs:
@@ -190,7 +194,7 @@ steps:
         - name: records
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18451/conversations/${{ steps.conversation.result.id }}/records"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.conversation.result.id }}/records"
         - name: recordsMatchEvents
           invoke: { kind: Assert.Equals }
           inputs:
@@ -219,12 +223,12 @@ steps:
         - name: firstPage
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18451/conversations/${{ steps.conversation.result.id }}/records?limit=5"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.conversation.result.id }}/records?limit=5"
         - name: nextPage
           invoke: { kind: HttpClient.Request }
           inputs:
             url: !interpolate >-
-              http://127.0.0.1:18451/conversations/${{ steps.conversation.result.id }}/records?limit=4&fromTurn=${{ steps.firstPage.result.body.next.fromTurn }}&fromId=${{ steps.firstPage.result.body.next.fromId }}
+              http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.conversation.result.id }}/records?limit=4&fromTurn=${{ steps.firstPage.result.body.next.fromTurn }}&fromId=${{ steps.firstPage.result.body.next.fromId }}
         - name: paged
           invoke: { kind: Assert.Equals }
           inputs:
@@ -242,19 +246,19 @@ steps:
         - name: resumed
           invoke: !ref readEvents
           inputs:
-            url: !interpolate "http://127.0.0.1:18451/chat/${{ steps.plain.result.turnId }}/events?lastEventId=0"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.plain.result.turnId }}/events?lastEventId=0"
             headers: { last-event-id: "4" }
         - name: badCursor
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18451/chat/${{ steps.plain.result.turnId }}/events?lastEventId=abc"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.plain.result.turnId }}/events?lastEventId=abc"
         - name: unknownTurn
           invoke: { kind: HttpClient.Request }
-          inputs: { url: http://127.0.0.1:18451/chat/01a0deb2-0000-7000-8000-000000000000/events }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/01a0deb2-0000-7000-8000-000000000000/events"}
         - name: unknownPage
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18451/conversations/${{ steps.conversation.result.id }}/records?fromTurn=not-a-turn"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.conversation.result.id }}/records?fromTurn=not-a-turn"
         - name: refusals
           invoke: { kind: Assert.Equals }
           inputs:
@@ -295,7 +299,7 @@ steps:
         - name: removedEvents
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18451/chat/${{ steps.refused.result.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.refused.result.turnId }}/events"
         - name: gone
           invoke: { kind: Assert.Equals }
           inputs:
@@ -312,30 +316,30 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18452 }
+          ports: { http: !cel "ports.http3" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18450/mcp
-            modelEndpoint: http://127.0.0.1:18450/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
             model: another-model
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps:
         - name: switched
           invoke: !ref startTurn
-          inputs: { port: 18452, conversationId: !cel "inputs.conversationId", message: and now? }
+          inputs: { port: !cel "ports.http3", conversationId: !cel "inputs.conversationId", message: and now? }
         - name: switchedEvents
           timeout: 30000
           invoke: !ref readEvents
           inputs:
-            url: !interpolate "http://127.0.0.1:18452/chat/${{ steps.switched.result.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/chat/${{ steps.switched.result.turnId }}/events"
     inputs:
       conversationId: !cel "steps.sameModel.result.conversationId"
   - name: sent
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:18450/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   # Requests in order: the first turn's naming call and its own, the tool
   # turn's two model calls, the refused turn, the switched turn.
   - name: reasoningReplayedToItsModelOnly

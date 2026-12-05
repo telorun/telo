@@ -380,6 +380,7 @@ The engine knows no host type name, so a driver is handed the host's types. They
 - an entry with `representation: json` and no `celType` is a brand over its `base`, with its base conversion (`int(Self): int`) and `string(Self): string`; where the base is a string, the `string` conversion alone;
 - `fromHost` adds the member `Self.joinPath(string): Self`;
 - an entry with `members` becomes a type whose fields are those members — each member's schema read as a CEL type: a string, a number, a boolean, a list's element, a map's value — plus `string(Self): string`;
+- a structural shape — `representation: json` over the base `object` — is no type: its value reads as an object;
 - plus `Stream`, over `dyn`, with nothing declared.
 
 A row declaring a type name that no host type accounts for is malformed. Every Node and Rust driver derives the list itself; `scripts/check-cel-conformance.mjs` is the Node one and holds no hand-written list.

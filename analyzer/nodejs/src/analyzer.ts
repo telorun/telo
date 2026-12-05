@@ -8,6 +8,7 @@ import {
   isCompiledValue,
   parseCanonicalTypeSchemaId,
   parseTeloTypeRef,
+  structuralShapeSchema,
   VALUE_TYPES,
   X_TELO_TYPE,
 } from "@telorun/sdk";
@@ -400,6 +401,9 @@ import {
   HOST_PATH_SOURCES,
 } from "./host-path-slot.js";
 import { validateImportHostPaths } from "./validate-import-host-paths.js";
+import { bindReaderOf } from "./bind-endpoints.js";
+import { validatePortBinds } from "./validate-port-binds.js";
+import { validatePortListeners } from "./validate-port-listeners.js";
 import { moduleFileEntryMismatches } from "./validate-host-path-entries.js";
 import { validateImportInputs } from "./validate-import-inputs.js";
 import {
@@ -6964,7 +6968,14 @@ function declaredCelSlots(
     }
   }
   const selected = selectUnionBranch(schema, data, root, external);
-  const entered = selected === schema ? { schema, root } : resolveRefIn(selected, root, external);
+  const resolved = selected === schema ? { schema, root } : resolveRefIn(selected, root, external);
+  // A structural shape's members are slots typed as the written value decides them —
+  // a member argument applying where a sibling member is present or absent.
+  const shape =
+    data !== null && typeof data === "object" && !Array.isArray(data)
+      ? structuralShapeSchema(resolved.schema, data)
+      : undefined;
+  const entered = shape ? { schema: shape, root: resolved.root } : resolved;
   const conjuncts = conjunctsOf(entered, external);
   // What each conjunct declares for one child; where none declares it, the
   // `undeclared` reading, in the document that reading was written in.
@@ -9745,7 +9756,7 @@ export class StaticAnalyzer {
       keyDerivedShapes(setup),
     );
     const textLanguages = new TextLanguageScope(requests, rootModules, options?.moduleDocuments ?? []);
-    const observed = [...observedDeclarations(requests, defs, aliases, moduleScopes)];
+    const observed = [...observedDeclarations(requests, defs, aliases, moduleScopes, options?.applicationSources)];
     const observedState = new Map(observed.map((d) => [d.key, d.resource]));
     const observedNames = observedStateNames(observed);
     const scopedResources = scopedResourcesOf(observed, (m) => celScopeHolderOf(m, defs, aliases, aliasesByModule));
@@ -12183,7 +12194,7 @@ export class StaticAnalyzer {
     // library's scope.
     const moduleScopes = { aliasesByModule, rootModules, libraries };
 
-    const observed = [...observedDeclarations(declarationRequests, defs, aliases, moduleScopes)];
+    const observed = [...observedDeclarations(declarationRequests, defs, aliases, moduleScopes, options?.applicationSources)];
     const observedState = new Map(observed.map((d) => [d.key, d.resource]));
     const observedNames = observedStateNames(observed);
     // The one `resources` record every `resources.<name>` reader reads: a
@@ -12344,6 +12355,30 @@ export class StaticAnalyzer {
           judgedOf([...(allManifests as unknown as ResourceManifest[]), ...scopedImportMembers]),
           rootModules,
           kernelGlobals,
+        ),
+      );
+    }
+    // A bind endpoint's written address, held to the exposure of the port it binds,
+    // and each root port no listen endpoint reaches — per configuration, as the
+    // kernel reads both over the configuration it runs.
+    const bindReader = bindReaderOf(registry, rootModules);
+    if (configuration === undefined || configuration.run === "configuration") {
+      diagnostics.push(
+        ...validatePortBinds(
+          [...(allManifests as unknown as ResourceManifest[]), ...scopedImportMembers],
+          rootModules,
+          bindReader,
+          (m) => analysisOnlyDocs.has(m),
+        ),
+      );
+    }
+    if (!options?.skipValidation && (configuration === undefined || configuration.run === "configuration")) {
+      diagnostics.push(
+        ...validatePortListeners(
+          [...(allManifests as unknown as ResourceManifest[]), ...scopedImportMembers],
+          rootModules,
+          bindReader,
+          (m) => analysisOnlyDocs.has(m),
         ),
       );
     }

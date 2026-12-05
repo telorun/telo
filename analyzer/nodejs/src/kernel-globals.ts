@@ -12,6 +12,7 @@ import { moduleInputBlock } from "./text-parameter.js";
 import { isTextRecordSchema } from "./text-slot.js";
 import { inputValueSchema, residualEntrySchemaMap } from "./residual-schema.js";
 import { admitsAbsence } from "./configuration-dimensions.js";
+import { portValueSchema, readApplicationPorts } from "./application-ports.js";
 import { scopeSiteKey, type ScopeSite } from "./scope-address.js";
 import { isScopeMemberDeclaration } from "./scope-members.js";
 import { importPathOf } from "./scoped-name-resolver.js";
@@ -319,7 +320,7 @@ function globalsBlocks(doc: ModuleGlobals | Record<string, any> | undefined): Gl
   return {
     variables: buildSchemaMapSchema(moduleInputBlock(doc, "variables") as Record<string, any> | undefined),
     secrets: buildSchemaMapSchema(moduleInputBlock(doc, "secrets") as Record<string, any> | undefined),
-    ports: buildPortsSchema(doc?.ports as Record<string, any> | undefined),
+    ports: buildPortsSchema(doc),
     module: buildModuleSchema(doc),
   };
 }
@@ -537,22 +538,14 @@ function buildResourcesSchema(
 }
 
 /** Build the closed `ports` chain-access schema: each declared port is an
- *  integer, so `ports.<name>` resolves and `ports.typo` (or member access past
- *  a port, like `ports.http.foo`) is flagged. Falls back to an open map when
- *  the module declares no ports. */
-function buildPortsSchema(
-  ports: Record<string, any> | null | undefined,
-): Record<string, any> {
-  if (!ports || typeof ports !== "object" || Array.isArray(ports)) {
-    return { type: "object", additionalProperties: true };
-  }
+ *  integer carrying its brand and protocol, so `ports.<name>` resolves and
+ *  `ports.typo` (or member access past a port, like `ports.http.foo`) is
+ *  flagged. Falls back to an open map when the module declares no ports. */
+function buildPortsSchema(doc: unknown): Record<string, any> {
+  const ports = readApplicationPorts(doc);
+  if (ports.length === 0) return { type: "object", additionalProperties: true };
   const props: Record<string, any> = {};
-  for (const name of Object.keys(ports)) {
-    props[name] = { type: "integer" };
-  }
-  if (Object.keys(props).length === 0) {
-    return { type: "object", additionalProperties: true };
-  }
+  for (const port of ports) props[port.name] = { type: "integer", ...portValueSchema(port) };
   return { type: "object", properties: props, additionalProperties: false };
 }
 

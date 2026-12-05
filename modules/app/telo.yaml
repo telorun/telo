@@ -12,7 +12,7 @@ metadata:
     among them — are supplied by name and validated by the child; its exit code is
     reported as observed state, and it is shut down cleanly when the scope that
     declared it ends.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.123.0" }
     reason: "Before 0.123.0 the child-manifest seam drops the `variables:` / `secrets:` / `ports:` and `needs:` supplied by name, so the child boots on its defaults and reads its needs from its own environment, with no error; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
@@ -33,8 +33,8 @@ metadata:
     Starts the application at the given location when this resource runs, and shuts it
     down when the scope holding it ends. Values for the child's declared variables,
     secrets, ports and needs are supplied by name and validated against its own declarations.
-    The application stays up while a child runs; once a child exits, its exit code is
-    reported and it stops holding.
+    Its ports are reported once it has loaded; the application stays up while a child
+    runs, and once a child exits its exit code is reported and it stops holding.
 capability: Telo.Service
 # A running child is something you can hold a conversation with, and that
 # vocabulary belongs to every program reachable as text — a shell session, a
@@ -52,6 +52,14 @@ status:
         is still up when its scope ends is stopped rather than observed, so the value
         read after teardown is the code its shutdown produced.
       type: [integer, "null"]
+    ports:
+      title: Ports
+      description: >-
+        The child's ports once it has loaded, keyed by the child's own port names: the
+        number each resolved to, or null for one it left unresolved. A port supplied 0
+        reads as the number assigned to it.
+      type: object
+      additionalProperties: { type: [integer, "null"], minimum: 1, maximum: 65535 }
 schema:
   type: object
   required: [source]
@@ -73,6 +81,7 @@ schema:
         secrets: /secrets
         ports: /ports
         needs: /needs
+        status: { ports: /ports }
     variables:
       title: Variables
       description: >-
@@ -102,11 +111,11 @@ schema:
     ports:
       title: Ports
       description: >-
-        Ports for the child's declared `ports:`, keyed by the child's own port name.
-        This is where a second copy of the same application is given a port of its
-        own.
+        Ports for the child's declared `ports:`, keyed by the child's own port name, each
+        held to that port's transport and protocol. 0 asks the child to take a free port,
+        read back from `status.ports`.
       type: object
-      additionalProperties: { type: integer, x-telo-type: Telo.TcpPort }
+      additionalProperties: { type: integer, minimum: 0, maximum: 65535 }
       x-telo-eval: compile
     needs:
       title: Needs

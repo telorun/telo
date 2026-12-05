@@ -17,16 +17,7 @@ import { celSchemaResolver } from "./cel-schema-resolver.js";
 import { recordHandedSchema } from "./schema-unjudged.js";
 import { CONTEXT_WITHHELD } from "./context-withheld.js";
 import { isStepRecord, stepRecordSchema } from "./step-result-inference.js";
-
-/** Transport protocol on a `ports` entry → the nominal CEL brand its resolved
- *  value carries. Mirrors the `protocol` enum in the Application schema, and
- *  names the value types by their canonical `Telo.`-qualified names — the same
- *  spelling an author writes at `x-telo-type`, so a branded port and a branded
- *  field are comparable by name with nothing in between to translate. */
-const PORT_PROTOCOL_BRAND: Record<string, string> = {
-  tcp: "Telo.TcpPort",
-  udp: "Telo.UdpPort",
-};
+import { portValueSchema, readApplicationPorts } from "./application-ports.js";
 
 export { buildCelEnvironment } from "@telorun/templating";
 export type { CelHandlers } from "@telorun/templating";
@@ -210,22 +201,13 @@ export function buildTypedCelEnvironment(
     }
   }
 
-  // `ports` namespace: each entry types as the brand its `protocol` selects
-  // (tcp → TcpPort, udp → UdpPort), so `!cel "ports.http"` carries a nominal
-  // type that consuming fields can check against.
-  const portsManifest = ((rootModuleManifest ?? manifest) as Record<string, unknown>).ports;
-  const portEntries =
-    portsManifest !== null && typeof portsManifest === "object" && !Array.isArray(portsManifest)
-      ? Object.entries(portsManifest as Record<string, any>).filter(
-          ([, v]) => v !== null && typeof v === "object" && !Array.isArray(v),
-        )
-      : [];
-  if (portEntries.length > 0) {
+  // `ports` namespace: each entry types as the brand its `transport` selects,
+  // carrying its `protocol` as the brand's argument, so `!cel "ports.http"`
+  // carries a nominal type that consuming fields can check against.
+  const ports = readApplicationPorts(rootModuleManifest ?? manifest);
+  if (ports.length > 0) {
     const properties: Record<string, any> = {};
-    for (const [k, v] of portEntries) {
-      const brand = PORT_PROTOCOL_BRAND[(v as { protocol?: string }).protocol ?? "tcp"];
-      properties[k] = brand ? { "x-telo-type": brand } : { type: "integer" };
-    }
+    for (const port of ports) properties[port.name] = portValueSchema(port);
     registerBinding(env, "ports", { type: "object", properties, additionalProperties: false });
   } else {
     env.registerVariable("ports", "map");
@@ -343,32 +325,37 @@ function registerConfigNamespace(
   env.registerVariable(name, "map");
 }
 
-/** The bindings an import's `variables:` / `secrets:` name and withhold:
- *  those inputs are configuration, evaluated before any resource exists. */
-export const IMPORT_INPUT_WITHHELD = {
-  type: "object",
-  properties: Object.fromEntries(
-    ["resources", "ports"].map((name) => [
-      name,
-      {
-        [CONTEXT_WITHHELD]:
-          "an import's variables and secrets are configuration, evaluated before any resource exists; pass the value through a variable of the importing module",
-      },
-    ]),
-  ),
-} as const satisfies Record<string, any>;
-
-export const IMPORT_INPUT_WITHHELD_NAMES: ReadonlySet<string> = new Set(
-  Object.keys(IMPORT_INPUT_WITHHELD.properties),
-);
+/** The bindings an import's `variables:` / `secrets:` withhold, as a context schema:
+ *  those inputs are configuration, evaluated before any resource exists. `ports` is
+ *  withheld only where the importing module declares none — an Application's ports
+ *  are resolved at load beside its variables, so its imports may read them. */
+export function importInputWithheld(importer: unknown): { schema: Record<string, any>; names: ReadonlySet<string> } {
+  const names = ["resources", ...(readApplicationPorts(importer).length > 0 ? [] : ["ports"])];
+  return {
+    schema: {
+      type: "object",
+      properties: Object.fromEntries(
+        names.map((name) => [
+          name,
+          {
+            [CONTEXT_WITHHELD]:
+              "an import's variables and secrets are configuration, evaluated before any resource exists; pass the value through a variable of the importing module",
+          },
+        ]),
+      ),
+    },
+    names: new Set(names),
+  };
+}
 
 /** CEL environment for the `variables:`/`secrets:` expressions on a `Telo.Import`.
  *
  *  Import inputs are a config-only contract: their expressions are evaluated
  *  against the IMPORTING module's `variables`/`secrets`, never the import's own
- *  values map nor the imported child's. `resources` and `ports` are withheld
- *  bindings ({@link IMPORT_INPUT_WITHHELD}): typed `dyn`, every read of either
- *  is refused by the withheld-read check alone. */
+ *  values map nor the imported child's. An Application's `ports` are typed as
+ *  its CEL scope types them; `resources`, and `ports` of a module declaring none,
+ *  are withheld bindings ({@link importInputWithheld}): typed `dyn`, every read
+ *  refused by the withheld-read check alone. */
 export function buildImportInputCelEnvironment(
   baseEnv: CelEnvironment,
   moduleManifest: ResourceManifest | undefined,
@@ -378,7 +365,13 @@ export function buildImportInputCelEnvironment(
   const mod = moduleManifest as Record<string, unknown> | undefined;
   registerConfigNamespace(env, moduleInputBlock(mod, "variables"), "variables");
   registerConfigNamespace(env, moduleInputBlock(mod, "secrets"), "secrets");
-  for (const name of IMPORT_INPUT_WITHHELD_NAMES) env.registerVariable(name, "dyn");
+  const ports = readApplicationPorts(mod);
+  if (ports.length > 0) {
+    const properties: Record<string, any> = {};
+    for (const port of ports) properties[port.name] = portValueSchema(port);
+    registerBinding(env, "ports", { type: "object", properties, additionalProperties: false });
+  }
+  for (const name of importInputWithheld(mod).names) env.registerVariable(name, "dyn");
   // `module` IS part of it: the importer's own identity is config, and passing
   // its version down to a child is the case the binding exists for.
   const metadata = authoredModuleMetadata(mod?.metadata as Record<string, unknown> | undefined);

@@ -11,10 +11,7 @@ imports:
   Http: ../../../../../../modules/http-server
   Sql: ../../../../../../modules/sql
   SQLite: ../../../../../../modules/sqlite
-ports:
-  http:
-    env: PORT
-    default: 18510
+ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref schema
   - !ref server
@@ -36,33 +33,26 @@ routes:
   - request:
       path: /v1/logs
       method: POST
-      schema:
-        body: { type: object, additionalProperties: true }
+      schema: { body: { type: object, additionalProperties: true } }
     handler: { kind: Sql.Command, connection: !ref db }
     inputs:
       sql: "INSERT INTO payloads (signal, body) VALUES ('logs', ?)"
       bindings: [ !cel "json(request.body)" ]
     returns:
-      - status: 200
-        content: { application/json: { body: {} } }
+      - { status: 200, content: { application/json: { body: {} } } }
   - request:
       path: /v1/traces
       method: POST
-      schema:
-        body: { type: object, additionalProperties: true }
+      schema: { body: { type: object, additionalProperties: true } }
     handler: { kind: Sql.Command, connection: !ref db }
     inputs:
       sql: "INSERT INTO payloads (signal, body) VALUES ('traces', ?)"
       bindings: [ !cel "json(request.body)" ]
     returns:
-      - status: 200
-        content: { application/json: { body: {} } }
-  - request:
-      path: /logs
-      method: GET
+      - { status: 200, content: { application/json: { body: {} } } }
+  - request: { path: /logs, method: GET }
     handler: { kind: Sql.Query, connection: !ref db }
-    inputs:
-      sql: "SELECT body FROM payloads WHERE signal = 'logs' ORDER BY id"
+    inputs: { sql: "SELECT body FROM payloads WHERE signal = 'logs' ORDER BY id" }
     returns:
       - status: 200
         content:
@@ -71,12 +61,9 @@ routes:
               records: !cel >-
                 flatten(flatten(result.rows.map(r, parseJson(r.body).resourceLogs
                   .map(rl, flatten(rl.scopeLogs.map(sl, sl.logRecords))))))
-  - request:
-      path: /spans
-      method: GET
+  - request: { path: /spans, method: GET }
     handler: { kind: Sql.Query, connection: !ref db }
-    inputs:
-      sql: "SELECT body FROM payloads WHERE signal = 'traces' ORDER BY id"
+    inputs: { sql: "SELECT body FROM payloads WHERE signal = 'traces' ORDER BY id" }
     returns:
       - status: 200
         content:
@@ -90,7 +77,6 @@ kind: Http.Server
 metadata: { name: server }
 listen:
   port: !cel "ports.http"
-  address: 127.0.0.1
 mounts:
   - path: /
     mount: !ref api

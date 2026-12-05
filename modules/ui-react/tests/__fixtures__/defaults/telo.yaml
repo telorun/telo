@@ -8,7 +8,7 @@ imports:
   DataModel: ../../../../data-model
   UiReact: ../../../
   Fixture: ../../../../ui/tests/__fixtures__/conversation
-ports: { http: { env: PORT, default: 19370 } }
+ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref server
 ---
@@ -257,7 +257,6 @@ pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 kind: Http.Server
 metadata: { name: server }
 listen:
-  address: 127.0.0.1
   port: !cel "ports.http"
 mounts:
   - { path: /plain, mount: !ref plain }

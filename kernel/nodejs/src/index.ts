@@ -132,7 +132,10 @@ export { Kernel, type KernelLoadOptions, type KernelOptions, type ResolvedPort }
 export {
   HostListeners,
   type HostConnection,
+  type HostDatagram,
+  type HostDatagramPort,
   type HostListenersOptions,
+  type HostStreamPort,
   type UnavailableContext,
   type UnavailableResponse,
 } from "./host-listeners.js";
@@ -142,6 +145,7 @@ export {
   type ApplicationInputResolver,
   type UnresolvedApplicationInput,
 } from "./unresolved-inputs.js";
+export { AssignedPortCarry } from "./assigned-ports.js";
 export { enableBigIntJson } from "./bigint-json.js";
 export { nodeCelHandlers } from "./cel-handlers.js";
 export { ModuleContext } from "./module-context.js";

@@ -1,0 +1,12 @@
+units:
+  analyzer: Added
+body: "`x-telo-application-source` takes `status: { ports: <pointer> }`, naming the
+  status field that reports the child application's resolved ports. `telo check` types
+  that field from the child's own `ports:`: a closed object of exactly the child's port
+  names, each a `Telo.TcpPort` / `Telo.UdpPort` carrying its `protocol`. A port is
+  non-null where the child is certain to resolve it (supplied, given a `default:`, or
+  required in every configuration). So a misspelled port is `CEL_UNKNOWN_FIELD`, and an
+  unguarded read of a port that may be unresolved is `CEL_NULLABLE_ACCESS`. A member of
+  `status` other than `ports`, or a pointer naming no status field, is
+  `APPLICATION_SOURCE_ANNOTATION_INVALID`. An expression under the fed `ports:` map is
+  now held to the brand and protocol of the child's port it feeds."

@@ -54,7 +54,7 @@ targets:
   - !ref migrate
   - !ref resumer
   - !ref server
-ports: { http: { env: PORT, protocol: tcp, default: 8102 } }
+ports: { http: { env: PORT, protocol: http, default: 8102 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   journal:

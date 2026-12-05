@@ -1,0 +1,5 @@
+units:
+  cli: Added
+body: "telo run --watch keeps the number of a port supplied 0 across edits, so the URL
+  stays and no second tab opens. At a terminal, a port whose default: is in use is asked
+  for, and Enter answers 0; saving the answers writes PORT=0 to the env file."

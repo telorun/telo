@@ -130,13 +130,16 @@
         }
       ]
     },
+    "PortExposure": { "enum": ["network", "local"] },
     "PortMapping": {
       "type": "object",
-      "required": ["port", "protocol"],
+      "required": ["port", "protocol", "transport", "exposure"],
       "additionalProperties": false,
       "properties": {
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-        "protocol": { "$ref": "#/$defs/PortProtocol" },
+        "protocol": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+        "transport": { "$ref": "#/$defs/PortProtocol" },
+        "exposure": { "$ref": "#/$defs/PortExposure" },
         "publicHosts": { "type": "array", "items": { "type": "string" } }
       }
     },

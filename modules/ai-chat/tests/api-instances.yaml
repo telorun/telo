@@ -70,13 +70,14 @@ inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
-    required: [scenario, message]
+    required: [scenario, message, instancePorts]
     properties:
+      instancePorts: { type: array, items: { type: integer } }
       scenario: { type: string }
       conversation: { type: string }
       message: { type: string }
       key: { type: string }
-collection: !cel "[19421, 19422]"
+collection: !cel "inputs.instancePorts"
 concurrency: 2
 steps:
   - name: post
@@ -104,12 +105,13 @@ with:
     metadata: { name: third }
     source: ./__fixtures__/api-instance.yaml
     variables: { dbFile: !cel "variables.dbFile", blobDir: !cel "variables.blobDir" }
-    ports: { http: 19423 }
+    ports: { http: 0 }
 targets: [!ref third]
 steps:
   - name: start
-    invoke: { kind: Http.Request, method: POST, url: "http://127.0.0.1:19423/chat/turns" }
+    invoke: { kind: Http.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.third.status.ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { message: !cel "inputs.message", attachments: [] }
   - { name: toolRunning, invoke: { kind: Timer.Delay }, inputs: { duration: 1200ms } }
@@ -123,32 +125,33 @@ with:
     metadata: { name: first }
     source: ./__fixtures__/api-instance.yaml
     variables: { dbFile: !cel "variables.dbFile", blobDir: !cel "variables.blobDir" }
-    ports: { http: 19421 }
+    ports: { http: 0 }
   - kind: App.Instance
     metadata: { name: second }
     source: ./__fixtures__/api-instance.yaml
     variables: { dbFile: !cel "variables.dbFile", blobDir: !cel "variables.blobDir" }
-    ports: { http: 19422 }
+    ports: { http: 0 }
 targets: [!ref first, !ref second]
 steps:
   - { name: run, value: !cel "uuidv4()" }
 
   # A turn started at one instance, its events read at the other from id 1.
   - name: one
-    invoke: { kind: Http.Request, method: POST, url: "http://127.0.0.1:19421/chat/turns" }
+    invoke: { kind: Http.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { message: !cel "'one-' + steps.run.result", attachments: [] }
   - name: oneResumedAtSecond
     invoke: { kind: Http.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:19422/chat/turns/${{ steps.one.result.body.turn }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/chat/turns/${{ steps.one.result.body.turn }}/events"
       headers: { last-event-id: "1" }
       responseType: text
   - name: oneAtFirst
     invoke: { kind: Http.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:19421/chat/turns/${{ steps.one.result.body.turn }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns/${{ steps.one.result.body.turn }}/events"
       responseType: text
   - name: checkResume
     invoke: { kind: Assert.Equals }
@@ -164,6 +167,7 @@ steps:
   - name: race
     invoke: !ref startAtBoth
     inputs:
+      instancePorts: !cel "[int(resources.first.status.ports.http), int(resources.second.status.ports.http)]"
       scenario: !cel "'race-' + steps.run.result"
       conversation: !cel "steps.one.result.body.conversation"
       message: two
@@ -182,13 +186,14 @@ steps:
   - name: raceTurnEnd
     invoke: { kind: Http.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:19421/chat/turns/${{ split(steps.raceOutcomes.result.rows[0].result, ' ')[1] }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns/${{ split(steps.raceOutcomes.result.rows[0].result, ' ')[1] }}/events"
       responseType: text
 
   # A cancel sent to the other instance, once the first request is answered.
   - name: cancelled
-    invoke: { kind: Http.Request, method: POST, url: "http://127.0.0.1:19421/chat/turns" }
+    invoke: { kind: Http.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { message: !cel "'cancel-' + steps.run.result", attachments: [] }
   # Timed from the model's first ask for this turn, not from the answer to the
@@ -208,11 +213,11 @@ steps:
   - { name: toolRunning, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
   - name: cancel
     invoke: { kind: Http.Request, method: POST }
-    inputs: { url: !interpolate "http://127.0.0.1:19422/chat/turns/${{ steps.cancelled.result.body.turn }}/cancel" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/chat/turns/${{ steps.cancelled.result.body.turn }}/cancel" }
   - name: cancelledEvents
     invoke: { kind: Http.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:19421/chat/turns/${{ steps.cancelled.result.body.turn }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns/${{ steps.cancelled.result.body.turn }}/events"
       responseType: text
   # Past the tool's two seconds: a turn that went on would have asked the model again.
   - { name: settle, invoke: { kind: Timer.Delay }, inputs: { duration: 3500ms } }
@@ -233,6 +238,7 @@ steps:
   - name: keyed
     invoke: !ref startAtBoth
     inputs:
+      instancePorts: !cel "[int(resources.first.status.ports.http), int(resources.second.status.ports.http)]"
       scenario: !cel "'keyed-' + steps.run.result"
       conversation: ""
       message: !cel "'keyed-' + steps.run.result"
@@ -243,7 +249,7 @@ steps:
   - name: keyedEvents
     invoke: { kind: Http.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:19421/chat/turns/${{ split(steps.keyedOutcomes.result.rows[0].result, ' ')[1] }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns/${{ split(steps.keyedOutcomes.result.rows[0].result, ' ')[1] }}/events"
       responseType: text
   - name: keyedRequests
     invoke: { kind: Sql.Query, connection: !ref db }
@@ -264,7 +270,7 @@ steps:
   - name: shutdownEvents
     invoke: { kind: Http.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:19421/chat/turns/${{ steps.shutdown.result.turn }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns/${{ steps.shutdown.result.turn }}/events"
       responseType: text
   - name: checkShutdown
     invoke: { kind: Assert.Equals }
@@ -277,14 +283,15 @@ steps:
   # writer timeout that claim recorded (3s; the instances' own is 30s) has passed, the way
   # a killed instance's turn is.
   - name: lostSeed
-    invoke: { kind: Http.Request, method: POST, url: "http://127.0.0.1:19421/chat/turns" }
+    invoke: { kind: Http.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { message: !cel "'lost-' + steps.run.result", attachments: [] }
   - name: lostSeedEvents
     invoke: { kind: Http.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:19421/chat/turns/${{ steps.lostSeed.result.body.turn }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns/${{ steps.lostSeed.result.body.turn }}/events"
       responseType: text
   - name: lostKey
     value: !cel "'trn_' + steps.run.result.substring(0, 8) + steps.run.result.substring(9, 13) + steps.run.result.substring(14, 18) + steps.run.result.substring(19, 23) + '00'"
@@ -304,14 +311,15 @@ steps:
       expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')"
   - { name: timedOut, invoke: { kind: Timer.Delay }, inputs: { duration: 3500ms } }
   - name: afterLoss
-    invoke: { kind: Http.Request, method: POST, url: "http://127.0.0.1:19422/chat/turns" }
+    invoke: { kind: Http.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { conversation: !cel "steps.lostSeed.result.body.conversation", message: after, attachments: [] }
   - name: lostEvents
     invoke: { kind: Http.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:19421/chat/turns/${{ steps.lostKey.result }}/events"
+      url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/chat/turns/${{ steps.lostKey.result }}/events"
       responseType: text
   - name: checkLost
     invoke: { kind: Assert.Equals }

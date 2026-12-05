@@ -44,6 +44,7 @@ variables:
     type: string
     x-telo-type: { name: Telo.HostPath, entry: directory }
     default: .telo/ai-chat-tests
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: SQLite.Connection
@@ -179,7 +180,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 19412 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /api/text, mount: !ref textApi }
       - { path: /api/media, mount: !ref mediaApi }
@@ -190,13 +191,17 @@ with:
 targets: [!ref server]
 steps:
   - name: textOffer
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19412/api/text/capabilities" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/text/capabilities" }
   - name: mediaOffer
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19412/api/media/capabilities" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/capabilities" }
   - name: textPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19412/app/text/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/app/text/_telo/ui/page?path=/" }
   - name: mediaPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19412/app/media/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/app/media/_telo/ui/page?path=/" }
   - name: checkOffers
     invoke: { kind: Assert.Equals }
     inputs:
@@ -226,8 +231,8 @@ steps:
             operations: [branch, cancel]
 
   # The upload expectations hold for the kind and for its body written with public kinds.
-  - { name: media, invoke: !ref uploads, inputs: { base: "http://127.0.0.1:19412/api/media" } }
-  - { name: ejected, invoke: !ref uploads, inputs: { base: "http://127.0.0.1:19412/api/ejected" } }
+  - { name: media, invoke: !ref uploads, inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media" } }
+  - { name: ejected, invoke: !ref uploads, inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http }}/api/ejected" } }
 
   # Any file at a text-only endpoint is refused and stores nothing.
   - name: textOnlyForm
@@ -235,8 +240,9 @@ steps:
     inputs:
       parts: [{ name: file, filename: dot.png, contentType: image/png, content: !include-bytes __fixtures__/dot.png }]
   - name: textOnly
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19412/api/text/attachments" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/text/attachments"
       headers: { content-type: !cel "steps.textOnlyForm.result.contentType" }
       body: !cel "steps.textOnlyForm.result.output"
   - name: textOnlyStored
@@ -260,23 +266,24 @@ steps:
   # A pending upload has no address: the flat route is gone, and no conversation holds it yet.
   - name: flat
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/attachments/${{ steps.media.result.dot }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/attachments/${{ steps.media.result.dot }}" }
   - name: pendingRead
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/conversations/cnv_0000000000000000000none/attachments/${{ steps.media.result.dot }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/conversations/cnv_0000000000000000000none/attachments/${{ steps.media.result.dot }}" }
 
   # A message carrying the PNG: the model is sent its bytes, no frame holds them.
   - name: start
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19412/api/media/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/turns"
       headers: { content-type: application/json }
       body: { message: look, attachments: [!cel "steps.media.result.dot"] }
   - name: events
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/turns/${{ steps.start.result.body.turn }}/events", responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/turns/${{ steps.start.result.body.turn }}/events", responseType: text }
   - name: entries
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/conversations/${{ steps.start.result.body.conversation }}/entries", responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/conversations/${{ steps.start.result.body.conversation }}/entries", responseType: text }
   - name: checkWire
     invoke: { kind: Assert.Equals }
     inputs:
@@ -291,31 +298,32 @@ steps:
   - name: boundRead
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:19412/api/media/conversations/${{ steps.start.result.body.conversation }}/attachments/${{ steps.media.result.dot }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/conversations/${{ steps.start.result.body.conversation }}/attachments/${{ steps.media.result.dot }}"
       responseType: bytes
   - name: other
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19412/api/media/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/turns"
       headers: { content-type: application/json }
       body: { message: other, attachments: [] }
   - name: otherEvents
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/turns/${{ steps.other.result.body.turn }}/events", responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/turns/${{ steps.other.result.body.turn }}/events", responseType: text }
   - name: elsewhereRead
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/conversations/${{ steps.other.result.body.conversation }}/attachments/${{ steps.media.result.dot }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/conversations/${{ steps.other.result.body.conversation }}/attachments/${{ steps.media.result.dot }}" }
   - name: unknownConversationRead
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/conversations/cnv_0000000000000missing/attachments/${{ steps.media.result.dot }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/conversations/cnv_0000000000000missing/attachments/${{ steps.media.result.dot }}" }
   - name: unknownIdRead
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/conversations/${{ steps.start.result.body.conversation }}/attachments/att_0000000000000000000000" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/conversations/${{ steps.start.result.body.conversation }}/attachments/att_0000000000000000000000" }
   - name: deleted
     invoke: { kind: HttpClient.Request, method: DELETE }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/conversations/${{ steps.start.result.body.conversation }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/conversations/${{ steps.start.result.body.conversation }}" }
   - name: releasedRead
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19412/api/media/conversations/${{ steps.start.result.body.conversation }}/attachments/${{ steps.media.result.dot }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/media/conversations/${{ steps.start.result.body.conversation }}/attachments/${{ steps.media.result.dot }}" }
   - name: notFound
     value: !cel "[steps.pendingRead.result, steps.elsewhereRead.result, steps.unknownConversationRead.result, steps.releasedRead.result, steps.unknownIdRead.result]"
   - name: checkScoped
@@ -348,8 +356,9 @@ steps:
   # still runs (the model finishes only once it has been read), and its replayed
   # event names it under the conversation.
   - name: drawn
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19412/api/picture/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/picture/turns"
       headers: { content-type: application/json }
       body: { message: draw, attachments: [] }
   - name: drawnTurn
@@ -368,7 +377,7 @@ steps:
         steps:
           - name: picture
             invoke: { kind: HttpClient.Request }
-            inputs: { url: !interpolate "http://127.0.0.1:19412/api/picture/${{ inputs.url }}", responseType: bytes }
+            inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/picture/${{ inputs.url }}", responseType: bytes }
           - name: checkRead
             invoke: { kind: Assert.Equals }
             inputs:

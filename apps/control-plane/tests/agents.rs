@@ -350,7 +350,7 @@ async fn a_restored_control_plane_adopts_what_runs_with_its_values_and_rolls_not
     // After the backup: another version with other values and a directory of its own, scaled.
     let need = json!({ "path": "data", "type": { "module": "Telo", "name": "DurableDirectory" }, "parameters": { "access": "shared" }, "fields": {} });
     let database = json!({ "path": "db", "type": { "module": "Acme", "name": "Db" }, "fields": { "url": { "env": "DB_URL", "sensitive": true } } });
-    let listens = json!({ "name": "http", "env": "PORT", "default": 8080, "protocol": "tcp" });
+    let listens = json!({ "name": "http", "env": "PORT", "default": 8080, "protocol": "http", "transport": "tcp", "exposure": "network" });
     let variables = json!([{ "name": "LATER", "env": "LATER" }, { "name": "KEEP", "env": "KEEP" }, { "name": "GONE", "env": "GONE" }]);
     let declared = json!({ "variables": variables, "secrets": [], "ports": [listens] });
     of.agent.script().lock().unwrap().contract = support::contract(declared, json!({ "needs": [need, database] }));
@@ -681,7 +681,7 @@ async fn reported(running: &Running, environment: &str, change: impl FnOnce(&mut
 async fn what_an_agent_reports_of_an_address_is_said_as_its_error() {
     let running = started(Options::default()).await;
     let mut of = Stepped::start(&running, FakeAgentOptions::default()).await;
-    let ports = json!({ "ports": [{ "name": "http", "env": "PORT", "default": 8080, "protocol": "tcp" }] });
+    let ports = json!({ "ports": [{ "name": "http", "env": "PORT", "default": 8080, "protocol": "http", "transport": "tcp", "exposure": "network" }] });
     let fields = json!({ "url": { "env": "TELO_NEED_SITE__URL", "required": true } });
     let parameters = json!({ "port": "http", "primary": true });
     let site = json!({ "path": "site", "type": { "module": "Telo", "name": "PublicUrl" }, "parameters": parameters, "fields": fields });

@@ -12,8 +12,8 @@ imports:
   Fixture: ../../../../alerting/tests/__fixtures__/memory-store
   Http: ../../../../http-server
 ports:
-  http: { env: PORT, protocol: tcp, default: 19537 }
-  plain: { env: PLAIN_PORT, protocol: tcp, default: 19538 }
+  http: { env: PORT, protocol: http, exposure: local, default: 19537 }
+  plain: { env: PLAIN_PORT, protocol: http, exposure: local, default: 19538 }
 targets: [!ref server, !ref plainServer]
 ---
 kind: Fixture.Store

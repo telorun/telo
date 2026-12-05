@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: VariableDefault, version: 0.0.0 }
+imports: { Acme: ./acme }
+variables: { host: { env: HOST, type: string, default: 0.0.0.0 } }
+ports: { api: { env: PORT, protocol: acme, default: 8090 } }
+---
+kind: Acme.Server
+metadata: { name: server }
+listen: { address: !cel "variables.host", port: !cel "ports.api" }

@@ -56,6 +56,9 @@ import {
   recordLangOf,
   UNDETERMINED_LANGUAGE,
   isInjectedDeclaration,
+  readApplicationPorts,
+  type ApplicationPortDeclaration,
+  type PortTransport,
   inheritedCapability,
   needGraphFromLoadedGraph,
   observationDeadline,
@@ -90,6 +93,7 @@ import {
   type RegisteredGraph,
   type JudgedLoad,
   loadRefusal,
+  undeclaredListenerPortsIn,
   isKindDocument,
   listRequests,
   namedShapeReading,
@@ -181,13 +185,17 @@ import {
   type ApplicationTranslations,
 } from "@telorun/sdk";
 import type {
+  ClaimedDatagramListener,
   ClaimedListener,
   HandedConnection,
+  HandedDatagram,
+  ListenerSupplier,
   Logger,
   PrepareDeclarationOptions,
   PreparedDeclaration,
   PreparedDeclarationDiagnostic,
   PreparedDeclarationResult,
+  ResolvedPort as SdkResolvedPort,
   RuntimeDiagnostic,
   TextRecord,
   TimeZoneCandidate,
@@ -202,7 +210,6 @@ import {
   readReferenceMapping,
   valueAt,
 } from "./prepared-declarations.js";
-import type { EffectScope } from "./effect-scope.js";
 import { applicationTimeZone, DEFAULT_TIME_ZONE, resolveTimeZone } from "./time-zone-resolution.js";
 import { TELO_RUNTIME_VERSION } from "./telo-runtime-version.js";
 import { ControllerRegistry } from "./controller-registry.js";
@@ -226,19 +233,14 @@ import { clockOf, kernelClock, type KernelClock } from "./kernel-clock.js";
 import { ReadinessListener } from "./readiness-listener.js";
 import { processSourceMirror } from "./bundle/source-mirror.js";
 import { processOciMirrors } from "./transports/oci/oci-mirrors.js";
-import { attachListeners, type HostListeners, type KernelListeners } from "./host-listeners.js";
+import { attachListeners, type HostListeners } from "./host-listeners.js";
+import { HeldListenerTable, type KernelListeners } from "./held-listeners.js";
+import { ASSIGNED_PORT_ADDRESS, assignPortSocket, type AssignedPortCarry } from "./assigned-ports.js";
+import { isPortInUse } from "./port-probe.js";
+import { undeclaredListenerRefusal } from "./undeclared-listeners.js";
 
 /** One resolved inbound port of the root Application, as a runner is told it. */
-export interface ResolvedPort {
-  name: string;
-  port: number;
-  protocol: "tcp" | "udp";
-  /** Each `Telo.PublicUrl` naming the port, with the host its URL resolved to. */
-  publicUrls?: Array<{ need: string; host: string }>;
-  /** Set when the host holds the port's socket: the address it is bound to. */
-  address?: string;
-  suppliedBy?: "host";
-}
+export type ResolvedPort = SdkResolvedPort & { name: string };
 import { acceptsBy, buildMembersValues, redactedTextsWithin } from "./members-values.js";
 import { KernelTracer } from "./tracing.js";
 import { KernelLogging, type LoggingManifestBlock } from "./logging/kernel-logging.js";
@@ -266,7 +268,7 @@ import { refuseNonShapeReferences } from "./refuse-non-shape-references.js";
 import { registerModuleInputShapes } from "./module-input-shapes.js";
 import { ResourceContextImpl } from "./resource-context.js";
 import { mintResourceHandle } from "./resource-handle.js";
-import { bindEffectOwner } from "./effect-scope.js";
+import { bindEffectOwner, EffectScope, type RecoveryFailure } from "./effect-scope.js";
 import {
   authoredDeclarationOf,
   declarationScopeOf,
@@ -443,6 +445,16 @@ function findEnclosingPolicy(ctx: IEvaluationContext): ControllerPolicy | undefi
   return findEnclosingModule(ctx)?.getControllerPolicy();
 }
 
+/** The inverses of the load's assigned sockets that refused, as one error. */
+function assignedPortsRecoveryError(refused: readonly RecoveryFailure[]): RuntimeError {
+  const text = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  return new RuntimeError(
+    "ERR_EFFECT_RECOVERY_FAILED",
+    `closing ${refused.length} assigned port socket(s) failed: ` +
+      refused.map((failure) => `'${failure.reason}' (${text(failure.error)})`).join(", "),
+  );
+}
+
 function throwInvalidState(operation: string, reason: string): never {
   throw new RuntimeError(
     "ERR_KERNEL_STATE_INVALID",
@@ -483,6 +495,16 @@ export interface KernelOptions {
    *  configured with a held number serves the host's socket and binds nothing.
    *  A child application this kernel starts claims through the same set. */
   listeners?: HostListeners;
+  /** The sockets the kernels starting this one assigned for ports supplied `0`,
+   *  nearest first: a server claims from them after this kernel's own. Handed to
+   *  a child application by the kernel starting it. */
+  inheritedListeners?: readonly HeldListenerTable[];
+  /** Assigned sockets a host keeps between the kernels it starts one after the
+   *  other (`--watch`): this kernel takes the socket of a port it finds there
+   *  instead of binding a new one, and hands its own over at teardown instead of
+   *  closing them, so a port supplied `0` keeps its number. The host closes the
+   *  carry when its session ends. */
+  carriedPorts?: AssignedPortCarry;
   /** Secrets the host holds itself (a desktop host's control token and admission
    *  secret), redacted from every log record of the application as its own
    *  `secrets:` are. They never enter the manifest's scope. */
@@ -565,10 +587,13 @@ export class Kernel implements IKernel {
    *  analysis read: a declaration handed in after load is judged against them. */
   private loadAnalysis: JudgedLoad | undefined;
   private _entryUrl?: string;
-  /** Root Application `ports:` resolved in `load()` — integer + declared protocol
-   *  per name. Surfaced via {@link getResolvedPorts} so a host can advertise where
+  /** Root Application `ports:` resolved in `load()` — integer + declared protocol,
+   *  transport and exposure per name. Surfaced via {@link getResolvedPorts} so a host can advertise where
    *  the running app is reachable. */
   private _resolvedPorts: ResolvedPort[] = [];
+  private _declaredPortNames: string[] = [];
+  /** The root ports no listen endpoint reaches in the running configuration. */
+  private undeclaredListeners: ReadonlySet<string> = new Set();
   /** The root's address needs, resolved at load. */
   private _addresses: ResolvedAddress[] = [];
   // Host env-var names the root Application binds via `variables`/`secrets`/
@@ -712,6 +737,19 @@ export class Kernel implements IKernel {
   /** The application tree's clock, fixed by the first `load()` and kept across a reconcile. */
   private _clock: KernelClock | undefined;
   private readonly listenerClaims?: KernelListeners;
+  /** The sockets this kernel assigned for ports supplied `0`; a connection no
+   *  server can take is closed, since the kernel names no protocol. */
+  private readonly assignedListeners = new HeldListenerTable("kernel", (port, { socket }) => socket.destroy());
+  private readonly assignedClaims: KernelListeners;
+  /** The ancestors' assigned sockets, nearest first. */
+  private readonly inheritedListeners: readonly HeldListenerTable[];
+  private readonly inheritedClaims: KernelListeners[];
+  /** The number each port supplied `0` was assigned, by port name. */
+  private readonly assignedPorts = new Map<string, number>();
+  private readonly carriedPorts: AssignedPortCarry | undefined;
+  /** What the load did that outlives it — each assigned socket — undone at
+   *  teardown, or at once when the load fails. */
+  private readonly loadEffects = new EffectScope("kernel load");
   /** The `GET /readyz` listener a host asked for, opened by the first `load()`. */
   private readinessListener: ReadinessListener | undefined;
 
@@ -783,6 +821,10 @@ export class Kernel implements IKernel {
     this.hostRedactedValues = options.redactedValues ?? [];
     this.hostListeners = options.listeners;
     this.listenerClaims = options.listeners && attachListeners(options.listeners, this.kernelInstanceId);
+    this.assignedClaims = this.assignedListeners.attach(this.kernelInstanceId);
+    this.carriedPorts = options.carriedPorts;
+    this.inheritedListeners = options.inheritedListeners ?? [];
+    this.inheritedClaims = this.inheritedListeners.map((table) => table.attach(this.kernelInstanceId));
     this.inheritedClockOffsetMs = options.clockOffsetMs;
   }
 
@@ -1194,8 +1236,45 @@ export class Kernel implements IKernel {
       await this.loadManifest(url, options);
     } catch (err) {
       this.listenerClaims?.startupFailed(err);
+      this.assignedClaims.startupFailed(err);
+      const refused = await this.loadEffects.unwindAll();
+      if (refused.length > 0) {
+        throw new AggregateError([err, assignedPortsRecoveryError(refused)], "the load failed, and so did closing the ports it assigned");
+      }
       throw err;
     }
+  }
+
+  /** The held sockets a child application this kernel starts claims from after
+   *  its own: this kernel's assigned ones, then its ancestors'. */
+  get listenersForChild(): readonly HeldListenerTable[] {
+    return [this.assignedListeners, ...this.inheritedListeners];
+  }
+
+  /** Binds and holds a socket on `127.0.0.1` for a port supplied `0`, as an
+   *  effect of the load whose inverse closes it; the number the OS assigned. */
+  private async assignPort(port: ApplicationPortDeclaration): Promise<number> {
+    const held = this.assignedPorts.get(port.name);
+    if (held !== undefined) return held;
+    const carry = this.carriedPorts;
+    const { result } = await this.loadEffects
+      .chain(`assigned socket for ports.${port.name}`, async () => {
+        const carried = carry?.take(port.name, port.transport);
+        const log = this.logging.kernelLogger();
+        const socket = carried ?? (await assignPortSocket(port, this.assignedListeners, log));
+        if (carried) carried.attach(this.assignedListeners, log);
+        // A carried socket is handed to the next generation, never released.
+        return { result: socket.port, inverse: carry ? async () => carry.keep(port.name, socket) : socket.close };
+      })
+      .perform();
+    this.assignedPorts.set(port.name, result);
+    return result;
+  }
+
+  /** Where every held socket a server may claim is looked up: this kernel's
+   *  assigned ones, its ancestors', then the host's. */
+  private get claimSources(): KernelListeners[] {
+    return [this.assignedClaims, ...this.inheritedClaims, ...(this.listenerClaims ? [this.listenerClaims] : [])];
   }
 
   private async loadManifest(url: string, options?: KernelLoadOptions): Promise<void> {
@@ -1690,7 +1769,7 @@ export class Kernel implements IKernel {
           moduleDocuments: registered!.moduleDocuments,
           applicationSources: registered!.applicationSources,
         };
-        return this.analyzer.analyzeRegistered(
+        const diagnostics = await this.analyzer.analyzeRegistered(
           staticManifests,
           // Imported libraries' full documents, for the zone stage's per-library
           // export derivation: `flattenForAnalyzer` forwards only each library's
@@ -1704,6 +1783,7 @@ export class Kernel implements IKernel {
           },
           registered!.registration,
         );
+        return diagnostics;
       },
     });
     if (refusal) throw loadRefusalError(refusal);
@@ -1881,6 +1961,9 @@ export class Kernel implements IKernel {
     // The need table is this configuration's: a supply a choice writes is one
     // only where the option taken writes it. Its refusals are the analysis's,
     // which judged every configuration and refused this load above.
+    // The ports no listen endpoint reaches as this configuration declares its
+    // resources, whichever analysis the load made: each is refused once its socket is known held.
+    this.undeclaredListeners = undeclaredListenerPortsIn(configured, registered!.registration.rootModules, this.registry);
     const needTable = resolveNeedTable(needGraphFromLoadedGraph(analysisGraph, needScope, { expanded: configured }));
     this._needTable = needTable;
     // A need parameter naming a module file is the absolute path of what it
@@ -2097,6 +2180,11 @@ export class Kernel implements IKernel {
           inputs: withDimensionInputs(this._inputs, this._runningConfiguration?.inputs),
           argv: this.argv,
           needs: { entries: environment, shapeOf },
+          assignPort: (port) => this.assignPort(port),
+          // Asked about a busy default only where a person can answer: the root, with a resolver.
+          ...(inputResolver && !this._inputs?.child
+            ? { portInUse: (port: ApplicationPortDeclaration, number: number) => isPortInUse(port, number, this.logging.kernelLogger()) }
+            : {}),
         },
         inputResolver,
       ).catch((error: unknown) => {
@@ -2198,8 +2286,8 @@ export class Kernel implements IKernel {
         this.rootContext.setPorts(ports);
       }
       this.rootContext.addRedactedValues(this.hostRedactedValues);
-      const portDecls = (rootApplicationManifest as { ports?: Record<string, { protocol?: string }> })
-        .ports ?? {};
+      const portDecls = new Map(readApplicationPorts(rootApplicationManifest).map((port) => [port.name, port]));
+      this._declaredPortNames = [...portDecls.keys()];
       // Refused here, before anything initializes: an address with no host, and
       // two addresses no host could route apart.
       const addresses = resolveAddresses(environment, (entry) =>
@@ -2208,16 +2296,20 @@ export class Kernel implements IKernel {
       this._addresses = addresses;
       const publicUrls = publicUrlsByPort(addresses);
       this._resolvedPorts = Object.entries(ports).map(([name, port]) => {
-        const protocol = portDecls[name]?.protocol === "udp" ? "udp" : "tcp";
-        const address = protocol === "tcp" ? this.listenerClaims?.addressOf(port) : undefined;
+        const declared = portDecls.get(name)!;
         return {
           name,
           port,
-          protocol,
+          protocol: declared.protocol,
+          transport: declared.transport,
+          exposure: declared.exposure,
           ...(publicUrls.has(name) ? { publicUrls: publicUrls.get(name)! } : {}),
-          ...(address === undefined ? {} : { address, suppliedBy: "host" as const }),
+          ...this.heldSocketOf(name, port, declared.transport),
         };
       });
+      // After assignment, before any controller runs: a held socket nothing can claim.
+      const undeclared = undeclaredListenerRefusal(this._resolvedPorts, this.undeclaredListeners, portDecls);
+      if (undeclared) throw undeclared;
 
       this.applyLoggingConfig(rootApplicationManifest as Record<string, any>);
       this.listSinks(rootApplicationManifest as Record<string, any>);
@@ -2631,12 +2723,21 @@ export class Kernel implements IKernel {
   /**
    * Resolved inbound ports from the root Application's `ports:` block, available
    * after {@link load}. Each carries the resolved integer and its declared
-   * protocol; empty when the root declares no ports (or isn't an Application).
+   * protocol, transport and exposure; empty when the root declares no ports (or isn't an Application).
    * Surfaced so a host (e.g. the CLI inspection endpoint) can tell the debug UI
    * where the running app is reachable.
    */
   getResolvedPorts(): ReadonlyArray<ResolvedPort> {
     return this._resolvedPorts;
+  }
+
+  /** Every port the root Application declares, by name: its resolved entry, or
+   *  `null` for one left unresolved. What a parent learns of a child. */
+  portsByName(): Record<string, SdkResolvedPort | null> {
+    const out: Record<string, SdkResolvedPort | null> = {};
+    for (const name of this._declaredPortNames) out[name] = null;
+    for (const { name, ...entry } of this._resolvedPorts) out[name] = entry;
+    return out;
   }
 
   /** The root's address needs (`Telo.PublicUrl`, `Telo.PublicHostPattern`),
@@ -2658,8 +2759,23 @@ export class Kernel implements IKernel {
       await this.bootResources();
     } catch (err) {
       this.listenerClaims?.startupFailed(err);
+      this.assignedClaims.startupFailed(err);
       throw err;
     }
+  }
+
+  /** Who holds the socket a resolved port is served from, and its address. */
+  private heldSocketOf(
+    name: string,
+    port: number,
+    transport: PortTransport,
+  ): { address: string; suppliedBy: ListenerSupplier } | Record<string, never> {
+    if (this.assignedPorts.get(name) === port) return { address: ASSIGNED_PORT_ADDRESS, suppliedBy: "kernel" };
+    for (const source of this.claimSources) {
+      const address = source.addressOf(port, transport);
+      if (address !== undefined) return { address, suppliedBy: source.supplier };
+    }
+    return {};
   }
 
   private async bootResources(): Promise<void> {
@@ -2812,6 +2928,7 @@ export class Kernel implements IKernel {
       await this.rootContext.runTargets(this.bootCancellation.context, this._appName);
     } catch (err) {
       this.listenerClaims?.startupFailed(err);
+      this.assignedClaims.startupFailed(err);
       throw err;
     }
     this.endListenerStartup();
@@ -2819,31 +2936,66 @@ export class Kernel implements IKernel {
     await this.eventBus.emit("Kernel.Started", {});
   }
 
-  /** Startup is over: a host socket no server claimed is answered `503` from
-   *  now on, and warned about by its port key. */
+  /** Startup is over: a socket the host or this kernel holds that no server
+   *  claimed is refused from now on — a host's answer `503`, an assigned one is
+   *  closed — and warned about by its port key. */
   private endListenerStartup(): void {
-    for (const port of this.listenerClaims?.startupEnded() ?? []) {
-      const keys = this._resolvedPorts.filter((resolved) => resolved.port === port).map((resolved) => `ports.${resolved.name}`);
-      const named = keys.length > 0 ? keys.join(", ") : "no port of the application";
-      this.logging
-        .kernelLogger()
-        .warn(
-          `no server claimed the host's socket for port ${port} (${named}) by the end of startup — ` +
-            `configure a server with that port to serve it; until one claims it, its connections are answered 503.`,
-          { "server.port": port, ...(keys.length > 0 ? { "telo.port.key": keys.join(",") } : {}) },
-          { eventName: "telo.host_listener.unclaimed" },
-        );
+    for (const source of [this.listenerClaims, this.assignedClaims]) {
+      if (!source) continue;
+      for (const { port, transport } of source.startupEnded()) {
+        const keys = this._resolvedPorts
+          .filter((resolved) => resolved.port === port && resolved.transport === transport)
+          .map((resolved) => `ports.${resolved.name}`);
+        const named = keys.length > 0 ? keys.join(", ") : "no port of the application";
+        const kind = transport === "tcp" ? "socket" : "udp socket";
+        const [socket, refusal] =
+          source.supplier === "host" ? [`the host's ${kind}`, "answered 503"] : [`the ${kind} the kernel assigned`, "closed"];
+        const what = transport === "tcp" ? `its connections are ${refusal}` : "its datagrams are dropped";
+        this.logging
+          .kernelLogger()
+          .warn(
+            `no server claimed ${socket} for port ${port} (${named}) by the end of startup — ` +
+              `configure a server with that port to serve it; until one claims it, ${what}.`,
+            {
+              "server.port": port,
+              "server.socket.supplied_by": source.supplier,
+              ...(keys.length > 0 ? { "telo.port.key": keys.join(",") } : {}),
+            },
+            { eventName: "telo.listener.unclaimed" },
+          );
+      }
     }
   }
 
-  /** `ctx.claimListener` (`Listener.Claim`): the host's socket for `port`, or
-   *  null when the host holds none. */
+  /** `ctx.claimListener` (`Listener.Claim`): the socket held for `port` — this
+   *  kernel's assigned one, an ancestor's, then the host's — or null when none is. */
   claimListener(
     port: number,
     accept: (connection: HandedConnection) => void,
     holder: string,
   ): ClaimedListener | null {
-    return this.listenerClaims?.claim(port, accept, holder) ?? null;
+    const log = this.logging.kernelLogger();
+    for (const source of this.claimSources) {
+      const claim = source.claim(port, accept, holder, log);
+      if (claim) return claim;
+    }
+    return null;
+  }
+
+  /** `ctx.claimDatagramListener` (`Listener.Claim`, datagram form): the `udp`
+   *  socket held for `port`, along the same chain, or null when none is; the
+   *  socket's refusals to send are logged on `log`, the claiming resource's. */
+  claimDatagramListener(
+    port: number,
+    receive: (datagram: HandedDatagram) => void,
+    holder: string,
+    log: Logger,
+  ): ClaimedDatagramListener | null {
+    for (const source of this.claimSources) {
+      const claim = source.claimDatagrams(port, receive, holder, log);
+      if (claim) return claim;
+    }
+    return null;
   }
 
   /** The boot run's cancellation source, created on first access so a signal
@@ -2877,12 +3029,23 @@ export class Kernel implements IKernel {
     await this.eventBus.emit("Kernel.Stopping", {});
     for (const detach of this.importedSinkDetachers.splice(0)) await detach();
     await this.finishMetricExports();
+    let teardownFailure: { error: unknown } | undefined;
     try {
       if (this.rootContext) {
         await this.rootContext.teardownResources();
       }
-    } finally {
-      this.listenerClaims?.stopped();
+    } catch (error) {
+      teardownFailure = { error };
+    }
+    this.listenerClaims?.stopped();
+    this.assignedClaims.stopped();
+    // The assigned sockets close once every server serving one has let it go.
+    const refused = await this.loadEffects.unwindAll();
+    const recovery = refused.length > 0 ? assignedPortsRecoveryError(refused) : undefined;
+    if (teardownFailure) {
+      throw recovery
+        ? new AggregateError([teardownFailure.error, recovery], "teardown failed, and so did closing the ports the load assigned")
+        : teardownFailure.error;
     }
     // Sinks tear down last (they are pinned in the teardown order), so by this
     // point their own teardown has already flushed and closed them. This drains
@@ -2906,6 +3069,7 @@ export class Kernel implements IKernel {
     } finally {
       await this.readinessListener?.close();
     }
+    if (recovery) throw recovery;
   }
 
   /**

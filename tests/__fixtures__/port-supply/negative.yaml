@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: PortNegative, version: 0.0.0 }
+imports: { Acme: ../listen-address/acme }
+ports: { api: { env: PORT_SUPPLY_API, protocol: acme, default: -1 } }
+---
+kind: Acme.Server
+metadata: { name: server }
+listen: { port: !cel "ports.api" }

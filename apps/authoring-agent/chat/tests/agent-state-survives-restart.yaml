@@ -24,6 +24,10 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/agent-state-survives-restart
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+  http3: { env: TELO_TEST_PORT_3, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -33,7 +37,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18430 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   # Created first so the removal always has something to remove: a previous run
@@ -55,24 +59,23 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18431 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18430/mcp
-            modelEndpoint: http://127.0.0.1:18430/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps:
         - name: conversation
-          invoke:
-            kind: HttpClient.Request
-            url: http://127.0.0.1:18431/conversations
-            method: POST
+          invoke: { kind: HttpClient.Request, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations" }
         - name: start
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18431/chat, method: POST }
+          invoke: { kind: HttpClient.Request, method: POST }
           inputs:
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
             body:
               conversationId: !cel "steps.conversation.result.body.id"
               message: STUB_TOOL what is in the workspace?
@@ -81,12 +84,12 @@ steps:
           timeout: 30000
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18431/chat/${{ steps.start.result.body.turnId }}/events"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ steps.start.result.body.turnId }}/events"
             responseType: text
         - name: page
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18431/conversations/${{ steps.conversation.result.body.id }}/records"
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ steps.conversation.result.body.id }}/records"
       outputs:
         conversationId: !cel "steps.conversation.result.body.id"
         turnId: !cel "steps.start.result.body.turnId"
@@ -98,24 +101,25 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18432 }
+          ports: { http: !cel "ports.http3" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18430/mcp
-            modelEndpoint: http://127.0.0.1:18430/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps:
         - name: page
           invoke: { kind: HttpClient.Request }
           inputs:
-            url: !interpolate "http://127.0.0.1:18432/conversations/${{ inputs.conversationId }}/records"
+            url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/conversations/${{ inputs.conversationId }}/records"
         # The state directory is not workspace content: the agent's own tree
         # listing never shows it.
         - name: tree
-          invoke: { kind: HttpClient.Request, url: http://127.0.0.1:18432/workspace, method: GET }
+          invoke: { kind: HttpClient.Request, method: GET }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http3 }}/workspace" }
       outputs:
         page: !cel "steps.page.result.body"
         files: !cel "steps.tree.result.body.files"

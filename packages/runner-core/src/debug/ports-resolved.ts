@@ -1,6 +1,7 @@
 import { isEventFrame, type DebugFrame } from "@telorun/debug-wire";
 
-import type { PortMapping, PortProtocol } from "../contract.js";
+import type { PortMapping } from "../contract.js";
+import { readPortMapping } from "../session/port-mapping.js";
 
 /** The kernel says this once per load: the Application's `ports:` block has
  *  resolved to these integers. It re-fires on every watch reload, which is what
@@ -29,14 +30,23 @@ export function portsResolvedFrom(frame: DebugFrame): PortMapping[] | undefined 
   const ports: PortMapping[] = [];
   for (const entry of raw) {
     const port = (entry as { port?: unknown })?.port;
-    const protocol = (entry as { protocol?: unknown })?.protocol;
+    const { protocol, transport, exposure } = entry as {
+      protocol?: unknown;
+      transport?: unknown;
+      exposure?: unknown;
+    };
     if (typeof port !== "number" || !Number.isInteger(port)) continue;
     const publicHosts = publicHostsOf((entry as { publicUrls?: unknown })?.publicUrls);
-    ports.push({
-      port,
-      protocol: protocol === "udp" ? "udp" : ("tcp" as PortProtocol),
-      ...(publicHosts.length > 0 ? { publicHosts } : {}),
-    });
+    // A kernel from before the application protocol sends the transport as `protocol`.
+    ports.push(
+      readPortMapping({
+        port,
+        protocol: typeof protocol === "string" ? protocol : "tcp",
+        ...(transport === "tcp" || transport === "udp" ? { transport } : {}),
+        ...(exposure === "local" ? { exposure } : {}),
+        ...(publicHosts.length > 0 ? { publicHosts } : {}),
+      }),
+    );
   }
   return ports;
 }
@@ -55,6 +65,6 @@ function publicHostsOf(raw: unknown): string[] {
 
 /** Identity of a port within a session: the pair, since tcp/3000 and udp/3000
  *  are different endpoints. */
-export function portKey(mapping: PortMapping): string {
-  return `${mapping.protocol}/${mapping.port}`;
+export function portKey(mapping: Pick<PortMapping, "port" | "transport">): string {
+  return `${mapping.transport}/${mapping.port}`;
 }

@@ -206,6 +206,14 @@ JSON. JSON Schemas in it are plain JSON objects.
   `selected`, the complete assignment `moduleGraph` is drawn in.
 - `moduleRootSchema` — the schema of the owner's module document kind
   (`Telo.Application` / `Telo.Library`), or `null`.
+- `applicationContract` — the owner Application's contract: `variables`,
+  `secrets` and `ports`, each entry `{ name, description, required,
+  requiredWhen?, env, … }` (a port also `default?`, `arg`, `protocol` — the
+  application protocol, `''` when none —, `transport` `tcp` | `udp` and
+  `exposure` `network` | `local`), and the `dimensions` a `requiredWhen` is
+  keyed by — what `telo module manifest --json` reports for the same
+  application. `null` for a Library. Absent from an engine that predates the
+  member: a host then has no contract to read.
 - `kindSpellings` — every `kind:` spelling in the owner's import closure
   (template bodies' entries included), every constraint key of
   `refConstraints` and every spelling in their `userFacing` lists, mapped to

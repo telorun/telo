@@ -44,6 +44,9 @@ export class Instance implements TextChannel {
   /** Set by {@link openOutput}, which a reader calls when it is created — before
    *  the child starts. Absent means nobody reads, and nothing is retained. */
   private reader?: OutputQueue;
+  /** The child's ports by its own names, once its load succeeded; reported
+   *  beside every exit code. */
+  private ports?: Record<string, number | null>;
 
   constructor(
     private readonly resource: InstanceResource,
@@ -137,10 +140,17 @@ export class Instance implements TextChannel {
     void this.forward(run.stdout, this.ctx.stdout, this.reader);
     void this.forward(run.stderr, this.ctx.stderr);
 
+    // Reported before `run()` returns whatever `awaitStart` says: a child's load
+    // precedes its targets. A child that exits before loading reports no ports.
+    const ports = await run.ports;
+    if (ports) {
+      this.ports = Object.fromEntries(Object.entries(ports).map(([name, entry]) => [name, entry ? entry.port : null]));
+    }
+
     // Null rather than nothing: `status.exitCode` is readable from the moment
     // the child is up, so a step reads "still running" instead of failing
     // because no reading has been reported yet.
-    await this.ctx.setStatus({ exitCode: null });
+    await this.ctx.setStatus(this.status(null));
 
     void run.exitCode.then((code) => this.onExit(code)).catch(() => {
       // `exitCode` settles rather than rejects — a child that fails to load
@@ -176,7 +186,7 @@ export class Instance implements TextChannel {
       "app.exit_code": code,
     });
     try {
-      await this.ctx.setStatus({ exitCode: code });
+      await this.ctx.setStatus(this.status(code));
     } catch {
       // A status reported while the kernel is already tearing this resource
       // down has nowhere to go; the exit is in the log either way.
@@ -210,6 +220,10 @@ export class Instance implements TextChannel {
       if (reader) await reader.push(chunk);
     }
     reader?.end();
+  }
+
+  private status(exitCode: number | null): Record<string, unknown> {
+    return { exitCode, ...(this.ports ? { ports: this.ports } : {}) };
   }
 
   /** Idempotent — `acquireHold` hands back a closure that ignores a second call,

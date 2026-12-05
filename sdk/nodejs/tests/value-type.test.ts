@@ -13,7 +13,11 @@ import {
   isAbsoluteHostPath,
   markExactRendering,
   parseValueTypeEntry,
+  readStructuralShapeSlot,
+  readValueTypeSlot,
   redactedTextsOf,
+  structuralShapeSchema,
+  valueBrandBases,
   sensitiveMembersOf,
   VALUE_TYPES,
 } from "../src/value-type.js";
@@ -27,6 +31,7 @@ describe("value-type vocabulary", () => {
     expect(encodings).toEqual({
       "Telo.Bytes": "base64url",
       "Telo.Duration": "cel-duration",
+      "Telo.ListenAddress": undefined,
       "Telo.Stream": undefined,
       "Telo.TcpPort": undefined,
       "Telo.Timestamp": "rfc3339",
@@ -54,6 +59,21 @@ describe("value-type vocabulary", () => {
     expect(accepts(-1)).toBe(false);
     expect(accepts(2n ** 64n)).toBe(false);
     expect(accepts(1.5)).toBe(false);
+  });
+
+  it("refuses a token parameter with no pattern, and one beside another role", () => {
+    const port = (parameter: Record<string, unknown>) =>
+      parseValueTypeEntry("token.json", {
+        name: "Telo.Port2",
+        representation: "json",
+        base: "integer",
+        description: "x",
+        parameters: [{ name: "protocol", ...parameter }],
+      });
+    expect(port({ token: { pattern: "[a-z]+" } }).parameters[0]!.token).toEqual({ pattern: "[a-z]+" });
+    expect(() => port({ token: {} })).toThrow(/token.pattern must be a non-empty string/);
+    expect(() => port({ token: { pattern: "x", flags: "i" } })).toThrow(/token must be a mapping holding only 'pattern'/);
+    expect(() => port({ token: { pattern: "x" }, element: true })).toThrow(/declares 'token' beside another role/);
   });
 
   it("refuses a `celType` its base cannot carry, and one on an instance", () => {
@@ -110,6 +130,80 @@ describe("value-type vocabulary", () => {
     expect(entry({ representation: "instance", binding: "stream", live: true, plainSchema: {} })).toThrow(
       /takes no 'encoding' or 'plainSchema'/,
     );
+  });
+});
+
+describe("a structural shape", () => {
+  const shape = (fields: Record<string, unknown>) => () =>
+    parseValueTypeEntry("shape.json", {
+      name: "Telo.Shape",
+      representation: "json",
+      base: "object",
+      description: "x",
+      members: { host: { type: "string" }, port: { type: "integer" }, secure: { type: "object" } },
+      ...fields,
+    });
+
+  it("is a json entry over object with members, read by its own reader and never as a brand", () => {
+    const node = { "x-telo-type": "Telo.ListenAddress" };
+    expect(readValueTypeSlot(node)).toBeUndefined();
+    expect(readStructuralShapeSlot(node)?.entry?.bind).toEqual({ address: "address", port: "port" });
+    expect(valueBrandBases()).not.toHaveProperty(["Telo.ListenAddress"]);
+    expect(shape({ base: "string" })).toThrow(/'members' belongs to a non-live 'instance' representation or a 'json' one over 'object'/);
+    expect(shape({ members: { host: { type: "string", "x-telo-sensitive": true } } })).toThrow(/cannot declare 'x-telo-sensitive'/);
+  });
+
+  it("refuses a malformed member role or bind", () => {
+    const memberType = { member: "port", types: { tcp: "Telo.TcpPort" }, default: "tcp" };
+    expect(shape({ parameters: [{ name: "t", memberType: { ...memberType, default: "udp" } }] })).toThrow(/is not a key of its 'types'/);
+    expect(shape({ parameters: [{ name: "t", memberType: { ...memberType, member: "nope" } }] })).toThrow(/names member 'nope'/);
+    expect(shape({ parameters: [{ name: "t", memberType, token: { pattern: "x" } }] })).toThrow(/beside another role/);
+    expect(
+      shape({ parameters: [{ name: "p", memberArgument: { member: "port", parameter: "protocol", when: { present: "a", absent: "b" } } }] }),
+    ).toThrow(/exactly one of 'present' or 'absent'/);
+    expect(
+      shape({ parameters: [{ name: "p", memberArgument: { member: "port", parameter: "protocol", when: { present: "nope" } } }] }),
+    ).toThrow(/conditioned on member 'nope'/);
+    expect(shape({ bind: { address: "host", port: "nope" } })).toThrow(/'bind' names member 'nope'/);
+    expect(shape({ bind: { address: "host" } })).toThrow(/exactly 'address' and 'port'/);
+  });
+
+  it("composes its members into the slot's properties, picking the port's type and its conditional argument", () => {
+    const node = {
+      "x-telo-type": { name: "Telo.ListenAddress", transport: "udp", protocol: "dns", tlsProtocol: ["dns-over-tls"] },
+      additionalProperties: false,
+      required: ["port"],
+      properties: { tls: { type: "object", properties: { cert: { type: "string" } } }, extra: { type: "boolean" } },
+    };
+    const composed = structuralShapeSchema(node)!;
+    expect(composed).toMatchObject({ type: "object", additionalProperties: false, required: ["port"] });
+    expect(Object.keys(composed.properties as object)).toEqual(["tls", "extra", "address", "port"]);
+    const properties = composed.properties as Record<string, Record<string, unknown>>;
+    expect(properties.address).toMatchObject({ type: "string", default: "0.0.0.0" });
+    // With no value to judge, a conditional argument is left out.
+    expect(properties.port!["x-telo-type"]).toBe("Telo.UdpPort");
+    expect(properties.tls).toMatchObject({ type: "object", properties: { cert: { type: "string" } } });
+    const plain = structuralShapeSchema(node, { port: 53 })!.properties as Record<string, Record<string, unknown>>;
+    expect(plain.port!["x-telo-type"]).toEqual({ name: "Telo.UdpPort", protocol: "dns" });
+    const secure = structuralShapeSchema(node, { port: 853, tls: {} })!.properties as Record<string, Record<string, unknown>>;
+    expect(secure.port!["x-telo-type"]).toEqual({ name: "Telo.UdpPort", protocol: ["dns-over-tls"] });
+    // Composing a composed node changes nothing, with or without a value.
+    expect(structuralShapeSchema(composed)).toEqual(composed);
+    const again = structuralShapeSchema(composed, { port: 53 })!.properties as Record<string, Record<string, unknown>>;
+    expect(again.port!["x-telo-type"]).toEqual({ name: "Telo.UdpPort", protocol: "dns" });
+  });
+
+  it("conjoins a clashing slot property under allOf", () => {
+    const composed = structuralShapeSchema({
+      "x-telo-type": "Telo.ListenAddress",
+      properties: { address: { type: "integer" } },
+    })!;
+    expect((composed.properties as Record<string, unknown>).address).toEqual({
+      allOf: [
+        { type: "string", default: "0.0.0.0", description: expect.any(String) },
+        { type: "integer" },
+      ],
+    });
   });
 });
 

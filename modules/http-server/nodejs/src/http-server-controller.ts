@@ -181,14 +181,13 @@ type HttpMount = {
 
 
 type HttpServerResource = RuntimeResource & {
-  listen?: { address?: string; port?: number };
+  listen?: { address?: string; port?: number; tls?: ServerTlsSettings };
   /** The spelling `listen` replaced, refused at creation. */
   host?: unknown;
   port?: unknown;
   unknownHosts?: "serve" | "reject";
   trustForwardedHeaders?: boolean;
   trustProxy?: boolean | number | bigint;
-  tls?: ServerTlsSettings;
   forwardedClientCertificate?: ForwardedClientCertificate;
   maxBodyBytes?: number;
   cors?: CorsOptions;
@@ -305,7 +304,7 @@ class HttpServer implements ResourceInstance {
     this.timeZoneReads = headerReads(resource.preferredTimeZones);
     this.address = resource.listen?.address || "0.0.0.0";
     this.port = Number(resource.listen?.port || 0);
-    this.scheme = resource.tls ? "https" : "http";
+    this.scheme = resource.listen?.tls ? "https" : "http";
     this.resolvedNotFoundHandler = resolvedNotFoundHandler;
     this.hostRoutes = new HostRoutes(resource.metadata?.name ?? "");
 
@@ -350,7 +349,7 @@ class HttpServer implements ResourceInstance {
       address: this.address,
       port: this.port,
       // Read here, so unreadable or mismatched material fails creation.
-      ...(resource.tls ? { tls: resolveHttpsOptions(resource.tls) } : {}),
+      ...(resource.listen?.tls ? { tls: resolveHttpsOptions(resource.listen.tls) } : {}),
       claim: (port, accept) => this.ctx.claimListener(port, accept),
       onHandshakeFailure: (failure) =>
         this.ctx.log.info(
@@ -1689,8 +1688,8 @@ class HttpServer implements ResourceInstance {
   }
 
   /**
-   * The hold, the listening socket — the host's when it holds one for the port
-   * (`ctx.claimListener`), else a bind — then the announcement — no error handling of
+   * The hold, the listening socket — a held one when the host or the kernel
+   * holds one for the port (`ctx.claimListener`), else a bind — then the announcement — no error handling of
    * its own. A `listen()` that throws — a bound port — unwinds the run frame, so
    * the hold is released and the routes are torn down without this method knowing
    * anything about recovery; the same unwind is what stops the server at teardown,
@@ -1706,13 +1705,13 @@ class HttpServer implements ResourceInstance {
       .effect("listening socket", async () => {
         await this.app.ready();
         await this.listener.listen();
-        const supplied = this.listener.suppliedAddress;
-        const localUrl = localUrlOf(this.scheme, supplied ?? this.address, this.port);
+        const supplied = this.listener.suppliedSocket;
+        const localUrl = localUrlOf(this.scheme, supplied?.address ?? this.address, this.port);
         this.ctx.log.info(
           "Listening",
           {
-            "server.address": supplied ?? this.address,
-            ...(supplied === undefined ? {} : { "server.socket.supplied_by": "host" }),
+            "server.address": supplied?.address ?? this.address,
+            ...(supplied === undefined ? {} : { "server.socket.supplied_by": supplied.suppliedBy }),
             "server.port": this.port,
             // The SOCKET's scheme, which is `https` only when `tls` is set. A public address is routinely
             // `https://` behind a terminator, so deriving from one would claim TLS
@@ -1738,7 +1737,7 @@ class HttpServer implements ResourceInstance {
             await settleBoth(this.listener.close(), this.closeApp());
             this.ctx.log.info(
               "Stopped listening",
-              { "server.address": supplied ?? this.address, "server.port": this.port },
+              { "server.address": supplied?.address ?? this.address, "server.port": this.port },
               { eventName: "http.server.stopped" },
             );
           },
@@ -1746,7 +1745,7 @@ class HttpServer implements ResourceInstance {
       })
       .effect("listening announced", async () => {
         await this.ctx.emitEvent(`${this.resource.metadata.name}.Listening`, {
-          address: this.listener.suppliedAddress ?? this.address,
+          address: this.listener.suppliedSocket?.address ?? this.address,
           port: this.port,
           mounts: this.resource.mounts,
           openapi: this.resource.openapi,
@@ -1991,8 +1990,8 @@ function lingerOverUnreadBody(
     socket.on("resume", stopReading);
     stopReading();
     socket.end();
+    // Held, not unref'd: a handed connection's socket keeps nothing alive while paused, and the closing server awaits this one.
     const hold = setTimeout(() => socket.destroy(), UNREAD_BODY_LINGER_MS);
-    hold.unref();
     socket.once("close", () => clearTimeout(hold));
   };
 }

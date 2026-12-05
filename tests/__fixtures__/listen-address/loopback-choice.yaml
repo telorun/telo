@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: LoopbackChoice, version: 0.0.0 }
+imports: { Acme: ./acme }
+variables:
+  loopback: { env: LOOPBACK, type: boolean, default: true }
+ports: { api: { env: PORT, protocol: acme, default: 8090 } }
+--- !if
+metadata: { name: server }
+if: !cel "variables.loopback"
+then:
+  kind: Acme.Server
+  listen: { address: 127.0.0.1, port: !cel "ports.api" }
+else:
+  kind: Acme.Server
+  listen: { address: 0.0.0.0, port: !cel "ports.api" }

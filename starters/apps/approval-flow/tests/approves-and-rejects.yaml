@@ -20,6 +20,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -58,7 +59,7 @@ steps:
   - name: get
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:8112/api/requests/' + inputs.id"
+      url: !cel "'http://127.0.0.1:' + string(ports.http) + '/api/requests/' + inputs.id"
       method: GET
 outputs:
   body: !cel "steps.get.result.body"
@@ -81,7 +82,7 @@ steps:
   - name: post
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:8112/api/' + inputs.verdict"
+      url: !cel "'http://127.0.0.1:' + string(ports.http) + '/api/' + inputs.verdict"
       method: POST
       body: !cel "inputs.body"
 outputs:
@@ -93,7 +94,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8112 }
+    ports: { http: !cel "ports.http" }
     variables:
       journal: !cel "variables.scratchDir.joinPath('approval-flow-test-' + uuidv4())"
       # The ledger file outlives the test; its rows are picked out by request id.
@@ -107,9 +108,9 @@ steps:
   - name: small
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8112/api/requests
       method: POST
       body: { requester: ada, item: cables, amountCents: 5000, costCenter: eng }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests" }
   # No polling: a request the rule approves is settled when its submission answers.
   - name: smallDone
     invoke: !ref readRequest
@@ -127,9 +128,9 @@ steps:
   - name: large
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8112/api/requests
       method: POST
       body: { requester: ada, item: laptop, amountCents: 250000, costCenter: eng }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests" }
   - name: largePending
     invoke: !ref waitFor
     inputs: { id: !cel "steps.large.result.body.id", status: pending }
@@ -137,7 +138,7 @@ steps:
   - name: waiting
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: http://127.0.0.1:8112/api/requests
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests"
       method: GET
       query: { status: pending, limit: "100" }
   - name: approve
@@ -172,9 +173,9 @@ steps:
   - name: rejected
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8112/api/requests
       method: POST
       body: { requester: bob, item: chair, amountCents: 90000, costCenter: sales }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests" }
   - name: rejectedPending
     invoke: !ref waitFor
     inputs: { id: !cel "steps.rejected.result.body.id", status: pending }
@@ -192,9 +193,9 @@ steps:
   - name: ignored
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8112/api/requests
       method: POST
       body: { requester: eve, item: monitor, amountCents: 40000, costCenter: eng }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests" }
   - name: ignoredDone
     invoke: !ref waitFor
     inputs: { id: !cel "steps.ignored.result.body.id", status: completed }
@@ -203,30 +204,22 @@ steps:
   - name: consumables
     invoke:
       kind: HttpClient.Request
-      url: http://127.0.0.1:8112/api/requests
       method: POST
       body: { requester: dan, item: toner, amountCents: 40000, costCenter: ops }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests" }
   - name: consumablesDone
     invoke: !ref waitFor
     inputs: { id: !cel "steps.consumables.result.body.id", status: completed }
 
   - name: badSubmit
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8112/api/requests
-      method: POST
-      body: { requester: ada }
+    invoke: { kind: HttpClient.Request, method: POST, body: { requester: ada } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests" }
   - name: unknown
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8112/api/requests/nope
-      method: GET
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests/nope" }
   - name: badCursor
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8112/api/requests
-      method: GET
-      query: { cursor: later }
+    invoke: { kind: HttpClient.Request, method: GET, query: { cursor: later } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests" }
 
   - name: verifyRest
     invoke: { kind: Assert.Equals }
@@ -250,11 +243,11 @@ steps:
   # The file outlives the test, so this run's rows are picked out by id.
   - name: first
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:8112/api/requests, method: GET, query: { limit: "2" } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests", method: GET, query: { limit: "2" } }
   - name: second
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: http://127.0.0.1:8112/api/requests
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests"
       method: GET
       query: { limit: "3", cursor: !cel "steps.first.result.body.next" }
   - name: newest
@@ -262,7 +255,7 @@ steps:
   - name: stillWaiting
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: http://127.0.0.1:8112/api/requests
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/requests"
       method: GET
       query: { status: pending, limit: "100" }
   - name: verifyLedger
@@ -294,15 +287,15 @@ steps:
   # decisions and a create press to the form's page.
   - name: shell
     invoke: { kind: HttpClient.Request }
-    inputs: { url: "http://127.0.0.1:8112/", method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/", method: GET }
   - name: page
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:8112/_telo/ui/page, method: GET, query: { path: / } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/_telo/ui/page", method: GET, query: { path: / } }
   - name: listings
     value: !cel "steps.page.result.body.children.filter(c, c.type == 'listing')"
   - name: formPage
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:8112/_telo/ui/page, method: GET, query: { path: /requests/new } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/_telo/ui/page", method: GET, query: { path: /requests/new } }
   - name: verifyPage
     invoke: { kind: Assert.Equals }
     inputs:

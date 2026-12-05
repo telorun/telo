@@ -18,57 +18,74 @@ targets:
 kind: Telo.Sequence
 metadata: { name: test }
 with:
-  - { kind: App.Instance, metadata: { name: first }, source: ./__fixtures__/locations/a/telo.yaml, ports: { http: 19450 } }
-  - { kind: App.Instance, metadata: { name: second }, source: ./__fixtures__/locations/b/telo.yaml, ports: { http: 19451 } }
-  - { kind: App.Instance, metadata: { name: guarded }, source: ./__fixtures__/locations/guarded/telo.yaml, ports: { http: 19452 } }
+  - { kind: App.Instance, metadata: { name: first }, source: ./__fixtures__/locations/a/telo.yaml, ports: { http: 0 } }
+  - { kind: App.Instance, metadata: { name: second }, source: ./__fixtures__/locations/b/telo.yaml, ports: { http: 0 } }
+  - { kind: App.Instance, metadata: { name: guarded }, source: ./__fixtures__/locations/guarded/telo.yaml, ports: { http: 0 } }
 targets: [!ref first, !ref second, !ref guarded]
 steps:
   - name: page
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page?path=/" }
   - name: pageAgain
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19451/_telo/ui/page?path=/" }
-    inputs: { headers: { if-none-match: !cel "steps.page.result.headers['etag']" } }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/_telo/ui/page?path=/", headers: { if-none-match: !cel "steps.page.result.headers['etag']" } }
   - name: moved
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19451/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/_telo/ui/page?path=/" }
   - name: partial
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page?path=/partial" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page?path=/partial" }
   - name: columns
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page?path=/columns" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page?path=/columns" }
   - name: served
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page?path=/served" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page?path=/served" }
   - name: servedLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/served" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page/locations?path=/served" }
   - name: app
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/app" }
   - name: layout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:19450/_telo/ui/layout?id=' + steps.app.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.first.status.ports.http) + '/_telo/ui/layout?id=' + steps.app.result.body.layout" }
   - name: pageLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page/locations?path=/" }
   - name: movedLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19451/_telo/ui/page/locations?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/_telo/ui/page/locations?path=/" }
   - name: partialLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/partial" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page/locations?path=/partial" }
   - name: movedPartialLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19451/_telo/ui/page/locations?path=/partial" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.second.status.ports.http }}/_telo/ui/page/locations?path=/partial" }
   - name: columnsLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/columns" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page/locations?path=/columns" }
   - name: layoutLocations
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:19450/_telo/ui/layout/locations?id=' + steps.app.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.first.status.ports.http) + '/_telo/ui/layout/locations?id=' + steps.app.result.body.layout" }
   - name: movedLayoutLocations
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:19451/_telo/ui/layout/locations?id=' + steps.app.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.second.status.ports.http) + '/_telo/ui/layout/locations?id=' + steps.app.result.body.layout" }
   - name: noPageLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/page/locations?path=/nowhere" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page/locations?path=/nowhere" }
   - name: noLayoutLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19450/_telo/ui/layout/locations?id=none" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/layout/locations?id=none" }
   - name: closedPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19452/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.guarded.status.ports.http }}/_telo/ui/page?path=/" }
   - name: closedPageLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19452/_telo/ui/page/locations?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.guarded.status.ports.http }}/_telo/ui/page/locations?path=/" }
   - name: closedLayoutLocations
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19452/_telo/ui/layout/locations?id=any" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.guarded.status.ports.http }}/_telo/ui/layout/locations?id=any" }
   - name: verifyDocuments
     invoke: { kind: Assert.Equals }
     inputs:

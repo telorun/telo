@@ -136,6 +136,7 @@ export function ViewContainer({ activeView, onChangeView, viewProps }: ViewConta
           {renderedView === "run" && (
             <RunConfigView
               manifest={viewProps.viewData.manifest}
+              viewModelStatus={viewProps.viewModelStatus}
               environment={viewProps.environment}
               readOnly={viewProps.readOnly}
             />

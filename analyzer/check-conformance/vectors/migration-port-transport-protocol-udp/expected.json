@@ -1,0 +1,70 @@
+{
+  "diagnostics": [
+    {
+      "severity": 2,
+      "code": "DEPRECATED_PORT_TRANSPORT_PROTOCOL",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "`protocol: udp` is now written `transport: udp`.\nA port's `protocol` names the application protocol it speaks (`http`, `dns`, `mqtt`) and its transport moved to `transport` (`tcp` default, `udp`), so a runner routes a port by what it speaks rather than counting every tcp port as HTTP.\nno quick fix (renames a key) — run `telo migrate`",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "ports.dns.protocol",
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "UdpApp"
+        },
+        "migration": {
+          "id": "port-transport-protocol",
+          "legacyPath": "ports.dns.protocol",
+          "migratedPath": "ports.dns.transport"
+        }
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 41
+        },
+        "end": {
+          "line": 2,
+          "character": 44
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/UdpApp: /ports/dns is missing required property 'protocol'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "UdpApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "ports.dns.protocol",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/UdpApp: ",
+            "after": " is missing required property 'protocol'",
+            "place": "ports.dns",
+            "from": 0,
+            "path": "ports.dns.protocol"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 2,
+          "character": 41
+        },
+        "end": {
+          "line": 2,
+          "character": 44
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Telo.Application/UdpApp: /ports/dns is missing required property 'protocol'"
+}

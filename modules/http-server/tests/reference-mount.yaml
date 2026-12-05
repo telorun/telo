@@ -8,6 +8,7 @@ metadata:
     and a `when:` that resolves false leaves it out of the server entirely — the
     prefix answers 404 rather than being registered and hidden.
 imports: { Run: ../../run, Http: ../, JS: ../../javascript, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
   - !ref testMissingOpenApi
@@ -56,7 +57,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 8967 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: ReferenceMount, version: 1.0.0 } }
     mounts:
       - path: /v1
@@ -74,17 +75,17 @@ targets:
   - !ref server
 steps:
   - name: hitDocument
-    inputs: { url: "http://127.0.0.1:8967/docs/openapi.json" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/docs/openapi.json" }
     invoke: !ref fetchStatus
   - name: hitPage
-    inputs: { url: "http://127.0.0.1:8967/docs/" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/docs/" }
     invoke: !ref fetchStatus
   # The browser bundle the page loads, served from the module's own asset.
   - name: hitBundle
-    inputs: { url: "http://127.0.0.1:8967/docs/js/scalar.js" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/docs/js/scalar.js" }
     invoke: !ref fetchStatus
   - name: hitExcluded
-    inputs: { url: "http://127.0.0.1:8967/internal-docs/" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/internal-docs/" }
     invoke: !ref fetchStatus
   - name: verify
     inputs:

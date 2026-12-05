@@ -168,7 +168,7 @@ imports:
   Ui: oci://ghcr.io/telorun/ui
   UiReact: oci://ghcr.io/telorun/ui-react
 ports:
-  http: { env: PORT, default: 8080 }
+  http: { env: PORT, protocol: http, default: 8080 }
 targets: [!ref server]
 ---
 kind: Telo.JsonSchema

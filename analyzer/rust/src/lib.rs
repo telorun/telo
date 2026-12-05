@@ -46,6 +46,8 @@ pub mod ajv_runtime;
 pub mod ajv_uri_resolver;
 pub mod alias_resolver;
 pub mod analyzer;
+pub mod application_arguments;
+pub mod application_contract;
 pub mod artifact_layer_index;
 pub mod artifact_selector;
 pub mod builtin_vocabulary;

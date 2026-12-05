@@ -15,7 +15,7 @@ imports:
   Http: ../../modules/http-server
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
-ports: { http: { env: PORT, default: 8080 } }
+ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 targets:
   - !ref helloServer

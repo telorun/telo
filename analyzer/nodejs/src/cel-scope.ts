@@ -27,8 +27,7 @@ import { AliasResolver, type ModuleScopes } from "./alias-resolver.js";
 import { bindingContextProperties, BINDINGS_ANNOTATION } from "./cel-bindings.js";
 import {
   buildImportInputCelEnvironment,
-  IMPORT_INPUT_WITHHELD,
-  IMPORT_INPUT_WITHHELD_NAMES,
+  importInputWithheld,
   buildParameterCelEnvironment,
   buildTypedCelEnvironment,
   celNamespaceNames,
@@ -1383,18 +1382,20 @@ export class CelScopeResolver {
         .find((mm) => (mm.metadata as { name?: string } | undefined)?.name === metadata?.module) as
         | Record<string, any>
         | undefined;
+      const withheld = importInputWithheld(owner);
       typing = {
         typing: "import",
         variables: owner?.variables,
         secrets: owner?.secrets,
+        ports: owner?.ports,
         metadata: owner?.metadata,
       };
       build = () => buildImportInputCelEnvironment(celEnv, owner as ResourceManifest | undefined, resolver);
       scopeContext = {
         type: "object",
-        properties: { ...(contextSchema?.properties ?? {}), ...IMPORT_INPUT_WITHHELD.properties },
+        properties: { ...(contextSchema?.properties ?? {}), ...withheld.schema.properties },
       };
-      withheldBindings = IMPORT_INPUT_WITHHELD_NAMES;
+      withheldBindings = withheld.names;
     } else {
       const kindDocument = isKindDocument(m);
       const own = m as Record<string, any>;

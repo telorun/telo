@@ -20,12 +20,13 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 }, stub: { env: TELO_TEST_PORT_STUB, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: HttpClient.Request
 metadata: { name: call }
-client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8116 }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -62,16 +63,16 @@ with:
             content: { application/json: { schema: { type: array }, body: [] } }
   - kind: Http.Server
     metadata: { name: upstream }
-    listen: { port: 8071 }
+    listen: { port: !cel "ports.stub" }
     mounts:
       - path: /
         mount: !ref fakeUpstream
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8116 }
+    ports: { http: !cel "ports.http" }
     variables:
-      upstreamBaseUrl: http://127.0.0.1:8071
+      upstreamBaseUrl: !interpolate "http://127.0.0.1:${{ ports.stub }}"
       pageSize: 2
       manualSyncsPerMinute: 1
       # Long enough that only the boot sync and this test's own trigger run.

@@ -197,9 +197,10 @@ export function appContainer(args: SessionContainerArgs, a: AppContainerArgs): C
   const role = appRole(a.app.name);
   const exposed: Record<string, Record<string, never>> = {};
   const bindings: PortBindings = {};
-  for (const { port, protocol } of a.app.ports) {
-    exposed[`${port}/${protocol}`] = {};
-    if (!args.publicBaseUrl) bindings[`${port}/${protocol}`] = [{ HostIp: "", HostPort: String(port) }];
+  // A `local` port is never exposed or published.
+  for (const { port, transport } of a.app.ports.filter((p) => p.exposure === "network")) {
+    exposed[`${port}/${transport}`] = {};
+    if (!args.publicBaseUrl) bindings[`${port}/${transport}`] = [{ HostIp: "", HostPort: String(port) }];
   }
   return {
     name: containerName(args.sessionId, role),
@@ -214,7 +215,7 @@ export function appContainer(args: SessionContainerArgs, a: AppContainerArgs): C
     ],
     Labels: labels(args.sessionId, "app", { [APP_LABEL]: a.app.name, [SUPERVISOR_BUILD_LABEL]: a.supervisor.build }),
     ...idle(),
-    ...(a.app.ports.length > 0 ? { ExposedPorts: exposed } : {}),
+    ...(Object.keys(exposed).length > 0 ? { ExposedPorts: exposed } : {}),
     ...(a.ownsSessionAlias ? aliased(args, sessionAlias(args.sessionId)) : {}),
     HostConfig: {
       Binds: [],

@@ -35,6 +35,9 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: apps/authoring-agent/chat/tests/.scratch/abort-continue
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref test
 ---
@@ -54,7 +57,7 @@ steps:
     timeout: 30000
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:18481/chat/${{ inputs.turnId }}/events?lastEventId=${{ inputs.fromId }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/events?lastEventId=${{ inputs.fromId }}"
       responseType: stream
   - name: frames
     invoke: { kind: Sse.Decoder }
@@ -79,7 +82,7 @@ metadata: { name: newConversation }
 steps:
   - name: post
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:18481/conversations, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations", method: POST }
 outputs:
   id: !cel "steps.post.result.body.id"
 ---
@@ -96,7 +99,7 @@ steps:
   - name: post
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: http://127.0.0.1:18481/chat
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat"
       method: POST
       body:
         conversationId: !cel "inputs.conversationId"
@@ -119,7 +122,7 @@ steps:
   - name: post
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:18481/chat/${{ inputs.turnId }}/${{ inputs.action }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/chat/${{ inputs.turnId }}/${{ inputs.action }}"
       method: POST
 outputs:
   status: !cel "steps.post.result.status"
@@ -140,7 +143,7 @@ inputType:
 steps:
   - name: sent
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:18480/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: notYet
     if: !cel >-
       !steps.sent.result.body.requests.exists(r, json(r).contains(inputs.text)
@@ -164,7 +167,7 @@ steps:
   - name: get
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !interpolate "http://127.0.0.1:18481/conversations/${{ inputs.conversationId }}/records"
+      url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/conversations/${{ inputs.conversationId }}/records"
 outputs:
   turns: !cel "steps.get.result.body.turns"
 ---
@@ -174,7 +177,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18480 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   # Created first so the removal always has something to remove.
@@ -195,13 +198,13 @@ steps:
         - kind: App.Instance
           metadata: { name: agent }
           source: ../../telo.yaml
-          ports: { http: 18481 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
-            hubMcpUrl: http://127.0.0.1:18480/mcp
-            modelEndpoint: http://127.0.0.1:18480/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
       steps:
@@ -241,7 +244,7 @@ steps:
           inputs: { text: hello again }
         - name: releaseNext
           invoke: { kind: HttpClient.Request }
-          inputs: { url: http://127.0.0.1:18480/release, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
         - name: nextEvents
           invoke: !ref readEvents
           inputs: { turnId: !cel "steps.next.result.turnId", fromId: 0 }
@@ -319,7 +322,7 @@ steps:
           inputs: { conversationId: !cel "steps.heldConversation.result.id" }
         - name: release
           invoke: { kind: HttpClient.Request }
-          inputs: { url: http://127.0.0.1:18480/release, method: POST }
+          inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
         - name: rest
           invoke: !ref readEvents
           inputs:
@@ -500,7 +503,7 @@ steps:
   # What the model was sent: the continued attempt's request carries the note.
   - name: sent
     invoke: { kind: HttpClient.Request }
-    inputs: { url: http://127.0.0.1:18480/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: noteSentToModel
     invoke: { kind: Assert.Equals }
     inputs:

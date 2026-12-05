@@ -15,6 +15,7 @@ imports:
   Http: ../modules/http-server
   HttpClient: ../modules/http-client
   Assert: ../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref verifyForwardedRoutes
 ---
@@ -23,7 +24,7 @@ metadata: { name: verifyForwardedRoutes }
 with:
   - kind: Http.Server
     metadata: { name: forwardedServer }
-    listen: { port: 8847 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - path: /
         mount:
@@ -47,22 +48,16 @@ targets:
   - !ref forwardedServer
 steps:
   - name: place
-    inputs: {}
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8847/place-order
-      method: POST
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/place-order" }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: assertPlaced
     invoke: { kind: Assert.Equals }
     inputs:
       actual: !cel "steps.place.result.body"
       expected: { placed: true }
   - name: cancel
-    inputs: {}
-    invoke:
-      kind: HttpClient.Request
-      url: http://127.0.0.1:8847/cancel-order
-      method: POST
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/cancel-order" }
+    invoke: { kind: HttpClient.Request, method: POST }
   - name: assertCancelled
     invoke: { kind: Assert.Equals }
     inputs:

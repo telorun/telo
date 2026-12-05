@@ -17,25 +17,33 @@ targets:
 kind: Telo.Sequence
 metadata: { name: test }
 with:
-  - { kind: App.Instance, metadata: { name: server }, source: ./__fixtures__/eject/telo.yaml }
+  - { kind: App.Instance, metadata: { name: server }, source: ./__fixtures__/eject/telo.yaml, ports: { http: 0 } }
 targets: [!ref server]
 steps:
   - name: generated
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19314/generated/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/generated/_telo/ui/page?path=/" }
   - name: written
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19314/written/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/written/_telo/ui/page?path=/" }
   - name: generatedOne
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19314/generated/_telo/ui/page?path=/one" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/generated/_telo/ui/page?path=/one" }
   - name: writtenOne
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19314/written/_telo/ui/page?path=/one" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/written/_telo/ui/page?path=/one" }
   - name: generatedAll
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19314/generated/_telo/ui/page?path=/all" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/generated/_telo/ui/page?path=/all" }
   - name: writtenAll
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19314/written/_telo/ui/page?path=/all" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/written/_telo/ui/page?path=/all" }
   - name: generatedShown
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19314/generated/_telo/ui/page?path=/shown" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/generated/_telo/ui/page?path=/shown" }
   - name: writtenShown
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19314/written/_telo/ui/page?path=/shown" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.server.status.ports.http }}/written/_telo/ui/page?path=/shown" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

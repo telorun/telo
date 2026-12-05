@@ -17,6 +17,7 @@ variables:
     type: string
     x-telo-type: { name: Telo.HostPath, entry: directory }
     default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
@@ -30,7 +31,7 @@ with:
   - kind: App.Instance
     metadata: { name: first }
     source: ../telo.yaml
-    ports: { http: 8874 }
+    ports: { http: !cel "ports.http" }
     # Longer than the 5s a stopping app waits for background work, so the stop
     # abandons the payment mid-flight.
     variables: { paymentTime: 8s }
@@ -39,8 +40,8 @@ targets:
   - !ref first
 steps:
   - name: submit
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8874/api/expenses" }
-    inputs: { body: { employee: !cel "inputs.employee", amountCents: 500, reason: pens } }
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/expenses", body: { employee: !cel "inputs.employee", amountCents: 500, reason: pens } }
   - { name: paying, value: { n: 0, steps: "" } }
   - name: awaitPaying
     while: !cel "!steps.paying.result.steps.endsWith('paying') && steps.paying.result.n < 40"
@@ -49,7 +50,8 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 250ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8874/api/expenses" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/expenses" }
       - name: paying
         value:
           n: !cel "steps.paying.result.n + 1"
@@ -71,7 +73,7 @@ with:
   - kind: App.Instance
     metadata: { name: second }
     source: ../telo.yaml
-    ports: { http: 8874 }
+    ports: { http: !cel "ports.http" }
     variables: { paymentTime: 1s }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('approval-stop-during-payment')" } }
 targets:
@@ -85,15 +87,18 @@ steps:
         invoke: { kind: Timer.Delay }
         inputs: { duration: 500ms, value: {} }
       - name: read
-        invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8874/api/expenses" }
+        invoke: { kind: HttpClient.Request, method: GET }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/expenses" }
       - name: done
         value:
           n: !cel "steps.done.result.n + 1"
           status: !cel "steps.read.result.body.expenses.filter(e, e.employee == inputs.employee).map(e, e.status).join('')"
   - name: payments
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8874/api/payments" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/payments" }
   - name: expense
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8874/api/expenses" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/expenses" }
 outputs:
   status: !cel "steps.done.result.status"
   payments: !cel "steps.payments.result.body.payments.filter(p, p.run == inputs.runId).size()"

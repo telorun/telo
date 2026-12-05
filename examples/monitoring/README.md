@@ -27,7 +27,7 @@ The rule is `QueueBacklog`, declared with `AlertRules.RuleGroup` on the blueprin
 
 A firing alert goes to the blueprint's alert manager, which waits `GROUP_WAIT` (`10s`) for more alerts and then emails `RECIPIENT` (`oncall@example.com`) through the stand-in mail server.
 
-`targets:` names the blueprint's `stack`, which creates its tables and starts its workers and console, then the stand-in mail server, then opens the console. `PORT` is read twice, as the port variable the blueprint takes and as `ports.http`, which the public address need is declared on.
+`targets:` names the blueprint's `stack`, which creates its tables and starts its workers and console, then the stand-in mail server, then opens the console. The blueprint takes `ports.http` as its port, the one the public address need is declared on.
 
 ## Change it
 

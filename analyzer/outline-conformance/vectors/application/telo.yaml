@@ -27,6 +27,7 @@ secrets:
 ports:
   http:
     env: PORT
+    protocol: http
     default: 8080
 needs:
   store:

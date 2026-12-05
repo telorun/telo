@@ -33,6 +33,7 @@ export {
   type NeedRefusal,
 } from "./load-refusal.js";
 export { runtimeCodeOf } from "./load-refusal-code.js";
+export { PORT_LISTENER_UNDECLARED, undeclaredListenerPortsIn } from "./validate-port-listeners.js";
 export { analyzeLoadedGraph, type GraphAnalysis, type GraphAnalysisOptions } from "./graph-analysis.js";
 export { registerLoadedGraph, type RegisteredGraph } from "./graph-registration.js";
 export { type DeclarationFinding, type DeclarationPlacement, type JudgedLoad } from "./declaration-judgement.js";
@@ -1361,13 +1362,13 @@ export {
   HELP_ARG_FLAG,
   inputValueTypeName,
   readApplicationArguments,
-  renderApplicationUsage,
   renderArgumentSynopsis,
   RESERVED_ARG_FLAGS,
 } from "./application-arguments.js";
+export { renderApplicationUsage } from "./application-usage.js";
+export type { ApplicationUsageRequirements } from "./application-usage.js";
 export type {
   ApplicationArguments,
-  ApplicationUsageRequirements,
   ArgBinding,
   ArgBindingIssue,
   ArgValueType,
@@ -1375,9 +1376,10 @@ export type {
   PositionalArgBinding,
 } from "./application-arguments.js";
 export { readApplicationContract } from "./application-contract.js";
+export { portBrand, portValueSchema, readApplicationPorts } from "./application-ports.js";
+export type { ApplicationContractArg, ApplicationPortDeclaration, PortExposure, PortTransport } from "./application-ports.js";
 export type {
   ApplicationContract,
-  ApplicationContractArg,
   ApplicationContractPort,
   ApplicationContractSecret,
   ApplicationContractVariable,

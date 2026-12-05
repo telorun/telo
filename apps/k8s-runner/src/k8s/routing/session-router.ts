@@ -1,9 +1,13 @@
 import type { PortMapping } from "@telorun/runner-core";
 
+import type { Backend } from "./exposure.js";
+
 /** One published host and the session port behind it. */
 export interface PublishedRoute {
   host: string;
   port: number;
+  /** How the layer reaches the port; absent reads as `http`. */
+  backend?: Backend;
 }
 
 export interface PublishRouteArgs {
@@ -13,8 +17,8 @@ export interface PublishRouteArgs {
   /** Owner of every object created — see `podOwnerRef`. */
   podName: string;
   podUid: string;
-  /** Every port the session must carry. Non-tcp ports are ignored: they are not
-   *  HTTP-routable, and the Service still exposes them. */
+  /** Every port the session must carry. A port the layer has no backend for
+   *  (`backendFor`) is not routed; the Service still exposes it. */
   ports: PortMapping[];
 }
 

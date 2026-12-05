@@ -11,13 +11,16 @@
  *         secrets: /secrets
  *         ports: /ports
  *         needs: /needs
+ *         status: { ports: /ports }
  * ```
  *
  * The annotated string names the source of a CHILD APPLICATION the resource
  * runs, and each key names the child's declaration block a sibling map of the
  * resource feeds, as a JSON Pointer from the resource root. The keys are the
  * child's own block names, so which map supplies which block is written in the
- * annotation and never read off a field's name.
+ * annotation and never read off a field's name. `status.ports` is a JSON Pointer
+ * from the kind's `status:` root to the field reporting the child's resolved
+ * ports, which the analysis types from the child's own `ports:`.
  *
  * Three readers share this file: the loader, which follows each such source as a
  * child-application edge so an analysis holds the child's declarations
@@ -42,12 +45,17 @@ export const APPLICATION_SOURCE_ANNOTATION = "x-telo-application-source";
 export const APPLICATION_INPUT_BLOCKS = ["variables", "secrets", "ports", "needs"] as const;
 export type ApplicationInputBlock = (typeof APPLICATION_INPUT_BLOCKS)[number];
 
+/** The members of the annotation's `status` key, each naming observed state. */
+export const APPLICATION_STATUS_MEMBERS = ["ports"] as const;
+
 /** The annotation as read off a kind's schema. */
 export interface ApplicationSourceSlot {
   /** The top-level property holding the child's source. */
   field: string;
   /** Per child block, the keys of the resource field that feeds it. */
   feeds: Partial<Record<ApplicationInputBlock, readonly string[]>>;
+  /** Per member, the keys from the kind's `status:` root of the field reporting it. */
+  status: Partial<Record<(typeof APPLICATION_STATUS_MEMBERS)[number], readonly string[]>>;
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -65,16 +73,24 @@ function pointerSegments(pointer: unknown): string[] | undefined {
   return segments.every((segment) => segment !== "") ? segments : undefined;
 }
 
-/** The feeds a well-formed annotation value names; a malformed part is read as
- *  absent, so nothing beyond the strict half's own refusal follows. */
-function readFeeds(raw: unknown): ApplicationSourceSlot["feeds"] | undefined {
+/** The feeds and status members a well-formed annotation value names; a
+ *  malformed part is read as absent, so nothing beyond the strict half's own
+ *  refusal follows. */
+function readSlot(raw: unknown): Omit<ApplicationSourceSlot, "field"> | undefined {
   if (!isPlainObject(raw)) return undefined;
   const feeds: ApplicationSourceSlot["feeds"] = {};
   for (const block of APPLICATION_INPUT_BLOCKS) {
     const segments = pointerSegments(raw[block]);
     if (segments) feeds[block] = segments;
   }
-  return feeds;
+  const status: ApplicationSourceSlot["status"] = {};
+  if (isPlainObject(raw.status)) {
+    for (const member of APPLICATION_STATUS_MEMBERS) {
+      const segments = pointerSegments(raw.status[member]);
+      if (segments) status[member] = segments;
+    }
+  }
+  return { feeds, status };
 }
 
 /**
@@ -86,8 +102,8 @@ export function readApplicationSourceSlot(schema: unknown): ApplicationSourceSlo
   if (!isPlainObject(schema) || !isPlainObject(schema.properties)) return undefined;
   for (const [field, property] of Object.entries(schema.properties)) {
     if (!isPlainObject(property) || !(APPLICATION_SOURCE_ANNOTATION in property)) continue;
-    const feeds = readFeeds(property[APPLICATION_SOURCE_ANNOTATION]);
-    if (feeds) return { field, feeds };
+    const read = readSlot(property[APPLICATION_SOURCE_ANNOTATION]);
+    if (read) return { field, ...read };
   }
   return undefined;
 }
@@ -186,13 +202,15 @@ const SCHEMA_VALUES = [
 const SCHEMA_LISTS = ["oneOf", "anyOf", "allOf", "items"] as const;
 
 const SHAPE =
-  `The annotation is { variables?, secrets?, ports?, needs? }, each a JSON Pointer from the ` +
-  `resource root to the map that feeds that block of the child application.`;
+  `The annotation is { variables?, secrets?, ports?, needs?, status? }: each block a JSON ` +
+  `Pointer from the resource root to the map that feeds that block of the child ` +
+  `application, and status { ports } a JSON Pointer from the kind's status: root to the ` +
+  `field reporting the child's resolved ports.`;
 
 const quoted = (names: readonly string[]) => names.map((name) => `'${name}'`).join(", ");
 
 /** Whether `keys` names a property the schema declares, through `properties`. */
-function declaresProperty(schema: Record<string, unknown>, keys: readonly string[]): boolean {
+export function declaresProperty(schema: Record<string, unknown>, keys: readonly string[]): boolean {
   let node: unknown = schema;
   for (const key of keys) {
     if (!isPlainObject(node) || !isPlainObject(node.properties) || !(key in node.properties)) {
@@ -207,15 +225,18 @@ function declaresProperty(schema: Record<string, unknown>, keys: readonly string
  * Every annotation a kind's `schema` writes that the readers above cannot honour:
  * one placed anywhere but a named top-level property, a second one, a value that
  * is not `{ variables?, secrets?, ports?, needs? }` of JSON Pointers to distinct
- * properties the schema declares, and a field that is not a literal string — an
- * annotated field marked `x-telo-eval` would hold a source computed at run time,
- * which nothing can follow before the child starts. `at` is where the schema sits
- * in the kind document.
+ * properties the schema declares plus `status: { ports }`, a JSON Pointer to a
+ * property the kind's `status` declares, and a field that is not a literal
+ * string — an annotated field marked `x-telo-eval` would hold a source computed
+ * at run time, which nothing can follow before the child starts. `at` is where
+ * the schema sits in the kind document; `status` is the kind's observed state,
+ * folded along `extends`.
  */
 export function applicationSourceAnnotationProblems(
   kind: string,
   schema: unknown,
   at: readonly (string | number)[] = ["schema"],
+  status?: unknown,
 ): ApplicationSourceAnnotationProblem[] {
   const problems: ApplicationSourceAnnotationProblem[] = [];
   const render = (path: readonly (string | number)[]) =>
@@ -272,16 +293,16 @@ export function applicationSourceAnnotationProblems(
       refuse(annotationPath, `it must be an object. ${SHAPE}`);
       return;
     }
-    const unknown = Object.keys(raw).filter(
-      (key) => !(APPLICATION_INPUT_BLOCKS as readonly string[]).includes(key),
-    );
+    const known: readonly string[] = [...APPLICATION_INPUT_BLOCKS, "status"];
+    const unknown = Object.keys(raw).filter((key) => !known.includes(key));
     if (unknown.length > 0) {
       refuse(
         annotationPath,
         `${unknown.length === 1 ? "key" : "keys"} ${quoted(unknown)} ${unknown.length === 1 ? "is" : "are"} ` +
-          `read by nothing. Known: ${APPLICATION_INPUT_BLOCKS.join(", ")}.`,
+          `read by nothing. Known: ${known.join(", ")}.`,
       );
     }
+    if (raw.status !== undefined) judgeStatus(raw.status, [...annotationPath, "status"]);
     const targets = new Map<string, string>();
     for (const block of APPLICATION_INPUT_BLOCKS) {
       if (raw[block] === undefined) continue;
@@ -310,6 +331,40 @@ export function applicationSourceAnnotationProblems(
         continue;
       }
       targets.set(pointer, block);
+    }
+  };
+
+  const judgeStatus = (raw: unknown, path: readonly (string | number)[]) => {
+    const members = APPLICATION_STATUS_MEMBERS.join(", ");
+    if (!isPlainObject(raw)) {
+      refuse(path, `'status' must be an object naming observed state the child reports: { ${members} }.`);
+      return;
+    }
+    const unknown = Object.keys(raw).filter((key) => !(APPLICATION_STATUS_MEMBERS as readonly string[]).includes(key));
+    if (unknown.length > 0) {
+      refuse(
+        path,
+        `${unknown.length === 1 ? "member" : "members"} ${quoted(unknown)} ${unknown.length === 1 ? "is" : "are"} ` +
+          `read by nothing. The child's observed state a status pointer may name: ${members}.`,
+      );
+    }
+    for (const member of APPLICATION_STATUS_MEMBERS) {
+      if (raw[member] === undefined) continue;
+      const segments = pointerSegments(raw[member]);
+      if (!segments) {
+        refuse(
+          [...path, member],
+          `'status.${member}' must be a JSON Pointer ('/<field>') from the kind's status: root to the ` +
+            `field reporting the child's ${member}.`,
+        );
+        continue;
+      }
+      if (!isPlainObject(status) || !declaresProperty(status, segments)) {
+        refuse(
+          [...path, member],
+          `'${raw[member] as string}' names no property this kind's status: declares.`,
+        );
+      }
     }
   };
 

@@ -24,7 +24,7 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8911 }
+    ports: { http: 0 }
     needs: { state: { path: !cel "variables.stateRoot.joinPath('streaming-export-import')" } }
 targets:
   - !ref app
@@ -40,14 +40,17 @@ steps:
           contentType: text/csv
           content: !interpolate "${{ steps.run.result.id }}-ada,pro\n${{ steps.run.result.id }}-grace,free\n${{ steps.run.result.id }}-lin,enterprise\n"
   - name: upload
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:8911/api/import" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/import"
       headers: { content-type: !cel "steps.encode.result.contentType" }
       body: !cel "steps.encode.result.output"
   - name: rows
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8911/api/accounts" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/accounts" }
   - name: page
-    invoke: { kind: HttpClient.Request, method: GET, url: "http://127.0.0.1:8911/" }
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

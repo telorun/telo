@@ -99,6 +99,7 @@ describe("kernel.load analyzeOnly warm pass", () => {
         "ports:",
         "  http:",
         "    env: HTTP_PORT",
+        "    protocol: http",
         "    default: 8080",
         "",
       ].join("\n"),

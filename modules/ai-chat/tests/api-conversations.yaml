@@ -26,6 +26,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: .telo/ai-chat-tests
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets: [!ref test]
 ---
 kind: SQLite.Connection
@@ -57,76 +58,83 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 19413 }
+    listen: { port: !cel "ports.http" }
     mounts:
       - { path: /chat, mount: !ref chatApi }
 targets: [!ref server]
 steps:
   - name: start0
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19413/chat/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { message: hi, attachments: [] }
   - name: end0
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19413/chat/turns/${{ steps.start0.result.body.turn }}/events", responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns/${{ steps.start0.result.body.turn }}/events", responseType: text }
   - name: rename0
     invoke: { kind: HttpClient.Request, method: PATCH }
     inputs:
-      url: !interpolate "http://127.0.0.1:19413/chat/conversations/${{ steps.start0.result.body.conversation }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations/${{ steps.start0.result.body.conversation }}"
       headers: { content-type: application/json }
       body: { title: x one }
   - name: start1
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19413/chat/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { message: hi, attachments: [] }
   - name: end1
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19413/chat/turns/${{ steps.start1.result.body.turn }}/events", responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns/${{ steps.start1.result.body.turn }}/events", responseType: text }
   - name: rename1
     invoke: { kind: HttpClient.Request, method: PATCH }
     inputs:
-      url: !interpolate "http://127.0.0.1:19413/chat/conversations/${{ steps.start1.result.body.conversation }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations/${{ steps.start1.result.body.conversation }}"
       headers: { content-type: application/json }
       body: { title: x two }
   - name: start2
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19413/chat/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { message: hi, attachments: [] }
   - name: end2
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19413/chat/turns/${{ steps.start2.result.body.turn }}/events", responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns/${{ steps.start2.result.body.turn }}/events", responseType: text }
   - name: rename2
     invoke: { kind: HttpClient.Request, method: PATCH }
     inputs:
-      url: !interpolate "http://127.0.0.1:19413/chat/conversations/${{ steps.start2.result.body.conversation }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations/${{ steps.start2.result.body.conversation }}"
       headers: { content-type: application/json }
       body: { title: other }
   - name: start3
-    invoke: { kind: HttpClient.Request, method: POST, url: "http://127.0.0.1:19413/chat/turns" }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns"
       headers: { content-type: application/json }
       body: { message: hi, attachments: [] }
   - name: end3
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19413/chat/turns/${{ steps.start3.result.body.turn }}/events", responseType: text }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/turns/${{ steps.start3.result.body.turn }}/events", responseType: text }
   - name: rename3
     invoke: { kind: HttpClient.Request, method: PATCH }
     inputs:
-      url: !interpolate "http://127.0.0.1:19413/chat/conversations/${{ steps.start3.result.body.conversation }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations/${{ steps.start3.result.body.conversation }}"
       headers: { content-type: application/json }
       body: { title: x three }
   - name: everyone
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19413/chat/conversations?sort=-updatedAt&limit=100" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?sort=-updatedAt&limit=100" }
   - name: oldestFirst
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19413/chat/conversations?sort=updatedAt&limit=100" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?sort=updatedAt&limit=100" }
   - name: first
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19413/chat/conversations?title.contains=x&sort=-updatedAt&limit=2" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?title.contains=x&sort=-updatedAt&limit=2" }
   - name: second
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !interpolate "http://127.0.0.1:19413/chat/conversations?title.contains=x&sort=-updatedAt&limit=2&cursor=${{ steps.first.result.body.next }}" }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?title.contains=x&sort=-updatedAt&limit=2&cursor=${{ steps.first.result.body.next }}" }
   - name: pages
     invoke: { kind: Assert.Equals }
     inputs:
@@ -145,13 +153,15 @@ steps:
   - name: archive
     invoke: { kind: HttpClient.Request, method: PATCH }
     inputs:
-      url: !interpolate "http://127.0.0.1:19413/chat/conversations/${{ steps.start2.result.body.conversation }}"
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations/${{ steps.start2.result.body.conversation }}"
       headers: { content-type: application/json }
       body: { archived: true }
   - name: archivedOnly
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19413/chat/conversations?archived=true" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?archived=true" }
   - name: activeOnly
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19413/chat/conversations?archived=false" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?archived=false" }
   - name: archivedFilter
     invoke: { kind: Assert.Equals }
     inputs:
@@ -160,13 +170,17 @@ steps:
         active: !cel "steps.activeOnly.result.body.total"
       expected: { archived: [other], active: 3 }
   - name: unlistedFilter
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19413/chat/conversations?title.eq=x" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?title.eq=x" }
   - name: unlistedSort
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19413/chat/conversations?sort=title" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?sort=title" }
   - name: tooMany
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19413/chat/conversations?limit=101" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?limit=101" }
   - name: oldQuery
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19413/chat/conversations?q=x" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/chat/conversations?q=x" }
   - name: refused
     invoke: { kind: Assert.Equals }
     inputs:

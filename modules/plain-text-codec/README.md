@@ -25,7 +25,7 @@ imports:
   Http: oci://ghcr.io/telorun/http-server@0.38.0
   Stream: oci://ghcr.io/telorun/stream@0.5.0
 ports:
-  http: { env: PORT, default: 3000 }
+  http: { env: PORT, protocol: http, default: 3000 }
 targets: [ !ref Server ]
 ---
 kind: Stream.Of

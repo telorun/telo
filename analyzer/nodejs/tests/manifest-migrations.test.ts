@@ -1562,3 +1562,62 @@ describe("add-key and the ancestor selector", () => {
     expect(again.migrations.rewrites).toHaveLength(0);
   });
 });
+
+describe("the entryOf selector and a list withoutKey", () => {
+  const scope = { inKind: ["Telo.Application"], under: ["ports"] };
+  const read = (match: Record<string, unknown>) =>
+    parseMigrationEntry("test.json", {
+      id: "test-entry",
+      code: "TEST_ENTRY",
+      severity: "warning",
+      reason: "r",
+      rules: [{ match, patch: [{ op: "add-key", key: "protocol", value: "http" }] }],
+    });
+
+  it("refuses at entry-read an entryOf outside under, beside a value test or a wildcard, and a malformed withoutKey", () => {
+    expect(() => read({ entryOf: "ports", inKind: ["Telo.Application"], under: ["variables"] })).toThrow(
+      /'match.entryOf' must be one of 'match.under'/,
+    );
+    expect(() => read({ entryOf: "ports", key: "protocol", ...scope })).toThrow(/exactly one of 'key', 'scalar' or 'entryOf'/);
+    expect(() => read({ entryOf: "ports", ...scope, value: 1 })).toThrow(/'match.value' does not apply to an 'entryOf' rule/);
+    expect(() => read({ entryOf: "ports", inKind: ["*"], under: ["ports"] })).toThrow(/may not reach '\*'/);
+    expect(() => read({ entryOf: "ports", ...scope, withoutKey: [] })).toThrow(/'match.withoutKey' must be/);
+    expect(() => read({ entryOf: "ports", ...scope, withoutKey: ["a", ""] })).toThrow(/'match.withoutKey' must be/);
+  });
+
+  it("rewrites each legacy port entry in the file and leaves the current spelling alone", () => {
+    const text = [
+      "kind: Telo.Application",
+      "metadata: { name: App }",
+      "ports:",
+      "  web: { env: PORT, default: 8080 }",
+      "  api:",
+      "    env: API_PORT",
+      "    protocol: tcp",
+      "  dns: { env: DNS_PORT, protocol: udp }",
+      "  sync: { env: SYNC_PORT, protocol: dns, transport: udp }",
+      "",
+    ].join("\n");
+    const migrated = migrateFileText({
+      source: "/ws/telo.yaml",
+      text,
+      documents: parseAllDocuments(text, { customTags: defaultCustomTags() }),
+      manifests: parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: false }).manifests,
+    });
+    expect(migrated!.unwritable).toEqual([]);
+    expect(migrated!.text).toBe(
+      [
+        "kind: Telo.Application",
+        "metadata: { name: App }",
+        "ports:",
+        "  web: { env: PORT, default: 8080, protocol: http }",
+        "  api:",
+        "    env: API_PORT",
+        "    protocol: http",
+        "  dns: { env: DNS_PORT, transport: udp }",
+        "  sync: { env: SYNC_PORT, protocol: dns, transport: udp }",
+        "",
+      ].join("\n"),
+    );
+  });
+});

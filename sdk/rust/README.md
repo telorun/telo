@@ -18,7 +18,7 @@ The split is a Rust packaging boundary only: each file still twins its Node coun
 
 > **Status:** Both backends are implemented. `napi` loads a controller into the Node.js kernel; `native` loads one into the Rust kernel (`kernel/rust`) over the C ABI in `telorun-abi`.
 
-- **Controller trait** (`Controller`) — author-facing contract with `register`, `create`, `invoke`, and `snapshot` hooks. Implement on your struct, add `#[controller]` to the impl block, and the SDK generates the FFI bindings.
+- **Controller trait** (`Controller`) — author-facing contract with `register`, `create`, `init`, `run`, `invoke`, and `snapshot` hooks. Implement on your struct, add `#[controller]` to the impl block, and the SDK generates the FFI bindings for the hooks the block defines.
 - **Resource context** (`ResourceContext`) — per-resource handle passed to `create`. Exposes `create_type_validator(type_ref)` for resolving named or inline schemas into a `DataValidator`, and `kernel_instance_id()`, the kernel instance that owns the resource (the controller protocol's session): opaque, unique in the process, fixed for the kernel's life. Key in-process state every resource of one application must share by it, never a `static` — one process may run several kernels. It is `Ok(None)` from a host carrying none: a Node kernel released before it, and the Rust kernel, whose `abi=telo-3` carries no session. And `now()`, the current instant on the kernel's clock as a `Timestamp`, read fresh on each call — the Node kernel's `ctx.now()` under the napi backend, so a shifted clock (`TELO_HOST_CLOCK_START`) reaches it; the system clock under the native backend, which is exact because the Rust kernel refuses `TELO_HOST_CLOCK_START` (`ERR_HOST_VALUE_UNSUPPORTED`) rather than run with a clock it cannot hand on. **Polyglot debt:** a native backend speaking a carrier that opens sessions owes the session's `clockOffsetMs` (`Session.Open`) added to the system clock.
 - **Metrics** (`ResourceContext::meter()` / `controller_meter()`) — a `Meter` creating counters, up-down counters, histograms and gauges you record to, and observable counters, up-down counters and gauges whose callback fills an `ObservableResult` once per collection, answering a registration whose `remove()` belongs in the inverse of whatever registered it. Instruments of `meter()` are reported under the module that declares the resource, those of `controller_meter()` — what a controller records about itself — under the module that declares its kind. Under the napi backend they are the Node kernel's `ctx.meter` / `ctx.controllerMeter`: a name under `telo.`, or one created before with another kind or unit, is refused with `ERR_METRIC_INSTRUMENT_CONFLICT`, and recording costs nothing while the application attaches no metric sink. A callback's `Err` or panic is logged by the kernel and its observations are left out. Under the native backend every instrument records nothing, since the Rust kernel refuses `metrics:`. **Polyglot debt:** that meter checks no instrument identity.
 - **Schema validation** (`DataValidator`) — `validate(data)` returns `Ok(())` when the value conforms, otherwise a structured error.
@@ -129,7 +129,69 @@ Omit it and the entry defaults to the snake_case of the type, *and* the crate's 
 
 The entry means the same thing on both backends. Natively it names the exported C symbol; under napi it becomes the export *namespace*, so the Node loader projects `module.<entry>.create`. That is also what lets one crate carry several controllers under napi, where every bridge would otherwise export a flat `create` / `register`.
 
-Today the SDK covers `Telo.Runnable` / `Telo.Invocable` capabilities. `Service`, `Mount`, and `Provider` are not yet in the trait set and are added as controllers need them.
+The SDK covers `Telo.Invocable` (`invoke`), `Telo.Service` and `Telo.Runnable` (`init` and `run`). `Mount`, `Provider` and `Sink` are not yet in the trait set and are added as controllers need them. The Rust kernel hosts `Telo.Invocable` alone: it refuses every other capability at load, and refuses a controller defining `init` when it creates one, since `abi=telo-3` has no slot to call it through.
+
+## Services and runnables
+
+`init` and `run` each RETURN what undoes them, as an `EffectChain` — there is no teardown hook (`kernel/specs/revertible-effects.md`). The kernel executes the chain, keeps each step's inverse in the entry point's frame and unwinds the frame last-in-first-out at teardown, or at once when a later step fails.
+
+- **`init(&self, ctx: &dyn ResourceContext)`** — allocates, performs no externally visible I/O. Called on the Node kernel's own thread.
+- **`run(&self, ctx: &dyn RunContext)`** — makes the resource reachable; a service returns once it is. Only a `Send + Sync` controller can define it: the napi backend calls it on a thread of its own, since what it asks of the kernel waits on the kernel's thread.
+- **`EffectChain`** — `EffectChain::new().effect(reason, body)`, each `body` a closure returning `Ok(inverse(...))` for what it allocated or `Ok(None)` for nothing to undo. Steps do not hand results to each other; a body captures what its inverse needs. Bodies and inverses run off the kernel's thread, so either may wait on it.
+- **`RunContext`** — handed to `run` and nothing else, borrowed for the call: a claim cannot be written in `create` or `init` (it does not compile), and nothing built on it outlives `run` except what `run` returns. It carries `cancellation()` (the run's token), `acquire_hold(reason)` — a kernel hold, which keeps the application running while held, answered as the inverse that releases it, to place in the chain — and the claim.
+
+**A held socket is claimed, not bound** (`kernel/specs/controller-protocol.md` §9.4). A kind typing an endpoint `Telo.ListenAddress` claims the endpoint's port in `run` before binding it, and serves the held socket instead when the claim answers one — a socket the embedding host holds, or one a kernel bound for a port supplied `0`:
+
+- `claim_listener(port)` answers a `ClaimedListener` — `address()`, `supplied_by()` (`ListenerSupplier::Host` or `Kernel`), a blocking `accept()` and `release()` — or `None`, and the server binds as usual then. `accept()` yields each connection handed over as a `HandedConnection`: `peer()`, `std::io::Read` (beginning with the bytes the holder read while admitting it; `Ok(0)` is the peer's end, and a connection that failed reads as an error, never as its end), `std::io::Write` (returning once the bytes are taken) and `close(error)`, which ends it, or with a `CloseError { code, message }` resets it. A connection dropped unclosed is ended. After the release, `accept()` yields the connections handed over before it, then `None`.
+- `claim_datagram_listener(port)` answers a `ClaimedDatagramListener` — the same `address()`, `supplied_by()` and `release()`, a blocking `recv()` yielding a `HandedDatagram { peer, data }`, one whole datagram, and `send(data, peer)` — or `None`. `send` returns once the datagram is taken and is refused, as `ERR_INVALID_VALUE`, only for what is decided before the socket: after the release, a `peer` outside the numeric grammar (`read_peer`: an IPv4 address, or a bracketed IPv6 one with an optional `%zone`, then `:` and a port 1–65535 — never a name, so nothing resolves one), or more than `MAX_DATAGRAM_BYTES` (65535). The socket's own refusal is dropped and logged by the kernel as `telo.listener.send_refused`.
+- A port another server already claimed is `ERR_LISTENER_CLAIMED`. Both claimed types are `Send + Sync`: share one through an `Arc` between the thread serving it and the inverse that releases it.
+- Under napi, at most 128 connections wait for `accept()` — one arriving past them is closed with `ECONNREFUSED` — and at most 262144 bytes of datagrams wait for `recv()`; one that would pass that is dropped, as a full receive buffer drops one.
+- `listener_claim_answer_form(transport, answer)` reads a `Listener.Claim` answer for a carrier's controller end, refusing one in the other transport's form as `ERR_CONTROLLER_PROTOCOL_VIOLATION`. The Rust SDK speaks no carrier yet; the generation-10 carrier implements the same `RunContext` members over §8 channels.
+
+```rust
+use std::io::Write;
+use std::sync::Arc;
+use telorun_sdk::{
+    controller, inverse, ClaimedListener, Controller, ControllerError, EffectChain, ResourceContext, Result, RunContext, Value,
+};
+
+pub struct Hello { port: u16 }
+
+#[controller]
+impl Controller for Hello {
+    fn create(manifest: Value, ctx: &dyn ResourceContext) -> Result<Self> {
+        let port = manifest["listen"]["port"].as_u64().and_then(|port| u16::try_from(port).ok());
+        Ok(Hello { port: port.ok_or_else(|| ControllerError::new("ERR_HELLO_PORT", "listen.port is no port"))? })
+    }
+
+    fn run(&self, ctx: &dyn RunContext) -> Result<EffectChain> {
+        let hold = ctx.acquire_hold("hello")?;
+        let Some(claim) = ctx.claim_listener(self.port)? else {
+            return Err(ControllerError::new("ERR_HELLO_UNHELD", "no socket is held for the port"));
+        };
+        let claim = Arc::new(claim);
+        let serving = claim.clone();
+        std::thread::spawn(move || {
+            if let Err(err) = greet_each(&serving) {
+                eprintln!("hello: {err}");
+            }
+        });
+        Ok(EffectChain::new()
+            .effect("kernel hold", move || Ok(Some(hold)))
+            .effect("held socket", move || Ok(inverse(move || claim.release()))))
+    }
+}
+
+fn greet_each(claim: &ClaimedListener) -> Result<()> {
+    while let Some(mut connection) = claim.accept()? {
+        connection.write_all(b"hello\n").map_err(|err| ControllerError::new("ERR_HELLO_WRITE", err.to_string()))?;
+        connection.close(None)?;
+    }
+    Ok(())
+}
+```
+
+Under napi the bridge exports `run` as `runWith(ctx, invokeCtx)`, which the Node kernel's loader projects as the instance's `run`, handed the resource context `create` received.
 
 ## Errors
 

@@ -1,0 +1,7 @@
+units:
+  modules/http-server: Added
+body: "`Http.Server` `listen` is a `Telo.ListenAddress` (http, https under TLS): the
+  `tls` setting moved from the top level to `listen.tls`, and a legacy top-level `tls`
+  is rewritten by the library migration `DEPRECATED_HTTP_SERVER_TLS` (`telo migrate`
+  writes it back). A port wired into a TLS server declares `protocol: https`, and a
+  loopback `listen.address` on a network port is refused."

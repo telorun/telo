@@ -27,12 +27,13 @@ imports:
   Http: ../../http-client
   Server: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
 kind: Http.Client
 metadata: { name: echoClient }
-baseUrl: http://127.0.0.1:8877/v1
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
 ---
 kind: Http.Request
 metadata: { name: echoRequest }
@@ -90,7 +91,7 @@ with:
                   usage: { input_tokens: 7, output_tokens: 3, total_tokens: 10 }
   - kind: Server.Server
     metadata: { name: echoServer }
-    listen: { port: 8877 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Fake Responses API, version: 1.0.0 } }
     mounts:
       - path: /v1

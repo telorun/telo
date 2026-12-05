@@ -17,18 +17,20 @@ with:
   - kind: App.Instance
     metadata: { name: fixture }
     source: ./__fixtures__/library-pages/telo.yaml
-    ports: { http: 19318 }
+    ports: { http: 0 }
 targets:
   - !ref fixture
 steps:
   - name: app
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19318/admin/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/app" }
   - name: layout
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:19318/admin/_telo/ui/layout?id=' + steps.app.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.layout"
   - name: page
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:19318/admin/_telo/ui/page?path=/reports" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/reports" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:

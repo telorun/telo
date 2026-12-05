@@ -24,6 +24,7 @@ imports:
   HttpClient: ../../http-client
   Server: ../../http-server
   Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref anthropicChecksClean
   - !ref openaiChecksClean
@@ -46,18 +47,12 @@ value: {}
 kind: HttpClient.Request
 metadata: { name: askAnthropic }
 method: POST
-client:
-  kind: HttpClient.Client
-  baseUrl: http://127.0.0.1:8919
-  throwOnHttpError: false
+client: { kind: HttpClient.Client, throwOnHttpError: false }
 ---
 kind: HttpClient.Request
 metadata: { name: askOpenai }
 method: POST
-client:
-  kind: HttpClient.Client
-  baseUrl: http://127.0.0.1:8920
-  throwOnHttpError: false
+client: { kind: HttpClient.Client, throwOnHttpError: false }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -137,7 +132,7 @@ with:
                   data: [DONE]
   - kind: Server.Server
     metadata: { name: vendors }
-    listen: { port: 8918 }
+    listen: { port: !cel "ports.http" }
     openapi: { info: { title: Fake vendor endpoints, version: 1.0.0 } }
     mounts:
       - path: /anthropic/v1
@@ -147,35 +142,35 @@ with:
   - kind: App.Instance
     metadata: { name: anthropicApp }
     source: ./__fixtures__/swap-stream/anthropic-app.yaml
-    variables: { endpoint: http://127.0.0.1:8918/anthropic/v1 }
-    ports: { http: 8919 }
+    variables: { endpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/anthropic/v1" }
+    ports: { http: 0 }
   - kind: App.Instance
     metadata: { name: openaiApp }
     source: ./__fixtures__/swap-stream/openai-app.yaml
-    variables: { endpoint: http://127.0.0.1:8918/openai/v1 }
-    ports: { http: 8920 }
+    variables: { endpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/openai/v1" }
+    ports: { http: 0 }
 targets:
   - !ref vendors
   - !ref anthropicApp
   - !ref openaiApp
 steps:
   - name: anthropicStreams
-    inputs: { url: /ask, body: { question: ping } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.anthropicApp.status.ports.http }}/ask", body: { question: ping } }
     invoke: !ref askAnthropic
   - name: openaiStreams
-    inputs: { url: /ask, body: { question: ping } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.openaiApp.status.ports.http }}/ask", body: { question: ping } }
     invoke: !ref askOpenai
   - name: anthropicStreamLimited
-    inputs: { url: /ask, body: { question: slow down } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.anthropicApp.status.ports.http }}/ask", body: { question: slow down } }
     invoke: !ref askAnthropic
   - name: openaiStreamLimited
-    inputs: { url: /ask, body: { question: slow down } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.openaiApp.status.ports.http }}/ask", body: { question: slow down } }
     invoke: !ref askOpenai
   - name: anthropicLimited
-    inputs: { url: /ask/complete, body: { question: slow down } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.anthropicApp.status.ports.http }}/ask/complete", body: { question: slow down } }
     invoke: !ref askAnthropic
   - name: openaiLimited
-    inputs: { url: /ask/complete, body: { question: slow down } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.openaiApp.status.ports.http }}/ask/complete", body: { question: slow down } }
     invoke: !ref askOpenai
   # A forwarded stream is one JSON record a line: its text deltas in order, the
   # type it ended on, and the code a terminal error record names.

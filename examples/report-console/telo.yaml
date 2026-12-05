@@ -31,7 +31,7 @@ targets:
     invoke: !ref openApp
     inputs:
       url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
-ports: { http: { env: PORT, protocol: tcp, default: 8140 } }
+ports: { http: { env: PORT, protocol: http, default: 8140 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 ---
 # What the sign-in check answers: whether a session is open, and why the last

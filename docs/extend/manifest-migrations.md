@@ -129,8 +129,9 @@ The vocabulary is closed on purpose. Every operation has a known YAML edit form,
 
 | key | required | meaning |
 | --- | --- | --- |
-| `key` | one of `key` / `scalar` | the mapping key this rule rewrites |
-| `scalar` | one of `key` / `scalar` | an untagged string scalar (a mapping value or a sequence item, never a key) whose text has this shape: `lone-hole` or `interpolated`, read by the hole grammar every tag with holes shares |
+| `key` | one of `key` / `scalar` / `entryOf` | the mapping key this rule rewrites |
+| `entryOf` | one of `key` / `scalar` / `entryOf` | each entry of the mapping at this top-level key, whatever it is named (`ports.<name>`); must be one of `under`, with no value test, sibling or wildcard |
+| `scalar` | one of `key` / `scalar` / `entryOf` | an untagged string scalar (a mapping value or a sequence item, never a key) whose text has this shape: `lone-hole` or `interpolated`, read by the hole grammar every tag with holes shares |
 | `inKind` | yes | document `kind:` values this rule may match in |
 | `under` | yes | top-level document keys; the match must be at or below one of them |
 | `value` / `valueOneOf` | no | the value must equal this / be one of these |
@@ -140,7 +141,7 @@ The vocabulary is closed on purpose. Every operation has a known YAML edit form,
 | `notUnder` | no | narrows within `under` — e.g. the data-bearing JSON Schema keywords |
 | `inSchema` | no | narrows to a JSON **schema region** — see below |
 | `ancestor` | no | `{ path, key, value }`: the matched path ends in `path` (which ends at the matched key), and the mapping holding `path`'s first key holds `key` with the scalar `value` |
-| `withoutKey` | no | the matched value must be a mapping that does not hold this key |
+| `withoutKey` | no | the matched value must be a mapping holding none of these keys — one key, or a list |
 
 ### Telling a spelling apart by its shape
 
@@ -151,6 +152,10 @@ A pattern is **evaluated as RE2**, by the same engine CEL's `matches` uses, in e
 ### Placing a member by where it is written
 
 A key name alone reaches every mapping that spells it: `code` is a member of a catch list's error binding and of countless other schemas. `ancestor` places a match by the structure around it instead — a fixed suffix of the path ending at the matched key, whose head sits in a mapping carrying a given key and value — and `withoutKey` leaves a node the current spelling already reached alone. The core entry `caught-member-marks` is the user: the `code` and `data` members of an `error` binding in an `x-telo-context` written beside `x-telo-outcome-list: catches` gain `x-telo-caught-member: code` / `data` (`add-key`), where they carry no mark (`DEPRECATED_IMPLICIT_CAUGHT_MEMBER`). A published `notFoundHandler.catches` that declares no context at all gains the `x-telo-context` of what `http-server` 0.39.1 binds there at run time — `request`, and `error` with `code`, `message` and `data`, marks included, and nothing that runtime does not bind (`problem`, `error.displayMessage`) — written by one `add-key` of a mapping, placed by `ancestor` (`properties` / `notFoundHandler` / `properties` / `catches` inside an object schema) and left alone by `withoutKey: x-telo-context` wherever a context is already written.
+
+### Selecting an entry the author named
+
+A map whose keys the author chooses — an Application's `ports:` — holds entries no `key` can spell. `entryOf: ports` selects each of them: the value under every key of the mapping at that top-level key. The core entry `port-transport-protocol` is the user: a port entry holding neither `protocol` nor `transport` gains `protocol: http` (`entryOf: ports`, `withoutKey: [protocol, transport]`, `add-key`), while `protocol: tcp` becomes `http` and `protocol: udp` is renamed to `transport` by ordinary `key` rules (`DEPRECATED_PORT_TRANSPORT_PROTOCOL`).
 
 ### The one region a kind list cannot name
 

@@ -50,7 +50,7 @@ requires:
   # 0.117.0: the database is a `needs:` entry of the application, a key an older
   # analyzer refuses on a `Telo.Application`, and `postgres@0.9.0` opens a
   # connection over it.
-  telo: ">=0.142.0"
+  telo: ">=unreleased"
 imports:
   Http: ../../modules/http-server
   Sql: ../../modules/sql
@@ -126,7 +126,7 @@ imports:
       ingestRev: !cel "variables.ingestRev"
       allowLocalRefs: !cel "variables.allowLocalRefs"
       builtinsRef: !cel "variables.builtinsRef"
-ports: { http: { env: PORT, default: 8040 } }
+ports: { http: { env: PORT, default: 8040, protocol: http } }
 needs:
   # The vector index stores embeddings in pgvector, checked against the live
   # server when the connection starts.
@@ -156,7 +156,7 @@ variables:
   # due exactly once — the whole-registry re-ingest control, and what a change to
   # what ingest EXTRACTS is deployed with. Per-version and per-module re-ingest
   # is a write to `version_ingest.ingest_rev` instead; see the README.
-  ingestRev: { env: INGEST_REV, type: integer, default: 12 }
+  ingestRev: { env: INGEST_REV, type: integer, default: 13 }
   # Where the built-in vocabulary is published — one version per telo release,
   # the module every `Telo.<Kind>` names. Registered on every boot, so a
   # deployment tracks it whatever SEED_REFS says, and the one ref a

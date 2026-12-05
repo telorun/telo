@@ -25,22 +25,25 @@ with:
   - kind: App.Instance
     metadata: { name: app }
     source: ../telo.yaml
-    ports: { http: 8141 }
+    ports: { http: 0 }
 targets:
   - !ref app
 steps:
   - name: app
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8141/_telo/ui/app" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/app" }
   - name: polishApp
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8141/_telo/ui/app" }
-    inputs: { headers: { accept-language: "pl-PL, en;q=0.5" } }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/app", headers: { accept-language: "pl-PL, en;q=0.5" } }
   - name: page
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8141/_telo/ui/page?path=/" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page?path=/" }
   - name: polishPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8141/_telo/ui/page?path=/" }
-    inputs: { headers: { accept-language: pl } }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page?path=/", headers: { accept-language: pl } }
   - name: projectsPage
-    invoke: { kind: HttpClient.Request, url: "http://127.0.0.1:8141/_telo/ui/page?path=/projects" }
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page?path=/projects" }
 
   # The nodes the checks below read, by name.
   - name: nodes

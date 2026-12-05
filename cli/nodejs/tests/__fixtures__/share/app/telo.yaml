@@ -1,8 +1,7 @@
 kind: Telo.Application
 metadata: { name: WebhookDemo }
 ports:
-  http: { env: PORT, default: 8080 }
-  admin: { env: ADMIN_PORT, default: 9090 }
-  stats: { env: STATS_PORT, protocol: udp, default: 8125 }
-needs:
-  site: { kind: Telo.PublicUrl, parameters: { port: http } }
+  http: { env: PORT, default: 8080, protocol: http }
+  admin: { env: ADMIN_PORT, default: 9090, protocol: http }
+  stats: { env: STATS_PORT, protocol: statsd, transport: udp, default: 8125 }
+needs: { site: { kind: Telo.PublicUrl, parameters: { port: http } } }

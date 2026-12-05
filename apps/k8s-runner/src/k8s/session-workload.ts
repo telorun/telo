@@ -59,6 +59,7 @@ import {
 import {
   buildSessionService,
   createOrReplace,
+  backendFor,
   endpointsFor,
   hostForPort,
   hostsForPort,
@@ -409,7 +410,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
     const agent = this.agentEndpoint();
     this.callbacks.onStatus({
       kind: "running",
-      endpoints: endpointsFor(this.deps.config, this.spec.sessionId, allPorts(this.apps), Boolean(this.deps.router)),
+      endpoints: endpointsFor(this.deps.config, this.spec.sessionId, allPorts(this.apps), this.deps.router?.layer),
       ...(agent ? { agent } : {}),
     });
     for (const supervisor of rt.supervisors.values()) supervisor.report();
@@ -606,7 +607,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
   private agentEndpoint(): RunnerEndpoint | undefined {
     const port = this.agent?.port;
     if (port === undefined) return undefined;
-    return endpointsFor(this.deps.config, this.spec.sessionId, [{ port, protocol: "tcp" }], Boolean(this.deps.router))[0];
+    return endpointsFor(this.deps.config, this.spec.sessionId, [agentMapping(port)], this.deps.router?.layer)[0];
   }
 
   /** Every port the session's Service and routing objects carry: the apps'
@@ -614,7 +615,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
   private routedPorts(): PortMapping[] {
     const port = this.agent?.port;
     const ports = allPorts(this.apps);
-    return port === undefined ? ports : [...ports, { port, protocol: "tcp" as const }];
+    return (port === undefined ? ports : [...ports, agentMapping(port)]).filter((p) => p.exposure === "network");
   }
 
   /** Publish and report `running`, in a turn of the pod's queue. A failed
@@ -629,7 +630,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
       if (this.runtime !== rt) return;
       const reason = unpublished(err);
       for (const p of this.routedPorts()) {
-        if (p.protocol !== "tcp") continue;
+        if (backendFor(p, this.deps.router?.layer) === undefined) continue;
         this.callbacks.onRoute(this.ownerOf(p.port), {
           host: hostForPort(this.deps.config, this.spec.sessionId, p.port),
           port: p.port,
@@ -695,7 +696,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
   private originsOf(ports: PortMapping[]): Map<string, number> {
     const origins = new Map<string, number>();
     for (const p of ports) {
-      if (p.protocol !== "tcp" || p.port === this.agent?.port) continue;
+      if (backendFor(p, this.deps.router?.layer) === undefined || p.port === this.agent?.port) continue;
       for (const host of hostsForPort(this.deps.config, this.spec.sessionId, p, ports)) {
         origins.set(originOf(host), p.port);
       }
@@ -708,7 +709,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
   private reportUnroutedHosts(rt: PodRuntime, kept: PortMapping[], reason: string): void {
     const ports = this.routedPorts();
     for (const p of kept) {
-      if (p.protocol !== "tcp") continue;
+      if (backendFor(p, this.deps.router?.layer) === undefined) continue;
       for (const host of hostsForPort(this.deps.config, this.spec.sessionId, p, ports)) {
         if (rt.served.has(originOf(host))) continue;
         this.callbacks.onRoute(this.ownerOf(p.port), { host, port: p.port, state: "unprogrammed", reason });
@@ -745,7 +746,7 @@ export class KubernetesSessionWorkload implements BackendWorkload {
     if (this.runtime !== rt || !app) return;
     const { config } = this.deps;
     const sessionId = this.spec.sessionId;
-    const routed = Boolean(this.deps.router);
+    const layer = this.deps.router?.layer;
 
     const current = app.ports;
     const before = new Map(current.map((p) => [portKey(p), p]));
@@ -767,17 +768,17 @@ export class KubernetesSessionWorkload implements BackendWorkload {
     for (const other of this.apps) {
       if (other.name === appName) continue;
       for (const p of other.ports) {
-        taken.set(portKey(p), `another app in this session already declares ${p.protocol} port ${p.port}`);
+        taken.set(portKey(p), `another app in this session already declares ${p.transport} port ${p.port}`);
       }
     }
     if (this.agent?.port !== undefined) {
       taken.set(
-        portKey({ port: this.agent.port, protocol: "tcp" }),
+        portKey({ port: this.agent.port, transport: "tcp" }),
         `this session's co-resident agent '${this.agent.name}' listens on tcp port ${this.agent.port}`,
       );
     }
     for (const r of reservedPortsFor()) {
-      taken.set(portKey(r), `this runner reserves ${r.protocol} port ${r.port} for ${r.purpose}`);
+      taken.set(portKey({ port: r.port, transport: r.protocol }), `this runner reserves ${r.protocol} port ${r.port} for ${r.purpose}`);
     }
     const rejected = added.filter((p) => taken.has(portKey(p)));
     const accepted = added.filter((p) => !taken.has(portKey(p)));
@@ -807,8 +808,8 @@ export class KubernetesSessionWorkload implements BackendWorkload {
     if (this.runtime !== rt) return revert();
     if (!portsChanged) return;
     this.callbacks.onEndpoints(appName, {
-      ...(accepted.length > 0 ? { added: endpointsFor(config, sessionId, accepted, routed) } : {}),
-      ...(removed.length > 0 ? { removed: endpointsFor(config, sessionId, removed, routed) } : {}),
+      ...(accepted.length > 0 ? { added: endpointsFor(config, sessionId, accepted, layer) } : {}),
+      ...(removed.length > 0 ? { removed: endpointsFor(config, sessionId, removed, layer) } : {}),
       ...(rejected.length > 0
         ? { rejected: rejected.map((p) => ({ port: p.port, reason: taken.get(portKey(p))! })) }
         : {}),
@@ -937,6 +938,11 @@ function withAgentToken(agent: RunnerAgent | undefined, token: string | undefine
 
 function copyApp(app: BackendAppSpec): BackendAppSpec {
   return { ...app, ports: app.ports.map((p) => ({ ...p })) };
+}
+
+/** The agent's port reaches the session's Service and routes as a tcp http port. */
+function agentMapping(port: number): PortMapping {
+  return { port, protocol: "http", transport: "tcp", exposure: "network" };
 }
 
 function allPorts(apps: BackendAppSpec[]): PortMapping[] {

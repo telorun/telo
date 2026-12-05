@@ -1,0 +1,10 @@
+units:
+  analyzer: Added
+  kernel: Added
+body: A root `ports:` entry no listen endpoint reaches — no `Telo.ListenAddress` port
+  reads it directly, through a library input fed from `ports.*`, or as a child
+  application's port — is the warning `PORT_LISTENER_UNDECLARED`. The kernel refuses
+  each such entry whose socket is held (supplied `0`, or held by the host or an ancestor
+  application) at load, before any controller runs, as `ERR_PORT_LISTENER_UNDECLARED`,
+  naming the entry, its env var and the fix; a port supplied as a concrete number boots
+  as before. An application with `!if` / `!switch` choices gets no mark yet.

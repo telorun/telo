@@ -1,9 +1,29 @@
 # Serving HTTPS
 
-`tls` on an `Http.Server` makes it speak HTTPS, optionally with mutual TLS.
+`listen.tls` on an `Http.Server` makes it speak HTTPS, optionally with mutual TLS.
 Omitted, the server speaks plain HTTP — leave it unset behind a TLS-terminating
 proxy, and read the certificate the proxy forwards with
 [`forwardedClientCertificate`](#a-certificate-forwarded-by-a-proxy).
+
+A port feeding a TLS server declares `protocol: https` in the application's
+`ports:`, and one feeding a plain server `protocol: http`; the other is
+`CEL_TYPE_ARGUMENT_MISMATCH` at `listen.port`. A top-level `tls`, the earlier
+spelling, is rewritten to `listen.tls` with the warning
+`DEPRECATED_HTTP_SERVER_TLS`; `telo migrate` writes it back.
+
+```yaml
+ports:
+  web: { env: PORT, protocol: https, default: 8443 }
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  port: !cel "ports.web"
+  tls:
+    cert: { file: !module-path ./tls/server.pem }
+    key: { file: !module-path ./tls/server.key }
+mounts: [{ path: /, mount: !ref api }]
+```
 
 | Field | Meaning |
 | --- | --- |
@@ -19,12 +39,12 @@ cross-checked when the server is created — unparseable PEM, an unreadable file
 a key that does not match the certificate, inconsistent `clientCa` /
 `clientCertificate` — and the TLS checks fail with `ERR_HTTP_TLS_INVALID` without key text. A general schema violation elsewhere in the resource is reported by the kernel's validator, which prints the value it rejected: keep the key in a secret or a file rather than a literal.
 
-With `tls` set, the `Listening` record carries `url.scheme: https`.
+With `listen.tls` set, the `Listening` record carries `url.scheme: https`.
 
 ## Connections and handshakes
 
 The server accepts every connection on a socket it owns — a TCP listener, or a
-TLS listener when `tls` is set — and hands each one to the HTTP layer only once
+TLS listener when `listen.tls` is set — and hands each one to the HTTP layer only once
 its TLS handshake has completed. So a request's TLS session and client
 certificate are read from the socket the server itself handshook, the same way
 on every host.

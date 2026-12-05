@@ -144,7 +144,7 @@ mod tests {
                 { "name": "since", "env": "SINCE", "required": false, "schema": { "type": "string", "x-telo-type": "Telo.Timestamp" } },
             ],
             "secrets": [{ "name": "key", "env": "API_KEY", "required": true, "schema": { "type": "string" } }],
-            "ports": [{ "name": "http", "env": "PORT" }],
+            "ports": [{ "name": "http", "env": "PORT", "protocol": "http", "transport": "tcp", "exposure": "network" }],
         });
         let of = |path: &str, module: &str, kind: &str, fields: Value, required: bool| json!({ "path": path, "type": { "module": module, "name": kind }, "required": required, "fields": fields });
         let url = json!({ "url": { "env": "DB_URL", "required": true, "sensitive": true }, "schema": { "env": "DB_SCHEMA" } });

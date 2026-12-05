@@ -8,7 +8,7 @@ targets:
   - name: openApp
     invoke: !ref openApp
     inputs: { url: !interpolate "http://localhost:${{ ports.http }}/report?from=2026-11-01&to=2026-11-15" }
-ports: { http: { env: PORT, protocol: tcp, default: 8150 } }
+ports: { http: { env: PORT, protocol: http, default: 0 } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Account }

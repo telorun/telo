@@ -449,6 +449,18 @@ function compare(
       // A directory's required entries are a floor a path is judged by where it is
       // read: a source requiring other entries says nothing about these.
       if (targetType.entry?.parameters.some((p) => p.hostContains && p.name === argument)) continue;
+      // A token set (a protocol) fits when it is within the slot's.
+      if (targetType.entry?.parameters.some((p) => p.token && p.name === argument)) {
+        if (!tokenSetWithin(sourceArg, targetArg)) {
+          scope.conflicts.push({
+            message:
+              `${path}<${argument}>: ${roles.source} names ${describeTokenSet(sourceArg)}, ` +
+              `${roles.target} expects ${describeTokenSet(targetArg)}`,
+            beneathTypeArgument: true,
+          });
+        }
+        continue;
+      }
       // A host-entry or media-type argument is a token, compared by equality.
       if (targetType.entry?.parameters.some((p) => (p.hostEntry || p.hostMediaType) && p.name === argument)) {
         if (sourceArg !== targetArg) {
@@ -719,6 +731,22 @@ export function navigateSchemaToExprPath(
  * silently disagree with the one the runtime reads.
  */
 export const VALUE_BRAND_BASE: Record<string, string> = valueBrandBases();
+
+/** A token argument as the set it names: a token is a set of one. */
+export function tokenSet(argument: unknown): string[] {
+  return Array.isArray(argument) ? argument.filter((t): t is string => typeof t === "string") : typeof argument === "string" ? [argument] : [];
+}
+
+/** Whether every token `source` names is one `target` names. */
+export function tokenSetWithin(source: unknown, target: unknown): boolean {
+  const allowed = new Set(tokenSet(target));
+  return tokenSet(source).every((token) => allowed.has(token));
+}
+
+function describeTokenSet(argument: unknown): string {
+  const tokens = tokenSet(argument);
+  return tokens.length === 1 ? `a ${JSON.stringify(tokens[0])}` : `one of ${JSON.stringify(tokens)}`;
+}
 
 /** Read a `json`-represented value type's brand off a schema, or undefined.
  *  An `instance` type is not a brand — it replaces the JSON layer rather than

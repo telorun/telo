@@ -12,7 +12,7 @@ The same pages are served four times: under the built-in look, under a Radix the
 telo run ./examples/ui-gallery
 ```
 
-The app opens its page itself, at the public address its optional `site` need is given (by `telo run --share`, for one), else at the local one, <http://127.0.0.1:8150>. `PORT` overrides the port and `DB_FILE` the database file (`./showcase.db` in the working directory by default); a fresh file is created and seeded on the first start, and a seeded row edited by hand is restored on the next. Choose a language from the header's Language menu, or set the browser's language to one of them.
+The app opens its page itself, at the public address its optional `site` need is given (by `telo run --share`, for one), else at the local one. `PORT` overrides the port and `DB_FILE` the database file (`./showcase.db` in the working directory by default); a fresh file is created and seeded on the first start, and a seeded row edited by hand is restored on the next. Choose a language from the header's Language menu, or set the browser's language to one of them.
 
 ## Try this
 

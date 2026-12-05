@@ -65,7 +65,7 @@ imports:
     variables:
       # The state directory inside the workspace, as the application lays it out.
       workspaceDir: !cel "variables.scratch"
-      modelEndpoint: http://127.0.0.1:18540/v1
+      modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       teloProgram: [bun, ../../../../../../cli/nodejs/bin/telo.ts]
       maxCheckpointBytes: 4096
       maxTurnDiffBytes: 64
@@ -77,6 +77,9 @@ imports:
   Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Assert: ../../../../modules/assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  http2: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
 targets:
   - !ref Chat.ensureWorkspace
   - !ref Chat.initSchema
@@ -85,7 +88,7 @@ targets:
 # The hub the chat library discovers modules through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: http://127.0.0.1:18540/mcp
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 kind: HttpClient.Request
@@ -183,7 +186,7 @@ inputType:
 steps:
   - name: sent
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18540/requests }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/requests"}
   - name: notYet
     if: !cel >-
       size(steps.sent.result.body.requests.filter(r, json(r).contains(inputs.text)
@@ -229,7 +232,7 @@ with:
   - kind: App.Instance
     metadata: { name: stub }
     source: ./__fixtures__/provider-stub/telo.yaml
-    ports: { http: 18540 }
+    ports: { http: !cel "ports.http" }
 targets: [ !ref stub ]
 steps:
   # The workspace holds the open database, so what earlier runs left is
@@ -293,7 +296,7 @@ steps:
     inputs: { text: STUB_SLOW keep going, count: 1 }
   - name: releaseFirst
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18540/release, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
   - name: secondHeld
     retry: { attempts: 100, initialDelay: 100, factor: 1, jitter: none }
     invoke: !ref stubReceived
@@ -310,7 +313,7 @@ steps:
     inputs: { turnId: !cel "steps.held.result.turnId" }
   - name: releaseSecond
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18540/release, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
   - name: heldEnd
     invoke: !ref finished
     inputs: { turnId: !cel "steps.held.result.turnId" }
@@ -339,14 +342,14 @@ steps:
       bindings: [ !cel "steps.gone.result.turnId" ]
   - name: goneRelease
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18540/release, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
   - name: goneSecond
     retry: { attempts: 100, initialDelay: 100, factor: 1, jitter: none }
     invoke: !ref stubReceived
     inputs: { text: STUB_SLOW too late, count: 2 }
   - name: goneReleaseSecond
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18540/release, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
   - name: goneEnd
     invoke: !ref finished
     inputs: { turnId: !cel "steps.gone.result.turnId" }
@@ -373,7 +376,7 @@ steps:
     inputs: { text: STUB_SLOW cut it, count: 1 }
   - name: cutRelease
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18540/release, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
   - name: cutSecond
     retry: { attempts: 3000, initialDelay: 100, factor: 1, jitter: none }
     invoke: !ref stubReceived
@@ -450,7 +453,7 @@ steps:
     inputs: { args: [sh, -c, "chmod 311 locked && ! ls locked > /dev/null 2>&1"] }
   - name: unlistableRelease
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18540/release, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
   - name: unlistableSecond
     retry: { attempts: 3000, initialDelay: 100, factor: 1, jitter: none }
     invoke: !ref stubReceived
@@ -460,7 +463,7 @@ steps:
     inputs: { args: [sh, -c, "cat locked/x.txt; chmod 755 locked"] }
   - name: unlistableReleaseSecond
     invoke: !ref call
-    inputs: { url: http://127.0.0.1:18540/release, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/release", method: POST }
   - name: unlistableEnd
     invoke: !ref finished
     inputs: { turnId: !cel "steps.unlistable.result.turnId" }
@@ -585,13 +588,13 @@ steps:
         - kind: App.Instance
           metadata: { name: nestedAgent }
           source: ../../telo.yaml
-          ports: { http: 18551 }
+          ports: { http: !cel "ports.http2" }
           needs:
             agentState: { path: !cel "variables.nested.joinPath('own').joinPath('state')" }
           variables:
             workspaceDir: !cel "variables.nested"
-            hubMcpUrl: http://127.0.0.1:18540/mcp
-            modelEndpoint: http://127.0.0.1:18540/v1
+            hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+            modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
             teloProgram: [bun, ../../../../../../cli/nodejs/bin/telo.ts]
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref nestedAgent ]
@@ -599,7 +602,7 @@ steps:
         - name: seeded
           invoke: !ref lenientCall
           inputs:
-            url: http://127.0.0.1:18551/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             method: POST
             body:
               write:
@@ -608,13 +611,13 @@ steps:
         - name: firstLevel
           invoke: !ref lenientCall
           inputs:
-            url: http://127.0.0.1:18551/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             method: POST
             body: { delete: [side, own] }
         - name: sibling
           invoke: !ref lenientCall
           inputs:
-            url: http://127.0.0.1:18551/workspace
+            url: !interpolate "http://127.0.0.1:${{ ports.http2 }}/workspace"
             method: POST
             body: { delete: [side] }
         - name: left

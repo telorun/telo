@@ -2,6 +2,7 @@ import {
   AnalysisRegistry,
   Loader,
   StaticAnalyzer,
+  readApplicationContract,
   collectModuleDocuments,
   flattenForAnalyzer,
   type ManifestSource,
@@ -34,8 +35,8 @@ class DiskSource implements ManifestSource {
 }
 
 /** The owner analysed exactly as `telo check` analyses it, fresh each call. */
-async function analyse() {
-  const graph = await new Loader([new DiskSource()]).loadGraph(OWNER, { desugarImports: true, migrate: true });
+async function analyse(owner = OWNER) {
+  const graph = await new Loader([new DiskSource()]).loadGraph(owner, { desugarImports: true, migrate: true });
   const manifests = flattenForAnalyzer(graph);
   const registry = new AnalysisRegistry();
   new StaticAnalyzer().analyze(manifests, { moduleDocuments: collectModuleDocuments(graph) }, registry);
@@ -77,6 +78,30 @@ describe("buildViewModel configurations", () => {
     expect(box(picked).id).toBe(box(byDefault).id);
     expect([box(byDefault).kind, box(picked).kind]).toEqual(["SQLite.Connection", "Run.Value"]);
     expect(box(picked).choice?.selected).toBe("memory");
+  });
+});
+
+describe("buildViewModel applicationContract", () => {
+  const APP = fileURLToPath(new URL("./__fixtures__/contract/telo.yaml", import.meta.url));
+  const LIBRARY = fileURLToPath(new URL("./__fixtures__/view-model/jobs/telo.yaml", import.meta.url));
+  const modelOf = async (owner: string) =>
+    buildViewModel({ owner: uriOf(owner), revision: 1, ...(await analyse(owner)), uriOfSource: uriOf, documents: {} });
+
+  it("is the analyzer's contract of an Application, ports carrying transport and exposure", async () => {
+    const { analysis, graph } = await analyse(APP);
+    const root = graph.entry.owner.manifests.find((m) => m.kind === "Telo.Application")!;
+    const expected = readApplicationContract(root, analysis.applicationRequirements!);
+    const contract = (await modelOf(APP)).applicationContract;
+    expect(contract).toEqual(JSON.parse(JSON.stringify(expected)));
+    expect(contract!.ports.map(({ name, protocol, transport, exposure }) => ({ name, protocol, transport, exposure }))).toEqual([
+      { name: "web", protocol: "http", transport: "tcp", exposure: "network" },
+      { name: "admin", protocol: "http", transport: "tcp", exposure: "local" },
+      { name: "dns", protocol: "dns", transport: "udp", exposure: "network" },
+    ]);
+  });
+
+  it("is null for a Library", async () => {
+    expect((await modelOf(LIBRARY)).applicationContract).toBeNull();
   });
 });
 

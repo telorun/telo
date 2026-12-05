@@ -37,7 +37,7 @@ mounts:
   (`resources.site.url`), never from a fixed value.
 
 Once the socket listens, `resources.<server>.status.localUrl` holds the socket's
-own URL, a `Telo.Url`: `https` under `tls`, otherwise `http`; a wildcard address
+own URL, a `Telo.Url`: `https` under `listen.tls`, otherwise `http`; a wildcard address
 (`0.0.0.0`, `::`) is written as `localhost`, any other address as bound, an IPv6
 literal in brackets (`http://localhost:8080`, `http://[::1]:8080`). It is read
 after the server ran (a `targets:` entry) and is the socket's URL, never a public
@@ -48,7 +48,7 @@ need the application declares at its root, naming the port:
 
 ```yaml
 ports:
-  http: { env: PORT, default: 8080 }
+  http: { env: PORT, protocol: http, default: 8080 }
 needs:
   site:
     kind: Telo.PublicUrl
@@ -258,7 +258,7 @@ requires: { telo: ">=0.118.0" }
 imports:
   Http: oci://ghcr.io/telorun/http-server@0.38.0
 ports:
-  http: { env: PORT, default: 8080 }
+  http: { env: PORT, protocol: http, default: 8080 }
 needs:
   site:
     kind: Telo.PublicUrl
@@ -329,8 +329,8 @@ mounts:
 
 ```yaml
 ports:
-  http: { env: PORT, default: 8080 }
-  admin: { env: ADMIN_PORT, default: 8081 }
+  http: { env: PORT, protocol: http, default: 8080 }
+  admin: { env: ADMIN_PORT, protocol: http, default: 8081 }
 needs:
   site:
     kind: Telo.PublicUrl
