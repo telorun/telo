@@ -1,6 +1,0 @@
-units:
-  apps/hub: Fixed
-body: A search filtered by `runtime` now answers the built-in vocabulary's kinds and
-  module under either kernel, on `search_resources` and on `GET /search/resources` and
-  `GET /search/modules`. The filter dropped them before, since the vocabulary records no
-  runtime facts.

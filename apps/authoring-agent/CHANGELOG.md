@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.44.0 - 2026-12-05
+### Added
+* The agent's primer teaches that an app serving a UI or API docs declares its address as an optional Telo.PublicUrl need named site, and that the page it opens with Telo.OpenUrl is built from resources.site.url, falling back to the server's localUrl, never from a literal localhost address.
+* The authoring agent can look up the backends of a contract itself: it mounts the hub's find_implementations beside get_kinds, its library index names each abstract with the modules implementing it, and the primer and the find_kinds sub-agent prompt choose a backend from folded search hits or an implementation lookup, never a deprecated one (its replacement instead).
+* The authoring agent knows that the kernel answers GET /readyz when a host sets TELO_HOST_HEALTH_LISTEN, so it no longer adds a server or a route only to be probed, and that telo deploy deploys an application to a control plane with the deploy: and telo: blocks of telo-workspace.yaml, which it leaves to the user.
+* The primer teaches the five control sizes, UiReact.App defaults (replacing pageWidth) and the order element key, defaults, tokens, stylesheet, the respelled sm, md and lg widths, and that pages are full width unless they write width: contained.
+
 ## 0.43.0 - 2026-11-29
 ### Added
 * The agent's primer teaches the viewer's time zone (the Application's `timeZone:`, `request.timeZone` with `preferredTimeZones`, time nodes drawn in the zone the server resolved) and the clock: `clock.now` is one instant per expansion and exists only where a value is evaluated per call, a function needing time takes a `Telo.Timestamp` parameter, `dateIn(clock.now, request.timeZone)` is the viewer's date, `TELO_HOST_CLOCK_START` shifts a test's clock, and the deprecated `now()` family is never written. The boot retention sweep reads `clock.now`.

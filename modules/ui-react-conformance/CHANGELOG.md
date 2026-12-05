@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0 - 2026-12-05
+### Added
+* `CheckTheme` holds a theme's stylesheets, and its control sets', to the tokens: an absolute non-zero length other than a one-pixel hairline in any declaration is `length-literal`, a colour other than `transparent`, `currentColor` and `inherit` — a colour function with a variable only in its channels and a CSS system colour (`Canvas`, `ButtonFace`, …) included, only a colour written relative to another (`rgb(from var(--token) r g b / 50%)`) excepted — is `color-literal`, and a control step (`xs` … `xl`) no rule selects through `[data-size]` is `size-unstyled`. Only the value of a design token's own custom property in a `:root` rule is exempt; any other `--telo-*` declaration is held to the same rules. Breaking: a theme with literal lengths or colours, a `--telo-*` declaration outside a root rule, or an unstyled step now fails `CheckTheme`, and a theme must give `width.sm`, `width.md` and `width.lg` defaults (otherwise `token-default-missing`).
+* `CheckTheme` holds a theme to the date range parts and the `RangeCalendar` control, and the control vectors and scenes are those of `ui_react_controls-6`. Breaking: a stylesheet that leaves the new parts unstyled now reports `part-unstyled`.
+
 ## 0.15.0 - 2026-11-29
 ### Added
 * A check's window supplies the renderer the running telo's CEL engine as `@telorun/cel`, resolved through `ctx.resolveBuiltinBrowserEntry`, and draws the `value-error` part among the scenes of the styling contract.

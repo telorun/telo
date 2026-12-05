@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.143.0 - 2026-12-05
+### Security
+* Upgraded re2js to 2.8.7, fixing GHSA-gg6h-894w-4m9c (quadratic-time matching in its lookbehind mode, which Telo never enables). Its RE2 parser now refuses a pattern that compiles to more than 1,398,101 instructions (previously 3,355,443) as `expression too large`; the Rust CEL engine holds the same limit.
+
 ## 0.142.0 - 2026-11-29
 ### Added
 * A CEL warning (`DEPRECATED_FUNCTION`) is reported beside the checked type, with `severity: "warning"` on the engine diagnostic, and a hole that only warns still gets its own per-hole verdict.

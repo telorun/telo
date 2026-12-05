@@ -1,6 +1,6 @@
 {
   "name": "@telorun/release-signature",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Telo release signing: DSSE envelopes over Ed25519, the release and release-keys payloads, the embedded root keys, the one verification order and the never-backwards rule.",
   "keywords": [
     "telo",

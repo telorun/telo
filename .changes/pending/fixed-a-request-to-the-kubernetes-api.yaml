@@ -1,4 +1,0 @@
-units:
-  apps/k8s-runner: Fixed
-body: A request to the Kubernetes API that has no answer within 30 seconds fails, saying
-  the API did not answer, instead of holding what waits on it for good.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0 - 2026-12-05
+### Added
+* The default theme and the Radix theme, and the renderer's own mechanics stylesheets, read only tokens: a control step's lengths are derived from `--telo-control-height-<step>` (`md` keeps the look, `2rem` entries and buttons; commands, row actions and the pager are drawn at their resolved step too), all five steps are styled through `data-size`, the modal backdrop is `color.scrim`, and a bar is one control and two medium spaces tall. A dialog, side drawer, panel and aside of step `sm`, `md` or `lg` measures the new `width.sm`, `width.md` and `width.lg` tokens (a popover, confirmation and toaster the `sm` one), a measure counted in controls (a menu's minimum width, the chat's height) is a multiple of the control height of the step in force, and only page composition reads `width.page` and `space.page`. Breaking: a theme must give `width.sm`, `width.md` and `width.lg` defaults and no longer reads `width.page` for a dialog, menu or drawer; a theme of another module with literal lengths or colours fails `CheckTheme`.
+* The Radix control set meets `ui_react_controls-6` and its theme styles the date range parts. A tooltip keeps the `data-state` of the child it wraps instead of overwriting it. A control set built for `ui_react_controls-5` is refused.
+* The Radix control set takes the required size prop of ui_react_controls-6 and carries it as data-size on the root of each sized control and on the select, combobox, menu, navigation panel and toaster layers it draws.
+
 ## 0.15.0 - 2026-11-29
 ### Added
 * Its controls set and theme implement Toaster, drawn on the DOM beside the Radix layer stack, and move to ui_react_controls-5. Breaking: a controls set written against ui_react_controls-4 is refused, since that generation is no longer hosted.

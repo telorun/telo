@@ -1,9 +1,0 @@
-units:
-  modules/ui-react: Added
-body: The built-in select opens its list over its trigger, the chosen entry's text
-  exactly on the trigger's (the first entry's while nothing is chosen), cut to the
-  window and scrolled where it is longer. It still opens beside the trigger by touch,
-  where too little of the list would show, and while options are still being read.
-  Multi-selects, menus and the search box's list are placed as before, and a theme's own
-  Select is unaffected. The default theme no longer cuts the descenders off a select's
-  text.

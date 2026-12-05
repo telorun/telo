@@ -1,5 +1,0 @@
-units:
-  apps/k8s-runner: Added
-body: 'An app asking to open one of its routed addresses, main or secondary, is reported
-  as its own page (`openUrl` with `reach: "public"`); a request made right after a port
-  is declared waits until that port is routed, at most 10 seconds.'
