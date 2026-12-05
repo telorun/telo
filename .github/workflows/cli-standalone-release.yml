@@ -68,6 +68,9 @@ on:
         type: string
         required: true
     secrets:
+      TELO_RELEASE_SIGNING_KEY:
+        description: 'The release key, passed by name; its value comes from the release-signing environment of the `sign` job.'
+        required: true
       CLOUDFLARE_API_TOKEN:
         description: 'Cloudflare token that edits the telo.sh redirect rules.'
         required: false
