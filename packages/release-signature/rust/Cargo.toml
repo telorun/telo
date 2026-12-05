@@ -10,6 +10,11 @@ description = "Verification of Telo release signatures for Rust: DSSE envelopes 
 [lib]
 path = "src/lib.rs"
 
+[features]
+# Embeds `test-roots.json` and `test-release-keys.dsse.json`, whose private keys anyone can derive: for
+# `cargo test` only, as a dev-dependency. `build.rs` refuses it beside `TELO_REQUIRE_RELEASE_ROOTS=1`.
+test-roots = []
+
 [dependencies]
 base64 = "0.22"
 ed25519-dalek = { version = "3", default-features = false }

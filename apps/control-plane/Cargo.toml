@@ -54,5 +54,7 @@ webpki-roots = "1"
 [dev-dependencies]
 # `FakeAgent`: deployments that become healthy.
 telo-deploy-agent-protocol = { path = "../../packages/deploy-agent-protocol", features = ["test-support"] }
+# Releases signed by the test release key, verified against the test roots.
+telorun-release-signature = { path = "../../packages/release-signature/rust", features = ["test-roots"] }
 tempfile = "3"
 rustix = { version = "1", default-features = false, features = ["process"] }

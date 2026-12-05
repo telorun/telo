@@ -202,11 +202,11 @@ Every release of telo and of the control plane is signed, candidates included (`
 
 The signing jobs run in the GitHub environment **`release-signing`**, which holds the secret `TELO_RELEASE_SIGNING_KEY` (the release key's 32-byte seed, unpadded base64url) and admits deployments from `release/*` alone. `scripts/release-signing.mjs` refuses a key that is not an **open** entry of the committed `packages/release-signature/release-keys.dsse.json` and verifies the envelope it made before anything is attached. Record release adds a row per signed release of the recorded line to `packages/release-signature/signed-releases.json` (`scripts/signed-releases.mjs`, each row proven by the attached signature); Publish dispatches it again once its signing jobs ran, and a candidate's rows arrive with the line's next record. CI's `Check the release keys` refuses a changed keys payload at an unchanged version.
 
-**The test roots.** Until the ceremony below, `packages/release-signature/release-roots.json` holds committed test roots (`testRoots: true`) and `release-keys.dsse.json` lists a test release key whose seed anyone can derive. Nothing built from them is trusted: `pnpm publish` of `@telorun/release-signature` refuses (its `prepack`), and the control plane's and the agent's release images are built with `TELO_REQUIRE_RELEASE_ROOTS=1`, under which the crate does not compile. So the first release carrying these packages needs the ceremony done first.
+**The test roots.** The ceremony below is done: `packages/release-signature/release-roots.json` holds the real roots (`testRoots: false`) and `release-keys.dsse.json` lists the real release key. Test trust, keys whose seeds anyone can derive, lives in `test-roots.json` and `test-release-keys.dsse.json` beside them: Rust tests embed it by the crate's `test-roots` feature, enabled only as a dev-dependency, and Node tests pass it explicitly. The control plane's and the agent's release images are built with `TELO_REQUIRE_RELEASE_ROOTS=1`, under which the crate compiles neither with that feature nor with `release-roots.json` flagged `testRoots`, and `pnpm publish` of `@telorun/release-signature` refuses the latter (its `prepack`).
 
 ### The root ceremony
 
-Once, on an offline machine with a checkout and Node 20+:
+Done once; kept as the record for replacing both roots. On an offline machine with a checkout and Node 20+:
 
 1. Generate two root key pairs and one release key pair with `generateKeyPair()` from `@telorun/release-signature`. Keep both root private halves offline, in two separate places; the second root is the spare.
 2. Replace the two keys in `packages/release-signature/release-roots.json` with the roots' `{ keyid, publicKey }` and set `testRoots` to `false`.

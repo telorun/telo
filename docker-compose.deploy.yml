@@ -32,8 +32,9 @@ x-control-plane-image: &control-plane-image
     dockerfile: ./apps/control-plane/Dockerfile
     target: production
     args:
+      # `unreleased-runtime` runs deployments on `X+unreleased`; its build refuses TELO_REQUIRE_RELEASE_ROOTS=1,
+      # so it is never a release build.
       TELO_REQUIRE_RELEASE_ROOTS: "0"
-      # Deployments on `X+unreleased`; never in a release build.
       CARGO_FEATURES: unreleased-runtime
   read_only: true
   # Every command runs on the environment `serve` runs on: a token names this address.
@@ -152,8 +153,6 @@ services:
       context: .
       dockerfile: ./apps/deploy-agent/Dockerfile
       target: production
-      args:
-        TELO_REQUIRE_RELEASE_ROOTS: "0"
     container_name: telo-deploy-agent
     restart: unless-stopped
     read_only: true
