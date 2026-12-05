@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Added
+body: HUB_MCP_URL names the Telo hub's MCP endpoint discovery reads (default
+  https://telo.sh/mcp), so a gateway or a local stand-in can take its place.

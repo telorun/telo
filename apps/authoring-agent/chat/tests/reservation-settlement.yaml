@@ -95,6 +95,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('admission').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('admission').joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18494/mcp
             # Nothing listens here: the admitted turn fails at its model call,
             # which is not what is under test.
             modelEndpoint: http://127.0.0.1:9/v1
@@ -192,6 +193,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('projection').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('projection').joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18494/mcp
             modelEndpoint: http://127.0.0.1:18494/v1
             # One turn's reservation and a little more: a second start fits only
             # once the first turn is settled to what it spent.
@@ -261,6 +263,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('continue').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('continue').joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18494/mcp
             # Nothing listens here: every turn fails at its model call.
             modelEndpoint: http://127.0.0.1:9/v1
             # Two reservations: the failed turn is charged its own, which leaves

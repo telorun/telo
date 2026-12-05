@@ -59,7 +59,7 @@ targets:
 # The hub the chat library discovers modules through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: https://telo.sh/mcp
+url: http://127.0.0.1:9/mcp
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 # Off is the default, and it must refuse BEFORE anything is spawned — an error

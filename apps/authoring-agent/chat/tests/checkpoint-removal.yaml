@@ -44,7 +44,7 @@ targets:
 # The hub the chat library discovers modules through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: https://telo.sh/mcp
+url: http://127.0.0.1:18548/mcp
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 # The chat library's database, reached from outside it.

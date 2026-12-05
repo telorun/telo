@@ -994,6 +994,7 @@ Variables:
 | `AGENT_STATE_DIR` | none | The agent's state directory — `agent.sqlite`, checkpoints, attachments (see above). Unset, it is `<TELO_HOST_STATE_DIR>/needs/agentState`; with neither set the agent refuses to start |
 | `MODEL` | `claude-haiku-5-5` | The Claude model every turn runs on. Changing it drops the recorded thinking on the next turn |
 | `MODEL_ENDPOINT` | `https://api.anthropic.com/v1` | The Anthropic Messages API endpoint, a gateway, or the local stub the tests use |
+| `HUB_MCP_URL` | `https://telo.sh/mcp` | The Telo hub's MCP endpoint, which discovery reads. Unreachable, a turn runs without the library index and logs a warning |
 | `RETENTION_DAYS` | `30` | Days a conversation may sit idle before it is deleted whole, and how long its removed turns then answer 410 rather than 404 (at least 1) |
 | `BUDGET_LIMIT` | `4000000` | Total tokens across all turns per window — the operator's spend cap. Exhausted, `POST /chat` answers 429 |
 | `MAX_CONTEXT_TOKENS` | `120000` | The context, in tokens, a conversation may reach before its older turns are summarized (see The model's history) (at least 8, so the summary's cap is at least 1 token) |
@@ -1151,7 +1152,9 @@ a local stand-in for Anthropic's Messages endpoint reached through `MODEL_ENDPOI
 three discovery tools and one stub guide tool, `guide_build_ui`. The first pins
 what a `find_kinds` call shows the agent and what it costs; the second that the
 guide is offered with its description and no parameters, that a call returns
-its text whole, and that the call adds no usage.
+its text whole, and that the call adds no usage. The provider stub serves the
+same tools at its own `/mcp`, so every other offline case points the hub there
+and no test reaches the network.
 
 `asks-before-building.yaml` is the one case that drives a real model: a vague request writes nothing and comes back with questions, then the answers build a small application whose last `telo check` is clean without asking again.
 

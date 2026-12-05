@@ -132,6 +132,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('guarded').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('guarded').joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:9/mcp
             modelEndpoint: http://127.0.0.1:18519/v1
             allowedOrigins: "https://studio.example, "
             otlpEndpoint: http://127.0.0.1:18510
@@ -146,6 +147,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('open').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('open').joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:9/mcp
             modelEndpoint: http://127.0.0.1:18519/v1
             otlpEndpoint: http://127.0.0.1:18510
           secrets: { anthropicApiKey: "" }

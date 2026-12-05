@@ -308,6 +308,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18580/mcp
             modelEndpoint: http://127.0.0.1:18580/v1
             # The seeded turn has no recent activity; retention must not take it.
             retentionDays: 3650
