@@ -18,7 +18,7 @@ import { createArchiveReader } from "@telorun/kernel";
 import { createLogger } from "../logger.js";
 import { outEmit, outErrLine, outLine } from "../output.js";
 import { RegistryUnreachableError, floorText, sameFloor } from "../release/floor-measurement.js";
-import { floorLine, measureAndWriteFloors } from "../release/floor-workspace.js";
+import { floorLine, floorTargets, measureAndWriteFloors } from "../release/floor-workspace.js";
 import { CommitHistoryReader } from "../commit-reachability/commit-history.js";
 import { stageModule, stageTargetsOf, type StageFailure, type StageOutcome } from "../release/stage.js";
 import { teloReleaseHost } from "../release/telo-host.js";
@@ -40,10 +40,7 @@ import { IMPORT_FORMS, releaseImportsCommand } from "./release-imports.js";
 async function floor(argv: { module?: string[] }): Promise<void> {
   const log = createLogger(false);
   const workspace = loadWorkspace();
-  const selected =
-    argv.module && argv.module.length > 0
-      ? argv.module.map((key) => requireModule(workspace, key))
-      : workspace.modules.filter((module) => module.artifactKind === "registry");
+  const selected = floorTargets(workspace, argv.module);
   let results;
   try {
     results = await measureAndWriteFloors(workspace, selected);

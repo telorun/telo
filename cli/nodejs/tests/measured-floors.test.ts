@@ -14,7 +14,7 @@ import {
   mirrorEntry,
   type CliRunner,
 } from "../src/release/floor-measurement.js";
-import { floorLine, measureAndWriteFloors } from "../src/release/floor-workspace.js";
+import { floorLine, floorTargets, measureAndWriteFloors } from "../src/release/floor-workspace.js";
 import { verifyFloor } from "../src/release/verify-requires.js";
 import { loadWorkspace } from "../src/release/workspace.js";
 
@@ -120,6 +120,24 @@ describe("telo release floor", () => {
     expect(floorIn(manifest("geocode-cache"))).toBe("unreleased");
     expect(manifest("console")).not.toContain("requires:");
     expect(fs.existsSync(path.join(root, "modules", "geocode", ".telo-floor-measure.yaml"))).toBe(false);
+  });
+
+  it("measures every module the floor check judges, one that also ships an image included", async () => {
+    fs.writeFileSync(
+      path.join(root, "telo-workspace.yaml"),
+      "release:\n  units:\n    - { path: modules/*, ecosystem: telo }\n    - { path: modules/agent, ecosystem: [telo, docker] }\n",
+    );
+    writeModule("otlp", { needs: "unreleased" });
+    writeModule("agent", { floor: ">=0.80.0", imports: "otlp" });
+    fs.writeFileSync(path.join(root, "modules", "agent", "Dockerfile"), "FROM scratch\n");
+    const workspace = loadWorkspace(root);
+    expect(workspace.modules.find((m) => m.key === "modules/agent")?.artifactKind).toBe("image");
+
+    const results = await measureAndWriteFloors(workspace, floorTargets(workspace), { runner: fakeCli(), finals: FINALS });
+
+    expect(results.map(floorLine)).toContain("modules/agent: >=0.80.0 → >=unreleased (imports modules/otlp at >=unreleased)");
+    expect(floorIn(manifest("agent"))).toBe("unreleased");
+    expect(floorTargets(workspace, ["modules/otlp"]).map((m) => m.key)).toEqual(["modules/otlp"]);
   });
 
   it("measures the lowest accepting release, sharing one run among modules probing the same one", async () => {
