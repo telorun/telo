@@ -25,10 +25,10 @@ requires:
 imports:
   # Pinned rather than relative: a blueprint publishes outside `modules/`, so a
   # relative path would name a module nobody pushes.
-  Http: ../../modules/http-server
-  Durable: ../../modules/durable
-  DurableLocal: ../../modules/durable-local
-  Journal: ../../modules/durable-journal-file
+  Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig
+  Durable: oci://ghcr.io/telorun/durable@0.4.6#sha256-kZndEWFvSm-8CMrn3DPukDdiAEXBHVtYKtZoYf-ulDc
+  DurableLocal: oci://ghcr.io/telorun/durable-local@0.7.4#sha256-v-r4GQjRCybyEHaZ4VNyMpAZmi5bT7Ypn0R2VuO6DUQ
+  Journal: oci://ghcr.io/telorun/durable-journal-file@0.9.6#sha256-hjglvlG7nFD7GYpTssFtsOmF1F9LLImdMPUk-BaH3c0
 exports: { kinds: [App] }
 ---
 kind: Telo.Definition

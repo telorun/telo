@@ -42,8 +42,8 @@ variables:
     default: false
     examples: [true]
 imports:
-  Console: ../../modules/console
-  Run: ../../modules/run
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
 targets:
   - !ref greet
 ---

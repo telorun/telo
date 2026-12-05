@@ -26,9 +26,9 @@ metadata:
     fixed text starting with the marker HUB_GUIDE_TEXT — the shape of the hub's
     authoring guides.
 imports:
-  Http: ../../../../../../modules/http-server
-  Mcp: ../../../../../../modules/mcp-server
-  Run: ../../../../../../modules/run
+  Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig
+  Mcp: oci://ghcr.io/telorun/mcp-server@0.26.1#sha256-gIVDZzisRVSifsoHNxkKv2lQ7hUziNLPU-gz6LMW6rw
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
 ports: { http: { env: PORT, default: 18561 } }
 targets:
   - !ref server

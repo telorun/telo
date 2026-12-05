@@ -5,7 +5,7 @@ metadata:
   description: >-
     Runs `examples/javascript-demo` to completion and checks the value it computed.
 imports:
-  Assert: ../../../modules/assert
+  Assert: oci://ghcr.io/telorun/assert@0.23.2#sha256-02SPo-WGHZwrzQUTZ0FYGy6nSQg_gooH5Teh-3VPF3Y
 targets:
   - !ref test
 ---

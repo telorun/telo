@@ -19,9 +19,9 @@ requires:
   # 0.128.0: `Telo.Sequence`.
   telo: ">=0.128.0"
 imports:
-  Postgres: ../../modules/postgres
-  ApiKey: ../../modules/api-key
-  Console: ../../modules/console
+  Postgres: oci://ghcr.io/telorun/postgres@0.13.2#sha256--m9yCYqFXEmne_PPS96A55hv3-M4o97E0p5LcJB-JGc
+  ApiKey: oci://ghcr.io/telorun/api-key@0.3.1#sha256-D-TxeNDXYUwKC28h_IsZI8nog_tm-q95q1tF6EklSz4
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
   Schema:
     source: ./hub-schema.yaml
     resources: { connection: !ref db }

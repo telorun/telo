@@ -9,7 +9,7 @@ metadata:
 
     Run: telo run ./examples/notes-desktop
 lang: en
-imports: { App: ../../modules/app, Desktop: ../../modules/desktop }
+imports: { App: oci://ghcr.io/telorun/app@0.7.3#sha256-x0SrmkgnSNbOvvgUFNz2EtLITBArGQ1BdPrTdcO-QKk, Desktop: oci://ghcr.io/telorun/desktop@0.2.2#sha256-l6JoDdUfJ-s8zYQBv8LNrtnLwuoTlWTCClSYldgDHj8 }
 ports: { http: { env: PORT, default: 53817 } }
 needs:
   desktopHost:

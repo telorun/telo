@@ -7,7 +7,7 @@ metadata:
     kernel, a few at a time. A test is an ordinary application, so nothing here
     is a test framework — the suite is a resource like any other.
 imports:
-  Test: ../../modules/test
+  Test: oci://ghcr.io/telorun/test@0.14.4#sha256-EHnlym-aCF9NSvngr_JbTQl6T4lVsl_TvJvQVupe4jE
 targets:
   - !ref runAll
 ---

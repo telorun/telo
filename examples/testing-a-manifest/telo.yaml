@@ -25,7 +25,7 @@ metadata:
     between them:
         telo ./examples/testing-a-manifest/test-suite.yaml
 requires: { telo: ">=0.133.0" }
-imports: { Api: ./api, Http: ../../modules/http-server }
+imports: { Api: ./api, Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig }
 targets:
   - !ref server
   - name: openDocs

@@ -10,9 +10,9 @@ metadata:
     query or as a self-submitting form, as the request's `response_mode` asks; `/token`
     redeems a code exactly once.
 imports:
-  Http: ../../../modules/http-server
-  Idempotency: ../../../modules/idempotency
-  KvStoreMemory: ../../../modules/kv-store-memory
+  Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig
+  Idempotency: oci://ghcr.io/telorun/idempotency@0.13.2#sha256-n08lammFqGMnA_Bg4ZflJxYZzYCrj2AJyZ2OZ103gWo
+  KvStoreMemory: oci://ghcr.io/telorun/kv-store-memory@0.8.4#sha256-TL-ZxM4Sz3a0ucmM5vBeQe0XDEyiAeSC1Mx4cdfniHM
 variables:
   subject: { env: IDP_SUBJECT, type: string, default: alice, description: The user `/token` answers for. }
 ports: { http: { env: IDP_PORT, default: 9000 } }

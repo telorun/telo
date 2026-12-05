@@ -14,7 +14,7 @@ metadata:
     Run, then:
         curl -X POST http://localhost:4444/v1/charge
 requires: { telo: ">=0.133.0" }
-imports: { Http: ../../modules/http-server, JavaScript: ../../modules/javascript }
+imports: { Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig, JavaScript: oci://ghcr.io/telorun/javascript@0.14.3#sha256-y5ImmpqTugeyF2R6JZrObCKK_0NWMY649CIPZ34fslw }
 targets:
   - !ref paymentServer
   - name: openDocs

@@ -10,10 +10,10 @@ metadata:
     a sent message is answered part by part over the event stream and stored as a
     transcript, and the conversation is listed as the collection contract asks. The stand-in checks the key the example's client sends.
 imports:
-  App: ../../../modules/app
-  Server: ../../../modules/http-server
-  HttpClient: ../../../modules/http-client
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.7.3#sha256-x0SrmkgnSNbOvvgUFNz2EtLITBArGQ1BdPrTdcO-QKk
+  Server: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig
+  HttpClient: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
+  Assert: oci://ghcr.io/telorun/assert@0.23.2#sha256-02SPo-WGHZwrzQUTZ0FYGy6nSQg_gooH5Teh-3VPF3Y
 variables:
   # The DIRECTORY each run's state goes in, anchored at the working directory;
   # a run keeps its own subdirectory, since a chat's database outlives the test.

@@ -11,7 +11,7 @@ metadata:
     Run, then:
         curl 'http://localhost:8845/v1/hello?name=World'
 requires: { telo: ">=0.133.0" }
-imports: { Http: ../../modules/http-server, Run: ../../modules/run }
+imports: { Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig, Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM }
 targets:
   - !ref exampleServer
   - name: openDocs

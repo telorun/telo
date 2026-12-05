@@ -52,25 +52,25 @@ requires:
   # connection over it.
   telo: ">=0.142.0"
 imports:
-  Http: ../../modules/http-server
-  Sql: ../../modules/sql
-  Postgres: ../../modules/postgres
-  Run: ../../modules/run
-  Shell: ../../modules/shell
+  Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig
+  Sql: oci://ghcr.io/telorun/sql@0.31.6#sha256-45AYDiab3khRV4EvVWCmobpdB03qN1AvpwgeZBSjGzk
+  Postgres: oci://ghcr.io/telorun/postgres@0.13.2#sha256--m9yCYqFXEmne_PPS96A55hv3-M4o97E0p5LcJB-JGc
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Shell: oci://ghcr.io/telorun/shell@0.13.4#sha256-m-StJF4Zkcd6sDTz8f7usHEing3GLAsJ0cigjt43JPs
   S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
-  Mcp: ../../modules/mcp-server
-  Console: ../../modules/console
-  Embedding: ../../modules/embedding
-  OpenAI: ../../modules/openai
-  HttpClient: ../../modules/http-client
-  CacheMemory: ../../modules/cache-memory
-  RateLimit: ../../modules/rate-limit
-  VectorStore: ../../modules/vector-store
-  VectorStorePgvector: ../../modules/vector-store-pgvector
-  Scheduler: ../../modules/scheduler
-  Osv: ../../modules/osv
-  Durable: ../../modules/durable-local
-  ApiKey: ../../modules/api-key
+  Mcp: oci://ghcr.io/telorun/mcp-server@0.26.1#sha256-gIVDZzisRVSifsoHNxkKv2lQ7hUziNLPU-gz6LMW6rw
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
+  Embedding: oci://ghcr.io/telorun/embedding@0.12.4#sha256-eQw69oNDiur8o7XM5nWZZDC9jFOBJHv0XcDjMlE7dkI
+  OpenAI: oci://ghcr.io/telorun/openai@0.24.3#sha256-445yrqjwpjPZnmLN68JiguVL-e6aEgnYTybXNf2Oxs0
+  HttpClient: oci://ghcr.io/telorun/http-client@0.25.2#sha256-rOW2lG5Sighi2um8gu01LEGU-nQ3SFkGacLjgNdTYCg
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.12.2#sha256-CIG9d_09eOrSaigycv038uqxhYjKLheCGHeX-4s3th4
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.15.2#sha256-JrH5e7M247WrcEug7pE3E1EtvsB6EhHrkDzLfqLz9cw
+  VectorStore: oci://ghcr.io/telorun/vector-store@0.11.4#sha256-26iiC6epfIiovJcpaZM0hB5flFebFfeRq3kBFR40gmU
+  VectorStorePgvector: oci://ghcr.io/telorun/vector-store-pgvector@0.20.6#sha256-lY4UWCY8nByDoZPWv31Q7gHphdQxo-qvRZOruwdzYLc
+  Scheduler: oci://ghcr.io/telorun/scheduler@0.12.5#sha256-9GUIC8KdvN-61z0P1Vz1lNLpOwLMerJnr-NLLhRb4hc
+  Osv: oci://ghcr.io/telorun/osv@0.2.1#sha256-d9VmqgErS7h43O0RuCOukaQW8SLLJYP_0A8ivqffxC4
+  Durable: oci://ghcr.io/telorun/durable-local@0.7.4#sha256-v-r4GQjRCybyEHaZ4VNyMpAZmi5bT7Ypn0R2VuO6DUQ
+  ApiKey: oci://ghcr.io/telorun/api-key@0.3.1#sha256-D-TxeNDXYUwKC28h_IsZI8nog_tm-q95q1tF6EklSz4
   # ── The hub's own libraries ────────────────────────────────────────────────
   # Each is handed the instances declared below. `hub-schema` and `hub-origin`
   # declare `lifecycle: shared`, so the imports of them here and inside

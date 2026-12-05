@@ -21,21 +21,21 @@ metadata:
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
-  Run: ../../modules/run
-  Http: ../../modules/http-server
-  HttpDispatch: ../../modules/http-dispatch
-  Sql: ../../modules/sql
-  SQLite: ../../modules/sqlite
-  Crud: ../../modules/crud
-  CrudUi: ../../modules/crud-ui
-  DataModel: ../../modules/data-model
-  Font: ../../modules/font
-  I18n: ../../modules/i18n
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  Radix: ../../modules/ui-react-radix
-  UiLucide: ../../modules/ui-lucide
-  TextDiff: ../../modules/text-diff
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig
+  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@0.22.0#sha256-Nb49Z3zactiUZaTAByU0cxJRAQmt_rTIFUWMgoBIGPk
+  Sql: oci://ghcr.io/telorun/sql@0.31.6#sha256-45AYDiab3khRV4EvVWCmobpdB03qN1AvpwgeZBSjGzk
+  SQLite: oci://ghcr.io/telorun/sqlite@0.16.1#sha256-gjyzCvSVjL47FMmV0gFwBnJR1O5iUd9UmjuG4JqUhTE
+  Crud: oci://ghcr.io/telorun/crud@0.41.1#sha256-0PRdVM6HY9L2iWGtWAWMP9LoRQFrNR8RqQydw3eJ6W0
+  CrudUi: oci://ghcr.io/telorun/crud-ui@0.13.0#sha256-6gNjVW72Q59K2eLwUKc7cHiPKeWlbjv5Tz1UrfBzM2I
+  DataModel: oci://ghcr.io/telorun/data-model@0.5.1#sha256-v5F4aQrNrTjSIqCOydPOvRUrFcjGJ3_iSQSSd-zasaI
+  Font: oci://ghcr.io/telorun/font@0.3.3#sha256-_mGemtgIBiPHMwu5m8VIKpQHDFZlx_fc1acWXaJZyf4
+  I18n: oci://ghcr.io/telorun/i18n@0.3.2#sha256-_nGStGSQ57X9gDdsvCz-JYvzuz7NMZuoNIIMdHN6sAg
+  Ui: oci://ghcr.io/telorun/ui@0.19.0#sha256-aP6rsfUXilDgTdtzWkgMcGZ7jFaAaxQ4_3NFb9ii2ho
+  UiReact: oci://ghcr.io/telorun/ui-react@0.20.1#sha256-FVHqtU6__-IU85PtmPpFGJ8Z922u78AJKpm2rMRld6I
+  Radix: oci://ghcr.io/telorun/ui-react-radix@0.16.1#sha256-wJwpR-dEO3oVunAjH3VWPYZIeNYosyiHRQVuJincOmI
+  UiLucide: oci://ghcr.io/telorun/ui-lucide@0.16.0#sha256-ypYF5ZG7C2N_nJOLtiyLPT2SlwBlp0Nu7kyad3_X_7M
+  TextDiff: oci://ghcr.io/telorun/text-diff@0.4.2#sha256-StBNds6rdM8BNwW5jQTBerUNikY5NfE8eD7xxNgZSyU
   # Two libraries of the example's own: its browser components, and the theme
   # the `/brand` mount draws with.
   Components: ./components

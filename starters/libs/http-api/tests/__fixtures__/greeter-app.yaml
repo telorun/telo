@@ -8,7 +8,7 @@ metadata:
 imports:
   # The workspace copy, like the library's own: importing a published copy
   # beside the library's workspace one is refused with DUPLICATE_IMPORT_ALIAS.
-  Http: ../../../../../modules/http-server
+  Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig
   English:
     source: ../..
     variables:

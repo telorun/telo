@@ -8,9 +8,9 @@ metadata:
     with every log record received and GET /spans with every span received, in
     arrival order, so a test reads what the agent exported.
 imports:
-  Http: ../../../../../../modules/http-server
-  Sql: ../../../../../../modules/sql
-  SQLite: ../../../../../../modules/sqlite
+  Http: oci://ghcr.io/telorun/http-server@0.48.1#sha256-z3C7pHkR1Ppx4RdG3R5lUWMSbWvSEO04vY_TT3xS6Ig
+  Sql: oci://ghcr.io/telorun/sql@0.31.6#sha256-45AYDiab3khRV4EvVWCmobpdB03qN1AvpwgeZBSjGzk
+  SQLite: oci://ghcr.io/telorun/sqlite@0.16.1#sha256-gjyzCvSVjL47FMmV0gFwBnJR1O5iUd9UmjuG4JqUhTE
 ports:
   http:
     env: PORT
