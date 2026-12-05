@@ -106,7 +106,7 @@ page's own tree, and in every query, listing, layout, source, view, filter bar,
 split view and option source the page places, at any depth of placement and
 across an import — read by a `value` or `list` node, a `visible` condition, a
 text's values, an address's parameters, a query's `url`, a listing's
-`filters`, a row action's `inputs` and a collection source's templated
+`filters`, a row action's `inputs` and a collection source's or endpoint's templated
 `basePath`.
 
 - In the page's own tree `params` holds exactly the page's variables:

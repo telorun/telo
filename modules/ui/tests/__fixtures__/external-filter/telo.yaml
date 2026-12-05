@@ -24,9 +24,9 @@ schema:
   properties: {}
   x-telo-referrer-rules:
     - referrer: Ui.Filters
-      resolve: [/presentation/source/collection, /presentation/source/collection/model]
+      resolve: [/source/collection, /source/collection/model]
       condition: !cel >-
-        cel.bind(m, has(referrer.presentation.source.collection.model.schema) ? referrer.presentation.source.collection.model.schema : referrer.presentation.source.collection.model,
+        cel.bind(m, has(referrer.source.collection.model.schema) ? referrer.source.collection.model.schema : referrer.source.collection.model,
           !has(m.properties)
           || (self.property in m.properties && type(m.properties[self.property]) == map
               && 'format' in m.properties[self.property] && m.properties[self.property].format == 'date'))
@@ -34,9 +34,9 @@ schema:
       message: filters a property that is not a `date`.
     # The pairs `invoke` answers in `sends`, which the bar refuses at start when the collection lacks one.
     - referrer: Ui.Filters
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
-        cel.bind(q, referrer.presentation.source.collection,
+        cel.bind(q, referrer.source.collection,
           !has(q.query) || !has(q.query.filters)
           || ['gte', 'lte'].all(op, q.query.filters.exists(f, f.property == self.property && f.operator == op)))
       code: UI_FILTER_NOT_ACCEPTED

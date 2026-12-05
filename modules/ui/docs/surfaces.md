@@ -22,7 +22,7 @@ kind does not take is `SCHEMA_VIOLATION` on that resource.
 kind: Ui.Listing
 metadata: { name: todos }
 model: !ref Todo
-presentation: !ref todosPresentation
+source: !ref todosSource
 create:
   to: { kind: Ui.OpenPage, page: !ref newTodoPage, surface: { kind: Ui.Dialog, size: sm } }
 edit:

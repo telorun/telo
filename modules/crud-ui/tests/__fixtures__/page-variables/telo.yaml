@@ -1,0 +1,63 @@
+# Pages placing a `CrudUi.Admin` whose source's address reads a path variable:
+# one page has it, the other does not.
+kind: Telo.Application
+metadata: { name: CrudUiPageVariablesApp, version: 1.0.0 }
+imports:
+  CrudUi: ../../../
+  Crud: ../../../../crud
+  SQLite: ../../../../sqlite
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+---
+kind: SQLite.Table
+metadata: { name: tasksTable }
+table: tasks
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  title: { type: text, nullable: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [title]
+  additionalProperties: false
+  properties: { title: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: TaskRecord }
+extends: Task
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: Crud.Collection
+metadata: { name: tasks }
+model: !ref TaskRecord
+table: !ref tasksTable
+schemas: { list: !ref TaskRecord, create: !ref Task, update: !ref Task }
+query: { filters: [{ property: title, operator: contains }], sort: [] }
+---
+kind: Ui.Page
+metadata: { name: withVariable }
+path: /teams/{team}
+title: Team
+children:
+  - type: composite
+    ref:
+      kind: CrudUi.Admin
+      source:
+        kind: CrudUi.CollectionSource
+        collection: !ref tasks
+        basePath: { path: "/api/teams/{team}/tasks", pathParams: { team: !cel "params.team" } }
+---
+kind: Ui.Page
+metadata: { name: withoutVariable }
+path: /teams
+title: Teams
+children:
+  - type: composite
+    ref:
+      kind: CrudUi.Admin
+      source:
+        kind: CrudUi.CollectionSource
+        collection: !ref tasks
+        basePath: { path: "/api/teams/{team}/tasks", pathParams: { team: !cel "params.team" } }

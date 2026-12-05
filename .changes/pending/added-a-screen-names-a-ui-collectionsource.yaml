@@ -1,0 +1,24 @@
+units:
+  modules/ui: Added
+body: "A screen names a Ui.CollectionSource and anything that only reads another
+  collection's records names a Ui.CollectionEndpoint. Breaking:
+  Ui.CollectionPresentation and Ui.Relations are removed, and presentation on Ui.Listing
+  and Ui.Filters and record.presentation on Ui.Form become source and record.source,
+  each a Ui.CollectionSource that now carries relations (the exported Ui.Relation shape:
+  endpoint, label, hint, to, search, pageSize) and takes a literal, a template or an
+  endpoint as basePath. Ui.CollectionSource's former role as an address is
+  Ui.CollectionEndpoint, which also accepts a wholly computed basePath (a source refuses
+  one with REF_SLOT_COMPUTED); a relation's source and Ui.CollectionOptions.source
+  become endpoint. A relation's label is optional and defaults to the target
+  collection's label (UI_RELATION_LABEL_UNDECLARED when neither is written), and search
+  defaults to sending the typed text as search where the target declares query.search:
+  Ui.OptionSourceSpec.search on the wire is now { type: filter, property, operator } or
+  { type: text }. UI_SOURCE_ENDPOINT_MISMATCH refuses a source whose endpoint is of
+  another collection; the relation, write-shape and option rules are reported for the
+  source and the endpoint. The migration UI_COLLECTION_PRESENTATION_REMOVED rewrites the
+  old spelling at load and through telo migrate: each presentation becomes a
+  Ui.CollectionSource under its own name holding its source's collection and basePath,
+  each placement names it as source, a relation's or an option source's source becomes
+  an inline Ui.CollectionEndpoint, and a library input of the kind is retyped; a
+  presentation whose source is another module's, a library input or computed in a
+  template body is MIGRATION_FAILED and is rewritten by hand."

@@ -29,24 +29,22 @@ schema:
     body: { type: string }
     status: { type: string, enum: [draft, review, published] }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: posts }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/posts
-  collection:
-    kind: DataModel.Collection
-    model: !ref Post
-    query:
-      search: { properties: [title, body] }
-      filters:
-        - { property: title, operator: contains }
-        - { property: status, operator: in }
-      sort: []
+basePath: /api/posts
+collection:
+  kind: DataModel.Collection
+  model: !ref Post
+  query:
+    search: { properties: [title, body] }
+    filters:
+      - { property: title, operator: contains }
+      - { property: status, operator: in }
+    sort: []
 ---
 kind: Ui.Filters
 metadata: { name: box }
-presentation: !ref posts
+source: !ref posts
 search: {}
 policy:
   placement: { kind: Ui.SearchBoxPlacement, placeholder: Search posts }
@@ -59,7 +57,7 @@ content: { type: text, text: Posts }
 ---
 kind: Ui.Filters
 metadata: { name: table }
-presentation: !ref posts
+source: !ref posts
 search: { pinned: true }
 policy:
   placement: { kind: Ui.AsidePlacement, show: chosen, controls: chips, compact: { kind: Ui.CollapsiblePlacement } }
@@ -68,7 +66,7 @@ content: { type: text, text: Posts }
 ---
 kind: Ui.Filters
 metadata: { name: releases }
-presentation: !ref posts
+source: !ref posts
 search: { default: release }
 policy: { placement: { kind: Ui.SearchBoxPlacement }, apply: button }
 fields: [{ property: status, operator: in }]
@@ -76,12 +74,12 @@ content: { type: text, text: Posts }
 ---
 kind: Ui.Filters
 metadata: { name: everything }
-presentation: !ref posts
+source: !ref posts
 content: { type: text, text: Posts }
 ---
 kind: Ui.Filters
 metadata: { name: listed }
-presentation: !ref posts
+source: !ref posts
 fields: [{ property: title, operator: contains }]
 content: { type: text, text: Posts }
 ---

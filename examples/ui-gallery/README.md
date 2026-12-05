@@ -136,10 +136,10 @@ a view cannot read the `data` of a query placed around it.
 | File | Holds |
 | --- | --- |
 | `telo.yaml` | the application, the four `UiReact.App` mounts with their page layout (a navbar, and an aside on `/sidebar`), the navigation's icons, the root's own overview, conditions and themes pages, the logo view they share, the `Callout` composite kind, the session check, the three collections, the server serving the API under each mount, the Inter family the brand serves |
-| `data.yaml` | the SQLite connection, schema, tables with their seed rows (the posts' and the reporting lines' with foreign keys), the projects, tasks, people, authors, posts, employees and milestones `Crud.Collection`s, the sources the browser reads them from, and the tasks' and posts' presentations; the review tables, the `reviews` and `commands` `DataModel.Collection`s and the inbox's presentation |
+| `data.yaml` | the SQLite connection, schema, tables with their seed rows (the posts' and the reporting lines' with foreign keys), the projects, tasks, people, authors, posts, employees and milestones `Crud.Collection`s, the sources and endpoints the browser reads them from, with the posts' relation to their author; the review tables, the `reviews` and `commands` `DataModel.Collection`s and the inbox's source |
 | `api.yaml` | the routes `crud` does not give and the shapes they share with the pages: record reads, the task board, the tag route, the forms' writes and lists, every write of the actions page, the session, the language and brand switches, the request origin and redirect target rules (`origin`, `sameOriginTarget`), and the review routes under `/api/review` |
 | `translations/` | one `Telo.TextTranslations` per language for the example's own texts, listed in the application's `translations:` block after ui's shipped `Ui.*Translations`, each file named by its language tag (`pl.yaml`, `ja.yaml`, …); `en.yaml` covers the one text crud writes with no `lang` |
-| `pages/*.yaml` | one view per page and the `Ui.Page` placing it, with the resources only that page uses (the tables page's task pages, the filters page's task listing, the forms page's team and project option sources and the requests' presentation, the actions page's assign, set-status and team-links mutations, the related-records page's post pages, the layouts page's person pages and the reporting lines' presentation); `pages/review.yaml` holds the four review pages with their trees written in the pages themselves, every application listing the same four |
+| `pages/*.yaml` | one view per page and the `Ui.Page` placing it, with the resources only that page uses (the tables page's task pages, the filters page's task listing, the forms page's team and project option sources and the requests' source, the actions page's assign, set-status and team-links mutations, the related-records page's post pages, the layouts page's person pages); `pages/review.yaml` holds the four review pages with their trees written in the pages themselves, every application listing the same four |
 | `showcase.css` | the `/` and `/sidebar` applications' stylesheet |
 | `components/` | a library of the example's own: five browser components written in TSX (`nodejs/src/components.tsx`, with the stylesheet they import) against the `ui_react-1` host, built by the kernel and published as `Ui.ComponentExport`s — `taskDesk`, `priorityMeter`, `tokenSheet`, `typefaceSamples` and `sourceSnippet`. Its `nodejs/package.json` exists only to type-check the sources |
 | `brand/` | a library of the example's own exporting the `/brand` theme: `brand.css`, which styles every part of the styling contract, the token values, and Radix's controls |
@@ -175,10 +175,10 @@ a view cannot read the `data` of a query placed around it.
 
 A post's `authorId` holds an author's key. The `posts` collection says so once,
 under `relations`, and the posts table's foreign key on `author_id` agrees —
-`telo check` refuses a relation that contradicts its foreign key. How an author
-is shown is said once too, by `postsPresentation`: by name, with the e-mail as
-a hint, searched by name, read from `authorsSource`, the one authors URL the
-authors screen also reads. From those two declarations every listing of posts
+`telo check` refuses a relation that contradicts its foreign key. The `authors`
+collection says it is shown by `name` and searched by name, and the posts source
+adds the e-mail as a hint, reading the authors through `authorsEndpoint`, the one
+authors URL the authors screen also reads. From those declarations every listing of posts
 shows the author's name in any layout, every filter field over `authorId`
 offers the authors — all of them, or with `values: present` only those with
 posts, each with its count from the collection's facet request — and the post

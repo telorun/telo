@@ -9,7 +9,7 @@ opened from a [press](presses.md) it is drawn in the press's
 | --- | --- | --- |
 | `model` | required | the shape of the record the form holds and enters |
 | `size` | optional | the control step of every field and action: a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
-| `record` | | the collection record the form writes: [`{ presentation, key? }`](#what-it-edits); excludes `onSubmit` and `autosave` |
+| `record` | | the collection record the form writes: [`{ source, key? }`](#what-it-edits); excludes `onSubmit` and `autosave` |
 | `onSubmit` | | the [write run when the form is submitted](#onsubmit); excludes `record` |
 | `autosave` | | the [write sent as the values settle](#autosave); excludes `record` |
 | `onSuccess` | none | [effects](#onsuccess) run after the submit write succeeds; needs `record` or `onSubmit` |
@@ -26,7 +26,7 @@ opened from a [press](presses.md) it is drawn in the press's
 kind: Ui.Form
 metadata: { name: taskForm }
 model: !ref TaskInput
-record: { presentation: !ref tasksPresentation, key: !cel "data.id" }
+record: { source: !ref tasksSource, key: !cel "data.id" }
 initialValues: !cel "data"
 ```
 
@@ -60,7 +60,7 @@ property's `title`, else its name.
 
 ## Related records
 
-A property whose relation the presentation presents is entered with a
+A property whose relation the source presents is entered with a
 [picker](field-kinds.md#uipickerfield) of the related records — searched with
 the relation's `search`, labelled with its `label` and `hint`, linked with its
 `to` — whether it is named bare in `fields` or `fields` is left out, so a
@@ -103,7 +103,7 @@ input field's `auto` control fits exactly what a property name can enter.
 
 ## What it edits
 
-`record.presentation` names the collection written to — its source's `basePath`
+`record.source` names the [`Ui.CollectionSource`](collection-source.md) written to — its `basePath`
 is where, its relations how related records are offered. `record.key` says
 which stored record the form edits: an expression yielding that record's key value (a plain chain, to be read as the key),
 over the roots where the form is placed — `data.id` inside a query node,
@@ -154,7 +154,7 @@ children:
         ref:
           kind: Ui.Form
           model: !ref TaskInput
-          record: { presentation: !ref tasksPresentation, key: !cel "data.id" }
+          record: { source: !ref tasksSource, key: !cel "data.id" }
           initialValues: !cel "data"
 ```
 

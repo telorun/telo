@@ -7,7 +7,7 @@ operator, or a filter kind — a kind extending `Ui.Filter`, written inline or b
 ```yaml
 kind: Ui.Filters
 metadata: { name: timeFilters }
-presentation: !ref timeEntriesPresentation
+source: !ref timeEntriesSource
 fields:
   - kind: Ui.DateRangeFilter
     property: startedAt
@@ -157,17 +157,17 @@ schema:
   properties: {}
   x-telo-referrer-rules:
     - referrer: Ui.Filters
-      resolve: [/presentation/source/collection, /presentation/source/collection/model]
+      resolve: [/source/collection, /source/collection/model]
       condition: !cel >-
-        cel.bind(m, has(referrer.presentation.source.collection.model.schema) ? referrer.presentation.source.collection.model.schema : referrer.presentation.source.collection.model,
+        cel.bind(m, has(referrer.source.collection.model.schema) ? referrer.source.collection.model.schema : referrer.source.collection.model,
           !has(m.properties) || (self.property in m.properties && 'format' in m.properties[self.property]
             && m.properties[self.property].format == 'date'))
       code: WEEKS_PROPERTY_NOT_DATE
       message: filters a property that is not a `date`.
     - referrer: Ui.Filters
-      resolve: [/presentation/source/collection]
+      resolve: [/source/collection]
       condition: !cel >-
-        cel.bind(q, referrer.presentation.source.collection,
+        cel.bind(q, referrer.source.collection,
           !has(q.query) || !has(q.query.filters)
           || ['gte', 'lte'].all(op, q.query.filters.exists(f, f.property == self.property && f.operator == op)))
       code: UI_FILTER_NOT_ACCEPTED

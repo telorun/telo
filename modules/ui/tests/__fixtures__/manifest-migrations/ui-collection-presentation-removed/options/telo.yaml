@@ -1,0 +1,51 @@
+# Option sources reading a named source and an inline one.
+kind: Telo.Application
+metadata: { name: OptionSources }
+imports: { U: ../../../../../, Dm: ../../../../../../data-model }
+---
+kind: Telo.JsonSchema
+metadata: { name: Person }
+schema:
+  type: object
+  required: [id, name]
+  properties: { id: { type: integer }, name: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Assignment }
+schema:
+  type: object
+  properties: { owner: { type: integer }, reviewer: { type: integer } }
+---
+kind: Dm.Collection
+metadata: { name: people }
+model: !ref Person
+query:
+  filters: [{ property: id, operator: in }, { property: name, operator: contains }]
+  sort: []
+---
+kind: U.CollectionSource
+metadata: { name: peopleSource }
+collection: !ref people
+basePath: /api/people
+---
+kind: U.CollectionOptions
+metadata: { name: owners }
+model: !ref Person
+value: !path "row.id"
+label: !cel "row.name"
+source: !ref peopleSource
+search: { property: name, operator: contains }
+---
+kind: U.Form
+metadata: { name: assign }
+model: !ref Assignment
+fields:
+  - { kind: U.ChoiceField, property: owner, options: !ref owners }
+  - kind: U.PickerField
+    property: reviewer
+    options:
+      kind: U.CollectionOptions
+      model: !ref Person
+      value: !path "row.id"
+      label: !cel "row.name"
+      source: { kind: U.CollectionSource, collection: !ref people, basePath: /api/reviewers }

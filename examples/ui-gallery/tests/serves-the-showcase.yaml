@@ -1265,7 +1265,7 @@ steps:
             - { expression: row.name, chain: { root: row, path: [name] } }
             - { expression: row.location, chain: { root: row, path: [location] } }
             - { type: navigate, href: { path: { expression: row.contact, chain: { root: row, path: [contact] } }, pathParams: {}, queryParams: {} } }
-            - { property: name, operator: contains }
+            - { type: filter, property: name, operator: contains }
           surfaces:
             - { type: dialog, size: sm, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             - { type: drawer, side: end, size: md, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }

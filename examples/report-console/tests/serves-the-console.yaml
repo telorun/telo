@@ -221,7 +221,7 @@ steps:
             label: &rowName { expression: row.name, chain: { root: row, path: [name] } }
             hint: { expression: row.owner, chain: { root: row, path: [owner] } }
             to: &rowUrl { type: navigate, href: { path: { expression: row.url, chain: { root: row, path: [url] } }, pathParams: {}, queryParams: {} } }
-            search: &byName { property: name, operator: contains }
+            search: &byName { type: filter, property: name, operator: contains }
           - basePath: /api/drive/files
             filters: { kind: { value: folder } }
             pageSize: 25

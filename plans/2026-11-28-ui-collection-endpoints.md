@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: [2026-11-27-ui-browser-cel.md]
 packages: [analyzer/nodejs, modules/data-model, modules/crud, modules/ui, modules/ui-react, modules/crud-ui, examples, starters, apps/hub, apps/authoring-agent, docs]

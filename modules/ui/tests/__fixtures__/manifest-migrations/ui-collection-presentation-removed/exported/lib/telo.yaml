@@ -1,0 +1,26 @@
+# Exports a named presentation, migrated in place in this library.
+kind: Telo.Library
+metadata: { name: TodoScreens, version: 1.0.0 }
+imports: { U: ../../../../../../, Dm: ../../../../../../../data-model }
+exports: { resources: [todosPresentation] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, title]
+  properties: { id: { type: integer }, title: { type: string } }
+---
+kind: Dm.Collection
+metadata: { name: todos }
+model: !ref Todo
+query: { filters: [], sort: [] }
+---
+kind: U.CollectionSource
+metadata: { name: todosSource }
+collection: !ref todos
+basePath: /api/todos
+---
+kind: U.CollectionPresentation
+metadata: { name: todosPresentation }
+source: !ref todosSource

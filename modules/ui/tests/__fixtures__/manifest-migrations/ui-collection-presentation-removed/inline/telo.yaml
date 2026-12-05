@@ -1,0 +1,44 @@
+# Inline presentations: one whose source is inline, one naming a source.
+kind: Telo.Application
+metadata: { name: InlinePresentations }
+imports: { U: ../../../../../, Dm: ../../../../../../data-model }
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, title]
+  properties: { id: { type: integer }, title: { type: string }, done: { type: boolean } }
+---
+kind: Telo.JsonSchema
+metadata: { name: TodoDraft }
+schema:
+  type: object
+  required: [title]
+  properties: { title: { type: string }, done: { type: boolean } }
+---
+kind: Dm.Collection
+metadata: { name: todos }
+model: !ref Todo
+schemas: { create: !ref TodoDraft, update: !ref TodoDraft }
+query:
+  filters: [{ property: done, operator: eq }]
+  sort: [{ property: title }]
+---
+kind: U.CollectionSource
+metadata: { name: todosSource }
+collection: !ref todos
+basePath: /api/todos
+---
+kind: U.Listing
+metadata: { name: todoList }
+presentation:
+  kind: U.CollectionPresentation
+  source: { kind: U.CollectionSource, collection: !ref todos, basePath: /api/todos }
+model: !ref Todo
+---
+kind: U.Form
+metadata: { name: todoForm }
+model: !ref TodoDraft
+record:
+  presentation: { kind: U.CollectionPresentation, source: !ref todosSource }

@@ -35,6 +35,7 @@ export function collectionProblems(
   key: string,
   query: AcceptedQuery,
   relations: Record<string, RelationTarget>,
+  label?: string,
 ): CollectionProblem[] {
   const problems: CollectionProblem[] = [];
   const typed = modelProperties(model);
@@ -100,6 +101,20 @@ export function collectionProblems(
           message: `'query.${field}[${index}]' ${verb} by '${property}', which holds an object or a list. Use a string, number or boolean property: one plain value.`,
         });
       }
+    }
+  }
+  if (label !== undefined) {
+    const declared = typed.get(label);
+    if (!declared) {
+      problems.push({
+        code: "DATA_MODEL_LABEL_UNKNOWN_PROPERTY",
+        message: `'label' names '${label}', which 'model' does not declare. Use a property of 'model', or add this one to it.`,
+      });
+    } else if (!isScalar(declared)) {
+      problems.push({
+        code: "DATA_MODEL_LABEL_UNSUPPORTED",
+        message: `'label' names '${label}', which holds an object or a list. A record is named by one plain value: use a string, number or boolean property.`,
+      });
     }
   }
   for (const [property, target] of Object.entries(relations)) {

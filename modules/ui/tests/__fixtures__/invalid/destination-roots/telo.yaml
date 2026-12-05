@@ -40,12 +40,10 @@ content:
 ---
 kind: Ui.Listing
 metadata: { name: people }
-presentation:
-  kind: Ui.CollectionPresentation
-  source:
-    kind: Ui.CollectionSource
-    basePath: /api/people
-    collection: { kind: DataModel.Collection, model: !ref Person, query: { filters: [], sort: [] } }
+source:
+  kind: Ui.CollectionSource
+  basePath: /api/people
+  collection: { kind: DataModel.Collection, model: !ref Person, query: { filters: [], sort: [] } }
 model: !ref Person
 layout:
   kind: Ui.ListLayout

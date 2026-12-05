@@ -14,7 +14,7 @@ import type { ManifestSource } from "../src/types.js";
 const ENTRIES = `{ type: object, additionalProperties: { type: object, properties: { language: { x-telo-ref: { kind: Self.Language, use: dependency } } } } }`;
 const OPTIONS = `{ type: object, properties: { fallback: { x-telo-ref: { kind: Self.Language, use: dependency } } } }`;
 
-type Form = "inline" | "local" | "shape" | "pointer";
+type Form = "inline" | "local" | "shape" | "pointer" | "sibling";
 
 const MEMBERS: Record<Form, { entries: string; options: string; defs: string }> = {
   inline: { entries: ENTRIES, options: OPTIONS, defs: "" },
@@ -24,6 +24,7 @@ const MEMBERS: Record<Form, { entries: string; options: string; defs: string }> 
     defs: `\n  $defs: { Entries: ${ENTRIES}, Options: ${OPTIONS} }`,
   },
   shape: { entries: `{ $ref: "telo://Self/Entries" }`, options: `{ $ref: "telo://Self/Options" }`, defs: "" },
+  sibling: { entries: `{ $ref: "telo:MODULE/Entries" }`, options: `{ $ref: "telo:MODULE/Options" }`, defs: "" },
   pointer: {
     entries: `{ $ref: "telo://Self/Holder#/properties/entries" }`,
     options: `{ $ref: "telo://Self/Holder#/properties/options" }`,
@@ -31,7 +32,7 @@ const MEMBERS: Record<Form, { entries: string; options: string; defs: string }> 
   },
 };
 
-const kinds = (form: Form) => `kind: Telo.JsonSchema
+const kinds = (form: Form, module: string) => `kind: Telo.JsonSchema
 metadata: { name: Entries }
 schema: ${ENTRIES}
 ---
@@ -52,7 +53,7 @@ schema:
   additionalProperties: false
   properties:
     code: { type: string }
-    options: ${MEMBERS[form].options}${MEMBERS[form].defs}
+    options: ${MEMBERS[form].options.replace("MODULE", module)}${MEMBERS[form].defs}
   x-telo-referrer-rules:
     - referrer: Self.Recognizer
       resolve: [/entries/*/language]
@@ -73,7 +74,7 @@ schema:
   type: object
   additionalProperties: false
   properties:
-    entries: ${MEMBERS[form].entries}${MEMBERS[form].defs}
+    entries: ${MEMBERS[form].entries.replace("MODULE", module)}${MEMBERS[form].defs}
   x-telo-resource-rules:
     - resolve: [/entries/*/language]
       in: /entries
@@ -114,9 +115,9 @@ type Where = "application" | "library";
 
 const files = (form: Form, where: Where): Record<string, string> =>
   where === "application"
-    ? { "/app/telo.yaml": `kind: Telo.Application\nmetadata: { name: App }\n---\n${kinds(form)}---\n${resources("App")}` }
+    ? { "/app/telo.yaml": `kind: Telo.Application\nmetadata: { name: App }\n---\n${kinds(form, "App")}---\n${resources("App")}` }
     : {
-        "/lib/telo.yaml": `kind: Telo.Library\nmetadata: { name: Lib }\nexports: { resources: [Entries, Options, Holder] }\n---\n${kinds(form)}`,
+        "/lib/telo.yaml": `kind: Telo.Library\nmetadata: { name: Lib }\nexports: { resources: [Entries, Options, Holder] }\n---\n${kinds(form, "Lib")}`,
         "/app/telo.yaml": `kind: Telo.Application\nmetadata: { name: App }\nimports: { L: ../lib/telo.yaml }\n---\n${resources("L")}`,
       };
 
@@ -153,7 +154,7 @@ describe("a rule's resolve: through a $ref", () => {
         ["RESOURCE_RULE_VIOLATED", "FALLBACK_UNCODED", "entries.d"],
         ["REFERRER_RULE_VIOLATED", "ENTRY_UNCODED", "entries.d.language"],
       ]);
-      for (const form of ["local", "shape", "pointer"] as const) {
+      for (const form of ["local", "shape", "pointer", "sibling"] as const) {
         expect([form, await ruleFindings(form, where)]).toEqual([form, inline]);
       }
     },

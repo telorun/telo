@@ -17,7 +17,7 @@ content:
     - type: composite
       ref: &columnsFromModel
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage } }
         edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "row.id" } } }
@@ -35,7 +35,7 @@ content:
     - type: composite
       ref: &writtenColumns
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         pageSize: 8
         layout:
@@ -65,12 +65,10 @@ content:
     - type: composite
       ref: &nestedMembers
         kind: Ui.Listing
-        presentation:
-          kind: Ui.CollectionPresentation
-          source:
-            kind: Ui.CollectionSource
-            collection: { kind: DataModel.Collection, model: !ref TaskCard, query: { filters: [], sort: [] } }
-            basePath: /api/task-board
+        source:
+          kind: Ui.CollectionSource
+          collection: { kind: DataModel.Collection, model: !ref TaskCard, query: { filters: [], sort: [] } }
+          basePath: /api/task-board
         model: !ref TaskCard
         pageSize: 6
         layout:
@@ -105,7 +103,7 @@ content:
             - type: composite
               ref:
                 kind: Ui.Listing
-                presentation: !ref tasksPresentation
+                source: !ref tasksSource
                 model: !ref Task
                 query: { project: { type: string, pattern: "^[A-Z]{2,4}-[0-9]+$" } }
                 filters: { projectCode: !cel "query.project" }
@@ -125,7 +123,7 @@ content:
     - type: composite
       ref: &fixedFilter
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         filters: { blocked: true }
         pageSize: 5
@@ -157,7 +155,7 @@ content:
     - type: composite
       ref: &dialogSurfaces
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         pageSize: 5
         layout:
@@ -190,7 +188,7 @@ content:
     - type: composite
       ref: &drawerSurfaces
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         pageSize: 5
         layout:
@@ -218,7 +216,7 @@ content:
     - type: composite
       ref: &sheetSurfaces
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         pageSize: 5
         layout:
@@ -246,7 +244,7 @@ content:
     - type: composite
       ref: &popoverSurfaces
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         pageSize: 5
         layout:
@@ -281,7 +279,7 @@ content:
     - type: composite
       ref: &inlineSurfaces
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         pageSize: 5
         layout:
@@ -314,7 +312,7 @@ content:
     - type: composite
       ref: &panelSurfaces
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         pageSize: 5
         layout:
@@ -350,7 +348,7 @@ content:
     - type: composite
       ref: &pageSurfaces
         kind: Ui.Listing
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         model: !ref Task
         pageSize: 5
         layout:
@@ -375,7 +373,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref TaskDraft
-      record: { presentation: !ref tasksPresentation }
+      record: { source: !ref tasksSource }
       afterSubmit: again
 ---
 # The same form, closing the drawer it opens in after a save.
@@ -388,7 +386,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref TaskDraft
-      record: { presentation: !ref tasksPresentation }
+      record: { source: !ref tasksSource }
 ---
 # One task by the key in its address: the edit form starts from the record the
 # query reads, sends only what changed, and asks before unsaved input is dropped.
@@ -407,7 +405,7 @@ children:
         ref:
           kind: Ui.Form
           model: !ref TaskEdit
-          record: { presentation: !ref tasksPresentation, key: !cel "data.id" }
+          record: { source: !ref tasksSource, key: !cel "data.id" }
           initialValues: !cel "data"
 ---
 # The same edit form for a surface that stays: it keeps its values after a
@@ -427,7 +425,7 @@ children:
         ref:
           kind: Ui.Form
           model: !ref TaskEdit
-          record: { presentation: !ref tasksPresentation, key: !cel "data.id" }
+          record: { source: !ref tasksSource, key: !cel "data.id" }
           initialValues: !cel "data"
           afterSubmit: keep
           unsaved: discard

@@ -47,6 +47,8 @@ export interface ResolvedModuleReference {
   readonly file: LoadedFile;
   readonly document: number;
   readonly path: readonly (string | number)[];
+  /** The `!ref` sentinel itself: a rule's move or copy keeps its identity. */
+  readonly written: object;
   /** The name the `!ref` is written with. */
   readonly name: string;
   readonly target: ReferenceTarget | undefined;
@@ -110,7 +112,7 @@ export function resolveModuleReferences(mod: LoadedModule, source: ReferenceReac
       const own = ref.alias === undefined || ref.alias === "Self" || ref.alias === moduleName;
       if (own) {
         const within = holder ? scopeSiteAt(holder.address, holder.scopes, keys) : undefined;
-        out.push({ file, document, path, name: ref.name, target: names.resolve(ref.name, moduleName, within) });
+        out.push({ file, document, path, written: value as object, name: ref.name, target: names.resolve(ref.name, moduleName, within) });
       }
       return;
     }

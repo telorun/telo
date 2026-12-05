@@ -1,4 +1,4 @@
-import { sameCollection, type Operator } from "./collection-source.js";
+import { sameCollection, type Operator } from "./collection-endpoint.js";
 import type { LayoutInputs, LayoutProblem } from "./listing-layout.js";
 import type { JsonSchema } from "./model-schema.js";
 
@@ -87,7 +87,7 @@ export function layoutProblems(keys: ReadKeys, inputs: LayoutInputs): LayoutProb
       if ((groups.values ?? "all") === "all" && !enumerable(property) && !Object.hasOwn(inputs.relations, name)) {
         problems.push({
           code: "UI_LAYOUT_GROUPS_NOT_ENUMERABLE",
-          message: `draws every group of a property whose values cannot be listed ('${name}'): it declares no 'enum', is not a boolean, and the presentation presents no relation for it. Declare its values, present its relation, or draw 'values: present'.`,
+          message: `draws every group of a property whose values cannot be listed ('${name}'): it declares no 'enum', is not a boolean, and the source presents no relation for it. Declare its values, present its relation, or draw 'values: present'.`,
         });
       }
     }

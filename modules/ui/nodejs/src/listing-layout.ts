@@ -1,4 +1,4 @@
-import type { AcceptedQuery, CollectionIdentity } from "./collection-source.js";
+import type { AcceptedQuery, CollectionIdentity } from "./collection-endpoint.js";
 import type { AssetFile, SpecNode } from "./composite.js";
 import type { JsonSchema } from "./model-schema.js";
 import type { OptionSourceSpec } from "./option-source.js";

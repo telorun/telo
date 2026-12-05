@@ -23,7 +23,8 @@ export interface OptionSourceSpec {
   basePath: BasePath;
   filters: Record<string, Binding>;
   pageSize: number;
-  search?: { property: string; operator: Operator };
+  /** Absent: nothing is searched. */
+  search?: { type: "filter"; property: string; operator: Operator } | { type: "text" };
 }
 
 /** One option: the value choosing it yields, and how it is shown. */
@@ -120,8 +121,13 @@ export function useOptionPages(spec: OptionSourceSpec, roots: Roots, search = ""
   const bound = base.ok ? boundFilters(spec.filters, roots) : ({ kind: "nothing" } as const);
   const filters = bound.kind === "params" ? bound.params : undefined;
   const filterError = bound.kind === "failure" ? filterFailure(bound) : undefined;
-  const searched: Param[] = search !== "" && spec.search ? [filterParam(spec.search.property, spec.search.operator, search)] : [];
-  const key = filters === undefined ? undefined : JSON.stringify([collectionAt, ...filters, ...searched]);
+  const searched: Param[] =
+    search === "" || !spec.search ? [] : [spec.search.type === "filter" ? filterParam(spec.search.property, spec.search.operator, search) : ["search", search]];
+  // A write under the source's path reads it again, as it does a listing.
+  const [changes, setChanges] = useState(0);
+  const changePath = base.ok ? base.address : undefined;
+  useEffect(() => (changePath === undefined ? undefined : host.onChanged(changePath, () => setChanges((count) => count + 1))), [changePath]);
+  const key = filters === undefined ? undefined : JSON.stringify([collectionAt, ...filters, ...searched, changes]);
   const [state, setState] = useState<{ key?: string; rows: OptionRow[]; cursor: string | null; loading: boolean; failure?: ErrorSpec }>({
     rows: [],
     cursor: null,
@@ -199,7 +205,11 @@ export function useChosenOptions(
   const collectionAt = base.ok ? underMount(prefix, base.address) : "";
   const bound = base.ok ? boundFilters(spec.filters, roots) : ({ kind: "nothing" } as const);
   const filters = bound.kind === "params" ? bound.params : undefined;
-  const filtersKey = filters === undefined ? undefined : JSON.stringify([collectionAt, ...filters]);
+  // A write under the source's path looks every chosen value up again, though the picker is closed.
+  const [changes, setChanges] = useState(0);
+  const changePath = base.ok ? base.address : undefined;
+  useEffect(() => (changePath === undefined ? undefined : host.onChanged(changePath, () => setChanges((count) => count + 1))), [changePath]);
+  const filtersKey = filters === undefined ? undefined : JSON.stringify([collectionAt, ...filters, changes]);
   const [known, setKnown] = useState<{ filters?: string; options: Map<string, OptionRow> }>({ options: new Map() });
   const latest = useRef(0);
   const dropped = useRef(onDropped);

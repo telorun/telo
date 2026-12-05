@@ -7,8 +7,7 @@ imports:
   Ui: ../../../../../
   DataModel: ../../../../../../data-model
   Rooms: ../../../room-plan
-exports:
-  resources: [plan]
+exports: { resources: [plan] }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Booking }
@@ -21,6 +20,6 @@ query: { filters: [{ property: id, operator: in }], sort: [], facets: [{ propert
 ---
 kind: Ui.Listing
 metadata: { name: plan }
-presentation: { kind: Ui.CollectionPresentation, source: { kind: Ui.CollectionSource, collection: !ref bookings, basePath: /api/bookings } }
+source: { kind: Ui.CollectionSource, collection: !ref bookings, basePath: /api/bookings }
 model: !ref Booking
 layout: { kind: Rooms.RoomPlan, room: roomId, title: Rooms }

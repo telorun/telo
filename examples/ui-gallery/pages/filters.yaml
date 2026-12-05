@@ -19,7 +19,7 @@ content:
     - type: composite
       ref: &derivedFilters
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         content: { type: composite, ref: !ref taskList }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: filters.yaml, anchor: derivedFilters } } }
 
@@ -36,7 +36,7 @@ content:
     - type: composite
       ref: &everyControl
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         fields:
           - { property: title, operator: contains, pinned: true }
           - { property: status, operator: in, control: options, default: [ todo, doing, review ] }
@@ -76,7 +76,7 @@ content:
     - type: composite
       ref: &besideAsChips
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         fields:
           - { property: title, operator: contains }
           - { property: status, operator: eq }
@@ -107,7 +107,7 @@ content:
     - type: composite
       ref: &besideApplied
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         fields:
           - { property: status, operator: in }
           - { property: assigneeEmail, operator: in }
@@ -138,7 +138,7 @@ content:
     - type: composite
       ref: &foldedOpen
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         fields:
           - { property: title, operator: contains, pinned: true }
           - { property: status, operator: eq, default: doing }
@@ -160,7 +160,7 @@ content:
     - type: composite
       ref: &foldedClosed
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         fields:
           - { property: title, operator: contains, pinned: true }
           - { property: label, operator: in, control: options, default: [ bug ] }
@@ -180,7 +180,7 @@ content:
     - type: composite
       ref: &filtersInDialog
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         fields:
           - { property: title, operator: contains, pinned: true }
           - { property: status, operator: in }
@@ -204,7 +204,7 @@ content:
     - type: composite
       ref: &filtersInDrawer
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         fields:
           - { property: priority, operator: gte, control: slider }
           - { property: estimate, operator: lt }
@@ -227,7 +227,7 @@ content:
     - type: composite
       ref: &filtersInPopover
         kind: Ui.Filters
-        presentation: !ref tasksPresentation
+        source: !ref tasksSource
         fields:
           - { property: status, operator: eq, control: options }
           - { property: assigneeEmail, operator: eq }
@@ -266,7 +266,7 @@ items:
 # page, sortable by the columns the collection sorts by.
 kind: Ui.Listing
 metadata: { name: taskList }
-presentation: !ref tasksPresentation
+source: !ref tasksSource
 model: !ref Task
 pageSize: 5
 layout:

@@ -38,16 +38,14 @@ schema:
   required: [id, name]
   properties: { id: { type: integer }, name: { type: string } }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: people }
-source:
-  kind: Ui.CollectionSource
-  basePath: /api/people
-  collection:
-    kind: DataModel.Collection
-    model: !ref Person
-    schemas: { create: { kind: Telo.JsonSchema, schema: { type: object, properties: { name: { type: string }, title: { type: string }, body: { type: string } } } } }
-    query: { filters: [{ property: name, operator: eq }], sort: [] }
+basePath: /api/people
+collection:
+  kind: DataModel.Collection
+  model: !ref Person
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object, properties: { name: { type: string }, title: { type: string }, body: { type: string } } } } }
+  query: { filters: [{ property: name, operator: eq }], sort: [] }
 ---
 kind: Ui.Mutation
 metadata: { name: store }
@@ -75,13 +73,13 @@ model: !ref Request
 kind: Ui.Form
 metadata: { name: recordWithSubmit }
 model: !ref Draft
-record: { presentation: !ref people }
+record: { source: !ref people }
 onSubmit: { mutation: !ref store, inputs: {} }
 ---
 kind: Ui.Form
 metadata: { name: recordWithAutosave }
 model: !ref Draft
-record: { presentation: !ref people }
+record: { source: !ref people }
 autosave: { mutation: !ref put, inputs: {} }
 ---
 # What a form entering the fields asks nothing of: no `prompt`, no `onSuccess`.
@@ -163,7 +161,7 @@ fields: [owner]
 kind: Ui.Form
 metadata: { name: resultTypo }
 model: !ref Person
-record: { presentation: !ref people }
+record: { source: !ref people }
 onSuccess:
   - { kind: Ui.Navigate, href: { path: "/people/{id}", pathParams: { id: !cel "result.titel" } } }
 ---
@@ -215,12 +213,12 @@ kind: Ui.Listing
 metadata: { name: listingWrongKind }
 form: !ref Answer
 model: !ref Person
-presentation: !ref people
+source: !ref people
 ---
 kind: Ui.Listing
 metadata: { name: listingFormless }
 model: !ref Person
-presentation: !ref people
+source: !ref people
 filters: { name: !cel "form.team" }
 ---
 kind: Ui.Query

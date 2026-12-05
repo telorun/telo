@@ -1,5 +1,5 @@
 import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource } from "@telorun/sdk";
-import { isCollectionSource, type Operator } from "./collection-source.js";
+import { isCollectionEndpoint, type Operator } from "./collection-endpoint.js";
 import { destinationAt, type DestinationSpec } from "./destination.js";
 import { modelSchema, type JsonSchema } from "./model-schema.js";
 import { isChain, type Binding, type PathBinding } from "./row-binding.js";
@@ -29,7 +29,7 @@ type CollectionOptionsResource = RuntimeResource & {
   label: Binding;
   hint?: Binding | null;
   to?: unknown;
-  source: unknown;
+  endpoint: unknown;
   filters?: Record<string, Binding> | null;
   search?: { property: string; operator: Operator } | null;
   pageSize?: number | bigint | null;
@@ -45,8 +45,8 @@ class CollectionOptions implements ResourceInstance, OptionSourceInstance {
     const resource = this.resource;
     const owner = `Ui.CollectionOptions '${resource.metadata.name}'`;
     const schema = modelSchema(resource.model, this.ctx, owner);
-    const source = this.ctx.resolveRef(resource.source, isCollectionSource, () => `'source' of ${owner}`, "Ui.CollectionSource");
-    const { query } = source.collection();
+    const endpoint = this.ctx.resolveRef(resource.endpoint, isCollectionEndpoint, () => `'endpoint' of ${owner}`, "Ui.CollectionEndpoint");
+    const { query } = endpoint.collection();
     const accepts = (property: string, operator: Operator) =>
       query.filters.some((filter) => filter.property === property && filter.operator === operator);
     const filters = resource.filters ?? {};
@@ -85,10 +85,10 @@ class CollectionOptions implements ResourceInstance, OptionSourceInstance {
       label: resource.label,
       ...(resource.hint != null ? { hint: resource.hint } : {}),
       ...(resource.to != null ? { to: await destinationAt(resource.to, this.ctx, () => `'to' of ${owner}`) } : {}),
-      basePath: source.basePath,
+      basePath: endpoint.basePath,
       filters,
       pageSize: Number(resource.pageSize ?? 25),
-      ...(search ? { search } : {}),
+      ...(search ? { search: { type: "filter", ...search } } : query.search ? { search: { type: "text" } } : {}),
     };
   }
 }

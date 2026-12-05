@@ -1,0 +1,99 @@
+kind: Telo.Application
+metadata:
+  name: UiCollectionEndpointRefusalsTest
+  version: 1.0.0
+  description: |
+    What a source and its endpoints refuse: a relation with no label over a
+    collection that declares none, a relation or a source reading an endpoint of
+    another collection, a source where an endpoint belongs, a whole expression
+    at a source's `basePath`, and a page lacking a path variable its source's
+    endpoints read — each checked statically and, where the kernel owns a twin,
+    again when the resource is first read.
+imports: { Assert: ../../assert }
+targets:
+  - !ref labelUndeclared
+  - !ref labelUndeclaredAtRuntime
+  - !ref relationTargetMismatch
+  - !ref relationTargetMismatchAtRuntime
+  - !ref endpointMismatch
+  - !ref endpointMismatchAtRuntime
+  - !ref sourceAtEndpoint
+  - !ref computedSource
+  - !ref pageVariables
+---
+kind: Assert.Manifest
+metadata: { name: labelUndeclared }
+source: ./__fixtures__/endpoints/label-undeclared/lib/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.CollectionSource/posts at 'relations.authorId': shows related records with no label: it writes none and the related collection declares none. Write `label`, or declare `label` on the collection."
+---
+kind: Assert.Manifest
+metadata: { name: labelUndeclaredAtRuntime }
+source: ./__fixtures__/endpoints/label-undeclared/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.CollectionSource/posts at 'relations.authorId': shows related records with no label"
+  runFails: "Ui.CollectionSource 'posts': 'relations.authorId' shows related records with no label"
+---
+kind: Assert.Manifest
+metadata: { name: relationTargetMismatch }
+source: ./__fixtures__/endpoints/target-mismatch/lib/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.CollectionSource/posts at 'relations.authorId': reads related records from an endpoint whose collection is not the relation's target. Point `endpoint` at an endpoint of the collection the relation names."
+---
+kind: Assert.Manifest
+metadata: { name: relationTargetMismatchAtRuntime }
+source: ./__fixtures__/endpoints/target-mismatch/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.CollectionSource/posts at 'relations.authorId': reads related records from an endpoint whose collection is not the relation's target"
+  runFails: "Ui.CollectionSource 'posts': 'relations.authorId' reads related records from an endpoint whose collection ('departments') is not the relation's target ('authors')"
+---
+kind: Assert.Manifest
+metadata: { name: endpointMismatch }
+source: ./__fixtures__/endpoints/endpoint-mismatch/lib/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.CollectionSource/authorsSource: reads its records through an endpoint of another collection. Point `basePath` at an endpoint of this source's `collection`."
+---
+kind: Assert.Manifest
+metadata: { name: endpointMismatchAtRuntime }
+source: ./__fixtures__/endpoints/endpoint-mismatch/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.CollectionSource/authorsSource: reads its records through an endpoint of another collection"
+  runFails: "Ui.CollectionSource 'authorsSource': 'basePath' reads its records through an endpoint of another collection ('departments', not 'authors')"
+---
+kind: Assert.Manifest
+metadata: { name: sourceAtEndpoint }
+source: ./__fixtures__/endpoints/source-at-endpoint/lib/telo.yaml
+expect:
+  errors:
+    - code: REFERENCE_KIND_MISMATCH
+      message: "Ui.CollectionSource/posts: reference at 'relations.authorId.endpoint' → 'Ui.CollectionSource' (resolved: 'Ui.CollectionSource') does not match required 'Ui.CollectionEndpoint'"
+---
+kind: Assert.Manifest
+metadata: { name: computedSource }
+source: ./__fixtures__/endpoints/computed-source/telo.yaml
+expect:
+  errors:
+    - code: REF_SLOT_COMPUTED
+      message: "Ui.CollectionSource/computedSource: 'basePath: !cel \"variables.base\"' computes a value that holds the reference slot 'basePath'"
+---
+kind: Assert.Manifest
+metadata: { name: pageVariables }
+source: ./__fixtures__/endpoints/page-variables/telo.yaml
+expect:
+  errors:
+    - code: CEL_UNKNOWN_FIELD
+      message: "Ui.CollectionEndpoint/commandsEndpoint: !cel: 'params.name' is not defined (available: tenant) (as Ui.Page/missingName references it)"
+    - code: CEL_UNKNOWN_FIELD
+      message: "Ui.CollectionEndpoint/runnersEndpoint: !cel: 'params.tenant' is not defined (available: name) (as Ui.Page/missingTenant references it)"

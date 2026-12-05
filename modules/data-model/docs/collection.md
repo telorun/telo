@@ -10,6 +10,7 @@ and `telo check` refuses a declaration that contradicts the record shape.
 | `key` | `id` | the property identifying a record; the model declares it and lists it as required |
 | `schemas.create` | none | the body `POST <basePath>` accepts (a `Telo.Type`); left out, the collection accepts no create |
 | `schemas.update` | none | the shape a record holds once a merge patch is applied, `PATCH <basePath>/<key value>` (a `Telo.Type`); left out, the collection accepts no update |
+| `label` | none | the property naming a record (`name` for an author): a string, number or boolean property of `model`; wherever the collection is pointed at, a record is shown by it |
 | `query.filters` | required | the accepted filters: `{ property, operator }` each, no pair twice; `[]` for none |
 | `query.sort` | required | the properties a list may be sorted by: `{ property }` each; `[]` for none |
 | `query.facets` | none | properties whose present values, with counts, the endpoint answers: `{ property }` each |
@@ -61,6 +62,15 @@ that serves the collection checks the shapes against what it stores — and the
 published reading carries each declared one as `resources.<name>.schemas.create`
 and `.update`, beside `model`.
 
+## Label
+
+`label` belongs to the collection because "an author is shown by its name" is a
+fact about authors, not about each place that points at them. It is a property
+name, never an expression: this module knows no renderer, and a computed name
+is the business of whatever points at the collection. The published reading
+carries it as `resources.<name>.label`, absent when the collection declares
+none.
+
 ## Relations
 
 A relation's property holds the target's `key` (a list property holds a list of
@@ -102,6 +112,8 @@ with an `ERR_` prefix, when the collection is created.
 | `DATA_MODEL_FACET_UNSUPPORTED` | the faceted property does not hold one plain value |
 | `DATA_MODEL_SEARCH_UNKNOWN_PROPERTY` | a search property is not declared by the model |
 | `DATA_MODEL_SEARCH_UNSUPPORTED` | a search property is not a string (`null` aside) |
+| `DATA_MODEL_LABEL_UNKNOWN_PROPERTY` | `label` names a property the model does not declare |
+| `DATA_MODEL_LABEL_UNSUPPORTED` | `label` names a property that holds an object or a list |
 | `DATA_MODEL_RELATION_UNKNOWN_PROPERTY` | a relation names a property the model does not declare |
 | `DATA_MODEL_RELATION_VALUE_MISMATCH` | the property's type (`null` aside, by item type for a list) differs from the type of the target's key |
 | `DATA_MODEL_RELATION_KEY_NOT_FILTERABLE` | the target does not accept `{ property: <its key>, operator: in }`, so related records cannot be fetched in one batched request |

@@ -20,6 +20,7 @@ offers exactly what the API accepts.
 | `query.facets` | none | the properties whose present values, with counts, a facet request answers |
 | `relations` | none | `<property>: { collection }`, the collection whose key the property holds |
 | `key` | `id` | always `id`, the table's primary key |
+| `label` | none | the property naming a record, declared by `DataModel.Collection`; `schemas.list` must declare it, since a record is named from the row a list returns |
 
 Each shape is a `Telo.JsonSchema`, by `!ref` or written in place. A collection
 is a `DataModel.Collection`, so it is accepted wherever one is, and the data
@@ -148,6 +149,7 @@ same name prefixed `ERR_` when the collection is created.
 | `CRUD_COLLECTION_KEY_UNDECLARED` | `schemas.list` does not declare `id`, or does not list it in `required` |
 | `CRUD_COLLECTION_KEY_WRITABLE` | `create` or `update` declares `id` |
 | `CRUD_COLLECTION_WRITE_SHAPE_OPEN` | `create` or `update` does not set `additionalProperties: false` |
+| `CRUD_COLLECTION_LABEL_NOT_LISTED` | `schemas.list` omits the property `label` names |
 | `CRUD_COLLECTION_PROPERTY_NOT_READABLE` | `list`, `create` or `update` declares a property `model` does not |
 | `CRUD_COLLECTION_PROPERTY_TYPE_DIFFERS` | a property's `type` differs from `model`'s, `null` aside |
 | `CRUD_COLLECTION_UPDATE_REQUIRES_OPTIONAL` | `update` requires a property `model` leaves optional |

@@ -115,12 +115,6 @@ metadata: { name: migrate }
 connection: !ref db
 tables: [!ref todosTable]
 ---
-# How the written-out screen on `/status` shows the collection; its bar, its
-# listing and both forms name it.
-kind: Ui.CollectionPresentation
-metadata: { name: todosPresentation }
-source: !ref todosSource
----
 # A todo's screens are pages: the listing opens them in a drawer, and each is
 # reached by its own address too. The new-todo form starts empty again after a
 # save, so several can be added in a row.
@@ -134,7 +128,7 @@ children:
     ref:
       kind: Ui.Form
       model: !ref NewTodo
-      record: { presentation: !ref todosPresentation }
+      record: { source: !ref todosSource }
       afterSubmit: again
 ---
 # The edit form starts from the todo the query reads and sends only what changed.
@@ -154,7 +148,7 @@ children:
         ref:
           kind: Ui.Form
           model: !ref TodoEdit
-          record: { presentation: !ref todosPresentation, key: !cel "data.id" }
+          record: { source: !ref todosSource, key: !cel "data.id" }
           initialValues: !cel "data"
 ---
 kind: Ui.Page
@@ -194,7 +188,7 @@ children:
   - type: composite
     ref:
       kind: Ui.Filters
-      presentation: !ref todosPresentation
+      source: !ref todosSource
       # The bar folds behind a toggle.
       policy: { placement: { kind: Ui.CollapsiblePlacement } }
       fields:
@@ -213,7 +207,7 @@ children:
         type: composite
         ref:
           kind: Ui.Listing
-          presentation: !ref todosPresentation
+          source: !ref todosSource
           model: !ref Todo
           # A destination with nothing but its page opens it in a dialog.
           create: { to: { kind: Ui.OpenPage, page: !ref newTodoPage } }

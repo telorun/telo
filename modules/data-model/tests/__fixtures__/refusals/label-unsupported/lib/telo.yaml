@@ -1,0 +1,27 @@
+# A collection `telo check` refuses where it is declared; a consumer's check
+# sees nothing, so there the collection refuses itself when it is created.
+kind: Telo.Library
+metadata:
+  name: DataModelLabelUnsupported
+  version: 1.0.0
+  description: Test fixture exporting a collection refused as DATA_MODEL_LABEL_UNSUPPORTED.
+imports:
+  DataModel: ../../../../../
+exports:
+  resources: [collection]
+---
+kind: Telo.JsonSchema
+metadata: { name: Post }
+schema:
+  type: object
+  required: [id, title, tags]
+  properties:
+    id: { type: integer }
+    title: { type: string }
+    tags: { type: array, items: { type: string } }
+---
+kind: DataModel.Collection
+metadata: { name: collection }
+model: !ref Post
+label: tags
+query: { filters: [], sort: [] }

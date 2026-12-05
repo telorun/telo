@@ -610,7 +610,13 @@ is drawn as an error node in place of its listing
   listing, at the top of a form, as the failure of a filter's present values
   or of an option source. A write announces the change under the resolved
   `basePath` (and an edit or delete also under the record's own path), which
-  is what a query or a mutation's `invalidates` names.
+  is what a query or a mutation's `invalidates` names. A `basePath` read
+  through a `Ui.CollectionEndpoint` is the endpoint's resolved path, so a
+  write under it reloads every listing and picker over that endpoint.
+- An option picker searches only what its source declares: a collection with
+  `query.search` is asked `?search=<text>`, a written `{ type: filter,
+  property, operator }` pair `?<property>.<operator>=<text>`, and a source
+  with neither draws no search input.
 - A filter bar shows the filters on one property together: one label, and
   each control captioned by its operator — `from` and `to` for a range
   (`gte`, `lte`), `after` and `before` for `gt` and `lt`.
@@ -632,7 +638,7 @@ is drawn as an error node in place of its listing
   entries may be chosen. Text typed into a filter applies when it is committed
   — Enter, or leaving the field — so the listings inside the bar are asked once
   for the value meant.
-- A filter over a property whose relation the bar's presentation presents, or
+- A filter over a property whose relation the bar's source presents, or
   with `options` of its own, offers the records of that source by their
   label, a page more as its list is scrolled to its end. Under
   `values: present` it offers only the values the

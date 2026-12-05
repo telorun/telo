@@ -6,7 +6,7 @@ page when that changes.
 
 | Field | | |
 | --- | --- | --- |
-| `presentation` | required | the [`Ui.CollectionPresentation`](collection-presentation.md) filtered, `!ref` or inline: its collection declares what the list accepts and the shape of a record |
+| `source` | required | the [`Ui.CollectionSource`](collection-source.md) filtered, `!ref` or inline: its collection declares what the list accepts and the shape of a record |
 | `size` | optional | the control step of every control of the bar: a [`Ui.Size`](sizes.md); omitted, the application's [defaults](defaults.md) decide |
 | `search` | see [below](#search) | a text search over the properties the collection declares — `{ pinned?, default? }` |
 | `fields` | every filter the collection accepts | the filters, in order: a property and operator, or a [filter kind](filter-kinds.md) — [below](#fields) |
@@ -17,7 +17,7 @@ page when that changes.
 ```yaml
 kind: Ui.Filters
 metadata: { name: todoFilters }
-presentation: !ref todosPresentation
+source: !ref todosSource
 content: { type: composite, ref: !ref todos }
 ```
 
@@ -43,7 +43,7 @@ neither, so an admin over a collection declaring `query.search` has a search.
 
 ```yaml
 kind: Ui.Filters
-presentation: !ref postsPresentation
+source: !ref postsSource
 search: { default: release }
 fields: [{ property: status, operator: in }]
 content: { type: composite, ref: !ref posts }
@@ -139,8 +139,8 @@ entered with `tags`.
 
 ## Related records and present values
 
-A field over a property whose relation the presentation presents offers the
-related records, read from the relation's `source` and drawn with its `label`
+A field over a property whose relation the source presents offers the
+related records, read from the relation's `endpoint` and drawn with its `label`
 and `hint`; its node carries that relation's option source as `options`. A
 field's own `options` replaces where its choices and labels come from, a
 relation or not; its value must be of the property's type.
@@ -160,7 +160,7 @@ relation or not; its value must be of the property's type.
 The screen decides: declaring a facet on the collection never changes a bar by
 itself, so a bar without `values: present` is the same with or without one.
 
-The bar's node carries its presentation's source `basePath` as written. A
+The bar's node carries its source's `basePath` as written. A
 `values: present` field's facet request goes there, under the bar's other
 filters and those of any bar around it, and every change announced for that
 path — a write, a delete, a row action, `notifyChanged` — reads the values and

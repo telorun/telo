@@ -17,7 +17,7 @@ children:
   - type: composite
     ref: &reviewsFilters
       kind: Ui.Filters
-      presentation: !ref reviewsPresentation
+      source: !ref reviewsSource
       fields:
         - { property: state, operator: in }
         - { property: product, operator: eq, values: present }
@@ -34,7 +34,7 @@ children:
         type: composite
         ref:
           kind: Ui.Listing
-          presentation: !ref reviewsPresentation
+          source: !ref reviewsSource
           model: !ref ReviewRow
           sort: { by: { property: revisedAt, direction: descending } }
           reloadEvery: 30s
@@ -314,15 +314,13 @@ children:
   - type: composite
     ref: &workerCommands
       kind: Ui.Listing
-      presentation:
-        kind: Ui.CollectionPresentation
-        source:
-          kind: Ui.CollectionSource
-          collection: !ref commands
-          # A templated base path, filled from the page's variable.
-          basePath:
-            path: "/api/review/workers/{name}/commands"
-            pathParams: { name: !cel "params.name" }
+      source:
+        kind: Ui.CollectionSource
+        collection: !ref commands
+        # A templated base path, filled from the page's variable.
+        basePath:
+          path: "/api/review/workers/{name}/commands"
+          pathParams: { name: !cel "params.name" }
       model: !ref WorkerCommand
       paging: more
       pageSize: 50

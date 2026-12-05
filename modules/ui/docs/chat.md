@@ -226,9 +226,7 @@ children:
           ref:
             kind: Ui.Listing
             model: !ref Conversation.ConversationSummary
-            presentation:
-              kind: Ui.CollectionPresentation
-              source: { kind: Ui.CollectionSource, collection: !ref Conversation.conversations, basePath: /api/chat/conversations }
+            source: { kind: Ui.CollectionSource, collection: !ref Conversation.conversations, basePath: /api/chat/conversations }
             filters: { archived: false }
             paging: scroll
             delete: true

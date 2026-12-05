@@ -266,7 +266,7 @@ class ModuleStage {
   ) {}
 
   private moduleReferences: readonly ResolvedModuleReference[] | undefined;
-  private referenceIndex: Map<string, ResolvedModuleReference> | undefined;
+  private referencesWritten: Map<object, ResolvedModuleReference[]> | undefined;
 
   /** Every `!ref` of the module resolved by position, once: the trees are not
    *  mutated until the module's record is applied. */
@@ -274,23 +274,25 @@ class ModuleStage {
     return (this.moduleReferences ??= resolveModuleReferences(this.mod, this));
   }
 
-  /** What the `!ref` at `path` of a document resolves to, found at that very
-   *  position or, when a rule moved it, as the same name under `within`. */
-  referenceAt(
-    file: string,
-    document: number,
-    path: ValuePath,
-    within: ValuePath,
-    name: string,
-  ): ResolvedModuleReference | undefined {
-    if (!this.referenceIndex) {
-      this.referenceIndex = new Map(this.references().map((r) => [positionKey(r.file.source, r.document, r.path), r]));
+  /** What the `!ref` sentinel `written`, now at `path` of a document, resolves to
+   *  where the module wrote it — a rule's move or copy keeps the sentinel, so one
+   *  library's rule may place it where another's then reads it. */
+  referenceAt(file: string, document: number, path: ValuePath, written: object): ResolvedModuleReference | undefined {
+    if (!this.referencesWritten) {
+      this.referencesWritten = new Map();
+      for (const r of this.references()) {
+        const same = this.referencesWritten.get(r.written);
+        if (same) same.push(r);
+        else this.referencesWritten.set(r.written, [r]);
+      }
     }
-    const exact = this.referenceIndex.get(positionKey(file, document, path));
+    const placed = (this.referencesWritten.get(written) ?? []).filter((r) => r.file.source === file && r.document === document);
+    const key = positionKey(file, document, path);
+    const exact = placed.find((r) => positionKey(file, document, r.path) === key);
     if (exact) return exact;
-    return this.references().find(
-      (r) => r.file.source === file && r.document === document && r.name === name && startsWithPath(r.path, within),
-    );
+    // A sentinel an alias shares names one declaration only when every place agrees.
+    const first = placed[0];
+    return first && placed.every((r) => r.target === first.target) ? first : undefined;
   }
 
   /** The named-shape lookup the reach reads, so it sees what analysis sees. */
@@ -852,7 +854,7 @@ class ModulePass {
       const own = ref.alias === undefined || ref.alias === "Self" || ref.alias === moduleNameOf(this.mod);
       const resolved =
         own && ref.indexes.length === 0
-          ? this.stage.referenceAt(file.source, document, [...path, ...at], path, ref.name)?.target
+          ? this.stage.referenceAt(file.source, document, [...path, ...at], written as object)?.target
           : undefined;
       if (resolved && !resolved.topLevel) {
         return {

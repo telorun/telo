@@ -65,9 +65,10 @@ schema:
     archived: { type: [boolean, "null"] }
     rank: { type: [integer, "null"], minimum: 1, maximum: 9 }
 ---
-kind: Ui.CollectionPresentation
+kind: Ui.CollectionSource
 metadata: { name: todos }
-source: { kind: Ui.CollectionSource, collection: !ref todoCollection, basePath: /api/todos }
+collection: !ref todoCollection
+basePath: /api/todos
 ---
 kind: DataModel.Collection
 metadata: { name: todoCollection }
@@ -87,18 +88,18 @@ query:
 ---
 kind: Ui.Filters
 metadata: { name: plain }
-presentation: !ref todos
+source: !ref todos
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: declaredAbove }
-presentation: !ref todos
+source: !ref todos
 policy: { placement: { kind: Ui.AbovePlacement } }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: written }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: text, operator: contains, pinned: true }
   - { property: isDone, operator: eq, control: toggle, default: true }
@@ -125,13 +126,13 @@ content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: stored }
-presentation: !ref todos
+source: !ref todos
 policy: { state: { key: kept, store: { kind: Ui.LocalStore } } }
 content: { type: text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: nullable }
-presentation: !ref todos
+source: !ref todos
 fields:
   - { property: archived, operator: eq, control: toggle, default: true }
   - { property: rank, operator: lte, control: slider }

@@ -9,7 +9,7 @@ A complete REST API over a SQL table as a single declarative resource. A `Crud.C
 - **Counts per value** — a facet request answers each value a property holds under the active filters, with how many rows hold it, paged like a list.
 - **Only declared queries** — the collection lists the filters, sorts and facets the list accepts; the API refuses the rest, so nobody queries by a column you did not index.
 - **A shape per operation** — what a client creates, what it updates, what one record reads as and what a list row holds are four named shapes, so a server-set column is read-only and a list can leave a heavy one out.
-- **Checked against the table** — a property with no column, a key that is not the primary key, and a relation its foreign key contradicts are refused before the app runs and again at start.
+- **Checked against the table** — a property with no column, a key that is not the primary key, a label the list shape omits, and a relation its foreign key contradicts are refused before the app runs and again at start.
 - **Writes answer with the stored record** — the key the table assigned and every value it filled in.
 - **Updates that change only what was sent, and never overwrite someone else's change** — `PATCH` merges a JSON Merge Patch, so a form over a narrower model leaves other columns alone, and a read of one record and every create, update and replace answer carry an `ETag` that an `If-Match` on `PATCH`, `PUT` and `DELETE` holds the write to.
 - **Values in their declared types** — a `boolean` property is `true` / `false` on every route and every engine.

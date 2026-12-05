@@ -7,7 +7,7 @@ metadata:
     property but the collection's key, each header from the property's title or
     name, sortable exactly where the collection lists the property, shown as the
     property's type and format say — the same for a column written by hand — and
-    labelled through its relation where the presentation presents one. A cell
+    labelled through its relation where the source presents one. A cell
     may be a component given values of the record, whose files the listing
     lists. The create and edit buttons are presses, each named by `ui`'s text
     when no label is written, and pressing a record does what edit does unless
@@ -72,47 +72,53 @@ query:
 relations:
   ownerId: { collection: !ref people }
 ---
-kind: Ui.CollectionSource
-metadata: { name: peopleSource }
+kind: Ui.CollectionEndpoint
+metadata: { name: peopleEndpoint }
 collection: !ref people
 basePath: /api/people
 ---
-kind: Ui.CollectionPresentation
-metadata: { name: todosPresentation }
-source: { kind: Ui.CollectionSource, collection: !ref todos, basePath: /api/todos }
+kind: Ui.CollectionSource
+metadata: { name: peopleSource }
+collection: !ref people
+basePath: !ref peopleEndpoint
+---
+kind: Ui.CollectionSource
+metadata: { name: todosSource }
+collection: !ref todos
+basePath: /api/todos
 relations:
   ownerId:
-    source: !ref peopleSource
+    endpoint: !ref peopleEndpoint
     label: !cel "row.name"
     to: { kind: Ui.Navigate, href: { path: "/people/{id}", pathParams: { id: !cel "row.id" } } }
 ---
 kind: Ui.Listing
 metadata: { name: peopleList }
-presentation: { kind: Ui.CollectionPresentation, source: !ref peopleSource }
+source: !ref peopleSource
 model: !ref Person
 ---
 kind: Ui.Listing
 metadata: { name: derived }
-presentation: !ref todosPresentation
+source: !ref todosSource
 model: !ref Todo
 ---
 kind: Ui.Form
 metadata: { name: todoForm }
 model: !ref TodoInput
-record: { presentation: !ref todosPresentation }
+record: { source: !ref todosSource }
 fields: [text, dueOn]
 ---
 kind: Ui.Form
 metadata: { name: editForm }
 model: !ref TodoInput
-record: { presentation: !ref todosPresentation, key: 7 }
+record: { source: !ref todosSource, key: 7 }
 initialValues: { text: Ada, isDone: false }
 unsaved: discard
 afterSubmit: again
 ---
 kind: Ui.Listing
 metadata: { name: written }
-presentation: !ref todosPresentation
+source: !ref todosSource
 model: !ref Todo
 filters: { isDone: false }
 pageSize: 10

@@ -8,7 +8,7 @@ layout. How records are drawn is [the layout's](listing-layouts.md).
 
 | Field | | |
 | --- | --- | --- |
-| `presentation` | required | the [`Ui.CollectionPresentation`](collection-presentation.md) shown, `!ref` or inline |
+| `source` | required | the [`Ui.CollectionSource`](collection-source.md) shown, `!ref` or inline |
 | `model` | required | the shape of one record: a `!ref` to a `Telo.JsonSchema`, or one inline |
 | `form` | none | the [`Ui.Form`](form.md) the listing [follows](#following-a-form), read as `form` |
 | `filters` | | property → a fixed value or a path into `query`, [`params`](page.md#params) or `form`: equalities applied to every request, each a filter the collection accepts with `eq` and typed against its model property — a key the model does not declare is refused by `telo check` (`SCHEMA_VIOLATION`); while one holds nothing the listing reads nothing |
@@ -30,7 +30,7 @@ layout. How records are drawn is [the layout's](listing-layouts.md).
 | `layout` | a table | how the records are drawn: [a layout kind](listing-layouts.md), `!ref` or inline |
 | `compact` | none | the layout drawn below the application's breakpoint; same kinds as `layout` |
 
-The collection is the presentation's source's: its `key` identifies a record
+The collection is the source's: its `key` identifies a record
 in item URLs and across reloads, its `query.sort` is what the viewer may sort
 by, and whatever serves it speaks
 [the collection contract](https://hub.telo.run/module/oci/ghcr.io/telorun/data-model/).
@@ -38,7 +38,7 @@ by, and whatever serves it speaks
 ```yaml
 kind: Ui.Listing
 metadata: { name: postsList }
-presentation: !ref postsPresentation
+source: !ref postsSource
 model: !ref Post
 pageSize: 20
 create:
@@ -158,7 +158,7 @@ list item, a card, an event, a bar.
 
 ## Related records
 
-Where the presentation presents a property's relation, a value over
+Where the source presents a property's relation, a value over
 `row.<property>` shows the related record's label instead of its key, linked
 where the relation gives `to`. The listing's node carries each presented
 relation under `relations`, keyed by property, as the
@@ -240,8 +240,8 @@ draws it across [the row's first cell](listing-layouts.md#uitablelayout). The
 record's own links, buttons and row actions stay targets of their own above
 it. A record press is the listing's own `press` and is never set by another
 resource; a related record's label goes where its
-[relation's `to`](collection-presentation.md#relations) says, in every listing
-over the presentation.
+[relation's `to`](collection-source.md#relations) says, in every listing
+over the source.
 
 A `to` reading a property the model does not declare, and a `label` value
 doing so, are `CEL_UNKNOWN_FIELD`; a press with no `label` is
@@ -282,7 +282,7 @@ The button shows the call's `label` and sends
 [the mutation's request](mutation-contract.md#from-bound-inputs) to its `url`,
 filled from the inputs. Every property the mutation's `inputModel` requires is
 bound here. A record takes no press while its last is pending or queued. Once
-the write succeeds, the listings whose collection source has the same `basePath`
+the write succeeds, the listings whose source has the same `basePath`
 reload, the call's `result` tree is drawn in place of its button — kept while
 that record is shown, through the reload — and its `onSuccess` effects run; a
 failure draws its `failure` tree beside the button, or in the confirmation when
@@ -372,10 +372,10 @@ those of [a query that follows a form](form.md#a-query-that-follows-a-form).
 
 A write, a delete, a row action, a [move](listing-layouts.md#moving-a-record),
 `notifyChanged(basePath)` and a mutation's `invalidates` reload every
-listing whose presentation's source has that `basePath` — every group, every
+listing whose source has that `basePath` — every group, every
 period and every loaded tree level — and every facet request over it: a
 `values: present` filter field's values and counts, and a `present` board's
-columns. A notify on a relation's source `basePath` reloads that relation's
+columns. A notify on a relation's endpoint `basePath` reloads that relation's
 labels.
 
 **What a success announces.** After a 2xx a call announces the resolved path
@@ -384,7 +384,7 @@ it announces the listing's own `basePath` too, and a listing's own item write
 (create, edit, delete, move) announces the item path (`<basePath>/<key>`) as
 well. A `Ui.Query`, `Ui.Listing` or `Ui.Chat` reads again exactly when the
 resolved, encoded, app-relative path of its request equals an announced one;
-the query is not compared. A `Ui.Query.url` and a `Ui.CollectionSource.basePath`
+the query is not compared. A `Ui.Query.url`, a `Ui.CollectionSource.basePath` and a `Ui.CollectionEndpoint.basePath`
 — a templated one as it resolves — are matched this way.
 
 **A refused precondition.** A `DELETE` or a row action answered `412` (the
@@ -463,6 +463,6 @@ one, or null), `show` (`{ count }`), `rowStyle`, `create`, `edit`, `delete` (`fa
 `press` (a [`Ui.PressSpec`](presses.md#what-a-renderer-receives), `null` when
 none is written) and `reloadEvery` (the interval in milliseconds, present when
 set) — every default filled by `ui`.
-`basePath` is the source's literal path or its [template](collection-source.md#a-templated-base-path).
+`basePath` is the source's literal path or its [template](collection-endpoint.md#a-templated-base-path), the endpoint's when the source names one.
 `layout` and `compact` are [`Ui.ListingLayoutSpec`](listing-layouts.md#the-layout-spec)
 values.

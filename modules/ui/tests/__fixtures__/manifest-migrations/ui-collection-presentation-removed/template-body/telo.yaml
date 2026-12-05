@@ -1,0 +1,5 @@
+# Imports a library whose kind computes a presentation's source in its body:
+# it loads once that library is republished.
+kind: Telo.Application
+metadata: { name: TemplateBody }
+imports: { U: ../../../../../, Screens: ./lib }
