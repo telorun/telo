@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: McpClient
-  version: 0.18.3
+  version: 0.18.4
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Transport, AI]

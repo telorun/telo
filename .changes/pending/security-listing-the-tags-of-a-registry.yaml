@@ -1,5 +1,0 @@
-units:
-  kernel: Security
-body: "Listing the tags of a registry sends the registry's credentials to that registry
-  alone: a further page is asked of the registry itself, whatever host its Link header
-  names. Before, a registry could name another host and it was sent the credentials."

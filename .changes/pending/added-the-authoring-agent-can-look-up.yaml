@@ -1,7 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: "The authoring agent can look up the backends of a contract itself: it mounts the
-  hub's find_implementations beside get_kinds, its library index names each abstract
-  with the modules implementing it, and the primer and the find_kinds sub-agent prompt
-  choose a backend from folded search hits or an implementation lookup, never a
-  deprecated one (its replacement instead)."

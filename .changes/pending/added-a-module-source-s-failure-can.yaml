@@ -1,4 +1,0 @@
-units:
-  analyzer: Added
-body: A module source's failure can carry the addresses that were asked when they are
-  not the location's own host, and its sentence names them in order.

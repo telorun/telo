@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-05
+### Added
+* The marker schema gains a mapping key type, read by the host that declares the block, so a block can hold a map under free keys.
+
 ## 0.3.3 - 2026-11-24
 ### Fixed
 * A bundle whose inlined files include another unit's version file is planned whenever that unit moves, as a payload holding its version, so a bundle embedding a sibling's version is released with it instead of in a follow-up release.

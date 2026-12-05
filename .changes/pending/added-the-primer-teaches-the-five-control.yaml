@@ -1,5 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: "The primer teaches the five control sizes, UiReact.App defaults (replacing
-  pageWidth) and the order element key, defaults, tokens, stylesheet, the respelled sm,
-  md and lg widths, and that pages are full width unless they write width: contained."

@@ -1,7 +1,0 @@
-units:
-  kernel: Fixed
-body: Load-time CEL emitted into the cache is imported from the text the cache verified
-  rather than by its file's URL, so a cache directory whose path holds `~`, `%`, `#` or
-  a space — a Windows 8.3 short path such as `RUNNER~1` — loads under a module loader
-  that reads a file URL without decoding it, as Vitest's does. A stack names the stored
-  file as before.

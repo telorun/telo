@@ -1,4 +1,0 @@
-units:
-  cli: Added
-body: telo publish and release planning read what is already published at a destination
-  from that registry itself, so a mirror set with TELO_OCI_MIRRORS never answers for it.

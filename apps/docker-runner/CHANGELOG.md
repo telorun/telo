@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0 - 2026-12-05
+### Added
+* Behind `RUNNER_PUBLIC_BASE_URL`, an app asking to open its own address is reported as its own page (`openUrl` with `reach: "public"`).
+### Security
+* The image no longer ships npm, npx, corepack or yarn. The service runs `node` alone, and the package managers it never ran carried the node-tar advisories in npm's bundled tar, which no npm release fixes yet.
+
 ## 0.22.0 - 2026-11-29
 ### Added
 * The image build carries the CEL function catalog's data, which the built-in vocabulary is now rendered from.
