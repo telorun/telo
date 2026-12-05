@@ -308,15 +308,12 @@ describe("telo run --share", () => {
         return started;
       },
     };
-    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
-      throw new Error(`exit ${code}`);
-    }) as never);
     try {
-      await expect(run(runArgv({ share: "", shareRunner: runner.url }), services)).rejects.toThrow("exit 1");
+      await run(runArgv({ share: "", shareRunner: runner.url }), services);
     } finally {
-      exit.mockRestore();
       await runner.close();
     }
+    expect(process.exitCode).toBe(1);
     expect(text()).toContain("ERR_SHARE_LOST: share k3xqz2m7ahc4 was taken over by another run");
   }, 60_000);
 });
