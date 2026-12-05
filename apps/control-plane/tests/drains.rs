@@ -663,9 +663,9 @@ async fn a_forwarded_name_is_let_go_once_dns_has_led_elsewhere_for_longer_than_a
     turn(&of.host, &mut eu).await;
     assert_eq!(routes_of(&eu, &environment)[0].certificate_attempt, 1);
 
-    // Not before the longest time an answer for it may be kept has passed, and then some: a second short of it, it
-    // is listed and counted.
-    running.forward(300 * 1000 + FORWARD_SETTLE - 1000);
+    // Not before the longest time an answer for it may be kept has passed, and then some: a check short of it, it is
+    // listed and counted. The clock is real time plus `forward`, so a margin of one second failed on a busy machine.
+    running.forward(300 * 1000 + FORWARD_SETTLE - FORWARD_CHECK_EVERY);
     tend(&running.host, "test").await.unwrap();
     let items = listed(of.admin.clone(), machine.clone()).await;
     assert_eq!((items.len(), &items[0]["resolvesHere"]), (1, &json!(false)), "{items:?}");
