@@ -106,6 +106,8 @@ export interface Rendered {
   click(element: Element, init?: MouseEventInit): Promise<boolean>;
   /** Deliver the server's `hello`, as on a connection or a reconnection. */
   hello(bundle?: string): Promise<void>;
+  /** Dispatch the live-reload page's `telo:live-reload` event; whether the application cancelled it. */
+  liveReload(generation?: string): Promise<boolean>;
   enter(element: Element, value: string): Promise<void>;
   /** Open a choice control's list from the keyboard; jsdom has no pointer events. */
   open(trigger: Element): Promise<void>;
@@ -456,6 +458,14 @@ export async function render(options: {
         FakeEventSource.latest?.dispatchEvent(new MessageEvent("hello", { data: JSON.stringify({ bundle: announced }) }));
       });
       await settle();
+    },
+    async liveReload(generation = "next") {
+      const event = new CustomEvent("telo:live-reload", { cancelable: true, detail: { generation } });
+      await act(async () => {
+        window.dispatchEvent(event);
+      });
+      await settle();
+      return event.defaultPrevented;
     },
     async enter(element, value) {
       await act(async () => {

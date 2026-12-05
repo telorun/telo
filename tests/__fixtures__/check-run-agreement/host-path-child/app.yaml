@@ -1,0 +1,5 @@
+# Consumes the library next door: its check reports the library's finding at the
+# library's file, and the kernel refuses the run when it creates the resource.
+kind: Telo.Application
+metadata: { name: HostPathChildApp, version: 1.0.0 }
+imports: { Lib: ./lib }

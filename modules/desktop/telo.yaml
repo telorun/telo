@@ -11,6 +11,7 @@ metadata:
     notification-area icon whose menu items run actions, and ask the desktop shell
     to quit. Works against any desktop shell that supplies the desktop host need.
 requires: { telo: ">=0.133.0" }
+files: [assets/default-tray-icon.png]
 exports: { kinds: [Window, TrayIcon, ShowWindow, Quit] }
 ---
 kind: Telo.Definition
@@ -48,6 +49,7 @@ schema:
       required: [width, height]
       additionalProperties: false
       properties: { width: { type: integer, minimum: 1 }, height: { type: integer, minimum: 1 } }
+      default: { width: 800, height: 600 }
       description: Initial size in logical pixels.
     minSize:
       title: Minimum size
@@ -80,7 +82,7 @@ capability: Telo.Service
 controllers: [pkg:telo/local/js?path=./nodejs/desktop.mjs&local_path=./nodejs/src/index.ts#Tray]
 schema:
   type: object
-  required: [host, icon]
+  required: [host]
   additionalProperties: false
   $defs:
     action:
@@ -110,12 +112,18 @@ schema:
       title: Icon
       type: string
       x-telo-type: { name: Telo.HostPath, entry: file, mediaType: image/png }
-      description: PNG file of the module, written `!module-path`; the host scales it.
+      description: >-
+        PNG file of the module, written `!module-path`; the host scales it. Omitted, the
+        application's own icon (the `icon` of its desktop host need), else the Telo icon
+        this module ships.
     monochrome:
       title: Monochrome
       type: boolean
       default: false
-      description: Draws the icon as a macOS template image that follows the menu bar's appearance.
+      description: >-
+        Marks a one-colour icon whose shape is its transparency. macOS draws it as a template
+        image that follows the menu bar's appearance; Windows and Linux repaint it light or
+        dark to suit the system theme (light where the system reports none).
     tooltip: { title: Tooltip, $ref: telo://manifest#/$defs/Text }
     action:
       title: Action

@@ -1,13 +1,11 @@
 //! The native half: a `tao` event loop owning the windows (`wry` webviews) and tray
 //! icons (`tray-icon`), fed by a reader thread over the link.
 //!
-//! Compiled only with the `gui` feature. **Type-checked, never linked or run**: it was
-//! written against the vendored sources of wry 0.55.1, tao 0.35.3 and tray-icon 0.24.2
-//! on a machine with no WebKitGTK and no display. `cargo check --features gui` passed
-//! on Linux (a stub `pkg-config`), `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`
-//! (`DOCS_RS=1` skipping an Objective-C build script); no window, webview or tray icon
-//! has ever been created by this code. Everything it decides lives in the plain modules;
-//! what is left here is wiring.
+//! Compiled only with the `gui` feature. **Linked and run on Linux (X11, WebKitGTK).
+//! Windows and macOS are type-checked only** (`cargo check --features gui` for
+//! `x86_64-pc-windows-msvc` and `aarch64-apple-darwin`, `DOCS_RS=1` skipping an
+//! Objective-C build script) and have never been linked or run. Everything it decides
+//! lives in the plain modules; what is left here is wiring.
 //!
 //! Threads: the main thread runs the event loop and touches every toolkit object. A
 //! reader thread turns frames from stdin into user events. Writes to stdout come
@@ -44,11 +42,36 @@ pub enum UserEvent {
     Tray(TrayIconEvent),
 }
 
-pub fn run() -> i32 {
+pub fn run(identity: &crate::identity::Identity) -> i32 {
     let writer = Arc::new(LinkWriter::new(std::io::stdout()));
     if let Some(reason) = preflight() {
         return unavailable(&writer, reason);
     }
+    // GTK reads the program name once, when the event loop is built: window class and taskbar name.
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(identifier) = &identity.identifier {
+            glib::set_prgname(Some(identifier));
+        }
+        if let Some(product_name) = &identity.product_name {
+            glib::set_application_name(product_name);
+        }
+    }
+    // Windows groups taskbar buttons and notifications by AppUserModelID, which must be set before any window or tray icon exists.
+    #[cfg(windows)]
+    if let Some(identifier) = &identity.identifier {
+        if let Err(message) = set_app_user_model_id(identifier) {
+            writer.notify(Notification::Warned { message });
+        }
+    }
+    // macOS names the application menu and the process from the product name when run outside a bundle.
+    #[cfg(target_os = "macos")]
+    if let Some(product_name) = &identity.product_name {
+        use objc2_foundation::{NSProcessInfo, NSString};
+        NSProcessInfo::processInfo().setProcessName(&NSString::from_str(product_name));
+    }
+    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
+    let _ = identity;
     // The event loop panics where the toolkit cannot start (no display server answering).
     let built = std::panic::catch_unwind(|| EventLoopBuilder::<UserEvent>::with_user_event().build());
     let mut event_loop = match built {
@@ -113,6 +136,8 @@ pub fn run() -> i32 {
     event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
+            Event::WindowEvent { window_id, event: WindowEvent::Resized(_) | WindowEvent::Moved(_), .. } => state.geometry_changed(window_id),
+            Event::NewEvents(StartCause::ResumeTimeReached { .. }) => state.flush_geometry(),
             Event::UserEvent(UserEvent::Request { id, kind, request }) => {
                 let mut gui = GuiBackend::new(&mut state, target);
                 if let Err(error) = dispatch(&mut helper, &mut gui, &writer, id, &kind, request) {
@@ -156,12 +181,16 @@ pub fn run() -> i32 {
             Event::Reopen { .. } => writer.notify(Notification::Reopened),
             Event::NewEvents(StartCause::Init) => {}
             Event::LoopDestroyed => {
+                state.flush_geometry();
                 // The loop ended without this process asking: the OS is quitting the app.
                 if !ending {
                     writer.notify(Notification::QuitRequested);
                 }
             }
             _ => {}
+        }
+        if let Some(due) = state.geometry_due() {
+            *control_flow = ControlFlow::WaitUntil(due);
         }
     })
 }
@@ -182,4 +211,19 @@ fn preflight() -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(windows)]
+fn set_app_user_model_id(identifier: &str) -> Result<(), String> {
+    #[link(name = "shell32")]
+    extern "system" {
+        fn SetCurrentProcessExplicitAppUserModelID(app_id: *const u16) -> i32;
+    }
+    let wide: Vec<u16> = identifier.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: `wide` is a NUL-terminated UTF-16 string that outlives the call.
+    let result = unsafe { SetCurrentProcessExplicitAppUserModelID(wide.as_ptr()) };
+    if result < 0 {
+        return Err(format!("cannot set the AppUserModelID (HRESULT {result:#x})"));
+    }
+    Ok(())
 }

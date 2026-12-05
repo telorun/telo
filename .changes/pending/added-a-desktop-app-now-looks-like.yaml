@@ -1,0 +1,10 @@
+units:
+  modules/desktop: Added
+  cli: Added
+body: "A desktop app now looks like itself: the helper is told the app's identifier and
+  product name before the toolkit starts (window class, taskbar group and tray item), an
+  app with no icon shows the Telo icon, a Desktop.TrayIcon without an icon shows the
+  app's icon, else the Telo icon the module ships, monochrome tray icons are repainted
+  light or dark on Windows and Linux, and a Desktop.Window with no size opens at 800 by
+  600. Desktop.TrayIcon.icon is now optional, and every host accepts it: the module
+  always names an icon to the host."

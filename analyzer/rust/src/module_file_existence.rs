@@ -13,11 +13,13 @@
 //! source's answerability is learnt from its first answer, so every claim asks it — a path a
 //! module's `sources:` stages is still present whatever the disk says.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, HashSet, VecDeque};
 
 use serde_json::{Map, Value};
 use telo_templating::tagged_sentinel_parts;
-use telorun_sdk_core::value_type::host_media_head_length;
+use telorun_sdk_core::value_type::{host_contains_of, host_media_head_length};
+
+use crate::builtins::builtin_entries;
 
 use crate::import_input_values::import_input_values;
 use crate::inline_imports::IMPORT;
@@ -48,6 +50,48 @@ pub const FOUND_ENTRY: &str = "foundEntry";
 /// decide every media type.
 pub const FOUND_HEAD: &str = "foundHead";
 
+/// The key the loader stamps beside [`FOUND_ENTRY`] on a tagged value whose one file claim names
+/// a directory: for each entry some host-path slot of the graph says a directory holds
+/// (`contains:`), whether the directory holds it. An entry it does not record was not asked.
+pub const FOUND_CHILDREN: &str = "foundChildren";
+
+/// What the loader found beneath a tagged value's one directory claim, by entry, when it stamped it.
+pub fn found_children_of(value: &Value) -> Option<&Map<String, Value>> {
+    tagged_sentinel_parts(value)?;
+    value.get(FOUND_CHILDREN)?.as_object()
+}
+
+/// Every entry a host-path slot of the graph's documents — or of a built-in — says the directory
+/// it names holds: what the loader asks a directory claim about. The loader reads no kind's
+/// schema, so it asks every claim about all of them, which is a handful where any is declared.
+fn declared_contained_entries(graph: &LoadedGraph) -> Vec<String> {
+    let mut out = BTreeSet::new();
+    for entry in builtin_entries() {
+        contained_in(&entry.data, &mut out);
+    }
+    for module in graph.modules.values() {
+        for file in module.files() {
+            for manifest in file.manifests.iter().flatten() {
+                contained_in(manifest, &mut out);
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+fn contained_in(value: &Value, out: &mut BTreeSet<String>) {
+    match value {
+        Value::Array(items) => items.iter().for_each(|item| contained_in(item, out)),
+        Value::Object(members) if tagged_sentinel_parts(value).is_none() => {
+            for entry in host_contains_of(value).unwrap_or_default() {
+                out.insert(entry.to_string());
+            }
+            members.values().for_each(|member| contained_in(member, out));
+        }
+        _ => {}
+    }
+}
+
 /// What the loader found at a tagged value's one file claim, when it stamped it.
 pub fn found_entry_of(value: &Value) -> Option<HostEntryKind> {
     tagged_sentinel_parts(value)?;
@@ -76,11 +120,12 @@ pub fn collect_local_module_file_diagnostics<'s>(
     let mut out = Vec::new();
     let mut seen: HashSet<String> = HashSet::from([graph.root_source.clone()]);
     let mut queue: VecDeque<String> = VecDeque::from([graph.root_source.clone()]);
+    let contained = declared_contained_entries(graph);
     while let Some(next) = queue.pop_front() {
         let Some(module) = graph.modules.get_mut(&next) else { continue };
         let remote = http_manifest_url(&module.owner.requested_url);
         let base = remote.unwrap_or_else(|| module.owner.source.clone());
-        out.extend(collect_module_file_diagnostics(module, source_for(&base), &base)?);
+        out.extend(collect_module_file_diagnostics(module, source_for(&base), &base, &contained)?);
         let module = &graph.modules[&next];
         for file in module.files() {
             for edge in graph.import_edges.get(&file.source).into_iter().flat_map(|edges| edges.values()) {
@@ -132,8 +177,9 @@ struct Hint {
 /// static half of the kernel's refusal at resource creation; each engine declares its claims and
 /// the code reporting a missing one, so no tag is recognised here by name. Well-formedness is the
 /// engine's own diagnostic; a malformed path claims nothing. A value with exactly one claim that
-/// names something is stamped with what it names ([`FOUND_ENTRY`]) and, for a file its source can
-/// read, its leading bytes ([`FOUND_HEAD`]).
+/// names something is stamped with what it names ([`FOUND_ENTRY`]), for a file its source can
+/// read its leading bytes ([`FOUND_HEAD`]), and for a directory whether it holds each of
+/// `contained` ([`FOUND_CHILDREN`]).
 ///
 /// A path a module file the module's own `sources:` block stages is present at — a file when it
 /// is one, a directory when it sits above one: the kernel stages it on first use, so a fresh
@@ -142,13 +188,15 @@ pub fn collect_module_file_diagnostics(
     module: &mut LoadedModule,
     source: Option<&dyn ManifestSource>,
     base: &str,
+    contained: &[String],
 ) -> Result<Vec<AnalysisDiagnostic>, LoadError> {
     let Some(source) = source else { return Ok(Vec::new()) };
     let mut out = Vec::new();
     let mut staged: Option<Vec<String>> = None;
     for file_index in 0..=module.partials.len() {
         let found = collect_claims(file_at(module, file_index));
-        let mut stamps: Vec<(usize, Vec<Segment>, HostEntryKind, Option<Vec<u8>>)> = Vec::new();
+        type Stamp = (usize, Vec<Segment>, HostEntryKind, Option<Vec<u8>>, Option<Map<String, Value>>);
+        let mut stamps: Vec<Stamp> = Vec::new();
         for claim in found {
             let staged = staged.get_or_insert_with(|| staged_files_of(module.owner.module_document()));
             let file = file_at(module, file_index);
@@ -175,9 +223,20 @@ pub fn collect_module_file_diagnostics(
                     }
                     _ => None,
                 };
-                Ok((entry, head))
+                let mut children: Option<Map<String, Value>> = None;
+                if entry == Some(HostEntryKind::Directory) && claim.claims == 1 {
+                    for child in contained {
+                        let beneath = format!("{}/{child}", claim.relative.trim_end_matches('/'));
+                        let held = match staged_entry(staged, &beneath) {
+                            Some(_) => true,
+                            None => source.entry_at(base, &beneath).transpose()?.flatten().is_some(),
+                        };
+                        children.get_or_insert_with(Map::new).insert(child.clone(), Value::Bool(held));
+                    }
+                }
+                Ok((entry, head, children))
             });
-            let (entry, head) = match read {
+            let (entry, head, children) = match read {
                 Ok(read) => read,
                 Err(error) => {
                     let at_place = absolute.as_ref().map(|a| format!(" ({a})")).unwrap_or_default();
@@ -201,7 +260,7 @@ pub fn collect_module_file_diagnostics(
             };
             if let Some(entry) = entry {
                 if claim.claims == 1 {
-                    stamps.push((claim.index, claim.segments, entry, head));
+                    stamps.push((claim.index, claim.segments, entry, head, children));
                 }
                 continue;
             }
@@ -248,7 +307,7 @@ pub fn collect_module_file_diagnostics(
             });
         }
         let file = file_at_mut(module, file_index);
-        for (index, segments, entry, head) in stamps {
+        for (index, segments, entry, head, children) in stamps {
             let Some(Value::Object(sentinel)) = file.manifests[index].as_mut().and_then(|doc| member_mut(doc, &segments))
             else {
                 continue;
@@ -256,6 +315,9 @@ pub fn collect_module_file_diagnostics(
             sentinel.insert(FOUND_ENTRY.to_string(), Value::String(entry.as_str().to_string()));
             if let Some(head) = head {
                 sentinel.insert(FOUND_HEAD.to_string(), Value::String(head.iter().map(|b| format!("{b:02x}")).collect()));
+            }
+            if let Some(children) = children {
+                sentinel.insert(FOUND_CHILDREN.to_string(), Value::Object(children));
             }
         }
     }
@@ -573,6 +635,10 @@ mod tests {
         let site = docs[1].as_ref().unwrap();
         assert_eq!(found_entry_of(&site["root"]), Some(HostEntryKind::Directory));
         assert_eq!(site["root"].get(FOUND_HEAD), None);
+        // The built-in desktop host's `splashScreen.page` holds `index.html`, so every directory
+        // claim is asked about it.
+        assert_eq!(found_children_of(&site["root"]), json!({ "index.html": true }).as_object());
+        assert_eq!(site["logo"].get(FOUND_CHILDREN), None);
     }
 
     fn staging(paths: &[&str], sources_extra: &str) -> String {

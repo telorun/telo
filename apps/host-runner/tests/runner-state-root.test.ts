@@ -9,6 +9,32 @@ import { resolveStateRoot } from "../src/runner/state-root.js";
 
 const ENTRY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/entry.ts");
 
+// `bun` on PATH is pnpm's shell shim, which runs the real binary as its child:
+// signalling only the shim leaves the runner listening. The runner gets a process
+// group of its own, and the whole group is stopped.
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw error;
+  }
+}
+
+async function stopGroup(pid: number): Promise<void> {
+  if (!groupAlive(pid)) return;
+  process.kill(-pid, "SIGTERM");
+  const deadline = Date.now() + 15_000;
+  while (groupAlive(pid)) {
+    if (Date.now() > deadline) {
+      process.kill(-pid, "SIGKILL");
+      throw new Error(`runner ${pid} did not stop within 15s of SIGTERM`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 describe("the local runner's state root", () => {
   it("is --state-dir, then RUNNER_STATE_DIR, then the platform's per-user state directory", () => {
     const env = { RUNNER_STATE_DIR: "/srv/runner", XDG_STATE_HOME: "/xdg", HOME: "/home/me" };
@@ -49,6 +75,7 @@ describe("the local runner's state root", () => {
       const runner = spawn("bun", [ENTRY, "-o", "json", "--port", "0"], {
         env: { ...process.env, RUNNER_STATE_DIR: root },
         stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
       });
       try {
         const result = await new Promise<Record<string, unknown>>((resolve, reject) => {
@@ -67,8 +94,7 @@ describe("the local runner's state root", () => {
         expect(fs.existsSync(path.join(root, "sessions.sqlite"))).toBe(true);
         expect(fs.statSync(path.join(root, "sessions")).isDirectory()).toBe(true);
       } finally {
-        runner.kill("SIGTERM");
-        await new Promise((resolve) => runner.once("exit", resolve));
+        await stopGroup(runner.pid!);
       }
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

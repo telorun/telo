@@ -22,6 +22,7 @@
  */
 import {
   HOST_ENTRY_KINDS,
+  hostContainsArgumentRefusal,
   integerFormText,
   PLAIN_ENCODINGS,
   readValueTypeSlot,
@@ -214,6 +215,28 @@ function checkNode(
           `'${slot.entry.name}' parameter '${argument}' takes a media type it knows the signature of ` +
           `(${mediaTypes.join(", ")}), not ${JSON.stringify(token)}.` +
           (suggestion ? ` Did you mean '${suggestion}'?` : ""),
+      });
+      continue;
+    }
+    if (parameter?.hostContains) {
+      const refusal = hostContainsArgumentRefusal(slot.args[argument]);
+      const entryParameter = slot.entry.parameters.find((p) => p.hostEntry);
+      const mediaParameter = slot.entry.parameters.find((p) => p.hostMediaType);
+      const conflict =
+        entryParameter && slot.args[entryParameter.name] === "file"
+          ? `beside '${entryParameter.name}: file' — a file holds no entries`
+          : mediaParameter && slot.args[mediaParameter.name] !== undefined
+            ? `beside '${mediaParameter.name}' — a directory holds no media type`
+            : undefined;
+      if (!refusal && !conflict) continue;
+      issues.push({
+        code: "X_TELO_TYPE_ARGUMENT_INVALID",
+        manifest,
+        path,
+        message: refusal
+          ? `'${slot.entry.name}' parameter '${argument}' takes a non-empty list of distinct relative paths ` +
+            `('index.html', 'assets/app.js'): ${refusal}.`
+          : `'${slot.entry.name}' parameter '${argument}' names entries of a directory, and cannot stand ${conflict}.`,
       });
       continue;
     }

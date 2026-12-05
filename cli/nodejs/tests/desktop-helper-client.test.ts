@@ -69,6 +69,12 @@ describe.skipIf(process.platform === "win32")("the desktop helper link", () => {
       await vi.waitFor(() => expect(stderr).toContain("fake-helper: ready"));
     });
 
+    it("starts the helper knowing the application's identifier and product name", async () => {
+      const started = path.join(directory, "started.json");
+      await helper({ FAKE_HELPER_STARTED: started }).start();
+      expect(JSON.parse(fs.readFileSync(started, "utf8")).argv).toEqual(["--identifier", "run.telo.test", "--product-name", "Test"]);
+    });
+
     it("refuses a helper of another version", async () => {
       await expect(helper({ FAKE_HELPER_VERSION: "0.0.1" }).start()).rejects.toMatchObject(
         unavailable("the helper is version 0.0.1 but this telo is 0.133.0; they must be the same release"),
@@ -105,7 +111,7 @@ describe.skipIf(process.platform === "win32")("the desktop helper link", () => {
     it("sends each request with an odd id and the payload its table lists", async () => {
       const h = helper();
       await h.start();
-      const open = { window: "main", url: "http://127.0.0.1:53900/admit?code=c", resizable: true, visible: false, onClose: "hide" as const };
+      const open = { window: "main", url: "http://127.0.0.1:53900/admit?code=c", resizable: true, visible: false, remember: true, decorated: false, centered: true, onClose: "hide" as const };
       const tray = { tray: "t", icon: "/i.png", monochrome: true, menu: [{ type: "item" as const, item: 0, label: "Open", enabled: true }] };
       await h.openWindow(open);
       await h.showWindow("main");
@@ -138,6 +144,14 @@ describe.skipIf(process.platform === "win32")("the desktop helper link", () => {
       });
     });
 
+    it("reads the icon the helper carries as the PNG file it is", async () => {
+      const h = helper();
+      await h.start();
+      const png = await h.icon();
+      expect([...png.subarray(1, 4)]).toEqual([...Buffer.from("PNG")]);
+      expect(received().at(-1)).toMatchObject({ type: "Helper.Icon", payload: {} });
+    });
+
     it("reports a tray the session cannot show as unavailable", async () => {
       const h = helper({ FAKE_HELPER_TRAY: "false" });
       await h.start();
@@ -150,8 +164,10 @@ describe.skipIf(process.platform === "win32")("the desktop helper link", () => {
       const emit = [
         ["Helper.QuitRequested", {}],
         ["Helper.Reopened", {}],
+        ["Helper.Warned", { message: "the window state file is unusable" }],
         ["Window.Closed", { window: "w" }],
         ["Window.Hidden", { window: "w" }],
+        ["Window.Loaded", { window: "w" }],
         ["Window.OpenRequested", { fromWindow: "w", url: "http://127.0.0.1:53817/x" }],
         ["Navigation.External", { window: "w", url: "https://id.example.com/a" }],
         ["Tray.ItemChosen", { tray: "t", item: 2 }],
@@ -161,8 +177,10 @@ describe.skipIf(process.platform === "win32")("the desktop helper link", () => {
       const seen: Array<[string, unknown]> = [];
       h.on("quitRequested", (e) => seen.push(["Helper.QuitRequested", e]));
       h.on("reopened", (e) => seen.push(["Helper.Reopened", e]));
+      h.on("warned", (e) => seen.push(["Helper.Warned", e]));
       h.on("windowClosed", (e) => seen.push(["Window.Closed", e]));
       h.on("windowHidden", (e) => seen.push(["Window.Hidden", e]));
+      h.on("windowLoaded", (e) => seen.push(["Window.Loaded", e]));
       h.on("windowOpenRequested", (e) => seen.push(["Window.OpenRequested", e]));
       h.on("navigationExternal", (e) => seen.push(["Navigation.External", e]));
       h.on("trayItemChosen", (e) => seen.push(["Tray.ItemChosen", e]));

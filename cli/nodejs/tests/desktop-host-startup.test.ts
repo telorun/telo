@@ -16,10 +16,10 @@ import {
 } from "./__fixtures__/desktop-host/harness.js";
 
 /**
- * The desktop host's own window — the startup view, the form that asks the
- * root's missing inputs, the boot refusal — through the built CLI with the fake
- * helper, and a fake webview (one keep-alive pool and cookie jar) for the windows.
- * POSIX only.
+ * The desktop host's own startup window — the form that asks the root's missing
+ * inputs, the boot refusal — and the splash it replaces and is replaced by,
+ * through the built CLI with the fake helper, and a fake webview (one keep-alive
+ * pool and cookie jar) for the windows. POSIX only.
  */
 
 useHarness();
@@ -31,14 +31,15 @@ const TRAY_ONLY = fixture("trayonly");
 const APP = fixture("app");
 const STARTING = fixture("starting");
 const STARTUP = "telo.startup";
+const SPLASH = "telo.splash";
 
 /** What a webview does for the startup window: its admission on the host origin, then the page. */
-async function admitted(session: Scratch) {
-  const open = await opened(session.log, STARTUP);
+async function admitted(session: Scratch, window = STARTUP) {
+  const open = await opened(session.log, window);
   const init = ofType(session.log, "Helper.Init")[0].payload;
   const origins = { app: init.origin as string, host: init.hostOrigin as string };
   const webview = new FakeWebview();
-  const page = `${origins.host}/startup`;
+  const page = `${origins.host}${window === STARTUP ? "/startup" : "/splash/"}`;
   return {
     open,
     origins,
@@ -59,21 +60,26 @@ const inject = (file: string, type: string, payload: unknown) =>
   fs.appendFileSync(file, `${JSON.stringify({ type, payload })}\n`);
 const index = (session: Scratch, type: string, window: string) =>
   requests(session.log).findIndex((r) => r.type === type && r.payload.window === window);
+/** Every window the host opened or closed, in order. */
+const windowEvents = (session: Scratch) =>
+  requests(session.log)
+    .filter((r) => r.type === "Window.Open" || r.type === "Window.Close")
+    .map((r) => `${r.type} ${r.payload.window}`);
 
 describe.skipIf(process.platform === "win32")("the desktop host's startup window", () => {
-  it("opens before the kernel loads, admitted on the host origin, and asks the missing inputs in a form", async () => {
+  it("opens the splash first, then the startup window with the form, admitted on the host origin", async () => {
     const session = scratch();
     const run = telo(ASKING, session.env, [], { noInput: false });
     const startup = await admitted(session);
 
-    expect(startup.open.payload).toMatchObject({ window: STARTUP, title: "Asking", visible: true, onClose: "close" });
+    expect(startup.open.payload).toMatchObject({ window: STARTUP, title: "Asking", visible: true, remember: false, onClose: "close" });
     expect(startup.admission.map((hop) => [hop.status, hop.url])).toEqual([
       [303, startup.open.payload.url],
       [200, `${startup.origins.host}/startup`],
     ]);
-    expect(requests(session.log).findIndex((r) => r.type === "Window.Open")).toBe(
-      requests(session.log).findIndex((r) => r.type === "Window.Open" && r.payload.window === STARTUP),
-    );
+    expect(startup.open.payload).toMatchObject({ decorated: true, centered: true, resizable: true });
+    // The splash opened before anything and made way for the form's window.
+    expect(windowEvents(session)).toEqual([`Window.Open ${SPLASH}`, `Window.Close ${SPLASH}`, `Window.Open ${STARTUP}`]);
 
     const page = await until("the form", async () => {
       const hop = await startup.read();
@@ -128,6 +134,8 @@ describe.skipIf(process.platform === "win32")("the desktop host's startup window
     expect(again).toContain('value="0"');
     expect(again).not.toContain(secret);
     const second = tokenOf(again);
+    // The refused form came back in the same window: it was never closed and reopened, nor the splash shown between.
+    expect(windowEvents(session)).toEqual([`Window.Open ${SPLASH}`, `Window.Close ${SPLASH}`, `Window.Open ${STARTUP}`]);
     expect(second).not.toBe(first);
 
     // The first form's token is spent: posting it again does not answer the second form.
@@ -140,9 +148,15 @@ describe.skipIf(process.platform === "win32")("the desktop host's startup window
     });
     expect(run.stdout()).toContain("answered hello 3 fast 12");
 
-    // The application's own window is shown before the startup window goes: no moment with none.
-    await until("the startup window closed", () => ofType(session.log, "Window.Close").some((r) => r.payload.window === STARTUP));
-    expect(index(session, "Window.Open", "onlyWindow")).toBeLessThan(index(session, "Window.Close", STARTUP));
+    // The form's window goes once the kernel accepts the answers and the splash is shown again; the application's own window is
+    // shown before the splash goes: no moment with none.
+    await until("the splash closed", () => windowEvents(session).at(-1) === `Window.Close ${SPLASH}`);
+    expect(windowEvents(session).slice(-4)).toEqual([
+      `Window.Close ${STARTUP}`,
+      `Window.Open ${SPLASH}`,
+      "Window.Open onlyWindow",
+      `Window.Close ${SPLASH}`,
+    ]);
     expect(ofType(session.log, "Window.Hide")).toEqual([]);
 
     // Startup ended: the startup page is gone from the host origin, and on the app's origin the path is the app's.
@@ -201,6 +215,9 @@ describe.skipIf(process.platform === "win32")("the desktop host's startup window
     });
     expect(html).toContain("could not start");
     expect(html).toContain("division by zero");
+    // The splash made way for the window holding the refusal, which is decorated and centred.
+    expect(windowEvents(session)).toEqual([`Window.Open ${SPLASH}`, `Window.Close ${SPLASH}`, `Window.Open ${STARTUP}`]);
+    expect(startup.open.payload).toMatchObject({ decorated: true, centered: true, visible: true });
     // The diagnostics are printed as ever, and the run waits for the window.
     expect(run.stderr()).toContain("division by zero");
     // A window admitted on the app's origin, which no server takes, is answered 503 with the refusal.
@@ -221,47 +238,47 @@ describe.skipIf(process.platform === "win32")("the desktop host's startup window
     expect(run.stderr()).toContain("division by zero");
   }, 120_000);
 
-  it("serves every reload of the startup page itself while an app window's connection idles in the pool", async () => {
+  it("serves every reload of a host page itself while an app window's connection idles in the pool", async () => {
     const session = scratch();
     const run = telo(STARTING, session.env);
-    const startup = await admitted(session);
+    const splash = await admitted(session, SPLASH);
     const hidden = await opened(session.log, "hiddenWindow");
-    const landed = (await startup.webview.load(hidden.payload.url as string)).at(-1)!;
-    expect(landed.url).toBe(`${startup.origins.app}/`);
-    await until("the app's page", async () => (await startup.webview.load(landed.url)).at(-1)!.status === 200);
+    const landed = (await splash.webview.load(hidden.payload.url as string)).at(-1)!;
+    expect(landed.url).toBe(`${splash.origins.app}/`);
+    await until("the app's page", async () => (await splash.webview.load(landed.url)).at(-1)!.status === 200);
     for (let reload = 0; reload < 3; reload++) {
-      const page = await startup.read();
-      expect(page).toMatchObject({ status: 200, url: `${startup.origins.host}/startup` });
-      expect(view(page.body)).toBe("startup");
+      const page = await splash.read();
+      expect(page).toMatchObject({ status: 200, url: `${splash.origins.host}/splash/` });
     }
     // Nothing of the host's ever went on the app's connection: the app saw only its own page.
-    expect(startup.webview.on(startup.origins.app).every((hop) => new URL(hop.url).pathname === "/")).toBe(true);
+    expect(splash.webview.on(splash.origins.app).every((hop) => new URL(hop.url).pathname === "/")).toBe(true);
     run.child.kill("SIGTERM");
     await run.exited;
   }, 120_000);
 
-  it("closes the startup window once the application's first visible window is open", async () => {
+  it("closes the splash once the application's first visible window is open", async () => {
     const session = scratch();
     const injected = path.join(session.dir, "inject.jsonl");
     const run = telo(APP, { ...session.env, FAKE_HELPER_INJECT: injected });
-    await until("the startup window closed", () => ofType(session.log, "Window.Close").some((r) => r.payload.window === STARTUP));
-    expect(index(session, "Window.Open", "mainWindow")).toBeLessThan(index(session, "Window.Close", STARTUP));
+    await until("the splash closed", () => ofType(session.log, "Window.Close").some((r) => r.payload.window === SPLASH));
+    expect(index(session, "Window.Open", "mainWindow")).toBeLessThan(index(session, "Window.Close", SPLASH));
+    expect(ofType(session.log, "Window.Open").some((r) => r.payload.window === STARTUP)).toBe(false);
     // Startup may still be running its later targets; a SIGTERM now would interrupt the boot, which exits 1.
     // The host's own quit is held until startup ends.
     inject(injected, "Helper.QuitRequested", {});
     expect(await run.exited).toBe(0);
   }, 120_000);
 
-  it("closes the startup window when startup ends and the application opened none visible", async () => {
+  it("closes the splash when startup ends and the application opened none visible", async () => {
     const session = scratch();
     const run = telo(TRAY_ONLY, session.env);
-    await until("the startup window closed", () => ofType(session.log, "Window.Close").some((r) => r.payload.window === STARTUP));
+    await until("the splash closed", () => ofType(session.log, "Window.Close").some((r) => r.payload.window === SPLASH));
     expect(ofType(session.log, "Tray.Open")).toHaveLength(1);
     run.child.kill("SIGTERM");
     expect(await run.exited).toBe(0);
   }, 120_000);
 
-  it("does not count the startup window toward what a second start shows", async () => {
+  it("does not count the host's windows toward what a second start shows", async () => {
     const session = scratch();
     const first = telo(ASKING, session.env, [], { noInput: false });
     await opened(session.log, STARTUP);
@@ -276,8 +293,10 @@ describe.skipIf(process.platform === "win32")("the desktop host's startup window
 describe.skipIf(process.platform === "win32")("a window the user closes by hiding it", () => {
   it("stops the application with 0 when it was the last visible one and no tray icon is open", async () => {
     const session = scratch();
-    const hidden = { after: "Window.Open", type: "Window.Hidden", payload: { window: "onlyWindow" }, delayMs: 300 };
-    const run = telo(HIDING, { ...session.env, FAKE_HELPER_EMIT: JSON.stringify([hidden]) });
+    const injected = path.join(session.dir, "inject.jsonl");
+    const run = telo(HIDING, { ...session.env, FAKE_HELPER_INJECT: injected });
+    await opened(session.log, "onlyWindow");
+    inject(injected, "Window.Hidden", { window: "onlyWindow" });
     expect(await run.exited).toBe(0);
     expect(ofType(session.log, "Window.Hide")).toEqual([]);
   }, 120_000);

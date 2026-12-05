@@ -82,7 +82,9 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
     // Neither the admission secret nor a need's value reaches the helper, and the host origin is recorded nowhere.
     expect(fs.readFileSync(path.join(session.dataRoot, "run.telo.tests.desktophost", "desktop-host", "port"), "utf8")).toBe(`${port}\n`);
     const { argv, env } = JSON.parse(fs.readFileSync(started, "utf8")) as { argv: string[]; env: Record<string, string> };
-    expect(argv).toEqual([]);
+    const init = ofType(session.log, "Helper.Init")[0].payload;
+    expect(argv).toEqual(["--identifier", init.identifier, "--product-name", init.productName]);
+    expect(init.windowStateFile).toBe(path.join(session.dataRoot, "run.telo.tests.desktophost", "desktop-host", "window-state.json"));
     expect(Object.values(env).some((value) => value.includes(secret))).toBe(false);
     expect(Object.keys(env).filter((name) => name.startsWith("TELO_NEED_"))).toEqual([]);
 
@@ -153,8 +155,10 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
 
   it("stops with 0 when the user closes the last window and no tray icon is open", async () => {
     const session = scratch();
-    const closed = { after: "Window.Open", type: "Window.Closed", payload: { window: "onlyWindow" } };
-    const run = telo(CLOSING, { ...session.env, FAKE_HELPER_EMIT: JSON.stringify([closed]) });
+    const inject = path.join(session.dir, "inject.jsonl");
+    const run = telo(CLOSING, { ...session.env, FAKE_HELPER_INJECT: inject });
+    await opened(session.log, "onlyWindow");
+    fs.appendFileSync(inject, `${JSON.stringify({ type: "Window.Closed", payload: { window: "onlyWindow" } })}\n`);
     expect(await run.exited).toBe(0);
   }, 120_000);
 
@@ -207,7 +211,7 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
     ];
     const run = telo(APP, { ...session.env, BROWSER: browser, FAKE_HELPER_EMIT: JSON.stringify(emits) });
     const another = await opened(session.log, "telo.opened.1");
-    expect(another.payload).toMatchObject({ visible: true, onClose: "close" });
+    expect(another.payload).toMatchObject({ visible: true, remember: true, onClose: "close" });
     // Its own admission, landing on the address it asked for.
     const [admit] = await new FakeWebview().load(another.payload.url as string);
     expect(admit.headers.location).toBe(`http://127.0.0.1:${port}/report?id=7`);

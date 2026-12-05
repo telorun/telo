@@ -548,14 +548,15 @@ the application's windows and tray icons itself, keeps one instance running per
 the windows' origin on `127.0.0.1` at a port it remembers across launches, and
 supplies that port to the root's `ports:` entry the need names, so its variable
 needs no value. A start with no display, or on macOS older than 14, is refused
-before anything runs (`ERR_DESKTOP_HOST_UNAVAILABLE`), as is `telo run --watch`.
+before anything runs (`ERR_DESKTOP_HOST_UNAVAILABLE`). Under `telo run --watch` one host serves every generation, keeping the windows and tray icons across edits.
 
-The host opens a window of its own at once, which shows "Starting…" until the
-application's first visible window replaces it. An input nothing supplies is
-asked in a form in that window (a masked field for a secret, a choice for an
-`enum`); `--no-input` refuses instead, as in a terminal. If the application
-fails to boot, the window shows the same diagnostics `telo run` prints, and the
-run exits 1 when you close it.
+While the application starts, the host shows the need's splash screen
+(`splashScreen`: `false` for none, a drawn screen, or a page of the module; see
+`desktop`'s hosts guide) until the application's first visible window replaces
+it. An input nothing supplies is asked in a form in a separate window (a masked
+field for a secret, a choice for an `enum`); `--no-input` refuses instead, as in
+a terminal. If the application fails to boot, that window shows the same
+diagnostics `telo run` prints, and the run exits 1 when you close it.
 
 Only the application's own windows reach the origin: a window's first load is
 on a second loopback port of the host's own — the host origin, assigned at every
@@ -583,7 +584,7 @@ and `TELO_NEED_<NEED>__TOKEN` (sensitive), or the names the need's `env:` binds.
 `telo run` then starts no helper, takes no lock, binds no port and admits
 nothing. Setting one and not the other is refused as partly supplied.
 `telo needs report` lists the parameters (`identifier`, `productName`, `icon` as
-a module-relative path, `port`, `showInDock`, `callbackPaths`) and both
+a module-relative path, `port`, `showInDock`, `callbackPaths`, `splashScreen`) and both
 variables. A runner never supplies one.
 
 ### External sign-in

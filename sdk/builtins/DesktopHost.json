@@ -2,7 +2,7 @@
   "kind": "Telo.NeedType",
   "metadata": {
     "name": "DesktopHost",
-    "description": "The desktop shell an application runs inside: native windows, a tray icon and a quit command for a web application, with an identity (application id, product name, icon) and the local port its windows show. Reached over a private local control channel the host opens."
+    "description": "The desktop shell an application runs inside: native windows, a tray icon and a quit command for a web application, with an identity (application id, product name, icon), a splash screen shown while it starts, and the local port its windows show. Reached over a private local control channel the host opens."
   },
   "fields": {
     "endpoint": {
@@ -55,6 +55,189 @@
           "mediaType": "image/png"
         },
         "description": "The application icon, a PNG file of the module written `!module-path`."
+      },
+      "splashScreen": {
+        "description": "What the application shows while it starts: `false` for nothing, a drawn screen (`image`, `text`, `background`, `size`), or a page of the module (`page`, `size`). Omitted, the drawn screen with every default.",
+        "anyOf": [
+          {
+            "type": "boolean",
+            "const": false,
+            "description": "No splash screen."
+          },
+          {
+            "title": "Page splash screen",
+            "type": "object",
+            "required": [
+              "page"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "page": {
+                "type": "string",
+                "x-telo-type": {
+                  "name": "Telo.HostPath",
+                  "entry": "directory",
+                  "contains": [
+                    "index.html"
+                  ]
+                },
+                "description": "A directory of the module written `!module-path`, holding the `index.html` the splash window shows."
+              },
+              "size": {
+                "title": "Size",
+                "type": "object",
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "default": {
+                  "width": 480,
+                  "height": 320
+                },
+                "description": "The splash window's size in logical pixels."
+              },
+              "image": false,
+              "text": false,
+              "background": false
+            }
+          },
+          {
+            "title": "Drawn splash screen",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "image": {
+                "description": "The image shown: a PNG of the module written `!module-path`, one per appearance as `{ light, dark }`, or `false` for none. Omitted, the application icon.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "x-telo-type": {
+                      "name": "Telo.HostPath",
+                      "entry": "file",
+                      "mediaType": "image/png"
+                    },
+                    "description": "A PNG of the module written `!module-path`."
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "light",
+                      "dark"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "light": {
+                        "type": "string",
+                        "x-telo-type": {
+                          "name": "Telo.HostPath",
+                          "entry": "file",
+                          "mediaType": "image/png"
+                        },
+                        "description": "The PNG in a light appearance."
+                      },
+                      "dark": {
+                        "type": "string",
+                        "x-telo-type": {
+                          "name": "Telo.HostPath",
+                          "entry": "file",
+                          "mediaType": "image/png"
+                        },
+                        "description": "The PNG in a dark appearance."
+                      }
+                    }
+                  },
+                  {
+                    "type": "boolean",
+                    "const": false
+                  }
+                ]
+              },
+              "text": {
+                "description": "The line shown beneath the image, or `false` for none. Omitted, the product name.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "boolean",
+                    "const": false
+                  }
+                ]
+              },
+              "background": {
+                "description": "The background colour, `#rrggbb`, or one per appearance as `{ light, dark }`.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$",
+                    "description": "A colour written `#rrggbb`."
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "light",
+                      "dark"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "light": {
+                        "type": "string",
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "description": "The colour, `#rrggbb`, in a light appearance."
+                      },
+                      "dark": {
+                        "type": "string",
+                        "pattern": "^#[0-9A-Fa-f]{6}$",
+                        "description": "The colour, `#rrggbb`, in a dark appearance."
+                      }
+                    }
+                  }
+                ],
+                "default": {
+                  "light": "#ffffff",
+                  "dark": "#202020"
+                }
+              },
+              "size": {
+                "title": "Size",
+                "type": "object",
+                "required": [
+                  "width",
+                  "height"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "default": {
+                  "width": 480,
+                  "height": 320
+                },
+                "description": "The splash window's size in logical pixels."
+              },
+              "page": false
+            }
+          }
+        ]
       },
       "port": {
         "type": "string",

@@ -3,8 +3,8 @@ metadata:
   name: HelloDesktopTest
   version: 1.0.0
   description: >-
-    Runs `examples/hello-desktop` against a fixture desktop host: the main window at
-    `/`, the settings window hidden at `/settings`, the tray with its menu, and Quit
+    Runs `examples/hello-desktop` against a fixture desktop host: the one window at
+    `/`, the tray with its menu, and Quit
     ending in a `Host.Quit` request.
 imports: { Test: ../../../modules/test }
 targets:

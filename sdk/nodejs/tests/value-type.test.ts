@@ -5,6 +5,8 @@ import {
   CEL_SCALAR_FORMS,
   decodePlainInteger,
   holdsSensitiveMember,
+  hostContainsArgumentRefusal,
+  hostContainsOf,
   hostEntryOf,
   hostAnchorOf,
   hostMediaTypeMismatch,
@@ -388,5 +390,38 @@ describe("a host path's media-type parameter", () => {
     );
     expect(() => parseValueTypeEntry("x.json", entry({ "image/png": ["????"] }))).toThrow(/at least one byte fixed/);
     expect(() => parseValueTypeEntry("x.json", entry({ PNG: ["89"] }))).toThrow(/is not a lower-case media type/);
+  });
+});
+
+describe("a host path's contains parameter", () => {
+  it("is read as a list of relative entries, found by its flag, and only when well formed", () => {
+    expect(hostContainsOf({ "x-telo-type": { name: "Telo.HostPath", contains: ["index.html", "assets/app.js"] } })).toEqual([
+      "index.html",
+      "assets/app.js",
+    ]);
+    expect(hostContainsOf({ "x-telo-type": "Telo.HostPath" })).toBeUndefined();
+    expect(hostContainsOf({ "x-telo-type": { name: "Telo.HostPath", contains: ["../up"] } })).toBeUndefined();
+  });
+
+  it("refuses an argument that is not a non-empty list of distinct relative paths", () => {
+    expect(hostContainsArgumentRefusal(["index.html"])).toBeUndefined();
+    expect(hostContainsArgumentRefusal("index.html")).toBe("must be a non-empty list of relative paths");
+    expect(hostContainsArgumentRefusal([])).toBe("must be a non-empty list of relative paths");
+    expect(hostContainsArgumentRefusal(["/abs"])).toBe(`[0] "/abs" must be relative, with no leading '/'`);
+    expect(hostContainsArgumentRefusal(["a//b"])).toBe(`[0] "a//b" must have no empty, '.' or '..' segment`);
+    expect(hostContainsArgumentRefusal(["a\\b"])).toBe(`[0] "a\\\\b" must hold no '\\' or ':'`);
+    expect(hostContainsArgumentRefusal(["a", "a"])).toBe(`[1] "a" is listed twice`);
+  });
+
+  it("belongs to a type declaring fromHost", () => {
+    expect(() =>
+      parseValueTypeEntry("x.json", {
+        name: "Telo.Path2",
+        representation: "json",
+        base: "string",
+        description: "x",
+        parameters: [{ name: "contains", hostContains: true }],
+      }),
+    ).toThrow(/'hostContains' belongs to a parameter of a type declaring 'fromHost'/);
   });
 });

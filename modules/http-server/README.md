@@ -104,6 +104,7 @@ value:
 - [Authentication and authorization](docs/authentication.md) — `mounts[].authentication` and `authorization`, the credential sources, throttling sign-in per client, route overrides, how `request.principal` is typed, the 401 / 403 / 503 refusals and their `catches:`, `protectedResource` and its derived metadata, the origin check, and what is refused before the app runs.
 - [Mount guards](docs/mount-guard.md) — `mounts[].guard`: per-mount inbound checks, their CEL context, ordering against CORS and body parsing, and how a refusal renders.
 - [The QUERY method](docs/query-method.md) — a route with `method: QUERY`, its body, the origin check and CORS, and the intermediaries that do not forward it.
+- [Live reload under `telo run --watch`](docs/live-reload.md) — the event stream, the client script and the tag a page gets while a watch session runs, and the `telo:live-reload` event a renderer cancels.
 - [API reference docs](docs/api-reference.md) — `Http.Reference`, the document's OpenAPI 3.2.0 version, choosing its prefix, and leaving the docs out of production with `when:`.
 - [Serving static files & frontends](docs/static-files.md) — `Http.Static`, `!module-path` and host-path roots, SPA fallback, asset caching.
 - [Serving HTTPS](docs/tls.md) — `tls`: the server certificate and key, `minVersion`, mutual TLS with `clientCa` / `clientCertificate` (`none`, `optional`, `required`), `request.tls`, `request.clientCertificate`, and `forwardedClientCertificate` behind a terminating proxy.

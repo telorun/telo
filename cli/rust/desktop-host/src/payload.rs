@@ -65,6 +65,14 @@ impl<'a> Fields<'a> {
         }
     }
 
+    pub fn opt_boolean(&mut self, key: &'static str) -> Result<Option<bool>, ProtocolError> {
+        match self.take(key) {
+            None => Ok(None),
+            Some(Value::Bool(b)) => Ok(Some(*b)),
+            Some(_) => Err(violation(format!("'{}' is not a boolean", self.at(key)))),
+        }
+    }
+
     /// A whole, non-negative number.
     pub fn index(&mut self, key: &'static str) -> Result<u32, ProtocolError> {
         match self.take(key) {
@@ -113,6 +121,21 @@ impl<'a> Fields<'a> {
         } else {
             self.seen.push(key);
             Ok(None)
+        }
+    }
+
+    /// An optional member that may also be `null`: absent is `None`, `null` is `Some(None)`.
+    pub fn opt_nullable_object<T>(
+        &mut self,
+        key: &'static str,
+        read: impl FnOnce(&mut Fields<'a>) -> Result<T, ProtocolError>,
+    ) -> Result<Option<Option<T>>, ProtocolError> {
+        match self.members.get(key) {
+            Some(Value::Null) => {
+                self.seen.push(key);
+                Ok(Some(None))
+            }
+            _ => self.opt_object(key, read).map(|read| read.map(Some)),
         }
     }
 

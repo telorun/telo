@@ -7,7 +7,8 @@ Two passes, in this order over the resource's whole configuration:
 1. Per absolute path, at a slot declaring `entry` or `mediaType` — a path naming nothing is accepted, since whatever uses it may create it:
    - `ERR_HOST_PATH_ENTRY_MISMATCH` — at a slot declaring `entry: file | directory`, the path exists as the other kind of entry;
    - else `ERR_HOST_PATH_CONTENT_MISMATCH` — at a slot declaring `mediaType: <type>`, the path is a directory, or a file whose leading bytes do not carry that type's signature (`sdk/value-types/telo-host-path.json`), the message naming the type they do carry or saying they carry none known;
-   - `ERR_HOST_PATH_UNREADABLE` in place of either when the filesystem answers neither what is there nor that nothing is (a permission refused, a name too long).
+   - else `ERR_HOST_PATH_CHILD_MISSING` — at a slot declaring `contains: [<entry>, …]`, the path is a file, or a directory holding nothing at some of the entries (each joined onto it with the host's separator), the message naming every missing one;
+   - `ERR_HOST_PATH_UNREADABLE` in place of any of them when the filesystem answers neither what is there nor that nothing is (a permission refused, a name too long).
 2. `ERR_HOST_PATH_RELATIVE` — a relative path at a host-path slot. Text a union accepts beside the path (`":memory:"`) is not a path.
 
 ## Format
@@ -19,7 +20,7 @@ Two passes, in this order over the resource's whole configuration:
 - `code` — the refusal, or `null` when the value is accepted.
 - `message` — the refusal's text after the resource's label, exactly; `null` when accepted.
 
-`{file}`, `{directory}`, `{absent}`, `{unreadable}`, `{png}` and `{jpeg}` in a value or a message stand for absolute paths in a fresh directory: an existing regular file holding `x`, an existing directory, a path naming nothing, a name of 300 characters, longer than a POSIX filesystem accepts, a file starting with the PNG signature (`89 50 4e 47 0d 0a 1a 0a`, then `00`) and a file starting with the JPEG one (`ff d8 ff e0`, then `00`). Windows reports such a name as absent and has no portable path it will not answer for, so a runner there skips the rows using `{unreadable}`. `{reason}` in a message is the operating system's reason, which each runtime words its own way: any non-empty text matches it. A kernel raises a refusal with the message `<Kind>/<name>: <message>`.
+`{file}`, `{directory}`, `{absent}`, `{unreadable}`, `{png}`, `{jpeg}`, `{bundle}` and `{site}` in a value or a message stand for absolute paths in a fresh directory: an existing regular file holding `x`, an existing directory, a path naming nothing, a name of 300 characters, longer than a POSIX filesystem accepts, a file starting with the PNG signature (`89 50 4e 47 0d 0a 1a 0a`, then `00`), a file starting with the JPEG one (`ff d8 ff e0`, then `00`), a directory holding `index.html`, and a directory holding `index.html` and `assets/app.js`. Windows reports such a name as absent and has no portable path it will not answer for, so a runner there skips the rows using `{unreadable}`. `{reason}` in a message is the operating system's reason, which each runtime words its own way: any non-empty text matches it. A kernel raises a refusal with the message `<Kind>/<name>: <message>`.
 
 ## Runners
 

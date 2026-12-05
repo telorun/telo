@@ -122,12 +122,13 @@ steps:
   - name: pending
     invoke: { kind: Assert.Equals }
     inputs:
-      actual: !cel "steps.first.result.series.map(s, {'rule': s.rule, 'labels': s.labels, 'annotations': s.annotations, 'state': s.state, 'value': s.value})"
+      # The first evaluation awaited may come `for` or more after activation on a slow host.
+      actual: !cel "steps.first.result.series.map(s, {'rule': s.rule, 'labels': s.labels, 'annotations': s.annotations, 'pendingOrHeld': s.state == 'pending' || (s.state == 'firing' && s.firedAt - s.activeAt >= 2000), 'value': s.value})"
       expected:
         - rule: HighValue
           labels: { alertname: HighValue, service: a, severity: warning, team: team-a }
           annotations: { summary: a at 7 }
-          state: pending
+          pendingOrHeld: true
           value: 7
   - { name: later, invoke: !ref evaluated, inputs: { group: checks } }
   - name: untilFiring

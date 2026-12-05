@@ -99,6 +99,12 @@ export class DesktopStartupFlow {
     this.state = { kind: "done" };
   }
 
+  /** Another kernel generation starts (`telo run --watch`): the startup view again, the kept values with it. */
+  restart(): void {
+    this.declineAsk();
+    this.state = { kind: "starting" };
+  }
+
   get failed(): boolean {
     return this.state.kind === "failed";
   }

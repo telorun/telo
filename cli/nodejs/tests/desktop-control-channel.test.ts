@@ -66,7 +66,7 @@ function host(handle: (connection: ControlConnection, request: ControlRequest) =
   return {
     violations,
     ended,
-    handler: { handle, ended: (c: ControlConnection) => ended.push(c.id), violated: (r: string) => violations.push(r) },
+    handler: { connected: () => undefined, handle, ended: (c: ControlConnection) => ended.push(c.id), violated: (r: string) => violations.push(r) },
   };
 }
 
@@ -119,6 +119,7 @@ describe.skipIf(process.platform === "win32")("the desktop host's control channe
     ["an even id", (p: Peer, token: string) => (p.send(1, "Host.Hello", { generation: "desktop_host-1", token }), p.send(2, "Host.Quit", {})), "an even id 2"],
     ["an unknown type", (p: Peer, token: string) => (p.send(1, "Host.Hello", { generation: "desktop_host-1", token }), p.send(3, "Window.Explode", {})), "unknown type 'Window.Explode'"],
     ["a member its table does not list", (p: Peer, token: string) => (p.send(1, "Host.Hello", { generation: "desktop_host-1", token }), p.send(3, "Window.Show", { window: "w", extra: 1 })), "a member 'extra'"],
+    ["a Tray.Open with no icon", (p: Peer, token: string) => (p.send(1, "Host.Hello", { generation: "desktop_host-1", token }), p.send(3, "Tray.Open", { tray: "t", monochrome: false, menu: [] })), "icon"],
   ])("closes the connection on %s", async (_, misbehave, reason) => {
     const stub = await open(async () => ({}));
     const peer = await dial(channel!.endpoint);

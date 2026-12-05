@@ -1067,6 +1067,10 @@ roots the list is drawn under.
 cannot be started has its connection closed, and one that cannot be released
 when its client leaves is reported; both are logged by the application.
 
+The page reopens the stream itself every 2 seconds when the browser has given up on it (an answer that was not a stream, such as the `503` of a server still closing), and a second `hello` on the same page revalidates every document it holds by digest and redraws what changed in place; a `hello` naming another `bundle` reloads the page.
+
+Under `telo run --watch` the page also cancels `telo:live-reload`, the event the server's live-reload script raises when a new generation is serving (`modules/http-server/docs/live-reload.md`), and runs the same revalidation: mounted state and unsaved form input survive, the `unsaved: confirm` guard raises no leave prompt, and the page reloads only when `bundle` differs.
+
 ## Look
 
 ```yaml

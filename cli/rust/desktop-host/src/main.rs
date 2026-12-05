@@ -13,7 +13,14 @@ fn main() {
     if print_version() {
         return;
     }
-    std::process::exit(telo_desktop_host::gui::run());
+    let identity = match telo_desktop_host::identity::parse(std::env::args().skip(1)) {
+        Ok(identity) => identity,
+        Err(reason) => {
+            eprintln!("telo-desktop-host: {reason}");
+            std::process::exit(2);
+        }
+    };
+    std::process::exit(telo_desktop_host::gui::run(&identity));
 }
 
 #[cfg(not(feature = "gui"))]

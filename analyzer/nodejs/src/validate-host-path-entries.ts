@@ -2,12 +2,14 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import {
   describeHostEntry,
+  hostChildMissingFinding,
+  hostContainsAt,
   hostEntryAt,
   hostMediaTypeAt,
   hostMediaTypeFinding,
   hostMediaTypeMismatchAt,
 } from "./host-path-slot.js";
-import { foundEntryOf, foundHeadOf } from "./module-file-existence.js";
+import { foundChildrenOf, foundEntryOf, foundHeadOf, missingChildren } from "./module-file-existence.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 
 const SOURCE = "telo-analyzer";
@@ -18,6 +20,7 @@ interface FoundModuleFile {
   engine: string;
   found: "file" | "directory";
   head: Uint8Array | undefined;
+  children: Readonly<Record<string, boolean>> | undefined;
 }
 
 /** Every tagged value beneath `value` with what the loader found at its file
@@ -25,7 +28,16 @@ interface FoundModuleFile {
 function foundEntries(value: unknown, path: string, out: FoundModuleFile[]): void {
   if (isTaggedSentinel(value)) {
     const found = foundEntryOf(value);
-    if (found) out.push({ path, source: value.source, engine: value.engine, found, head: foundHeadOf(value) });
+    if (found) {
+      out.push({
+        path,
+        source: value.source,
+        engine: value.engine,
+        found,
+        head: foundHeadOf(value),
+        children: foundChildrenOf(value),
+      });
+    }
     return;
   }
   if (Array.isArray(value)) {
@@ -43,9 +55,11 @@ function foundEntries(value: unknown, path: string, out: FoundModuleFile[]): voi
  * A module file a resource names (`!module-path ./public`) at a host-path slot
  * that says what its path must name, where the loader found the other kind of
  * entry there — `HOST_PATH_ENTRY_MISMATCH` — or a file whose leading bytes do
- * not carry the media type the slot declares — `HOST_PATH_CONTENT_MISMATCH`.
- * The loader stamps what each claim names (`foundEntry`) and a file's head
- * (`foundHead`); a source that cannot answer stamps nothing, and the kernel
+ * not carry the media type the slot declares — `HOST_PATH_CONTENT_MISMATCH` — or
+ * something lacking an entry the slot says its directory holds —
+ * `HOST_PATH_CHILD_MISSING`. The loader stamps what each claim names
+ * (`foundEntry`), a file's head (`foundHead`) and what a directory holds
+ * (`foundChildren`); a source that cannot answer stamps nothing, and the kernel
  * refuses the same mistake when it creates the resource.
  */
 export function moduleFileEntryMismatches(
@@ -71,6 +85,26 @@ export function moduleFileEntryMismatches(
         message:
           `${resource.kind}/${resource.name}: '${site.path}' takes the path of ${describeHostEntry(wanted)}, ` +
           `but \`!${site.engine} ${site.source}\` names ${describeHostEntry(site.found)}.`,
+        data: { resource, filePath, path: site.path },
+      });
+      continue;
+    }
+    const contains = hostContainsAt(slot);
+    const missing =
+      contains === undefined ? undefined : site.found === "file" ? ("file" as const) : missingChildren(site.children, contains);
+    if (contains !== undefined && missing !== undefined && (missing === "file" || missing.length > 0)) {
+      out.push({
+        severity: DiagnosticSeverity.Error,
+        code: "HOST_PATH_CHILD_MISSING",
+        source: SOURCE,
+        message:
+          `${resource.kind}/${resource.name}: ` +
+          hostChildMissingFinding(
+            `${site.path}: '${site.source.trim()}'`,
+            missing === "file" ? missing : { missing },
+            contains,
+          ) +
+          ".",
         data: { resource, filePath, path: site.path },
       });
       continue;

@@ -19,7 +19,7 @@ import { isExpansionSentinel } from "@telorun/templating";
 import { loadAnalyzedGraph, printRefusals } from "./analyzed-graph.js";
 import type { Logger } from "./logger.js";
 import type { ManifestInput } from "./manifest-input.js";
-import { outErrLine } from "./output.js";
+import { output, type Output } from "./output.js";
 
 export interface LoadedNeedTable {
   /** What the command was handed, resolved — a packaged executable included. */
@@ -50,13 +50,14 @@ export async function loadNeedTable(
   manifest: string,
   log: Logger,
   product: string,
+  out: Output = output(),
 ): Promise<LoadedNeedTable | undefined> {
-  const analyzed = await loadAnalyzedGraph(manifest, log);
+  const analyzed = await loadAnalyzedGraph(manifest, log, out);
   if (!analyzed) return undefined;
   const { input, entryPath, graph, registry, errors } = analyzed;
   const root = graph.entry.owner.manifests.find((m) => m?.kind === "Telo.Application");
   if (!root) {
-    outErrLine(
+    out.errLine(
       `${log.err.error("error")}  ${entryPath} is not a Telo.Application — the ${product} ` +
         `describes what an application being run reads from the environment.`,
     );
@@ -82,7 +83,7 @@ export async function loadNeedTable(
       })),
   ];
   if (refusals.length > 0) {
-    printRefusals(analyzed, refusals, log, "application", product);
+    printRefusals(analyzed, refusals, log, "application", product, out);
     return undefined;
   }
   const { manifests, registry: analysis } = analyzed;

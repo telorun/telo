@@ -15,10 +15,12 @@
 //! the window / tray state machine over the [`helper::Backend`] seam. The toolkit
 //! (`wry`, `tao`, `tray-icon`) lives behind the non-default `gui` feature, in `gui`.
 
+pub mod appearance;
 pub mod envelope;
 pub mod frame;
 pub mod helper;
 pub mod icon;
+pub mod identity;
 pub mod link;
 pub mod menu;
 pub mod messages;
@@ -26,6 +28,7 @@ pub mod navigation;
 pub mod origin;
 pub mod payload;
 pub mod store;
+pub mod window_state;
 
 #[cfg(feature = "gui")]
 pub mod gui;

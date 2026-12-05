@@ -20,12 +20,14 @@ import {
 } from "./desktop-control-channel.js";
 import { DesktopHelper, DesktopHelperGone, DesktopHelperRequestError } from "./desktop-helper-client.js";
 import type { HelperExit } from "./desktop-helper-client.js";
+import type { Size, WindowUpdate } from "./desktop-helper-messages.js";
 import { detectCheckout, locateHelper } from "./desktop-helper-location.js";
 import type { DesktopHostNeed } from "./desktop-host-need.js";
 import { DesktopHostOrigin } from "./desktop-host-origin.js";
 import { DesktopHostUnavailable } from "./desktop-host-unavailable.js";
 import { bindHostOrigin, bindOrigin, type BoundOrigin } from "./desktop-origin.js";
 import { SigninReturn } from "./desktop-signin-return.js";
+import { DesktopSplash, SPLASH_PATH } from "./desktop-splash.js";
 import { DesktopStartupFlow } from "./desktop-startup-flow.js";
 import { STARTUP_PATH } from "./desktop-startup-pages.js";
 import { acquireInstanceLock, alreadyRunningLine, type HeldInstanceLock } from "./single-instance-lock.js";
@@ -37,15 +39,25 @@ import { acquireInstanceLock, alreadyRunningLine, type HeldInstanceLock } from "
  * the native windows and tray icons, and the host end of `desktop_host-1` the
  * application's `Desktop.*` resources talk to. Everything is set up before the
  * kernel is built; {@link DesktopHostSession.kernelOptions} is what the kernel
- * is handed.
+ * is handed. Under `telo run --watch` one session serves every kernel generation
+ * (§5.10): what a replaced generation held is kept for the next to adopt.
  */
 
 const SUPPLIER = "the desktop host";
 const UNKNOWN_ENTRY = "ERR_DESKTOP_HOST_UNKNOWN_ENTRY";
 const REQUEST_FAILED = "ERR_DESKTOP_HOST_REQUEST_FAILED";
-/** The host's own window: the startup view, the inputs form, the boot refusal. */
+/** The host's own windows: the borderless splash, and the decorated one holding the inputs form and the boot refusal. */
+const SPLASH_WINDOW = "telo.splash";
 const STARTUP_WINDOW = "telo.startup";
 const STARTUP_SIZE = { width: 520, height: 420 };
+
+/** What distinguishes a window the host opens for itself: its page is on the host origin and it is not the application's. */
+interface HostWindowStyle {
+  decorated: boolean;
+  centered: boolean;
+  /** Opened hidden and shown once its page has loaded. */
+  showWhenLoaded?: boolean;
+}
 
 export interface DesktopHostOptions {
   need: DesktopHostNeed;
@@ -65,6 +77,8 @@ export interface DesktopHostOptions {
   unadmittedRequest?: (request: AdmissionRequest) => HostAnswer | undefined;
   /** The `503` body of a connection no server can take. */
   unavailablePage?: (context: UnavailableContext) => UnavailableResponse;
+  /** `telo run --watch`: the session outlives each kernel generation, and closing the startup window never stops it. */
+  watch?: boolean;
 }
 
 export type DesktopHostStart =
@@ -85,14 +99,19 @@ interface HeldWindow {
   owner?: ControlConnection;
   declaredVisible: boolean;
   visible: boolean;
-  /** The host's own window (the startup window): never counted toward what is visible or shown again. */
+  /** One of the host's own windows (splash, startup): never counted toward what is visible or shown again. */
   host?: boolean;
+  /** Shown when `Window.Loaded` arrives. */
+  showWhenLoaded?: boolean;
   order: number;
+  /** What the application last opened or adopted it with; none for the host's own windows. */
+  declaration?: WindowOpenRequest;
 }
 
 interface HeldTray {
   name: string;
   owner: ControlConnection;
+  declaration: TrayOpenRequest;
 }
 
 export async function startDesktopHost(options: DesktopHostOptions): Promise<DesktopHostStart> {
@@ -138,6 +157,11 @@ export class DesktopHostSession implements ControlHandler {
   private readonly secret = randomBytes(32).toString("base64url");
   private readonly windows = new Map<string, HeldWindow>();
   private readonly trays = new Map<string, HeldTray>();
+  private readonly connections = new Set<ControlConnection>();
+  /** The connections of a generation cancelled to replace it: their closes and their end keep what they opened. */
+  private readonly replaced = new WeakSet<ControlConnection>();
+  /** The first kernel generation of this session has started: the splash is not shown again. */
+  private firstStarted = false;
   private nextOrder = 0;
   private hostWindows = 0;
   /** Some window or tray icon has been open: from then on, none left open is a reason to stop. */
@@ -151,6 +175,11 @@ export class DesktopHostSession implements ControlHandler {
   private readonly flow: DesktopStartupFlow;
   private interrupted = false;
   private refusalWaiters: Array<() => void> = [];
+  private splash?: DesktopSplash;
+  /** The user closed the startup window: a refusal is not shown again. */
+  private startupDismissed = false;
+  /** A form was answered and the kernel has not yet accepted the answers. */
+  private answersAwaitAcceptance = false;
   private readonly navigationListeners: Array<(navigation: ExternalNavigation) => void> = [];
   /** The host's own exit status: 1 when the helper ended unasked. */
   exitCode = 0;
@@ -159,15 +188,80 @@ export class DesktopHostSession implements ControlHandler {
     this.flow = new DesktopStartupFlow(options.need.productName);
   }
 
-  /** The prompter the load asks its missing inputs through: a form in the startup window. */
+  /**
+   * The prompter the load asks its missing inputs through: the splash makes way
+   * for the startup window holding the form, and once answered the splash is
+   * shown again.
+   */
   inputPrompter(): InputPrompter {
-    return this.flow.prompter();
+    const prompter = this.flow.prompter();
+    return {
+      ...prompter,
+      askAll: async (inputs) => {
+        const asked = prompter.askAll!(inputs);
+        try {
+          await this.showStartupWindow();
+        } catch (err) {
+          this.flow.declineAsk();
+          await asked;
+          throw err;
+        }
+        const answers = await asked;
+        // The form's window stays until the kernel accepts the answers: a refused one is asked again in it.
+        this.answersAwaitAcceptance = answers !== undefined;
+        return answers;
+      },
+    };
   }
 
-  /** Startup ended: the startup window closes if the application's own windows have not already replaced it. */
+  /** The kernel accepted the answers of the form: its window makes way for the splash again. */
+  async inputsAccepted(): Promise<void> {
+    if (!this.answersAwaitAcceptance) return;
+    this.answersAwaitAcceptance = false;
+    await this.closeHostWindow(STARTUP_WINDOW);
+    await this.openSplash();
+  }
+
+  /**
+   * Startup ended: the host's windows close if the application's own windows have
+   * not already replaced them, and so does every window and tray icon a replaced
+   * generation kept that this one did not adopt.
+   */
   startupCompleted(): void {
+    this.firstStarted = true;
+    this.answersAwaitAcceptance = false;
     this.flow.complete();
-    void this.closeStartupWindow();
+    this.splash?.end();
+    void this.closeUnclaimed();
+    void this.closeHostWindows();
+  }
+
+  /**
+   * `telo run --watch` replaces the running generation, or starts another after
+   * one that ended: what the open connections hold is kept for the next to adopt,
+   * and the startup window's state is a new startup's.
+   */
+  replaceGeneration(): void {
+    this.keepOpen();
+    this.flow.restart();
+    this.startupDismissed = false;
+  }
+
+  /**
+   * A generation is going down on its own (a failed boot's teardown): what its
+   * connections hold is kept, and the startup window — the refusal — is left as is.
+   */
+  keepOpen(): void {
+    for (const connection of this.connections) this.replaced.add(connection);
+  }
+
+  /** The need as this generation reads it; its parameters the session is keyed by are unchanged. */
+  get need(): DesktopHostNeed {
+    return this.options.need;
+  }
+
+  useNeed(need: DesktopHostNeed): void {
+    this.options.need = need;
   }
 
   /** SIGINT / SIGTERM: a form that waits is declined, and a refusal is not waited for. */
@@ -178,14 +272,22 @@ export class DesktopHostSession implements ControlHandler {
   }
 
   /**
-   * Startup failed: the window shows the diagnostics and this resolves when the
-   * user closes it, the helper ends or the host is asked to stop — at once when
-   * there is no window to read them in.
+   * Startup failed: the startup window shows the diagnostics and this resolves
+   * when the user closes it, the helper ends or the host is asked to stop — at
+   * once when there is no window to read them in, and under `--watch`, where the
+   * next generation replaces it.
    */
-  showRefusal(diagnostics: string): Promise<void> {
-    if (this.stopping || this.interrupted || this.flow.ended || !this.windows.has(STARTUP_WINDOW)) return Promise.resolve();
+  async showRefusal(diagnostics: string): Promise<void> {
+    if (this.stopping || this.interrupted || this.flow.ended || this.startupDismissed) return;
     this.flow.fail(diagnostics);
-    return new Promise((resolve) => this.refusalWaiters.push(resolve));
+    try {
+      await this.showStartupWindow();
+    } catch (err) {
+      this.log((logger) => logger.error(`Desktop host: the boot refusal could not be shown in a window: ${(err as Error).message}`));
+      return;
+    }
+    if (this.startupDismissed || this.options.watch) return;
+    await new Promise<void>((resolve) => this.refusalWaiters.push(resolve));
   }
 
   /** What the kernel is constructed with: the origin socket, the port and the need supplied by name, and the secrets to redact. */
@@ -214,6 +316,16 @@ export class DesktopHostSession implements ControlHandler {
 
   attachLogger(logger: Logger): void {
     this.logger = logger;
+    for (const write of this.pendingLog.splice(0)) write(logger);
+  }
+
+  /** The kernel whose logger this was is gone (`--watch`): records wait for the next one. */
+  detachLogger(): void {
+    this.logger = undefined;
+  }
+
+  /** Writes the records still waiting for a kernel through `logger`. */
+  drainLog(logger: Logger): void {
     for (const write of this.pendingLog.splice(0)) write(logger);
   }
 
@@ -268,7 +380,7 @@ export class DesktopHostSession implements ControlHandler {
       port: this.hostOrigin.port,
       origin: this.hostOrigin.origin,
       secret: this.secret,
-      page: (request) => this.flow.page(request) ?? this.signin!.page(request),
+      page: (request) => this.splash?.page(request) ?? this.flow.page(request) ?? this.signin!.page(request),
     });
 
     const webviewDirectory = path.join(lock.directory, "webview");
@@ -292,17 +404,20 @@ export class DesktopHostSession implements ControlHandler {
         webviewDirectory,
         showInDock: need.showInDock,
         ...(need.icon ? { icon: need.icon } : {}),
+        windowStateFile: path.join(lock.directory, "window-state.json"),
       },
       log: (line) => this.log((logger) => logger.debug(line)),
     });
     this.helper = helper;
     helper.on("windowClosed", ({ window }) => this.windowClosedByUser(window));
     helper.on("windowHidden", ({ window }) => this.windowHiddenByUser(window));
-    helper.on("trayItemChosen", ({ tray, item }) => this.trays.get(tray)?.owner.notify("Tray.ItemChosen", { tray, item }));
-    helper.on("trayClicked", ({ tray }) => this.trays.get(tray)?.owner.notify("Tray.Clicked", { tray }));
+    helper.on("windowLoaded", ({ window }) => void this.windowLoaded(window));
+    helper.on("trayItemChosen", ({ tray, item }) => this.liveTrayOwner(tray)?.notify("Tray.ItemChosen", { tray, item }));
+    helper.on("trayClicked", ({ tray }) => this.liveTrayOwner(tray)?.notify("Tray.Clicked", { tray }));
     helper.on("windowOpenRequested", ({ fromWindow, url }) => void this.openRequested(fromWindow, url));
     helper.on("navigationExternal", (navigation) => this.navigateExternally(navigation));
     helper.on("reopened", () => void this.showStartWindows());
+    helper.on("warned", ({ message }) => this.log((logger) => logger.warn(`Desktop host: ${message}`)));
     helper.on("quitRequested", () => {
       this.quitAsked = true;
       this.stop();
@@ -310,7 +425,17 @@ export class DesktopHostSession implements ControlHandler {
     helper.on("exited", (exit) => this.helperExited(exit));
     await helper.start();
     this.channel = await openControlChannel(this, { env: this.options.env });
-    await this.openStartupWindow();
+    const screen = need.splashScreen;
+    if (screen) {
+      this.splash = new DesktopSplash({
+        screen,
+        productName: need.productName,
+        // The Telo icon lives in the helper, the one place that carries it.
+        ...(screen.kind === "drawn" && screen.image === "app-icon" ? { appIcon: await helper.icon() } : {}),
+        report: (message) => this.log((logger) => logger.error(`Desktop host: ${message}`)),
+      });
+    }
+    await this.openSplash();
   }
 
   /**
@@ -356,11 +481,13 @@ export class DesktopHostSession implements ControlHandler {
         return {};
       }
       case "Window.Close":
-        await this.closeWindow(request.payload.window);
+        // A replaced generation's close keeps the window for the next one.
+        if (!this.replaced.has(connection)) await this.closeWindow(request.payload.window);
         return {};
       case "Tray.Open":
         return this.openTray(request.payload, connection);
       case "Tray.Close": {
+        if (this.replaced.has(connection)) return {};
         const tray = this.trays.get(request.payload.tray);
         if (tray) {
           this.trays.delete(tray.name);
@@ -371,7 +498,14 @@ export class DesktopHostSession implements ControlHandler {
     }
   }
 
+  connected(connection: ControlConnection): void {
+    this.connections.add(connection);
+  }
+
   ended(connection: ControlConnection): void {
+    this.connections.delete(connection);
+    // A replaced generation's end keeps its windows and tray icons for the next one.
+    if (this.replaced.has(connection)) return;
     // What a connection held stops holding the application: its windows and tray icons go with it.
     for (const window of [...this.windows.values()]) {
       if (window.owner !== connection) continue;
@@ -430,7 +564,26 @@ export class DesktopHostSession implements ControlHandler {
     this.channel?.removeNow();
   }
 
-  private async openStartupWindow(): Promise<void> {
+  /** The splash, borderless and centred, shown once its page has loaded; none when the need declares none. */
+  private async openSplash(): Promise<void> {
+    const { need } = this.options;
+    if (!this.splash || this.firstStarted || this.stopping || this.flow.ended || this.windows.has(SPLASH_WINDOW)) return;
+    const { size } = need.splashScreen as Exclude<typeof need.splashScreen, false>;
+    await this.openWindow(
+      { window: SPLASH_WINDOW, path: SPLASH_PATH, title: need.productName, size, resizable: false, visible: false, onClose: "hide" },
+      undefined,
+      { decorated: false, centered: true, showWhenLoaded: true },
+    );
+  }
+
+  /** The window holding the inputs form and the boot refusal; the splash makes way for it. */
+  private async showStartupWindow(): Promise<void> {
+    await this.closeHostWindow(SPLASH_WINDOW);
+    if (this.windows.has(STARTUP_WINDOW)) {
+      // Under `--watch` it may still show an earlier generation's state.
+      await this.call(() => this.helper!.navigateWindow(STARTUP_WINDOW, `${this.hostOrigin!.origin}${STARTUP_PATH}`));
+      return;
+    }
     await this.openWindow(
       {
         window: STARTUP_WINDOW,
@@ -442,26 +595,51 @@ export class DesktopHostSession implements ControlHandler {
         onClose: "close",
       },
       undefined,
-      true,
+      { decorated: true, centered: true },
     );
   }
 
-  /** Closes the startup window, if it is still open; nothing flickers because the application's own window is shown first. */
-  private async closeStartupWindow(): Promise<void> {
-    if (!this.windows.has(STARTUP_WINDOW)) return;
+  /** Closes both host windows; nothing flickers because the application's own window is shown first. */
+  private async closeHostWindows(): Promise<void> {
+    await this.closeHostWindow(SPLASH_WINDOW);
+    await this.closeHostWindow(STARTUP_WINDOW);
+  }
+
+  private async closeHostWindow(name: string): Promise<void> {
+    if (!this.windows.has(name)) return;
     try {
-      await this.closeWindow(STARTUP_WINDOW);
+      await this.closeWindow(name);
     } catch (err) {
-      this.log((logger) => logger.error(`Desktop host: the startup window could not be closed: ${(err as Error).message}`));
+      this.log((logger) => logger.error(`Desktop host: the window '${name}' could not be closed: ${(err as Error).message}`));
     }
   }
 
-  private async openWindow(request: WindowOpenRequest, owner?: ControlConnection, host = false): Promise<void> {
-    if (this.windows.has(request.window)) {
+  /** A window opened hidden is shown once its first page has loaded: no blank frame. */
+  private async windowLoaded(name: string): Promise<void> {
+    const window = this.windows.get(name);
+    if (!window?.showWhenLoaded || window.visible) return;
+    window.visible = true;
+    try {
+      await this.helper!.showWindow(name);
+    } catch (err) {
+      // The window closed in the meantime is not an error.
+      if (this.windows.has(name)) {
+        this.log((logger) => logger.error(`Desktop host: the window '${name}' could not be shown: ${(err as Error).message}`));
+      }
+    }
+  }
+
+  private async openWindow(request: WindowOpenRequest, owner?: ControlConnection, host?: HostWindowStyle): Promise<void> {
+    const held = this.windows.get(request.window);
+    if (held && owner && this.kept(held.owner) && !this.replaced.has(owner)) {
+      await this.adoptWindow(held, request, owner);
+      return;
+    }
+    if (held) {
       throw new ControlRefusal(REQUEST_FAILED, `a window named '${request.window}' is already open`);
     }
-    // With no tray to reach a hidden window, every window is shown.
-    const visible = request.visible || !this.helper!.trayAvailable;
+    // With no tray to reach a hidden window, every application window is shown.
+    const visible = request.visible || (!host && !this.helper!.trayAvailable);
     // A host window's page is on the host origin; every other window's on the app's.
     const destination = `${host ? this.hostOrigin!.origin : this.origin!.origin}${request.path}`;
     const window: HeldWindow = {
@@ -470,7 +648,9 @@ export class DesktopHostSession implements ControlHandler {
       declaredVisible: request.visible,
       visible,
       ...(host ? { host: true } : {}),
+      ...(host?.showWhenLoaded ? { showWhenLoaded: true } : {}),
       order: this.nextOrder++,
+      ...(owner ? { declaration: request } : {}),
     };
     this.windows.set(window.name, window);
     try {
@@ -483,6 +663,9 @@ export class DesktopHostSession implements ControlHandler {
           ...(request.minSize ? { minSize: request.minSize } : {}),
           resizable: request.resizable,
           visible,
+          remember: !host,
+          decorated: host?.decorated ?? true,
+          centered: host?.centered ?? false,
           onClose: request.onClose,
         }),
       );
@@ -494,8 +677,73 @@ export class DesktopHostSession implements ControlHandler {
     if (host) return;
     if (visible) {
       this.everShown = true;
-      // The application's own first visible window replaces the startup window.
-      if (owner) await this.closeStartupWindow();
+      // The application's own first visible window replaces the host's.
+      if (owner) await this.closeHostWindows();
+    }
+  }
+
+  /**
+   * A later generation opens a window a replaced one kept: the window stays as it
+   * is, live geometry and page included, except for what the declaration changed.
+   * Its page reloads through the application's live reload, unless its path changed.
+   */
+  private async adoptWindow(window: HeldWindow, request: WindowOpenRequest, owner: ControlConnection): Promise<void> {
+    const before = window.declaration!;
+    const update: WindowUpdate = { window: window.name };
+    if (request.title !== before.title) update.title = request.title ?? this.options.need.productName;
+    if (request.size && !sameSize(request.size, before.size)) update.size = request.size;
+    if (!sameSize(request.minSize, before.minSize)) update.minSize = request.minSize ?? null;
+    if (request.resizable !== before.resizable) update.resizable = request.resizable;
+    if (request.onClose !== before.onClose) update.onClose = request.onClose;
+    if (Object.keys(update).length > 1) await this.call(() => this.helper!.updateWindow(update));
+    // With no tray to reach a hidden window, every application window is shown.
+    const shown = (visible: boolean) => visible || !this.helper!.trayAvailable;
+    if (shown(request.visible) !== shown(before.visible)) {
+      const show = shown(request.visible);
+      await this.call(() => (show ? this.helper!.showWindow(window.name) : this.helper!.hideWindow(window.name)));
+      window.visible = show;
+    }
+    if (request.path !== before.path) {
+      await this.call(() => this.helper!.navigateWindow(window.name, `${this.origin!.origin}${request.path}`));
+    }
+    window.owner = owner;
+    window.declaration = request;
+    window.declaredVisible = request.visible;
+    if (window.visible) {
+      this.everShown = true;
+      await this.closeHostWindows();
+    }
+  }
+
+  /** Whether an entry's owner is a replaced generation's connection, so a later one may adopt it. */
+  private kept(owner: ControlConnection | undefined): owner is ControlConnection {
+    return owner !== undefined && this.replaced.has(owner);
+  }
+
+  /** The connection a tray's notifications go to; none while its generation is replaced. */
+  private liveTrayOwner(name: string): ControlConnection | undefined {
+    const tray = this.trays.get(name);
+    return tray && !this.replaced.has(tray.owner) ? tray.owner : undefined;
+  }
+
+  /** A generation started: what a replaced one kept and nothing adopted is closed. */
+  private async closeUnclaimed(): Promise<void> {
+    for (const window of [...this.windows.values()]) {
+      if (!this.kept(window.owner)) continue;
+      try {
+        await this.closeWindow(window.name);
+      } catch (err) {
+        this.log((logger) => logger.error(`Desktop host: the window '${window.name}' no generation opened again could not be closed: ${(err as Error).message}`));
+      }
+    }
+    for (const tray of [...this.trays.values()]) {
+      if (!this.kept(tray.owner)) continue;
+      this.trays.delete(tray.name);
+      try {
+        await goneWithTheHelper(this.helper!.closeTray(tray.name));
+      } catch (err) {
+        this.log((logger) => logger.error(`Desktop host: the tray icon '${tray.name}' no generation opened again could not be closed: ${(err as Error).message}`));
+      }
     }
   }
 
@@ -510,15 +758,46 @@ export class DesktopHostSession implements ControlHandler {
 
   private async openTray(request: TrayOpenRequest, owner: ControlConnection): Promise<{ available: boolean }> {
     if (!this.helper!.trayAvailable) return { available: false };
-    if (this.trays.has(request.tray)) {
+    const held = this.trays.get(request.tray);
+    if (held && this.kept(held.owner) && !this.replaced.has(owner)) {
+      await this.adoptTray(held, request, owner);
+      return { available: true };
+    }
+    if (held) {
       throw new ControlRefusal(REQUEST_FAILED, `a tray icon named '${request.tray}' is already open`);
     }
     const answer = await this.call(() => this.helper!.openTray(request));
     if (answer.available) {
-      this.trays.set(request.tray, { name: request.tray, owner });
+      this.trays.set(request.tray, { name: request.tray, owner, declaration: request });
       this.everShown = true;
     }
     return answer;
+  }
+
+  /**
+   * A later generation opens a tray icon a replaced one kept: its icon, tooltip
+   * and menu are replaced in place. A tooltip the declaration no longer names has
+   * no in-place form, so then the icon is opened anew.
+   */
+  private async adoptTray(tray: HeldTray, request: TrayOpenRequest, owner: ControlConnection): Promise<void> {
+    const before = tray.declaration;
+    if (before.tooltip !== undefined && request.tooltip === undefined) {
+      await this.call(() => this.helper!.closeTray(tray.name));
+      const { available } = await this.call(() => this.helper!.openTray(request));
+      if (!available) throw new ControlRefusal(REQUEST_FAILED, `the tray icon '${tray.name}' could not be opened again`);
+    } else if (JSON.stringify(request) !== JSON.stringify(before)) {
+      await this.call(() =>
+        this.helper!.updateTray({
+          tray: tray.name,
+          icon: request.icon,
+          monochrome: request.monochrome,
+          ...(request.tooltip !== undefined ? { tooltip: request.tooltip } : {}),
+          menu: request.menu,
+        }),
+      );
+    }
+    tray.owner = owner;
+    tray.declaration = request;
   }
 
   /**
@@ -534,10 +813,11 @@ export class DesktopHostSession implements ControlHandler {
     this.hostPages!.windowClosed(name);
     this.signin?.windowClosed(name);
     if (window.host) {
-      this.startupWindowClosedByUser();
+      if (name === STARTUP_WINDOW) this.startupWindowClosedByUser();
       return;
     }
-    window.owner?.notify("Window.Closed", { window: name });
+    // A replaced generation is not told: the window is forgotten, and the next generation opens it anew.
+    if (window.owner && !this.replaced.has(window.owner)) window.owner.notify("Window.Closed", { window: name });
     this.stopWhenNothingIsVisible();
   }
 
@@ -558,14 +838,16 @@ export class DesktopHostSession implements ControlHandler {
 
   /**
    * The user closed the startup window before the application replaced it: an
-   * open form is declined, a boot refusal is dismissed, and while the
-   * application is still starting the close asks the host to stop.
+   * open form is declined, a boot refusal is dismissed and not shown again, and
+   * while the application is still starting the close asks the host to stop —
+   * never under `--watch`, where the next edit starts another generation.
    */
   private startupWindowClosedByUser(): void {
+    this.startupDismissed = true;
     const answered = this.flow.failed || this.flow.asking;
     this.flow.declineAsk();
     this.releaseRefusalWaiters();
-    if (!answered && !this.flow.ended) this.stop();
+    if (!answered && !this.flow.ended && !this.options.watch) this.stop();
   }
 
   private releaseRefusalWaiters(): void {
@@ -656,6 +938,10 @@ export class DesktopHostSession implements ControlHandler {
     if (this.logger) write(this.logger);
     else this.pendingLog.push(write);
   }
+}
+
+function sameSize(a: Size | undefined, b: Size | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined && a.width === b.width && a.height === b.height);
 }
 
 /** A close the helper cannot answer because it has exited is done: what it held went with it. */

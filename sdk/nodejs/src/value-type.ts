@@ -76,6 +76,10 @@ export interface ValueTypeParameter {
   /** A host-media-type parameter's vocabulary: each media type with its alternative
    *  signatures, each a byte pattern read from the file's first byte (`null` any byte). */
   readonly signatures?: Readonly<Record<string, readonly MediaSignature[]>>;
+  /** This parameter's argument is a LIST of relative entries a directory a host
+   *  path names must hold — only on a `fromHost` entry, at most one per entry.
+   *  Found by this flag, never by the parameter's name. */
+  readonly hostContains?: boolean;
   /** This parameter's argument is a BOUND on the value: a value of the type itself,
    *  written in its plain encoding (or its integer form), that every value at the slot
    *  must be at least / at most / above / below — compared through the binding's
@@ -397,6 +401,7 @@ function readParameters(file: string, raw: unknown): ValueTypeParameter[] {
         key !== "hostEntry" &&
         key !== "hostMediaType" &&
         key !== "signatures" &&
+        key !== "hostContains" &&
         key !== "bound"
       ) {
         throw new ValueTypeEntryError(file, `parameters[${i}] has no key '${key}'`);
@@ -410,6 +415,9 @@ function readParameters(file: string, raw: unknown): ValueTypeParameter[] {
     }
     if (entry.hostMediaType !== undefined && typeof entry.hostMediaType !== "boolean") {
       throw new ValueTypeEntryError(file, `parameters[${i}].hostMediaType must be a boolean when present`);
+    }
+    if (entry.hostContains !== undefined && typeof entry.hostContains !== "boolean") {
+      throw new ValueTypeEntryError(file, `parameters[${i}].hostContains must be a boolean when present`);
     }
     if ((entry.hostMediaType === true) !== (entry.signatures !== undefined)) {
       throw new ValueTypeEntryError(file, `parameters[${i}] declares 'signatures' exactly when it declares 'hostMediaType'`);
@@ -430,6 +438,7 @@ function readParameters(file: string, raw: unknown): ValueTypeParameter[] {
       ...(entry.hostMediaType === true
         ? { hostMediaType: true as const, signatures: readSignatures(file, i, entry.signatures) }
         : {}),
+      ...(entry.hostContains === true ? { hostContains: true as const } : {}),
       ...(entry.description === undefined
         ? {}
         : { description: requireString(file, entry, "description") }),
@@ -446,6 +455,9 @@ function readParameters(file: string, raw: unknown): ValueTypeParameter[] {
   }
   if (params.filter((p) => p.hostMediaType).length > 1) {
     throw new ValueTypeEntryError(file, "at most one parameter may declare 'hostMediaType'");
+  }
+  if (params.filter((p) => p.hostContains).length > 1) {
+    throw new ValueTypeEntryError(file, "at most one parameter may declare 'hostContains'");
   }
   for (const bound of VALUE_TYPE_BOUNDS) {
     if (params.filter((p) => p.bound === bound).length > 1) {
@@ -614,6 +626,9 @@ export function parseValueTypeEntry(file: string, data: unknown): ValueTypeEntry
   }
   if (parameters.some((p) => p.hostMediaType) && data.fromHost === undefined) {
     throw new ValueTypeEntryError(file, "'hostMediaType' belongs to a parameter of a type declaring 'fromHost'");
+  }
+  if (parameters.some((p) => p.hostContains) && data.fromHost === undefined) {
+    throw new ValueTypeEntryError(file, "'hostContains' belongs to a parameter of a type declaring 'fromHost'");
   }
   if (
     parameters.some((p) => p.bound !== undefined) &&
@@ -825,8 +840,9 @@ export function readValueTypeSlot(schema: unknown): ValueTypeSlot | undefined {
     const args: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(raw)) {
       if (key === "name") continue;
-      // A host-entry or media-type argument is a token and a bound a written value, never a schema.
-      if (entry?.parameters.some((p) => (p.hostEntry || p.hostMediaType || p.bound) && p.name === key)) {
+      // A host-entry or media-type argument is a token, a contained-entries argument a
+      // list of paths and a bound a written value, never a schema.
+      if (entry?.parameters.some((p) => (p.hostEntry || p.hostMediaType || p.hostContains || p.bound) && p.name === key)) {
         args[key] = value;
         continue;
       }
@@ -870,6 +886,51 @@ export function hostMediaTypeOf(schema: unknown): string | undefined {
   const parameter = hostMediaTypeParameter(slot);
   const token = parameter ? slot!.args[parameter.name] : undefined;
   return typeof token === "string" && Object.hasOwn(parameter!.signatures!, token) ? token : undefined;
+}
+
+/** The host-contains parameter of a slot's declared type, when it has one. */
+export function hostContainsParameter(slot: ValueTypeSlot | undefined): ValueTypeParameter | undefined {
+  return slot?.entry?.parameters.find((p) => p.hostContains);
+}
+
+/**
+ * Why an entry of a host-contains argument is not one, or undefined when it is: a
+ * relative path of `/`-separated segments, none empty, `.` or `..`, holding no
+ * backslash or colon — a spelling every host joins onto a directory the same way.
+ */
+export function hostContainedEntryRefusal(entry: unknown): string | undefined {
+  if (typeof entry !== "string" || entry.length === 0) return "must be a non-empty string";
+  if (entry.includes("\\") || entry.includes(":")) return "must hold no '\\' or ':'";
+  if (entry.startsWith("/")) return "must be relative, with no leading '/'";
+  if (entry.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) {
+    return "must have no empty, '.' or '..' segment";
+  }
+  return undefined;
+}
+
+/**
+ * Why a host-contains argument is not one — not a non-empty list, an entry
+ * {@link hostContainedEntryRefusal} refuses, or an entry twice — or undefined.
+ */
+export function hostContainsArgumentRefusal(argument: unknown): string | undefined {
+  if (!Array.isArray(argument) || argument.length === 0) return "must be a non-empty list of relative paths";
+  for (const [i, entry] of argument.entries()) {
+    const refusal = hostContainedEntryRefusal(entry);
+    if (refusal) return `[${i}] ${JSON.stringify(entry)} ${refusal}`;
+    if (argument.indexOf(entry) !== i) return `[${i}] ${JSON.stringify(entry)} is listed twice`;
+  }
+  return undefined;
+}
+
+/** The entries a host-path slot says its directory holds (`contains: [index.html]`),
+ *  or undefined when it says nothing (or something malformed, which
+ *  `X_TELO_TYPE_ARGUMENT_INVALID` reports). */
+export function hostContainsOf(schema: unknown): readonly string[] | undefined {
+  const slot = readValueTypeSlot(schema);
+  const parameter = hostContainsParameter(slot);
+  const argument = parameter ? slot!.args[parameter.name] : undefined;
+  if (argument === undefined || hostContainsArgumentRefusal(argument) !== undefined) return undefined;
+  return argument as string[];
 }
 
 /** How many leading bytes decide every media type of every value type: what a

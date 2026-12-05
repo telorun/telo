@@ -1,0 +1,10 @@
+units:
+  cli: Added
+  modules/desktop: Added
+body: "A desktop app's windows come back exactly as the user left them: the same size,
+  position and maximized state after being hidden and shown, and after a quit and
+  restart (kept per window in desktop-host/window-state.json in the app's per-user
+  directory). A window's declared size applies only on its first start, a fixed-size
+  window keeps its size, a saved position no longer on a connected monitor is dropped,
+  and a window state file that cannot be read or written is logged at warning severity
+  and ignored."

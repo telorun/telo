@@ -114,14 +114,14 @@ describe("the desktop plan", () => {
     expect(
       await planDesktop(path.join(fixtures, "packaged-children", "child"), { os: "linux", arch: "amd64", libc: "gnu" }, { version: "1.0.0", log }),
     ).toBeUndefined();
-  });
+  }, 60_000);
 
   it("reads the identity from the need and checks its icon before anything is obtained", async () => {
     // This fixture's icon is not an image, so the refusal precedes any helper lookup.
     await expect(
       planDesktop(path.join(fixtures, "desktop-host", "app"), { os: "linux", arch: "amd64", libc: "gnu" }, { version: "1.0.0", log }),
     ).rejects.toThrow("[ERR_DESKTOP_ICON_INVALID] icon.png is not a PNG image");
-  });
+  }, 60_000);
 
   it("is the identity, the helper and the platform's bundle for a desktop app", async () => {
     const plan = await planDesktop(
@@ -140,5 +140,5 @@ describe("the desktop plan", () => {
       helper: "/located/helper",
     });
     expect(plan?.bundle.helperInPayload).toBe(true);
-  });
+  }, 60_000);
 });

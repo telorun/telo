@@ -25,13 +25,36 @@ beforeAll(() => {
   fs.writeFileSync(path.join(scratch, "debug-ui.html"), "<html></html>");
 });
 
+// `bun` on PATH is pnpm's shell shim, which runs the real binary as its child:
+// signalling only the shim leaves the watch session running. The session gets a
+// process group of its own, and the whole group is stopped.
 afterEach(async () => {
-  if (child && child.exitCode === null && child.signalCode === null) {
-    child.kill("SIGTERM");
-    await new Promise((resolve) => child!.once("exit", resolve));
-  }
+  if (child?.pid !== undefined) await stopGroup(child.pid);
   child = undefined;
 });
+
+function groupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw error;
+  }
+}
+
+async function stopGroup(pid: number): Promise<void> {
+  if (!groupAlive(pid)) return;
+  process.kill(-pid, "SIGTERM");
+  const deadline = Date.now() + 15_000;
+  while (groupAlive(pid)) {
+    if (Date.now() > deadline) {
+      process.kill(-pid, "SIGKILL");
+      throw new Error(`watch session ${pid} did not stop within 15s of SIGTERM`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
 
 afterAll(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
@@ -67,6 +90,7 @@ async function watch(dir: string, env: Record<string, string> = {}): Promise<Chi
         TELO_DEBUG_UI_PATH: path.join(scratch, "debug-ui.html"),
       },
       stdio: ["ignore", "ignore", "ignore"],
+      detached: true,
     },
   );
   return child;
@@ -197,5 +221,112 @@ routes:
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ message: "pong" });
     expect(events(dir, "Kernel.Stopped")).toHaveLength(0);
+  }, 180_000);
+  it("starts a new generation when a child application's manifest is edited", async () => {
+    const dir = path.join(scratch, "parent");
+    const manifest = (word: string) => `kind: Telo.Application
+metadata:
+  name: WatchedChild
+imports:
+  Console: ${moduleSource(path.join(scratch, "child"), "console")}
+  Run: ${moduleSource(path.join(scratch, "child"), "run")}
+targets:
+  - !ref main
+---
+kind: Run.Sequence
+metadata:
+  name: main
+steps:
+  - name: say
+    invoke:
+      kind: Console.WriteLine
+    inputs:
+      output: ${word}
+`;
+    appDir("child", manifest("child-one"));
+    appDir(
+      "parent",
+      `kind: Telo.Application
+metadata:
+  name: WatchedParent
+imports:
+  App: ${moduleSource(dir, "app")}
+targets:
+  - !ref child
+---
+kind: App.Instance
+metadata:
+  name: child
+source: ../child
+`,
+    );
+    await watch(dir);
+
+    await until("the first generation to stop", () => events(dir, "Kernel.Stopped").length === 1);
+    await settle();
+    expect(events(dir, "Kernel.Starting")).toHaveLength(1);
+
+    fs.writeFileSync(path.join(scratch, "child", "telo.yaml"), manifest("child-two"));
+    await until("the second generation to stop", () => events(dir, "Kernel.Stopped").length === 2);
+    expect(events(dir, "Kernel.Starting")).toHaveLength(2);
+  }, 180_000);
+
+  it("gives each generation's servers its own live-reload generation, tagged into the pages they serve", async () => {
+    const dir = path.join(scratch, "live-reload");
+    const manifest = (title: string) => `kind: Telo.Application
+metadata:
+  name: WatchLiveReload
+imports:
+  Http: ${moduleSource(dir, "http-server")}
+targets:
+  - !ref server
+ports:
+  http:
+    env: PORT
+    protocol: tcp
+---
+kind: Http.Server
+metadata:
+  name: server
+listen:
+  port: !cel "ports.http"
+mounts:
+  - path: /
+    mount: !ref site
+---
+kind: Http.Static
+metadata:
+  name: site
+root: !module-path ./site
+# ${title}
+`;
+    appDir("live-reload", manifest("one"));
+    fs.mkdirSync(path.join(dir, "site"));
+    fs.writeFileSync(path.join(dir, "site", "index.html"), "<html><body>hello</body></html>");
+    const port = await freePort();
+    await watch(dir, { PORT: String(port) });
+
+    const helloOf = async (): Promise<string> => {
+      const response = await fetch(`http://127.0.0.1:${port}/_telo/live-reload/events`);
+      const reader = response.body!.getReader();
+      const text = new TextDecoder().decode((await reader.read()).value);
+      await reader.cancel();
+      return JSON.parse(text.split("data: ")[1]!).generation;
+    };
+    const taggedWith = async () => {
+      const page = await (await fetch(`http://127.0.0.1:${port}/`, { headers: { "sec-fetch-dest": "document" } })).text();
+      return /data-generation="([^"]+)"/.exec(page)?.[1];
+    };
+
+    await until("the first generation to start", () => events(dir, "Kernel.Started").length === 1);
+    const first = await helloOf();
+    expect(first).not.toBe("");
+    expect(await taggedWith()).toBe(first);
+
+    fs.writeFileSync(path.join(dir, "telo.yaml"), manifest("two"));
+    await until("the second generation to start", () => events(dir, "Kernel.Started").length === 2);
+    const second = await helloOf();
+    expect(second).not.toBe(first);
+    expect(await taggedWith()).toBe(second);
   }, 180_000);
 });

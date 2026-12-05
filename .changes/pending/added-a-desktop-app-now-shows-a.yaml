@@ -1,0 +1,9 @@
+units:
+  cli: Added
+  modules/desktop: Added
+body: "A desktop app now shows a real splash screen while it starts: a borderless window
+  centred on the primary monitor, drawn from the Telo.DesktopHost splashScreen parameter
+  (the icon and a line of text on a light or dark background, or your own page of HTML
+  served with no script allowed), shown once its page has loaded and closed after the
+  app's first window is shown. The inputs form and a boot refusal now open in a separate
+  normal window instead. Needs a telo of this release."

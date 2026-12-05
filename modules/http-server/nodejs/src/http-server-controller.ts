@@ -53,6 +53,7 @@ import { localUrlOf } from "./local-url.js";
 import type { ForwardedClientCertificate } from "./client-certificate.js";
 import { requestConnection, withConnection, type RequestConnection } from "./request-connection.js";
 import { fastifyReplySink } from "./fastify-reply-sink.js";
+import { LiveReload } from "./live-reload.js";
 import { integerSetting } from "./integer-setting.js";
 import { requestBag } from "./request-binding.js";
 import {
@@ -1114,6 +1115,8 @@ class HttpServer implements ResourceInstance {
     // First, so every later hook sees the target as sent.
     this.app.addHook("onRequest", async (request) => this.malformedTargets.restore(request.raw));
     this.installRequestSpan();
+    // Before every mount and access check; present only under a watch generation.
+    if (this.ctx.watchGeneration !== undefined) new LiveReload(this.ctx.watchGeneration).install(this.app);
     this.installUnknownHostRefusal();
     this.installUnreadBodyClose();
     this.installBufferedPayload();
