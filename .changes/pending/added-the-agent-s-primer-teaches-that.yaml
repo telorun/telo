@@ -1,6 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: The agent's primer teaches that an app serving a UI or API docs declares its
-  address as an optional Telo.PublicUrl need named site, and that the page it opens with
-  Telo.OpenUrl is built from resources.site.url, falling back to the server's localUrl,
-  never from a literal localhost address.

@@ -1,6 +1,0 @@
-units:
-  analyzer: Fixed
-  kernel: Fixed
-body: A load refused for an imported library's need problem now keeps the place the
-  library writes it (file, path and resource) on the failure's diagnostic, so the run
-  points where `telo check` does.

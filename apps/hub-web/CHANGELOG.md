@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 - 2026-12-05
+### Security
+* react-router is updated to 7.18.5, which fixes an unauthenticated denial of service (CVE-2026-139995).
+* The image no longer ships npm, npx, corepack or yarn. The service runs `node` alone, and the package managers it never ran carried the node-tar advisories in npm's bundled tar, which no npm release fixes yet.
+
 ## 0.2.0 - 2026-11-29
 ### Added
 * The image build carries the CEL function catalog's data, which the built-in vocabulary is now rendered from.

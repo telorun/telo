@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.34.0 - 2026-12-05
+### Added
+* `GET /implementations` and a `GET /search/modules` hit's `implementations` now answer the transitive implementation-of relation (any module, never an abstract, derived at query time). The MCP `find_implementations` rows gain `runtimes` and `deprecated`, `search_resources` folds a backend into the abstract it implements as `matchedImplementations`, and `list_libraries` gains `abstracts`.
+* The build-ui authoring guide says the Telo.OpenUrl listed after the server opens the address of an optional Telo.PublicUrl need named site, falling back to the server's localUrl.
+* The build-ui authoring guide teaches changing a screen's look in one order: the element's own key, then the application's defaults (UiReact.App defaults, replacing pageWidth), then the brand's design tokens, then a stylesheet; pages are full width unless a page writes width: contained, and the width words are sm, md and lg.
+### Fixed
+* A search filtered by `runtime` now answers the built-in vocabulary's kinds and module under either kernel, on `search_resources` and on `GET /search/resources` and `GET /search/modules`. The filter dropped them before, since the vocabulary records no runtime facts.
+
 ## 0.33.0 - 2026-11-29
 ### Added
 * The build-ui authoring guide covers the viewer's time zone: a time node is drawn in the zone the server resolved for the request (request.timeZone) unless the node's own timeZone fixes one.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0 - 2026-12-05
+### Added
+* A date range is chosen from a shared list: `Ui.DateRangePresets` names the periods (`this week`, `last quarter`, a fixed pilot, all time), a bar takes a `Ui.DateRangeFilter` (through the new `Ui.Filter` abstract, so another module can add a filter kind), and `Ui.DateRangeField` names the same list at `presets`, with `default`, `maximumLength`, `weekNumbers` and `surface`. A control holds a preset by name and resolves it against the page server clock in the delivered time zone. Breaking: a range field written with an inline `presets` list, `initialPreset` or `weekStart` is refused, `UI_DATE_RANGE_PRESET_LABEL_DUPLICATE` is replaced by `UI_DATE_RANGE_PRESET_NAME_DUPLICATE`, the filters node `fields` are tagged `value` or `dateRange`, and the controls contract is `ui_react_controls-6`.
+* Control sizes and the application's defaults. Ui.Size (xs to xl) is written as size on buttons, badges, menus, tabs, lists, markdown, forms, prompts, filters, listings, chats and navigation panes, and Ui.Defaults holds what an application sets once for every element that leaves a member out. Breaking, shipped as a minor: the widths of Dialog, Drawer, Panel, Aside and CardLayout are respelled sm, md and lg (library migration UI_SIZE_RESPELLED, run telo migrate); a page or layout with no width is now drawn at full instead of contained until the application's defaults say otherwise, and Page and PageLayout are invoked with defaults instead of pageWidth; and the controllers leave every member the application decides null (a surface's size, side and align, an aside's side, size, frame and compact, a listing's rowActionsDisplay and show.count, a layout's frame and size, a time's relative) for the renderer to fill from the defaults, which resolvedDocument now reads by the Ui.SpecNode schema so author data is never touched. Ui.DesignTokens gains control-height.xs to xl, width.sm, width.md and width.lg (the width a dialog, side drawer, panel or aside of that step takes), font-size.xs, radius.xs, radius.xl, radius.full and color.scrim.
+### Fixed
+* The descriptions of Ui.CalendarLayout and Ui.TimelineLayout no longer say an event or a bar is resized by dragging: a move reschedules it and keeps its length, which is what the renderer does.
+
 ## 0.18.0 - 2026-11-29
 ### Added
 * A Telo.Uint64 property is delivered in a schema as an integer of format uint64, and a filter field's schema is self-contained like every other schema a node delivers: a reference to the model's own entries travels with it.

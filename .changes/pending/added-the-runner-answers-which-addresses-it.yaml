@@ -1,4 +1,0 @@
-units:
-  apps/host-runner: Added
-body: "The runner answers which addresses it serves a session on: none, since an app is
-  reached at this host's own ports. Its requests to open a page are reported as before."

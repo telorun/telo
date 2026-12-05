@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0 - 2026-12-05
+### Added
+* An app asking to open its own public address is reported as `reach: "public"`, decided by what the backend serves and never by what the app announced, once each port change announced before the request is routed or has failed, or 10 seconds have passed since it was announced, judged then by what is served. Breaking for a backend: `BackendWorkload.portForOrigin(origin)` is required, and `applyDeclaredPorts` returns a promise that always settles, in time bounded by the backend's own request deadlines, once the change is published, has failed or gave way to a newer one; calls may overlap, and ordering them is the backend's job.
+
 ## 0.28.1 - 2026-11-29
 ### Fixed
 * A run that goes away with its workload (a suspend, an app-set or agent change, a failure) is reported as ended, with the reason, when its app is next ready, so a client replaying the stream no longer reads it as live.

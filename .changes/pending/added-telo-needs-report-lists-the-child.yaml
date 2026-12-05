@@ -1,6 +1,0 @@
-units:
-  cli: Added
-body: "telo needs report lists the child applications an application runs (App.Instance
-  and any resource kind running one), each with its own needs, as applications: [{ path,
-  needs }] in the JSON report and as sections of the text report; path is spelled as the
-  child's apps/<path> state directory is."
