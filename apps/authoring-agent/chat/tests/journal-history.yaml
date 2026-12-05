@@ -142,6 +142,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18450/mcp
             modelEndpoint: http://127.0.0.1:18450/v1
           secrets: { anthropicApiKey: stub-key }
       targets: [ !ref agent ]
@@ -316,6 +317,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18450/mcp
             modelEndpoint: http://127.0.0.1:18450/v1
             model: another-model
           secrets: { anthropicApiKey: stub-key }

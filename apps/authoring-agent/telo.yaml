@@ -105,6 +105,12 @@ variables:
   model: { env: MODEL, type: string, default: claude-haiku-5-5 }
   # The Anthropic Messages API endpoint, a gateway, or a local test stub.
   modelEndpoint: { env: MODEL_ENDPOINT, type: string, default: https://api.anthropic.com/v1 }
+  # The Telo hub's MCP endpoint, which discovery reads.
+  hubMcpUrl:
+    env: HUB_MCP_URL
+    type: string
+    x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
+    default: https://telo.sh/mcp
   # Days a conversation may sit idle before it is deleted whole — swept at boot
   # and hourly — and how long its removed turns then keep answering 410 Gone
   # rather than 404.
@@ -242,7 +248,7 @@ targets:
 # The hub the agent discovers modules through, handed to the chat library.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: https://telo.sh/mcp
+url: !cel "variables.hubMcpUrl"
 clientInfo: { name: authoring-agent, version: 0.0.0 }
 # The hub's tools only read, so a dropped request is safe to resend.
 retry: { attempts: 3, initialDelay: 250ms, maxDelay: 4s, jitter: full }

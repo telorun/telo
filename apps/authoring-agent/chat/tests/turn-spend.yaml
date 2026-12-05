@@ -45,7 +45,7 @@ targets:
 # The hub the chat library discovers modules through.
 kind: Mcp.HttpClient
 metadata: { name: hub }
-url: https://telo.sh/mcp
+url: http://127.0.0.1:18532/mcp
 clientInfo: { name: authoring-agent-test, version: 0.0.0 }
 ---
 # A turn's journal drained to its end: its record types, or the code it failed

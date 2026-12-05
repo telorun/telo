@@ -65,6 +65,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('admitted').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('admitted').joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18437/mcp
           secrets: { anthropicApiKey: dummy-key-never-used }
       targets: [ !ref agent ]
       steps:
@@ -152,6 +153,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('refused').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('refused').joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18437/mcp
             # Below one turn's reservation, so every start is refused.
             budgetLimit: 1
           secrets: { anthropicApiKey: dummy-key-never-used }
@@ -209,6 +211,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('in-flight').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('in-flight').joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18437/mcp
           secrets: { anthropicApiKey: dummy-key-never-used }
         # The instance's own database, reached from outside it.
         - kind: SQLite.Connection
@@ -271,6 +274,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('lease-refused').joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('lease-refused').joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:18437/mcp
             modelEndpoint: http://127.0.0.1:18437/v1
             # Two turns' reservations, and no more.
             budgetLimit: 80000

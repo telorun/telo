@@ -216,6 +216,7 @@ steps:
             agentState: { path: !cel "variables.scratch.joinPath('agent-state')" }
           variables:
             workspaceDir: !cel "variables.scratch.joinPath('workspace')"
+            hubMcpUrl: http://127.0.0.1:9/mcp
             # Nothing is called: a model is never reached.
             modelEndpoint: http://127.0.0.1:9/v1
             # The seeded activity is months old; retention must not take it.

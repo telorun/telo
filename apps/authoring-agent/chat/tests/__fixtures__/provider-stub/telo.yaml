@@ -51,7 +51,10 @@ metadata:
     Every agent reply carries a signed thinking block, so the agent records and
     replays provider state. Every request body is kept in order; GET /requests
     returns it with `input` and `instructions` aliases for test assertions.
+    It also serves the hub tools of `../hub-tools` at /mcp, so a test's agent
+    discovers offline against the same port.
 imports:
+  HubTools: ../hub-tools
   Http: ../../../../../../modules/http-server
   PlainText: ../../../../../../modules/plain-text-codec
   Stream: ../../../../../../modules/stream
@@ -365,3 +368,5 @@ listen:
 mounts:
   - path: /
     mount: !ref api
+  - path: /mcp
+    mount: !ref HubTools.endpoint
