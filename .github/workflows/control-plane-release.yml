@@ -23,8 +23,22 @@ name: Release the control plane
 #      forward only).
 #
 # No job restores or saves a cache: what these jobs build is what ships.
+#
+# Run by hand (`workflow_dispatch`, from the release branch) for a release already tagged whose
+# Publish run did not finish here; `admit` refuses a tag that branch did not release, and the
+# units are read from the tag's release commit as Publish reads them.
 
 on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'The publication tag the release is built from (v0.85.1).'
+        type: string
+        required: true
+      telo:
+        description: 'The telo release the bundles carry, signed; empty → the newest final telo release.'
+        type: string
+        default: ''
   workflow_call:
     inputs:
       ref:
@@ -60,8 +74,33 @@ permissions:
   contents: read
 
 jobs:
+  # A run by hand works only on a release this branch made, and every later job checks out the
+  # commit it admitted; called by Publish (a Publish run by hand included) its steps are skipped.
+  admit:
+    name: Admit the release
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.admitted.outputs.commit }}
+    steps:
+      - name: Checkout
+        if: contains(github.workflow_ref, '/.github/workflows/control-plane-release.yml@')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: The tag is a release of this branch
+        id: admitted
+        if: contains(github.workflow_ref, '/.github/workflows/control-plane-release.yml@')
+        env:
+          REF: ${{ github.ref }}
+          TAG: ${{ inputs.ref }}
+        run: node scripts/release-dispatch.mjs --ref "$REF" --tag "$TAG"
+
   context:
     name: Determine the release
+    needs: admit
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.release.outputs.version }}
@@ -74,15 +113,42 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
 
+      - name: Setup pnpm
+        if: contains(github.workflow_ref, '/.github/workflows/control-plane-release.yml@')
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        if: contains(github.workflow_ref, '/.github/workflows/control-plane-release.yml@')
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      # A run by hand reads what the tag's release commit moved, as Publish does.
+      # codeql[actions/cache-poisoning/poisonable-step] a hand run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
+      - name: Read the units the release commit moved
+        id: read-units
+        if: contains(github.workflow_ref, '/.github/workflows/control-plane-release.yml@')
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter '@telorun/cli...' --if-present run build
+          node scripts/release-units.mjs
+
+      - name: Name the units
+        id: units
+        env:
+          GIVEN: ${{ inputs.units }}
+          READ: ${{ steps.read-units.outputs.units }}
+        run: echo "units=${GIVEN:-$READ}" >> "$GITHUB_OUTPUT"
+
       - name: Read the release
         id: release
         env:
-          UNITS: ${{ inputs.units }}
+          UNITS: ${{ steps.units.outputs.units }}
         run: |
           version=$(jq -r '[.[] | select(.key == "apps/control-plane" and .ecosystem == "docker")][0].version // ""' <<<"$UNITS")
           [ -n "$version" ] || { echo "::error::the release did not move apps/control-plane."; exit 1; }
@@ -112,13 +178,13 @@ jobs:
       - name: Compute the control plane's image tags
         id: control-plane
         env:
-          MOVED_UNITS: ${{ inputs.units }}
+          MOVED_UNITS: ${{ steps.units.outputs.units }}
         run: node scripts/image-tags.mjs --key apps/control-plane --sha "$(git rev-parse --short HEAD)"
 
       - name: Compute the deploy agent's image tags
         id: deploy-agent
         env:
-          MOVED_UNITS: ${{ inputs.units }}
+          MOVED_UNITS: ${{ steps.units.outputs.units }}
         run: node scripts/image-tags.mjs --key apps/deploy-agent --sha "$(git rev-parse --short HEAD)"
 
       - name: Read the pinned upstream images
@@ -130,7 +196,7 @@ jobs:
   # The images Telo runs unmodified are held to the scan its own images pass.
   upstream-scan:
     name: Scan ${{ matrix.image.repository }} (${{ matrix.platform }})
-    needs: context
+    needs: [context, admit]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -143,7 +209,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           persist-credentials: false
       - name: Scan
         uses: $/.github/actions/scan-pinned-image
@@ -157,7 +223,7 @@ jobs:
   # and SQLite is compiled for the build's own machine.
   images:
     name: Build ${{ matrix.image }} (${{ matrix.arch }})
-    needs: context
+    needs: [context, admit]
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -173,7 +239,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           persist-credentials: false
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -253,12 +319,12 @@ jobs:
   # The release's files, rendered from the tree with both image digests in place.
   files:
     name: Render the release files
-    needs: [context, index]
+    needs: [context, index, admit]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -284,7 +350,7 @@ jobs:
   # before it is written.
   sign:
     name: Sign the release
-    needs: [context, index, files, upstream-scan]
+    needs: [context, index, files, upstream-scan, admit]
     runs-on: ubuntu-latest
     environment: release-signing
     permissions:
@@ -293,7 +359,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -348,7 +414,7 @@ jobs:
   # release, each as its registry and its signature say.
   bundle:
     name: Bundle (linux/${{ matrix.arch }})
-    needs: [context, sign]
+    needs: [context, sign, admit]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -360,7 +426,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -409,14 +475,14 @@ jobs:
 
   release:
     name: Publish the GitHub release
-    needs: [context, sign, bundle]
+    needs: [context, sign, bundle, admit]
     runs-on: ubuntu-latest
     permissions:
       contents: write # zizmor: ignore[excessive-permissions] creates the release and attaches its files
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -452,13 +518,13 @@ jobs:
   # and only forward. `deploy-agent.sh` is served by each control plane.
   redirect:
     name: Point telo.sh at this release's files
-    needs: [context, release]
+    needs: [context, release, admit]
     if: needs.context.outputs.candidate == 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ needs.admit.outputs.commit || inputs.ref }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false

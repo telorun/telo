@@ -23,7 +23,7 @@ import { pathToFileURL } from "node:url";
 import { setOutput } from "./release-actions-output.mjs";
 import { releaseCommitOf, tagsOfReleaseCommit } from "./release-commit.mjs";
 import { releaseCommit } from "./release-units.mjs";
-import { ROOT, compareVersions } from "./version-line.mjs";
+import { ROOT, channelOf, compareVersions } from "./version-line.mjs";
 
 /** The npm package whose unit's group is the telo line. */
 const LINE_PACKAGE = "@telorun/analyzer";
@@ -35,11 +35,7 @@ function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
-/** `channel` of a release whose line moved to `cliVersion`. */
-export function channelOf({ cliVersion }) {
-  if (/-/.test(cliVersion)) return "candidate";
-  return cliVersion.endsWith(".0") ? "final" : "patch";
-}
+export { channelOf };
 
 /**
  * The release a Publish run at `cwd`'s HEAD made, from the `units` its release
