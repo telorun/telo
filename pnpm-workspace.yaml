@@ -93,3 +93,6 @@ overrides:
   # ui-react-radix's conformance suite is the oracle for Radix's behaviour (1.8 reports no
   # intents for several controls); a Radix update moves only with that suite passing.
   radix-ui: 1.4.3
+  # faye-websocket (>=0.5.1) is the only code that runs websocket-driver under the docs
+  # dev server; 0.8.3 carries the security fixes. sockjs declares ^0.7.4 but never loads it.
+  "faye-websocket>websocket-driver": ^0.8.3
