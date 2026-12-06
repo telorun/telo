@@ -734,6 +734,17 @@ describe("attachments", () => {
   });
 });
 
+describe("an attachment's media type", () => {
+  it("is uploaded as the one it was judged by, not the browser's", async () => {
+    FakeUpload.all = [];
+    (globalThis as any).XMLHttpRequest = FakeUpload;
+    const offer = { accepts: [{ type: "file", mediaTypes: ["text/csv"], maxBytes: 1048576 }], maxPerMessage: 2 };
+    const { r } = await show(chat({ attachments: offer, operations: [] }));
+    await drop(r, [file("rows.csv", "application/vnd.ms-excel", 10)]);
+    expect(FakeUpload.all.map((upload) => (upload.body?.get("file") as File).type)).toEqual(["text/csv"]);
+  });
+});
+
 describe("pictures", () => {
   beforeEach(() => void nameObjectUrls());
   const media = (id: string, name: string) => ({ type: "image", url: `conversations/c1/attachments/${id}`, mediaType: "image/png", name });

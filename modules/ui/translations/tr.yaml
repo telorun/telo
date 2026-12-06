@@ -123,6 +123,8 @@ messages:
   format: Geçerli bir {$format} değil
   additionalProperties: Burada beklenmiyor
   propertyNames: "İzin verilmeyen bir ad içeriyor: {$propertyName}"
+  maxBytes: "{$name}, {$limit} sınırından büyük."
+  mediaTypes: "{$name} şu türlerden hiçbiri değil: {$allowed}."
   chatMessage: "Mesaj"
   chatComposerHint: "Göndermek için Enter, yeni satır için Shift+Enter"
   chatSend: "Gönder"
@@ -210,3 +212,8 @@ messages:
   removeEntry: "Girdiyi kaldır"
   duplicateKey: "Başka bir girdi bu anahtara sahip"
   emptyKey: "Anahtar gerekli"
+  fileChoose: "Dosya seç"
+  fileChooseMultiple: "Dosyaları seç"
+  fileDrop: "Dosyayı buraya bırakın"
+  fileDropMultiple: "Dosyaları buraya bırakın"
+  fileRemove: "{$name} dosyasını kaldır"

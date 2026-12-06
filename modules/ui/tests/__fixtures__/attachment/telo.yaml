@@ -1,0 +1,19 @@
+# A field kind from another module entering a single file: judged with
+# `Ui.fileCardinality`, it checks clean against `ui`.
+kind: Telo.Library
+metadata:
+  name: UiAttachment
+  version: 1.0.0
+  description: Test fixture exporting a form entering one file with a field kind of another module.
+imports:
+  Ui: ../../../
+  Stars: ../external-field
+exports: { resources: [upload] }
+---
+kind: Ui.Form
+metadata: { name: upload }
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { scan: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } } }
+fields:
+  - { kind: Stars.Attachment, property: scan }

@@ -1,0 +1,5 @@
+units:
+  modules/ui-react-conformance: Added
+body: Checks the `FileInput` vectors and file scenes of `ui_react_controls-7` against a
+  control set, and judges a theme's file field parts; the supplied-packages check
+  follows the new generation.

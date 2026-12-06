@@ -1,4 +1,5 @@
 import { RuntimeError, type ResourceContext } from "@telorun/sdk";
+import { isNeverKept } from "./file-property.js";
 import type { JsonSchema } from "./model-schema.js";
 import { isStateStore, memoryStore, type StateStoreSpec } from "./state-store.js";
 
@@ -20,8 +21,9 @@ export interface StateSpec {
 
 /**
  * The state record a renderer receives: the properties kept — the ones
- * listed, which must be shown, or every one shown — never one the model marks
- * `writeOnly`, the address, and the store (`memory` when none is named).
+ * listed, which must be shown and kept, or every one shown but those never
+ * kept (a `writeOnly` property, a file, a list of files) — the address, and
+ * the store (`memory` when none is named).
  * `at` names the record's place in the owner.
  */
 export async function stateSpec(
@@ -34,6 +36,7 @@ export async function stateSpec(
   shows: string,
 ): Promise<StateSpec> {
   const listed = state?.fields ?? undefined;
+  const properties = (schema.properties ?? {}) as Record<string, JsonSchema>;
   listed?.forEach((property, index) => {
     if (!shown.includes(property)) {
       throw new RuntimeError(
@@ -41,9 +44,14 @@ export async function stateSpec(
         `${owner}: '${at}.fields[${index}]' keeps a property no ${shows} shows ('${property}'). Name only properties the ${shows}s enter, or leave '${at}.fields' out to keep every one.`,
       );
     }
+    if (Object.hasOwn(properties, property) && isNeverKept(properties[property])) {
+      throw new RuntimeError(
+        "ERR_UI_STATE_FIELD_NOT_KEPT",
+        `${owner}: '${at}.fields[${index}]' names '${property}', which is never kept, so it cannot be named in ${at}.fields. A file, a list of files and a 'writeOnly' property stay out of the address and the store: remove it from '${at}.fields'.`,
+      );
+    }
   });
-  const properties = (schema.properties ?? {}) as Record<string, JsonSchema>;
-  const fields = (listed ?? shown).filter((property) => properties[property]?.writeOnly !== true);
+  const fields = listed ?? shown.filter((property) => !Object.hasOwn(properties, property) || !isNeverKept(properties[property]));
   const store =
     state?.store == null
       ? memoryStore()

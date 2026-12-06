@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: SchemaNotMultipartApp }
+imports: { Lib: ./lib }
+targets:
+  - name: call
+    invoke: !ref Lib.form

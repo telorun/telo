@@ -537,7 +537,9 @@ export type {
 } from "./span-attribute.js";
 export { declaredCelViewAt, declaredViewPaths } from "./declared-cel-view.js";
 export {
+  isMultipartFileMember,
   liveValueIn,
+  SERIALIZABLE_MULTIPART,
   serializableAnnotationProblems,
   serializableProblems,
   serializableSites,
@@ -545,6 +547,8 @@ export {
 } from "./serializable-slot.js";
 export type {
   LiveValueNode,
+  OmittedMember,
+  SerializableMode,
   SerializableAnnotationProblem,
   SerializableProblem,
   SerializableSite,

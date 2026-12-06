@@ -11,7 +11,6 @@
         "retry": {"message":["Try again"],"lang":"en"},
         "cancel": {"message":["Cancel"],"lang":"en"},
         "close": {"message":["Close"],"lang":"en"},
-        "toaster": {"message":["Notifications"],"lang":"en"},
         "newRecord": {"message":["New"],"lang":"en"},
         "create": {"message":["Create"],"lang":"en"},
         "edit": {"message":["Edit"],"lang":"en"},
@@ -36,6 +35,7 @@
         "siteNavigation": {"message":["Site"],"lang":"en"},
         "collapseNavigation": {"message":["Collapse navigation"],"lang":"en"},
         "expandNavigation": {"message":["Expand navigation"],"lang":"en"},
+        "toaster": {"message":["Notifications"],"lang":"en"},
         "search": {"message":["Search ",{"placeholder":"label"}],"lang":"en"},
         "remove": {"message":["Remove ",{"placeholder":"label"}],"lang":"en"},
         "clear": {"message":["Clear ",{"placeholder":"label"}],"lang":"en"},
@@ -88,12 +88,12 @@
         "noPageAt": {"message":["This application has no page at ",{"placeholder":"path"},"."],"lang":"en"},
         "unsavedQuestion": {"message":["Discard unsaved changes?"],"lang":"en"},
         "unsavedDetail": {"message":["What you entered has not been saved."],"lang":"en"},
-        "valueUnavailable": {"message":["Unavailable"],"lang":"en"},
         "discard": {"message":["Discard"],"lang":"en"},
         "keepEditing": {"message":["Keep editing"],"lang":"en"},
         "requestUnauthorized": {"message":["You are not signed in, or your session has ended."],"lang":"en"},
         "requestForbidden": {"message":["You are not allowed to do this."],"lang":"en"},
         "requestPreconditionFailed": {"message":["The record was changed by someone else. Review it and save again."],"lang":"en"},
+        "valueUnavailable": {"message":["Unavailable"],"lang":"en"},
         "requestFailedStatus": {"message":["The request failed with status ",{"placeholder":"status"},"."],"lang":"en"},
         "requestFailed": {"message":["The request failed: ",{"placeholder":"reason"}],"lang":"en"},
         "recordRefused": {"message":["The record was refused."],"lang":"en"},
@@ -123,6 +123,8 @@
         "format": {"message":["Is not a valid ",{"placeholder":"format"}],"lang":"en"},
         "additionalProperties": {"message":["Is not expected here"],"lang":"en"},
         "propertyNames": {"message":["Has a name that is not allowed: ",{"placeholder":"propertyName"}],"lang":"en"},
+        "maxBytes": {"message":[{"placeholder":"name"}," is larger than ",{"placeholder":"limit"},"."],"lang":"en"},
+        "mediaTypes": {"message":[{"placeholder":"name"}," is not one of: ",{"placeholder":"allowed"},"."],"lang":"en"},
         "chatMessage": {"message":["Message"],"lang":"en"},
         "chatComposerHint": {"message":["Enter to send, Shift+Enter for a new line"],"lang":"en"},
         "chatSend": {"message":["Send"],"lang":"en"},
@@ -185,6 +187,7 @@
         "chatAttachmentWrongType": {"message":[{"placeholder":"name"}," is not an accepted file type"],"lang":"en"},
         "chatAttachmentTooMany": {"message":["Too many files. Limit per message: ",{"placeholder":"limit"}],"lang":"en"},
         "chatAttachmentOpen": {"message":["Open ",{"placeholder":"name"}],"lang":"en"},
+        "chatLoadEarlier": {"message":["Load earlier messages"],"lang":"en"},
         "mediaViewer": {"message":["Image viewer"],"lang":"en"},
         "mediaPrevious": {"message":["Previous picture"],"lang":"en"},
         "mediaNext": {"message":["Next picture"],"lang":"en"},
@@ -193,7 +196,6 @@
         "mediaZoomOut": {"message":["Zoom out"],"lang":"en"},
         "mediaZoomReset": {"message":["Reset zoom"],"lang":"en"},
         "mediaDownload": {"message":["Download ",{"placeholder":"name"}],"lang":"en"},
-        "chatLoadEarlier": {"message":["Load earlier messages"],"lang":"en"},
         "splitShow": {"message":["Show ",{"placeholder":"label"}],"lang":"en"},
         "splitHide": {"message":["Hide ",{"placeholder":"label"}],"lang":"en"},
         "rowActionsMenu": {"message":["Actions"],"lang":"en"},
@@ -209,7 +211,12 @@
         "addEntry": {"message":["Add entry"],"lang":"en"},
         "removeEntry": {"message":["Remove entry"],"lang":"en"},
         "duplicateKey": {"message":["Another entry has this key"],"lang":"en"},
-        "emptyKey": {"message":["A key is required"],"lang":"en"}
+        "emptyKey": {"message":["A key is required"],"lang":"en"},
+        "fileChoose": {"message":["Choose file"],"lang":"en"},
+        "fileChooseMultiple": {"message":["Choose files"],"lang":"en"},
+        "fileDrop": {"message":["Drop file here"],"lang":"en"},
+        "fileDropMultiple": {"message":["Drop files here"],"lang":"en"},
+        "fileRemove": {"message":["Remove ",{"placeholder":"name"}],"lang":"en"}
       }
     }
   },
@@ -6784,6 +6791,1628 @@
               {
                 "part": "field-error",
                 "text": "A key is required"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a file field in both looks: files dropped on a dropzone and listed, one removed, the window's drop reaching the first field, the drop mark over a field and a file dropped on it",
+      "path": "/",
+      "app": {
+        "specVersion": 1,
+        "title": {
+          "message": [
+            "Scenes"
+          ],
+          "lang": "en"
+        },
+        "lang": "en",
+        "pages": [
+          {
+            "path": "/",
+            "title": {
+              "message": [
+                "Files"
+              ],
+              "lang": "en"
+            },
+            "layout": "main"
+          }
+        ],
+        "layout": "main",
+        "stylesheets": [],
+        "controls": {
+          "stylesheets": {},
+          "sets": []
+        },
+        "compactBelow": "40rem"
+      },
+      "layouts": {
+        "main": {
+          "specVersion": 1,
+          "id": "main",
+          "width": "contained",
+          "header": [
+            {
+              "type": "navbar",
+              "title": {
+                "message": [
+                  "Scenes"
+                ],
+                "lang": "en"
+              },
+              "start": [],
+              "end": [],
+              "navigation": {
+                "items": [
+                  {
+                    "type": "page",
+                    "key": "fields",
+                    "path": "/",
+                    "text": {
+                      "message": [
+                        "Fields"
+                      ],
+                      "lang": "en"
+                    }
+                  }
+                ]
+              },
+              "placement": {
+                "type": "header",
+                "compact": {
+                  "type": "overlay",
+                  "surface": {
+                    "type": "drawer",
+                    "side": "start",
+                    "size": "md",
+                    "modal": true,
+                    "dismiss": {
+                      "escape": true,
+                      "outside": true,
+                      "closeButton": true
+                    }
+                  }
+                }
+              },
+              "fill": false
+            }
+          ],
+          "footer": []
+        }
+      },
+      "pages": {
+        "/": {
+          "specVersion": 1,
+          "title": {
+            "message": [
+              "Files"
+            ],
+            "lang": "en"
+          },
+          "lang": "en",
+          "query": {},
+          "width": "contained",
+          "children": [
+            {
+              "type": "form",
+              "id": "scene-submit-file",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "x-telo-type": {
+                        "name": "Telo.Stream",
+                        "of": "Telo.Bytes"
+                      }
+                    }
+                  },
+                  "file": {
+                    "x-telo-type": {
+                      "name": "Telo.Stream",
+                      "of": "Telo.Bytes"
+                    }
+                  }
+                }
+              },
+              "record": null,
+              "initialValues": null,
+              "unsaved": "confirm",
+              "afterSubmit": "close",
+              "fields": [
+                {
+                  "type": "file",
+                  "property": "files",
+                  "label": {
+                    "message": [
+                      "CSV files"
+                    ],
+                    "lang": "en"
+                  },
+                  "description": {
+                    "message": [
+                      "Up to five."
+                    ],
+                    "lang": "en"
+                  },
+                  "labels": [],
+                  "display": "dropzone",
+                  "multiple": true,
+                  "mediaTypes": [
+                    "text/csv"
+                  ],
+                  "maxBytes": 1048576
+                },
+                {
+                  "type": "file",
+                  "property": "file",
+                  "label": {
+                    "message": [
+                      "Logo"
+                    ],
+                    "lang": "en"
+                  },
+                  "description": null,
+                  "labels": [],
+                  "display": "button",
+                  "multiple": false,
+                  "mediaTypes": null,
+                  "maxBytes": null
+                }
+              ],
+              "groups": [],
+              "state": {
+                "address": false,
+                "store": {
+                  "type": "memory"
+                },
+                "fields": []
+              },
+              "onSubmit": {
+                "mutation": {
+                  "id": "mutation POST /api/import",
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "files": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "items": {
+                          "x-telo-type": {
+                            "name": "Telo.Stream",
+                            "of": "Telo.Bytes"
+                          }
+                        }
+                      },
+                      "file": {
+                        "x-telo-type": {
+                          "name": "Telo.Stream",
+                          "of": "Telo.Bytes"
+                        }
+                      }
+                    }
+                  },
+                  "method": "POST",
+                  "url": {
+                    "path": {
+                      "value": "/api/import"
+                    },
+                    "pathParams": {},
+                    "queryParams": {}
+                  },
+                  "consumed": [],
+                  "invalidates": [],
+                  "concurrency": "parallel",
+                  "contentType": "multipart/form-data"
+                },
+                "inputs": {
+                  "files": {
+                    "expression": "values.files",
+                    "chain": {
+                      "root": "values",
+                      "path": [
+                        "files"
+                      ]
+                    }
+                  },
+                  "file": {
+                    "expression": "values.file",
+                    "chain": {
+                      "root": "values",
+                      "path": [
+                        "file"
+                      ]
+                    }
+                  }
+                },
+                "label": {
+                  "message": [
+                    "Import"
+                  ],
+                  "lang": "en"
+                },
+                "failure": {
+                  "type": "stack",
+                  "press": null,
+                  "style": "danger",
+                  "children": [
+                    {
+                      "type": "value",
+                      "value": {
+                        "expression": "error.code",
+                        "chain": {
+                          "root": "error",
+                          "path": [
+                            "code"
+                          ]
+                        }
+                      },
+                      "present": {
+                        "type": "string"
+                      },
+                      "style": "strong"
+                    },
+                    {
+                      "type": "value",
+                      "value": {
+                        "expression": "error.message",
+                        "chain": {
+                          "root": "error",
+                          "path": [
+                            "message"
+                          ]
+                        }
+                      },
+                      "present": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              "autosave": null,
+              "onSuccess": [],
+              "onFailure": [],
+              "clearAnswerOn": []
+            }
+          ]
+        }
+      },
+      "responses": {},
+      "steps": [
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "files",
+                "index": 1
+              },
+              {
+                "part": "files-dropzone"
+              },
+              {
+                "part": "files-choose"
+              }
+            ],
+            "absent": [
+              {
+                "part": "files-drop"
+              },
+              {
+                "part": "file"
+              }
+            ]
+          }
+        },
+        {
+          "drop": {
+            "part": "files-dropzone"
+          },
+          "files": [
+            {
+              "name": "north.csv",
+              "type": "text/csv",
+              "size": 10
+            },
+            {
+              "name": "south.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "file-name",
+                "text": "north.csv"
+              },
+              {
+                "part": "file-name",
+                "text": "south.csv"
+              },
+              {
+                "part": "file-size"
+              },
+              {
+                "part": "file-remove"
+              }
+            ],
+            "absent": [
+              {
+                "part": "files-drop"
+              }
+            ]
+          }
+        },
+        {
+          "click": {
+            "part": "file-remove",
+            "index": 0
+          }
+        },
+        {
+          "expect": {
+            "absent": [
+              {
+                "part": "file-name",
+                "text": "north.csv"
+              }
+            ],
+            "present": [
+              {
+                "part": "file-name",
+                "text": "south.csv"
+              }
+            ]
+          }
+        },
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "east.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ],
+          "hold": true
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "files-drop",
+                "text": "Drop files here"
+              }
+            ]
+          }
+        },
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "east.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "expect": {
+            "absent": [
+              {
+                "part": "files-drop"
+              }
+            ],
+            "present": [
+              {
+                "part": "file-name",
+                "text": "east.csv"
+              }
+            ]
+          }
+        },
+        {
+          "drop": {
+            "part": "files-choose"
+          },
+          "files": [
+            {
+              "name": "logo.png",
+              "type": "image/png",
+              "size": 2048
+            }
+          ],
+          "hold": true
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "files-drop",
+                "text": "Drop file here"
+              }
+            ]
+          }
+        },
+        {
+          "drop": {
+            "part": "files-choose"
+          },
+          "files": [
+            {
+              "name": "logo.png",
+              "type": "image/png",
+              "size": 2048
+            }
+          ]
+        },
+        {
+          "expect": {
+            "absent": [
+              {
+                "part": "files-drop"
+              }
+            ],
+            "present": [
+              {
+                "part": "file-name",
+                "text": "logo.png"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "two file fields: a drop on the window lands in the field with the focus, else in the one used last, else in the first",
+      "path": "/",
+      "app": {
+        "specVersion": 1,
+        "title": {
+          "message": [
+            "Scenes"
+          ],
+          "lang": "en"
+        },
+        "lang": "en",
+        "pages": [
+          {
+            "path": "/",
+            "title": {
+              "message": [
+                "Files"
+              ],
+              "lang": "en"
+            },
+            "layout": "main"
+          }
+        ],
+        "layout": "main",
+        "stylesheets": [],
+        "controls": {
+          "stylesheets": {},
+          "sets": []
+        },
+        "compactBelow": "40rem"
+      },
+      "layouts": {
+        "main": {
+          "specVersion": 1,
+          "id": "main",
+          "width": "contained",
+          "header": [
+            {
+              "type": "navbar",
+              "title": {
+                "message": [
+                  "Scenes"
+                ],
+                "lang": "en"
+              },
+              "start": [],
+              "end": [],
+              "navigation": {
+                "items": [
+                  {
+                    "type": "page",
+                    "key": "fields",
+                    "path": "/",
+                    "text": {
+                      "message": [
+                        "Fields"
+                      ],
+                      "lang": "en"
+                    }
+                  }
+                ]
+              },
+              "placement": {
+                "type": "header",
+                "compact": {
+                  "type": "overlay",
+                  "surface": {
+                    "type": "drawer",
+                    "side": "start",
+                    "size": "md",
+                    "modal": true,
+                    "dismiss": {
+                      "escape": true,
+                      "outside": true,
+                      "closeButton": true
+                    }
+                  }
+                }
+              },
+              "fill": false
+            }
+          ],
+          "footer": []
+        }
+      },
+      "pages": {
+        "/": {
+          "specVersion": 1,
+          "title": {
+            "message": [
+              "Files"
+            ],
+            "lang": "en"
+          },
+          "lang": "en",
+          "query": {},
+          "width": "contained",
+          "children": [
+            {
+              "type": "form",
+              "id": "scene-two-files",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "x-telo-type": {
+                        "name": "Telo.Stream",
+                        "of": "Telo.Bytes"
+                      }
+                    }
+                  },
+                  "file": {
+                    "x-telo-type": {
+                      "name": "Telo.Stream",
+                      "of": "Telo.Bytes"
+                    }
+                  }
+                }
+              },
+              "record": null,
+              "initialValues": null,
+              "unsaved": "confirm",
+              "afterSubmit": "close",
+              "fields": [
+                {
+                  "type": "file",
+                  "property": "files",
+                  "label": {
+                    "message": [
+                      "CSV files"
+                    ],
+                    "lang": "en"
+                  },
+                  "description": null,
+                  "labels": [],
+                  "display": "dropzone",
+                  "multiple": true,
+                  "mediaTypes": [
+                    "text/csv"
+                  ],
+                  "maxBytes": 1048576
+                },
+                {
+                  "type": "file",
+                  "property": "file",
+                  "label": {
+                    "message": [
+                      "Logo"
+                    ],
+                    "lang": "en"
+                  },
+                  "description": null,
+                  "labels": [],
+                  "display": "button",
+                  "multiple": false,
+                  "mediaTypes": null,
+                  "maxBytes": null
+                }
+              ],
+              "groups": [],
+              "state": {
+                "address": false,
+                "store": {
+                  "type": "memory"
+                },
+                "fields": []
+              },
+              "onSubmit": {
+                "mutation": {
+                  "id": "mutation POST /api/import",
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "files": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "items": {
+                          "x-telo-type": {
+                            "name": "Telo.Stream",
+                            "of": "Telo.Bytes"
+                          }
+                        }
+                      },
+                      "file": {
+                        "x-telo-type": {
+                          "name": "Telo.Stream",
+                          "of": "Telo.Bytes"
+                        }
+                      }
+                    }
+                  },
+                  "method": "POST",
+                  "url": {
+                    "path": {
+                      "value": "/api/import"
+                    },
+                    "pathParams": {},
+                    "queryParams": {}
+                  },
+                  "consumed": [],
+                  "invalidates": [],
+                  "concurrency": "parallel",
+                  "contentType": "multipart/form-data"
+                },
+                "inputs": {
+                  "files": {
+                    "expression": "values.files",
+                    "chain": {
+                      "root": "values",
+                      "path": [
+                        "files"
+                      ]
+                    }
+                  },
+                  "file": {
+                    "expression": "values.file",
+                    "chain": {
+                      "root": "values",
+                      "path": [
+                        "file"
+                      ]
+                    }
+                  }
+                },
+                "label": {
+                  "message": [
+                    "Import"
+                  ],
+                  "lang": "en"
+                },
+                "failure": {
+                  "type": "stack",
+                  "press": null,
+                  "style": "danger",
+                  "children": [
+                    {
+                      "type": "value",
+                      "value": {
+                        "expression": "error.code",
+                        "chain": {
+                          "root": "error",
+                          "path": [
+                            "code"
+                          ]
+                        }
+                      },
+                      "present": {
+                        "type": "string"
+                      },
+                      "style": "strong"
+                    },
+                    {
+                      "type": "value",
+                      "value": {
+                        "expression": "error.message",
+                        "chain": {
+                          "root": "error",
+                          "path": [
+                            "message"
+                          ]
+                        }
+                      },
+                      "present": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              "autosave": null,
+              "onSuccess": [],
+              "onFailure": [],
+              "clearAnswerOn": []
+            }
+          ]
+        }
+      },
+      "responses": {},
+      "steps": [
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "first.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "file-name",
+                "text": "first.csv",
+                "within": {
+                  "part": "files",
+                  "index": 0
+                }
+              }
+            ],
+            "absent": [
+              {
+                "part": "files-drop"
+              }
+            ]
+          }
+        },
+        {
+          "focus": {
+            "part": "files-choose"
+          }
+        },
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "logo.png",
+              "type": "image/png",
+              "size": 10
+            }
+          ],
+          "hold": true
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "files-drop",
+                "text": "Drop file here",
+                "within": {
+                  "part": "files",
+                  "index": 1
+                }
+              }
+            ],
+            "absent": [
+              {
+                "part": "files-drop",
+                "within": {
+                  "part": "files",
+                  "index": 0
+                }
+              }
+            ]
+          }
+        },
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "logo.png",
+              "type": "image/png",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "file-name",
+                "text": "logo.png",
+                "within": {
+                  "part": "files",
+                  "index": 1
+                }
+              }
+            ],
+            "absent": [
+              {
+                "part": "files-drop"
+              }
+            ]
+          }
+        },
+        {
+          "focus": {
+            "part": "files-dropzone"
+          }
+        },
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "second.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "file-name",
+                "text": "second.csv",
+                "within": {
+                  "part": "files",
+                  "index": 0
+                }
+              }
+            ],
+            "absent": [
+              {
+                "part": "file-name",
+                "text": "second.csv",
+                "within": {
+                  "part": "files",
+                  "index": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "focus": {
+            "part": "files-choose"
+          }
+        },
+        {
+          "blur": {
+            "part": "files-choose"
+          }
+        },
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "other.png",
+              "type": "image/png",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "file-name",
+                "text": "other.png",
+                "within": {
+                  "part": "files",
+                  "index": 1
+                }
+              }
+            ],
+            "absent": [
+              {
+                "part": "file-name",
+                "text": "other.png",
+                "within": {
+                  "part": "files",
+                  "index": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "an open prompt: a drop on the window lands in the prompt's file field, not the page's, and the page's field takes it again once the prompt is closed",
+      "path": "/",
+      "app": {
+        "specVersion": 1,
+        "title": {
+          "message": [
+            "Scenes"
+          ],
+          "lang": "en"
+        },
+        "lang": "en",
+        "pages": [
+          {
+            "path": "/",
+            "title": {
+              "message": [
+                "Files"
+              ],
+              "lang": "en"
+            },
+            "layout": "main"
+          }
+        ],
+        "layout": "main",
+        "stylesheets": [],
+        "controls": {
+          "stylesheets": {},
+          "sets": []
+        },
+        "compactBelow": "40rem"
+      },
+      "layouts": {
+        "main": {
+          "specVersion": 1,
+          "id": "main",
+          "width": "contained",
+          "header": [
+            {
+              "type": "navbar",
+              "title": {
+                "message": [
+                  "Scenes"
+                ],
+                "lang": "en"
+              },
+              "start": [],
+              "end": [],
+              "navigation": {
+                "items": [
+                  {
+                    "type": "page",
+                    "key": "fields",
+                    "path": "/",
+                    "text": {
+                      "message": [
+                        "Fields"
+                      ],
+                      "lang": "en"
+                    }
+                  }
+                ]
+              },
+              "placement": {
+                "type": "header",
+                "compact": {
+                  "type": "overlay",
+                  "surface": {
+                    "type": "drawer",
+                    "side": "start",
+                    "size": "md",
+                    "modal": true,
+                    "dismiss": {
+                      "escape": true,
+                      "outside": true,
+                      "closeButton": true
+                    }
+                  }
+                }
+              },
+              "fill": false
+            }
+          ],
+          "footer": []
+        }
+      },
+      "pages": {
+        "/": {
+          "specVersion": 1,
+          "title": {
+            "message": [
+              "Files"
+            ],
+            "lang": "en"
+          },
+          "lang": "en",
+          "query": {},
+          "width": "contained",
+          "children": [
+            {
+              "type": "form",
+              "id": "scene-prompt-page",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "x-telo-type": {
+                        "name": "Telo.Stream",
+                        "of": "Telo.Bytes"
+                      }
+                    }
+                  }
+                }
+              },
+              "record": null,
+              "initialValues": null,
+              "unsaved": "confirm",
+              "afterSubmit": "close",
+              "fields": [
+                {
+                  "type": "file",
+                  "property": "files",
+                  "label": {
+                    "message": [
+                      "CSV files"
+                    ],
+                    "lang": "en"
+                  },
+                  "description": null,
+                  "labels": [],
+                  "display": "dropzone",
+                  "multiple": true,
+                  "mediaTypes": [
+                    "text/csv"
+                  ],
+                  "maxBytes": 1048576
+                }
+              ],
+              "groups": [],
+              "state": {
+                "address": false,
+                "store": {
+                  "type": "memory"
+                },
+                "fields": []
+              },
+              "onSubmit": {
+                "mutation": {
+                  "id": "mutation POST /api/import",
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "files": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "items": {
+                          "x-telo-type": {
+                            "name": "Telo.Stream",
+                            "of": "Telo.Bytes"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "method": "POST",
+                  "url": {
+                    "path": {
+                      "value": "/api/import"
+                    },
+                    "pathParams": {},
+                    "queryParams": {}
+                  },
+                  "consumed": [],
+                  "invalidates": [],
+                  "concurrency": "parallel",
+                  "contentType": "multipart/form-data"
+                },
+                "inputs": {
+                  "files": {
+                    "expression": "values.files",
+                    "chain": {
+                      "root": "values",
+                      "path": [
+                        "files"
+                      ]
+                    }
+                  }
+                },
+                "label": {
+                  "message": [
+                    "Import"
+                  ],
+                  "lang": "en"
+                },
+                "failure": {
+                  "type": "stack",
+                  "press": null,
+                  "style": "danger",
+                  "children": [
+                    {
+                      "type": "value",
+                      "value": {
+                        "expression": "error.code",
+                        "chain": {
+                          "root": "error",
+                          "path": [
+                            "code"
+                          ]
+                        }
+                      },
+                      "present": {
+                        "type": "string"
+                      },
+                      "style": "strong"
+                    },
+                    {
+                      "type": "value",
+                      "value": {
+                        "expression": "error.message",
+                        "chain": {
+                          "root": "error",
+                          "path": [
+                            "message"
+                          ]
+                        }
+                      },
+                      "present": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              "autosave": null,
+              "onSuccess": [],
+              "onFailure": [],
+              "clearAnswerOn": []
+            },
+            {
+              "type": "button",
+              "action": {
+                "mutation": {
+                  "id": "mutation POST /api/import",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "file"
+                    ],
+                    "properties": {
+                      "file": {
+                        "x-telo-type": {
+                          "name": "Telo.Stream",
+                          "of": "Telo.Bytes"
+                        }
+                      }
+                    }
+                  },
+                  "method": "POST",
+                  "url": {
+                    "path": {
+                      "value": "/api/import"
+                    },
+                    "pathParams": {},
+                    "queryParams": {}
+                  },
+                  "consumed": [],
+                  "invalidates": [],
+                  "concurrency": "parallel",
+                  "contentType": "multipart/form-data"
+                },
+                "inputs": {
+                  "file": {
+                    "expression": "prompt.file",
+                    "chain": {
+                      "root": "prompt",
+                      "path": [
+                        "file"
+                      ]
+                    }
+                  }
+                },
+                "label": {
+                  "message": [
+                    "Import one file"
+                  ],
+                  "lang": "en"
+                },
+                "prompt": {
+                  "size": null,
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "file"
+                    ],
+                    "properties": {
+                      "note": {
+                        "type": "string",
+                        "title": "Note"
+                      },
+                      "file": {
+                        "title": "CSV file",
+                        "x-telo-type": {
+                          "name": "Telo.Stream",
+                          "of": "Telo.Bytes"
+                        }
+                      }
+                    }
+                  },
+                  "fields": [
+                    {
+                      "type": "input",
+                      "property": "note",
+                      "label": {
+                        "message": [
+                          "Note"
+                        ],
+                        "lang": "en"
+                      },
+                      "control": "auto"
+                    },
+                    {
+                      "type": "file",
+                      "property": "file",
+                      "label": {
+                        "message": [
+                          "CSV file"
+                        ],
+                        "lang": "en"
+                      },
+                      "description": null,
+                      "labels": [],
+                      "display": "button",
+                      "multiple": false,
+                      "mediaTypes": [
+                        "text/csv"
+                      ],
+                      "maxBytes": 1048576
+                    }
+                  ],
+                  "groups": []
+                },
+                "onSuccess": [],
+                "onFailure": [],
+                "failure": {
+                  "type": "stack",
+                  "press": null,
+                  "style": "danger",
+                  "children": [
+                    {
+                      "type": "value",
+                      "value": {
+                        "expression": "error.code",
+                        "chain": {
+                          "root": "error",
+                          "path": [
+                            "code"
+                          ]
+                        }
+                      },
+                      "present": {
+                        "type": "string"
+                      },
+                      "style": "strong"
+                    },
+                    {
+                      "type": "value",
+                      "value": {
+                        "expression": "error.message",
+                        "chain": {
+                          "root": "error",
+                          "path": [
+                            "message"
+                          ]
+                        }
+                      },
+                      "present": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              "button": {
+                "type": "text",
+                "size": "md"
+              },
+              "fill": false
+            }
+          ]
+        }
+      },
+      "responses": {},
+      "steps": [
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "earlier.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "click": {
+            "part": "button",
+            "text": "Import one file"
+          }
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "surface"
+              }
+            ]
+          }
+        },
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "prompt.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "file-name",
+                "text": "prompt.csv",
+                "within": {
+                  "part": "surface"
+                }
+              }
+            ],
+            "absent": [
+              {
+                "part": "file-name",
+                "text": "prompt.csv",
+                "within": {
+                  "part": "form"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "click": {
+            "part": "cancel"
+          }
+        },
+        {
+          "expect": {
+            "absent": [
+              {
+                "part": "surface"
+              }
+            ]
+          }
+        },
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "page.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "expect": {
+            "present": [
+              {
+                "part": "file-name",
+                "text": "page.csv",
+                "within": {
+                  "part": "form"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a page with no file field: files dragged over the window draw no drop mark and a drop lands nowhere",
+      "path": "/",
+      "app": {
+        "specVersion": 1,
+        "title": {
+          "message": [
+            "Scenes"
+          ],
+          "lang": "en"
+        },
+        "lang": "en",
+        "pages": [
+          {
+            "path": "/",
+            "title": {
+              "message": [
+                "Files"
+              ],
+              "lang": "en"
+            },
+            "layout": "main"
+          }
+        ],
+        "layout": "main",
+        "stylesheets": [],
+        "controls": {
+          "stylesheets": {},
+          "sets": []
+        },
+        "compactBelow": "40rem"
+      },
+      "layouts": {
+        "main": {
+          "specVersion": 1,
+          "id": "main",
+          "width": "contained",
+          "header": [
+            {
+              "type": "navbar",
+              "title": {
+                "message": [
+                  "Scenes"
+                ],
+                "lang": "en"
+              },
+              "start": [],
+              "end": [],
+              "navigation": {
+                "items": [
+                  {
+                    "type": "page",
+                    "key": "fields",
+                    "path": "/",
+                    "text": {
+                      "message": [
+                        "Fields"
+                      ],
+                      "lang": "en"
+                    }
+                  }
+                ]
+              },
+              "placement": {
+                "type": "header",
+                "compact": {
+                  "type": "overlay",
+                  "surface": {
+                    "type": "drawer",
+                    "side": "start",
+                    "size": "md",
+                    "modal": true,
+                    "dismiss": {
+                      "escape": true,
+                      "outside": true,
+                      "closeButton": true
+                    }
+                  }
+                }
+              },
+              "fill": false
+            }
+          ],
+          "footer": []
+        }
+      },
+      "pages": {
+        "/": {
+          "specVersion": 1,
+          "title": {
+            "message": [
+              "Files"
+            ],
+            "lang": "en"
+          },
+          "lang": "en",
+          "query": {},
+          "width": "contained",
+          "children": [
+            {
+              "type": "text",
+              "text": {
+                "message": [
+                  "Nothing to upload here."
+                ],
+                "lang": "en"
+              },
+              "style": "heading"
+            }
+          ]
+        }
+      },
+      "responses": {},
+      "steps": [
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "stray.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ],
+          "hold": true
+        },
+        {
+          "expect": {
+            "absent": [
+              {
+                "part": "files-drop"
+              },
+              {
+                "part": "files"
+              }
+            ]
+          }
+        },
+        {
+          "drop": {
+            "element": "body"
+          },
+          "files": [
+            {
+              "name": "stray.csv",
+              "type": "text/csv",
+              "size": 10
+            }
+          ]
+        },
+        {
+          "expect": {
+            "absent": [
+              {
+                "part": "file"
+              },
+              {
+                "part": "files-drop"
+              }
+            ],
+            "present": [
+              {
+                "part": "text",
+                "text": "Nothing to upload here."
               }
             ]
           }

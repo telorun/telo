@@ -1,0 +1,125 @@
+kind: Telo.Application
+metadata:
+  name: UiFileFieldsTest
+  version: 1.0.0
+  description: |
+    What a file field hands the renderer: one file over a byte stream, several
+    over a list of them, its look, media types and size limit, nulls where it
+    sets none. A mutation whose body carries a file is sent as multipart, one
+    without as JSON, a DELETE as nothing; a file is never kept. An
+    account-import application with a dropzone form and a prompt checks clean.
+imports: { Ui: .., Assert: ../../assert, Probe: ./__fixtures__/probe }
+targets:
+  - !ref main
+  - !ref accountImportChecks
+---
+kind: Telo.JsonSchema
+metadata: { name: ImportRequest }
+schema:
+  type: object
+  required: [files, plan]
+  properties:
+    files:
+      type: array
+      title: CSV files
+      minItems: 1
+      maxItems: 5
+      items: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+    plan: { type: string, title: Plan }
+    note: { type: string, writeOnly: true }
+---
+kind: Ui.Mutation
+metadata: { name: importMutation }
+inputModel: !ref ImportRequest
+url: /api/import
+---
+kind: Ui.Form
+metadata: { name: importForm }
+model: !ref ImportRequest
+fields:
+  - { kind: Ui.FileField, property: files, display: dropzone, mediaTypes: [text/csv, "image/*"], maxBytes: 1048576 }
+  - plan
+  - note
+state: { key: import, address: true }
+onSubmit:
+  mutation: !ref importMutation
+  inputs: { files: !cel "values.files", plan: !cel "values.plan" }
+---
+kind: Ui.Prompt
+metadata: { name: oneFile }
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [file]
+    properties: { file: { title: CSV file, x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+fields:
+  - { kind: Ui.FileField, property: file }
+---
+kind: Ui.Mutation
+metadata: { name: renameMutation }
+inputModel:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } }
+method: PATCH
+url: { path: "/api/accounts/{id}", pathParams: { id: !cel "input.id" } }
+---
+kind: Ui.Mutation
+metadata: { name: removeMutation }
+inputModel:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [id], properties: { id: { type: string } } }
+method: DELETE
+url: { path: "/api/accounts/{id}", pathParams: { id: !cel "input.id" } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: form
+    invoke: { kind: Probe.Read, source: !ref importForm }
+  - name: prompt
+    invoke: { kind: Probe.Read, source: !ref oneFile }
+  - name: rename
+    invoke: { kind: Probe.Read, source: !ref renameMutation }
+  - name: remove
+    invoke: { kind: Probe.Read, source: !ref removeMutation }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        {'files': steps.form.result.node.fields[0], 'file': steps.prompt.result.fields[0],
+         'kept': steps.form.result.node.state.fields,
+         'multipart': steps.form.result.node.onSubmit.mutation.contentType,
+         'json': steps.rename.result.contentType, 'none': steps.remove.result.contentType}
+      expected:
+        files:
+          type: file
+          property: files
+          label: { text: CSV files, context: null, lang: und, computed: false }
+          description: null
+          labels: []
+          display: dropzone
+          multiple: true
+          mediaTypes: [text/csv, "image/*"]
+          maxBytes: 1048576
+        file:
+          type: file
+          property: file
+          label: { text: CSV file, context: null, lang: und, computed: false }
+          description: null
+          labels: []
+          display: button
+          multiple: false
+          mediaTypes: null
+          maxBytes: null
+        kept: [plan]
+        multipart: multipart/form-data
+        json: application/json
+        none: null
+---
+# An account-import application: the renderer's App, a dropzone form and a prompt taking one file,
+# its mutation's input holding a top-level list of files, which a multipart body sends as parts.
+kind: Assert.Manifest
+metadata: { name: accountImportChecks }
+source: ./__fixtures__/file-import/telo.yaml
+expect: { errors: [] }

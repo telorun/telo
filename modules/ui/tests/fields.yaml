@@ -19,6 +19,8 @@ targets:
   - !ref main
   - !ref ratingRefused
   - !ref ratingRefusedAtRuntime
+  - !ref attachmentOverOneFile
+  - !ref attachmentOverListAndText
 ---
 kind: Telo.JsonSchema
 metadata: { name: Task }
@@ -227,3 +229,16 @@ source: ./__fixtures__/invalid/rating-at-runtime/telo.yaml
 expect:
   errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Form/rated at 'fields[0]': required by Stars.Rating — rates a property that is not a number declaring `minimum` and `maximum`." }]
   runFails: "Ui.Form 'rated': 'fields[0]' rates a property that is not a number declaring 'minimum' and 'maximum' ('note')"
+---
+kind: Assert.Manifest
+metadata: { name: attachmentOverOneFile }
+source: ./__fixtures__/attachment/telo.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: attachmentOverListAndText }
+source: ./__fixtures__/invalid/attachment/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Form/overList at 'fields[0]': required by Stars.Attachment — enters a property that is not exactly one file." }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Form/overText at 'fields[0]': required by Stars.Attachment — enters a property that is not exactly one file." }

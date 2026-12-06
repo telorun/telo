@@ -50,6 +50,7 @@ const JUDGED_ANSWER = {
     consumed: [],
     invalidates: [],
     concurrency: "parallel",
+    contentType: "application/json",
   },
   prompt: null,
   onSuccess: [],

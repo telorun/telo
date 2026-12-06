@@ -6,6 +6,8 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import {
   canonicalTypeSchemaId,
   isCompiledValue,
+  schemaPattern,
+  schemaPatternRefusal,
   parseCanonicalTypeSchemaId,
   parseTeloTypeRef,
   structuralShapeSchema,
@@ -6982,28 +6984,24 @@ function declaredCelSlots(
   const childSlots = (
     child: unknown,
     childPath: string,
-    declaredBy: (conjunct: DeclaringNode) => unknown,
+    declaredBy: (conjunct: DeclaringNode) => readonly unknown[],
     undeclared: DeclaringNode,
   ): DeclaredCelSlot[] => {
-    const declaring = conjuncts.filter((conjunct) => isSchemaNode(declaredBy(conjunct)));
+    const declaring = conjuncts.flatMap((conjunct) =>
+      declaredBy(conjunct)
+        .filter(isSchemaNode)
+        .map((schema) => ({ schema, root: conjunct.root })),
+    );
     if (declaring.length === 0) {
       return declaredCelSlots(child, undeclared.schema, childPath, undeclared.root, external);
     }
-    return declaring.flatMap((conjunct) =>
-      declaredCelSlots(
-        child,
-        declaredBy(conjunct) as Record<string, any>,
-        childPath,
-        conjunct.root,
-        external,
-      ),
-    );
+    return declaring.flatMap((node) => declaredCelSlots(child, node.schema, childPath, node.root, external));
   };
 
   if (Array.isArray(data)) {
     for (let i = 0; i < data.length; i++) {
       slots.push(
-        ...childSlots(data[i], `${path}[${i}]`, (conjunct) => conjunct.schema.items, {
+        ...childSlots(data[i], `${path}[${i}]`, (conjunct) => [conjunct.schema.items], {
           schema: {},
           root: entered.root,
         }),
@@ -7021,8 +7019,9 @@ function declaredCelSlots(
       }
       return slots;
     }
-    // An undeclared member is a map value, typed by the first conjunct that
-    // says what one is and read in that conjunct's own document.
+    // A member is held to its own property and every pattern its name matches; one
+    // neither declares is a map value, typed by the first conjunct that says what
+    // one is and read in that conjunct's own document.
     const mapConjunct = conjuncts.find((conjunct) =>
       isSchemaNode(conjunct.schema.additionalProperties),
     );
@@ -7034,7 +7033,12 @@ function declaredCelSlots(
         ...childSlots(
           v,
           path ? `${path}.${k}` : k,
-          (conjunct) => (conjunct.schema.properties as Record<string, unknown> | undefined)?.[k],
+          (conjunct) => [
+            (conjunct.schema.properties as Record<string, unknown> | undefined)?.[k],
+            ...Object.entries(isSchemaNode(conjunct.schema.patternProperties) ? conjunct.schema.patternProperties : {})
+              .filter(([source]) => schemaPatternRefusal(source, "u") === undefined && schemaPattern(source, "u").test(k))
+              .map(([, schema]) => schema),
+          ],
           mapValue,
         ),
       );

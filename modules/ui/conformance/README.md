@@ -2,15 +2,18 @@
 
 Data files a renderer's tests read, so every renderer answers what `ui`
 answers. Each is one JSON object, `{ description, rows }`, every row carrying a
-`name` and the case's inputs and expected outcome. All twenty-one ship with the
+`name` and the case's inputs and expected outcome. All twenty-five ship with the
 module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`;
 `date-ranges.json` has `presets` beside its `rows`, and `listing-reads.json`
-`bars`.
+`bars`. `file-extensions.json` is a table, not rows: `{ description, source,
+extensions }`.
 
 | File | Pins |
 | --- | --- |
 | `match.json` | what a `Ui.Match` condition holds for a value |
 | `control-fits.json` | which control fits which property, the rule `Ui.controlFits` states |
+| `file-cardinality.json` | how many files a property holds, read as declared, the rule `Ui.fileCardinality` states |
+| `never-kept.json` | which properties an address or a state store never keeps, the rule `Ui.neverKept` states |
 | `listing-reads.json` | the exact requests a listing's read plan sends, and the parameters a filter bar's held values send |
 | `addresses.json` | the text an address or request target resolves to, or the parameter it is unresolved for |
 | `current-location.json` | whether a link to an address is marked as the current location |
@@ -30,6 +33,8 @@ module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `
 | `parsed-text.json` | what a parsed-text field shows, holds and asks its `parse` and `format` routes for, and whether a submission over it waits, is blocked or goes |
 | `held-values.json` | what a form field does with a stored value its control cannot enter, one of another branch of a union: shown read-only, sent unchanged, removable, replaceable by a value of the entered branch, still held to the model |
 | `issue-landing.json` | the field an issue of a 400 problem lands on, a field nested in an object field included, or that it lands under the form |
+| `file-extensions.json` | the closed table from a file name's extension to the media type a file is judged by, generated from the IANA-registered types of a pinned `mime-db` |
+| `file-admission.json` | the media type a picked or dropped file is worked out to, which `mediaTypes` it matches, the picker's filter, and which files a file field admits into its value and what it shows for the rest |
 
 ## `listing-reads.json`
 
@@ -542,3 +547,76 @@ the issue lands on, or `null` where it lands under the form:
 - A place is its properties joined by `/`, each segment written with `~` as
   `~0` and `/` as `~1`.
 - An issue outside the body, or naming no field, lands under the form.
+
+## `file-extensions.json`
+
+`extensions` maps an extension, in lower case and without its dot, to one media
+type; `source` names the `mime-db` version and the registrations it was taken
+from (`iana` only). An extension several registered types list goes to the one
+whose subtype carries no `vnd.`, `prs.`, `x.` or `x-` facet, then to the one
+outside `application/`, then to the first in code-point order — so `.mp4` is
+`video/mp4` and `.js` `text/javascript`. The table is generated and checked
+against its source, never edited by hand; a renderer reads it as it is. The same
+script writes, and `--check` holds equal, the copy `ui-react` bundles beside its
+source (`nodejs/src/browser/file-extensions.json`).
+
+## `file-admission.json`
+
+Four kinds of row, told apart by `kind`.
+
+A `mediaType` row is one `file`, its `name` and the `type` the browser reports
+(`""` for none), with the `mediaType` Telo works it out to and the `contentType`
+its part is sent with:
+
+- The extension is the text after the name's last dot, in lower case; a dot
+  opening the name starts none, and a name ending in a dot has none.
+- The media type is the one `file-extensions.json` maps the extension to; else
+  the browser's type, in lower case and without its parameters, when it is not
+  empty; else none (`null`).
+- The part's `Content-Type` is the media type, `application/octet-stream` when
+  there is none.
+
+A `match` row is a worked-out `mediaType` against a field's `mediaTypes`
+(`accepted`): an entry matches its own type exactly, `type/*` every subtype of
+`type`, and `*/*` everything; the type matches when one entry does.
+
+A `picker` row is the filter the picker opens with for a field's `mediaTypes`
+(`null` for none written): each entry, followed by `.` and every extension the
+table maps to it, in the table's order. When an entry is `*/*` or the table maps
+no extension to it, or the field writes no `mediaTypes`, `accept` is `null`: no
+filter is set.
+
+An `admit` row is one file field: `field` holds `multiple` (a list property),
+`mediaTypes` and `maxBytes` (`null` where the field sets none) and, for a list,
+the model's `maxItems` (`null` for none). `files` are every file of the row —
+`name` (unique in the row), the browser's `type` and `size` in bytes — and
+`value` what the field holds at the start: a list of names, or for a single file
+a name or `null`. Each step is one of:
+
+| Step | Happens |
+| --- | --- |
+| `choose` | the named files are picked or dropped onto the field, in that order |
+| `remove` | the named file is removed from the field |
+| `replace` | the form's values are replaced (an `again` after submit, new initial values) and the field holds this value |
+
+and is followed by the `value` right after it and the `findings` shown, each a
+`keyword` and its `params` — `mediaTypes` (`name`, `allowed`: the field's
+`mediaTypes` as written, the text joining them with `, `), `maxBytes` (`name`,
+`limit` in bytes, the text writing it with the shared size formatter) and
+`maxItems` (`limit`). The rules the rows pin:
+
+- Each chosen file is checked in order: `mediaTypes`, then `maxBytes` (a file of
+  exactly `maxBytes` passes), the first failure its one finding. A file with no
+  media type passes `mediaTypes`. A refused file never enters the value.
+- On a list, passing files are appended until the value holds `maxItems`; every
+  passing file beyond is refused, under one `maxItems` finding after every
+  file's own. A refused file takes no place.
+- On a single file, one passing file replaces the one held; a failing file is
+  refused with the held one kept; several files at once are refused whole, the
+  held one kept, with the one finding `maxItems` with `limit` 1.
+- Findings are replaced by the next `choose`'s (none when every file passed) and
+  cleared by a `remove` or a `replace`. They are drawn after the model's own
+  findings, never block a submit, and are not the model's: the value they leave
+  is valid.
+
+The words of each finding are `ui`'s validation texts keyed by `keyword`.

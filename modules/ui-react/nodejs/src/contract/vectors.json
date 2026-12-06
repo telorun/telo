@@ -274,6 +274,119 @@
       }
     ]
   },
+  "FileInput": {
+    "props": {
+      "id": "control",
+      "size": "md",
+      "display": "button",
+      "multiple": false,
+      "accept": "",
+      "files": [],
+      "chooseLabel": "Choose file",
+      "dropLabel": "Drop file here",
+      "dropping": false,
+      "invalid": false,
+      "required": false,
+      "disabled": false
+    },
+    "vectors": [
+      {
+        "name": "draws the button look: one button choosing, with each chosen file's name, size and remove button",
+        "props": { "files": [{ "key": "1", "name": "north.csv", "sizeText": "2 kB", "removeLabel": "Remove north.csv" }], "label": "CSV files" },
+        "steps": [
+          {
+            "expect": {
+              "present": [{ "part": "files-choose", "text": "Choose file" }, { "part": "file" }, { "part": "file-name", "text": "north.csv" }, { "part": "file-size", "text": "2 kB" }],
+              "absent": [{ "part": "files-dropzone" }, { "part": "files-drop" }],
+              "attributes": [
+                { "of": { "part": "file-remove" }, "name": "aria-label", "value": "Remove north.csv" },
+                { "of": { "part": "files-choose" }, "name": "aria-label", "value": "CSV files" }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "draws the dropzone look instead of the button, which also takes the focus and the id",
+        "props": { "display": "dropzone", "chooseLabel": "Choose files", "multiple": true },
+        "steps": [
+          { "expect": { "present": [{ "part": "files-dropzone", "text": "Choose files" }], "absent": [{ "part": "files-choose" }] } },
+          { "focus": { "id": "control" } },
+          { "expect": { "focus": { "part": "files-dropzone" } } }
+        ]
+      },
+      {
+        "name": "reports the whole list left when a file is removed",
+        "props": {
+          "multiple": true,
+          "files": [
+            { "key": "1", "name": "north.csv", "sizeText": "2 kB", "removeLabel": "Remove north.csv" },
+            { "key": "2", "name": "south.csv", "sizeText": "1 kB", "removeLabel": "Remove south.csv" }
+          ]
+        },
+        "steps": [
+          { "click": { "part": "file-remove", "index": 0 } },
+          {
+            "expect": {
+              "intents": [["onChange", [{ "key": "2", "name": "south.csv", "sizeText": "1 kB", "removeLabel": "Remove south.csv" }]]],
+              "present": [{ "part": "file-name", "text": "south.csv" }],
+              "absent": [{ "part": "file-name", "text": "north.csv" }]
+            }
+          }
+        ]
+      },
+      {
+        "name": "reports the files dropped on any part of it, as picked and not judged",
+        "props": { "display": "dropzone", "multiple": true },
+        "steps": [
+          { "drop": { "part": "files-dropzone" }, "files": [{ "name": "a.csv", "type": "text/csv", "size": 10 }, { "name": "logo.png", "type": "image/png", "size": 2048 }] },
+          { "expect": { "intents": [["onFiles", [{ "name": "a.csv", "type": "text/csv", "size": 10 }, { "name": "logo.png", "type": "image/png", "size": 2048 }]]] } }
+        ]
+      },
+      {
+        "name": "draws the drop mark while files are held over it until they are dropped, and while the renderer says files would land on it",
+        "props": { "dropLabel": "Drop files here" },
+        "steps": [
+          { "expect": { "absent": [{ "part": "files-drop" }] } },
+          { "drop": { "part": "files-choose" }, "files": [{ "name": "a.csv", "type": "text/csv", "size": 10 }], "hold": true },
+          { "expect": { "present": [{ "part": "files-drop", "text": "Drop files here" }] } },
+          { "drop": { "part": "files-choose" }, "files": [{ "name": "a.csv", "type": "text/csv", "size": 10 }] },
+          { "expect": { "absent": [{ "part": "files-drop" }] } },
+          { "props": { "dropping": true } },
+          { "expect": { "present": [{ "part": "files-drop" }] } }
+        ]
+      },
+      {
+        "name": "takes no file while disabled",
+        "props": { "disabled": true, "files": [{ "key": "1", "name": "north.csv", "sizeText": "2 kB", "removeLabel": "Remove north.csv" }] },
+        "steps": [
+          { "drop": { "part": "files" }, "files": [{ "name": "a.csv", "type": "text/csv", "size": 10 }] },
+          { "click": { "part": "file-remove" } },
+          { "expect": { "intents": [], "absent": [{ "part": "files-drop" }] } }
+        ]
+      },
+      {
+        "name": "marks the field it refuses with data-invalid on its root",
+        "props": { "invalid": true },
+        "steps": [{ "expect": { "attributes": [{ "of": { "part": "files" }, "name": "data-invalid", "value": "true" }] } }]
+      },
+      {
+        "name": "carries its size, at each of the five steps, on its root part",
+        "steps": [
+          { "props": { "size": "xs" } },
+          { "expect": { "attributes": [{ "of": { "part": "files" }, "name": "data-size", "value": "xs" }] } },
+          { "props": { "size": "sm" } },
+          { "expect": { "attributes": [{ "of": { "part": "files" }, "name": "data-size", "value": "sm" }] } },
+          { "props": { "size": "md" } },
+          { "expect": { "attributes": [{ "of": { "part": "files" }, "name": "data-size", "value": "md" }] } },
+          { "props": { "size": "lg" } },
+          { "expect": { "attributes": [{ "of": { "part": "files" }, "name": "data-size", "value": "lg" }] } },
+          { "props": { "size": "xl" } },
+          { "expect": { "attributes": [{ "of": { "part": "files" }, "name": "data-size", "value": "xl" }] } }
+        ]
+      }
+    ]
+  },
   "DateRangeInput": {
     "props": {
       "id": "control",

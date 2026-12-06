@@ -123,6 +123,8 @@ messages:
   format: 不是有效的 {$format}
   additionalProperties: 此处不应出现
   propertyNames: 包含不允许的名称：{$propertyName}
+  maxBytes: "{$name} 超过 {$limit}。"
+  mediaTypes: "{$name} 不属于以下任何类型：{$allowed}。"
   chatMessage: "消息"
   chatComposerHint: "按 Enter 发送,按 Shift+Enter 换行"
   chatSend: "发送"
@@ -210,3 +212,8 @@ messages:
   removeEntry: "移除条目"
   duplicateKey: "另一个条目使用了此键"
   emptyKey: "需要填写键"
+  fileChoose: "选择文件"
+  fileChooseMultiple: "选择多个文件"
+  fileDrop: "将文件拖放到此处"
+  fileDropMultiple: "将多个文件拖放到此处"
+  fileRemove: "移除 {$name}"

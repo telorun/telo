@@ -1,0 +1,12 @@
+units:
+  modules/ui: Added
+body: "A file sits only at the top of a record that is sent, and a record editor takes
+  none. `Ui.Mutation.inputModel` is marked `x-telo-serializable: multipart/form-data`
+  and `Ui.ObjectField.model` `x-telo-serializable: true`, so a byte stream below the top
+  of a mutation input, or anywhere in an object field's model, is
+  `SCHEMA_NOT_SERIALIZABLE` naming its path (`ERR_SCHEMA_NOT_SERIALIZABLE` at creation).
+  A `Ui.FileField` inside a `Ui.ObjectField` over a property holding no file is
+  `UI_FILE_PROPERTY_INVALID`. Breaking: a `Ui.Form` with `record` whose `model` holds a
+  file or a list of files at the top is now `UI_WRITE_SHAPE_MISMATCH`
+  (`ERR_UI_WRITE_SHAPE_MISMATCH` when first read) whatever the collection's write shapes
+  declare, open or not — a record editor sends JSON; send files with `onSubmit`."

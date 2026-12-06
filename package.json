@@ -58,6 +58,7 @@
   "devDependencies": {
     "bun": "^1.4.2",
     "esbuild": "catalog:",
+    "mime-db": "1.54.0",
     "yaml": "^2.8.3"
   }
 }

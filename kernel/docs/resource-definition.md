@@ -190,7 +190,17 @@ messageType:
   x-telo-serializable: true
 ```
 
-A resource naming a shape that holds a `Telo.Stream` — in a property, an item, a map value, a union branch or a named shape it reaches — is refused by `telo check` (`SCHEMA_NOT_SERIALIZABLE`, naming the path to it) and when the kernel creates it (`ERR_SCHEMA_NOT_SERIALIZABLE`). The annotation anywhere else, or with any value but `true`, is `SERIALIZABLE_ANNOTATION_INVALID`.
+A resource naming a shape that holds a `Telo.Stream` — in a property, an item, a map value, a union branch or a named shape it reaches — is refused by `telo check` (`SCHEMA_NOT_SERIALIZABLE`, naming the path to it) and when the kernel creates it (`ERR_SCHEMA_NOT_SERIALIZABLE`).
+
+`x-telo-serializable: multipart/form-data` says the values are sent as a multipart body (RFC 7578), one part per top-level property, so a file travels as a part of its own: a top-level byte stream (`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`), or a top-level `array` whose `items` is one, is allowed, and every other live value — at any depth below the top, or a top-level stream of anything but bytes — is refused as above, the message saying to move it to the top or declare it as the data it carries:
+
+```yaml
+inputModel:
+  x-telo-ref: { kind: Telo.Type, use: schema }
+  x-telo-serializable: multipart/form-data
+```
+
+The annotation anywhere else, or with any value but `true` or `multipart/form-data`, is `SERIALIZABLE_ANNOTATION_INVALID`.
 
 #### `x-telo-path-params-for`
 

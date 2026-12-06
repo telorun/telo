@@ -123,6 +123,8 @@ messages:
   format: 올바른 {$format} 형식이 아닙니다
   additionalProperties: 여기에 올 수 없습니다
   propertyNames: "허용되지 않는 이름이 있습니다: {$propertyName}"
+  maxBytes: "{$name}이(가) {$limit}보다 큽니다."
+  mediaTypes: "{$name}은(는) 다음 형식이 아닙니다: {$allowed}."
   chatMessage: "메시지"
   chatComposerHint: "Enter로 전송, Shift+Enter로 줄 바꿈"
   chatSend: "보내기"
@@ -210,3 +212,8 @@ messages:
   removeEntry: "항목 제거"
   duplicateKey: "다른 항목이 이 키를 사용하고 있습니다"
   emptyKey: "키가 필요합니다"
+  fileChoose: "파일 선택"
+  fileChooseMultiple: "파일 여러 개 선택"
+  fileDrop: "여기에 파일을 놓으세요"
+  fileDropMultiple: "여기에 파일 여러 개를 놓으세요"
+  fileRemove: "{$name} 제거"

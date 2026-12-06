@@ -1,0 +1,19 @@
+units:
+  modules/ui: Added
+body: "A form or prompt takes files: `Ui.FileField` enters one file into a byte-stream
+  property (`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`) or several into a list
+  of them, drawn as a `button` or a `dropzone` (`display`), with `mediaTypes` and
+  `maxBytes` checked in the browser. It reaches the renderer as the `file` field spec
+  (`multiple` derived from the model), and `Ui.MutationSpec.contentType` says how a body
+  is sent: `multipart/form-data` when a property it carries is a file or a list of them,
+  `application/json` otherwise, null for a `DELETE`. New refusals, each with its runtime
+  twin: `UI_FILE_PROPERTY_INVALID` (a file field over a property holding no file),
+  `UI_FORM_AUTOSAVE_FILE_UNSUPPORTED` (an autosave sending files) and
+  `UI_STATE_FIELD_NOT_KEPT`. Breaking: a form's `state.fields` or a filter bar's
+  `policy.state.fields` naming a `writeOnly` property, which was silently not kept, is
+  now refused as `UI_STATE_FIELD_NOT_KEPT`, as is one naming a file; remove the entry.
+  New texts `maxBytes`, `mediaTypes`, `fileChoose`, `fileChooseMultiple`, `fileDrop`,
+  `fileDropMultiple` and `fileRemove`, in every shipped language, and the conformance
+  files `file-admission.json` (which picked or dropped files a field admits) and
+  `file-extensions.json` (the extension-to-media-type table, from IANA-registered
+  types)."

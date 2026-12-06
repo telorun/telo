@@ -1,0 +1,247 @@
+kind: Telo.Application
+metadata: { name: AccountImport, version: 1.0.0 }
+lang: en
+imports:
+  Http: ../../../../http-server
+  Multipart: ../../../../multipart
+  Sql: ../../../../sql
+  SQLite: ../../../../sqlite
+  Run: ../../../../run
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+targets:
+  - !ref migrate
+  - !ref server
+  - name: openUi
+    invoke: { kind: Telo.OpenUrl }
+    inputs:
+      url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+needs:
+  site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
+  state: { kind: Telo.DurableDirectory }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "resources.state.path.joinPath('accounts.db')"
+---
+kind: SQLite.Table
+metadata: { name: accounts }
+table: accounts
+columns:
+  name: { type: text, primaryKey: true }
+  plan: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref accounts]
+---
+# exec, query, uploadDecoder, insertRows and importAccounts are each used once
+# but named: an inline declaration of an imported kind under a route handler
+# fails at dispatch (ERR_RESOURCE_NOT_INVOKABLE), as in examples/streaming-export.
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+kind: Run.Iteration
+metadata: { name: insertRows }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [lines, plan]
+    properties: { lines: { type: array, items: { type: string } }, plan: { type: string } }
+collection: !cel "inputs.lines"
+steps:
+  - name: upsert
+    invoke: !ref exec
+    inputs:
+      sql: "INSERT INTO accounts (name, plan) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET plan = excluded.plan"
+      bindings: [!cel "item.trim()", !cel "inputs.plan"]
+---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      rows:
+        type: array
+        items: { type: object, properties: { name: { type: string }, plan: { type: string } } }
+---
+# Named: the form's model and the mutation's input are one shape.
+kind: Telo.JsonSchema
+metadata: { name: ImportRequest }
+schema:
+  type: object
+  required: [files, plan]
+  properties:
+    files:
+      type: array
+      title: CSV files
+      minItems: 1
+      maxItems: 5
+      items: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+    plan: { type: string, title: Plan, enum: [free, pro, team] }
+---
+# Named: the form and the button both send it.
+kind: Ui.Mutation
+metadata: { name: importMutation }
+inputModel: !ref ImportRequest
+outputModel:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [imported], properties: { imported: { type: integer } } }
+url: /api/import
+invalidates: [/api/accounts]
+---
+kind: Multipart.Decoder
+metadata: { name: uploadDecoder }
+---
+kind: Telo.Sequence
+metadata: { name: importAccounts }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [body, contentType]
+    additionalProperties: false
+    properties:
+      body: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+      contentType: { type: string }
+steps:
+  - name: parts
+    invoke: !ref uploadDecoder
+    inputs:
+      input: !cel "inputs.body"
+      contentType: !cel "inputs.contentType"
+      maxPartBytes: 1048576
+  - name: lines
+    invoke:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [text], properties: { text: { type: string } } }
+      value: !cel >-
+        inputs.text.split('\n').filter(l, l.trim() != '')
+    inputs:
+      text: !cel >-
+        steps.parts.result.parts.filter(p, has(p.name) && p.name == 'files').map(p, string(p.content)).join('\n')
+  - name: store
+    invoke: !ref insertRows
+    inputs:
+      lines: !cel "steps.lines.result"
+      plan: !cel "string(steps.parts.result.parts.filter(p, has(p.name) && p.name == 'plan')[0].content)"
+outputs:
+  imported: !cel "size(steps.lines.result)"
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+openapi: { info: { title: Account import, version: 1.0.0 } }
+mounts:
+  - { path: /api, mount: !ref routes }
+  - { path: /docs, mount: { kind: Http.Reference } }
+  - path: /
+    mount:
+      kind: UiReact.App
+      title: Account import
+      theme: !ref UiReact.defaultTheme
+      pages:
+        - kind: Ui.Page
+          path: /
+          title: Accounts
+          width: contained
+          children:
+            - { type: text, text: Import, style: title }
+            - type: composite
+              ref:
+                kind: Ui.Form
+                model: !ref ImportRequest
+                fields:
+                  - { kind: Ui.FileField, property: files, display: dropzone, mediaTypes: [text/csv], maxBytes: 1048576 }
+                  - plan
+                onSubmit:
+                  mutation: !ref importMutation
+                  inputs: { files: !cel "values.files", plan: !cel "values.plan" }
+                  label: Import
+                afterSubmit: again
+            - type: button
+              action:
+                mutation: !ref importMutation
+                inputs: { files: !cel "[prompt.file]", plan: free }
+                label: Import one file on the free plan
+                prompt:
+                  kind: Ui.Prompt
+                  model:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [file]
+                      properties: { file: { title: CSV file, x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+                  fields:
+                    - { kind: Ui.FileField, property: file, mediaTypes: [text/csv], maxBytes: 1048576 }
+            - { type: text, text: Rows, style: title }
+            - type: query
+              query:
+                kind: Ui.Query
+                model:
+                  kind: Telo.JsonSchema
+                  schema:
+                    type: object
+                    required: [accounts]
+                    properties:
+                      accounts:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, plan]
+                          properties: { name: { type: string, title: Name }, plan: { type: string, title: Plan } }
+                reloadOn: [focus]
+                url: /api/accounts
+              content:
+                - type: list
+                  rows: !cel "data.accounts"
+                  columns:
+                    - { header: Name, value: !cel "row.name" }
+                    - { header: Plan, value: !cel "row.plan" }
+---
+kind: Http.Api
+metadata: { name: routes }
+routes:
+  - request:
+      path: /import
+      method: POST
+      schema: { body: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+    # Five files of at most 1 MiB, plus the plan part and framing.
+    maxBodyBytes: 5300000
+    handler: !ref importAccounts
+    inputs:
+      body: !cel "request.body"
+      contentType: !cel "request.headers['content-type']"
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: { imported: !cel "result.imported" }
+    catches:
+      - when: !cel "error.code == 'ERR_MULTIPART_MALFORMED'"
+        status: 400
+        content:
+          application/problem+json:
+            body: { code: !cel "error.code", detail: !cel "error.message" }
+      - when: !cel "error.code == 'ERR_MULTIPART_LIMIT_EXCEEDED'"
+        status: 413
+        content:
+          application/problem+json:
+            body: { code: !cel "error.code", detail: !cel "error.message" }
+  - request: { path: /accounts, method: GET }
+    handler: !ref query
+    inputs: { sql: "SELECT name, plan FROM accounts ORDER BY name", bindings: [] }
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: { accounts: !cel "result.rows" }

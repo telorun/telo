@@ -3,7 +3,7 @@ metadata:
   name: StreamingExportImportTest
   version: 1.0.0
   description: >-
-    Uploads a CSV of accounts to `examples/streaming-export` as multipart form data, then reads the rows the page lists. Rows carry a per-run name, because the database outlives the run.
+    Uploads two CSV files of accounts as `files` parts to `examples/streaming-export` as multipart form data, then reads the rows the page lists. Rows carry a per-run name, because the database outlives the run.
 imports:
   App: ../../../modules/app
   HttpClient: ../../../modules/http-client
@@ -35,10 +35,14 @@ steps:
     inputs:
       subtype: form-data
       parts:
-        - name: file
-          filename: accounts.csv
+        - name: files
+          filename: north.csv
           contentType: text/csv
-          content: !interpolate "${{ steps.run.result.id }}-ada,pro\n${{ steps.run.result.id }}-grace,free\n${{ steps.run.result.id }}-lin,enterprise\n"
+          content: !interpolate "${{ steps.run.result.id }}-ada,pro\n${{ steps.run.result.id }}-grace,free\n"
+        - name: files
+          filename: south.csv
+          contentType: text/csv
+          content: !interpolate "${{ steps.run.result.id }}-lin,enterprise\n"
   - name: upload
     invoke: { kind: HttpClient.Request, method: POST }
     inputs:
