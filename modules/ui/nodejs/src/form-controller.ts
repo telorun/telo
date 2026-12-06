@@ -4,6 +4,7 @@ import { sourceAt } from "./collection-source.js";
 import { effectsAt } from "./effect.js";
 import { enablementRules } from "./enablement.js";
 import { enteredFields, type GroupConfig } from "./entered-fields.js";
+import { holdsFile } from "./file-property.js";
 import { declaredModel, modelSchema } from "./model-schema.js";
 import { formWrite, type FormWriteConfig } from "./mutation-calls.js";
 import { queryId } from "./query-controller.js";
@@ -89,6 +90,12 @@ class Form implements ResourceInstance {
         throw new RuntimeError(
           "ERR_UI_FORM_AUTOSAVE_NOT_IDEMPOTENT",
           `${owner}: 'autosave' runs a mutation whose method is 'POST', which creates a record each time the values settle or a failed write is sent again. Autosave a 'PUT', or a 'PATCH' sending the whole record, or run the 'POST' from 'onSubmit'.`,
+        );
+      }
+      if (holdsFile(write.mutation.schema)) {
+        throw new RuntimeError(
+          "ERR_UI_FORM_AUTOSAVE_FILE_UNSUPPORTED",
+          `${owner}: 'autosave' runs a mutation whose input holds files, which autosave would re-send on every change. Send them with 'onSubmit'.`,
         );
       }
       saving = {

@@ -499,7 +499,7 @@ function compare(
     const other = sourceType ? target : source;
     // A target admitting text is satisfied by a source declaring a string: it is read
     // through the target's encoding where it arrives, and refused there if it does not.
-    if (targetType?.entry?.acceptsText !== undefined && source.type === "string") return;
+    if (targetType?.entry?.acceptsText !== undefined && writtenJsonTypes(source).includes("string")) return;
     // A `fromHost` type is made only by anchoring, so its base does not satisfy
     // it: a target declaring one is refused by any source that says what it is.
     if (
@@ -511,25 +511,26 @@ function compare(
       );
       return;
     }
-    if (declared.entry && typeof other.type === "string") {
+    const otherTypes = writtenJsonTypes(other);
+    if (declared.entry && otherTypes.length > 0) {
       const base = celBaseOfValueType(declared.entry);
       const asJson = base === undefined ? undefined : declared.entry.base;
       const fits =
         asJson !== undefined &&
-        (sourceType ? jsonTypeSatisfies(asJson, other.type) : jsonTypeSatisfies(other.type, asJson));
+        otherTypes.some((type) => (sourceType ? jsonTypeSatisfies(asJson, type) : jsonTypeSatisfies(type, asJson)));
       if (!fits) {
         issues.push(
           `${path || "/"}: value type mismatch — ${
             sourceType ? `${roles.source} is` : `${roles.target} expects`
-          } '${declared.name}', ${sourceType ? `${roles.target} expects` : `${roles.source} is`} '${other.type}'`,
+          } '${declared.name}', ${sourceType ? `${roles.target} expects` : `${roles.source} is`} '${otherTypes.join(" | ")}'`,
         );
         return;
       }
     }
   }
 
-  // Only flag definite primitive type clashes; a union `type` says too little
-  // to judge, and an absent one is read off the node's `const` / `enum` values.
+  // Only flag definite type clashes: no type one side may hold is one the other
+  // takes. An absent `type` is read off the node's `const` / `enum` values.
   const sourceTypes = declaredJsonTypes(source, false);
   const targetTypes = declaredJsonTypes(target, true);
   if (
@@ -650,15 +651,20 @@ function declaresOwnDefault(property: unknown): boolean {
 }
 
 /**
- * The one JSON type a node declares, or with no `type` the types of its listed
+ * The JSON types a node declares, or with no `type` the types of its listed
  * values; empty when it says too little to judge. A listed integer is read as a
  * `number` on the receiving side, since a source declared `number` may hold it.
  */
 function declaredJsonTypes(schema: Record<string, any>, receiving: boolean): string[] {
-  if (typeof schema.type === "string") return [schema.type];
-  if (schema.type !== undefined) return [];
+  if (schema.type !== undefined) return writtenJsonTypes(schema);
   const listed = literalJsonTypes(schema);
   return receiving ? [...new Set(listed.map((type) => (type === "integer" ? "number" : type)))] : listed;
+}
+
+/** The JSON types a node's `type` keyword names, one or a list. */
+function writtenJsonTypes(schema: Record<string, any>): string[] {
+  const written: unknown[] = Array.isArray(schema.type) ? schema.type : [schema.type];
+  return written.filter((type): type is string => typeof type === "string");
 }
 
 /** The values a node allows when it lists them (`const`, `enum`), or undefined. */

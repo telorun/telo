@@ -56,7 +56,7 @@ tokens only.
 ## The controls
 
 `Radix.controls` implements fifteen controls of
-[`ui_react_controls-6`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/) in one browser
+[`ui_react_controls-7`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/) in one browser
 entry, `@telorun/ui-react-radix`, which leaves only `react`,
 `react/jsx-runtime` and `react-dom` to the page:
 
@@ -79,8 +79,9 @@ Every control that has a size takes it as the required `size` prop and carries i
 | `Tabs` | Radix's tabs, chosen by Enter, Space or a press |
 | `Icon` | Lucide's glyphs |
 
-Every other control — the text boxes, dates and times, tags, ranges,
-switches, sliders and option groups — is the renderer's built-in. The
+Every other control — the text boxes, dates and times, tags, file fields, ranges,
+switches, sliders and option groups — is the renderer's built-in; the theme
+styles the file field's parts all the same. The
 mechanics the fifteen need (where a list, a panel or a dialog sits, its
 stacking and size) are the stylesheet the entry builds, which the application places in
 the `telo.control` layer in place of the built-ins' own.

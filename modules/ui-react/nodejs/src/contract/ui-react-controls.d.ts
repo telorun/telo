@@ -99,6 +99,37 @@ export interface TagsInputProps extends Semantics {
   onChange(values: string[]): void;
 }
 
+/** A file the control lists: a key the renderer issues, and the finished texts shown for it. */
+export interface ChosenFile {
+  key: string;
+  name: string;
+  /** Its size as a person reads it, in the page's language. */
+  sizeText: string;
+  /** The accessible name of its remove button. */
+  removeLabel: string;
+}
+
+export interface FileInputProps extends Semantics {
+  /** The look: a button choosing files, or a dropzone that also chooses when pressed. */
+  display: "button" | "dropzone";
+  /** Whether several files are chosen at once. */
+  multiple: boolean;
+  /** The picker's filter, as an `<input accept>` reads it, or `""` for none. */
+  accept: string;
+  /** The files chosen so far, in order. */
+  files: ChosenFile[];
+  /** What the choosing button or the dropzone reads. */
+  chooseLabel: string;
+  /** What the drop mark reads while files would land on this field. */
+  dropLabel: string;
+  /** Whether files dragged anywhere on the window would land on this field. */
+  dropping: boolean;
+  /** Files the person picked or dropped, to admit or refuse: the renderer judges them. */
+  onFiles(files: File[]): void;
+  /** The files left after one is removed, as given. */
+  onChange(files: ChosenFile[]): void;
+}
+
 /** A range as its two dates hold it: `YYYY-MM-DD`, or `""`. */
 export interface DateRange {
   from: string;
@@ -482,7 +513,7 @@ export interface IconProps {
   name: IconName;
 }
 
-/** The control set of `ui_react_controls-6`: a module implementing any of them
+/** The control set of `ui_react_controls-7`: a module implementing any of them
  *  exports each under its name. */
 export interface Controls {
   TextInput: ComponentType<TextInputProps>;
@@ -492,6 +523,7 @@ export interface Controls {
   DateTimeInput: ComponentType<DateTimeInputProps>;
   TimeInput: ComponentType<TimeInputProps>;
   TagsInput: ComponentType<TagsInputProps>;
+  FileInput: ComponentType<FileInputProps>;
   DateRangeInput: ComponentType<DateRangeInputProps>;
   RangeCalendar: ComponentType<RangeCalendarProps>;
   Checkbox: ComponentType<CheckboxProps>;

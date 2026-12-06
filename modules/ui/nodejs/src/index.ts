@@ -215,6 +215,7 @@ export { DateRangeFilterController } from "./filter-kind.js";
 export {
   ChoiceFieldController,
   DateRangeFieldController,
+  FileFieldController,
   InputFieldController,
   KeyValueFieldController,
   ParsedTextFieldController,

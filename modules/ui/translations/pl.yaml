@@ -189,6 +189,8 @@ messages:
   format: Nie jest prawidłową wartością w formacie {$format}
   additionalProperties: Nie jest tu oczekiwane
   propertyNames: "Ma niedozwoloną nazwę: {$propertyName}"
+  maxBytes: "Plik {$name} przekracza {$limit}."
+  mediaTypes: "Plik {$name} nie jest żadnego z typów: {$allowed}."
   chatMessage: "Wiadomość"
   chatComposerHint: "Enter wysyła, Shift+Enter dodaje nowy wiersz"
   chatSend: "Wyślij"
@@ -276,3 +278,8 @@ messages:
   removeEntry: "Usuń wpis"
   duplicateKey: "Inny wpis ma ten klucz"
   emptyKey: "Klucz jest wymagany"
+  fileChoose: "Wybierz plik"
+  fileChooseMultiple: "Wybierz pliki"
+  fileDrop: "Upuść plik tutaj"
+  fileDropMultiple: "Upuść pliki tutaj"
+  fileRemove: "Usuń: {$name}"

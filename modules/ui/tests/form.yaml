@@ -359,6 +359,7 @@ steps:
                 - { path: { value: /api/archive }, pathParams: {}, queryParams: {} }
                 - { path: { value: "/api/months/{month}/**" }, pathParams: { month: { expression: input.month, chain: { root: input, path: [month] } } }, queryParams: {} }
               concurrency: serial
+              contentType: application/json
             inputs: { month: { expression: values.month, chain: { root: values, path: [month] } } }
             label: { text: Generate, context: null, lang: und, computed: false }
             result:
@@ -390,6 +391,7 @@ steps:
                         consumed: []
                         invalidates: []
                         concurrency: parallel
+                        contentType: application/json
                       label: { text: Archive, context: null, lang: und, computed: false }
                       prompt: null
                       onSuccess: [{ type: navigate, href: { path: { value: /files }, pathParams: {}, queryParams: {} } }]

@@ -1,0 +1,11 @@
+units:
+  analyzer: Added
+body: "A schema-valued slot may be marked `x-telo-serializable: multipart/form-data`:
+  its values are sent as a multipart body, one part per top-level property, so a
+  top-level byte stream (`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`), or a
+  top-level `array` whose `items` is one, is allowed as a part of its own, and every
+  other live value — below the top, or a top-level stream of anything but bytes — is
+  `SCHEMA_NOT_SERIALIZABLE`, the message saying to move it to the top or declare it as
+  the data it carries. `SERIALIZABLE_ANNOTATION_INVALID` now refuses any value but
+  `true` or `multipart/form-data`. `isMultipartFileMember` is the exported predicate for
+  a top-level file member."

@@ -30,7 +30,7 @@ exports:
     - specifier: "@telorun/ui-react-radix"
       path: ./browser/ui-react-radix.js
       source: ./nodejs/src/controls/index.ts
-      abi: ui_react_controls-6
+      abi: ui_react_controls-7
       external: [react, react/jsx-runtime, react-dom]
       exports:
         [

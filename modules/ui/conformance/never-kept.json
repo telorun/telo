@@ -1,0 +1,110 @@
+{
+  "description": "Whether a record keeps a property in an address or a state store: never for a `writeOnly` property, a file or a list of files. Held by `Ui.neverKept` and its TS twin.",
+  "rows": [
+    {
+      "name": "a string",
+      "property": {
+        "type": "string"
+      },
+      "neverKept": false
+    },
+    {
+      "name": "a write-only string",
+      "property": {
+        "type": "string",
+        "writeOnly": true
+      },
+      "neverKept": true
+    },
+    {
+      "name": "a string that is not write-only",
+      "property": {
+        "type": "string",
+        "writeOnly": false
+      },
+      "neverKept": false
+    },
+    {
+      "name": "a byte stream",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": "Telo.Bytes"
+        }
+      },
+      "neverKept": true
+    },
+    {
+      "name": "a write-only byte stream",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": "Telo.Bytes"
+        },
+        "writeOnly": true
+      },
+      "neverKept": true
+    },
+    {
+      "name": "an array of byte streams",
+      "property": {
+        "type": "array",
+        "items": {
+          "x-telo-type": {
+            "name": "Telo.Stream",
+            "of": "Telo.Bytes"
+          }
+        }
+      },
+      "neverKept": true
+    },
+    {
+      "name": "a write-only array of strings",
+      "property": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "writeOnly": true
+      },
+      "neverKept": true
+    },
+    {
+      "name": "an array of strings",
+      "property": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "neverKept": false
+    },
+    {
+      "name": "a stream of strings",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": "Telo.String"
+        }
+      },
+      "neverKept": false
+    },
+    {
+      "name": "a byte stream written as a node annotation",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": {
+            "x-telo-type": "Telo.Bytes"
+          }
+        }
+      },
+      "neverKept": true
+    },
+    {
+      "name": "a boolean schema",
+      "property": true,
+      "neverKept": false
+    }
+  ]
+}

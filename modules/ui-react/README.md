@@ -109,6 +109,10 @@ by a React renderer this module ships prebuilt.
   page the two are placed; a form with an `autosave` saves a draft as it is
   edited — one write at a time, newest values last, a retry button after a
   failure — and asks before it is left unsaved.
+- **Files are uploaded from a form.** A file field takes one file or a list, by
+  a picker button or a dropzone and by files dropped anywhere on the window;
+  each file is checked in the page for its media type and size before it is
+  taken, and the form is sent as `multipart/form-data` when its mutation says so.
 - **Lists are entered, not just shown.** A list property is a group of options
   or typed tags, in every form.
 - **Served in the viewer's language.** Every text — page titles, labels, a

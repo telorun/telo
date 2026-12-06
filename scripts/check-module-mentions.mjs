@@ -51,12 +51,13 @@ export const SCOPE = [
  * refused. Compared in normalized form: lower case, separators removed.
  */
 // "metrics" is the kernel's own signal (the `metrics:` block), though a metrics module exists.
+// "multipart" is the media type `x-telo-serializable: multipart/form-data` names.
 const GENERIC_NAMES = new Set([
   "ai", "apikey", "app", "assert", "auth", "blob", "broadcast", "cache", "channel",
   "codec", "collection", "config", "console", "container", "crud", "crypto", "data",
   "datamodel", "desktop", "dev", "docker", "domain", "durable", "embedding",
   "filesystem", "font", "fs", "graph", "gzip", "html", "idempotency", "identity",
-  "image", "javascript", "lease", "log", "mediatype", "metrics", "openai", "otlp", "pdf",
+  "image", "javascript", "lease", "log", "mediatype", "metrics", "multipart", "openai", "otlp", "pdf",
   "postgres", "protection", "queue", "queues", "recordstream", "run", "scheduler",
   "session", "shell", "sql", "sqlite", "stream", "tar", "test", "timer", "type", "ui",
   "watch", "yaml",

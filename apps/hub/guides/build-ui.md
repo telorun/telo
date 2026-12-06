@@ -7,8 +7,7 @@ Rules:
 
 - **No frontend code, and no `JS.Script`.** A screen is declared kinds; a
   component of your own is a library's browser entry.
-- **Exact schemas and `imports:` lines** of `ui`, `ui-react`, `http-server`,
-  `data-model` and (admin screens) `crud` / `crud-ui`: the hub's `get_kinds`.
+- **Exact schemas and `imports:` lines**: the hub's `get_kinds`.
 - **The API comes first.** A screen calls routes, never a database.
 
 ## When a screen is the answer
@@ -77,13 +76,12 @@ List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
 - `layout` is the `Ui.PageLayout` every page is drawn in (omitted: no chrome):
   `{ width?, header?, aside?, footer? }`; a page's `{ page, layout: { kind:
   Ui.PageLayout } }` has none. `notFound` is the nodes drawn for an unknown
-  path. Layout regions read `request`; they withhold `params`/`query`.
+  path. Layout regions withhold `params`/`query`.
 - A `pane` node `{ type: pane, ref }` places a `Ui.Pane` (chrome answering one
   node). `Ui.Navbar { title?, start?, end?, navigation, placement? }` is the
   header row (`placement`: `Ui.HeaderNavigation` default, `Ui.OverlayNavigation`,
   `Ui.TabBarNavigation`). `Ui.NavigationColumn { navigation, state? }` in an
-  aside is a column, a rail when folded. A composite's regions withhold `request`:
-  read it in a page or layout region.
+  aside is a column, a rail when folded.
 - A path segment may be a variable: `/reviews/{id}` (a literal wins); the
   page's nodes read `params.id`, and `telo check` refuses a missing one. A
   navigation `page` entry cannot name such a page: reach it with a `to`.
@@ -126,8 +124,7 @@ A page's `children` are nodes:
 Every node takes `style` (not `tabs`; one or a list of `title`,
 `heading`, `subheading`, `muted`, `strong`, `accent`, `danger`, `warning`, `success`),
 `when` (a boolean: is the node delivered, decided on the server),
-`visible` (a boolean `!cel` deciding in the browser whether it is drawn; see *Reads and
-conditions*) and `fill: true` (reach the page's bottom; the innermost
+`visible` (a boolean `!cel` deciding in the browser whether it is drawn) and `fill: true` (reach the page's bottom; the innermost
 filling node scrolls; not on menu items).
 
 **Markdown.** A `markdown` node draws GFM, never raw HTML.
@@ -156,7 +153,8 @@ queryParams?, surface? }` opens a listed page over this one in any
 `press: { to, label }`, `label` a required text (`{ text: "Open {$title}",
 values: { title: !cel "row.title" } }`). A destination reads only the roots bound where it is written.
 
-**Per request.** In a page's `children` and a layout's regions, `when` and leaf
+**Per request.** In a page's `children` and a layout's regions (never a
+composite's), `when` and leaf
 values (`text`, `src`, `alt`, `markup`, `style`; never a `to`) may be `!cel` over
 `request.headers` (lower-case) and `request.ip`.
 
@@ -323,7 +321,8 @@ search: { property: name, operator: contains }
 
 `value` is a property the collection filters with `in`; `filters` may read
 `values`. A relation property gets a picker unless you write the field.
-`groups` keep fields together; `state: { key }` keeps values.
+`groups` keep fields together; `state: { key }` keeps values, shared by entries
+sharing the key.
 
 A record's screens are **pages**. The edit page reads the record in a `query`
 node and holds the form; `create` / `edit` open them:
@@ -359,7 +358,6 @@ edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "ro
 - `surface` is a **kind**: `Ui.Dialog` (default), `Ui.Drawer`, `Ui.Popover`,
   `Ui.InlineSurface`, `Ui.Panel`; `address: { name }` reopens it after a
   reload, `compact` is the overlay below `compactBelow`.
-- Entries sharing a `state` key share kept values.
 - **`ui` owns every default.** Leave a key out; never restate a default.
 
 ## Writes — `Ui.Mutation` and its calls
@@ -410,7 +408,7 @@ rowActions:
   `params`, `query`, `data`, `prompt`; `inputModel` reads it as `input`.
 - `confirm` asks first; `prompt` is a `Ui.Prompt { model, fields?, groups? }`, a
   dialog whose entries `inputs` reads as `prompt.<name>`. `enabled` is a rule `{ condition, message }` or a list of them: pressable while
-  every condition holds, else the first failing `message` shows in a tooltip on the focusable button.
+  every condition holds, else the first failing `message` is its tooltip.
 - `result:` is a node tree over `result` (typed from `outputModel`) and `input`,
   drawn where the call ran; `failure:` over `error` (`status`, `code`,
   `message`) and `input`, left out it shows code and message.
@@ -426,6 +424,14 @@ runs a write (`inputs` read `values` and the placement roots, `form` too); the f
 `onFailure` over `values`, `error` on failure. `autosave:
 { mutation, inputs, debounce? }` saves as values settle and must replace (`PUT`;
 a `POST` is refused); `clearAnswerOn` clears answers. `record` excludes both.
+
+A `Ui.FileField` takes one file over a byte-stream property
+(`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`) or several over an array
+of them; `display: dropzone` (default `button`), `mediaTypes`, `maxBytes`, and a
+drop anywhere on the window reaches it. The write is sent as
+`multipart/form-data`, one part per file; decode the route's byte-stream body
+with `Multipart.Decoder`. A file is never kept or autosaved, and sits only at the
+input's top level.
 
 A `Ui.Query` or `Ui.Listing` with `form: !ref f` reads the form's settled valid
 record as `form` (`body: { period: !cel "form.period" }`).
@@ -469,8 +475,7 @@ by a `query` node. A sign-in gate is an inline query plus conditions:
   `5s`; also on `Ui.Listing`) reads on a timer, `reloadOn: [focus]` on focus,
   `[unauthorized]` on a 401 in the node's trees.
 - A condition is real CEL over the roots in scope, evaluated in the browser and
-  checked before the app runs: pure functions, `json`, `base64Encode` /
-  `base64Decode` pass; hashes, `now()`, `uuidv4()`, `secrets`, `resources` and
+  checked before the app runs: pure functions pass; hashes, `now()`, `uuidv4()`, `secrets`, `resources` and
   `request` are refused. A null or missing member is nothing; any other failure
   draws a quiet "Unavailable".
 - Roots: `data` (a query's `content`), `error` (its `failure`), `query`,
@@ -478,7 +483,7 @@ by a `query` node. A sign-in gate is an inline query plus conditions:
   `clock` and `locale`: today is `dateIn(clock.now, locale.timeZone)`,
   never `now()`. A column whose value is not a plain chain needs a `header`.
 - A field's `visible` reads `values`: a hidden field is not sent, but a required
-  property still blocks submitting. An action's `enabled` is the rule or list above.
+  property still blocks submitting.
 - Identity is the server's: decide delivery with `request.principal` in `when`,
   and read who is signed in through a query (`data.signedIn`).
 
@@ -556,10 +561,9 @@ source: !ref tasksSource }`.
 
 A board's `move` names a mutation over a route of your own.
 
-**Hand-build instead** for chosen columns, a row style, a page size, fewer
-filters, a filter's `pinned` / `control` / `default` / `values`, presets or row
-actions: the create and edit pages, a `Ui.Listing`
-over the `list` shape and a `Ui.Filters` holding it.
+**Hand-build instead** (a `Ui.Filters` holding a `Ui.Listing` over the `list`
+shape, plus the pages) for columns, row styles, page size, filter options,
+presets or row actions.
 
 ## Themes, styling and custom components
 
@@ -572,8 +576,8 @@ Change the look in this order and stop at the first that works.
 2. **`defaults`** on the App, the same key for every element of a kind:
    `defaults: { size: sm }` is a compact screen, `defaults: { elements: {
    dialog: { size: lg } } }` bigger dialogs. Top-level `size` is the control
-   step; `elements` holds one entry per element (`button`, `listing`, `form`,
-   `dialog`, `drawer`, `panel`, `popover`, `aside`, `page`, `time`, …) with its
+   step; `elements` holds one entry per element (`button`, `listing`, `dialog`,
+   `page`, …) with its
    own members. Checked before the app runs, kept across themes. Never size one
    kind of element with a token or CSS.
 3. **`tokens`**: what a step, colour or corner measures for the brand
@@ -590,7 +594,7 @@ Change the look in this order and stop at the first that works.
   `tokens:` is the brand over it: a `Ui.DesignTokens`, or a list of `{ tokens, when? }`.
 - **Control sets.** A theme's `controls` lists `UiReact.Controls` sets, each
   declared by the library shipping its browser entry; no two implement one
-  control. The sixteen inline controls may be replaced singly, the eleven
+  control. The seventeen inline controls may be replaced singly, the eleven
   layer controls (selects, menus, dialogs, …) only as one unit. `ui-react-radix` exports `theme`.
 - **Stylesheets** (last resort). Everything drawn carries `data-telo-part`; a stylesheet passes `CheckTheme`: tokens only, a rule per `data-size`.
 - **Custom components.** A library ships a browser entry (`abi: ui_react-1`: a
@@ -608,7 +612,7 @@ Change the look in this order and stop at the first that works.
 
 ## A desktop app
 
-Keep the application deployable and wrap it: a second `Telo.Application` runs it with `App.Instance`, declares a `Telo.DesktopHost` need and opens a `Desktop.Window` per screen.
+Wrap the deployable application: a second `Telo.Application` runs it with `App.Instance`, declares a `Telo.DesktopHost` need and opens a `Desktop.Window` per screen.
 
 ## Testing a screen
 
@@ -625,4 +629,3 @@ Start the app with `App.Instance` in a `Telo.Sequence`'s `with:` and request its
 ## Before you finish
 
 - `telo check` is clean.
-- Every listing, filter bar and action names a route answering its contract.

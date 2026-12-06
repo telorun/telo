@@ -147,6 +147,8 @@ messages:
   format: Is geen geldige {$format}
   additionalProperties: Wordt hier niet verwacht
   propertyNames: "Heeft een niet-toegestane naam: {$propertyName}"
+  maxBytes: "{$name} is groter dan {$limit}."
+  mediaTypes: "{$name} is geen van deze typen: {$allowed}."
   chatMessage: "Bericht"
   chatComposerHint: "Enter om te verzenden, Shift+Enter voor een nieuwe regel"
   chatSend: "Verzenden"
@@ -234,3 +236,8 @@ messages:
   removeEntry: "Item verwijderen"
   duplicateKey: "Een ander item heeft deze sleutel"
   emptyKey: "Een sleutel is vereist"
+  fileChoose: "Bestand kiezen"
+  fileChooseMultiple: "Bestanden kiezen"
+  fileDrop: "Zet het bestand hier neer"
+  fileDropMultiple: "Zet de bestanden hier neer"
+  fileRemove: "{$name} verwijderen"

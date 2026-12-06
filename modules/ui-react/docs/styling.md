@@ -762,6 +762,19 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `entry-remove` | the button removing a row, or a value held read-only |
 | `held-value` | a value a field holds that its control cannot enter, one of another branch of a union, drawn read-only as its JSON with an `entry-remove` button |
 
+### File input
+
+| Part | Is |
+| --- | --- |
+| `files` | a file field's control: the look choosing, the files chosen and the drop mark |
+| `files-choose` | the `button` look: the button opening the file picker, an icon beside its text |
+| `files-dropzone` | the `dropzone` look: a larger target for dropped files, which opens the picker when pressed |
+| `files-drop` | the mark over the field while dragged files would land on it |
+| `file` | one chosen file |
+| `file-name` | its name |
+| `file-size` | its size, as text |
+| `file-remove` | the button removing it, an icon |
+
 ### Picker
 
 | Part | Is |
@@ -1055,7 +1068,7 @@ listed.
 | `data-record="…"` | `true`: a link drawn from a record's own content — a layout's content, a column's or value's `to` — and never from a relation's label, a call's answer or a form; absent otherwise | `link` |
 | `data-selected="…"` | `true`, while a link or press the record draws leads to where the viewer is — moving to the current location, with the same address and query, or opening the page open in a surface now — and never by a relation's label; absent otherwise | `table-row`, `list-item`, `card`, `board-card`, `calendar-event`, `timeline-bar`, `tree-item` |
 | `data-align="…"` | `start`, `center`, `end` — a popover's, along its side; a table column's alignment; where along its edge the toaster sits | `surface`, `markdown-table-header-cell`, `markdown-table-cell`, `toaster` |
-| `data-modal="…"` | `true`, `false` — a dialog's or a drawer's | `surface` |
+| `data-modal="…"` | `true`, `false` — a dialog's, a drawer's or a confirmation's | `surface` |
 | `data-sorted="…"` | `asc`, `desc` | `table-header-cell`, `listing-sort-option` |
 | `data-width="…"` | `contained`, `full`: on `page`, how wide the page's content is drawn, as its page document says — the page's own `width`, else the application's `defaults.elements.page.width` — the last page's while the next loads, absent on a path no page declares; on `header` and `footer`, how wide its content is drawn — the layout's `width`, else the application's `defaults.elements.page.width` — the same on every page | `header`, `footer`, `page` |
 | `data-actions="…"` | `inside`, `outside`: where the composer's buttons sit | `chat-composer` |
@@ -1131,8 +1144,10 @@ record's element — a `table-row`, `list-item`, `card`, `board-card`,
 
 A surface carries only the attributes its kind has: `data-side` on a drawer, a
 popover and a panel, `data-size` — a width — on a dialog, a drawer and a panel,
-`data-align` on a popover, `data-modal` on a dialog and a drawer. On `surface`
-these hold what the application declared; a tooltip and a choice list carry a
+`data-align` on a popover, `data-modal` on a dialog, a drawer and a confirmation. On `surface`
+these hold what the application declared (a dialog and a drawer that declare no
+`modal` are `data-modal="true"`, a confirmation always is; the window's file drop
+reads it to find the topmost modal layer); a tooltip and a choice list carry a
 `data-side` and a `data-align` of their own, set by the primitive to where it
 placed them.
 

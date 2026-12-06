@@ -96,9 +96,17 @@ turns what it produces into a web application.
   (`UI_FIELD_UNSUPPORTED`), a field kind whose control or options do not fit
   its property — judged by the kind itself, from whichever module it comes —
   a form clearing its answer on a property its model does not have
-  (`UI_FORM_CLEAR_UNKNOWN_PROPERTY`) and an autosave over a `POST`
-  (`UI_FORM_AUTOSAVE_NOT_IDEMPOTENT`) are reported by `telo check`, and
+  (`UI_FORM_CLEAR_UNKNOWN_PROPERTY`), kept state naming a property that is
+  never kept (`UI_STATE_FIELD_NOT_KEPT`), an autosave over a `POST`
+  (`UI_FORM_AUTOSAVE_NOT_IDEMPOTENT`) and one sending files
+  (`UI_FORM_AUTOSAVE_FILE_UNSUPPORTED`) are reported by `telo check`, and
   refused again by the resource itself for a manifest that never passed it.
+- **A form uploads files.** A file field picks one file or several — the model
+  decides — with a button or a dropzone, takes files dropped anywhere on the
+  page, and checks their media types and size in the browser; a mutation whose
+  input holds a file is sent as multipart form data, one part per property. A
+  file below the top of a record, or in a record editor's write, is refused
+  before deploy.
 - **A write is declared once and run from anywhere.** A `Ui.Mutation` is the
   request — the record it takes, the route, the reads it invalidates, whether
   its calls run in order — and draws nothing; a row, a `button`, a markdown
@@ -165,9 +173,10 @@ turns what it produces into a web application.
 | [`Ui.Prompt`](docs/mutation.md#asking-first) | The dialog a call opens to ask for entries before its write runs, read by the call's inputs as `prompt`. |
 | [`Ui.Effect`](docs/presses.md#effects) | The contract of what happens once a write answers; `Ui.Destination`, `Ui.Toast` and `Ui.Close` are effects. |
 | [`Ui.Toast`, `Ui.Close`](docs/toasts.md) | A notification posted once a write answers — with a link and an Undo or Retry button, announced and translated — and the closing of the surface the write was pressed in. |
-| [`Ui.InputField`, `Ui.ChoiceField`, `Ui.PickerField`, `Ui.DateRangeField`, `Ui.ParsedTextField`, `Ui.ObjectField`, `Ui.KeyValueField`](docs/field-kinds.md) | A form's or a prompt's fields: a named control, a choice or a picker over options read from an API, a date range with presets, a structured value edited as text through two routes of the application, an object property entered as a nested record over a model of its own, a map entered as key–value rows. |
+| [`Ui.InputField`, `Ui.ChoiceField`, `Ui.PickerField`, `Ui.DateRangeField`, `Ui.ParsedTextField`, `Ui.ObjectField`, `Ui.KeyValueField`, `Ui.FileField`](docs/field-kinds.md) | A form's or a prompt's fields: a named control, a choice or a picker over options read from an API, a date range with presets, a structured value edited as text through two routes of the application, an object property entered as a nested record over a model of its own, a map entered as key–value rows, one file or several picked or dropped. |
 | [`Ui.DateRangePresets`](docs/date-range-presets.md) | A shared list of named periods a date range offers, with the pins, the default and the week start, and where each viewer's own pins are kept. |
 | [`Ui.Field`](docs/field-kinds.md#uifield) | The contract every field kind answers through, judging its own fit to the model it is placed in. |
+| [`Ui.controlFits`, `Ui.fileCardinality`, `Ui.neverKept`](docs/field-kinds.md#uifield) | Functions a field kind of any module judges a property with: whether a control fits it, how many files it holds (`'one'`, `'many'` or `null`), and whether a record never keeps it. |
 | [`Ui.CollectionOptions`](docs/field-kinds.md#option-sources) | A field's options, read, searched and labelled through the collection contract. |
 | [`Ui.OptionSource`](docs/field-kinds.md#option-sources) | The contract every source of options provides through. |
 | [`Ui.Navigate`, `Ui.OpenPage`](docs/presses.md) | Where a link, a menu item, a column, a related record, an option, a navigation entry or a success effect goes: to an address, or to a page opened over the current one in a dialog or a drawer. |

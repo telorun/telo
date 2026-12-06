@@ -28,9 +28,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/updateUndeclared: names a collection that declares no `schemas.update` where `record.key` is written, or no `schemas.create` where it is not"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeUnknown: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUnknown: has a `model` property its write cannot carry"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeType: has a `model` property its write cannot carry"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
@@ -46,9 +46,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/updateUndeclared: names a collection that declares no `schemas.update` where `record.key` is written, or no `schemas.create` where it is not"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeUnknown: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUnknown: has a `model` property its write cannot carry"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeType: has a `model` property its write cannot carry"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
@@ -65,9 +65,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/updateUndeclared: names a collection that declares no `schemas.update` where `record.key` is written, or no `schemas.create` where it is not"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeUnknown: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUnknown: has a `model` property its write cannot carry"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeType: has a `model` property its write cannot carry"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
@@ -84,9 +84,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/updateUndeclared: names a collection that declares no `schemas.update` where `record.key` is written, or no `schemas.create` where it is not"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeUnknown: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUnknown: has a `model` property its write cannot carry"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeType: has a `model` property its write cannot carry"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
@@ -103,9 +103,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/updateUndeclared: names a collection that declares no `schemas.update` where `record.key` is written, or no `schemas.create` where it is not"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeUnknown: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUnknown: has a `model` property its write cannot carry"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeType: has a `model` property its write cannot carry"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
@@ -122,9 +122,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/updateUndeclared: names a collection that declares no `schemas.update` where `record.key` is written, or no `schemas.create` where it is not"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeUnknown: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUnknown: has a `model` property its write cannot carry"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeType: has a `model` property its write cannot carry"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED
@@ -141,9 +141,9 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.Form/updateUndeclared: names a collection that declares no `schemas.update` where `record.key` is written, or no `schemas.create` where it is not"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeUnknown: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeUnknown: has a `model` property its write cannot carry"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.Form/shapeType: has a `model` property the collection's `schemas.create` does not declare, or declares with another type"
+      message: "Ui.Form/shapeType: has a `model` property its write cannot carry"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/shapeUpdateUnknown at 'record.source': required by Ui.CollectionSource \u2014 has a `model` property the collection's `schemas.update` does not declare, or declares with another type"
     - code: REFERRER_RULE_VIOLATED

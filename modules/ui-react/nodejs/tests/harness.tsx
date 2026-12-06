@@ -50,6 +50,29 @@ export function wire(node: unknown): any {
   );
 }
 
+/** The parts of a multipart body, in order: a file by its name, media type and size, any other by its value and the media type it declares. */
+async function multipartParts(body: Blob, contentType: string | null): Promise<unknown[]> {
+  const boundary = /boundary=(.+)$/.exec(contentType ?? "")?.[1];
+  if (boundary === undefined) throw new Error(`a multipart body without a boundary: ${contentType}`);
+  const text = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(body);
+  });
+  return text
+    .split(`--${boundary}`)
+    .slice(1, -1)
+    .map((part) => {
+      const [head, ...rest] = part.slice(2).split("\r\n\r\n");
+      const content = rest.join("\r\n\r\n").slice(0, -2);
+      const disposition = /^Content-Disposition: form-data; name="([^"]*)"(?:; filename="([^"]*)")?$/m.exec(head);
+      const type = /^Content-Type: (.+)$/m.exec(head)?.[1];
+      const [, name, filename] = disposition ?? [];
+      return filename === undefined ? { name, ...(type === undefined ? {} : { type }), value: content } : { name, filename, type, size: content.length };
+    });
+}
+
 /** The event stream, as the test drives it. */
 class FakeEventSource extends EventTarget {
   static latest?: FakeEventSource;
@@ -240,7 +263,9 @@ export async function render(options: {
     const url = new URL(String(input), window.location.href);
     requests.push(`${method} ${url.pathname}${url.search}`);
     if (init?.body) {
-      sent.push({ request: requests.at(-1) as string, contentType: new Headers(init.headers).get("content-type"), body: JSON.parse(String(init.body)) });
+      // A multipart body is recorded as its parts, in order.
+      const body = init.body instanceof Blob ? await multipartParts(init.body, new Headers(init.headers).get("content-type")) : JSON.parse(String(init.body));
+      sent.push({ request: requests.at(-1) as string, contentType: new Headers(init.headers).get("content-type"), body });
     }
     const forced = answers.find(([start]) => url.pathname.startsWith(start));
     if (forced) return forced[1]({ method, url, init });

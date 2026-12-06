@@ -1,0 +1,163 @@
+kind: Telo.Application
+metadata:
+  name: UiFileFieldRefusalsTest
+  version: 1.0.0
+  description: |
+    What a file field, kept state and an autosave refuse over files — a file
+    field over a property that holds no file, a file or a `writeOnly` property
+    named in kept state, an autosave sending files — statically and again when
+    the form is first read; and what existing rules refuse of a file: a bare
+    name or an input field over one, a media type written as an extension, a
+    file under a DELETE, a file read into a url and a file in a record editor's
+    write, whatever its write shapes declare. A file below the top of a record
+    that is sent — in an object field, or nested in a mutation's input — is
+    refused as not serializable.
+imports: { Assert: ../../assert }
+targets:
+  - !ref fileRules
+  - !ref fileExistingCodes
+  - !ref fileNested
+  - !ref fileObjectFieldOverTextAtRuntime
+  - !ref fileRecordWrite
+  - !ref fileRecordCreateDeclaredAtRuntime
+  - !ref fileRecordCreateOpenAtRuntime
+  - !ref fileRecordUpdateAtRuntime
+  - !ref fileOverTextAtRuntime
+  - !ref filePromptOverTextAtRuntime
+  - !ref fileKeptAtRuntime
+  - !ref fileSecretKeptAtRuntime
+  - !ref fileFiltersSecretKeptAtRuntime
+  - !ref fileAutosaveAtRuntime
+---
+kind: Assert.Manifest
+metadata: { name: fileRules }
+source: ./__fixtures__/invalid/file-fields/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/fileOverText at 'fields[1]': required by Ui.FileField — enters a property that is neither a byte stream nor a list of them"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Prompt/promptFileOverText at 'fields[1]': required by Ui.FileField — enters a property that is neither a byte stream nor a list of them"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/filesKept: names a property under `state.fields` that is never kept"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/secretKept: names a property under `state.fields` that is never kept"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Filters/filtersSecretKept: names a property under `policy.state.fields` that is never kept"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/autosaveFiles: autosaves over a mutation whose input holds files"
+---
+# Files the rules older than the file field refuse, statically; each rule's own
+# runtime twin is pinned beside the rule.
+kind: Assert.Manifest
+metadata: { name: fileExistingCodes }
+source: ./__fixtures__/invalid/file-existing-codes/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/fileBare at 'fields[0]': lists a property no control can enter"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/fileInput at 'fields[0]': required by Ui.InputField — asks for a control its property cannot be entered with"
+    - code: SCHEMA_VIOLATION
+      message: "Ui.Form/mediaTypeExtension: /fields/0/mediaTypes/0 must match pattern"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Mutation/fileDeleted: is a `DELETE`, which sends no body, yet leaves an input property out of its `url`"
+    - code: CEL_TYPE_ERROR
+      message: "Ui.Mutation/fileInPath: CEL at 'url.pathParams.name' reads 'input.file', whose declared shape does not fit what the field expects: value type mismatch — source is 'Telo.Stream', target expects 'string | integer | null'."
+    - code: CEL_TYPE_ERROR
+      message: "Ui.Mutation/filesInQuery: CEL at 'url.queryParams.f' reads 'input.files', whose declared shape does not fit what the field expects: []: value type mismatch — source is 'Telo.Stream', target expects 'string | integer | number | boolean | null'."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ui.Form/recordFile: has a `model` property its write cannot carry"
+---
+# A file sits only at the top of a record that is sent.
+kind: Assert.Manifest
+metadata: { name: fileNested }
+source: ./__fixtures__/invalid/file-nested/telo.yaml
+expect:
+  errors:
+    - code: SCHEMA_NOT_SERIALIZABLE
+      message: "Ui.Form/objectFieldStream: 'model' names a shape whose values are stored or serialized, but it holds a live Telo.Stream at /scan"
+    - code: SCHEMA_NOT_SERIALIZABLE
+      message: "Ui.Mutation/nestedFile: 'inputModel' names a shape sent as multipart/form-data, but it holds a live Telo.Stream at /meta/file — only a top-level byte stream, or a top-level list of them, is sent as a part of its own; move it there, or declare it as the data it carries."
+---
+kind: Assert.Manifest
+metadata: { name: fileObjectFieldOverTextAtRuntime }
+source: ./__fixtures__/invalid/file-object-field-over-text/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "at 'fields[0].fields[1]': required by Ui.FileField — enters a property that is neither a byte stream nor a list of them"
+  runFails: "'fields[1]' enters 'scan', which is a string; a file field enters a byte stream"
+---
+# A record editor's write carries no file, whatever its write shapes declare.
+kind: Assert.Manifest
+metadata: { name: fileRecordWrite }
+source: ./__fixtures__/invalid/file-record-write/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/createDeclared: has a `model` property its write cannot carry" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/createOpen: has a `model` property" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/editDeclared: has a `model` property" }
+---
+kind: Assert.Manifest
+metadata: { name: fileRecordCreateDeclaredAtRuntime }
+source: ./__fixtures__/invalid/file-record-create-declared/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/createDeclared" }]
+  runFails: "Ui.Form 'createDeclared': 'model' declares 'file', a file, which a record editor's write — a JSON body, or a JSON merge patch with 'record.key' — cannot carry; send it with 'onSubmit' to a route that takes multipart, or remove it."
+---
+kind: Assert.Manifest
+metadata: { name: fileRecordCreateOpenAtRuntime }
+source: ./__fixtures__/invalid/file-record-create-open/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/createOpen" }]
+  runFails: "Ui.Form 'createOpen': 'model' declares 'file', a file"
+---
+kind: Assert.Manifest
+metadata: { name: fileRecordUpdateAtRuntime }
+source: ./__fixtures__/invalid/file-record-update/telo.yaml
+expect:
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/editDeclared" }]
+  runFails: "Ui.Form 'editDeclared': 'model' declares 'file', a file"
+---
+kind: Assert.Manifest
+metadata: { name: fileOverTextAtRuntime }
+source: ./__fixtures__/invalid/file-over-text/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Form/fileOverText at 'fields[1]': required by Ui.FileField" }]
+  runFails: "Ui.Form 'fileOverText': 'fields[1]' enters 'plan', which is a string; a file field enters a byte stream"
+---
+kind: Assert.Manifest
+metadata: { name: filePromptOverTextAtRuntime }
+source: ./__fixtures__/invalid/file-prompt-over-text/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Form/fileOverText at 'fields[1]': required by Ui.FileField" }]
+  runFails: "Ui.Prompt 'promptFileOverText': 'fields[1]' enters 'plan', which is a string; a file field enters a byte stream"
+---
+kind: Assert.Manifest
+metadata: { name: fileKeptAtRuntime }
+source: ./__fixtures__/invalid/file-kept/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Form/fileOverText at 'fields[1]': required by Ui.FileField" }]
+  runFails: "Ui.Form 'filesKept': 'state.fields[0]' names 'files', which is never kept, so it cannot be named in state.fields"
+---
+kind: Assert.Manifest
+metadata: { name: fileSecretKeptAtRuntime }
+source: ./__fixtures__/invalid/file-secret-kept/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Form/fileOverText at 'fields[1]': required by Ui.FileField" }]
+  runFails: "Ui.Form 'secretKept': 'state.fields[1]' names 'secret', which is never kept"
+---
+kind: Assert.Manifest
+metadata: { name: fileFiltersSecretKeptAtRuntime }
+source: ./__fixtures__/invalid/file-filters-secret-kept/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Form/fileOverText at 'fields[1]': required by Ui.FileField" }]
+  runFails: "Ui.Filters 'filtersSecretKept': 'policy.state.fields[1]' names 'secret', which is never kept, so it cannot be named in policy.state.fields"
+---
+kind: Assert.Manifest
+metadata: { name: fileAutosaveAtRuntime }
+source: ./__fixtures__/invalid/file-autosave/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Form/fileOverText at 'fields[1]': required by Ui.FileField" }]
+  runFails: "Ui.Form 'autosaveFiles': 'autosave' runs a mutation whose input holds files"

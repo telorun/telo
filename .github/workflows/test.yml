@@ -165,6 +165,12 @@ jobs:
       - name: Check the CEL package's types
         run: pnpm --filter @telorun/cel run check:types
 
+      # The extension-to-media-type table (ui's and ui-react's copy) is generated
+      # from the pinned mime-db; a hand edit, or a mime-db bump nobody regenerated
+      # for, fails here.
+      - name: Check the file extension tables
+        run: node scripts/generate-ui-file-extensions.mjs --check
+
       - name: Check module manifests
         run: pnpm run check modules/*/telo.yaml packages/runner-core/workspace-app/telo.yaml
 

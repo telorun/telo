@@ -1351,7 +1351,10 @@ A slot holding a shape whose VALUES a kind stores or serializes (a queue's
 message type) is marked `x-telo-serializable: true` beside its
 `x-telo-ref: { kind: Telo.Type, use: schema }`: a shape holding a `Telo.Stream`
 anywhere is then refused (`SCHEMA_NOT_SERIALIZABLE`, `ERR_SCHEMA_NOT_SERIALIZABLE`
-at run), naming the path to it.
+at run), naming the path to it. `x-telo-serializable: multipart/form-data`
+marks a shape sent as a multipart body: a top-level byte stream, or a top-level
+list of them, is allowed as a part of its own, and any other stream is refused
+the same way.
 
 A context binding typed from a reference (`x-telo-context-ref-from`,
 `-from-root`, `-from-ref-kind`) keeps the nullability its own node declares:
@@ -5353,7 +5356,7 @@ Where to start:
   - `ui` is the vocabulary of a screen, with no browser code in it:
     `Ui.Listing` (the records of a collection, paged and sortable, with create
     and edit presses and delete), `Ui.Form` (an object property is entered by a
-    `Ui.ObjectField` as a nested record over its own `model` and `fields`, a map by a `Ui.KeyValueField` as key–value rows), `Ui.Filters` (a filter bar over the listings
+    `Ui.ObjectField` as a nested record over its own `model` and `fields`, a map by a `Ui.KeyValueField` as key–value rows, a file or several by a `Ui.FileField` — `display: button | dropzone`, `mediaTypes` (`text/csv`, `image/*`; never `.csv`) and `maxBytes` checked in the browser, one file or a list by the model's property being a byte stream (`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`) or an array of them, never a `multiple` key; a file dropped anywhere on the window reaches the page's field; a `Ui.Mutation` whose input holds a file is sent as `multipart/form-data` automatically (one part per file, named by the property), a file is never kept in the address or a `state` store and never sits in `pathParams` / `queryParams`, a nested file is `SCHEMA_NOT_SERIALIZABLE`, the route's `maxBodyBytes` and the decoder's limits are set by hand at least as high as the field's), `Ui.Filters` (a filter bar over the listings
     inside it), `Ui.Mutation` (a write declared once — a request to a route — run from a
     button, a row, an annotation, a layout's `move` or a form), `Ui.Query` (a declared read, drawn by `query` nodes) and `Ui.View` (a
     node tree placed wherever it is needed), each reading `Telo.JsonSchema`
@@ -5511,8 +5514,8 @@ Where to start:
     layer control: a controls set implementing any layer control (`Select`,
     `MultiSelect`, `Combobox`, `Dialog`, `Drawer`, `Popover`, `Confirmation`,
     `Menu`, `Tooltip`, `Toaster`, `Navigation`) implements all eleven, built for
-    the `ui_react_controls-6` generation, which adds the `RangeCalendar` control
-    (one of the sixteen non-layer controls).
+    the `ui_react_controls-7` generation, which adds the `FileInput` control
+    (one of the seventeen non-layer controls).
   - A date range is chosen from a shared catalogue, `Ui.DateRangePresets`
     (`items: [{ name, label, from?, to? }]`, `default?`, `initialPins?`,
     `weekStart?` `monday` | `saturday` | `sunday`, `state?: { key, store }` for

@@ -1,5 +1,5 @@
 {
-  "generation": "ui_react_controls-6",
+  "generation": "ui_react_controls-7",
   "supplied": ["react", "react/jsx-runtime", "react-dom"],
   "stateAttributes": ["data-state", "data-invalid", "data-placeholder", "data-highlighted", "data-current", "data-layout", "data-fill", "data-tone", "data-edge", "data-today", "data-size"],
   "icons": [
@@ -119,6 +119,18 @@
       },
       "subParts": ["icon"],
       "intents": { "onChange": "values" },
+      "states": [{ "attribute": "data-size", "values": ["xs", "sm", "md", "lg", "xl"], "on": ["$root"] }, { "attribute": "data-invalid", "values": ["true"], "on": ["$root"] }],
+      "semantics": true,
+      "portal": []
+    },
+    "FileInput": {
+      "group": "entry",
+      "description": "Files chosen from the device's picker or dropped on it, listed with each removable: a file field, as a button or a dropzone.",
+      "props": ["size", "id", "label", "describedBy", "invalid", "required", "disabled", "display", "multiple", "accept", "files", "chooseLabel", "dropLabel", "dropping", "onFiles", "onChange"],
+      "roots": ["files"],
+      "rootProp": null,
+      "subParts": ["files-choose", "files-dropzone", "files-drop", "file", "file-name", "file-size", "file-remove", "icon"],
+      "intents": { "onFiles": null, "onChange": "files" },
       "states": [{ "attribute": "data-size", "values": ["xs", "sm", "md", "lg", "xl"], "on": ["$root"] }, { "attribute": "data-invalid", "values": ["true"], "on": ["$root"] }],
       "semantics": true,
       "portal": []

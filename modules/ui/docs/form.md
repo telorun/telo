@@ -97,8 +97,9 @@ when it is:
 An object, a list of objects and a list with no `items` are not: with `fields`
 left out they get no field, and the form sends nothing for them. A field kind
 may enter one anyway — a [date range](field-kinds.md#uidaterangefield) enters
-an object, and an [object field](field-kinds.md#uiobjectfield) enters one as a
-nested record of its own fields. A [`Ui.Prompt`](mutation.md#asking-first) reads the same definition, and an
+an object, an [object field](field-kinds.md#uiobjectfield) enters one as a
+nested record of its own fields, and a [file field](field-kinds.md#uifilefield)
+enters a file or a list of them. A [`Ui.Prompt`](mutation.md#asking-first) reads the same definition, and an
 input field's `auto` control fits exactly what a property name can enter.
 
 ## What it edits
@@ -134,7 +135,7 @@ it:
 | Rule (`RESOURCE_RULE_VIOLATED`, `REFERRER_RULE_VIOLATED` for the update shape, in `data.rule`) | When |
 | --- | --- |
 | `UI_WRITE_UNDECLARED` | the collection declares no shape for the write the form makes |
-| `UI_WRITE_SHAPE_MISMATCH` | a property of `model` the shape does not declare, or declares with another type |
+| `UI_WRITE_SHAPE_MISMATCH` | a property of `model` the shape does not declare, or declares with another type; or a file or a list of files at the top of `model`, whatever the shape declares, open or not — the write is a JSON body, or a JSON merge patch with `record.key`, which carries no file |
 
 Both are refused again when the form is first read (`ERR_UI_WRITE_UNDECLARED`,
 `ERR_UI_WRITE_SHAPE_MISMATCH`), for a manifest that never passed `telo check`.
@@ -162,7 +163,9 @@ A form starts from `initialValues` when it is drawn, and the address and its
 `state` store are read only where `initialValues` is absent. It starts again,
 the unsaved-input question asked first, when the resolved address of the query
 its `initialValues` reads changes; a re-read at the same address keeps the form
-and what was typed. `initialValues` is held to fit `model`.
+and what was typed. `initialValues` is held to fit `model`. A file is never
+started from: `initialValues`, the address and the store hold none, so a file
+field starts empty.
 
 ## The form owns its lifecycle
 
@@ -206,6 +209,10 @@ The listing reloads after every submit. `afterSubmit` applies after the write's
   `error.code`), and nothing is sent.
 - A checkbox always has a value: `true` or `false`.
 - A list with nothing chosen or typed is left out, like an empty field.
+- A form running a mutation whose input holds a file sends it as multipart form
+  data, the picked files under their property
+  ([the mutation contract](mutation-contract.md#files)); `values.<property>`
+  carries the files into `inputs` unchanged.
 - A required field left empty is refused in the page, on the field, and
   nothing is sent.
 
@@ -346,6 +353,11 @@ A mutation whose `method` is `POST`, written or by default, is
 creation, which also covers a mutation reached through a library input).
 Creating a record belongs to a pressed call: a `POST` mutation run from a
 [`button`](nodes.md#buttons) creates the draft, and the editor autosaves it.
+
+**It sends no file.** Autosave re-sends the whole draft on every settled change,
+so a mutation whose input holds a file or a list of files is
+`UI_FORM_AUTOSAVE_FILE_UNSUPPORTED` (`ERR_UI_FORM_AUTOSAVE_FILE_UNSUPPORTED` at
+creation) — even a `PUT`, which is idempotent; send files with `onSubmit`.
 
 **When a write is sent.** A record is sent when it is valid against the
 mutation's `inputModel`, differs from the baseline and is not the record already
@@ -556,8 +568,10 @@ form as its path and that text; a 400 with no issues shows its `detail`.
 | `UI_FIELD_GROUP_SPLIT` | a group's fields are not listed one after another |
 | `UI_FIELD_GROUP_DUPLICATE` | two groups share a name |
 | `UI_STATE_FIELD_UNKNOWN` | `state.fields` names a property no field shows |
+| `UI_STATE_FIELD_NOT_KEPT` | `state.fields` names a property that is never kept: a file, a list of files or a `writeOnly` property |
 | `UI_WRITE_UNDECLARED`, `UI_WRITE_SHAPE_MISMATCH` | [the collection's write shapes](#what-it-edits) |
 | `UI_FORM_AUTOSAVE_NOT_IDEMPOTENT` | `autosave` over a mutation whose `method` is `POST`, written or by default |
+| `UI_FORM_AUTOSAVE_FILE_UNSUPPORTED` | `autosave` over a mutation whose input holds a file or a list of files |
 | `UI_FORM_CLEAR_UNKNOWN_PROPERTY` | `clearAnswerOn` names a property `model` does not declare |
 
 What a field kind refuses of its own fit is its kind's rule, reported at the
