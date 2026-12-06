@@ -1,24 +1,31 @@
 import {
   ERR_INVOKE_CANCELLED,
+  ERR_NETWORK_TIMEOUT,
+  ERR_NETWORK_UNREACHABLE,
   InvokeError,
   RuntimeError,
   SEVERITY,
   Stream,
+  celDurationFromNanos,
   durationNanos,
   isCelDuration,
-  networkCauseCode,
+  networkUnreachable,
   parseDurationMs,
   plainScalar,
+  readUrlText,
+  resolveUrl,
   writePlainJson,
+  writeUrlText,
   type InvokeContext,
   type Logger,
   type ResourceContext,
   type ResourceInstance,
+  type UrlValue,
 } from "@telorun/sdk";
 import type { ClientTransport, CredentialApplier } from "./http-client-controller.js";
 import { PassThrough, Readable } from "stream";
 
-const MAX_REDIRECTS = 5;
+const DEFAULT_MAX_REDIRECTS = 5;
 const DEFAULT_TIMEOUT = 10000;
 
 /** What every HTTP client treats as worth another try, and what Google's API
@@ -95,74 +102,40 @@ type ResponseType = "json" | "text" | "bytes" | "stream";
 type OutgoingBody = string | Uint8Array | Readable | undefined;
 
 interface TeloResponse {
+  /** Where the response came from: the last URL requested, after redirects. */
+  url: UrlValue;
   status: number;
   headers: Record<string, string>;
   body: unknown;
 }
 
-interface NetworkErrorPayload {
-  error: "NetworkError";
-  code: "TIMEOUT" | "CONNECTION_REFUSED" | "DNS_RESOLUTION_FAILED" | "SSL_ERROR";
-  message: string;
-  details: { url: string };
-}
+const OPERATION = "Http.Request";
 
-function createNetworkError(
-  code: NetworkErrorPayload["code"],
-  message: string,
-  url: string,
-): Error {
-  const payload: NetworkErrorPayload = {
-    error: "NetworkError",
-    code,
-    message,
-    details: { url },
-  };
-  const err = new Error(message);
-  (err as any).networkError = payload;
-  (err as any).code = code;
-  Object.assign(err, payload);
-  return err;
-}
+/** The statuses a client follows; any other 3xx is an ordinary response. */
+const FOLLOWED_REDIRECTS = [301, 302, 303, 307, 308];
 
-// Classify on the cause chain's `code`, never on the message: `fetch` rejects
-// with the literal text "fetch failed" for DNS, refusal, and TLS alike, so
-// substring tests against the message never match and everything collapses into
-// the fallback branch. The code is also what the message reports, so a DNS
-// failure now says ENOTFOUND rather than "fetch failed".
-function mapNetworkError(err: unknown, url: string): never {
-  const e = err as Error;
-  if (e.name === "AbortError") {
-    throw createNetworkError("TIMEOUT", `Request timed out`, url);
-  }
-  const code = networkCauseCode(err);
-  const detail = code ? `${code} (${e.message})` : e.message;
-  switch (code) {
-    case "ECONNREFUSED":
-      throw createNetworkError("CONNECTION_REFUSED", detail, url);
-    case "ENOTFOUND":
-    case "EAI_AGAIN":
-      throw createNetworkError("DNS_RESOLUTION_FAILED", detail, url);
-    case "ETIMEDOUT":
-    case "UND_ERR_CONNECT_TIMEOUT":
-      throw createNetworkError("TIMEOUT", detail, url);
-    case "CERT_HAS_EXPIRED":
-    case "DEPTH_ZERO_SELF_SIGNED_CERT":
-    case "SELF_SIGNED_CERT_IN_CHAIN":
-    case "UNABLE_TO_VERIFY_LEAF_SIGNATURE":
-    case "EPROTO":
-    case "UNABLE_TO_GET_ISSUER_CERT":
-    case "UNABLE_TO_GET_ISSUER_CERT_LOCALLY":
-    case "CERT_UNTRUSTED":
-    case "CERT_NOT_YET_VALID":
-    case "HOSTNAME_MISMATCH":
-      throw createNetworkError("SSL_ERROR", detail, url);
-    default:
-      if (code?.startsWith("ERR_TLS_") || code?.startsWith("ERR_SSL_")) {
-        throw createNetworkError("SSL_ERROR", detail, url);
-      }
-      throw createNetworkError("CONNECTION_REFUSED", detail, url);
-  }
+/** What the credential and the request itself never carry to another origin. */
+const CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "cookie"];
+
+const ERR_HTTP_TOO_MANY_REDIRECTS = "ERR_HTTP_TOO_MANY_REDIRECTS";
+
+/** The assembled request URL is not a URL; raised before anything is sent. */
+const ERR_HTTP_URL_INVALID = "ERR_HTTP_URL_INVALID";
+
+/** A response arrived whole but its body could not be read as the declared type. */
+const ERR_HTTP_BODY_INVALID = "ERR_HTTP_BODY_INVALID";
+
+function timeoutError(url: string, timeout: number): InvokeError {
+  const parsed = new URL(url);
+  const host = parsed.hostname;
+  const port = parsed.port ? Number(parsed.port) : undefined;
+  const nanos = celDurationFromNanos(BigInt(timeout) * 1_000_000n);
+  if (nanos instanceof Error) throw nanos;
+  return new InvokeError(
+    ERR_NETWORK_TIMEOUT,
+    `${OPERATION} timed out after ${timeout} ms requesting ${url}; whether the peer acted on it is unknown.`,
+    { url, host, ...(port === undefined ? {} : { port }), timeout: nanos },
+  );
 }
 
 function normalizeHeaders(headers: Record<string, string>): Record<string, string> {
@@ -173,17 +146,45 @@ function normalizeHeaders(headers: Record<string, string>): Record<string, strin
   return result;
 }
 
-async function executeRequest(
-  url: string,
-  method: string,
-  headers: Record<string, string>,
-  body: OutgoingBody,
-  timeout: number,
-  responseType: ResponseType,
-  isSuccess: (status: number, headers: Record<string, string>) => boolean,
-  callerSignal?: AbortSignal,
-  transport?: ClientTransport,
-): Promise<TeloResponse> {
+const ERR_HTTP_REDIRECT_INVALID = "ERR_HTTP_REDIRECT_INVALID";
+
+/** The request target: a fragment is never part of what a client sends. */
+function withoutFragment(url: string): string {
+  const at = url.indexOf("#");
+  return at < 0 ? url : url.slice(0, at);
+}
+
+/** The URL value of a URL `fetch` accepted, in its WHATWG serialization. */
+function urlValueOf(url: string): UrlValue {
+  const read = readUrlText(new URL(url).href);
+  if ("value" in read) return read.value;
+  throw new InvokeError(ERR_HTTP_REDIRECT_INVALID, `Http.Request: the response URL is not a URL: ${read.refusal}.`);
+}
+
+interface ChainRequest {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: OutgoingBody;
+  timeout: number;
+  responseType: ResponseType;
+  maxRedirects: number;
+  /** Header names the credential contributed; they leave with the credentials. */
+  credentialHeaders: ReadonlySet<string>;
+  callerSignal?: AbortSignal;
+  transport?: ClientTransport;
+}
+
+/**
+ * One attempt: the request and every redirect it follows, under one timeout.
+ *
+ * Redirects are decided before anything judges the response, so `success` and
+ * `retryOn` only ever see the final one. Only a followable status carrying a
+ * `Location` is a redirect; every other response is returned as it came.
+ */
+async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
+  const { timeout, responseType, maxRedirects, callerSignal, transport } = req;
+  let { method, headers, body } = req;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
   // Caller cancellation and the request timeout both abort the fetch.
@@ -191,8 +192,10 @@ async function executeRequest(
     ? AbortSignal.any([controller.signal, callerSignal])
     : controller.signal;
 
-  let currentUrl = url;
-  let redirectsLeft = MAX_REDIRECTS;
+  let currentUrl = withoutFragment(req.url);
+  const originalOrigin = originOf(currentUrl);
+  let credentialsDropped = false;
+  let redirects = 0;
 
   try {
     while (true) {
@@ -214,47 +217,105 @@ async function executeRequest(
         responseHeaders[key.toLowerCase()] = value;
       });
 
-      // CLASSIFICATION PRECEDES REDIRECT-FOLLOWING. A status the request
-      // declares successful is an answer, not a detour — which is the whole of
-      // what a resumable upload needs to read a 308 rather than chase it. Only
-      // the status and headers are consulted here: the body is not read yet, and
-      // reading it to decide whether to follow would buffer a response the caller
-      // may have asked to stream.
-      if (
-        (response.status === 301 || response.status === 302) &&
-        redirectsLeft > 0 &&
-        !isSuccess(response.status, responseHeaders)
-      ) {
-        const location = response.headers.get("location");
-        if (location) {
-          currentUrl = location.startsWith("http")
-            ? location
-            : new URL(location, currentUrl).toString();
-          redirectsLeft--;
-          // For redirects, switch to GET and drop body per HTTP spec
+      const location = response.headers.get("location");
+      if (maxRedirects > 0 && location && FOLLOWED_REDIRECTS.includes(response.status)) {
+        if (redirects >= maxRedirects) {
+          throw new InvokeError(
+            ERR_HTTP_TOO_MANY_REDIRECTS,
+            `${OPERATION}: ${currentUrl} answered ${response.status} after ${maxRedirects} redirects already followed.`,
+            { url: currentUrl, status: response.status, location, redirects: maxRedirects },
+          );
+        }
+        // The Location is a URI reference: resolved as a browser resolves a link.
+        const target = resolveUrl(urlValueOf(currentUrl), location);
+        if (target === undefined) {
+          throw new InvokeError(
+            ERR_HTTP_REDIRECT_INVALID,
+            `Http.Request: the server redirected (${response.status}) to a Location that is not a URL.`,
+            { status: response.status },
+          );
+        }
+        const nextUrl = withoutFragment(writeUrlText(target));
+        const scheme = new URL(nextUrl).protocol;
+        if (scheme !== "http:" && scheme !== "https:") {
+          throw new InvokeError(
+            ERR_HTTP_REDIRECT_INVALID,
+            `Http.Request: the server redirected (${response.status}) to a ${scheme} address; only http and https are followed.`,
+            { status: response.status },
+          );
+        }
+        await response.body?.cancel();
+
+        // WHATWG Fetch: a POST answered 301/302, and anything but GET/HEAD answered
+        // 303, becomes a bodiless GET; every other redirect repeats the request.
+        const becomesGet =
+          ((response.status === 301 || response.status === 302) && method === "POST") ||
+          (response.status === 303 && method !== "GET" && method !== "HEAD");
+        if (becomesGet) {
           method = "GET";
           body = undefined;
-          delete headers["content-length"];
-          continue;
+          headers = Object.fromEntries(
+            Object.entries(headers).filter(([name]) => !name.startsWith("content-")),
+          );
+        } else {
+          assertReplayable(body, currentUrl);
         }
+
+        // Credentials stay with the origin they were made for, and a hop back to it
+        // does not restore them.
+        if (!credentialsDropped && originOf(nextUrl) !== originalOrigin) {
+          credentialsDropped = true;
+          headers = Object.fromEntries(
+            Object.entries(headers).filter(
+              ([name]) => !CREDENTIAL_HEADERS.includes(name) && !req.credentialHeaders.has(name),
+            ),
+          );
+        }
+        currentUrl = nextUrl;
+        redirects++;
+        continue;
       }
 
       return {
+        url: urlValueOf(currentUrl),
         status: response.status,
         headers: responseHeaders,
-        body: await readBody(response, responseType, responseHeaders, () => controller.abort()),
+        body: await readBody(response, responseType, responseHeaders, () => controller.abort(), currentUrl),
       };
     }
   } catch (err) {
     // Caller cancellation (not the timeout) surfaces as the structured invoke
-    // cancellation rather than masquerading as a network TIMEOUT.
+    // cancellation rather than masquerading as a network timeout.
     if (callerSignal?.aborted) {
       throw new InvokeError(ERR_INVOKE_CANCELLED, "Request cancelled");
     }
-    mapNetworkError(err, url);
+    if (err instanceof InvokeError) throw err;
+    if (controller.signal.aborted) throw timeoutError(currentUrl, timeout);
+    throw networkUnreachable(err, currentUrl, { operation: OPERATION });
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+/** The URL text with any userinfo replaced, so a credential never reaches a message. */
+function redactUserinfo(url: string): string {
+  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i, "$1***@");
+}
+
+/** Refuse a request URL `fetch` would not parse, as a declared failure rather than a raw `TypeError`. */
+function assertValidUrl(url: string): void {
+  try {
+    new URL(url);
+  } catch {
+    const shown = redactUserinfo(url);
+    throw new InvokeError(ERR_HTTP_URL_INVALID, `${OPERATION}: '${shown}' is not a valid URL.`, {
+      url: shown,
+    });
+  }
+}
+
+function originOf(url: string): string {
+  return new URL(url).origin;
 }
 
 /**
@@ -271,6 +332,7 @@ export async function readBody(
   responseType: ResponseType,
   responseHeaders: Record<string, string>,
   abortRequest: () => void,
+  url: string = response.url,
 ): Promise<unknown> {
   if (responseType === "stream") {
     // Pumped eagerly into a PassThrough so data flows as it arrives rather than
@@ -333,8 +395,24 @@ export async function readBody(
   if (responseType === "text") return response.text();
 
   if (isJsonMediaType(responseHeaders["content-type"] ?? "")) {
+    // Only the parse is a body fault: a socket failing inside `text()` stays a
+    // network failure.
     const text = await response.text();
-    return text.length === 0 ? null : JSON.parse(text);
+    if (text.length === 0) return null;
+    try {
+      return JSON.parse(text);
+    } catch (err) {
+      throw new InvokeError(
+        ERR_HTTP_BODY_INVALID,
+        `${OPERATION}: the response body from ${redactUserinfo(url)} is not valid JSON: ${(err as Error).message}`,
+        {
+          url: redactUserinfo(url),
+          status: response.status,
+          contentType: responseHeaders["content-type"] ?? "",
+          reason: (err as Error).message,
+        },
+      );
+    }
   }
   return response.text();
 }
@@ -433,6 +511,8 @@ interface RequestAttempt {
   retry: ResolvedRetry;
   log: Logger;
   responseType: ResponseType;
+  maxRedirects: number;
+  credentialHeaders: ReadonlySet<string>;
   isSuccess: (status: number, headers: Record<string, string>, body: unknown) => boolean;
   isRetryable: (status: number, headers: Record<string, string>, body: unknown) => boolean;
   /** What the policy's `retryAfter` asks to wait after this failure, in
@@ -451,7 +531,8 @@ interface RetryFailure {
   data: Record<string, unknown>;
 }
 
-function statusFailure(response: TeloResponse, url: string, responseType: ResponseType): RetryFailure {
+function statusFailure(response: TeloResponse, responseType: ResponseType): RetryFailure {
+  const url = writeUrlText(response.url);
   return {
     code: ERR_HTTP_STATUS,
     message: `HTTP ${response.status} error from ${url}`,
@@ -465,12 +546,19 @@ function statusFailure(response: TeloResponse, url: string, responseType: Respon
   };
 }
 
-function networkFailure(err: unknown, url: string): RetryFailure {
-  const failure = err as { code?: unknown; message?: unknown };
+/** A network failure — the request never reached the peer, or its timeout elapsed —
+ *  as a retry reads it; undefined for any other failure, which is never retried. */
+function networkFailure(err: unknown): RetryFailure | undefined {
+  if (
+    !(err instanceof InvokeError) ||
+    (err.code !== ERR_NETWORK_UNREACHABLE && err.code !== ERR_NETWORK_TIMEOUT)
+  ) {
+    return undefined;
+  }
   return {
-    code: typeof failure.code === "string" ? failure.code : "NetworkError",
-    message: typeof failure.message === "string" ? failure.message : String(err),
-    data: { url },
+    code: err.code,
+    message: err.message,
+    data: (err.data ?? {}) as Record<string, unknown>,
   };
 }
 
@@ -577,14 +665,14 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
     retry,
     log,
     responseType,
+    maxRedirects,
+    credentialHeaders,
     isSuccess,
     isRetryable,
     retryAfter,
     callerSignal,
     transport,
   } = attempt;
-  const successForRedirect = (status: number, h: Record<string, string>): boolean =>
-    isSuccess(status, h, undefined);
 
   // Checked ONCE, before anything is sent. A stream body with a non-zero attempt
   // budget is a manifest fault knowable without a request, and raising it here
@@ -596,22 +684,23 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
   for (let resendCount = 0; ; resendCount++) {
     const canResend = resendCount < retry.attempts;
     try {
-      const response = await executeRequest(
+      const response = await executeRequest({
         url,
         method,
         headers,
         body,
         timeout,
         responseType,
-        successForRedirect,
+        maxRedirects,
+        credentialHeaders,
         callerSignal,
         transport,
-      );
+      });
       if (isSuccess(response.status, response.headers, response.body)) return response;
       if (!canResend || !isRetryable(response.status, response.headers, response.body)) {
         return response;
       }
-      const failure = statusFailure(response, url, responseType);
+      const failure = statusFailure(response, responseType);
       if (retry.nonRetryable.includes(failure.code)) return response;
       const wait = retryDelay(retry, resendCount + 1, response.headers, retryAfter(failure));
       if (wait.exceedsCeiling) {
@@ -638,8 +727,8 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
       await sleep(wait.delay, callerSignal);
       continue;
     } catch (err) {
-      if (!canResend || (err as any).error !== "NetworkError") throw err;
-      const failure = networkFailure(err, url);
+      const failure = networkFailure(err);
+      if (!canResend || failure === undefined) throw err;
       if (retry.nonRetryable.includes(failure.code)) throw err;
       // Only the FINAL failure reaches the caller, so an attempt that failed and
       // was retried is invisible to everything except this record — including the
@@ -650,7 +739,7 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
         ...urlAttributes(url),
         "http.request.resend_count": resendCount + 1,
         "http.request.resend_delay": wait.delay / 1000,
-        "error.type": String((err as any).code ?? "NetworkError"),
+        "error.type": failure.code,
       });
       await sleep(wait.delay, callerSignal);
     }
@@ -689,7 +778,8 @@ function assertReplayable(body: OutgoingBody, url: string): void {
     throw new InvokeError(
       ERR_BODY_NOT_REPLAYABLE,
       `Http.Request: the body of ${url} is a stream, which has already been consumed and ` +
-        `cannot be re-sent. Retrying it would transmit an empty payload. Buffer the body ` +
+        `cannot be sent again — a retry, a credential re-send or a redirect needed it a ` +
+        `second time, and it would transmit an empty payload. Buffer the body ` +
         `(send bytes or a string), or chunk the upload so each request carries a replayable ` +
         `piece.`,
       { url },
@@ -713,6 +803,7 @@ interface HttpRequestManifest extends HttpRequestInputs {
   // Http.Request sits. See resolveClientConfig for the forms it can take.
   client?: unknown;
   timeout?: number;
+  maxRedirects?: number;
   throwOnHttpError?: boolean;
   success?: unknown;
   retryOn?: unknown;
@@ -894,6 +985,7 @@ class HttpRequestResource implements ResourceInstance {
     let clientBaseUrl = "";
     let clientHeaders: Record<string, string> = {};
     let clientTimeout = DEFAULT_TIMEOUT;
+    let clientMaxRedirects = DEFAULT_MAX_REDIRECTS;
 
     let applyCredential: CredentialApplier | undefined;
     let transport: ClientTransport | undefined;
@@ -911,6 +1003,10 @@ class HttpRequestResource implements ResourceInstance {
       }
       if (clientConfig.retry && typeof clientConfig.retry === "object") {
         clientDefaults.retry = clientConfig.retry as RetryPolicy;
+      }
+
+      if (typeof clientConfig.maxRedirects === "number") {
+        clientMaxRedirects = clientConfig.maxRedirects;
       }
 
       const resolvedBaseUrl = ctx.expandValue(clientConfig.baseUrl ?? "", input ?? {});
@@ -948,6 +1044,7 @@ class HttpRequestResource implements ResourceInstance {
     const query = (resolved.query ?? {}) as Record<string, string>;
     const body = resolved.body;
     const effectiveTimeout = m.timeout ?? clientTimeout;
+    const maxRedirects = m.maxRedirects ?? clientMaxRedirects;
     const throwOnHttpError = m.throwOnHttpError ?? clientDefaults.throwOnHttpError ?? false;
 
     // `mode` is config and `responseType` is an input, so the deprecated field can
@@ -998,7 +1095,7 @@ class HttpRequestResource implements ResourceInstance {
     };
 
     // Build URL
-    const baseUrl = rawUrl.startsWith("http") ? rawUrl : `${clientBaseUrl}${rawUrl}`;
+    const baseUrl = withoutFragment(rawUrl.startsWith("http") ? rawUrl : `${clientBaseUrl}${rawUrl}`);
 
     // Append query params — the credential may contribute more (an API key in a
     // query parameter), so the URL is assembled per attempt rather than once.
@@ -1043,6 +1140,7 @@ class HttpRequestResource implements ResourceInstance {
     const attempt = async (forceRefresh: boolean): Promise<{ response: TeloResponse; url: string }> => {
       let headers = withDerived(mergedHeaders);
       let url = buildUrl();
+      const credentialHeaders = new Set<string>();
       if (applyCredential) {
         const applied = (await applyCredential(
           { request: { method, url, headers, query }, forceRefresh },
@@ -1059,7 +1157,11 @@ class HttpRequestResource implements ResourceInstance {
           ...requestHeaders,
         });
         url = buildUrl(applied?.query);
+        for (const name of Object.keys(applied?.headers ?? {})) {
+          credentialHeaders.add(name.toLowerCase());
+        }
       }
+      assertValidUrl(url);
       const startedAt = Date.now();
       const response = await executeWithRetry({
         url,
@@ -1070,6 +1172,8 @@ class HttpRequestResource implements ResourceInstance {
         retry,
         log: ctx.log,
         responseType,
+        maxRedirects,
+        credentialHeaders,
         isSuccess,
         isRetryable,
         retryAfter,
@@ -1120,14 +1224,16 @@ class HttpRequestResource implements ResourceInstance {
       // the case where the message matters most: a model refusing a request
       // says why, and "HTTP 400" does not.
       const detail = await failureDetail(response.body, responseType);
+      // The URL that answered, after redirects, not the one first requested.
+      const answeredUrl = writeUrlText(response.url);
       throw new InvokeError(
         ERR_HTTP_STATUS,
         detail
-          ? `HTTP ${response.status} error from ${fullUrl}: ${detail}`
-          : `HTTP ${response.status} error from ${fullUrl}`,
+          ? `HTTP ${response.status} error from ${answeredUrl}: ${detail}`
+          : `HTTP ${response.status} error from ${answeredUrl}`,
         {
           status: response.status,
-          url: fullUrl,
+          url: answeredUrl,
           ...(detail === undefined ? {} : { body: detail }),
         },
       );

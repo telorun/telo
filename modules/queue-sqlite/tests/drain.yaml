@@ -1,0 +1,142 @@
+# Queue.Drain on an in-memory SQLite queue: it returns once nothing is pending,
+# scheduled or running, processes a message its own handler enqueued, and a
+# deferred message comes back without its attempt counted.
+kind: Telo.Application
+metadata:
+  name: QueueSqliteDrain
+  version: 1.0.0
+  description: Queue.Drain over the SQLite queue.
+imports:
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Queue: ../
+  Queues: ../../queue
+  Assert: ../../assert
+targets:
+  - !ref appSchema
+  - !ref scenario
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: messages }
+table: queue_messages
+---
+kind: SQLite.Table
+metadata: { name: deliveries }
+table: queue_deliveries
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  message_key: { type: text, nullable: false }
+  attempt: { type: integer, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref messages, !ref deliveries]
+---
+kind: Queue.Queue
+metadata: { name: jobs }
+connection: !ref db
+schema: !ref appSchema
+table: !ref messages
+name: jobs
+retention: 1h
+messageType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [key]
+    properties: { key: { type: string } }
+---
+kind: Sql.Command
+metadata: { name: write }
+connection: !ref db
+---
+kind: Sql.Query
+metadata: { name: read }
+connection: !ref db
+---
+kind: Queues.Drain
+metadata: { name: drain }
+queue: !ref jobs
+timeout: 30s
+retry: { attempts: 0 }
+# Records each delivery. Message "a" enqueues a child; message "d" asks to be
+# deferred once, after its first delivery.
+invoke:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [key, attempt]
+      properties: { key: { type: string }, attempt: { type: integer } }
+  outputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [again]
+      properties: { again: { type: boolean } }
+  steps:
+    - name: record
+      invoke: !ref write
+      inputs:
+        sql: !sql "INSERT INTO queue_deliveries (message_key, attempt) VALUES (${{ inputs.key }}, ${{ inputs.attempt }})"
+    - name: seen
+      invoke: !ref read
+      inputs:
+        sql: !sql "SELECT CAST(count(*) AS INTEGER) AS n FROM queue_deliveries WHERE message_key = ${{ inputs.key }}"
+    - name: spawn
+      if: !cel "inputs.key == 'a'"
+      then:
+        - name: child
+          invoke: { kind: Queues.Enqueue, queue: !ref jobs }
+          inputs: { id: a-child, message: { key: a-child } }
+  outputs:
+    again: !cel "inputs.key == 'd' && steps.seen.result.rows[0].n < 2"
+inputs:
+  key: !cel "message.key"
+  attempt: !cel "delivery.attempt"
+defer: !cel "result.again ? duration('200ms') : null"
+---
+kind: Telo.Sequence
+metadata: { name: scenario }
+steps:
+  - name: seedA
+    invoke: { kind: Queues.Enqueue, queue: !ref jobs }
+    inputs: { id: a, message: { key: a } }
+  - name: seedB
+    invoke: { kind: Queues.Enqueue, queue: !ref jobs }
+    inputs: { id: b, message: { key: b } }
+  - name: seedD
+    invoke: { kind: Queues.Enqueue, queue: !ref jobs }
+    inputs: { id: d, message: { key: d } }
+  - name: run
+    invoke: !ref drain
+  - name: deliveries
+    invoke: !ref read
+    inputs:
+      sql: !sql "SELECT message_key AS key, CAST(count(*) AS INTEGER) AS deliveries, CAST(max(attempt) AS INTEGER) AS lastAttempt FROM queue_deliveries GROUP BY message_key ORDER BY message_key"
+  - name: left
+    invoke: { kind: Queues.Stats, queue: !ref jobs }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        deliveries: !cel "steps.deliveries.result.rows"
+        left: !cel "[steps.left.result.pending, steps.left.result.scheduled, steps.left.result.running]"
+        counts: !cel "[resources.drain.status.completed, resources.drain.status.deferred, resources.drain.status.retried, resources.drain.status.dead]"
+      expected:
+        deliveries:
+          - { key: a, deliveries: 1, lastAttempt: 1 }
+          - { key: a-child, deliveries: 1, lastAttempt: 1 }
+          - { key: b, deliveries: 1, lastAttempt: 1 }
+          - { key: d, deliveries: 2, lastAttempt: 1 }
+        left: [0, 0, 0]
+        counts: [4, 1, 0, 0]

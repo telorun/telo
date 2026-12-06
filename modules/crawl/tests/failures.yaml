@@ -1,0 +1,165 @@
+kind: Telo.Application
+metadata:
+  name: CrawlFailures
+  version: 1.0.0
+  description: >-
+    A page whose fetch times out is dead-lettered at once with
+    ERR_CRAWL_FETCH_FAILED, never re-attempted on top of the fetch's own retries;
+    a page whose handler fails is re-attempted under `retry`, then dead-lettered,
+    and the dead-letter handler sees each.
+imports:
+  Crawl: ../
+  CrawlQueue: ../../queue-sqlite
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  KvMemory: ../../kv-store-memory
+  Server: ../../http-server
+  Timer: ../../timer
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: CrawlQueue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Table
+metadata: { name: events }
+table: events
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  kind: { type: text, nullable: false }
+  url: { type: text, nullable: false }
+  detail: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref frontierTable, !ref events]
+---
+kind: CrawlQueue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: crawl
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: Sql.Command
+metadata: { name: log }
+connection: !ref db
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+frontier: !ref frontier
+state: { kind: KvMemory.Store }
+userAgent: TestBot
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+politeness: { delay: 0s }
+fetch: { timeout: 3000 }
+# Fails for /broken after recording the attempt.
+handler:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties: { url: { type: string } }
+  steps:
+    - name: record
+      invoke: !ref log
+      inputs:
+        sql: !sql "INSERT INTO events (kind, url, detail) VALUES ('handled', ${{ inputs.url }}, '')"
+    - name: refuse
+      if: !cel "inputs.url == '/broken'"
+      then:
+        - name: fail
+          throw: { code: ACME_BROKEN, message: The page cannot be indexed. }
+inputs: { url: !cel "page.url.path" }
+timeout: 10s
+retry: { attempts: 1, initialDelay: 10ms }
+onDead:
+  invoke:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [url, code]
+        properties: { url: { type: string }, code: { type: string } }
+    steps:
+      - name: record
+        invoke: !ref log
+        inputs:
+          sql: !sql "INSERT INTO events (kind, url, detail) VALUES ('dead', ${{ inputs.url }}, ${{ inputs.code }})"
+  inputs:
+    url: !cel "message == null ? '' : message.url.path"
+    code: !cel "error.code"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: <html><body><a href="/slow">slow</a> <a href="/broken">broken</a></body></html>
+      - request: { path: /slow, method: GET }
+        handler:
+          kind: Telo.Sequence
+          steps:
+            - name: record
+              invoke: !ref log
+              inputs:
+                sql: !sql "INSERT INTO events (kind, url, detail) VALUES ('requested', '/slow', '')"
+            - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 10s } }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>too late</body></html>" } }
+      - request: { path: /broken, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>broken</body></html>" } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: crawl
+    invoke: !ref crawler
+  - name: events
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT kind, url, detail, CAST(count(*) AS INTEGER) AS times FROM events GROUP BY kind, url, detail ORDER BY kind, url"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        events: !cel "steps.events.result.rows"
+        counts: !cel "[steps.crawl.result.handled, steps.crawl.result.failed]"
+      expected:
+        events:
+          - { kind: dead, url: /broken, detail: ACME_BROKEN, times: 1 }
+          - { kind: dead, url: /slow, detail: ERR_CRAWL_FETCH_FAILED, times: 1 }
+          - { kind: handled, url: /, detail: "", times: 1 }
+          - { kind: handled, url: /broken, detail: "", times: 2 }
+          - { kind: requested, url: /slow, detail: "", times: 1 }
+        counts: [1, 2]

@@ -1,0 +1,4 @@
+units:
+  modules/postgres: Fixed
+body: "The connection example writes the URL's object-form query as a list of values
+  (`query: { sslmode: [require] }`), the form `Telo.Url` now reads."

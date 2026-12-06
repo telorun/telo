@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: UndeclaredPrefix, version: 1.0.0 }
+imports: { Xml: ../../ }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: read
+    invoke:
+      kind: Xml.Records
+      match: sm:url
+      fields: { loc: { select: "sm:loc", type: text } }
+    inputs: { content: "<r/>" }

@@ -119,8 +119,12 @@ function refusalPhrase(ops: readonly MigrationOperation[]): string {
         return "inserts an item";
       case "add-key":
         return "adds a key";
+      case "nest-key":
+        return "nests a value under a new key";
       case "remove-entry":
         return "removes an entry";
+      case "remove-key":
+        return "removes a key";
       default:
         break;
     }
@@ -148,6 +152,12 @@ function describeChange(applied: AppliedPatch): string {
   if (after === undefined && effects.some((e) => e.kind === "remove-entry")) {
     return `\`${legacyKey}\` is no longer used.`;
   }
+  const removedKeys = effects.filter((e) => e.kind === "remove-key");
+  if (removedKeys.length > 0 && removedKeys.length === effects.length) {
+    return removedKeys
+      .map((e) => (e.kind !== "remove-key" ? "" : `\`${e.key}: ${renderValue(e.value)}\` in \`${legacyKey}\` is no longer used.`))
+      .join(" ");
+  }
   const added = effects.filter((e) => e.kind === "add-key");
   if (added.length > 0 && added.length === effects.length) {
     return `\`${legacyKey}\` gains \`${added
@@ -159,6 +169,16 @@ function describeChange(applied: AppliedPatch): string {
             : `${e.key}: ${renderValue(e.value)}`,
       )
       .join("`, `")}\`.`;
+  }
+  const nestedKeys = effects.filter((e) => e.kind === "nest-key");
+  if (nestedKeys.length > 0 && nestedKeys.length === effects.length) {
+    return nestedKeys
+      .map((e) =>
+        e.kind !== "nest-key"
+          ? ""
+          : `\`${e.key}: ${renderValue(e.value)}\` in \`${legacyKey}\` is now written \`${e.to}: ${renderValue({ [e.into]: e.value })}\`.`,
+      )
+      .join(" ");
   }
   const inserted = insertedValues(effects);
   if (inserted) {

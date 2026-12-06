@@ -104,7 +104,7 @@ options:
 
 What comes back is handled without configuration: thinking text is a `reasoning` content part, and the turn is carried through a tool loop so the model keeps its chain of thought (see [the kind's reference](docs/messages-model.md#thinking-across-a-tool-loop)).
 
-**A response format is not supported.** A call carrying the model contract's `responseFormat` is refused with `ERR_MODEL_REQUEST_REJECTED` rather than sent without it.
+**A response format is enforced natively.** A call's `responseFormat` is sent as `output_config.format` (`type: json_schema`), the schema projected to what the endpoint accepts: every object closed and the constraints it cannot enforce removed. Validating the answer against the full schema is the consumer's (`Ai.StructuredOutput`).
 
 ## What a message can carry
 
@@ -143,7 +143,7 @@ model: !ref claudeStream
 
 - **Parts, in order**: `text-delta` and `reasoning-delta` as they are written; `tool-call-delta` fragments of a call's arguments, under the call's own id and name from the first one; the whole `tool-call` when its arguments are complete; one `provider-state` when the answer holds thinking to carry; one terminal `finish` with usage and the finish reason. The answer is complete on the event carrying its stop reason or on the closing `message_stop`, whichever the body reaches.
 - **The request is sent at the first read.** The call builds it and returns; a stream nobody reads contacts nothing, and a consumer that stops reading cancels the transport.
-- **What the request alone decides rejects the call** — an unsupported content part, a `responseFormat`, a structural option — before anything is sent. **Everything the endpoint does rejects the iteration**, its refusal of the request included.
+- **What the request alone decides rejects the call** — an unsupported content part, a structural option — before anything is sent. **Everything the endpoint does rejects the iteration**, its refusal of the request included.
 
 Detail: [`Anthropic.MessagesModelStream`](docs/messages-model-stream.md).
 
@@ -177,7 +177,7 @@ How this module arrives at a code:
 | In a stream: an `error` event after the answer began | by its `error.type`, with no `status` |
 | A content part this API cannot carry | `ERR_MODEL_CONTENT_UNSUPPORTED`, before anything is sent |
 | A tool call whose input is not a JSON object, or whose streamed argument text is not valid JSON once complete | `ERR_MODEL_TOOL_ARGUMENTS_INVALID` |
-| A `responseFormat`, or a structural key in a call's `options` | `ERR_MODEL_REQUEST_REJECTED`, before anything is sent |
+| A structural key in a call's `options` | `ERR_MODEL_REQUEST_REJECTED`, before anything is sent |
 | The request could not be built for any other reason | `ERR_MODEL_REQUEST_REJECTED`, no `status`, before anything is sent, the original kept as the error's cause |
 | `request` is not a live `Http.Request` | `ERR_INVALID_REFERENCE` |
 | The request's credential holds no material (`ERR_INVALID_CREDENTIAL`) | `ERR_MODEL_ACCESS_DENIED`, no `status` |

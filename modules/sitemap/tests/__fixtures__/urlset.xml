@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+        xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+  <url>
+    <loc>https://acme.example/shop/tea</loc>
+    <lastmod>2026-01-05T10:00:00+02:00</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://cdn.acme.example/tea.png</image:loc></image:image>
+    <news:news><news:title>Tea</news:title></news:news>
+  </url>
+  <url><loc>/shop/coffee</loc></url>
+  <url><loc>/blog/post</loc><lastmod>2026-02-01</lastmod></url>
+  <url><loc>http://[broken</loc></url>
+  <url><loc>/shop/bad-date</loc><lastmod>yesterday</lastmod></url>
+  <url><lastmod>2026-03-01</lastmod></url>
+  <url><loc>https://other.example/shop/x</loc></url>
+  <url><loc>/shop/last</loc></url>
+</urlset>

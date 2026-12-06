@@ -36,7 +36,14 @@
  */
 
 import { SYNTHESIZED_SCHEMA } from "./synthesized-schema.js";
-import { isCompiledValue, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
+import {
+  isCompiledValue,
+  type ResourceDefinition,
+  type ResourceManifest,
+  VALUE_TYPES,
+  writtenArgument,
+  X_TELO_TYPE,
+} from "@telorun/sdk";
 import {
   contractDeclarer,
   effectiveContractField,
@@ -1785,13 +1792,39 @@ export function resolveSchemaProjections(
 
   let moved = false;
   const entries = Object.entries(schema).map(([key, value]) => {
-    const next = key.startsWith("x-telo-")
-      ? value
-      : resolveSchemaProjections(value, manifest, scope, failures);
+    const next =
+      key === X_TELO_TYPE
+        ? resolveTypeArgumentProjections(value, manifest, scope, failures)
+        : key.startsWith("x-telo-")
+          ? value
+          : resolveSchemaProjections(value, manifest, scope, failures);
     if (next !== value) moved = true;
     return [key, next] as const;
   });
   return moved ? Object.fromEntries(entries) : schema;
+}
+
+/** {@link resolveSchemaProjections} over the schema-valued arguments of an
+ *  `x-telo-type` annotation — those its value type's declared parameters take as a
+ *  schema rather than a written value — returning the annotation by identity when
+ *  nothing projected. */
+function resolveTypeArgumentProjections(
+  annotation: unknown,
+  manifest: Record<string, any> | undefined,
+  scope: ProjectionScope,
+  failures: ProjectionFailure[] | undefined,
+): unknown {
+  if (!isObject(annotation) || typeof annotation.name !== "string") return annotation;
+  const entry = VALUE_TYPES.get(annotation.name);
+  if (!entry) return annotation;
+  let moved = false;
+  const args = Object.entries(annotation).map(([key, value]) => {
+    const schemaValued = entry.parameters.some((p) => p.name === key) && !writtenArgument(entry, key);
+    const next = schemaValued ? resolveSchemaProjections(value, manifest, scope, failures) : value;
+    if (next !== value) moved = true;
+    return [key, next] as const;
+  });
+  return moved ? Object.fromEntries(args) : annotation;
 }
 
 /** A place read of a declaration, in it or in one it references. */

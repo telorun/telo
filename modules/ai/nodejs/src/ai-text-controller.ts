@@ -6,9 +6,10 @@ import type {
 } from "@telorun/sdk";
 import { ContentResolution, type ContentResolverConfig } from "./content-resolution.js";
 import { InvokeError } from "@telorun/sdk";
+import { completionRequest, type CompletionInputs } from "./completion-request.js";
 import { logCompletion } from "./completion-log.js";
 import { tokenCounts, withTokenQuantity } from "./usage.js";
-import type { AiModelInstance, FinishReason, Message, SystemPrompt, Usage } from "./types.js";
+import type { AiModelInstance, FinishReason, SystemPrompt, Usage } from "./types.js";
 
 /**
  * Shape of the Ai.Text manifest after Phase 5 ref injection.
@@ -23,16 +24,7 @@ interface AiTextResource {
   resolver?: ContentResolverConfig;
 }
 
-interface AiTextInputs {
-  prompt?: string;
-  messages?: Message[];
-  system?: SystemPrompt;
-  options?: Record<string, unknown>;
-  /** Caller data the resolver's mappings read; never sent to the model. */
-  context?: Record<string, unknown>;
-}
-
-const VALID_ROLES = new Set(["system", "user", "assistant"]);
+type AiTextInputs = CompletionInputs;
 
 /** What Ai.Text answers with — narrower than the model's own result, because
  *  this kind is the TEXT operation: the parts, the tool calls and the provider
@@ -51,55 +43,11 @@ class AiText implements ResourceInstance<AiTextInputs, AiTextResult> {
 
   async invoke(inputs: AiTextInputs = {}, ctx?: InvokeContext): Promise<AiTextResult> {
     const name = this.resource.metadata.name;
-    const hasPrompt = typeof inputs.prompt === "string";
-    const hasMessages = Array.isArray(inputs.messages);
-
-    // Mutual exclusivity — exactly one of prompt/messages.
-    if (hasPrompt === hasMessages) {
-      throw new InvokeError(
-        "ERR_INVALID_INPUT",
-        hasPrompt
-          ? `Ai.Text "${name}": exactly one of 'prompt' or 'messages' may be provided, not both.`
-          : `Ai.Text "${name}": one of 'prompt' or 'messages' is required.`,
-      );
-    }
-
-    // Build canonical messages from either form.
-    const base: Message[] = hasMessages
-      ? validateMessages(inputs.messages!, name)
-      : [{ role: "user", content: inputs.prompt! }];
-
-    const systemText = inputs.system ?? this.resource.system;
-    let messages: Message[];
-    if (systemText !== undefined) {
-      if (base[0]?.role === "system") {
-        // Runtime / manifest system prompt wins over an inline system message in `messages`.
-        messages = [{ role: "system", content: systemText }, ...base.slice(1)];
-      } else {
-        messages = [{ role: "system", content: systemText }, ...base];
-      }
-    } else {
-      messages = base;
-    }
-
-    // Merge options: manifest (resource) → runtime (inputs), shallow, inputs wins.
-    // Provider-level defaults and Ai.<Provider>Model.options are merged inside the
-    // provider controller; completion sees only its own + runtime layers.
-    // Validate `inputs.options` before spreading: a non-object (string, array, …)
-    // would either throw mid-spread or produce silently-corrupted keys (e.g.
-    // `{...[1,2]}` → `{0:1,1:2}`), and the provider would receive a malformed bag.
-    if (inputs.options !== undefined && inputs.options !== null) {
-      if (typeof inputs.options !== "object" || Array.isArray(inputs.options)) {
-        throw new InvokeError(
-          "ERR_INVALID_INPUT",
-          `Ai.Text "${name}": 'options' must be an object.`,
-        );
-      }
-    }
-    const mergedOptions: Record<string, unknown> = {
-      ...(this.resource.options ?? {}),
-      ...(inputs.options ?? {}),
-    };
+    const { messages, options: mergedOptions } = completionRequest(
+      `Ai.Text "${name}"`,
+      inputs,
+      this.resource,
+    );
 
     // Delegate to the injected provider instance.
     const model = this.resource.model;
@@ -137,30 +85,6 @@ class AiText implements ResourceInstance<AiTextInputs, AiTextResult> {
   snapshot(): Record<string, unknown> {
     return {};
   }
-}
-
-function validateMessages(messages: Message[], resourceName: string): Message[] {
-  if (messages.length === 0) {
-    throw new InvokeError(
-      "ERR_INVALID_INPUT",
-      `Ai.Text "${resourceName}": 'messages' must contain at least one message.`,
-    );
-  }
-  for (const [i, m] of messages.entries()) {
-    if (!m || typeof m !== "object") {
-      throw new InvokeError(
-        "ERR_INVALID_INPUT",
-        `Ai.Text "${resourceName}": messages[${i}] is not an object.`,
-      );
-    }
-    if (typeof m.role !== "string" || !VALID_ROLES.has(m.role)) {
-      throw new InvokeError(
-        "ERR_INVALID_INPUT",
-        `Ai.Text "${resourceName}": messages[${i}].role must be 'system' | 'user' | 'assistant'.`,
-      );
-    }
-  }
-  return messages;
 }
 
 export function register(_ctx: ControllerContext): void {}

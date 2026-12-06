@@ -1,0 +1,39 @@
+# A consumer whose stream input expects a member the records do not have, or a
+# member of another type, is refused: each record is typed from `fields:`.
+kind: Telo.Application
+metadata: { name: RecordItemsMisread, version: 1.0.0 }
+imports: { Xml: ../../ }
+targets:
+  - !ref test
+---
+kind: Telo.Definition
+metadata: { name: Take }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./take.mjs#Take]
+inputType:
+  type: object
+  properties:
+    misspelt:
+      x-telo-type: { name: Telo.Stream, of: { type: object, required: [lcoation] } }
+    mistyped:
+      x-telo-type:
+        name: Telo.Stream
+        of: { type: object, required: [loc], properties: { loc: { x-telo-type: Telo.Timestamp } } }
+schema: { type: object }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: read
+    invoke:
+      kind: Xml.Records
+      match: url
+      fields:
+        loc: { select: loc, type: url }
+        lastmod: { select: lastmod, type: timestamp, nullable: true }
+    inputs: { content: "<urlset/>" }
+  - name: take
+    invoke: { kind: RecordItemsMisread.Take }
+    inputs:
+      misspelt: !cel "steps.read.result.records"
+      mistyped: !cel "steps.read.result.records"

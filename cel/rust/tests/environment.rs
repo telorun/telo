@@ -10,7 +10,7 @@ use std::sync::Arc;
 use check_support::{codes, environment, first_code};
 use telorun_cel::CelCheckCode::*;
 use telorun_cel::{
-    CelEnvironment, CelEnvironmentOptions, CelType, FunctionMetadata, NominalType, NominalTypeDefinition,
+    list_of, CelEnvironment, CelEnvironmentOptions, CelType, FunctionMetadata, NominalType, NominalTypeDefinition,
     TypeDefinitionListing, VariableDefinition, INT,
 };
 
@@ -168,6 +168,15 @@ fn answers_whether_a_type_converts_to_text_which_is_the_environments_own_string(
     assert!(!environment.converts_to_string(&type_of(&environment, "paid")));
     environment.register_function("string(Money): string", FunctionMetadata::default()).unwrap();
     assert!(environment.converts_to_string(&type_of(&environment, "paid")));
+}
+
+#[test]
+fn reads_a_type_expression_against_the_types_registered_in_it() {
+    let mut environment = CelEnvironment::default();
+    environment.register_type(money()).unwrap();
+    environment.register_variable("paid", "Money", None).unwrap();
+    assert_eq!(environment.type_expression("list<Money>").unwrap(), list_of(environment.check("paid").ty));
+    assert!(CelEnvironment::default().type_expression("Money").is_err());
 }
 
 /// This crate's own: the listing of one name, which a host asks instead of listing every

@@ -1,0 +1,184 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRecrawl
+  version: 1.0.0
+  description: >-
+    Running a crawl again under the same run resumes it and fetches nothing new; a
+    new run sends each page's stored validators, treats a 304 as unchanged without
+    calling the handler while still covering the page's links, and skips a sitemap
+    entry whose lastmod is not after the last fetch without requesting it.
+imports:
+  Crawl: ../
+  CrawlQueue: ../../queue-sqlite
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  KvMemory: ../../kv-store-memory
+  Server: ../../http-server
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: CrawlQueue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Table
+metadata: { name: events }
+table: events
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  kind: { type: text, nullable: false }
+  path: { type: text, nullable: false }
+  detail: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref frontierTable, !ref events]
+---
+kind: CrawlQueue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: crawl
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: Sql.Command
+metadata: { name: log }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [kind, path, detail]
+    properties: { kind: { type: string }, path: { type: string }, detail: { type: string } }
+steps:
+  - name: insert
+    invoke: !ref log
+    inputs:
+      sql: !sql "INSERT INTO events (kind, path, detail) VALUES (${{ inputs.kind }}, ${{ inputs.path }}, ${{ inputs.detail }})"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+frontier: !ref frontier
+state: { kind: KvMemory.Store }
+userAgent: TestBot
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+  sitemaps:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/sitemap.xml"
+politeness: { delay: 0s }
+handler: !ref record
+inputs: { kind: handled, path: !cel "page.url.path", detail: !cel "page.run" }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request:
+          path: /
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref record
+        inputs: { kind: requested, path: /, detail: !cel "request.headers[?'if-none-match'].orValue('')" }
+        returns:
+          - status: 304
+            when: !cel "request.headers[?'if-none-match'].orValue('') == '\"home-1\"'"
+          - status: 200
+            headers: { ETag: "\"home-1\"" }
+            content: { text/html: { body: "<html><body><a href=\"/a\">a</a></body></html>" } }
+      - request:
+          path: /a
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        handler: !ref record
+        inputs: { kind: requested, path: /a, detail: !cel "request.headers[?'if-none-match'].orValue('')" }
+        returns:
+          - status: 304
+            when: !cel "request.headers[?'if-none-match'].orValue('') == '\"a-1\"'"
+          - status: 200
+            headers: { ETag: "\"a-1\"" }
+            content: { text/html: { body: "<html><body>a</body></html>" } }
+      - request: { path: /s, method: GET }
+        handler: !ref record
+        inputs: { kind: requested, path: /s, detail: "" }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>from the sitemap</body></html>" } }
+      - request: { path: /sitemap.xml, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/xml:
+                body: >-
+                  <?xml version="1.0" encoding="UTF-8"?>
+                  <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                  <url><loc>/s</loc><lastmod>2001-01-01</lastmod></url>
+                  </urlset>
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: first
+    invoke: !ref crawler
+    inputs: { run: first }
+  - name: resumed
+    invoke: !ref crawler
+    inputs: { run: first }
+  - name: second
+    invoke: !ref crawler
+    inputs: { run: second }
+  - name: events
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT kind, path, detail FROM events ORDER BY id"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        events: !cel "steps.events.result.rows"
+        first: !cel "steps.first.result"
+        resumed: !cel "steps.resumed.result == steps.first.result"
+        second: !cel "[steps.second.result.handled, steps.second.result.unchanged]"
+      expected:
+        events:
+          - { kind: requested, path: /, detail: "" }
+          - { kind: handled, path: /, detail: first }
+          - { kind: requested, path: /a, detail: "" }
+          - { kind: handled, path: /a, detail: first }
+          - { kind: requested, path: /s, detail: "" }
+          - { kind: handled, path: /s, detail: first }
+          - { kind: requested, path: /, detail: "\"home-1\"" }
+          - { kind: requested, path: /a, detail: "\"a-1\"" }
+        first:
+          run: first
+          handled: 3
+          unchanged: 0
+          skipped: 0
+          disallowed: 0
+          httpError: 0
+          limited: 0
+          failed: 0
+          redirected: 0
+        resumed: true
+        second: [0, 3]

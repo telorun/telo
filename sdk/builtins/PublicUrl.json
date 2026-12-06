@@ -6,7 +6,7 @@
   },
   "fields": {
     "url": {
-      "description": "The address: an http or https origin — a host and an optional port, with no path, query or credentials.",
+      "description": "The address: an http or https origin — a host and an optional port, with no path, query, fragment or credentials.",
       "x-telo-type": {
         "name": "Telo.Url",
         "scheme": {
@@ -21,6 +21,9 @@
           ]
         },
         "query": {
+          "not": {}
+        },
+        "fragment": {
           "not": {}
         },
         "user": {

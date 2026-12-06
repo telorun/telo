@@ -339,8 +339,9 @@ export function buildResolvedProperties(
 const cancellationStore = new AsyncLocalStorage<InvokeContext>();
 
 /**
- * Instances whose `run()` has been dispatched. Reporting observed state before
- * this is an error (see observed-state.ts).
+ * Instances the kernel has dispatched — a `run()` or an `invoke()` through its
+ * chokepoints. Reporting observed state before this is an error (see
+ * observed-state.ts).
  *
  * Keyed on the instance rather than on `(context, name)` because the context
  * that STARTS a resource is not always the one that OWNS it: an importer's
@@ -349,6 +350,16 @@ const cancellationStore = new AsyncLocalStorage<InvokeContext>();
  * see that it started.
  */
 const startedInstances = new WeakSet<object>();
+
+/** The publication a first start is waiting on, shared by calls arriving meanwhile. */
+const startingInstances = new WeakMap<object, Promise<void>>();
+
+/**
+ * Instances whose `run()` has been dispatched — what a boot entry starts at most
+ * once, and what a reconcile cannot leave constructed and idle. An invocation
+ * starts an instance's observed state without running it.
+ */
+const ranInstances = new WeakSet<object>();
 
 /**
  * The last observed state each instance reported. Sticky: it stays until the
@@ -361,12 +372,13 @@ const startedInstances = new WeakSet<object>();
 const reportedStatus = new WeakMap<object, Record<string, unknown>>();
 
 /**
- * Instances whose `run()` has RETURNED. A long-lived Service never appears here
- * — its `run()` stays pending for the process lifetime — which is exactly the
- * distinction the reader needs: a Runnable that finished and reported nothing
- * for a field it declares is a producer defect, while a Service that is still
- * coming up is ordering, and telling those apart is not something the reader
- * can do from the manifest.
+ * Instances a dispatch has RETURNED from — a `run()`, or an invocation through
+ * the invoke chokepoint. A long-lived Service never appears here — its `run()`
+ * stays pending for the process lifetime — which is exactly the distinction the
+ * reader needs: a resource that returned and reported nothing for a field it
+ * declares is a producer defect, while a Service that is still coming up is
+ * ordering, and telling those apart is not something the reader can do from the
+ * manifest.
  */
 const completedInstances = new WeakSet<object>();
 
@@ -1038,27 +1050,34 @@ export class EvaluationContext implements IEvaluationContext {
 
   /** Called after init() when a resource snapshot is available. Overridden by
    *  ModuleContext, and by a scope child (which keeps its own per-run map). */
-  protected onResourceSnapshotted(name: string, snap: Record<string, unknown>): void {
-    this.snapshotSink?.(name, snap);
+  protected onResourceSnapshotted(name: string, snap: Record<string, unknown>): void | Promise<void> {
+    return this.snapshotSink?.(name, snap);
   }
 
   /** Where published snapshots go for a context that has no `resources` map of
    *  its own — set by `createScopeHandle` on the per-run child so scope-local
    *  resources publish like any other. */
-  protected snapshotSink: ((name: string, snap: Record<string, unknown>) => void) | undefined;
+  protected snapshotSink: ((name: string, snap: Record<string, unknown>) => void | Promise<void>) | undefined;
 
-  /** Record that an instance has started. Republished so a read that arrives
-   *  before the resource reports gets the "still running" message rather than
-   *  the "never started" one. */
-  /** Whether an instance has started — its `run()` pending or returned. */
+  /** Whether an instance has been run — its `run()` pending or returned. */
   hasStarted(instance: object): boolean {
-    return startedInstances.has(instance);
+    return ranInstances.has(instance);
   }
 
-  private async markStarted(name: string, instance: ResourceInstance): Promise<void> {
-    if (startedInstances.has(instance)) return;
+  /** Record that an instance has started — and, with `ran`, that its `run()`
+   *  was dispatched. Republished once, on the first start, so a read that
+   *  arrives before the resource reports gets the "has not reported yet" message
+   *  rather than the "nothing has dispatched it" one. */
+  private async markStarted(name: string, instance: ResourceInstance, ran: boolean): Promise<void> {
+    if (ran) ranInstances.add(instance);
+    // Every dispatch waits for the first start's publication, so concurrent
+    // calls to one instance reach it in the order they arrived.
+    const starting = startingInstances.get(instance);
+    if (starting) return starting;
     startedInstances.add(instance);
-    await this.publishSnapshot(name);
+    const publication = this.publishSnapshot(name);
+    startingInstances.set(instance, publication);
+    return publication;
   }
 
   /**
@@ -1074,16 +1093,19 @@ export class EvaluationContext implements IEvaluationContext {
     const entry = this.resourceInstances.get(name) ?? this.createdInstances.get(name);
     if (!entry) return;
     const kind = entry.resource.kind as string;
+    const statusSchema = this.statusSchemaOf(kind);
+    // A kind declaring no `status:` can never report, whenever it tries.
+    if (!statusSchema) acceptReportedStatus(status, { kind, name });
     const fromInit = reportsFromInit(this.capabilityOf(kind));
     if (!fromInit && !startedInstances.has(entry.instance)) {
       throw new RuntimeError(
         "ERR_OBSERVED_STATE_BEFORE_START",
-        `${kind} '${name}' reported observed state before it started. Only a Telo.Provider reports from init(); any other resource reports from run(), or from a handler it reaches.`,
+        `${kind} '${name}' reported observed state before it started. Only a Telo.Provider reports from init(); any other resource reports once the kernel has dispatched it — from run() or invoke(), or from a handler it reaches.`,
       );
     }
     reportedStatus.set(
       entry.instance,
-      acceptReportedStatus(status, { kind, name, statusSchema: this.statusSchemaOf(kind) }),
+      acceptReportedStatus(status, { kind, name, statusSchema }),
     );
     // A Provider still inside `init()` is published when `init()` returns — and
     // never, if it fails — so no reader sees a reading its init may yet undo.
@@ -1190,7 +1212,7 @@ export class EvaluationContext implements IEvaluationContext {
       reportsFromInit: reportsFromInit(this.capabilityOf(kind)),
     });
     publishedByInstance.set(entry.instance, props);
-    this.onResourceSnapshotted(name, props);
+    await this.onResourceSnapshotted(name, props);
     for (const sink of this.publicationMirrors.get(name) ?? []) sink(props);
   }
 
@@ -1421,7 +1443,9 @@ export class EvaluationContext implements IEvaluationContext {
    */
   layerResources(
     layer: {
-      publish(name: string, reading: Record<string, unknown>): void;
+      /** May settle later: what a publication sets off (a template's derived
+       *  observed state) is part of it, and its failure is the publisher's. */
+      publish(name: string, reading: Record<string, unknown>): void | Promise<void>;
       descriptor(base: () => unknown): PropertyDescriptor;
       membersOf(family: string): string[];
     },
@@ -2250,6 +2274,8 @@ export class EvaluationContext implements IEvaluationContext {
       // it observed in a previous life.
       reportedStatus.delete(instance);
       startedInstances.delete(instance);
+      startingInstances.delete(instance);
+      ranInstances.delete(instance);
       completedInstances.delete(instance);
       // Tearing a resource down IS unwinding its effects — every frame, newest
       // first, LIFO within each. There is no `teardown()` to call: what undoes a
@@ -2419,7 +2445,7 @@ export class EvaluationContext implements IEvaluationContext {
    *  constructed and idle. */
   wasStarted(name: string): boolean {
     const instance = this.resourceInstances.get(name)?.instance;
-    return instance !== undefined && startedInstances.has(instance);
+    return instance !== undefined && ranInstances.has(instance);
   }
 
   /** Drop a resource's published reading. A context with no `resources` scope of
@@ -2896,10 +2922,9 @@ export class EvaluationContext implements IEvaluationContext {
       // `run()` — side effects only, no outputs. Prefer `invoke()` when both
       // exist so a dual-capability instance (e.g. Telo.Sequence) keeps invoke
       // semantics and returns its `steps`/`outputs`.
-      // A pure Runnable reached through an `invoke:` slot runs exactly as it
-      // would from a `targets:` list, so it starts here too — its observed state
-      // must not stay withheld just because the dispatch slot was a different one.
-      if (typeof instance.invoke !== "function") await this.markStarted(name, instance);
+      // Every target starts before its first dispatch, so it may report observed
+      // state from the call; a pure Runnable reached here also counts as run.
+      await this.markStarted(name, instance, typeof instance.invoke !== "function");
       const call = () =>
         typeof instance.invoke === "function"
           ? (instance.invoke as (i: any, c?: InvokeContext) => any)(inputs as any, invokeCtx)
@@ -2911,7 +2936,7 @@ export class EvaluationContext implements IEvaluationContext {
         : produced;
       own.produce();
       settleNeedObservations(instance, typeof instance.invoke === "function" ? "invoke" : "run");
-      if (typeof instance.invoke !== "function") completedInstances.add(instance);
+      completedInstances.add(instance);
       await this.emitSpan(`${name}.Invoked`, () => span("end", "ok", { inputs, outputs }));
       finish("ok", { outputs });
       return outputs;
@@ -3329,7 +3354,7 @@ export class EvaluationContext implements IEvaluationContext {
     // the process lifetime, and reporting what it discovered while listening is
     // the whole point — `ctx.setStatus()` is an error until the resource counts
     // as started, so this has to happen first.
-    await this.markStarted(name, instance);
+    await this.markStarted(name, instance, true);
 
     // A frame of its own: what `run()` allocates (a listening socket, a kernel
     // hold) is undone when the run's frame unwinds, without disturbing what

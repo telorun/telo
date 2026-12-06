@@ -21,6 +21,7 @@ import { fromPathTemplateReads } from "./context-from-path-template.js";
 import { fromReferrerReads } from "./context-from-referrer.js";
 import { nullableWhenReads } from "./context-nullable-when.js";
 import { elementFromItemReads } from "./element-from-item.js";
+import { namespacesFromReads } from "./namespaces-from-slot.js";
 import { pathParamsForReads } from "./path-params-slot.js";
 import type { ReadReporter } from "./read-place.js";
 import { refSlotReads } from "./ref-slot.js";
@@ -78,6 +79,7 @@ export const ANNOTATION_READS: AnnotationReadTable = {
   "x-telo-error-context": READS_NOTHING,
   "x-telo-eval": READS_NOTHING,
   "x-telo-inline": READS_NOTHING,
+  "x-telo-namespaces-from": namespacesFromReads,
   "x-telo-outcome-list": outcomeListReads,
   "x-telo-path-params-for": pathParamsForReads,
   "x-telo-provides-zone": providesZoneReads,

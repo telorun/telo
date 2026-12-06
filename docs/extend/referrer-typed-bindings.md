@@ -98,11 +98,11 @@ on a page. An entry nothing in the body references keeps the node's own reading.
 `CONTEXT_FROM_REFERRER_INVALID`. A value that is not a path is
 `SCHEMA_VIOLATION`.
 
-## `x-telo-context-nullable-when: { at, equals, absent }`
+## `x-telo-context-nullable-when: { at, matches, absent }`
 
 This annotation also goes on a binding or a member beneath one. It makes the node
-nullable wherever the resource's own value at `at` is one of `equals`. With
-`absent: true`, it also does so where nothing is at `at`. The null is added to
+nullable wherever the resource's own value at `at` passes the JSON Schema
+`matches`. With `absent: true`, it also does so where nothing is at `at`. The null is added to
 whatever type the node resolves to: its own keywords, a referrer's type, or any
 other typing annotation.
 
@@ -117,11 +117,18 @@ other typing annotation.
   defaults. If the mount has no `authentication:`, nothing is at the pointer and
   `absent` decides. If it has `authentication: {}`, `anonymous` reads as its
   default.
-- A computed value (`!cel`) counts as a match, and so does a choice the analysis
-  has not decided: in doubt, the node is nullable. Under `!if` / `!switch` the
-  value is read in each configuration, so the node is nullable in every
-  configuration that matches.
-- `absent` is required. `equals` may be empty only when `absent: true`.
+- `matches` is judged as validation would judge the value, with three outcomes.
+  The value passes: the node is nullable. The value fails for certain: the node
+  is as typed. The verdict rests on a value not known before the resource runs
+  (a computed `!cel`, a choice the analysis has not decided), anywhere in the
+  value: in doubt, the node is nullable. Under `!if` / `!switch` the value is
+  read in each configuration, so the node is nullable in every configuration
+  that matches.
+- `matches` is a self-contained JSON Schema: it compiles on its own and names
+  no named shape. A listed value is `matches: { enum: [allow] }`; a list holding
+  an item outside a set is `matches: { contains: { not: { enum: [a, b] } } }`.
+- `absent` is required. `matches` may be omitted only when `absent: true`, and
+  then a present value never makes the node nullable.
 
 The server side of the router example declares the principal once, on its mount
 entries. One region then covers both the mount's own CEL and the slot holding
@@ -140,7 +147,7 @@ mounts:
           properties:
             principal:
               $ref: "telo://Self/Principal"
-              x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: true }
+              x-telo-context-nullable-when: { at: "0/authentication/anonymous", matches: { enum: [allow] }, absent: true }
     properties:
       mount: { x-telo-ref: { kind: Self.Router, use: dependency } }
       authentication:
@@ -155,7 +162,7 @@ A route adds its own override on top of the type its mounts give:
 principal:
   x-telo-context-from-referrer: request/principal
   type: [object, "null"]
-  x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: false }
+  x-telo-context-nullable-when: { at: "0/authentication/anonymous", matches: { enum: [allow] }, absent: false }
 ```
 
 `request.principal.subject` on a route is then refused (`CEL_NULLABLE_ACCESS`)
@@ -169,7 +176,8 @@ in these cases:
 A `request.principal != null` guard proves the read, as with any nullable
 value.
 
-**Misuse.** A malformed value is `SCHEMA_VIOLATION`. The error
+**Misuse.** A malformed value is `SCHEMA_VIOLATION`, and so is a `matches` that
+does not compile on its own. The error
 `CONTEXT_NULLABLE_WHEN_INVALID` is reported at the kind, for the entry's own
 modules, in these cases:
 
@@ -177,7 +185,15 @@ modules, in these cases:
 - the pointer climbs above the resource, or above a named shape, whose holder is
   not known;
 - the pointer names a member the schema does not declare on its path;
-- an `equals` literal is one the target's schema refuses.
+- `matches` lists a value (`enum` / `const`) the target's schema refuses;
+- no value the target's schema admits can pass `matches` (its types are
+  disjoint from the target's, it refuses every value the target lists, or its
+  `contains` admits no item the target's items admit).
+
+The earlier spelling, `equals: [a, b]`, is the schema `matches: { enum: [a, b] }`.
+It still loads: the `DEPRECATED_NULLABLE_WHEN_EQUALS` migration rewrites it, and
+`telo migrate` writes the new spelling back. `equals: []` — nullable only where
+nothing is at `at` — is now `{ at, absent: true }`, written with no `matches`.
 
 ## `x-telo-context-partial: true`
 

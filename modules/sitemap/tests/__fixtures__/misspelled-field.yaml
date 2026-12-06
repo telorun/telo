@@ -1,0 +1,37 @@
+kind: Telo.Application
+metadata: { name: SitemapMisspelledField, version: 1.0.0 }
+imports: { Sitemap: ../../, Run: ../../../run }
+targets:
+  - !ref read
+---
+kind: Run.Iteration
+metadata: { name: eachEntry }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [entries]
+    properties:
+      entries:
+        x-telo-type:
+          name: Telo.Stream
+          of:
+            anyOf:
+              - { $ref: "telo:Sitemap/Entry" }
+              - { $ref: "telo:Sitemap/EntryFailure" }
+collection: !cel "inputs.entries"
+steps:
+  - name: describe
+    value: !cel "has(item.error) ? item.text : string(item.lcoation)"
+---
+kind: Telo.Sequence
+metadata: { name: read }
+steps:
+  - name: parse
+    invoke: { kind: Sitemap.Parse }
+    inputs:
+      content: !include-bytes ./urlset.xml
+      location: https://acme.example/shop/sitemap.xml
+  - name: each
+    invoke: !ref eachEntry
+    inputs: { entries: !cel "steps.parse.result.entries" }

@@ -1,0 +1,34 @@
+# The body never runs its counter, so the counter never reports and the gate
+# publishes nothing: reading its observed state after it ran is refused.
+kind: Telo.Application
+metadata: { name: BeforeTheEntryReports, version: 1.0.0 }
+imports: { Kinds: ../check-run-agreement/scope-members/kinds }
+targets:
+  - !ref read
+---
+kind: Telo.Definition
+metadata: { name: Gate }
+capability: Telo.Runnable
+schema: { type: object, properties: { count: { type: boolean, default: false } } }
+status: { type: object, properties: { total: { type: integer } } }
+resources:
+  - { kind: Kinds.Counter, metadata: { name: counter } }
+  - kind: Telo.Sequence
+    metadata: { name: body }
+    steps:
+      - name: maybe
+        if: !cel "self.count"
+        then:
+          - { name: count, invoke: !ref counter }
+run: !ref body
+observed:
+  total: !cel "resources.counter.status.runs"
+---
+kind: Self.Gate
+metadata: { name: gate }
+---
+kind: Telo.Sequence
+metadata: { name: read }
+steps:
+  - { name: run, invoke: !ref gate }
+  - { name: total, value: !cel "resources.gate.status.total" }

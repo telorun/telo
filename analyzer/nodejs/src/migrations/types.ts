@@ -75,6 +75,25 @@ export interface AddKeyOperation {
   readonly value: unknown;
 }
 
+/** Replace the matched MAPPING's entry `key` by `to: { <into>: <its value> }`,
+ *  at the entry's position — a value moved one level down under a new key,
+ *  which a static `add-key` cannot write since a patch cannot read the match.
+ *  Refuses an absent `key` and an occupied `to`, as `rename-key` refuses an
+ *  occupied destination. */
+export interface NestKeyOperation {
+  readonly op: "nest-key";
+  readonly key: string;
+  readonly to: string;
+  readonly into: string;
+}
+
+/** Remove the entry `key` from the matched MAPPING, keeping the others' order.
+ *  Refuses an absent `key`. */
+export interface RemoveKeyOperation {
+  readonly op: "remove-key";
+  readonly key: string;
+}
+
 /** Remove the matched mapping entry or sequence item. */
 export interface RemoveEntryOperation {
   readonly op: "remove-entry";
@@ -89,7 +108,9 @@ export type MigrationOperation =
   | SetTagOperation
   | InsertItemOperation
   | AddKeyOperation
-  | RemoveEntryOperation;
+  | NestKeyOperation
+  | RemoveEntryOperation
+  | RemoveKeyOperation;
 
 export const MIGRATION_OPS = [
   "rename-key",
@@ -97,7 +118,9 @@ export const MIGRATION_OPS = [
   "set-tag",
   "insert-item",
   "add-key",
+  "nest-key",
   "remove-entry",
+  "remove-key",
 ] as const;
 
 /** One legacy spelling and the edit that replaces it. */

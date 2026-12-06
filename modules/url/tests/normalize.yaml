@@ -1,0 +1,36 @@
+kind: Telo.Application
+metadata:
+  name: UrlNormalizeTest
+  version: 1.0.0
+  description: >-
+    `Url.normalize` and a configured `Url.Normalize` as a manifest calls them: text
+    in, a typed URL out, whose text is the dedupe key.
+imports: { Url: ../, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Url.Normalize
+metadata: { name: withoutTracking }
+query: { remove: ["^utm_"] }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: assertDefaults
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "string(Url.normalize('HTTP://Acme.example:80/a/./b/../c?b=2&a=1#top'))"
+      expected: http://acme.example/a/c?a=1&b=2
+  - name: assertPolicy
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "string(Self.withoutTracking('HTTP://Acme.example:80/a/./b/../c?utm_source=x&b=2&a=1#top'))"
+      expected: http://acme.example/a/c?a=1&b=2
+  - name: assertTyped
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        host: !cel "Url.normalize('HTTPS://Acme.example/%7Euser').host"
+        path: !cel "Url.normalize('HTTPS://Acme.example/%7Euser').path"
+        first: !cel "Url.normalize('https://acme.example/x?b=1&a=2').query['a'][0]"
+      expected: { host: acme.example, path: /~user, first: "2" }

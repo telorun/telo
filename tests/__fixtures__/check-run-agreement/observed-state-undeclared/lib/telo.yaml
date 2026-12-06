@@ -1,0 +1,16 @@
+# An `observed:` mapping on a kind declaring no `status:`, nor inheriting one:
+# there is nothing to publish it against.
+kind: Telo.Library
+metadata: { name: ObservedStateUndeclaredLib }
+imports: { Kinds: ../../scope-members/kinds }
+exports: { kinds: [Tally] }
+---
+kind: Telo.Definition
+metadata: { name: Tally }
+capability: Telo.Runnable
+schema: { type: object, properties: {} }
+resources:
+  - { kind: Kinds.Counter, metadata: { name: counter } }
+run: !ref counter
+observed:
+  total: !cel "resources.counter.status.runs"

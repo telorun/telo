@@ -33,7 +33,7 @@ steps:
       expected:
         title: A post
         lang: fi
-        baseUrl: https://example.com/post/1
+        baseUrl: !cel "steps.parse.result.baseUrl"
         meta: { description: [About it], og:image: [/a.png, /b.png] }
         links:
           - { rel: [canonical], href: https://example.com/post/1 }
@@ -49,3 +49,8 @@ steps:
     inputs:
       actual: !cel "steps.metadata.result.jsonLd[1].error"
       pattern: "JSON"
+  - name: assertBaseUrlText
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "string(steps.metadata.result.baseUrl)"
+      expected: https://example.com/post/1

@@ -95,11 +95,28 @@ fn registers_stream_as_a_live_handle_carried_through_with_no_member_to_read() {
     assert_eq!((diagnostics[0].range.start, diagnostics[0].range.end), (6, 10));
 }
 
+#[test]
+fn answers_a_value_types_declared_functions_as_methods_typed_from_its_entry() {
+    use telorun_sdk_core::plain_encoding::url_text;
+    let mut env = dialect();
+    env.register_variable("page", "Telo.Url", None).unwrap();
+    let page = url_text::read("https://acme.example/docs/guide/intro.html").unwrap();
+    let page = CelValue::Host(CelHostValue::named(url_text::URL_TYPE_KEY, Arc::new(page)).unwrap());
+    let CelValue::Host(resolved) = eval_with(&env, "page.resolve('../faq')", vec![("page", page.clone())]) else {
+        panic!("not a URL")
+    };
+    assert_eq!(resolved.payload().downcast_ref::<url_text::Url>().map(url_text::write).as_deref(), Some("https://acme.example/docs/faq"));
+    assert_eq!(eval_with(&env, "page.resolve('http://')", vec![("page", page)]), CelValue::Null);
+    let named = env.check("cel.bind(u, page.resolve('../faq'), u.host)").diagnostics;
+    assert_eq!(named.iter().map(|diagnostic| diagnostic.code.as_str()).collect::<Vec<_>>(), ["CEL_NULLABLE_ACCESS"]);
+    assert!(env.check("cel.bind(u, page.resolve('../faq'), u == null ? '' : u.host)").valid);
+}
+
 /// `plainSchema` is answered by the SDK's plain form unless the host supplies a handler.
 #[test]
 fn answers_plain_schema_by_the_sdks_plain_form_by_default() {
     let lowered = eval(&dialect(), "plainSchema({'title': 'Home', 'x-telo-type': 'Telo.Url'})");
-    let expected = eval(&dialect(), "{'title': 'Home', 'type': 'string', 'format': 'uri'}");
+    let expected = eval(&dialect(), "{'title': 'Home', 'type': 'string'}");
     assert_eq!(lowered, expected);
 }
 
@@ -280,7 +297,7 @@ fn routes_hashing_and_base64_through_host_handlers() {
 }
 
 /// The dialect's listing, as Node lists it: the types in registration order, and as many
-/// functions — the language's 214 and the dialect's 308.
+/// functions — the language's 214 and the dialect's 309.
 #[test]
 fn lists_the_dialects_types_in_nodes_order_and_its_functions_at_nodes_count() {
     let definitions = dialect().definitions();
@@ -302,13 +319,14 @@ fn lists_the_dialects_types_in_nodes_order_and_its_functions_at_nodes_count() {
         ("user", "string"),
         ("password", "string"),
         ("path", "string"),
-        ("query", "map<string, string>"),
+        ("query", "map<string, list<string>>"),
+        ("fragment", "string"),
     ]
     .into_iter()
     .map(|(name, ty)| (name.to_owned(), ty.to_owned()))
     .collect();
     assert_eq!(url_fields, expected);
-    assert_eq!(definitions.functions.len(), 308);
+    assert_eq!(definitions.functions.len(), 309);
     assert_eq!(build_cel_language_environment().definitions().functions.len(), 214);
     let conversions: Vec<String> =
         dialect().functions_named("string").into_iter().map(|function| function.signature).collect();

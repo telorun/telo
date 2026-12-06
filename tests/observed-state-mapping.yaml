@@ -1,0 +1,196 @@
+kind: Telo.Application
+metadata:
+  name: ObservedStateMappingTest
+  version: 1.0.0
+  description: >-
+    A templated kind's `observed:` publishes its observed state from what its
+    body's entries report: the mapped value is read after a run or an
+    invocation, a computed integer and an empty family publish, a value outside
+    `status:` is refused from the entry's own publication, and nothing is
+    published before the entry it reads reports.
+imports:
+  Assert: ../modules/assert
+  Kinds: ./__fixtures__/check-run-agreement/scope-members/kinds
+  Reporters: ./__fixtures__/observed-state-mapping/kinds
+targets:
+  - !ref test
+  - !ref invoked
+  - !ref computed
+  - !ref emptyFamily
+  - !ref outsideStatus
+  - !ref beforeTheEntryReports
+  - !ref serviceEntryRefused
+  - !ref providerEntryRefused
+---
+kind: Telo.Definition
+metadata: { name: Tally }
+capability: Telo.Runnable
+schema: { type: object, properties: {} }
+status: { type: object, properties: { total: { type: integer } } }
+resources:
+  - { kind: Kinds.Counter, metadata: { name: counter } }
+run: !ref counter
+observed:
+  total: !cel "resources.counter.status.runs"
+---
+kind: Self.Tally
+metadata: { name: tally }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: first
+    invoke: !ref tally
+  - name: second
+    invoke: !ref tally
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "resources.tally.status"
+      expected: { total: 2 }
+---
+# An invocable template starts on its first invocation, and its entry reports
+# from each call through the child context's invoke path.
+kind: Telo.Definition
+metadata: { name: Counted }
+capability: Telo.Invocable
+schema: { type: object, properties: {} }
+status: { type: object, properties: { total: { type: integer } } }
+resources:
+  - { kind: Reporters.Tick, metadata: { name: tick } }
+invoke: !ref tick
+observed:
+  total: !cel "resources.tick.status.runs"
+---
+kind: Self.Counted
+metadata: { name: counted }
+---
+# An invocable template whose mapping reads a provider entry: published on the
+# first invocation, from the reading the provider reported once built.
+kind: Telo.Definition
+metadata: { name: Sourced }
+capability: Telo.Invocable
+schema: { type: object, properties: {} }
+status: { type: object, properties: { value: { type: string } } }
+resources:
+  - { kind: Reporters.Reading, metadata: { name: reading }, value: north }
+  - { kind: Reporters.Tick, metadata: { name: tick } }
+invoke: !ref tick
+observed:
+  value: !cel "resources.reading.status.value"
+---
+kind: Self.Sourced
+metadata: { name: sourced }
+---
+kind: Telo.Sequence
+metadata: { name: invoked }
+steps:
+  - name: first
+    invoke: !ref counted
+  - name: second
+    invoke: !ref counted
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "resources.counted.status.total"
+      expected: 2
+  - name: source
+    invoke: !ref sourced
+  - name: checkSource
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "resources.sourced.status.value"
+      expected: north
+---
+# Integers the mapping computes are published as the integers `status:` declares.
+kind: Telo.Definition
+metadata: { name: Arith }
+capability: Telo.Runnable
+schema: { type: object, properties: {} }
+status:
+  type: object
+  properties: { next: { type: integer }, fields: { type: integer } }
+resources:
+  - { kind: Kinds.Counter, metadata: { name: counter } }
+run: !ref counter
+observed:
+  next: !cel "int(resources.counter.status.runs) + 1"
+  fields: !cel "size(resources.counter.status)"
+---
+kind: Self.Arith
+metadata: { name: arith }
+---
+kind: Telo.Sequence
+metadata: { name: computed }
+steps:
+  - name: run
+    invoke: !ref arith
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "resources.arith.status"
+      expected: { next: 2, fields: 1 }
+---
+# A family whose loop yields nothing is an empty map, read at once.
+kind: Telo.Definition
+metadata: { name: Jobs }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties: { jobs: { type: object, additionalProperties: { type: string } } }
+status: { type: object, properties: { count: { type: integer } } }
+resources:
+  - !for-each
+    metadata: { name: counters }
+    in: !cel "self.jobs"
+    emit: { kind: Kinds.Counter }
+targets:
+  - !for-each
+    in: !cel "self.jobs"
+    emit: !ref counters[each.key]
+observed:
+  count: !cel "size(resources.counters)"
+---
+kind: Self.Jobs
+metadata: { name: noJobs }
+jobs: {}
+---
+kind: Telo.Sequence
+metadata: { name: emptyFamily }
+steps:
+  - name: run
+    invoke: !ref noJobs
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "resources.noJobs.status.count"
+      expected: 0
+---
+kind: Assert.Manifest
+metadata: { name: outsideStatus }
+source: ./__fixtures__/observed-state-mapping/outside-status.yaml
+expect:
+  errors: []
+  # ERR_OBSERVED_STATE_INVALID, naming the templated resource.
+  runFails: "Self.Tally 'tally' reported observed state that does not match its declared 'status:': /total must be <= 0"
+---
+kind: Assert.Manifest
+metadata: { name: beforeTheEntryReports }
+source: ./__fixtures__/observed-state-mapping/before-the-entry-reports.yaml
+expect:
+  errors: []
+  runFails: "'gate' returned from a run or an invocation without ever reporting its observed state"
+---
+kind: Assert.Manifest
+metadata: { name: serviceEntryRefused }
+source: ./__fixtures__/observed-state-mapping/service-entry-refused.yaml
+expect:
+  errors: []
+  runFails: "Self.Heart 'heart' reported observed state that does not match its declared 'status:': /beats must be <= 0"
+---
+kind: Assert.Manifest
+metadata: { name: providerEntryRefused }
+source: ./__fixtures__/observed-state-mapping/provider-entry-refused.yaml
+expect:
+  errors: []
+  runFails: "Self.Config 'config' reported observed state that does not match its declared 'status:': /value must NOT have more than 1 characters"

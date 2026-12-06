@@ -38,7 +38,10 @@ function groupAlive(pid: number): boolean {
     process.kill(-pid, 0);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+    // The group is our own child's, so EPERM means only zombies remain: Darwin
+    // answers EPERM, not ESRCH, for a group whose members have all exited.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ESRCH" || code === "EPERM") return false;
     throw error;
   }
 }

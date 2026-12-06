@@ -1,0 +1,226 @@
+kind: Telo.Application
+metadata:
+  name: CrawlLimits
+  version: 1.0.0
+  description: >-
+    A body of a media type the crawl does not fetch, or larger than its byte limit,
+    is skipped; a status outside the accepted ones is an HTTP error; and a page
+    budget stops fetching at exactly that many pages, the pages past it ending at
+    once rather than waiting for the host's turn.
+imports:
+  Crawl: ../
+  CrawlQueue: ../../queue-sqlite
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  KvMemory: ../../kv-store-memory
+  Server: ../../http-server
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: CrawlQueue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  crawler: { type: text, nullable: false }
+  url: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref frontierTable, !ref pages]
+---
+kind: CrawlQueue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: limits
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: CrawlQueue.Queue
+metadata: { name: budgetFrontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: budget
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: CrawlQueue.Queue
+metadata: { name: cappedFrontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: capped
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: KvMemory.Store
+metadata: { name: state }
+---
+kind: Telo.Sequence
+metadata: { name: record }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [crawler, url]
+    properties: { crawler: { type: string }, url: { type: string } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO pages (crawler, url) VALUES (${{ inputs.crawler }}, ${{ inputs.url }})"
+---
+kind: Crawl.Crawler
+metadata: { name: limits }
+frontier: !ref frontier
+state: !ref state
+userAgent: TestBot
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+maxBodyBytes: 150
+politeness: { delay: 0s }
+handler: !ref record
+inputs: { crawler: limits, url: !cel "page.url.path" }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Crawler
+metadata: { name: budget }
+frontier: !ref budgetFrontier
+state: !ref state
+userAgent: TestBot
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/pages"
+maxPages: 3
+politeness: { delay: 0s }
+handler: !ref record
+inputs: { crawler: budget, url: !cel "page.url.path" }
+timeout: 10s
+retry: { attempts: 0 }
+---
+# Thirty links behind a one-second delay: without the budget ending them, thirty seconds.
+kind: Crawl.Crawler
+metadata: { name: capped }
+frontier: !ref cappedFrontier
+state: !ref state
+userAgent: TestBot
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/many"
+maxPages: 2
+concurrency: 4
+politeness: { delay: 1s }
+handler: !ref record
+inputs: { crawler: capped, url: !cel "page.url.path" }
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/files/report.pdf">pdf</a> <a href="/files/big.html">big</a>
+                  <a href="/missing">missing</a></body></html>
+      - request: { path: /missing, method: GET }
+        returns: [{ status: 404 }]
+      - request: { path: /pages, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/p1">1</a> <a href="/p2">2</a> <a href="/p3">3</a>
+                  <a href="/p4">4</a></body></html>
+      - request: { path: /p1, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>1</body></html>" } } }]
+      - request: { path: /p2, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>2</body></html>" } } }]
+      - request: { path: /p3, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>3</body></html>" } } }]
+      - request: { path: /p4, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>4</body></html>" } } }]
+      - request: { path: /many, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: !cel "'<html><body>' + range(30).map(i, '<a href=\"/m/' + string(i) + '\">' + string(i) + '</a>').join(' ') + '</body></html>'"
+      - request: { path: "/m/{n}", method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>m</body></html>" } } }]
+  # Static files are served whatever the request accepts, as most servers do.
+  - kind: Server.Static
+    metadata: { name: files }
+    root: !module-path ./__fixtures__/files
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /files, mount: !ref files }
+      - { path: /, mount: !ref site }
+targets:
+  - !ref siteServer
+steps:
+  - name: limited
+    invoke: !ref limits
+  - name: budgeted
+    invoke: !ref budget
+  - { name: cappedStart, value: !cel "clock.now" }
+  - name: cappedRun
+    invoke: !ref capped
+  - { name: cappedEnd, value: !cel "clock.now" }
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT crawler, count(*) AS pages FROM pages GROUP BY crawler ORDER BY crawler"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        handled: !cel "steps.handled.result.rows"
+        limits: !cel "steps.limited.result"
+        budget: !cel "[steps.budgeted.result.handled, steps.budgeted.result.limited]"
+        capped: !cel "[steps.cappedRun.result.handled, steps.cappedRun.result.limited]"
+        cappedQuickly: !cel "steps.cappedEnd.result - steps.cappedStart.result < duration('12s')"
+      expected:
+        handled:
+          - { crawler: budget, pages: 3 }
+          - { crawler: capped, pages: 2 }
+          - { crawler: limits, pages: 1 }
+        limits:
+          run: default
+          handled: 1
+          unchanged: 0
+          skipped: 2
+          disallowed: 0
+          httpError: 1
+          limited: 0
+          failed: 0
+          redirected: 0
+        budget: [3, 2]
+        capped: [2, 29]
+        cappedQuickly: true

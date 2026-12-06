@@ -76,6 +76,8 @@ pub struct BuiltinEntry {
     pub capability: Option<String>,
     pub declarable: Option<bool>,
     pub throws_allowed: Option<bool>,
+    /// When a resource of a role reports observed state: `dispatch`, `init` or `none`.
+    pub observed_state: Option<String>,
     pub description: String,
     /// The entry as written.
     pub data: Value,
@@ -102,6 +104,7 @@ pub fn builtin_entries() -> &'static [BuiltinEntry] {
                     capability: text_at("/capability"),
                     declarable: data.get("declarable").and_then(Value::as_bool),
                     throws_allowed: data.get("throwsAllowed").and_then(Value::as_bool),
+                    observed_state: text_at("/observedState"),
                     description: text_at("/metadata/description").unwrap_or_default(),
                     data,
                 }

@@ -76,7 +76,7 @@ The translation from the provider-neutral contract:
 | `toolChoice` | `tool_choice: {type: auto}` or `{type: none}`, sent only beside `tools`; `none` keeps the tools declared and forbids a new call |
 | `options` | merged into the body, top-level keys snake_cased |
 | `providerState` | replaces the newest assistant message's blocks — see [below](#thinking-across-a-tool-loop) |
-| `responseFormat` | refused: `ERR_MODEL_REQUEST_REJECTED` |
+| `responseFormat` | `output_config.format` — `{type: json_schema, schema}`, with every object closed (`additionalProperties: false`) and the constraints the endpoint cannot enforce removed (numeric and string bounds, `maxItems`, `minItems` above 1, `uniqueItems`, property counts); an object whose `additionalProperties` is itself a schema (a map), or that is open (absent or `true`) with no declared `properties`, is refused before sending as `ERR_MODEL_REQUEST_REJECTED` naming its path, since the endpoint requires closed objects with declared properties and closing such an object would return it empty; the answer is validated by the consumer, never here. Beside an `output_config` option it is merged into it |
 
 Details that matter:
 
@@ -190,7 +190,7 @@ The kind restates all thirteen codes [`Ai.Model` declares](https://hub.telo.run/
 | Code | On this API |
 | --- | --- |
 | `ERR_MODEL_CONTENT_UNSUPPORTED` | A well-formed content part the API cannot carry — see [Content parts](#content-parts). Raised by the call, before any request; `error.data` is `{ partType, scheme?, mediaType? }`. |
-| `ERR_MODEL_REQUEST_REJECTED` | Before any request: a `responseFormat`, or a call's `options` naming `model`, `messages`, `system`, `tools`, `toolChoice` or `stream`. From the endpoint: a request it cannot serve (`invalid_request_error`, `not_found_error`, any other 4xx). Also a request that could not be built (`cause` holds the original). |
+| `ERR_MODEL_REQUEST_REJECTED` | Before any request: a call's `options` naming `model`, `messages`, `system`, `tools`, `toolChoice` or `stream`. From the endpoint: a request it cannot serve (`invalid_request_error`, `not_found_error`, any other 4xx). Also a request that could not be built (`cause` holds the original). |
 | `ERR_MODEL_CONTEXT_TOO_LONG` | A 413 or `request_too_large`, or an invalid request whose message says the prompt is too long. |
 | `ERR_MODEL_TOOL_ARGUMENTS_INVALID` | A `tool_use` block whose `input` is not a JSON object; `error.data.tool` names it. |
 | `ERR_MODEL_RESPONSE_INVALID` | A 2xx body that is empty, not JSON, not an object, or carries no `content` list; or a member of it has the wrong shape, or it could not be read for any other reason (`cause` holds the original). |

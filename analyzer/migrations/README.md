@@ -77,6 +77,7 @@ out, and delete from it silently.
 | `notUnder` | no | narrows within `under` — the data-bearing JSON Schema keywords |
 | `ancestor` | no | `{ path, key, value }`: the matched path ends in `path` (ending at the matched key), and the mapping holding `path`'s first key holds `key` with the scalar `value` |
 | `withoutKey` | no | the matched value must be a mapping holding none of these keys — one key, or a list |
+| `withEntry` | no | `{ key, value }` (both required, nothing else): the matched value must be a plain mapping holding `key` with a value deep-equal to `value`; legal on a `key` or `entryOf` rule, refused on a `scalar` rule |
 
 Matching against the *known* legacy values (`valueOneOf`) rather than any value
 is what leaves an unrecognized one alone for the ordinary validator to report,
@@ -85,7 +86,7 @@ instead of silently rewriting it.
 ### `patch` — what the rule does
 
 The closed operation vocabulary — `rename-key`, `set-value`, `set-tag`,
-`insert-item`, `add-key`, `remove-entry` — read by
+`insert-item`, `add-key`, `nest-key`, `remove-entry`, `remove-key` — read by
 `analyzer/nodejs/src/migrations/entry-data.ts`. Every operation has a known YAML
 edit form, which is what lets `telo migrate` apply one to a file and what lets
 the driver derive whether a quick fix exists, straight off the verb.
@@ -114,6 +115,26 @@ that string and double-quoted otherwise. `caught-member-marks` is the user: it
 writes a whole `x-telo-context` into a published `notFoundHandler.catches`
 that has none — what the HTTP server module 0.39.1 binds there: `request`, and `error`
 with `code`, `message` and `data`.
+
+`remove-key` takes `key` and removes that entry from the matched mapping, keeping
+the others' order; it refuses a value that is not a mapping (a tagged one
+included) and a mapping without `key`. The file applier removes a block entry's
+line (splicing to the following key when the entry opens a sequence item) and
+splices a flow entry out with one adjacent comma and the whitespace after it
+(`{ at: "0/x", equals: [], absent: true }` becomes `{ at: "0/x", absent: true }`,
+a lone entry leaves `{}`); a comment, anchor, alias or tag inside the span makes
+the edit unwritable, which `telo migrate` reports. `remove-entry` removes through
+the same primitive, so it also removes an entry of a flow mapping.
+
+`nest-key` takes `key`, `to` and `into` and replaces the matched mapping's
+entry `key` by `to: { <into>: <its value> }` at the same position — a value
+moved one level down under a new key, which `add-key` cannot write since a patch
+cannot read the match. It refuses a mapping without `key` and an occupied `to`.
+The file applier wraps a value written on the key's line as written
+(`{ <into>: <its text> }`) and renders a block value fresh one level deeper,
+leaving one holding a comment, anchor, alias or tag for a hand edit.
+`nullable-when-matches` is the user: `x-telo-context-nullable-when`'s
+`equals: L` becomes `matches: { enum: L }`.
 
 `reason` is the only prose an entry writes. The driver generates what changed
 and how to apply it identically for every entry.

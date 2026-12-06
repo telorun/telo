@@ -1,4 +1,15 @@
 {
+  "roster": [
+    { "name": "Telo.Callable", "observedState": "none" },
+    { "name": "Telo.Invocable", "observedState": "dispatch" },
+    { "name": "Telo.Mount", "observedState": "none" },
+    { "name": "Telo.Provider", "observedState": "init" },
+    { "name": "Telo.Runnable", "observedState": "dispatch" },
+    { "name": "Telo.Service", "observedState": "dispatch" },
+    { "name": "Telo.Sink", "observedState": "none" },
+    { "name": "Telo.Template", "observedState": "none" },
+    { "name": "Telo.Type", "observedState": "none" }
+  ],
   "rows": [
     {
       "id": "unknown/misspelled-role",

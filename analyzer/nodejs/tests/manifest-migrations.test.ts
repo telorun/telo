@@ -6,6 +6,7 @@ import { Loader } from "../src/manifest-loader.js";
 import { parseLoadedFile } from "../src/parse-loaded-file.js";
 import { migrateFileText } from "../src/migrations/driver.js";
 import { parseMigrationEntry } from "../src/migrations/entry-data.js";
+import { planPatch } from "../src/migrations/patch.js";
 import { remapMigratedPaths } from "../src/migrations/provenance.js";
 import { CORE_MIGRATIONS } from "../src/migrations/registry.js";
 import { validateAgainstSchema } from "../src/schema-validation.js";
@@ -1101,6 +1102,192 @@ describe("element-from-item-relative-pointer", () => {
     expect(migrated!.text).toBe(binding("'0/rows'"));
     const again = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", migrated!.text, { migrate: true });
     expect(again.migrations.rewrites).toHaveLength(0);
+  });
+});
+
+describe("nullable-when-matches", () => {
+  const binding = (rule: string[]) =>
+    [
+      "kind: Telo.Definition",
+      "metadata: { name: Server }",
+      "capability: Telo.Provider",
+      "schema:",
+      "  type: object",
+      "  properties:",
+      "    anonymous: { type: string, enum: [allow, deny] }",
+      "    action:",
+      "      x-telo-eval: runtime",
+      "      x-telo-context:",
+      "        type: object",
+      "        properties:",
+      "          principal:",
+      "            type: object",
+      ...rule.map((line) => `            ${line}`),
+    ].join("\n") + "\n";
+  const repaired = (text: string) =>
+    migrateFileText({
+      source: "/ws/telo.yaml",
+      text,
+      documents: parseAllDocuments(text, { customTags: defaultCustomTags() }),
+      manifests: parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text).manifests,
+    })!;
+  const ruleOf = (text: string) =>
+    (parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true }).manifests[0] as any).schema.properties.action[
+      "x-telo-context"
+    ].properties.principal["x-telo-context-nullable-when"];
+  const path = "schema.properties.action.x-telo-context.properties.principal.x-telo-context-nullable-when";
+
+  it("moves an equals list under matches' enum, in place, reported once", () => {
+    const text = binding(['x-telo-context-nullable-when: { at: "0/anonymous", equals: [allow], absent: true }']);
+    const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text, { migrate: true });
+    const rule = (file.manifests[0] as any).schema.properties.action["x-telo-context"].properties.principal["x-telo-context-nullable-when"];
+    expect(Object.entries(rule)).toEqual([
+      ["at", "0/anonymous"],
+      ["matches", { enum: ["allow"] }],
+      ["absent", true],
+    ]);
+    expect(file.migrations.diagnostics.map((d) => [d.code, (d.data as any).path, d.message.split("\n")[0]])).toEqual([
+      [
+        "DEPRECATED_NULLABLE_WHEN_EQUALS",
+        path,
+        '`equals: ["allow"]` in `x-telo-context-nullable-when` is now written `matches: {"enum":["allow"]}`.',
+      ],
+    ]);
+  });
+
+  it("leaves the current spelling, and a rule holding no equals, alone", () => {
+    for (const rule of [
+      'x-telo-context-nullable-when: { at: "0/anonymous", matches: { enum: [allow] }, absent: true }',
+      'x-telo-context-nullable-when: { at: "0/anonymous", absent: true }',
+      'x-telo-context-nullable-when: { at: "0/anonymous", equals: [allow], matches: {}, absent: true }',
+    ]) {
+      expect(parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", binding([rule]), { migrate: true }).migrations.rewrites).toHaveLength(0);
+    }
+  });
+
+  it("wraps a flow value as written in the file, and is idempotent", () => {
+    const text = binding(["x-telo-context-nullable-when: { at: '0/anonymous', equals: [allow, 'deny'], absent: false }"]);
+    const migrated = repaired(text);
+    expect(migrated.unwritable).toEqual([]);
+    expect(migrated.text).toBe(
+      binding(["x-telo-context-nullable-when: { at: '0/anonymous', matches: { enum: [allow, 'deny'] }, absent: false }"]),
+    );
+    expect(parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", migrated.text, { migrate: true }).migrations.rewrites).toHaveLength(0);
+  });
+
+  it("renders a block value one level deeper, and refuses one holding a comment", () => {
+    const block = ["x-telo-context-nullable-when:", '  at: "0/anonymous"', "  equals:", "    - allow", "  absent: true"];
+    const migrated = repaired(binding(block));
+    expect(migrated.unwritable).toEqual([]);
+    expect(migrated.text).toBe(
+      binding(["x-telo-context-nullable-when:", '  at: "0/anonymous"', "  matches:", "    enum:", "      - allow", "  absent: true"]),
+    );
+    expect(ruleOf(migrated.text)).toEqual(ruleOf(binding(block)));
+    const commented = binding(["x-telo-context-nullable-when:", '  at: "0/anonymous"', "  equals:", "    - allow # open", "  absent: true"]);
+    expect(repaired(commented).unwritable).toHaveLength(1);
+  });
+
+  it("drops an empty equals as nothing-at-`at` and moves no list, reported once", () => {
+    const read = (rule: string) => {
+      const file = parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", binding([rule]), { migrate: true });
+      return { file, rule: ruleOf(binding([rule])) };
+    };
+    const file = parseLoadedFile(
+      "/ws/telo.yaml",
+      "/ws/telo.yaml",
+      binding(['x-telo-context-nullable-when: { at: "0/anonymous", equals: [], absent: true }']),
+      { migrate: true },
+    );
+    const migrated = (file.manifests[0] as any).schema.properties.action["x-telo-context"].properties.principal["x-telo-context-nullable-when"];
+    expect(migrated).toEqual({ at: "0/anonymous", absent: true });
+    expect(file.migrations.diagnostics.map((d) => [d.code, d.message.split("\n")[0]])).toEqual([
+      ["DEPRECATED_NULLABLE_WHEN_EQUALS", "`equals: []` in `x-telo-context-nullable-when` is no longer used."],
+    ]);
+    const never = parseLoadedFile(
+      "/ws/telo.yaml",
+      "/ws/telo.yaml",
+      binding(['x-telo-context-nullable-when: { at: "0/anonymous", equals: [], absent: false }']),
+      { migrate: true },
+    );
+    expect((never.manifests[0] as any).schema.properties.action["x-telo-context"].properties.principal["x-telo-context-nullable-when"]).toEqual({
+      at: "0/anonymous",
+      absent: false,
+    });
+    expect(never.migrations.rewrites).toHaveLength(1);
+    const mixed = read('x-telo-context-nullable-when: { at: "0/anonymous", equals: [], matches: { enum: [allow] }, absent: true }');
+    expect(mixed.file.migrations.rewrites).toHaveLength(0);
+    expect(mixed.rule.equals).toEqual([]);
+  });
+
+  it("removes the empty equals from the file: a flow entry with its comma, a block entry with its line, a lone entry to {}", () => {
+    const flow = repaired(binding(['x-telo-context-nullable-when: { at: "0/anonymous", equals: [], absent: true }']));
+    expect(flow.unwritable).toEqual([]);
+    expect(flow.text).toBe(binding(['x-telo-context-nullable-when: { at: "0/anonymous", absent: true }']));
+    const block = repaired(binding(["x-telo-context-nullable-when:", '  at: "0/anonymous"', "  equals: []", "  absent: true"]));
+    expect(block.unwritable).toEqual([]);
+    expect(block.text).toBe(binding(["x-telo-context-nullable-when:", '  at: "0/anonymous"', "  absent: true"]));
+    const lone = repaired(binding(["x-telo-context-nullable-when: { equals: [] }"]));
+    expect(lone.text).toBe(binding(["x-telo-context-nullable-when: {}"]));
+    const commented = repaired(binding(['x-telo-context-nullable-when: { at: "0/anonymous", equals: [], # c', "  absent: true }"]));
+    expect(commented.unwritable).toHaveLength(1);
+    expect(commented.text).toContain("equals: []");
+    expect(parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", flow.text, { migrate: true }).migrations.rewrites).toHaveLength(0);
+  });
+});
+
+describe("withEntry and remove-key", () => {
+  const entry = (match: Record<string, unknown>, patch: Record<string, unknown>[]) =>
+    parseMigrationEntry("test.json", {
+      id: "test-entry",
+      code: "TEST_ENTRY",
+      severity: "warning",
+      reason: "r",
+      rules: [
+        {
+          match: Object.fromEntries(
+            Object.entries({ key: "legacy", inKind: ["Telo.Application"], under: ["legacy"], ...match }).filter(([, v]) => v !== undefined),
+          ),
+          patch,
+        },
+      ],
+    });
+
+  it("refuses at entry-read a malformed withEntry, one on a scalar rule, and a remove-key without key", () => {
+    const remove = [{ op: "remove-key", key: "a" }];
+    expect(() => entry({ withEntry: { key: "a" } }, remove)).toThrow(/'match.withEntry.value' is required/);
+    expect(() => entry({ withEntry: { key: "a", value: 1, more: 2 } }, remove)).toThrow(/'match.withEntry' has no key 'more'/);
+    expect(() => entry({ withEntry: { key: "", value: 1 } }, remove)).toThrow(/'match.withEntry.key' must be a non-empty string/);
+    expect(() => entry({ key: undefined, scalar: "lone-hole", withEntry: { key: "a", value: 1 } }, remove)).toThrow(
+      /'match.withEntry' does not apply to a 'scalar' rule/,
+    );
+    expect(() => entry({}, [{ op: "remove-key" }])).toThrow(/'key' must be a non-empty string/);
+  });
+
+  it("plans a removal only from a plain mapping that holds the key", () => {
+    const op = [{ op: "remove-key", key: "a" }] as const;
+    expect(planPatch({ m: { a: 1, b: 2 } }, ["m"], op)).toMatchObject({ ok: true, plan: { after: { b: 2 } } });
+    expect(planPatch({ m: { b: 2 } }, ["m"], op)).toEqual({ ok: false, refusal: "path-not-found" });
+    expect(planPatch({ m: [1] }, ["m"], op)).toEqual({ ok: false, refusal: "not-a-mapping" });
+  });
+
+  it("remove-entry removes an entry of a flow mapping", () => {
+    const text = app("legacy: { keep: 1, drop: 2, last: 3 }");
+    const dropEntry = parseMigrationEntry("test.json", {
+      id: "test-entry",
+      code: "TEST_ENTRY",
+      severity: "warning",
+      reason: "r",
+      rules: [{ match: { key: "drop", inKind: ["Telo.Application"], under: ["legacy"] }, patch: [{ op: "remove-entry" }] }],
+    });
+    const migrated = migrateFileText({
+      source: "/ws/telo.yaml",
+      text,
+      documents: parseAllDocuments(text, { customTags: defaultCustomTags() }),
+      manifests: parseLoadedFile("/ws/telo.yaml", "/ws/telo.yaml", text).manifests,
+      entries: [dropEntry],
+    })!;
+    expect(migrated.unwritable).toEqual([]);
+    expect(migrated.text).toBe(app("legacy: { keep: 1, last: 3 }"));
   });
 });
 

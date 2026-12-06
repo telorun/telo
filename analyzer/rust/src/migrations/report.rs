@@ -98,7 +98,9 @@ fn refusal_phrase(ops: &[MigrationOperation]) -> &'static str {
             MigrationOperation::SetTag { .. } => return "adds a tag",
             MigrationOperation::InsertItem { .. } => return "inserts an item",
             MigrationOperation::AddKey { .. } => return "adds a key",
+            MigrationOperation::NestKey { .. } => return "nests a value under a new key",
             MigrationOperation::RemoveEntry => return "removes an entry",
+            MigrationOperation::RemoveKey { .. } => return "removes a key",
             MigrationOperation::SetValue(_) => {}
         }
     }
@@ -128,6 +130,36 @@ fn describe_change(applied: &AppliedPatch) -> String {
         .collect();
     if !added.is_empty() && added.len() == effects.len() {
         return format!("`{legacy_key}` gains `{}`.", added.join("`, `"));
+    }
+    let nested: Vec<String> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            MigrationEffect::NestKey { key, to, into, value, .. } => {
+                let mut wrapped = serde_json::Map::new();
+                wrapped.insert(into.clone(), value.clone());
+                Some(format!(
+                    "`{key}: {}` in `{legacy_key}` is now written `{to}: {}`.",
+                    render_value(value),
+                    render_value(&Value::Object(wrapped))
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    if !nested.is_empty() && nested.len() == effects.len() {
+        return nested.join(" ");
+    }
+    let removed: Vec<String> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            MigrationEffect::RemoveKey { key, value, .. } => {
+                Some(format!("`{key}: {}` in `{legacy_key}` is no longer used.", render_value(value)))
+            }
+            _ => None,
+        })
+        .collect();
+    if !removed.is_empty() && removed.len() == effects.len() {
+        return removed.join(" ");
     }
     let inserted: Option<Vec<String>> = effects
         .iter()

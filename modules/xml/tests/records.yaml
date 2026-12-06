@@ -1,0 +1,276 @@
+kind: Telo.Application
+metadata:
+  name: XmlRecordsTest
+  version: 1.0.0
+  description: Typed records from a sitemap, every field type, nested records, patterns and the failure codes.
+imports: { Xml: ../, Stream: ../../stream, Run: ../../run, Assert: ../../assert }
+targets:
+  - !ref sitemap
+  - !ref everyType
+  - !ref patterns
+  - !ref missingField
+  - !ref conversionFailure
+  - !ref urlWithoutBase
+  - !ref malformedStream
+  - !ref recordTooLarge
+  - !ref tooLarge
+  - !ref entityRefused
+---
+kind: Telo.Sequence
+metadata: { name: sitemap }
+steps:
+  - name: read
+    invoke:
+      kind: Xml.Records
+      namespaces: { sm: "http://www.sitemaps.org/schemas/sitemap/0.9" }
+      match: sm:url
+      fields:
+        loc: { select: "sm:loc", type: url }
+        lastmod: { select: "sm:lastmod", type: timestamp, nullable: true }
+    inputs:
+      baseUrl: https://acme.example/sitemap.xml
+      content: |
+        <?xml version="1.0" encoding="UTF-8"?>
+        <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:x="urn:other">
+          <url><loc> https://acme.example/a </loc><lastmod>2026-01-05</lastmod></url>
+          <url><loc>/b</loc><lastmod>2026-01-05T10:00+02:00</lastmod></url>
+          <url xml:base="https://cdn.acme.example/base/"><loc>c</loc></url>
+          <x:url><x:loc>ignored</x:loc></x:url>
+          <url><loc>/d</loc><lastmod>2026</lastmod></url>
+          <url><loc>/e</loc><lastmod>2026-02</lastmod></url>
+        </urlset>
+  - name: collect
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.read.result.records" }
+  - name: assertRecords
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.collect.result.items.map(r, { 'loc': string(r.loc), 'lastmod': r.lastmod == null ? '' : string(r.lastmod) })"
+      expected:
+        - { loc: "https://acme.example/a", lastmod: "2026-01-05T00:00:00Z" }
+        - { loc: "https://acme.example/b", lastmod: "2026-01-05T08:00:00Z" }
+        - { loc: "https://cdn.acme.example/base/c", lastmod: "" }
+        - { loc: "https://acme.example/d", lastmod: "2026-01-01T00:00:00Z" }
+        - { loc: "https://acme.example/e", lastmod: "2026-02-01T00:00:00Z" }
+---
+kind: Telo.Sequence
+metadata: { name: everyType }
+steps:
+  - name: read
+    invoke:
+      kind: Xml.Records
+      match: /feed/entry
+      fields:
+        id: { select: "@id", type: integer }
+        title: { select: title, type: text }
+        price: { select: "price", type: number }
+        draft: { select: "@draft", type: boolean }
+        tags: { select: "tag", type: text, many: true }
+        none: { select: "missing", type: text, nullable: true }
+        count: { select: "count(tag)", type: integer }
+        body: { select: "body/*", type: xml }
+        authors: { select: author, many: true, fields: { name: { select: ".", type: text } } }
+    inputs:
+      content: |
+        <feed>
+          <entry id="7" draft="1"><title>Tea</title><price> 3.50 </price><tag>a</tag><tag>b</tag>
+            <body><p xmlns="urn:h" class="x">hi &amp; <b>bye</b></p></body>
+            <author>Ann</author><author>Bob</author></entry>
+        </feed>
+  - name: collect
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.read.result.records" }
+  - name: assertRecord
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.collect.result.items"
+      expected:
+        - id: 7
+          title: Tea
+          price: 3.5
+          draft: true
+          tags: [a, b]
+          none: null
+          count: 2
+          body: <p xmlns="urn:h" class="x">hi &amp; <b>bye</b></p>
+          authors: [{ name: Ann }, { name: Bob }]
+---
+# Unions, relative and rooted patterns, and attribute predicates.
+kind: Telo.Sequence
+metadata: { name: patterns }
+steps:
+  - name: read
+    invoke:
+      kind: Xml.Records
+      match: "item[@kind = 'a' and @n >= 2] | /root/special | //group/leaf"
+      fields: { id: { select: "@id", type: text } }
+    inputs:
+      content: |
+        <root>
+          <item id="1" kind="a" n="1"/>
+          <item id="2" kind="a" n="2"/>
+          <item id="3" kind="b" n="9"/>
+          <special id="4"/>
+          <group><leaf id="5"/><x><leaf id="6"/></x></group>
+          <deep><special id="7"/></deep>
+        </root>
+  - name: collect
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.read.result.records" }
+  - name: assertIds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.collect.result.items.map(r, r.id)"
+      expected: ["2", "4", "5"]
+---
+kind: Telo.Sequence
+metadata: { name: missingField }
+steps:
+  - name: read
+    try:
+      - name: run
+        invoke:
+          kind: Xml.Records
+          match: item
+          fields: { name: { select: name, type: text } }
+        inputs: { content: "<r><item><name>a</name></item><item/></r>" }
+      - name: drain
+        invoke: { kind: Stream.Collect }
+        inputs: { input: !cel "steps.run.result.records" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_FIELD_MISSING. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_FIELD_MISSING }
+      - name: assertPath
+        invoke: { kind: Assert.Matches }
+        inputs: { actual: !cel "error.message", pattern: "field 'name'" }
+---
+kind: Telo.Sequence
+metadata: { name: conversionFailure }
+steps:
+  - name: read
+    try:
+      - name: run
+        invoke:
+          kind: Xml.Records
+          match: item
+          fields: { when: { select: when, type: timestamp } }
+        inputs: { content: "<r><item><when>yesterday</when></item></r>" }
+      - name: drain
+        invoke: { kind: Stream.Collect }
+        inputs: { input: !cel "steps.run.result.records" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_FIELD_CONVERSION. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_FIELD_CONVERSION }
+---
+kind: Telo.Sequence
+metadata: { name: urlWithoutBase }
+steps:
+  - name: read
+    try:
+      - name: run
+        invoke:
+          kind: Xml.Records
+          match: item
+          fields: { link: { select: "@href", type: url } }
+        inputs: { content: '<r><item href="/relative"/></r>' }
+      - name: drain
+        invoke: { kind: Stream.Collect }
+        inputs: { input: !cel "steps.run.result.records" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_FIELD_CONVERSION. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_FIELD_CONVERSION }
+---
+kind: Telo.Sequence
+metadata: { name: malformedStream }
+steps:
+  - name: read
+    try:
+      - name: run
+        invoke:
+          kind: Xml.Records
+          match: item
+          fields: { name: { select: ".", type: text } }
+        inputs: { content: "<r><item>a</item><item>b</r>" }
+      - name: drain
+        invoke: { kind: Stream.Collect }
+        inputs: { input: !cel "steps.run.result.records" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_MALFORMED. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_MALFORMED }
+---
+kind: Telo.Sequence
+metadata: { name: recordTooLarge }
+steps:
+  - name: read
+    try:
+      - name: run
+        invoke:
+          kind: Xml.Records
+          match: item
+          maxRecordBytes: 20
+          fields: { name: { select: ".", type: text } }
+        inputs: { content: "<r><item>small</item><item>this record is far too long</item></r>" }
+      - name: drain
+        invoke: { kind: Stream.Collect }
+        inputs: { input: !cel "steps.run.result.records" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_RECORD_TOO_LARGE. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_RECORD_TOO_LARGE }
+---
+kind: Telo.Sequence
+metadata: { name: tooLarge }
+steps:
+  - name: read
+    try:
+      - name: run
+        invoke:
+          kind: Xml.Records
+          match: item
+          maxBytes: 10
+          fields: { name: { select: ".", type: text } }
+        inputs: { content: "<r><item>a</item></r>" }
+      - name: drain
+        invoke: { kind: Stream.Collect }
+        inputs: { input: !cel "steps.run.result.records" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_TOO_LARGE. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_TOO_LARGE }
+---
+kind: Telo.Sequence
+metadata: { name: entityRefused }
+steps:
+  - name: read
+    try:
+      - name: run
+        invoke:
+          kind: Xml.Records
+          match: item
+          fields: { name: { select: ".", type: text } }
+        inputs: { content: '<!DOCTYPE r [<!ENTITY lol "lol">]><r><item>&lol;</item></r>' }
+      - name: drain
+        invoke: { kind: Stream.Collect }
+        inputs: { input: !cel "steps.run.result.records" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_ENTITY_REFUSED. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_ENTITY_REFUSED }

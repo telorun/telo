@@ -1,0 +1,135 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientRedirectChainTest
+  version: 1.0.0
+  description: >-
+    Http.Request follows redirects before `success` judges the response, bounds
+    the chain with `maxRedirects` (a client default a request overrides), raises
+    ERR_HTTP_TOO_MANY_REDIRECTS past it, and returns a redirect status that has no
+    Location or is not followed as an ordinary response.
+imports: { Http: ../, Server: ../../http-server, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Http.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+---
+kind: Http.Client
+metadata: { name: noFollow }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+maxRedirects: 0
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /land, method: GET }
+        returns:
+          - status: 200
+            content: { application/json: { schema: { type: object, additionalProperties: true }, body: { landed: true } } }
+      - request: { path: /once, method: GET }
+        returns: [{ status: 302, headers: { Location: /land } }]
+      - request: { path: /h1, method: GET }
+        returns: [{ status: 302, headers: { Location: /h2 } }]
+      - request: { path: /h2, method: GET }
+        returns: [{ status: 302, headers: { Location: /h3 } }]
+      - request: { path: /h3, method: GET }
+        returns: [{ status: 302, headers: { Location: /h4 } }]
+      - request: { path: /h4, method: GET }
+        returns: [{ status: 302, headers: { Location: /h5 } }]
+      - request: { path: /h5, method: GET }
+        returns: [{ status: 302, headers: { Location: /h6 } }]
+      - request: { path: /h6, method: GET }
+        returns: [{ status: 302, headers: { Location: /land } }]
+      - request: { path: /gone, method: GET }
+        returns: [{ status: 404 }]
+      - request: { path: /toGone, method: GET }
+        returns: [{ status: 302, headers: { Location: /gone } }]
+      - request: { path: /bare308, method: GET }
+        returns: [{ status: 308 }]
+      - request: { path: /notModified, method: GET }
+        returns: [{ status: 304 }]
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets:
+  - !ref srv
+steps:
+  # `success` no longer stops a redirect being followed, and only judges the final response.
+  - name: followedUnderSuccess
+    invoke: { kind: Http.Request, client: !ref client, url: /once, success: [200], throwOnHttpError: true }
+  - name: assertFollowed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'status': steps.followedUnderSuccess.result.status, 'path': steps.followedUnderSuccess.result.url.path}"
+      expected: { status: 200, path: /land }
+
+  # The failure names the URL that answered, not the one first requested.
+  - name: failedAfterRedirect
+    try:
+      - name: call
+        invoke: { kind: Http.Request, client: !ref client, url: /toGone, throwOnHttpError: true }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_STATUS. }
+    catch:
+      - name: assertFailedUrl
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "{'code': error.code, 'status': error.data.status, 'url': error.data.url.endsWith('/gone')}"
+          expected: { code: ERR_HTTP_STATUS, status: 404, url: true }
+
+  - name: zero
+    invoke: { kind: Http.Request, client: !ref client, url: /once, maxRedirects: 0 }
+  - name: assertZero
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'status': steps.zero.result.status, 'location': steps.zero.result.headers.location, 'path': steps.zero.result.url.path}"
+      expected: { status: 302, location: /land, path: /once }
+
+  - name: clientZero
+    invoke: { kind: Http.Request, client: !ref noFollow, url: /once }
+  - name: requestOverrides
+    invoke: { kind: Http.Request, client: !ref noFollow, url: /once, maxRedirects: 5 }
+  - name: assertLimits
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'client': steps.clientZero.result.status, 'request': steps.requestOverrides.result.status}"
+      expected: { client: 302, request: 200 }
+
+  # Six hops: the default limit of five is reached on the sixth redirect response.
+  - name: tooMany
+    try:
+      - name: call
+        invoke: { kind: Http.Request, client: !ref client, url: /h1 }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_TOO_MANY_REDIRECTS. }
+    catch:
+      - name: assertTooMany
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "{'code': error.code, 'status': error.data.status, 'location': error.data.location, 'redirects': error.data.redirects, 'last': error.data.url.endsWith('/h6')}"
+          expected: { code: ERR_HTTP_TOO_MANY_REDIRECTS, status: 302, location: /land, redirects: 5, last: true }
+
+  - name: sixAllowed
+    invoke: { kind: Http.Request, client: !ref client, url: /h1, maxRedirects: 6 }
+  - name: assertSixAllowed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'status': steps.sixAllowed.result.status, 'path': steps.sixAllowed.result.url.path}"
+      expected: { status: 200, path: /land }
+
+  # A redirect status with no Location, and a 3xx that is not followed, are ordinary responses.
+  - name: bare
+    invoke: { kind: Http.Request, client: !ref client, url: /bare308, throwOnHttpError: true }
+  - name: notModified
+    invoke: { kind: Http.Request, client: !ref client, url: /notModified, throwOnHttpError: true }
+  - name: assertOrdinary
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'bare': steps.bare.result.status, 'notModified': steps.notModified.result.status}"
+      expected: { bare: 308, notModified: 304 }

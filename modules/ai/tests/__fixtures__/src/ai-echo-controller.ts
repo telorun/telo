@@ -9,7 +9,12 @@ class AiEchoModel extends EchoBase implements ResourceInstance, AiModelInstance 
     const reply = this.scriptedReply(input);
     if (reply) {
       return {
-        content: reply.text === "" ? [] : [{ type: "text", text: reply.text }],
+        content:
+          reply.finishReason === "content-filter"
+            ? [{ type: "refusal", text: reply.text }]
+            : reply.text === ""
+              ? []
+              : [{ type: "text", text: reply.text }],
         text: reply.text,
         usage: this.usage,
         finishReason: reply.finishReason,

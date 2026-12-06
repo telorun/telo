@@ -1,0 +1,364 @@
+kind: Telo.Library
+metadata:
+  name: Robots
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Transport]
+  description: >-
+    Reads robots.txt as RFC 9309 defines it, so a crawler stays inside what a site
+    allows: parses the file into per-agent Allow and Disallow rules, Crawl-delay
+    and Sitemap lines, fetches a site's file with the standard handling of missing,
+    failing and redirected responses, and answers whether a URL may be crawled and
+    how long to wait between requests.
+requires: { telo: ">=unreleased" }
+imports: { Http: ../http-client }
+exports:
+  kinds: [Parse, Fetch, Allows, CrawlDelay]
+  resources: [Rules, StoredRules, allows, crawlDelay]
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Rules
+  description: >-
+    The rules a site's robots.txt states: whether the file was available, its
+    groups of user agents with their allowed and disallowed path patterns and
+    crawl delay, its sitemap URLs, the lines that were not understood and whether
+    the file was cut at the size limit. Plain data that serializes to JSON, so it
+    can be cached and read back.
+schema:
+  type: object
+  additionalProperties: false
+  required: [availability, groups, sitemaps, ignored, truncated]
+  properties:
+    availability:
+      type: string
+      enum: [available, unavailable, unreachable]
+      description: >-
+        `available` when the file was read, `unavailable` when the site has none
+        (everything is allowed), `unreachable` when it could not be read (nothing is
+        allowed).
+    groups:
+      type: array
+      description: The groups in file order, as written. A crawler's rules merge every group naming it.
+      items:
+        type: object
+        additionalProperties: false
+        required: [userAgents, allow, disallow, crawlDelay]
+        properties:
+          userAgents:
+            type: array
+            items: { type: string }
+            description: The user-agent lines opening the group, as written; `*` is every crawler.
+          allow: { type: array, items: { type: string }, description: Path patterns the group allows. }
+          disallow: { type: array, items: { type: string }, description: Path patterns the group disallows; an empty one is not kept. }
+          crawlDelay:
+            description: The wait between requests the group asks for; null when it asks for none.
+            anyOf:
+              - { x-telo-type: Telo.Duration }
+              - { type: "null" }
+    sitemaps:
+      type: array
+      items: { x-telo-type: Telo.Url }
+      description: The absolute http and https URLs of Sitemap lines, in file order.
+    ignored:
+      type: array
+      description: The lines that were not used.
+      items:
+        type: object
+        additionalProperties: false
+        required: [line, text, reason]
+        properties:
+          line: { type: integer, description: The 1-based line number. }
+          text: { type: string, description: "The line without its comment, trimmed." }
+          reason:
+            type: string
+            enum: [unknown-directive, no-separator, outside-group, invalid-value, duplicate]
+    truncated:
+      type: boolean
+      description: The file was longer than the byte limit and only its beginning was read.
+---
+kind: Telo.JsonSchema
+metadata:
+  name: StoredRules
+  description: >-
+    Rules as they read back from JSON text: each crawl delay is its duration text
+    (`1.5s`) and each sitemap its URL text. Robots.allows and Robots.crawlDelay
+    are accepted wherever rules are.
+schema:
+  type: object
+  additionalProperties: false
+  required: [availability, groups, sitemaps, ignored, truncated]
+  properties:
+    availability:
+      type: string
+      enum: [available, unavailable, unreachable]
+      description: >-
+        `available` when the file was read, `unavailable` when the site has none
+        (everything is allowed), `unreachable` when it could not be read (nothing is
+        allowed).
+    groups:
+      type: array
+      description: The groups in file order, as written. A crawler's rules merge every group naming it.
+      items:
+        type: object
+        additionalProperties: false
+        required: [userAgents, allow, disallow, crawlDelay]
+        properties:
+          userAgents:
+            type: array
+            items: { type: string }
+            description: The user-agent lines opening the group, as written; `*` is every crawler.
+          allow: { type: array, items: { type: string }, description: Path patterns the group allows. }
+          disallow: { type: array, items: { type: string }, description: Path patterns the group disallows; an empty one is not kept. }
+          crawlDelay:
+            description: The wait between requests the group asks for; null when it asks for none.
+            type: [string, "null"]
+    sitemaps:
+      type: array
+      items: { type: string }
+      description: The absolute http and https URLs of Sitemap lines, in file order.
+    ignored:
+      type: array
+      description: The lines that were not used.
+      items:
+        type: object
+        additionalProperties: false
+        required: [line, text, reason]
+        properties:
+          line: { type: integer, description: The 1-based line number. }
+          text: { type: string, description: "The line without its comment, trimmed." }
+          reason:
+            type: string
+            enum: [unknown-directive, no-separator, outside-group, invalid-value, duplicate]
+    truncated:
+      type: boolean
+      description: The file was longer than the byte limit and only its beginning was read.
+---
+kind: Telo.Definition
+metadata:
+  name: Parse
+  description: >-
+    Parses robots.txt text into rules: groups of user agents with their Allow,
+    Disallow and Crawl-delay lines, Sitemap URLs, and the lines it did not
+    understand. Takes the text or a stream of its bytes; input past the byte limit
+    is not read, a stream is not read to its end, and the cut is reported. Returns
+    the rules as available; never fails on malformed lines.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/robots.mjs&local_path=./nodejs/src/index.ts#Parse]
+throws: { codes: {} }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    maxBytes:
+      title: Maximum bytes
+      description: >-
+        How much of the text is read, in UTF-8 bytes; a line the limit cuts is dropped.
+        RFC 9309 asks for at least 500 KiB.
+      type: integer
+      minimum: 1
+      default: 512000
+  examples:
+    - { maxBytes: 512000 }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [text]
+    properties:
+      text:
+        description: >-
+          The contents of a robots.txt file, as text or as a stream of its bytes
+          (decoded as UTF-8), of which at most `maxBytes` and one more byte are read.
+        anyOf:
+          - { type: string }
+          - { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+outputType: !ref Rules
+---
+kind: Telo.Definition
+metadata:
+  name: Fetch
+  description: >-
+    Fetches the robots.txt of the site a URL belongs to, identifying itself as the
+    given user agent, and returns its rules. A 2xx answer is parsed; a 4xx answer
+    or more than five redirects means the site has no rules and everything is
+    allowed; a 5xx answer, a connection failure or a timeout, after any retries,
+    means nothing is allowed.
+capability: Telo.Invocable
+throws:
+  codes:
+    ERR_ROBOTS_URL_INVALID:
+      description: The URL has no robots.txt address to resolve. Not reachable for an http or https URL.
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    client:
+      title: Client
+      description: The HTTP client the request goes through; its timeout, credential and headers apply. A default one is used when omitted.
+      x-telo-ref: { kind: Http.Client, use: dependency }
+    timeout:
+      title: Timeout
+      description: The time the request may take, in milliseconds, redirects included; omitted, the client's.
+      type: integer
+      minimum: 1
+    retry:
+      title: Retry
+      description: >-
+        How a network failure or a retryable status (408, 429, 500, 502, 503, 504) is
+        re-attempted before the file counts as unreachable; omitted, the client's.
+      $ref: "telo://manifest#/$defs/RetryPolicy"
+      properties:
+        honorRetryAfter:
+          type: boolean
+          default: true
+          description: Wait as long as a `Retry-After` header asks, when longer than the computed delay.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [url, userAgent]
+    properties:
+      url:
+        x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
+        description: Any http or https URL on the site; its origin names the robots.txt.
+      userAgent: { type: string, minLength: 1, description: "The crawler's user agent, sent as the request's User-Agent." }
+outputType: !ref Rules
+resources:
+  - { kind: Self.Parse, metadata: { name: parse } }
+  - kind: Telo.Sequence
+    metadata: { name: fetch }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [url, userAgent]
+        properties:
+          url: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
+          userAgent: { type: string }
+    outputType: !ref Rules
+    steps:
+      - name: robotsUrl
+        value: !cel "inputs.url.resolve('/robots.txt')"
+      # An http or https URL always resolves; the type cannot say so, so a miss is raised.
+      - name: robotsUrlResolved
+        if: !cel "steps.robotsUrl.result == null"
+        then:
+          - name: unresolved
+            throw: { code: ERR_ROBOTS_URL_INVALID, message: The URL has no robots.txt address. }
+      - name: fetch
+        try:
+          - name: http
+            invoke:
+              kind: Http.Request
+              client: !cel "self.client"
+              timeout: !cel "self.timeout"
+              retry: !cel "self.retry"
+              maxRedirects: 5
+              throwOnHttpError: true
+              # Any other status is a failure too, so a body is only ever left unread by
+              # an error, which drains and closes it.
+              success: !cel "status >= 200 && status < 300"
+            inputs:
+              url: !cel "string(dyn(steps.robotsUrl.result))"
+              method: GET
+              headers: { User-Agent: !cel "inputs.userAgent" }
+              responseType: stream
+        catch:
+          # Only what RFC 9309 §2.3.1 classifies is caught; any other failure is a
+          # fault of the call and is rethrown.
+          - name: unexpected
+            if: !cel "!(error.code in ['ERR_HTTP_STATUS', 'ERR_NETWORK_UNREACHABLE', 'ERR_NETWORK_TIMEOUT', 'ERR_HTTP_REDIRECT_INVALID', 'ERR_HTTP_TOO_MANY_REDIRECTS'])"
+            then: [{ name: again, rethrow: {} }]
+          # A 4xx, and a redirect chain past five hops (§2.3.1.2), mean the file is absent.
+          - name: failure
+            value: !cel >-
+              error.code == 'ERR_HTTP_TOO_MANY_REDIRECTS' ||
+              (error.code == 'ERR_HTTP_STATUS' && int(error.data.status) >= 400 && int(error.data.status) < 500)
+                ? 'unavailable'
+                : 'unreachable'
+      - name: status
+        value: !cel "'http' in steps ? steps.http.result.status : 0"
+      - name: read
+        if: !cel "steps.status.result >= 200 && steps.status.result < 300"
+        then:
+          - name: rules
+            invoke: !ref parse
+            inputs: { text: !cel "steps.http.result.body" }
+    outputs: !cel >-
+      'rules' in steps
+        ? steps.rules.result
+        : {
+            'availability': 'failure' in steps
+              ? steps.failure.result
+              : (steps.status.result >= 400 && steps.status.result < 500 ? 'unavailable' : 'unreachable'),
+            'groups': [],
+            'sitemaps': [],
+            'ignored': [],
+            'truncated': false
+          }
+invoke: !ref fetch
+inputs:
+  url: !cel "inputs.url"
+  userAgent: !cel "inputs.userAgent"
+---
+kind: Telo.Definition
+metadata:
+  name: Allows
+  description: >-
+    Whether a crawler may fetch a URL under the rules. Picks the group naming the
+    crawler's product token (case-insensitive, every group naming it merged),
+    else the `*` group, and lets the longest matching path pattern decide, Allow
+    winning a tie. Everything is allowed when the file is unavailable and nothing
+    when it is unreachable; `/robots.txt` is always allowed. Pure.
+capability: Telo.Callable
+deterministic: true
+schema: { type: object, additionalProperties: false }
+controllers: [pkg:telo/local/js?path=./nodejs/robots.mjs&local_path=./nodejs/src/index.ts#Allows]
+params:
+  - name: rules
+    schema:
+      anyOf: [!ref Rules, !ref StoredRules]
+  - { name: userAgent, schema: { type: string } }
+  - name: url
+    schema:
+      anyOf:
+        - { x-telo-type: Telo.Url }
+        - { type: string }
+returns: { schema: { type: boolean } }
+---
+kind: Telo.Definition
+metadata:
+  name: CrawlDelay
+  description: >-
+    The wait between requests the rules ask of a crawler, from the group selected
+    as the selection of the allow decision, or null when the group asks for none or the file was not
+    available. Pure.
+capability: Telo.Callable
+deterministic: true
+schema: { type: object, additionalProperties: false }
+controllers: [pkg:telo/local/js?path=./nodejs/robots.mjs&local_path=./nodejs/src/index.ts#CrawlDelay]
+params:
+  - name: rules
+    schema:
+      anyOf: [!ref Rules, !ref StoredRules]
+  - { name: userAgent, schema: { type: string } }
+returns:
+  schema:
+    anyOf:
+      - { x-telo-type: Telo.Duration }
+      - { type: "null" }
+---
+kind: Self.Allows
+metadata:
+  name: allows
+  description: Whether a crawler may fetch a URL under the rules.
+---
+kind: Self.CrawlDelay
+metadata:
+  name: crawlDelay
+  description: The wait between requests the rules ask of a crawler, or null.

@@ -3,7 +3,8 @@
  * eval mode of a field (`x-telo-eval`) and the marks of an `x-telo-context`
  * binding (`x-telo-context-eval`, `-from-referrer`, `-ref-from`, `-partial`,
  * `-withheld`, `-from-path-template`, `-nullable-when`, `-item-fills`,
- * `-element-from-item`). Each annotation's reader is its own file.
+ * `-element-from-item`) — and of a selector's `x-telo-namespaces-from`. Each
+ * annotation's reader is its own file.
  *
  * Reported where the annotation is written — a kind's `schema:` or a
  * `Telo.JsonSchema`'s — for the entry's own modules.
@@ -20,8 +21,9 @@ import { CONTEXT_PARTIAL, partialProblem } from "./context-partial.js";
 import { CONTEXT_REF_FROM, refFromHolderProblem, refFromPaths, refFromValueProblem } from "./context-ref-from.js";
 import { CONTEXT_WITHHELD, withheldProblem, withheldReason } from "./context-withheld.js";
 import { ITEM_FILLS, itemFillsValueProblem } from "./context-fill-cycle.js";
-import { NULLABLE_WHEN, nullableWhenTarget, nullableWhenValueProblem, readNullableWhen } from "./context-nullable-when.js";
+import { NULLABLE_WHEN, nullableWhenRefusal, nullableWhenValueProblem, readNullableWhen } from "./context-nullable-when.js";
 import { ELEMENT_FROM_ITEM, readRelativePointer, relativePointerRefusal, type SchemaLevel } from "./element-from-item.js";
+import { NAMESPACES_FROM_ANNOTATION, namespacesFromAnnotationProblem } from "./namespaces-from-slot.js";
 import { renderValuePath, type ValuePath } from "./text-slot.js";
 
 type Schema = Record<string, any>;
@@ -61,14 +63,16 @@ type Role =
  * document, `at` naming where the schema is written in its manifest
  * (`["schema"]`). `shapes` resolves a named shape a pointer's target is written
  * as; `environmentRefusal` says why a name the declaring module writes names no
- * evaluation environment; `isResource` says the document is a kind's schema
- * rather than a named shape's.
+ * evaluation environment; `compilesAlone` whether a schema an annotation holds
+ * compiles naming no named shape; `isResource` says the document is a kind's
+ * schema rather than a named shape's.
  */
 export function annotationDeclarationProblems(
   schema: unknown,
   at: ValuePath,
   shapes: NamedShapeLookup,
   environmentRefusal: (name: string) => string | undefined,
+  compilesAlone: (schema: Record<string, any>) => boolean,
   isResource = true,
 ): AnnotationProblem[] {
   if (!isSchema(schema)) return [];
@@ -174,11 +178,13 @@ export function annotationDeclarationProblems(
       const where = renderValuePath([...path, NULLABLE_WHEN]);
       const problem = nullableWhenValueProblem(node[NULLABLE_WHEN]);
       const rule = readNullableWhen(node);
-      if (problem !== undefined) {
+      if (problem !== undefined || (rule?.matches && !compilesAlone(rule.matches))) {
         problems.push({
           code: "SCHEMA_VIOLATION",
           path: where,
-          message: `'${where}' says where the node may be null, and ${problem}.`,
+          message: `'${where}' says where the node may be null, and ${
+            problem ?? "'matches' must be a JSON Schema that compiles on its own, naming no named shape"
+          }.`,
         });
       } else if (!binding) {
         problems.push({
@@ -187,16 +193,7 @@ export function annotationDeclarationProblems(
           message: `'${where}' is read only on a binding — a property of an 'x-telo-context' — or a member beneath one, so here it marks nothing.`,
         });
       } else if (rule && binding.field) {
-        const found = nullableWhenTarget(binding.field, rule, root, shapes, isResource);
-        const refusal =
-          "refusal" in found
-            ? found.refusal
-            : rule.equals
-                .map((value) => {
-                  const reason = constRefusal(value, found.target);
-                  return reason ? `${describe(value)} can never be there: ${reason}` : undefined;
-                })
-                .find((reason) => reason !== undefined);
+        const refusal = nullableWhenRefusal(binding.field, rule, root, shapes, isResource);
         if (refusal) {
           problems.push({
             code: "CONTEXT_NULLABLE_WHEN_INVALID",
@@ -252,6 +249,12 @@ export function annotationDeclarationProblems(
           });
         }
       }
+    }
+
+    if (NAMESPACES_FROM_ANNOTATION in node) {
+      const where = renderValuePath([...path, NAMESPACES_FROM_ANNOTATION]);
+      const problem = namespacesFromAnnotationProblem(node, where, root, isResource, shapes);
+      if (problem) problems.push({ code: "SCHEMA_VIOLATION", path: where, message: problem });
     }
 
     const other: Role = { kind: "other" };
@@ -314,43 +317,4 @@ function regionHolder(levels: readonly SchemaLevel[]): Schema | undefined {
 
 function isArraySchema(node: Schema): boolean {
   return node.items !== undefined || node.type === "array";
-}
-
-function typesOf(schema: Schema): string[] | undefined {
-  if (typeof schema.type === "string") return [schema.type];
-  if (Array.isArray(schema.type)) return schema.type.filter((t) => typeof t === "string");
-  const values = "const" in schema ? [schema.const] : Array.isArray(schema.enum) ? schema.enum : undefined;
-  return values ? [...new Set(values.map(jsonTypeOf))] : undefined;
-}
-
-function jsonTypeOf(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
-  if (typeof value === "number" || typeof value === "bigint") {
-    return typeof value === "bigint" || Number.isInteger(value) ? "integer" : "number";
-  }
-  return typeof value;
-}
-
-function valueFitsTypes(value: unknown, types: readonly string[]): boolean {
-  const own = jsonTypeOf(value);
-  return types.some((t) => t === own || (t === "number" && own === "integer"));
-}
-
-function equal(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-function describe(value: unknown): string {
-  return JSON.stringify(value) ?? String(value);
-}
-
-function constRefusal(value: unknown, type: Schema): string | undefined {
-  const types = typesOf(type);
-  if ("const" in type && !equal(type.const, value)) return `the value is always ${describe(type.const)}`;
-  if (Array.isArray(type.enum) && !type.enum.some((member) => equal(member, value))) {
-    return `the value is one of ${type.enum.map(describe).join(", ")}`;
-  }
-  if (types && !valueFitsTypes(value, types)) return `the value is ${types.join(" or ")}`;
-  return undefined;
 }

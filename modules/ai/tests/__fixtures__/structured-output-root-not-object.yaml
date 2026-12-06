@@ -1,0 +1,19 @@
+kind: Telo.Application
+metadata: { name: StructuredOutputRootNotObject, version: 1.0.0 }
+imports: { Ai: ../../, AiEcho: ./ai-echo.yaml }
+targets: [!ref run]
+---
+kind: AiEcho.EchoModel
+metadata: { name: echo }
+---
+kind: Ai.StructuredOutput
+metadata: { name: extract }
+model: !ref echo
+schema: { kind: Telo.JsonSchema, schema: { type: array, items: { type: string } } }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: ask
+    inputs: { prompt: hello }
+    invoke: !ref extract

@@ -7,15 +7,18 @@ import {
   capabilityProblem,
   capabilityRoster,
   declarableCapabilities,
+  observedStateOf,
   throwsAllowedCapabilities,
 } from "../src/capability-roster.js";
 import { withSyntheticPositions } from "../src/with-synthetic-positions.js";
 
 /** The vectors every runtime judging a `capability:` answers identically —
  *  `analyzer/capability-conformance/README.md`. */
-const CAPABILITY_VECTORS = JSON.parse(
+const VECTORS = JSON.parse(
   readFileSync(new URL("../../capability-conformance/vectors.json", import.meta.url), "utf-8"),
-).rows as Array<{
+);
+const ROSTER_VECTORS = VECTORS.roster as Array<{ name: string; observedState: string }>;
+const CAPABILITY_VECTORS = VECTORS.rows as Array<{
   id: string;
   capability?: unknown;
   extends: boolean;
@@ -45,6 +48,14 @@ describe("the roster", () => {
       ["Telo.Executable", false],
       ["Telo.Template", true],
     ]);
+  });
+
+  it("states when every role reports observed state", () => {
+    const stated = capabilityRoster()
+      .filter((e) => e.observedState !== undefined)
+      .map((e) => ({ name: e.name, observedState: e.observedState }));
+    expect(stated).toEqual(ROSTER_VECTORS);
+    for (const { name, observedState } of ROSTER_VECTORS) expect(observedStateOf(name)).toBe(observedState);
   });
 
   it("is what the built-in Telo.Definition and Telo.Abstract schemas derive", () => {

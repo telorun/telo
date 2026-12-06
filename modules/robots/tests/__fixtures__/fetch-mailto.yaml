@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: FetchMailto, version: 1.0.0 }
+imports: { Robots: ../../ }
+targets: [!ref read]
+---
+kind: Telo.Sequence
+metadata: { name: read }
+steps:
+  - name: rules
+    invoke: { kind: Robots.Fetch }
+    inputs: { url: "mailto:crawler@acme.example", userAgent: AcmeBot }

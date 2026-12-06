@@ -54,6 +54,7 @@ module can add one. The **roster** is the `Telo.Abstract` documents carrying
 | `capability`    | The entry's own name for a **role** (`Telo.Service` declares `capability: Telo.Service`). Absent for an entry that is no role — `Telo.Executable`, a slot constraint. |
 | `declarable`    | An authored `capability:` may name it. `false` for `Telo.Template` (the role of the built-in document kinds) and `Telo.Executable`. |
 | `throwsAllowed` | A kind of this role may declare `throws:` — its dispatch returns to a caller who can catch. |
+| `observedState` | When a resource of this role reports observed state (`status:`), required on every role: `dispatch` — once the kernel has dispatched it (`run()` or `invoke()`); `init` — from `init()` onward; `none` — never, since the kernel never dispatches it, so a kind of the role may not declare `status:`. |
 | `metadata.description` | What the role is. The editor shows it on hover, and `CAPABILITY_NOT_DECLARABLE` quotes it. |
 
 ## Derived lists

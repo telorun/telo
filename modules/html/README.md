@@ -29,7 +29,7 @@ takes the parsed page and returns a value, so one parse feeds a whole pipeline.
 | --- | --- |
 | `Html.JsonTree` | Parse text or bytes (any charset) into an `Html.Parsed` page. |
 | `Html.Selection` | The elements matching a CSS selector, with their subtrees. |
-| `Html.Extraction` | Typed values read with CSS selectors: text, markup, attributes, numbers, nested records. |
+| `Html.Extraction` | Typed values read with CSS selectors: text, markup, attributes, links resolved to `Telo.Url`, numbers, nested records. |
 | `Html.SafeTree` | Sanitize against an allowlist of elements, attributes and URL schemes. |
 | `Html.Markup` | Serialize a page back to HTML text that reads back as the same tree, refusing a tree whose markup would read back differently. |
 | `Html.PlainText` | The text a browser shows. |

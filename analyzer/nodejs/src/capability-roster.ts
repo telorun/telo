@@ -11,9 +11,10 @@
  * built-in document kinds, and `Telo.Executable` is no role at all — a slot
  * constraint. Both carry `declarable: false`.
  *
- * Shared by `telo check` (the registration pass, the throws allowlist), the Node
- * kernel (its definition registration, before schema validation) and the editor
- * support (capability completion and hover). The Rust analyzer reads the same
+ * Shared by `telo check` (the registration pass, the throws allowlist, when a
+ * kind reports observed state), the Node kernel (its definition registration,
+ * before schema validation, and its `setStatus` gate) and the editor support
+ * (capability completion and hover). The Rust analyzer reads the same
  * entries (`analyzer/rust/src/builtins.rs`) and words its refusals identically.
  *
  * Browser-safe — no I/O, no Node built-ins.
@@ -34,8 +35,20 @@ export interface CapabilityRosterEntry {
   readonly declarable: boolean;
   /** A kind of this role may declare `throws:`. */
   readonly throwsAllowed: boolean;
+  /** When a resource of this role reports observed state; undefined for an
+   *  entry that is no role. */
+  readonly observedState: ObservedStateTiming | undefined;
   readonly description: string;
 }
+
+/**
+ * When a resource of a role reports observed state: `dispatch` — once the kernel
+ * has dispatched it (`run()` or `invoke()`); `init` — from `init()` onward;
+ * `none` — never, since the kernel never dispatches it.
+ */
+export type ObservedStateTiming = "dispatch" | "init" | "none";
+
+const OBSERVED_STATE_TIMINGS: readonly ObservedStateTiming[] = ["dispatch", "init", "none"];
 
 export type CapabilityProblemCode = "CAPABILITY_UNKNOWN" | "CAPABILITY_NOT_DECLARABLE";
 
@@ -50,6 +63,7 @@ interface BuiltinDocument {
   capability?: unknown;
   declarable?: unknown;
   throwsAllowed?: unknown;
+  observedState?: unknown;
 }
 
 function builtinDocuments(): BuiltinDocument[] {
@@ -60,11 +74,20 @@ const ROSTER: readonly CapabilityRosterEntry[] = builtinDocuments()
   .filter((doc) => doc.kind === "Telo.Abstract" && Object.hasOwn(doc, "declarable"))
   .map((doc) => {
     const name = `${BUILTIN_PREFIX}${String(doc.metadata?.name)}`;
+    const role = doc.capability === name;
+    // Every role states it; a missing one is a defect in the vocabulary itself.
+    if (role && !OBSERVED_STATE_TIMINGS.includes(doc.observedState as ObservedStateTiming)) {
+      throw new Error(
+        `sdk/builtins/${String(doc.metadata?.name)}.json: a role states 'observedState', one of ` +
+          `${OBSERVED_STATE_TIMINGS.join(", ")}; found ${JSON.stringify(doc.observedState)}.`,
+      );
+    }
     return {
       name,
-      role: doc.capability === name,
+      role,
       declarable: doc.declarable === true,
       throwsAllowed: doc.throwsAllowed === true,
+      observedState: role ? (doc.observedState as ObservedStateTiming) : undefined,
       description: typeof doc.metadata?.description === "string" ? doc.metadata.description : "",
     };
   });
@@ -97,6 +120,22 @@ export function declarableCapabilities(): readonly string[] {
  *  allowlist the same schemas derive. */
 export function throwsAllowedCapabilities(): readonly string[] {
   return THROWS_ALLOWED;
+}
+
+/** When a resource of capability `name` reports observed state, or undefined
+ *  for a name that is no role (a capability-less abstract's). */
+export function observedStateOf(name: string | undefined): ObservedStateTiming | undefined {
+  return ROSTER.find((e) => e.role && e.name === name)?.observedState;
+}
+
+const REPORTING = ROSTER.filter((e) => e.role && e.declarable && e.observedState !== "none")
+  .map((e) => e.name)
+  .sort();
+
+/** The declarable roles a kind reporting observed state may hold — those whose
+ *  `observedState` is not `none` — lexically sorted. */
+export function reportingCapabilities(): readonly string[] {
+  return REPORTING;
 }
 
 /** True when `name` is a lifecycle role of the roster, declarable or not. */

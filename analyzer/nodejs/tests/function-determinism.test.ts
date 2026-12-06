@@ -474,15 +474,15 @@ body: !cel "${body}"`;
 });
 
 describe("a catalog function Telo's dialect supplies everywhere", () => {
-  const URL_FORMAT = "plainSchema({'x-telo-type': 'Telo.Url'}).format";
+  const TIMESTAMP_FORMAT = "plainSchema({'x-telo-type': 'Telo.Timestamp'}).format";
   const rules = (condition: string, extra = "") => `kind: Telo.Library
 metadata: { name: Plain, version: 0.1.0 }
 ---
 kind: Telo.Function
-metadata: { name: urlFormat }
+metadata: { name: timestampFormat }
 returns:
   schema: { type: string }
-body: !cel "${URL_FORMAT}"
+body: !cel "${TIMESTAMP_FORMAT}"
 ---
 kind: Telo.Function
 metadata: { name: digest }
@@ -506,17 +506,17 @@ schema:
   x-telo-resource-rules:
     - condition: !cel "${condition}"
       code: LINK_FORMAT
-      message: a link's format is a URL's
+      message: a link's format is a timestamp's
   x-telo-referrer-rules:
-    - condition: !cel "plainSchema({'x-telo-type': 'Telo.Url'}).format == self.format"
+    - condition: !cel "plainSchema({'x-telo-type': 'Telo.Timestamp'}).format == self.format"
       code: LINK_REFERENCED_FORMAT
-      message: a referenced link's format is a URL's
+      message: a referenced link's format is a timestamp's
 controllers:
   - ${NATIVE}#Link
 ---
 kind: Self.Link
 metadata: { name: wrong }
-format: date-time
+format: uri
 ---
 kind: Telo.Definition
 metadata: { name: Page }
@@ -535,21 +535,21 @@ link: !ref wrong
 ${extra}`;
 
   it("is evaluated by a resource rule and a referrer rule", async () => {
-    expect(await check(rules(`${URL_FORMAT} == self.format`))).toEqual([
-      ["RESOURCE_RULE_VIOLATED", "Self.Link/wrong: a link's format is a URL's"],
-      ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced link's format is a URL's")],
+    expect(await check(rules(`${TIMESTAMP_FORMAT} == self.format`))).toEqual([
+      ["RESOURCE_RULE_VIOLATED", "Self.Link/wrong: a link's format is a timestamp's"],
+      ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced link's format is a timestamp's")],
     ]);
   });
 
   it("leaves a function body calling it evaluable, while one only the host supplies or a volatile one is refused", async () => {
-    const diagnostics = await check(rules("Self.urlFormat() == self.format && Self.digest() != '' && Self.fresh() != ''"));
+    const diagnostics = await check(rules("Self.timestampFormat() == self.format && Self.digest() != '' && Self.fresh() != ''"));
     expect(diagnostics.filter(([code]) => code === "RESOURCE_RULE_INVALID").map(([, message]) => message)).toEqual([
       expect.stringContaining("calls 'Self.digest', which needs the runtime's host (Self.digest → sha256())"),
       expect.stringContaining("calls 'Self.fresh', which re-evaluates per call (Self.fresh → uuidv4())"),
     ]);
-    expect(await check(rules("Self.urlFormat() == self.format"))).toEqual([
-      ["RESOURCE_RULE_VIOLATED", "Self.Link/wrong: a link's format is a URL's"],
-      ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced link's format is a URL's")],
+    expect(await check(rules("Self.timestampFormat() == self.format"))).toEqual([
+      ["RESOURCE_RULE_VIOLATED", "Self.Link/wrong: a link's format is a timestamp's"],
+      ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced link's format is a timestamp's")],
     ]);
   });
 
@@ -579,7 +579,7 @@ fields: { a: 1 }
 `;
 
   it("may compute a template's splice key, where a function only the host supplies may not", async () => {
-    expect(await check(template(`${URL_FORMAT} + each.key`))).toEqual([]);
+    expect(await check(template(`${TIMESTAMP_FORMAT} + each.key`))).toEqual([]);
     expect(await check(template("sha256(each.key)"))).toContainEqual([
       "REPEAT_KEY_INVALID",
       "Telo.Definition/Shaped: The 'key:' of '!for-each' cannot run before boot: 'sha256()' belongs to the 'hashing' library, which only the running host supplies.",
@@ -598,7 +598,7 @@ value: !if
 `;
 
   it("decides a choice, where a function only the host supplies cannot", async () => {
-    expect(await check(choice(`${URL_FORMAT} == 'uri'`))).toEqual([
+    expect(await check(choice(`${TIMESTAMP_FORMAT} == 'date-time'`))).toEqual([
       ["BRANCH_CASE_UNREACHABLE", expect.stringContaining("The 'else:' branch of '!if' is taken in no configuration")],
     ]);
     expect(await check(choice("sha256('a') == ''"))).toEqual([

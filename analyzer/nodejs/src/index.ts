@@ -363,6 +363,15 @@ export { bodyResourcesFor, templateBodyResourcesOf } from "./template-body-resou
 export { importPathOf } from "./scoped-name-resolver.js";
 export type { TemplateBodyResources } from "./template-body-resources.js";
 export type { AnalyzedResource, ObservedStateRead } from "./validate-observed-state.js";
+export {
+  hasTemplateBody,
+  OBSERVED_MAPPING_FIELD,
+  observedEntryReads,
+  observedStateFactsOf,
+  observedStateMappingProblem,
+  observedStateProblem,
+} from "./observed-state-mapping.js";
+export type { ObservedEntryRead, ObservedStateFacts, ObservedStateMappingProblem } from "./observed-state-mapping.js";
 export { moduleScopedDefResolver, scopeResolverForModule } from "./alias-resolver.js";
 export type { ModuleScopes } from "./alias-resolver.js";
 export {
@@ -413,12 +422,15 @@ export {
   capabilityRoster,
   declarableCapabilities,
   isCapabilityRole,
+  observedStateOf,
+  reportingCapabilities,
   throwsAllowedCapabilities,
 } from "./capability-roster.js";
 export type {
   CapabilityProblem,
   CapabilityProblemCode,
   CapabilityRosterEntry,
+  ObservedStateTiming,
 } from "./capability-roster.js";
 export type { TemplateTarget, TemplateTargetProblem } from "./template-targets.js";
 // A schema recursing in place, refused by `telo check` and by the kernel's
@@ -1403,6 +1415,7 @@ export { schemaDefaults, type SchemaDefaults, type SchemaDefaultsOptions, type S
 export { schemaIfJudgement, shapeNodeValidator, type SchemaIfJudgementOptions } from "./schema-if-judgement.js";
 export {
   boundArgumentRefusal,
+  composeStoodIn,
   memberSlotSchema,
   memberSlotSchemas,
   membersAuthoringSchema,
@@ -1548,6 +1561,20 @@ export {
   type PathParamsSite,
   type PathTemplateReading,
 } from "./path-params-slot.js";
+export {
+  NAMESPACES_FROM_ANNOTATION,
+  XPATH_PREFIX_UNDECLARED,
+  namespacePrefixProblems,
+  type NamespacePrefixProblem,
+} from "./namespaces-from-slot.js";
+export {
+  XML_PREFIX,
+  readXPath,
+  readXsltPattern,
+  undeclaredPrefixes,
+  type XPathPrefixUse,
+  type XPathReading,
+} from "./xpath-reading.js";
 export type {
   LibraryCandidate,
   LibraryCandidateProblem,

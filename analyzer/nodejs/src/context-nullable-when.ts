@@ -1,20 +1,24 @@
 /**
- * `x-telo-context-nullable-when: { at, equals, absent }` — on a binding of an
+ * `x-telo-context-nullable-when: { at, matches, absent }` — on a binding of an
  * `x-telo-context`, or a member beneath one: the node may be null where the
- * resource's own value at `at` is one of `equals`, or — `absent: true` — where
- * nothing is there. Whatever type the node resolves to (its own keywords, a
- * referrer's, any other typing annotation), null is added to it there.
+ * resource's own value at `at` passes the JSON Schema `matches`, or — `absent:
+ * true` — where nothing is there. Whatever type the node resolves to (its own
+ * keywords, a referrer's, any other typing annotation), null is added to it there.
  *
  * `at` is a Relative JSON Pointer anchored at the context holder — the object
  * holding the field the region is declared on, the item itself for a region
  * declared on a list's items (the holder `x-telo-context-ref-from` reads) —
  * read in `x-telo-context-element-from-item`'s grammar. It is resolved one
  * segment at a time, a schema `default:` filling a member only where the object
- * holding it is present, as validation fills it. A computed or undecided value
- * counts as a match: doubt means null.
+ * holding it is present, as validation fills it. `matches` is judged by the
+ * three-valued judge deciding a schema default's `if` (`schema-if-judgement.ts`):
+ * passing or undecided (a computed value, an unexpanded choice, anywhere in the
+ * value) is a match — doubt means null — and only a definite failure is not.
+ * `matches` is self-contained: it compiles on its own, naming no named shape.
  *
  * This file is the one reader of the value, of what it decides and of the
- * schema walk its strict half (`annotation-declarations.ts`) reports along. The
+ * schema walk its strict half (`annotation-declarations.ts`) reports along —
+ * a `matches` that does not compile on its own is that half's to refuse. The
  * scope rule applies it (`cel-scope.ts`).
  *
  * Browser-safe: no Node built-ins.
@@ -23,7 +27,9 @@ import { expansionTagOf, isTaggedSentinel } from "@telorun/templating";
 import { readRelativePointer, type RelativePointer, type SchemaLevel } from "./element-from-item.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
 import { propertySchemas } from "./manifest-navigation.js";
+import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
 import { followSchemaReferences } from "./schema-reference.js";
+import { compileErrorWithoutShapes } from "./schema-validation.js";
 import { enclosingKeys, placeAt, type ReadPlace, type ReadReporter } from "./read-place.js";
 
 export const NULLABLE_WHEN = "x-telo-context-nullable-when";
@@ -36,7 +42,9 @@ export interface NullableWhen {
   readonly at: RelativePointer;
   /** As written, for a message. */
   readonly pointer: string;
-  readonly equals: readonly unknown[];
+  /** The schema a present value passes to make the node nullable; absent, no
+   *  present value does. */
+  readonly matches: Schema | undefined;
   readonly absent: boolean;
 }
 
@@ -46,21 +54,21 @@ export function readNullableWhen(node: unknown): NullableWhen | undefined {
   if (!isSchema(node)) return undefined;
   const value = node[NULLABLE_WHEN];
   if (nullableWhenValueProblem(value) !== undefined) return undefined;
-  const { at, equals, absent } = value as { at: string; equals: unknown[]; absent: boolean };
-  return { at: readRelativePointer(at)!, pointer: at, equals, absent };
+  const { at, matches, absent } = value as { at: string; matches?: Schema; absent: boolean };
+  return { at: readRelativePointer(at)!, pointer: at, matches, absent };
 }
 
-/** Why a written value is not `{ at, equals, absent }`, or undefined. */
+/** Why a written value is not `{ at, matches, absent }`, or undefined. */
 export function nullableWhenValueProblem(value: unknown): string | undefined {
-  if (!isSchema(value)) return "it must be an object '{ at, equals, absent }'";
-  const extra = Object.keys(value).filter((key) => key !== "at" && key !== "equals" && key !== "absent");
-  if (extra.length > 0) return `'${extra[0]}' is not one of its keys — it takes 'at', 'equals' and 'absent'`;
+  if (!isSchema(value)) return "it must be an object '{ at, matches, absent }'";
+  const extra = Object.keys(value).filter((key) => key !== "at" && key !== "matches" && key !== "absent");
+  if (extra.length > 0) return `'${extra[0]}' is not one of its keys — it takes 'at', 'matches' and 'absent'`;
   if (!readRelativePointer(value.at)) {
     return "'at' must be a relative JSON pointer — the levels to climb from the context holder, then a JSON Pointer ('0/options/mode')";
   }
   if (typeof value.absent !== "boolean") return "'absent' must be true or false — whether a value missing at 'at' makes the node nullable";
-  if (!Array.isArray(value.equals)) return "'equals' must be a list of the values at 'at' that make the node nullable";
-  if (value.equals.length === 0 && value.absent !== true) return "'equals' is empty and 'absent' is false, so it never applies";
+  if (!("matches" in value)) return value.absent ? undefined : "'matches' is omitted and 'absent' is false, so it never applies";
+  if (!isSchema(value.matches)) return "'matches' must be a JSON Schema object the value at 'at' passes to make the node nullable";
   return undefined;
 }
 
@@ -100,7 +108,10 @@ export function nullableWhenHolds(
   }
   if (current === undefined) return rule.absent;
   if (undecided(current)) return true;
-  return rule.equals.some((value) => sameJson(value, current));
+  if (!rule.matches) return false;
+  // A `matches` that does not compile is the strict half's to report; in doubt, null.
+  if (compileErrorWithoutShapes(rule.matches) !== undefined) return true;
+  return matchesJudgement({ schema: rule.matches, root: rule.matches }, current, []) !== false;
 }
 
 /** A value whose content is known only once it is evaluated or chosen. */
@@ -108,14 +119,12 @@ function undecided(value: unknown): boolean {
   return isTaggedSentinel(value) || expansionTagOf(value) !== undefined;
 }
 
-function sameJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  return keysA.length === keysB.length && keysA.every((key) => sameJson((a as any)[key], (b as any)[key]));
-}
+/** `matches` names no named shape, so its judge holds none. */
+const NO_SHAPES: NamedShapeLookup = () => undefined;
+const isUnexpandedChoice = (value: unknown) => expansionTagOf(value) !== undefined;
+let judge: ReturnType<typeof schemaIfJudgement> | undefined;
+const matchesJudgement: ReturnType<typeof schemaIfJudgement> = (part, value, keys) =>
+  (judge ??= schemaIfJudgement(shapeNodeValidator(NO_SHAPES), { unknown: isUnexpandedChoice }))(part, value, keys);
 
 /** `schema` admitting null as well. An untyped node already admits it. */
 export function withNull(schema: Schema): Schema {
@@ -171,18 +180,133 @@ export function schemaAtData(root: Schema | undefined, tokens: readonly DataToke
 
 /**
  * Why `rule`, on a binding (or member) of the region declared on the field at
- * `levels[levels.length - 1]`, names nothing the schema declares — or
- * undefined; with the target's schema when it names something. `rootIsResource`
- * says the document is a kind's schema rather than a named shape's.
+ * `levels[levels.length - 1]`, never decides anything — its `at` names nothing
+ * the schema declares, or its `matches` lists a value the target refuses or
+ * passes no value the target admits — or undefined. `rootIsResource` says the
+ * document is a kind's schema rather than a named shape's.
  */
-export function nullableWhenTarget(
+export function nullableWhenRefusal(
   levels: readonly SchemaLevel[],
   rule: NullableWhen,
   document: Schema,
   shapes: NamedShapeLookup,
   rootIsResource: boolean,
-): { refusal: string } | { target: Schema } {
-  return holderPointerTarget(levels, rule.at, document, shapes, rootIsResource);
+): string | undefined {
+  const found = holderPointerTarget(levels, rule.at, document, shapes, rootIsResource);
+  if ("refusal" in found) return found.refusal;
+  return rule.matches ? matchesRefusal(rule.matches, found.target, found.document, shapes) : undefined;
+}
+
+/** Why `matches` lists a value `target` refuses, or passes no value it admits
+ *  — decided only where it definitely does not; undefined otherwise. */
+function matchesRefusal(matches: Schema, target: Schema, document: Schema, shapes: NamedShapeLookup): string | undefined {
+  const listed = listedValues(matches);
+  for (const value of listed ?? []) {
+    const reason = valueRefusal(value, target);
+    if (reason) return `'matches' lists ${describe(value)}, which can never be there: ${reason}`;
+  }
+  const never = neverPasses(matches, target, document, shapes);
+  return never ? `'matches' passes no value the schema admits there: ${never}` : undefined;
+}
+
+/** Why no value `target` admits passes `matches`, or undefined where some may. */
+function neverPasses(matches: Schema, target: Schema, document: Schema, shapes: NamedShapeLookup): string | undefined {
+  if (isSchema(matches.not) && Object.keys(matches.not).length === 0) return "its 'not: {}' refuses every value";
+  const own = declaredTypes(matches);
+  const admitted = typesOf(target);
+  if (own && admitted && !own.some((type) => admitted.some((other) => typesOverlap(type, other)))) {
+    return `it takes ${own.join(" or ")} and the value is ${admitted.join(" or ")}`;
+  }
+  const listed = listedValues(matches);
+  if (listed && listed.every((value) => valueRefusal(value, target) !== undefined)) {
+    return `the value is never ${listed.map(describe).join(", ")}`;
+  }
+  const excluded = isSchema(matches.not) ? listedValues(matches.not) : undefined;
+  const possible = listedValues(target);
+  if (excluded && possible && possible.every((value) => excluded.some((other) => sameJson(value, other)))) {
+    return `it refuses ${possible.map(describe).join(", ")}, every value there can be`;
+  }
+  if (isSchema(matches.contains)) {
+    if (target.maxItems === 0) return "its 'contains' needs an item and the list is always empty";
+    const items = schemaMemberOf(target, document, 0, shapes);
+    if (items) {
+      const [node, doc] = deref(items[0], items[1], shapes);
+      const reason = neverPasses(matches.contains, node, doc, shapes);
+      if (reason) return `no item passes its 'contains': ${reason}`;
+    }
+  }
+  for (const conjunct of Array.isArray(matches.allOf) ? matches.allOf : []) {
+    if (!isSchema(conjunct)) continue;
+    const reason = neverPasses(conjunct, target, document, shapes);
+    if (reason) return reason;
+  }
+  for (const key of ["anyOf", "oneOf"] as const) {
+    const branches = Array.isArray(matches[key]) ? (matches[key] as unknown[]).filter(isSchema) : [];
+    if (branches.length === 0) continue;
+    const reasons = branches.map((branch) => neverPasses(branch, target, document, shapes));
+    if (reasons.every((reason) => reason !== undefined)) return `no branch of its '${key}' passes: ${reasons.join("; ")}`;
+  }
+  return undefined;
+}
+
+/** The values a schema's `const` or `enum` allows, or undefined. */
+function listedValues(schema: Schema): readonly unknown[] | undefined {
+  if ("const" in schema) return [schema.const];
+  return Array.isArray(schema.enum) ? schema.enum : undefined;
+}
+
+function declaredTypes(schema: Schema): string[] | undefined {
+  if (typeof schema.type === "string") return [schema.type];
+  if (Array.isArray(schema.type)) return schema.type.filter((t: unknown): t is string => typeof t === "string");
+  return undefined;
+}
+
+/** The JSON types a schema admits, read off its `type` or listed values. */
+function typesOf(schema: Schema): string[] | undefined {
+  const declared = declaredTypes(schema);
+  if (declared) return declared;
+  const values = listedValues(schema);
+  return values ? [...new Set(values.map(jsonTypeOf))] : undefined;
+}
+
+function typesOverlap(a: string, b: string): boolean {
+  return a === b || (a === "number" && b === "integer") || (a === "integer" && b === "number");
+}
+
+function jsonTypeOf(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  if (typeof value === "number" || typeof value === "bigint") {
+    return typeof value === "bigint" || Number.isInteger(value) ? "integer" : "number";
+  }
+  return typeof value;
+}
+
+function describe(value: unknown): string {
+  return JSON.stringify(value) ?? String(value);
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  return keysA.length === keysB.length && keysA.every((key) => sameJson((a as any)[key], (b as any)[key]));
+}
+
+/** Why `value` can never be where `target` is declared, or undefined. */
+function valueRefusal(value: unknown, target: Schema): string | undefined {
+  if ("const" in target && !sameJson(target.const, value)) return `the value is always ${describe(target.const)}`;
+  if (Array.isArray(target.enum) && !target.enum.some((member) => sameJson(member, value))) {
+    return `the value is one of ${target.enum.map(describe).join(", ")}`;
+  }
+  const types = typesOf(target);
+  const own = jsonTypeOf(value);
+  if (types && !types.some((type) => type === own || (type === "number" && own === "integer"))) {
+    return `the value is ${types.join(" or ")}`;
+  }
+  return undefined;
 }
 
 /**
@@ -196,7 +320,7 @@ export function holderPointerTarget(
   document: Schema,
   shapes: NamedShapeLookup,
   rootIsResource: boolean,
-): { refusal: string } | { target: Schema } {
+): { refusal: string } | { target: Schema; document: Schema } {
   // A region on a list's items is held by the item itself.
   const field = levels.length - 1;
   const holderLevel = levels[field]?.key === "*" ? field : field - 1;
@@ -215,7 +339,8 @@ export function holderPointerTarget(
     if (!found) return { refusal: `it names '${segment}', which the schema does not declare there` };
     [node, doc] = found;
   }
-  return { target: deref(node, doc, shapes)[0] };
+  const [target, targetDocument] = deref(node, doc, shapes);
+  return { target, document: targetDocument };
 }
 
 /** What `x-telo-context-nullable-when` reads: the value at `at`, from the

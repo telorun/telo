@@ -51,7 +51,7 @@ steps:
           heading: Console
     invoke: { kind: Assert.Equals }
 ---
-# Declared successful so the client returns the 301 rather than following it.
+# maxRedirects: 0 so the client returns the 301 rather than following it.
 kind: Telo.Sequence
 metadata: { name: modulePage_SlashlessRedirectsKeepingQuery }
 steps:
@@ -61,6 +61,7 @@ steps:
       url: http://localhost:8050/module/oci/ghcr.io/telorun/console?version=0.17.0
       method: GET
       success: [301]
+      maxRedirects: 0
   - name: assert
     inputs:
       actual: !cel "{'status': steps.hit.result.status, 'location': steps.hit.result.headers.location}"

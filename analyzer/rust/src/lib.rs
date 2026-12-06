@@ -185,6 +185,9 @@ pub mod value_type_keyword;
 pub mod vcs_revision_format;
 pub mod vcs_url_format;
 pub mod version_range;
+pub mod xpath_format;
+pub mod xpath_reading;
+pub mod xslt_pattern_format;
 pub mod yaml_ast;
 
 pub use analyzer::{analysis, analyze, Analysis};

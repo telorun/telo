@@ -6,8 +6,9 @@ metadata:
   license: MIT
   categories: [AI]
   description: |
-    Language and image models over any provider: buffered text, token-by-token
-    streaming, prompt-to-picture generation and editing, and a tool-use agent loop
+    Language and image models over any provider: buffered text, schema-validated
+    typed JSON answers, token-by-token streaming, prompt-to-picture generation and
+    editing, and a tool-use agent loop
     that calls the model, runs the tools it asks for, and replays their results until
     it settles. Tools wrap ordinary resources, exposed as a static list or discovered
     at runtime.
@@ -17,12 +18,13 @@ metadata:
 requires: { telo: ">=0.128.0" }
 imports: { Run: ../run, Stream: ../stream }
 exports:
-  kinds: [Model, ModelStream, Buffered, Text, TextStream, ToolProvider, Tools, Agent, AgentStream, ImageModel, Image]
+  kinds: [Model, ModelStream, Buffered, Text, StructuredOutput, TextStream, ToolProvider, Tools, Agent, AgentStream, ImageModel, Image]
   resources:
     - AgentStreamPart
     - ContentPart
     - AcceptedContent
     - Message
+    - ResponseFormat
     # Exported so the operations' `resolver` schema resolves in an importer;
     # its `context` is typed from `resolver/contextType`, so it serves only a
     # field named `resolver`.
@@ -717,20 +719,26 @@ schema:
       description: What `total` counts, so a consumer can sum across modalities.
     total: { type: number, minimum: 0 }
 ---
-# Ai.Model — the buffered model contract every provider implements.
-#
-# DECLARED, not a convention. It used to be a Telo.Provider with no schema and
-# no types, whose `invoke` and `stream` were duck-typed JavaScript methods
-# checked at the call site with a `typeof`. That made a provider necessarily
-# TypeScript: nothing was statically checked, no non-Node kernel could host one,
-# and every new endpoint shape was controller work.
-#
-# `Telo.Invocable` rather than `Telo.Provider` because a provider template is
-# reached through `provide:`, which is parameterless — so per-call messages and
-# tools have nowhere to enter, and a model could not be written as a manifest at
-# all. Cancellation rides the InvokeContext the kernel passes as the second
-# argument, never a `signal` inside the input: an AbortSignal is not declarable
-# data.
+kind: Telo.JsonSchema
+metadata:
+  name: ResponseFormat
+  description: The shape a model's answer must take — a JSON Schema for the answer, with an optional name and description a provider may show the model.
+schema:
+  type: object
+  additionalProperties: false
+  required: [schema]
+  properties:
+    name: { type: string, description: "A short identifier for the shape, for providers that ask for one." }
+    description: { type: string, description: "What the shape is for, shown to the model by providers that take one." }
+    schema:
+      description: >-
+        A plain JSON Schema for the answer, whose root is an object. A provider
+        projects it to the subset its endpoint enforces and never validates.
+      allOf: [{ $ref: "telo://manifest#/$defs/JsonSchema7" }]
+---
+# Telo.Invocable, not Telo.Provider: a provider template is reached through the
+# parameterless `provide:`, so per-call messages and tools would have no way in.
+# Cancellation rides the InvokeContext, never an input (an AbortSignal is not data).
 #
 # Buffered and streaming are TWO abstracts, not one. A live output is exempt
 # from validation, so a single always-streaming contract would take the check
@@ -942,9 +950,10 @@ inputType:
           server-side hands back a token here, and it must go out again unchanged on
           the next request or the chain is broken. `ai` never inspects it.
       responseFormat:
-        type: object
-        additionalProperties: true
-        description: The shape the answer must take, e.g. a JSON schema the provider enforces.
+        description: >-
+          The shape the answer must take, which the provider enforces natively where
+          its endpoint can.
+        $ref: "telo://Self/ResponseFormat"
     # A choice about tools means nothing on a call that offers none.
     dependencies: { toolChoice: [tools] }
 outputType:
@@ -1206,7 +1215,7 @@ inputType:
           it to the model; `none` asks for an answer without requesting a tool, while
           `tools` stay declared so the calls already in `messages` remain valid.
       providerState: {}
-      responseFormat: { type: object, additionalProperties: true }
+      responseFormat: { $ref: "telo://Self/ResponseFormat" }
     dependencies: { toolChoice: [tools] }
 outputType:
   kind: Telo.JsonSchema
@@ -1342,6 +1351,155 @@ schema:
       system: |
         You are a concise assistant. Answer in one sentence.
       options: { temperature: 0.2, maxTokens: 256 }
+---
+kind: Telo.Definition
+metadata:
+  name: StructuredOutput
+  description: >-
+    Asks a model for an answer in a declared shape and returns it as a validated, typed
+    object with usage and the number of attempts. An answer that is not valid JSON or does
+    not satisfy the schema is sent back to the model for correction a bounded number of
+    times, then refused with the issues found.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiStructuredOutputController]
+# Model failures escape unchanged, so the caller's retry policy is the one layer retrying them.
+throws:
+  inherit: true
+  codes:
+    ERR_INVALID_INPUT:
+      description: >-
+        The call was malformed in a way its declared shape does not state — both
+        `prompt` and `messages`, neither, or an empty message list.
+    ERR_INVALID_REFERENCE:
+      description: >-
+        `model` did not resolve to a live model instance. A wiring failure, not a
+        request failure.
+    ERR_CONTRACT_VIOLATION:
+      description: A provider reported a token count that is not a representable integer.
+    ERR_CONTENT_RESOLUTION_INVALID:
+      description: >-
+        The content resolver's answer is not a part a caller may send. Nothing is
+        sent to the model. What the resolver itself throws escapes unchanged.
+      data:
+        type: object
+        required: [uri]
+        properties:
+          uri:
+            type: string
+            description: The reference whose answer was refused, as written.
+    ERR_AI_STRUCTURED_OUTPUT_INVALID:
+      description: >-
+        Every attempt, the first and each correction, answered with text that is not
+        JSON or does not satisfy the schema. `text` is the last answer.
+      data:
+        type: object
+        required: [attempts, issues, text]
+        properties:
+          attempts: { type: integer, description: How many answers were asked for. }
+          issues:
+            type: array
+            description: What the last answer got wrong.
+            items:
+              type: object
+              required: [path, message]
+              properties:
+                path: { type: string, description: "Where in the answer, as a JSON Pointer; empty for the whole answer." }
+                message: { type: string }
+          text: { type: string, description: "The last answer, as the model wrote it." }
+    ERR_AI_STRUCTURED_OUTPUT_REFUSED:
+      description: >-
+        The model declined to answer, by a refusal part or a content-filter finish.
+        A refusal is not corrected, since asking again would only repeat it.
+      data:
+        type: object
+        required: [text]
+        properties:
+          text: { type: string, description: "What the model said in declining, when it said anything." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      prompt: { type: string }
+      messages:
+        type: array
+        items: !ref Message
+      system: !ref SystemPrompt
+      options: { type: object, additionalProperties: true }
+      context:
+        description: >-
+          Data from the caller for the content resolver's `inputs:` mapping to read as
+          `context`; it must satisfy the resolver's `contextType`. Never sent to the
+          model.
+        type: object
+        default: {}
+        x-telo-value-schema-from: /resolver/contextType
+    additionalProperties: false
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [object, usage, finishReason, attempts]
+    properties:
+      object:
+        description: The validated answer, typed from the `schema`; `Telo.Url` and timestamp members arrive as instances.
+        x-telo-value-schema-from: /schema
+      usage:
+        description: What every attempt consumed, summed.
+        $ref: "telo://Self/Usage"
+      finishReason: { $ref: "telo://Self/FinishReason" }
+      attempts: { type: integer, minimum: 1, description: How many answers were asked for; 1 when the first was valid. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [model, schema]
+  properties:
+    model:
+      title: Model
+      description: Reference to any Ai.Model implementation that enforces `responseFormat`.
+      x-telo-ref: { kind: Self.Model, use: call }
+    schema:
+      title: Schema
+      description: >-
+        The shape of the answer, inline or a `!ref` to a named type; its root must be an
+        object. Sent to the model as plain JSON Schema and validated against in full.
+      x-telo-ref: { kind: Telo.Type, use: schema }
+    system:
+      title: System prompt
+      description: Default system message. Runtime inputs.system takes precedence when set.
+      $ref: "telo://Self/SystemPrompt"
+    options:
+      title: Options
+      description: Completion-level option overrides, shallow-merged between the model's options and runtime inputs.options.
+      type: object
+      additionalProperties: true
+    resolver:
+      title: Content resolver
+      description: >-
+        Fetches referenced content for the model on demand: the `uri` schemes it
+        answers for, the resource asked, and the mappings into and out of it.
+      $ref: "telo://Self/ContentResolver"
+    repairs:
+      title: Repairs
+      description: >-
+        How many times an invalid answer is sent back to the model with the issues found.
+        `0` accepts or refuses the first answer.
+      type: integer
+      minimum: 0
+      default: 1
+  x-telo-resource-rules:
+    - resolve: [/schema]
+      condition: !cel "has(self.schema.schema.type) && self.schema.schema.type == 'object'"
+      code: AI_STRUCTURED_OUTPUT_ROOT_NOT_OBJECT
+      message: >-
+        asks for an answer whose schema is not an object at its root. A model is asked for
+        one JSON object: declare `type: object` and its `properties`.
+  examples:
+    - model: !ref Extractor
+      schema:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [name], properties: { name: { type: string } } }
 ---
 # Streaming consumer. Drives Ai.Model.stream() and forwards the StreamPart
 # iterable on `result.output` per the streaming-Invocable convention. Encoding

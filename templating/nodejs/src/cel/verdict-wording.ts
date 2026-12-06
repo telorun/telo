@@ -1,6 +1,6 @@
 import { childNodes, type CelCheckDiagnostic, type CelNode, type SchemaDependency } from "@telorun/cel";
 import { membersOf } from "@telorun/sdk";
-import { memberReadPath } from "./analyze.js";
+import { memberReadPath, plainDottedChain } from "./analyze.js";
 
 /**
  * The engine's verdicts as a site reports them: one finding per member read,
@@ -10,7 +10,7 @@ import { memberReadPath } from "./analyze.js";
  * phrases them. A read the engine refuses in several branches of a union is
  * one finding listing what every branch declares. A refused member is named by
  * its whole chain with the members the node declares, unless it is declared
- * absent; a nullable read by the value and the member read off it; a member
+ * absent; a nullable read off a plain chain by the chain and the member read off it; a member
  * read off a stream by the stream and how to read one. Any other verdict, and
  * one whose read or node cannot be named, keeps the engine's own words.
  */
@@ -95,7 +95,10 @@ function declaredNames(located: SchemaDependency | undefined): readonly string[]
     : [];
 }
 
-function nullableReadMessage(source: string, read: Extract<CelNode, { kind: "select" | "index" }>): string {
+/** A nullable read off a plain chain, with its guard; a read off any other operand keeps the
+ *  engine's words, which name the repairs a guard cannot give it. */
+function nullableReadMessage(source: string, read: Extract<CelNode, { kind: "select" | "index" }>): string | undefined {
+  if (plainDottedChain(read.operand) === null) return undefined;
   const value = source.slice(read.operand.range[0], read.operand.range[1]).trim();
   const access = read.kind === "select" ? `.${read.field}` : "[index]";
   return `'${value}' may be null — guard it (e.g. '${value} != null && …' or '${value} == null ? … : ${value}${access}') before accessing '${access}'`;

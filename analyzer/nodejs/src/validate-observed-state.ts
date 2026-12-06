@@ -35,6 +35,7 @@ import { isScopedImport } from "./scoped-import-identity.js";
 import { scopesDeclaredBy } from "./scope-members.js";
 import { scopeMemberOf, walkOwnCelExpressions } from "./scope-members.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { observedStateOf } from "./capability-roster.js";
 
 /** A document that declares a kind, a module or an import — no resource. */
 const isSystemDocument = (m: { kind?: unknown }): boolean =>
@@ -122,13 +123,13 @@ export function observedStateRead(written: readonly string[]): ObservedStateRead
 
 /**
  * Whether a resource of this (effective) capability reports observed state from
- * `init()`. A `Telo.Provider` has no `run()`: its `init()` is where it becomes
- * what it provides, so what it learns there is published when `init()` returns
- * and is readable wherever a value resolves at startup. Every other capability
- * reports only once it has started.
+ * `init()` — its role's `observedState` is `init` in the capability roster. Such
+ * a resource becomes what it is in `init()`, so what it learns there is published
+ * when `init()` returns and is readable wherever a value resolves at startup.
+ * Every other capability reports only once the kernel has dispatched it.
  */
 export function reportsFromInit(capability: string | undefined): boolean {
-  return capability === "Telo.Provider";
+  return observedStateOf(capability) === "init";
 }
 
 /**

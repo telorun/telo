@@ -1,0 +1,50 @@
+kind: Telo.Application
+metadata: { name: InvocableObservedState, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Tally }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/invocable.mjs#tally]
+schema: { type: object, properties: {} }
+status: { type: object, properties: { runs: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Silent }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/invocable.mjs#silent]
+schema: { type: object, properties: {} }
+status: { type: object, properties: { runs: { type: integer } } }
+---
+kind: Self.Tally
+metadata: { name: tally }
+---
+kind: Self.Tally
+metadata: { name: untouched }
+---
+kind: Self.Silent
+metadata: { name: silent }
+---
+kind: Telo.Value
+metadata: { name: readTally }
+value: !cel "resources.tally.status.runs"
+---
+kind: Telo.Value
+metadata: { name: readUntouched }
+value: !cel "resources.untouched.status.runs"
+---
+kind: Telo.Value
+metadata: { name: readSilent }
+value: !cel "resources.silent.status.runs"
+---
+kind: Telo.Value
+metadata: { name: silentSnapshots }
+value: !cel "resources.silent.snapshots"
+---
+# The control edges that let each invocable report: never run by the tests,
+# which invoke the resources themselves.
+kind: Telo.Sequence
+metadata: { name: edges }
+steps:
+  - { name: tally, invoke: !ref tally }
+  - { name: untouched, invoke: !ref untouched }
+  - { name: silent, invoke: !ref silent }

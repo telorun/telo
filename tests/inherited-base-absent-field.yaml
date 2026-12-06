@@ -47,7 +47,7 @@ steps:
         baseUrl: https://example.com
         headers: {}
         timeout: 10000
-        followRedirects: true
+        maxRedirects: 5
     invoke: { kind: Assert.Equals }
   - name: assertSignedCarriesToken
     inputs:
@@ -56,5 +56,5 @@ steps:
         baseUrl: https://example.com
         headers: { Authorization: Bearer abc }
         timeout: 10000
-        followRedirects: true
+        maxRedirects: 5
     invoke: { kind: Assert.Equals }

@@ -16,7 +16,7 @@ import {
 } from "@telorun/sdk";
 import { canonicalJson } from "./canonical-json.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
-import { memberForbidden, memberSlotSchema, memberSlotSchemas, membersSlotOf } from "./members-value-slot.js";
+import { composeStoodIn, memberForbidden, memberSlotSchema, memberSlotSchemas, membersSlotOf } from "./members-value-slot.js";
 import { liftFragmentDefs } from "./manifest-schemas.js";
 import { deepEquals } from "./migrations/match.js";
 import { readStandIn, type StandIns } from "./stand-in-findings.js";
@@ -1951,7 +1951,8 @@ export function substituteCelFields(
       });
     }
     if (members) {
-      const built = members.codec.compose(result);
+      const stoodIn = new Set(Object.keys(result).filter((k) => readStandIn((data as Record<string, unknown>)[k])?.kind === "stand-in"));
+      const built = composeStoodIn(members, result, stoodIn);
       return "value" in built ? built.value : result;
     }
     return result;

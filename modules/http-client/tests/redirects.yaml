@@ -1,0 +1,112 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientRedirectsTest
+  version: 1.0.0
+  description: >-
+    Http.Request reports the URL it landed on, resolves a redirect's Location as a
+    browser resolves a link, and never sends the fragment of a request URL.
+imports: { Http: ../, Server: ../../http-server, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Http.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /dir/start, method: GET }
+        returns:
+          - { status: 302, headers: { Location: "next/../page?x=1#top" } }
+      - request: { path: /dir/other, method: GET }
+        returns:
+          - { status: 301, headers: { Location: "/landed" } }
+      - request: { path: /bad, method: GET }
+        returns:
+          - { status: 302, headers: { Location: "http://[bad" } }
+      - request:
+          path: /dir/page
+          method: GET
+          schema: { query: { type: object, additionalProperties: true } }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { path: !cel "request.path", x: !cel "request.query.x" }
+      - request:
+          path: /landed
+          method: GET
+          schema: { query: { type: object, additionalProperties: true } }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { path: !cel "request.path", a: !cel "request.query.a" }
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /
+        mount: !ref api
+targets:
+  - !ref srv
+steps:
+  - name: relative
+    invoke: { kind: Http.Request, client: !ref client, url: /dir/start }
+  - name: assertRelative
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        body: !cel "steps.relative.result.body"
+        url: !cel "steps.relative.result.url.path"
+        host: !cel "steps.relative.result.url.host"
+        query: !cel "steps.relative.result.url.query"
+        fragment: !cel "steps.relative.result.url.?fragment.hasValue()"
+      expected:
+        body: { path: "/dir/page?x=1", x: "1" }
+        url: /dir/page
+        host: 127.0.0.1
+        query: { x: ["1"] }
+        fragment: false
+
+  - name: absolutePath
+    invoke: { kind: Http.Request, client: !ref client, url: /dir/other }
+  - name: assertAbsolutePath
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.absolutePath.result.url.path"
+      expected: /landed
+
+  - name: fragment
+    invoke:
+      kind: Http.Request
+      client: !ref client
+      url: /landed#section
+      success: [200]
+      query: { a: "1" }
+  - name: assertFragment
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        body: !cel "steps.fragment.result.body"
+        url: !cel "string(steps.fragment.result.url).substring(string(steps.fragment.result.url).indexOf('/landed'))"
+      expected: { body: { path: "/landed?a=1", a: "1" }, url: /landed?a=1 }
+  - name: unresolvable
+    try:
+      - name: run
+        invoke: { kind: Http.Request, client: !ref client, url: /bad, success: [200] }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_REDIRECT_INVALID. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "error.code"
+          expected: ERR_HTTP_REDIRECT_INVALID

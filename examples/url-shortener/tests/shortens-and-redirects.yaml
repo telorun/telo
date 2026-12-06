@@ -64,10 +64,10 @@ steps:
         code: !cel "steps.link.result.code"
         shortUrl: !cel "'http://127.0.0.1:' + string(resources.app.status.ports.http) + '/' + steps.link.result.code"
 
-  # `redirect: manual` — the client must report the 302 rather than follow it,
+  # `maxRedirects: 0` — the client must report the 302 rather than follow it,
   # which is the thing under test.
   - name: follow
-    invoke: { kind: HttpClient.Request, method: GET, redirect: manual }
+    invoke: { kind: HttpClient.Request, method: GET, maxRedirects: 0 }
     inputs:
       url: !cel "'http://127.0.0.1:' + string(resources.app.status.ports.http) + '/' + steps.link.result.code"
   - name: verifyRedirect
@@ -79,7 +79,7 @@ steps:
       expected: { status: 302, location: https://telo.run/docs }
 
   - name: unknown
-    invoke: { kind: HttpClient.Request, method: GET, redirect: manual }
+    invoke: { kind: HttpClient.Request, method: GET, maxRedirects: 0 }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/nothing-here" }
   - name: listed
     invoke: { kind: HttpClient.Request, method: GET }

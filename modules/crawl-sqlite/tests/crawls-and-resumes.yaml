@@ -1,0 +1,134 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSqliteCrawlsAndResumes
+  version: 1.0.0
+  description: >-
+    A crawl wired with one `CrawlSqlite` import crawls a local site into its
+    durable directory, and running the same run again fetches nothing new.
+imports:
+  Crawl: ../../crawl
+  CrawlStore:
+    source: ..
+    needs: { store: !ref stateDir }
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_SQLITE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref CrawlStore.stack
+  - !ref appSchema
+  - !ref test
+---
+# A directory of its own per execution: the port is random, so no earlier run's state is read.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-sqlite-' + string(ports.http))"
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  url: { type: text, primaryKey: true }
+  deliveries: { type: integer, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref pages]
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+frontier: !ref CrawlStore.frontier
+state: !ref CrawlStore.state
+userAgent: TestBot/1.0
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+politeness: { delay: 0s }
+handler:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [url]
+      properties: { url: { type: string } }
+  steps:
+    - name: insert
+      invoke: { kind: Sql.Command, connection: !ref db }
+      inputs:
+        sql: !sql >-
+          INSERT INTO pages (url, deliveries) VALUES (${{ inputs.url }}, 1)
+          ON CONFLICT (url) DO UPDATE SET deliveries = deliveries + 1
+inputs:
+  url: !cel "page.url.path"
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/a\">A</a> <a href=\"/b\">B</a></body></html>" } }
+      - request: { path: /a, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>a</body></html>" } } }
+      - request: { path: /b, method: GET }
+        returns:
+          - { status: 200, content: { text/html: { body: "<html><body>b</body></html>" } } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: first
+    invoke: !ref crawler
+  - name: second
+    invoke: !ref crawler
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT url, deliveries FROM pages ORDER BY url"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.handled.result.rows"
+        first: !cel "steps.first.result"
+        second: !cel "steps.second.result"
+      expected:
+        pages:
+          - { url: /, deliveries: 1 }
+          - { url: /a, deliveries: 1 }
+          - { url: /b, deliveries: 1 }
+        first: &counts
+          run: default
+          handled: 3
+          unchanged: 0
+          skipped: 0
+          disallowed: 0
+          httpError: 0
+          limited: 0
+          failed: 0
+          redirected: 0
+        second: *counts

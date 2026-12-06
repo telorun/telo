@@ -82,7 +82,7 @@ schema:
                 arguments: { type: object, additionalProperties: true }
               required: [ id, name ]
               additionalProperties: false
-          finishReason: { type: string, enum: [ stop, length, tool-calls ] }
+          finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter ] }
         required: [ text ]
         additionalProperties: false
     echoConversation:
@@ -108,7 +108,7 @@ schema:
       title: Echo request
       description: |
         Test-only marker: follow the echoed text with the request's shape,
-        ` [tools: a,b] [toolChoice: none]`.
+        ` [tools: a,b] [toolChoice: none]`, and ` [responseFormat: {…}]` when the call has one.
       type: boolean
     usage:
       title: Usage
@@ -231,7 +231,7 @@ schema:
                 arguments: { type: object, additionalProperties: true }
               required: [ id, name ]
               additionalProperties: false
-          finishReason: { type: string, enum: [ stop, length, tool-calls ] }
+          finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter ] }
         required: [ text ]
         additionalProperties: false
     echoConversation:
@@ -263,7 +263,7 @@ schema:
       title: Echo request
       description: |
         Test-only marker: follow the echoed text with the request's shape,
-        ` [tools: a,b] [toolChoice: none]`.
+        ` [tools: a,b] [toolChoice: none]`, and ` [responseFormat: {…}]` when the call has one.
       type: boolean
   additionalProperties: false
 ---

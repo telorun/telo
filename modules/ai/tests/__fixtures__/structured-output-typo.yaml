@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata: { name: StructuredOutputTypo, version: 1.0.0 }
+imports: { Ai: ../../, AiEcho: ./ai-echo.yaml }
+targets: [!ref read]
+---
+kind: AiEcho.EchoModel
+metadata: { name: echo }
+---
+kind: Ai.StructuredOutput
+metadata: { name: extract }
+model: !ref echo
+schema:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [price], properties: { price: { type: number } } }
+---
+kind: Telo.Sequence
+metadata: { name: read }
+steps:
+  - name: ask
+    inputs: { prompt: hello }
+    invoke: !ref extract
+  - name: use
+    inputs: { price: !cel "steps.ask.result.object.pirce" }
+    invoke:
+      kind: Telo.Value
+      value: !cel "inputs.price"

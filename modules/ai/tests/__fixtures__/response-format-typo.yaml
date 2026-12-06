@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: ResponseFormatTypo, version: 1.0.0 }
+imports: { Ai: ../../, AiEcho: ./ai-echo.yaml }
+targets: [!ref ask]
+---
+kind: AiEcho.EchoModel
+metadata: { name: echo }
+---
+kind: Telo.Sequence
+metadata: { name: ask }
+steps:
+  - name: call
+    invoke: !ref echo
+    inputs:
+      messages: [{ role: user, content: hello }]
+      responseFormat: { schema: { type: objekt } }
