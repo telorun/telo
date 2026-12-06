@@ -16,12 +16,70 @@ the body is the input model's remaining properties.
 
 | Method | Body |
 | --- | --- |
-| `POST`, `PUT`, `PATCH` | `content-type: application/json`: each property that has a value, in the JSON type the model declares, minus the consumed ones. A property with no value is left out rather than sent as `null`, and so is a list with nothing in it |
-| `DELETE` | none. Every input property is consumed ([`UI_MUTATION_INPUT_UNSENT`](mutation.md#refused)) |
+| `POST`, `PUT`, `PATCH` | `content-type: application/json`: each property that has a value, in the JSON type the model declares, minus the consumed ones. A property with no value is left out rather than sent as `null`, and so is a list with nothing in it. `multipart/form-data` instead when a property it carries is a file ([below](#files)) |
+| `DELETE` | none. Every input property is consumed ([`UI_MUTATION_INPUT_UNSENT`](mutation.md#refused)), a file included |
 
 The body is valid against the route's request schema, which is the input model
 minus the consumed properties; the route's path parameters are the consumed
 ones. Requests carry the page's same-origin credentials.
+
+## Files
+
+A property typed as a byte stream (`x-telo-type: { name: Telo.Stream, of:
+Telo.Bytes }`) holds one file, and an `array` whose `items` are one holds
+several — what a [file field](field-kinds.md#uifilefield) enters. When a
+top-level property the body carries (one not consumed) is either, `ui` sets the
+mutation's `contentType` to `multipart/form-data` and the body is
+[RFC 7578](https://www.rfc-editor.org/rfc/rfc7578) form data, one part per
+property, each part named by its property:
+
+| Property value | Sent as |
+| --- | --- |
+| absent, null, or an empty list | no part |
+| a file | a file part named by the property, carrying the file's name and its media type as Telo works it out (`application/octet-stream` when there is none) |
+| a list of files or of scalars | repeated parts of the property's name, in list order |
+| a string | a plain text part |
+| any other value | one `application/json` part holding its JSON text |
+
+A file is sent only at the top of the input: `inputModel` is marked
+`x-telo-serializable: multipart/form-data`, so a byte stream anywhere else — in
+an object property, inside a list of objects, or a stream of anything but
+bytes — is `SCHEMA_NOT_SERIALIZABLE` at `inputModel`, naming the path to it
+(`ERR_SCHEMA_NOT_SERIALIZABLE` when the mutation is created). A file read into
+`url` — `pathParams` or `queryParams` — is `CEL_TYPE_ERROR`: a path or query
+value is text.
+
+A file's media type is the one its extension maps to in `ui`'s extension table
+(`conformance/file-extensions.json`), else the type the browser reports, so a
+`.csv` is sent as `text/csv` on every platform. The route reads the body as one
+byte stream and decodes it itself — with a multipart decoder — picking parts by
+`name`, which are the input model's property names as written; nothing checks
+statically that the names it picks are the ones the page sends.
+
+```yaml
+- request:
+    path: /import
+    method: POST
+    schema:
+      body: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+  maxBodyBytes: 5300000
+  handler: !ref importAccounts
+  inputs: { body: !cel "request.body", contentType: !cel "request.headers['content-type']" }
+```
+
+What a file field checks in the browser — its `mediaTypes` and `maxBytes` — is
+not what the server enforces. The route's `maxBodyBytes` and the decoder's
+`maxPartBytes` / `maxTotalBytes` are the author's to set at least as high as
+the field allows (every file at `maxBytes` times the model's `maxItems`, plus
+the other parts and the framing); no declaration reaches both sides, so the two
+are aligned by hand. A 400 whose issue points at `/body/<property>` marks that
+property's field, as for JSON; any other issue is shown under the form.
+
+There is no upload progress: the form or button shows its usual `submitting`
+state until the answer, and a long upload holds a `serial` mutation's queue
+like any other write in flight. An `autosave` never sends files
+([`UI_FORM_AUTOSAVE_FILE_UNSUPPORTED`](form.md#refused)), since it re-sends the
+whole draft on every settled change.
 
 ## Preconditions
 
@@ -92,7 +150,7 @@ tree reads the problem's `code` and `detail`.
 ## One shape, named twice
 
 The route and the mutation are written over the same two shapes — the route's
-body is the input model minus the consumed properties, its path parameters the
+JSON body is the input model minus the consumed properties, its path parameters the
 consumed ones — so the page cannot send what the route refuses or draw what it
 does not answer:
 

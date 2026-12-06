@@ -258,7 +258,7 @@ and none decides which others may be written: every combination is valid.
 | --- | --- | --- |
 | `placement` | a [`Ui.FilterPlacement`](filter-placement.md) (`{ kind: Ui.AbovePlacement }`) | where the controls sit relative to the content, and how they are drawn — [below](#display) |
 | `apply` | `commit` \| `typing` \| `button` (`commit`) | when a change reaches the list |
-| `state` | `{ key, address, store, fields? }` (in memory) | [where the bar's state is kept](state-store.md) — a `Ui.StateRecord`, shared with forms and actions; `fields` limits which properties' filters are kept (`UI_STATE_FIELD_UNKNOWN` for one no filter shows) |
+| `state` | `{ key, address, store, fields? }` (in memory) | [where the bar's state is kept](state-store.md) — a `Ui.StateRecord`, shared with forms and actions; `fields` limits which properties' filters are kept (`UI_STATE_FIELD_UNKNOWN` for one no filter shows, `UI_STATE_FIELD_NOT_KEPT` for a `writeOnly` property, which is never kept) |
 
 ```yaml
 policy:
@@ -320,6 +320,7 @@ back.
 | `UI_FILTER_PRESET_VALUE_INVALID` | a preset value with `operator` fails what a `default` is held to, or is `false` for a filter entered with a `toggle`, which holds true or nothing. A value setting a filter kind is the kind's to judge, [with the kind](filter-kinds.md#refused) |
 | `UI_FILTER_PRESET_LABEL_DUPLICATE` | two presets share a label |
 | `UI_FILTER_SEARCH_UNDECLARED` | the bar writes `search` and the collection declares no `query.search`; or a preset carries `search` and the bar has no search |
+| `UI_STATE_FIELD_NOT_KEPT` | `policy.state.fields` names a property that is never kept: a `writeOnly` property, a file or a list of files |
 
 Each is refused by `telo check` and, under the same name prefixed `ERR_`, by
 the filter bar itself when it is first read. What a filter kind refuses of

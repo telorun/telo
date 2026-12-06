@@ -31,7 +31,7 @@ restrictions:
       the earlier spellings.
 lang: en
 # The conformance rows a renderer's tests read.
-files: [conformance/match.json, conformance/control-fits.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/form-placement.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json, conformance/parsed-text.json, conformance/issue-landing.json, conformance/held-values.json]
+files: [conformance/match.json, conformance/control-fits.json, conformance/file-cardinality.json, conformance/never-kept.json, conformance/listing-reads.json, conformance/addresses.json, conformance/current-location.json, conformance/invalidations.json, conformance/filter-tokens.json, conformance/template-bindings.json, conformance/merge-patch.json, conformance/form-writes.json, conformance/form-placement.json, conformance/toasts.json, conformance/enablement.json, conformance/delegated-outcomes.json, conformance/integer-binding.json, conformance/clock.json, conformance/date-ranges.json, conformance/defaults.json, conformance/parsed-text.json, conformance/issue-landing.json, conformance/held-values.json, conformance/file-admission.json, conformance/file-extensions.json]
 # ui's own texts translated, one `Self.Translations` per language.
 include: [./translations/de.yaml, ./translations/es.yaml, ./translations/fr.yaml, ./translations/hi.yaml, ./translations/it.yaml, ./translations/ja.yaml, ./translations/ko.yaml, ./translations/nl.yaml, ./translations/pl.yaml, ./translations/pt.yaml, ./translations/ru.yaml, ./translations/tr.yaml, ./translations/uk.yaml, ./translations/zh.yaml]
 imports: { Font: ../font, DataModel: ../data-model, Conversation: ../conversation }
@@ -110,8 +110,8 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
-  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, KeyValueField]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
+  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, KeyValueField, FileField]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -470,8 +470,9 @@ schema:
     fields:
       title: Fields
       description: >-
-        The properties kept. Omitted, every property shown is kept. A property
-        the model marks `writeOnly` is never kept.
+        The properties kept. Omitted, every property shown is kept but those
+        never kept — a file, a list of files, a `writeOnly` property — which
+        this list may not name.
       type: array
       uniqueItems: true
       items: { type: string }
@@ -889,6 +890,43 @@ body: !cel >-
           && 'minimum' in element && 'maximum' in element && single
       : control == 'tags' ? (operator == null ? listed : operator == 'in')
       : control == 'none' && operator != null)))))))).size() == 1))
+---
+# How many files a property holds, read as declared: a plain form erases the value type a file is
+# written as. `one` for a byte stream, `many` for an `array` (null allowed) of them, else null.
+kind: Telo.Function
+metadata:
+  name: fileCardinality
+  description: >-
+    How many files a record property holds: one for a byte stream, many for a
+    list of them, none for anything else. The property is read as declared, so
+    a file is told from the text it might be written as.
+params:
+  - { name: property, schema: { type: [object, boolean] } }
+returns: { schema: { anyOf: [{ type: string, enum: [one, many] }, { type: "null" }] } }
+body: !cel >-
+  type(property) != map ? null :
+  cel.bind(streams, [property, 'items' in property && type(property.items) == map ? property.items : {}].map(n,
+    type(n) == map && 'x-telo-type' in n && type(n['x-telo-type']) == map
+    && 'name' in n['x-telo-type'] && n['x-telo-type'].name == 'Telo.Stream' && 'of' in n['x-telo-type']
+    && cel.bind(o, n['x-telo-type'].of, type(o) == string ? o == 'Telo.Bytes'
+         : type(o) == map && 'x-telo-type' in o && cel.bind(b, o['x-telo-type'],
+             type(b) == string ? b == 'Telo.Bytes' : type(b) == map && 'name' in b && b.name == 'Telo.Bytes'))),
+  streams[0] ? 'one'
+  : streams[1] && cel.bind(pt, !('type' in property) ? [] : (type(property.type) == list ? property.type : [property.type]).filter(t, t != 'null'), pt == ['array'])
+    ? 'many' : null)
+---
+kind: Telo.Function
+metadata:
+  name: neverKept
+  description: >-
+    Whether a record property is never kept by an address or a state store: a
+    write-only property, a file or a list of files.
+params:
+  - { name: property, schema: { type: [object, boolean] } }
+returns: { schema: { type: boolean } }
+body: !cel >-
+  (type(property) == map && 'writeOnly' in property && property.writeOnly == true)
+  || Self.fileCardinality(property) != null
 ---
 # A mutation run by a press, and the effects run after its answer: the part of
 # a call every holder shares. A button's call, a row's action, a toast's
@@ -2267,6 +2305,7 @@ schema:
         - { $ref: "#/$defs/ParsedTextField" }
         - { $ref: "#/$defs/ObjectField" }
         - { $ref: "#/$defs/KeyValueField" }
+        - { $ref: "#/$defs/FileField" }
     # Entered with a control: derived from the property (`auto`) or the one named.
     InputField:
       type: object
@@ -2377,6 +2416,25 @@ schema:
         label: { $ref: "#/$defs/Text" }
         description: { $ref: "#/$defs/Description" }
         control: { $ref: "telo:Ui/Control" }
+        group: { type: string }
+        visible: { $ref: "#/$defs/Visible" }
+    # One file, or several where `multiple` (a list property): picked with a
+    # `button` or a `dropzone`, each file checked against `mediaTypes` and
+    # `maxBytes` before it is taken, null where the field sets none.
+    FileField:
+      type: object
+      additionalProperties: false
+      required: [type, property, label, description, labels, display, multiple, mediaTypes, maxBytes]
+      properties:
+        type: { const: file }
+        property: { type: string }
+        label: { $ref: "#/$defs/Text" }
+        description: { $ref: "#/$defs/Description" }
+        labels: { $ref: "#/$defs/Labels" }
+        display: { enum: [button, dropzone] }
+        multiple: { type: boolean }
+        mediaTypes: { anyOf: [{ type: "null" }, { type: array, items: { type: string } }] }
+        maxBytes: { type: [integer, "null"] }
         group: { type: string }
         visible: { $ref: "#/$defs/Visible" }
     RangeLength:
@@ -2816,13 +2874,14 @@ schema:
 ---
 # One write as a renderer receives it, every member present: calls sharing an `id` share one
 # `concurrency` queue; `answer` is what a success's body is held to; `consumed` the input
-# properties the url reads whole, which the body leaves out.
+# properties the url reads whole, which the body leaves out; `contentType` how the body is
+# sent — multipart when a property it carries is a file or a list of them, null for a `DELETE`.
 kind: Telo.JsonSchema
 metadata: { name: MutationSpec }
 schema:
   type: object
   additionalProperties: false
-  required: [id, schema, method, url, consumed, invalidates, concurrency]
+  required: [id, schema, method, url, consumed, invalidates, concurrency, contentType]
   properties:
     id: { type: string }
     schema: { type: object }
@@ -2832,6 +2891,7 @@ schema:
     consumed: { type: array, items: { type: string } }
     invalidates: { type: array, items: { $ref: "telo:Ui/SpecNode#/$defs/Address" } }
     concurrency: { enum: [parallel, serial] }
+    contentType: { enum: [application/json, multipart/form-data, null] }
 ---
 # What pressing a region or a record does, as a renderer receives it: where it
 # goes, and the text naming the press — a text, or a text with its values.
@@ -5055,9 +5115,9 @@ metadata:
     A write a page declares once and buttons, row actions, annotations,
     layouts and forms run: the record it takes, the shape of a success's
     answer, the POST, PUT, PATCH or DELETE request it sends — to a path filled
-    from the input, the rest of the input as the JSON body — the reads it
-    invalidates, and whether its calls run in parallel or one at a time across
-    the page. Draws nothing itself.
+    from the input, the rest of the input as a JSON body, or as a multipart
+    upload when it holds files — the reads it invalidates, and whether its calls
+    run in parallel or one at a time across the page. Draws nothing itself.
 capability: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#MutationController]
 # What a call site naming a mutation hands it: a record of its input model.
@@ -5081,8 +5141,9 @@ schema:
   properties:
     inputModel:
       title: Input model
-      description: The shape of the record a call sends; its properties not read by `url` are the JSON body.
+      description: The shape of the record a call sends; its properties not read by `url` are the body, multipart when one is a file, which only a top-level property may hold.
       x-telo-ref: { kind: Telo.Type, use: schema }
+      x-telo-serializable: multipart/form-data
     outputModel:
       title: Output model
       description: >-
@@ -5092,9 +5153,9 @@ schema:
     method:
       title: Method
       description: >-
-        `POST`, `PUT` and `PATCH` send the input's remaining properties as a
-        JSON body; `DELETE` sends none and must read every input property in
-        its `url`. A read has no mutation.
+        `POST`, `PUT` and `PATCH` send the input's remaining properties as the
+        body; `DELETE` sends none and must read every input property in its
+        `url`. A read has no mutation.
       enum: [POST, PUT, PATCH, DELETE]
       default: POST
     url:
@@ -7126,7 +7187,7 @@ schema:
         The write sent as the values settle, once the record is valid against
         the mutation's input model and differs from the last one saved. It must
         replace — a `PUT`, or a `PATCH` sending the whole record — since a
-        failed write is sent again. Excludes `record`.
+        failed write is sent again, and send no file. Excludes `record`.
       type: object
       additionalProperties: false
       required: [mutation, inputs]
@@ -7214,6 +7275,15 @@ schema:
         each time the values settle or a failed write is sent again. Autosave a
         `PUT`, or a `PATCH` sending the whole record, or run the `POST` from
         `onSubmit`.
+    - resolve: [/autosave/mutation, /autosave/mutation/inputModel]
+      condition: !cel >-
+        !has(self.autosave) ||
+        cel.bind(m, has(self.autosave.mutation.inputModel.schema) ? self.autosave.mutation.inputModel.schema : self.autosave.mutation.inputModel,
+          !has(m.properties) || m.properties.all(k, Self.fileCardinality(m.properties[k]) == null))
+      code: UI_FORM_AUTOSAVE_FILE_UNSUPPORTED
+      message: >-
+        autosaves over a mutation whose input holds files, which autosave would
+        re-send on every change. Send them with `onSubmit`.
     - resolve: [/model]
       in: /clearAnswerOn
       condition: !cel "has((has(self.model.schema) ? self.model.schema : self.model).properties) && this in (has(self.model.schema) ? self.model.schema : self.model).properties"
@@ -7235,10 +7305,14 @@ schema:
         `record`.
     # A form with `record.key` is judged against `schemas.update` by the
     # collection source's referrer rule of the same code: one `resolve:`
-    # extends one path through the collection.
+    # extends one path through the collection. A file is refused whatever the
+    # write shapes declare.
     - resolve: [/model, /record/source/collection, /record/source/collection/schemas/create]
       condition: !cel >-
-        !has(self.record) || !has(self.model) || has(self.record.key) || !has(self.record.source.collection.schemas)
+        (!has(self.record) || !has(self.model) ||
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          !has(m.properties) || m.properties.all(k, Self.fileCardinality(m.properties[k]) == null)))
+        && (!has(self.record) || !has(self.model) || has(self.record.key) || !has(self.record.source.collection.schemas)
         || !has(self.record.source.collection.schemas.create)
         || !has(self.record.source.collection.schemas.create.schema.properties)
         || cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
@@ -7247,12 +7321,15 @@ schema:
                && (!('type' in m.properties[name]) || !('type' in wp[name])
                    || cel.bind(have, (type(m.properties[name].type) == list ? m.properties[name].type : [m.properties[name].type]).filter(t, t != 'null'),
                       cel.bind(want, (type(wp[name].type) == list ? wp[name].type : [wp[name].type]).filter(t, t != 'null'),
-                        have.all(t, t in want || (t == 'integer' && 'number' in want))))))))
+                        have.all(t, t in want || (t == 'integer' && 'number' in want)))))))))
       code: UI_WRITE_SHAPE_MISMATCH
       message: >-
-        has a `model` property the collection's `schemas.create` does not
-        declare, or declares with another type. Use the shape's properties and
-        types, or declare the property in the shape.
+        has a `model` property its write cannot carry: a file, which a record
+        editor's write — a JSON body, or a JSON merge patch with `record.key` —
+        cannot hold (send files with `onSubmit` to a route that takes multipart,
+        or remove the property), or a property the collection's `schemas.create`
+        does not declare, or declares with another type (use the shape's
+        properties and types, or declare the property in the shape).
     - resolve: [/model, /fields]
       in: /fields
       condition: !cel >-
@@ -7343,6 +7420,18 @@ schema:
         keeps a property under `state.fields` no field shows. Name only
         properties the fields enter, or leave `state.fields` out to keep every
         one.
+    # Anchored at the resource: `in:` cannot reach into a named shape.
+    - resolve: [/model]
+      condition: !cel >-
+        !has(self.model) || !has(self.state) || !has(self.state.fields) ||
+        cel.bind(m, has(self.model.schema) ? self.model.schema : self.model,
+          !has(m.properties) || self.state.fields.all(k, !(k in m.properties)
+            || !Self.neverKept(m.properties[k])))
+      code: UI_STATE_FIELD_NOT_KEPT
+      message: >-
+        names a property under `state.fields` that is never kept — a file, a
+        list of files or a `writeOnly` property — so it cannot be named in
+        state.fields. Remove it from `state.fields`.
 ---
 kind: Telo.Definition
 metadata:
@@ -7863,6 +7952,17 @@ schema:
         keeps a property under `policy.state.fields` no filter of the bar
         shows. Name only properties its filters enter, `search` when the bar
         has one, or leave `state.fields` out to keep every one.
+    - resolve: [/source/collection, /source/collection/model]
+      condition: !cel >-
+        !has(self.policy) || !has(self.policy.state) || !has(self.policy.state.fields) ||
+        cel.bind(m, has(self.source.collection.model.schema) ? self.source.collection.model.schema : self.source.collection.model,
+          !has(m.properties) || self.policy.state.fields.all(k, !(k in m.properties)
+            || !Self.neverKept(m.properties[k])))
+      code: UI_STATE_FIELD_NOT_KEPT
+      message: >-
+        names a property under `policy.state.fields` that is never kept — a
+        file, a list of files or a `writeOnly` property — so it cannot be named
+        in state.fields. Remove it from `policy.state.fields`.
     # With a placement written, the placement's own rule answers this.
     - resolve: [/fields]
       severity: warning
@@ -8570,8 +8670,9 @@ schema:
   properties:
     model:
       title: Model
-      description: The shape of the nested record, which the property admits.
+      description: The shape of the nested record, which the property admits; it holds no file, since a file is sent only at the top of the record.
       x-telo-ref: { kind: Telo.Type, use: schema }
+      x-telo-serializable: true
     fields:
       title: Fields
       description: >-
@@ -8867,6 +8968,80 @@ schema:
         needs one plain value or a list of them; `select` and `options` need an
         `enum` or a boolean, `toggle` a boolean, `slider` a number declaring
         `minimum` and `maximum`, and `tags` a list.
+---
+kind: Telo.Definition
+metadata:
+  name: FileField
+  description: >-
+    A form field picking one file, or several for a list, from the device or
+    dropped onto the page: a button or a dropzone, with the accepted media
+    types and the largest file size checked in the browser before anything is
+    sent. A property that cannot hold a file is caught before deploy.
+capability: Telo.Invocable
+extends: Self.Field
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FileFieldController]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    display:
+      title: Display
+      description: "How the field looks: a `button` that opens the picker, or a `dropzone` that also opens it when pressed."
+      enum: [button, dropzone]
+      default: button
+    mediaTypes:
+      title: Media types
+      description: >-
+        The media types a file may have — `text/csv`, `image/*`, `*/*` — judged
+        by the file's extension first. Omitted, any file is taken.
+      type: array
+      minItems: 1
+      uniqueItems: true
+      items:
+        type: string
+        pattern: "^(\\*/\\*|[a-z0-9][a-z0-9!#$&^_.+-]*/(\\*|[a-z0-9][a-z0-9!#$&^_.+-]*))$"
+    maxBytes:
+      title: Largest size
+      description: The largest file the field takes, in bytes. Omitted, any size.
+      type: integer
+      minimum: 1
+  x-telo-referrer-rules:
+    - referrer: Self.Form
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties)
+          || Self.fileCardinality(m.properties[self.property]) != null)
+      code: UI_FILE_PROPERTY_INVALID
+      message: >-
+        enters a property that is neither a byte stream nor a list of them; a
+        file field enters a byte stream (`x-telo-type: { name: Telo.Stream, of:
+        Telo.Bytes }`) or a list of them. Give the property that type, or enter
+        it with another field kind.
+    - referrer: Self.Prompt
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties)
+          || Self.fileCardinality(m.properties[self.property]) != null)
+      code: UI_FILE_PROPERTY_INVALID
+      message: >-
+        enters a property that is neither a byte stream nor a list of them; a
+        file field enters a byte stream (`x-telo-type: { name: Telo.Stream, of:
+        Telo.Bytes }`) or a list of them. Give the property that type, or enter
+        it with another field kind.
+    - referrer: Self.ObjectField
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, (has(referrer.model.schema) ? referrer.model.schema : referrer.model),
+          !has(m.properties) || !(self.property in m.properties)
+          || Self.fileCardinality(m.properties[self.property]) != null)
+      code: UI_FILE_PROPERTY_INVALID
+      message: >-
+        enters a property that is neither a byte stream nor a list of them; a
+        file field enters a byte stream (`x-telo-type: { name: Telo.Stream, of:
+        Telo.Bytes }`) or a list of them. Give the property that type, or enter
+        it with another field kind.
 ---
 kind: Telo.Definition
 metadata:
@@ -9623,6 +9798,14 @@ keys:
     message: "Has a name that is not allowed: {$propertyName}"
     values: { propertyName: { type: string } }
     description: Under a field whose value fails `propertyNames`.
+  maxBytes:
+    message: "{$name} is larger than {$limit}."
+    values: { name: { type: string }, limit: { type: string } }
+    description: Under a file field refusing a file larger than its limit, the limit written as a size.
+  mediaTypes:
+    message: "{$name} is not one of: {$allowed}."
+    values: { name: { type: string }, allowed: { type: string } }
+    description: Under a file field refusing a file of a media type it does not take, listing those it takes.
   chatMessage:
     message: "Message"
     description: "The accessible name of the message box, always drawn and never taken from the placeholder."
@@ -9820,3 +10003,11 @@ keys:
   removeEntry: { message: Remove entry, description: "The button removing a row of a key-value field, or a value a field holds but cannot edit." }
   duplicateKey: { message: Another entry has this key, description: Said under a key-value field where two rows share a key. }
   emptyKey: { message: A key is required, description: Said under a key-value field where a row has no key. }
+  fileChoose: { message: Choose file, description: The button of a file field taking one file. }
+  fileChooseMultiple: { message: Choose files, description: The button of a file field taking several files. }
+  fileDrop: { message: Drop file here, description: Shown on a file field taking one file while files are dragged over the page. }
+  fileDropMultiple: { message: Drop files here, description: Shown on a file field taking several files while files are dragged over the page. }
+  fileRemove:
+    message: "Remove {$name}"
+    values: { name: { type: string } }
+    description: Removes a chosen file from a file field, naming it.

@@ -31,6 +31,9 @@ importers:
       esbuild:
         specifier: ^0.25.12
         version: 0.25.12
+      mime-db:
+        specifier: 1.54.0
+        version: 1.54.0
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -3787,6 +3790,9 @@ importers:
 
   modules/ui/nodejs:
     devDependencies:
+      '@telorun/analyzer':
+        specifier: workspace:*
+        version: link:../../../analyzer/nodejs
       '@telorun/cel':
         specifier: workspace:*
         version: link:../../../cel/nodejs

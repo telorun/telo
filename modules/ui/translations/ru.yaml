@@ -189,6 +189,8 @@ messages:
   format: Не является допустимым значением {$format}
   additionalProperties: Здесь не ожидается
   propertyNames: "Содержит недопустимое имя: {$propertyName}"
+  maxBytes: "Файл {$name} больше {$limit}."
+  mediaTypes: "Файл {$name} не относится ни к одному из типов: {$allowed}."
   chatMessage: "Сообщение"
   chatComposerHint: "Enter — отправить, Shift+Enter — новая строка"
   chatSend: "Отправить"
@@ -276,3 +278,8 @@ messages:
   removeEntry: "Удалить запись"
   duplicateKey: "У другой записи такой же ключ"
   emptyKey: "Нужен ключ"
+  fileChoose: "Выбрать файл"
+  fileChooseMultiple: "Выбрать файлы"
+  fileDrop: "Перетащите файл сюда"
+  fileDropMultiple: "Перетащите файлы сюда"
+  fileRemove: "Удалить: {$name}"

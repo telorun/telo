@@ -1,0 +1,83 @@
+# Files refused by rules older than the file field: a bare property name or an
+# input field over a file, a media type written as an extension, a file under a
+# DELETE, a file or a list of files read into a url, and a file in a record
+# editor's write. `telo check` reports every one.
+kind: Telo.Library
+metadata:
+  name: UiInvalidFileExistingCodes
+  version: 1.0.0
+  description: >-
+    Test fixture holding forms and a mutation that each break one existing
+    rule over a file property.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+---
+kind: Telo.JsonSchema
+metadata: { name: Upload }
+schema:
+  type: object
+  required: [files, plan]
+  properties:
+    files: { type: array, maxItems: 5, items: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+    file: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+    plan: { type: string }
+---
+kind: Ui.Form
+metadata: { name: fileBare }
+model: !ref Upload
+fields: [files, plan]
+---
+kind: Ui.Form
+metadata: { name: fileInput }
+model: !ref Upload
+fields:
+  - { kind: Ui.InputField, property: files }
+  - plan
+---
+kind: Ui.Form
+metadata: { name: mediaTypeExtension }
+model: !ref Upload
+fields:
+  - { kind: Ui.FileField, property: files, mediaTypes: [.csv] }
+  - plan
+---
+kind: Ui.Mutation
+metadata: { name: fileDeleted }
+inputModel:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [id]
+    properties: { id: { type: string }, file: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+method: DELETE
+url: { path: "/api/files/{id}", pathParams: { id: !cel "input.id" } }
+---
+kind: Ui.Mutation
+metadata: { name: fileInPath }
+inputModel: !ref Upload
+url: { path: "/api/files/{name}", pathParams: { name: !cel "input.file" } }
+---
+kind: Ui.Mutation
+metadata: { name: filesInQuery }
+inputModel: !ref Upload
+url: { path: /api/files, queryParams: { f: !cel "input.files" } }
+---
+kind: Ui.CollectionSource
+metadata: { name: documents }
+basePath: /api/documents
+collection:
+  kind: DataModel.Collection
+  model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: integer }, title: { type: string } } } }
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object, properties: { title: { type: string } } } } }
+  query: { filters: [], sort: [] }
+---
+kind: Ui.Form
+metadata: { name: recordFile }
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { title: { type: string }, file: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+record: { source: !ref documents }
+fields:
+  - title
+  - { kind: Ui.FileField, property: file }

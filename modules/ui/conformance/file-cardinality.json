@@ -1,0 +1,203 @@
+{
+  "description": "How many files a property holds, read as declared: `one` for a byte stream, `many` for an `array` (null allowed) of them, null otherwise. Held by `Ui.fileCardinality`, its TS twin and the analyzer's multipart-member test.",
+  "rows": [
+    {
+      "name": "a byte stream, its element type written as a string",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": "Telo.Bytes"
+        }
+      },
+      "cardinality": "one"
+    },
+    {
+      "name": "a byte stream, its element type a node annotated with a string",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": {
+            "x-telo-type": "Telo.Bytes"
+          }
+        }
+      },
+      "cardinality": "one"
+    },
+    {
+      "name": "a byte stream, its element type a node annotated with an object",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": {
+            "x-telo-type": {
+              "name": "Telo.Bytes"
+            }
+          }
+        }
+      },
+      "cardinality": "one"
+    },
+    {
+      "name": "a stream of strings",
+      "property": {
+        "x-telo-type": {
+          "name": "Telo.Stream",
+          "of": "Telo.String"
+        }
+      },
+      "cardinality": null
+    },
+    {
+      "name": "a stream with no element type",
+      "property": {
+        "x-telo-type": "Telo.Stream"
+      },
+      "cardinality": null
+    },
+    {
+      "name": "an array of byte streams",
+      "property": {
+        "type": "array",
+        "items": {
+          "x-telo-type": {
+            "name": "Telo.Stream",
+            "of": "Telo.Bytes"
+          }
+        }
+      },
+      "cardinality": "many"
+    },
+    {
+      "name": "an array of byte streams, items written as a node annotation",
+      "property": {
+        "type": "array",
+        "items": {
+          "x-telo-type": {
+            "name": "Telo.Stream",
+            "of": {
+              "x-telo-type": {
+                "name": "Telo.Bytes"
+              }
+            }
+          }
+        }
+      },
+      "cardinality": "many"
+    },
+    {
+      "name": "a nullable array of byte streams",
+      "property": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "x-telo-type": {
+            "name": "Telo.Stream",
+            "of": "Telo.Bytes"
+          }
+        }
+      },
+      "cardinality": "many"
+    },
+    {
+      "name": "an array whose items are not bytes",
+      "property": {
+        "type": "array",
+        "items": {
+          "x-telo-type": {
+            "name": "Telo.Stream",
+            "of": "Telo.String"
+          }
+        }
+      },
+      "cardinality": null
+    },
+    {
+      "name": "an array of strings",
+      "property": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "cardinality": null
+    },
+    {
+      "name": "an untyped property holding items of bytes",
+      "property": {
+        "items": {
+          "x-telo-type": {
+            "name": "Telo.Stream",
+            "of": "Telo.Bytes"
+          }
+        }
+      },
+      "cardinality": null
+    },
+    {
+      "name": "an array or a string of bytes",
+      "property": {
+        "type": [
+          "array",
+          "string"
+        ],
+        "items": {
+          "x-telo-type": {
+            "name": "Telo.Stream",
+            "of": "Telo.Bytes"
+          }
+        }
+      },
+      "cardinality": null
+    },
+    {
+      "name": "an array of arrays of bytes",
+      "property": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "x-telo-type": {
+              "name": "Telo.Stream",
+              "of": "Telo.Bytes"
+            }
+          }
+        }
+      },
+      "cardinality": null
+    },
+    {
+      "name": "an object holding a file",
+      "property": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "x-telo-type": {
+              "name": "Telo.Stream",
+              "of": "Telo.Bytes"
+            }
+          }
+        }
+      },
+      "cardinality": null
+    },
+    {
+      "name": "a string",
+      "property": {
+        "type": "string"
+      },
+      "cardinality": null
+    },
+    {
+      "name": "an empty schema",
+      "property": {},
+      "cardinality": null
+    },
+    {
+      "name": "a boolean schema",
+      "property": true,
+      "cardinality": null
+    }
+  ]
+}

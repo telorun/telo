@@ -10,6 +10,7 @@ import { ErrorNode, Loading, Nodes, type SpecNode } from "./nodes.js";
 import type { SurfaceSpec } from "./surface.js";
 import { openedLocation, OpenedPageSurface, useOpenedPage, type SearchedDocument } from "./opened-page.js";
 import { MutationRunner, MutationRunnerContext } from "./mutation-call.js";
+import { FileDrops, FileDropsContext } from "./file-drops.js";
 import { FormRecords, FormRecordsContext } from "./form-records.js";
 import { fetchDocument, fetchNotFound, type PageDocument } from "./page-documents.js";
 import { LayoutFrame, type LayoutDocument } from "./layout.js";
@@ -120,6 +121,8 @@ export function App(props: AppProps) {
  */
 function Application({ prefix, bundle, reload = () => window.location.reload(), loadModule }: AppProps) {
   const store = useMemo(() => new HostStore(prefix), [prefix]);
+  // The one window-drop of this application, listening only while a file field is drawn.
+  const fileDrops = useMemo(() => new FileDrops(), []);
   const host = useSyncExternalStore(store.subscribe, store.snapshot);
   const asking = useSyncExternalStore(store.subscribe, store.asking);
   const [app, setApp] = useState<AppDocument>();
@@ -363,6 +366,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   const texts = app?.texts ?? NO_TEXTS;
   const say = (key: string, values?: Readonly<Record<string, string>>) => formatOwn(texts, key, values);
   return (
+    <FileDropsContext.Provider value={fileDrops}>
     <TextsContext.Provider value={texts}>
     <ControlsContext.Provider value={controls ?? BUILT_IN}>
     <HostContext.Provider value={store}>
@@ -427,6 +431,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
     </HostContext.Provider>
     </ControlsContext.Provider>
     </TextsContext.Provider>
+    </FileDropsContext.Provider>
   );
 }
 

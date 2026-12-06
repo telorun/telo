@@ -1,4 +1,4 @@
-# The controls contract — `ui_react_controls-6`
+# The controls contract — `ui_react_controls-7`
 
 What a theme's controls are written against. The renderer draws every
 interactive leaf of a page — every text box, choice, list, overlay, menu,
@@ -30,6 +30,7 @@ control's **sub-parts** are the only other parts it may draw.
 | `DateTimeInput` | Entry | `input` | — |
 | `TimeInput` | Entry | `input` | — |
 | `TagsInput` | Entry | `tags`, `filter-tags` | `tag`, `filter-tag`, `tag-remove`, `filter-tag-remove`, `input`, `filter-input`, `icon` |
+| `FileInput` | Entry | `files` | `files-choose`, `files-dropzone`, `files-drop`, `file`, `file-name`, `file-size`, `file-remove`, `icon` |
 | `DateRangeInput` | Entry | `date-range` | `date-range-from`, `date-range-to`, `label` |
 | `RangeCalendar` | Entry | `range-calendar` | `range-calendar-header`, `range-calendar-previous`, `range-calendar-next`, `range-calendar-month-select`, `range-calendar-year-select`, `range-calendar-months`, `range-calendar-month-option`, `range-calendar-month`, `range-calendar-title`, `range-calendar-grid`, `range-calendar-weekday`, `range-calendar-week`, `range-calendar-day`, `icon` |
 | `Checkbox` | Choice | `checkbox` | `icon` |
@@ -97,7 +98,9 @@ what it is placed against.
 Values cross in the renderer's wire forms: text as a string, a number as its
 typed text, a day as `YYYY-MM-DD`, a day and a time as `YYYY-MM-DDTHH:mm`, a
 time as `HH:mm`, a date range as `{ from, to }` of two days, a month as
-`YYYY-MM`, and an option by the string key the renderer issued for it.
+`YYYY-MM`, an option by the string key the renderer issued for it, and a chosen
+file as `{ key, name, sizeText, removeLabel }`: a key the renderer issues and
+the finished texts shown for it.
 
 ## Intents
 
@@ -119,6 +122,8 @@ decides what changes.
   until the renderer drops it from `items`.
 - `onPauseChange(paused)` — `true` while the pointer is over the toaster or
   the focus is inside it, `false` once neither holds.
+- `onFiles(files)` — files were picked or dropped on a file input: the browser's
+  `File`s, in order. The renderer admits or refuses them; the control judges none.
 - `onMonthChange(month)` — a calendar would show another month first.
 - `onPick(day)` and `onPickWeek(start)` — a calendar's day, or a week's number,
   was pressed. What a press means — the start of a range, its end — is the
@@ -133,6 +138,7 @@ decides what changes.
 | `DateTimeInput` | `onChange` → `value` |
 | `TimeInput` | `onChange` → `value` |
 | `TagsInput` | `onChange` → `values` |
+| `FileInput` | `onFiles`, `onChange` → `files` |
 | `DateRangeInput` | `onChange` → `value` |
 | `RangeCalendar` | `onMonthChange` → `month`, `onPick`, `onPickWeek` |
 | `Checkbox` | `onChange` → `checked` |
@@ -437,6 +443,40 @@ layer controls form, which every implementation meets as these terms:
 The scenes hold the first, the second and the fourth across one stack; each
 set's own tests hold the rest.
 
+## File input
+
+`FileInput` draws a file field. Its root part `files` holds one look and the
+files chosen: `files-choose` (the `button` look, a button reading `chooseLabel`)
+or `files-dropzone` (the `dropzone` look, a larger target reading the same, which
+also opens the picker when pressed). Which look is active is which part is
+drawn, from `display`; the focusable element carrying `id` and the
+[semantics](#what-a-control-receives-and-what-it-owns) is that button. Each
+chosen file is a `file` row — `file-name`, `file-size` (the finished `sizeText`)
+and `file-remove`, a button named by the file's `removeLabel`.
+
+The control opens the browser's picker (filtered by `accept`, taking several
+files where `multiple`) and takes files dropped anywhere on its root; it reports
+what was picked or dropped as `onFiles(files)` and judges nothing — the media
+type, the size and the number of files are the renderer's to check. Removing a
+file reports `onChange(files)`, the whole list left, each entry as given.
+
+`files-drop`, carrying `dropLabel`, is drawn only while dragged files would land
+on this field: while files are held over the control itself, or while the
+renderer passes `dropping` for a drop elsewhere on the window that it sends
+here. A disabled control takes no file and shows no drop mark. A vector or scene
+reports a picked or dropped `File` as `{ name, type, size }`.
+
+The renderer owns what the control does not. It admits what `onFiles` reports —
+the media type each file is worked out to, `mediaTypes`, `maxBytes` and the model's
+`maxItems`, held to `conformance/file-admission.json` — and draws the refusals
+after the field's findings with `invalid`. It owns the one document-level
+listener of dragged and dropped files, attached only while a file field is
+drawn: it chooses the target field (the topmost interactive layer's, the one
+focused or used last, else the first), passes `dropping` to it, and leaves a drop
+that was already `preventDefault`ed alone. A control that takes a drop on its own
+root `preventDefault`s it without stopping its propagation, and draws
+`files-drop` itself while files are held over it.
+
 ## Layers
 
 `Select`, `MultiSelect`, `Combobox`, `Dialog`, `Drawer`, `Popover`,
@@ -460,7 +500,7 @@ come from the same implementation as the stack it stays out of.
   implementation. A primitive library keeps one stack of the layers it draws,
   and two stacks cannot be made to cooperate — one cancels the Escape or traps
   the focus another needs — so the contract guarantees instead that a page
-  holds one stack. The other sixteen controls draw no layer and may be
+  holds one stack. The other seventeen controls draw no layer and may be
   replaced in any subset.
 - **Composition within the stack.** How one implementation's layers compose
   — a list opened in a dialog, a drawer or a popover, the confirmation over a
@@ -526,6 +566,8 @@ no terms of the contract.
 | `TimeInput` | `data-invalid` | `true` | its root |
 | `TagsInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `TagsInput` | `data-invalid` | `true` | its root |
+| `FileInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
+| `FileInput` | `data-invalid` | `true` | its root |
 | `DateRangeInput` | `data-size` | `xs`, `sm`, `md`, `lg`, `xl` | its root |
 | `DateRangeInput` | `data-invalid` | `true` | its root |
 | `RangeCalendar` | `data-state` | `on`, `off` | `range-calendar-day` |
@@ -688,6 +730,37 @@ export interface TagsInputProps extends Semantics {
   /** The accessible name of each value's remove button, in the order of `values`. */
   removeLabels: string[];
   onChange(values: string[]): void;
+}
+
+/** A file the control lists: a key the renderer issues, and the finished texts shown for it. */
+export interface ChosenFile {
+  key: string;
+  name: string;
+  /** Its size as a person reads it, in the page's language. */
+  sizeText: string;
+  /** The accessible name of its remove button. */
+  removeLabel: string;
+}
+
+export interface FileInputProps extends Semantics {
+  /** The look: a button choosing files, or a dropzone that also chooses when pressed. */
+  display: "button" | "dropzone";
+  /** Whether several files are chosen at once. */
+  multiple: boolean;
+  /** The picker's filter, as an `<input accept>` reads it, or `""` for none. */
+  accept: string;
+  /** The files chosen so far, in order. */
+  files: ChosenFile[];
+  /** What the choosing button or the dropzone reads. */
+  chooseLabel: string;
+  /** What the drop mark reads while files would land on this field. */
+  dropLabel: string;
+  /** Whether files dragged anywhere on the window would land on this field. */
+  dropping: boolean;
+  /** Files the person picked or dropped, to admit or refuse: the renderer judges them. */
+  onFiles(files: File[]): void;
+  /** The files left after one is removed, as given. */
+  onChange(files: ChosenFile[]): void;
 }
 
 /** A range as its two dates hold it: `YYYY-MM-DD`, or `""`. */
@@ -1073,7 +1146,7 @@ export interface IconProps {
   name: IconName;
 }
 
-/** The control set of `ui_react_controls-6`: a module implementing any of them
+/** The control set of `ui_react_controls-7`: a module implementing any of them
  *  exports each under its name. */
 export interface Controls {
   TextInput: ComponentType<TextInputProps>;
@@ -1083,6 +1156,7 @@ export interface Controls {
   DateTimeInput: ComponentType<DateTimeInputProps>;
   TimeInput: ComponentType<TimeInputProps>;
   TagsInput: ComponentType<TagsInputProps>;
+  FileInput: ComponentType<FileInputProps>;
   DateRangeInput: ComponentType<DateRangeInputProps>;
   RangeCalendar: ComponentType<RangeCalendarProps>;
   Checkbox: ComponentType<CheckboxProps>;
@@ -1204,7 +1278,7 @@ implementation and its version are part of the contract's oracle.
 ## How the generation grows
 
 A generation may change until the first release publishing it, candidates
-included; from then on, for the life of `ui_react_controls-6`:
+included; from then on, for the life of `ui_react_controls-7`:
 
 - the control set only grows;
 - a prop is added only where an implementation ignoring it still meets the
@@ -1212,8 +1286,8 @@ included; from then on, for the life of `ui_react_controls-6`:
 - the supplied specifiers only grow.
 
 Anything else — a new value form, a state, a required part, an intent — is
-`ui_react_controls-7`. A renderer may host several generations at once; this
-one hosts `ui_react_controls-6` alone.
+`ui_react_controls-8`. A renderer may host several generations at once; this
+one hosts `ui_react_controls-7` alone.
 
 `ui_react_controls-2` differs from `ui_react_controls-1` in:
 
@@ -1287,3 +1361,15 @@ one hosts `ui_react_controls-6` alone.
   `toaster`). A control draws every length that depends on it from that
   attribute and draws no size of its own; a set declaring `ui_react_controls-5`
   is refused.
+
+`ui_react_controls-7` differs from `ui_react_controls-6` in:
+
+- one control, `FileInput` — not a layer control, so the eleven replaced as one
+  unit are unchanged — and a set implementing the twenty-seven of generation 6
+  is refused;
+- the parts `files`, `files-choose`, `files-dropzone`, `files-drop`, `file`,
+  `file-name`, `file-size` and `file-remove`, and the states `data-size` and
+  `data-invalid` on its root;
+- two intents, `onFiles` and `onChange`, and a chosen file's value form;
+- the interpreter's report of an intent argument that is a `File`, as
+  `{ name, type, size }`.

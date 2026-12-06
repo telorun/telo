@@ -1,0 +1,341 @@
+{
+  "description": "Which picked or dropped files a file field admits into its value and what it shows for the rest, whatever draws it. `mediaType` rows: the media type Telo works a file out to — the extension table's, else the browser's non-empty type, else none — and the Content-Type its part is sent with. `match` rows: whether a worked-out media type matches a field's `mediaTypes`. `picker` rows: the filter a picker is opened with. `admit` rows: a field over its model, the files of the row, the value it starts with and a sequence of steps, each naming what happened and the value and findings right after it.",
+  "rows": [
+    {
+      "name": "a .csv the browser reports as a spreadsheet is text/csv",
+      "kind": "mediaType",
+      "file": {"name": "accounts.csv", "type": "application/vnd.ms-excel"},
+      "mediaType": "text/csv",
+      "contentType": "text/csv"
+    },
+    {
+      "name": "a .csv the browser reports no type for is text/csv",
+      "kind": "mediaType",
+      "file": {"name": "accounts.csv", "type": ""},
+      "mediaType": "text/csv",
+      "contentType": "text/csv"
+    },
+    {
+      "name": "the extension is read in lower case",
+      "kind": "mediaType",
+      "file": {"name": "ACCOUNTS.CSV", "type": ""},
+      "mediaType": "text/csv",
+      "contentType": "text/csv"
+    },
+    {
+      "name": "the extension is the text after the last dot",
+      "kind": "mediaType",
+      "file": {"name": "report.final.csv", "type": "text/plain"},
+      "mediaType": "text/csv",
+      "contentType": "text/csv"
+    },
+    {
+      "name": "an extension the table maps to nothing gives way to the browser's type",
+      "kind": "mediaType",
+      "file": {"name": "bundle.acme", "type": "application/x-acme"},
+      "mediaType": "application/x-acme",
+      "contentType": "application/x-acme"
+    },
+    {
+      "name": "a name with no extension takes the browser's type",
+      "kind": "mediaType",
+      "file": {"name": "notes", "type": "text/plain"},
+      "mediaType": "text/plain",
+      "contentType": "text/plain"
+    },
+    {
+      "name": "the browser's type is read in lower case, without parameters",
+      "kind": "mediaType",
+      "file": {"name": "notes", "type": "Text/Plain; charset=utf-8"},
+      "mediaType": "text/plain",
+      "contentType": "text/plain"
+    },
+    {
+      "name": "a dot opening the name starts no extension",
+      "kind": "mediaType",
+      "file": {"name": ".csv", "type": ""},
+      "mediaType": null,
+      "contentType": "application/octet-stream"
+    },
+    {
+      "name": "a name ending in a dot has no extension",
+      "kind": "mediaType",
+      "file": {"name": "photo.", "type": "image/png"},
+      "mediaType": "image/png",
+      "contentType": "image/png"
+    },
+    {
+      "name": "with no extension the table maps and no browser type, a file has no media type",
+      "kind": "mediaType",
+      "file": {"name": "bundle.acme", "type": ""},
+      "mediaType": null,
+      "contentType": "application/octet-stream"
+    },
+    {
+      "name": "an exact entry matches its type",
+      "kind": "match",
+      "mediaType": "text/csv",
+      "accepted": ["text/csv"],
+      "matches": true
+    },
+    {
+      "name": "an exact entry matches no other type",
+      "kind": "match",
+      "mediaType": "text/plain",
+      "accepted": ["text/csv"],
+      "matches": false
+    },
+    {
+      "name": "a type/* entry matches every subtype of its type",
+      "kind": "match",
+      "mediaType": "image/png",
+      "accepted": ["image/*"],
+      "matches": true
+    },
+    {
+      "name": "a type/* entry matches no other type",
+      "kind": "match",
+      "mediaType": "text/png",
+      "accepted": ["image/*"],
+      "matches": false
+    },
+    {
+      "name": "a type/* entry matches by the whole type",
+      "kind": "match",
+      "mediaType": "imagery/png",
+      "accepted": ["image/*"],
+      "matches": false
+    },
+    {
+      "name": "*/* matches every type",
+      "kind": "match",
+      "mediaType": "application/x-acme",
+      "accepted": ["*/*"],
+      "matches": true
+    },
+    {
+      "name": "a type matches when any entry does",
+      "kind": "match",
+      "mediaType": "image/png",
+      "accepted": ["text/csv", "image/*"],
+      "matches": true
+    },
+    {
+      "name": "each media type is followed by every extension the table maps to it",
+      "kind": "picker",
+      "mediaTypes": ["text/csv", "text/plain"],
+      "accept": ["text/csv", ".csv", "text/plain", ".conf", ".def", ".in", ".ini", ".list", ".log", ".text", ".txt"]
+    },
+    {
+      "name": "a field with no media types sets no filter",
+      "kind": "picker",
+      "mediaTypes": null,
+      "accept": null
+    },
+    {
+      "name": "an entry the table maps no extension to sets no filter",
+      "kind": "picker",
+      "mediaTypes": ["text/csv", "application/x-acme"],
+      "accept": null
+    },
+    {
+      "name": "*/* sets no filter",
+      "kind": "picker",
+      "mediaTypes": ["*/*"],
+      "accept": null
+    },
+    {
+      "name": "with four chosen, a drop admits the passing file that fits and refuses the rest under one maxItems finding",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["text/csv"], "maxBytes": 1048576, "maxItems": 5},
+      "files": [
+        {"name": "a.csv", "type": "text/csv", "size": 100},
+        {"name": "b.csv", "type": "text/csv", "size": 100},
+        {"name": "c.csv", "type": "text/csv", "size": 100},
+        {"name": "d.csv", "type": "text/csv", "size": 100},
+        {"name": "logo.png", "type": "image/png", "size": 2000},
+        {"name": "big.csv", "type": "text/csv", "size": 2097152},
+        {"name": "east.csv", "type": "text/csv", "size": 300},
+        {"name": "west.csv", "type": "text/csv", "size": 300}
+      ],
+      "value": ["a.csv", "b.csv", "c.csv", "d.csv"],
+      "steps": [
+        {"choose": ["logo.png", "big.csv", "east.csv", "west.csv"], "value": ["a.csv", "b.csv", "c.csv", "d.csv", "east.csv"], "findings": [{"keyword": "mediaTypes", "params": {"name": "logo.png", "allowed": ["text/csv"]}}, {"keyword": "maxBytes", "params": {"name": "big.csv", "limit": 1048576}}, {"keyword": "maxItems", "params": {"limit": 5}}]},
+        {"remove": "b.csv", "value": ["a.csv", "c.csv", "d.csv", "east.csv"], "findings": []}
+      ]
+    },
+    {
+      "name": "a .csv reported as a spreadsheet or with no type is admitted as text/csv",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["text/csv"], "maxBytes": 1048576, "maxItems": null},
+      "files": [
+        {"name": "north.csv", "type": "application/vnd.ms-excel", "size": 40},
+        {"name": "south.csv", "type": "", "size": 40}
+      ],
+      "value": [],
+      "steps": [
+        {"choose": ["north.csv", "south.csv"], "value": ["north.csv", "south.csv"], "findings": []}
+      ]
+    },
+    {
+      "name": "a file with no media type is admitted whatever the field's media types, the server judging",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["text/csv"], "maxBytes": 1048576, "maxItems": null},
+      "files": [
+        {"name": "README", "type": "", "size": 40}
+      ],
+      "value": [],
+      "steps": [
+        {"choose": ["README"], "value": ["README"], "findings": []}
+      ]
+    },
+    {
+      "name": "a file of exactly maxBytes is admitted, one byte more is refused",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["text/csv"], "maxBytes": 1048576, "maxItems": null},
+      "files": [
+        {"name": "exact.csv", "type": "text/csv", "size": 1048576},
+        {"name": "over.csv", "type": "text/csv", "size": 1048577}
+      ],
+      "value": [],
+      "steps": [
+        {"choose": ["exact.csv", "over.csv"], "value": ["exact.csv"], "findings": [{"keyword": "maxBytes", "params": {"name": "over.csv", "limit": 1048576}}]}
+      ]
+    },
+    {
+      "name": "mediaTypes is checked before maxBytes and only the first failure is reported",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["text/csv"], "maxBytes": 1048576, "maxItems": null},
+      "files": [
+        {"name": "big.png", "type": "image/png", "size": 2097152}
+      ],
+      "value": [],
+      "steps": [
+        {"choose": ["big.png"], "value": [], "findings": [{"keyword": "mediaTypes", "params": {"name": "big.png", "allowed": ["text/csv"]}}]}
+      ]
+    },
+    {
+      "name": "a refused file takes no place under maxItems",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["text/csv"], "maxBytes": 1048576, "maxItems": 2},
+      "files": [
+        {"name": "x.png", "type": "image/png", "size": 10},
+        {"name": "a.csv", "type": "text/csv", "size": 10},
+        {"name": "b.csv", "type": "text/csv", "size": 10}
+      ],
+      "value": [],
+      "steps": [
+        {"choose": ["x.png", "a.csv", "b.csv"], "value": ["a.csv", "b.csv"], "findings": [{"keyword": "mediaTypes", "params": {"name": "x.png", "allowed": ["text/csv"]}}]}
+      ]
+    },
+    {
+      "name": "the maxItems finding follows every file's own finding",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["text/csv"], "maxBytes": 1048576, "maxItems": 1},
+      "files": [
+        {"name": "a.csv", "type": "text/csv", "size": 10},
+        {"name": "b.csv", "type": "text/csv", "size": 10},
+        {"name": "c.png", "type": "image/png", "size": 10}
+      ],
+      "value": [],
+      "steps": [
+        {"choose": ["a.csv", "b.csv", "c.png"], "value": ["a.csv"], "findings": [{"keyword": "mediaTypes", "params": {"name": "c.png", "allowed": ["text/csv"]}}, {"keyword": "maxItems", "params": {"limit": 1}}]}
+      ]
+    },
+    {
+      "name": "a list already at maxItems refuses every passing file",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["text/csv"], "maxBytes": 1048576, "maxItems": 2},
+      "files": [
+        {"name": "a.csv", "type": "text/csv", "size": 10},
+        {"name": "b.csv", "type": "text/csv", "size": 10},
+        {"name": "c.csv", "type": "text/csv", "size": 10}
+      ],
+      "value": ["a.csv", "b.csv"],
+      "steps": [
+        {"choose": ["c.csv"], "value": ["a.csv", "b.csv"], "findings": [{"keyword": "maxItems", "params": {"limit": 2}}]}
+      ]
+    },
+    {
+      "name": "a field with no media types, no size limit and no maxItems admits every file, after those held",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": null, "maxBytes": null, "maxItems": null},
+      "files": [
+        {"name": "a.csv", "type": "text/csv", "size": 10},
+        {"name": "logo.png", "type": "image/png", "size": 5242880},
+        {"name": "bundle.acme", "type": "", "size": 1}
+      ],
+      "value": ["a.csv"],
+      "steps": [
+        {"choose": ["logo.png", "bundle.acme"], "value": ["a.csv", "logo.png", "bundle.acme"], "findings": []}
+      ]
+    },
+    {
+      "name": "media types match by type/* and by the extension table",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["image/*"], "maxBytes": null, "maxItems": null},
+      "files": [
+        {"name": "logo.png", "type": "image/png", "size": 10},
+        {"name": "photo.heic", "type": "", "size": 10},
+        {"name": "notes.txt", "type": "text/plain", "size": 10}
+      ],
+      "value": [],
+      "steps": [
+        {"choose": ["logo.png", "photo.heic", "notes.txt"], "value": ["logo.png", "photo.heic"], "findings": [{"keyword": "mediaTypes", "params": {"name": "notes.txt", "allowed": ["image/*"]}}]}
+      ]
+    },
+    {
+      "name": "a single file is replaced by a passing pick and kept through a failing file or a batch of several",
+      "kind": "admit",
+      "field": {"multiple": false, "mediaTypes": ["text/csv"], "maxBytes": 1048576},
+      "files": [
+        {"name": "a.csv", "type": "text/csv", "size": 10},
+        {"name": "b.csv", "type": "text/csv", "size": 10},
+        {"name": "c.png", "type": "image/png", "size": 10},
+        {"name": "d.csv", "type": "text/csv", "size": 10},
+        {"name": "e.csv", "type": "text/csv", "size": 10},
+        {"name": "f.csv", "type": "text/csv", "size": 2097152}
+      ],
+      "value": null,
+      "steps": [
+        {"choose": ["a.csv"], "value": "a.csv", "findings": []},
+        {"choose": ["b.csv"], "value": "b.csv", "findings": []},
+        {"choose": ["c.png"], "value": "b.csv", "findings": [{"keyword": "mediaTypes", "params": {"name": "c.png", "allowed": ["text/csv"]}}]},
+        {"choose": ["f.csv"], "value": "b.csv", "findings": [{"keyword": "maxBytes", "params": {"name": "f.csv", "limit": 1048576}}]},
+        {"choose": ["d.csv", "e.csv"], "value": "b.csv", "findings": [{"keyword": "maxItems", "params": {"limit": 1}}]},
+        {"remove": "b.csv", "value": null, "findings": []}
+      ]
+    },
+    {
+      "name": "a batch of several on a single file is refused whole, with only the maxItems finding",
+      "kind": "admit",
+      "field": {"multiple": false, "mediaTypes": ["text/csv"], "maxBytes": 1048576},
+      "files": [
+        {"name": "a.csv", "type": "text/csv", "size": 10},
+        {"name": "x.png", "type": "image/png", "size": 10},
+        {"name": "d.csv", "type": "text/csv", "size": 10}
+      ],
+      "value": "a.csv",
+      "steps": [
+        {"choose": ["x.png", "d.csv"], "value": "a.csv", "findings": [{"keyword": "maxItems", "params": {"limit": 1}}]}
+      ]
+    },
+    {
+      "name": "findings stay until the next pick, drop or removal, or until the form's values are replaced",
+      "kind": "admit",
+      "field": {"multiple": true, "mediaTypes": ["text/csv"], "maxBytes": 1048576, "maxItems": null},
+      "files": [
+        {"name": "x.png", "type": "image/png", "size": 10},
+        {"name": "a.csv", "type": "text/csv", "size": 10},
+        {"name": "y.png", "type": "image/png", "size": 10}
+      ],
+      "value": [],
+      "steps": [
+        {"choose": ["x.png"], "value": [], "findings": [{"keyword": "mediaTypes", "params": {"name": "x.png", "allowed": ["text/csv"]}}]},
+        {"choose": ["a.csv"], "value": ["a.csv"], "findings": []},
+        {"choose": ["y.png"], "value": ["a.csv"], "findings": [{"keyword": "mediaTypes", "params": {"name": "y.png", "allowed": ["text/csv"]}}]},
+        {"replace": [], "value": [], "findings": []}
+      ]
+    }
+  ]
+}

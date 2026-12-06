@@ -1,0 +1,87 @@
+# Forms, a prompt, a filter bar and mutations that each break one rule of file
+# fields, kept state or what a write can send. `telo check` reports every one
+# here; a consumer's own check sees none of them, so there each is refused when
+# it is first read.
+kind: Telo.Library
+metadata:
+  name: UiInvalidFileFields
+  version: 1.0.0
+  description: >-
+    Test fixture exporting forms, a prompt, a filter bar and mutations that
+    each break one rule of file fields, kept state or what a write sends.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+exports:
+  resources: [fileOverText, promptFileOverText, filesKept, secretKept, filtersSecretKept, autosaveFiles]
+---
+kind: Telo.JsonSchema
+metadata: { name: Upload }
+schema:
+  type: object
+  required: [files, plan]
+  properties:
+    files: { type: array, maxItems: 5, items: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+    plan: { type: string }
+    secret: { type: string, writeOnly: true }
+---
+kind: Ui.Form
+metadata: { name: fileOverText }
+model: !ref Upload
+fields:
+  - { kind: Ui.FileField, property: files, display: dropzone, mediaTypes: [text/csv], maxBytes: 1048576 }
+  - { kind: Ui.FileField, property: plan }
+---
+kind: Ui.Prompt
+metadata: { name: promptFileOverText }
+model: !ref Upload
+fields:
+  - { kind: Ui.FileField, property: files }
+  - { kind: Ui.FileField, property: plan }
+---
+kind: Ui.Form
+metadata: { name: filesKept }
+model: !ref Upload
+fields:
+  - { kind: Ui.FileField, property: files }
+  - plan
+state: { key: upload, address: true, fields: [files, plan] }
+---
+kind: Ui.Form
+metadata: { name: secretKept }
+model: !ref Upload
+fields:
+  - { kind: Ui.FileField, property: files }
+  - plan
+  - secret
+state: { key: upload, address: true, fields: [plan, secret] }
+---
+kind: Ui.CollectionSource
+metadata: { name: accounts }
+basePath: /api/accounts
+collection:
+  kind: DataModel.Collection
+  model:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      required: [id]
+      properties: { id: { type: integer }, name: { type: string }, secret: { type: string, writeOnly: true } }
+  query: { filters: [{ property: name, operator: contains }, { property: secret, operator: eq }], sort: [] }
+---
+kind: Ui.Filters
+metadata: { name: filtersSecretKept }
+source: !ref accounts
+fields:
+  - { property: name, operator: contains }
+  - { property: secret, operator: eq }
+policy: { state: { key: accounts, address: true, fields: [name, secret] } }
+content: { type: text, text: Accounts }
+---
+kind: Ui.Form
+metadata: { name: autosaveFiles }
+model: !ref Upload
+fields:
+  - { kind: Ui.FileField, property: files }
+  - plan
+autosave:
+  mutation: { kind: Ui.Mutation, inputModel: !ref Upload, method: PUT, url: /api/import }
+  inputs: { files: !cel "values.files", plan: !cel "values.plan" }

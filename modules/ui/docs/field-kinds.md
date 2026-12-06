@@ -103,6 +103,16 @@ A union (`anyOf`, no `type`) fits a control when exactly one of its branches
 does ([below](#unions-and-held-values)). Its rows are `conformance/control-fits.json`, which the function and every
 renderer's fit are held to.
 
+Two more predicates are exported for a field kind that holds a file, both read
+from the property as declared (the plain form erases the value type a file is
+written as): `Ui.fileCardinality(property)` answers `'one'` for a byte stream,
+`'many'` for a list of them and `null` for anything else, and
+`Ui.neverKept(property)` is true for a property an address or a state store
+never keeps — a `writeOnly` one, a file or a list of files. A field kind of
+another module judges its property with them (`Ui.fileCardinality(p) == 'one'`
+for a kind entering a single file). Their rows are
+`conformance/file-cardinality.json` and `conformance/never-kept.json`.
+
 ## `Ui.ChoiceField`
 
 | Key | | |
@@ -234,6 +244,12 @@ against `model`, not the form's. `values` in the nested `fields` and `groups` is
 the nested record, typed by `model`; the field's own `visible` reads the form's
 `values`. An object field may hold another.
 
+A nested record holds no file: a file is sent as a part of its own only at the
+top of the record ([the mutation contract](mutation-contract.md#files)), so a
+`model` holding a byte stream at any depth is `SCHEMA_NOT_SERIALIZABLE` at
+`model`, naming the path to it (`ERR_SCHEMA_NOT_SERIALIZABLE` when the field is
+created).
+
 The property must be an object and `model` must fit it, a narrower model
 included: an open `inputs: { type: object }` admits a closed argument shape.
 `UI_FIELD_MODEL_MISMATCH` reports only a definite mismatch — a property that is
@@ -282,6 +298,90 @@ raised for a property that is no such map — a scalar, an object with fixed
 `UI_FIELD_CONTROL_UNSUPPORTED` when `control` does not fit the value schema, so
 a map of objects is refused until its values are entered by a field of their
 own.
+
+## `Ui.FileField`
+
+`Ui.FileField` enters files: one into a property typed as a byte stream
+(`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`), several into an `array`
+whose `items` are one. The model decides how many — a list's `minItems`,
+`maxItems` and `required` are its validation, as for every list field — and the
+field adds the look and the checks the browser makes before anything is sent.
+
+```yaml
+kind: Telo.JsonSchema
+metadata: { name: ImportRequest }
+schema:
+  type: object
+  required: [files, plan]
+  properties:
+    files:
+      type: array
+      title: CSV files
+      minItems: 1
+      maxItems: 5
+      items: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+    plan: { type: string, title: Plan, enum: [free, pro, team] }
+---
+kind: Ui.Form
+model: !ref ImportRequest
+fields:
+  - { kind: Ui.FileField, property: files, display: dropzone, mediaTypes: [text/csv], maxBytes: 1048576 }
+  - plan
+onSubmit:
+  mutation: !ref importMutation
+  inputs: { files: !cel "values.files", plan: !cel "values.plan" }
+```
+
+| Key | | |
+| --- | --- | --- |
+| `property`, `group`, `visible` | | as on every field |
+| `display` | `button` | `button`, a button opening the picker, or `dropzone`, an area files are dropped on that opens the picker when pressed |
+| `mediaTypes` | any | the media types a file may have — `text/csv`, `image/*`, `*/*` — each a lower-case media type, never an extension (`.csv` is `SCHEMA_VIOLATION`) |
+| `maxBytes` | any | the largest file taken, in bytes |
+
+A file's media type is worked out by Telo, not taken from the browser alone:
+the type its extension maps to in `conformance/file-extensions.json`, else the
+type the browser reports, else none — and a file with none is taken, the
+server judging. So a `.csv` a platform reports as a spreadsheet, or as nothing,
+is `text/csv` everywhere, and is sent as `text/csv`. The picker opens filtered
+to the media types and every extension the table maps to them, unfiltered when
+an entry maps to none.
+
+Each file picked or dropped is checked in order — `mediaTypes`, then
+`maxBytes`, the first failure reported — and one that fails never enters the
+value. A list takes passing files until its `maxItems`, refusing the rest under
+one `maxItems` finding; a single file is replaced by a passing pick, and a
+failing file or several at once leave the one held, the latter with the
+`maxItems` finding at limit 1. The refusals are drawn under the field after the
+model's own findings, worded by the validation texts `mediaTypes`, `maxBytes`
+and `maxItems`, until the field's next pick, drop or removal or until the
+form's values are replaced; they never block a submit. The whole rule is pinned
+by `conformance/file-admission.json`.
+
+Files dropped anywhere on the page go to a file field too: the one focused or
+used last of the topmost layer — an open prompt's before the page's — else its
+first, which shows `fileDrop` / `fileDropMultiple` while files are dragged over
+the window. The field is placed on a form and a prompt alike, and its picker
+button, dropzone and drop mark are named by the texts `fileChoose` /
+`fileChooseMultiple`, `fileDrop` / `fileDropMultiple` and each chosen file's
+remove button by `fileRemove`.
+
+`mediaTypes` and `maxBytes` are checked in the browser only. The route's
+`maxBodyBytes` and its decoder's `maxPartBytes` / `maxTotalBytes` are set by
+hand at least as high, and the part names it selects are the model's property
+names ([the mutation contract](mutation-contract.md#files)).
+
+A bare name, `*` and `Ui.InputField` never enter a file: a bare name over one is
+`UI_FIELD_UNSUPPORTED`, an input field `UI_FIELD_CONTROL_UNSUPPORTED`. A file
+field over any other property — in a form, a prompt or an object field — is
+`UI_FILE_PROPERTY_INVALID` (twin `ERR_UI_FILE_PROPERTY_INVALID`). A file sits
+only at the top of a record that is sent: an object field's `model` holding one
+is `SCHEMA_NOT_SERIALIZABLE` ([`Ui.ObjectField`](#uiobjectfield)). A file is
+never kept, so `state.fields` may not name one ([kept values](#kept-values));
+an `autosave` sending one is refused, and a record editor's `model` holding one
+is `UI_WRITE_SHAPE_MISMATCH` whatever its collection's write shapes declare
+([`Ui.Form`](form.md#refused)) — a record editor sends JSON, so send files
+through a mutation.
 
 ## Unions and held values
 
@@ -361,9 +461,12 @@ is a condition over `values`; its hidden fields are hidden fields.
 of `address: true` and `store` written — the same record a
 [filter bar](state-store.md) uses:
 
-- `fields` lists the properties kept; omitted, every property a field shows. A
-  property the model marks `writeOnly: true` is never kept. Only values are
-  kept.
+- `fields` lists the properties kept; omitted, every property a field shows.
+  A property that is never kept — a file, a list of files, a property the
+  model marks `writeOnly: true` — is left out of an omitted `fields`, and
+  naming one in `fields` is `UI_STATE_FIELD_NOT_KEPT` (twin
+  `ERR_UI_STATE_FIELD_NOT_KEPT`). Only values are kept, and `initialValues`
+  never holds a file.
 - A form starts from the record it edits, else the address, else the store,
   else the model's defaults and each date range's default preset. A date range
   is kept as the preset's name, resolved again on the next visit, or as
@@ -397,6 +500,7 @@ field's place in `fields`:
 | `UI_FIELD_VALUE_MODEL_MISMATCH` | parsed text | the property is not a reference to the shape `valueModel` names |
 | `UI_KEY_VALUE_PROPERTY_INVALID` | key–value field | the property is not a map: an object with no `properties` and an `additionalProperties` schema |
 | `UI_FIELD_MODEL_MISMATCH` | object field | the property is not an object, or `model` does not fit it |
+| `UI_FILE_PROPERTY_INVALID` | file field | the property is neither a byte stream nor a list of them |
 | `UI_OPTION_SEARCH_NOT_ACCEPTED` | collection options | a written `search` is not a filter pair the endpoint's collection declares |
 | `UI_OPTION_VALUE_NOT_FILTERABLE` | collection options | `value` is not `row.<property>` for a property the collection declares with `in` |
 | `UI_SOURCE_FILTER_NOT_ACCEPTED` | collection options | a `filters` key names a property the collection does not accept with `eq` |
@@ -425,6 +529,7 @@ enumeration):
 | `parsedText` | `property`, `label`, `description`, `parse`, `format` (each an [address](nodes.md#addresses) with its parameters) — drawn with the text control |
 | `object` | `property`, `label`, `description`, `labels`, `model` (the closed schema), `fields`, `groups` — the nested fields, concrete, drawn as a fieldset |
 | `keyValue` | `property`, `label`, `description`, `control` — drawn from the existing controls, one row per entry |
+| `file` | `property`, `label`, `description`, `labels`, `display`, `multiple` (`true` for a list property, derived from the model, never written), `mediaTypes` and `maxBytes` (`null` where the field sets none) — drawn with the file control |
 
 A date range's `presets` is the [presets as a renderer receives them](date-range-presets.md#what-a-renderer-receives),
 or `null` when it names none, and `default` the field's own, `null` when it

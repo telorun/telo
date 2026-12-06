@@ -17,7 +17,8 @@ of the answer belong to the place that runs it, a [call](#calls).
 | `concurrency` | `parallel` | `parallel` or `serial`: whether the calls of this mutation run at once or one after another across the page |
 
 The route it reaches must speak [the mutation contract](mutation-contract.md):
-one `<method> <url>` request, its JSON body the input minus what the url reads,
+one `<method> <url>` request, its body the input minus what the url reads — JSON,
+or multipart form data when it carries a file —
 answered with a JSON object on success and a problem body (`code`, `detail`, a
 400's `data.issues`) otherwise.
 
@@ -53,7 +54,7 @@ sends `PATCH /api/chat/conversations/<id>` with the body `{ "title": … }`.
 
 | Method | Body |
 | --- | --- |
-| `POST`, `PUT`, `PATCH` | the input's properties that hold a value, minus the consumed ones |
+| `POST`, `PUT`, `PATCH` | the input's properties that hold a value, minus the consumed ones: JSON, or [multipart form data](mutation-contract.md#files) when one of them is a file or a list of files |
 | `DELETE` | none; every input property must be consumed (`UI_MUTATION_INPUT_UNSENT`) |
 
 A url whose parameter holds nothing is not sent (`ERR_UI_ADDRESS_UNRESOLVED` as
@@ -319,6 +320,7 @@ A mutation is a `Ui.MutationSpec`:
 | `consumed` | the input properties the url reads whole, in the input model's order — the renderer sends the others in the body, with no CEL of its own |
 | `invalidates` | addresses over `input` and `result`; `[]` when none |
 | `concurrency` | `parallel` or `serial` |
+| `contentType` | how the body is sent: `multipart/form-data` when a property it carries (one not consumed) is a byte stream or a list of them, else `application/json`; `null` for a `DELETE`. The renderer encodes by it and reads no schema to decide |
 
 A call is `{ mutation, inputs, label, confirm?, prompt, enabled?, onSuccess,
 onFailure, result?, failure }`: `inputs` bindings, `prompt` a prompt spec `{ schema, fields,

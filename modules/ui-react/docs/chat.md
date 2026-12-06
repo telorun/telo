@@ -174,7 +174,9 @@ area only: on a button inside the frame it presses that button.
 **Attachments** are chosen with the attach button, dropped on the message box or
 pasted. A file the endpoint does not accept — wrong type, over its size, over
 `maxPerMessage` — is refused before any upload with the matching text naming
-it. An accepted file is uploaded at once with `POST /attachments`, one
+it. A file's media type is the one a form's file field works out — its
+extension's in Telo's table, else the browser's, else none, which only an entry
+of every type accepts. An accepted file is uploaded at once with `POST /attachments`, one
 `multipart/form-data` file part named `file`, with its progress shown and a
 remove button; send waits for uploads in progress, and a file that failed stays
 listed, with its reason, until it is removed and is not sent. A picture shows a

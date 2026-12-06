@@ -72,6 +72,9 @@
       "field-group-label", "field-group-description", "field-description", "field-warning", "switch", "slider",
       "slider-value", "options-more", "option-hint", "entries", "entry", "entry-add", "entry-remove", "held-value"
     ],
+    "file-input": [
+      "files", "files-choose", "files-dropzone", "files-drop", "file", "file-name", "file-size", "file-remove"
+    ],
     "picker": [
       "picker", "picker-value", "picker-chosen", "picker-trigger", "picker-search", "picker-list", "picker-option",
       "picker-empty"

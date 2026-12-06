@@ -1,0 +1,35 @@
+# A slot marked `x-telo-serializable: multipart/form-data` names a shape holding
+# a top-level list of byte streams, sent as parts, and a byte stream one level
+# down, which no part carries — refused here, and at creation for a consumer.
+kind: Telo.Library
+metadata: { name: SchemaNotMultipartLib }
+imports: { Run: ../../../../../modules/run }
+exports: { resources: [form] }
+---
+kind: Telo.Definition
+metadata:
+  name: Form
+  description: Sends values of the shape it is given as a multipart body.
+extends: Run.Value
+schema:
+  type: object
+  required: [shape]
+  properties:
+    shape:
+      x-telo-ref: { kind: Telo.Type, use: schema }
+      x-telo-serializable: multipart/form-data
+base: { value: sent }
+---
+kind: Telo.JsonSchema
+metadata: { name: Upload }
+schema:
+  type: object
+  properties:
+    files: { type: array, items: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+    meta:
+      type: object
+      properties: { scan: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+---
+kind: Self.Form
+metadata: { name: form }
+shape: !ref Upload

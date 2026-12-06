@@ -157,6 +157,8 @@ messages:
   format: मान्य {$format} नहीं है
   additionalProperties: यहाँ अपेक्षित नहीं है
   propertyNames: "ऐसा नाम है जिसकी अनुमति नहीं है: {$propertyName}"
+  maxBytes: "{$name} {$limit} से बड़ी है।"
+  mediaTypes: "{$name} इनमें से किसी प्रकार की नहीं है: {$allowed}।"
   chatMessage: "संदेश"
   chatComposerHint: "भेजने के लिए Enter, नई पंक्ति के लिए Shift+Enter"
   chatSend: "भेजें"
@@ -244,3 +246,8 @@ messages:
   removeEntry: "प्रविष्टि हटाएँ"
   duplicateKey: "किसी अन्य प्रविष्टि की यही कुंजी है"
   emptyKey: "कुंजी आवश्यक है"
+  fileChoose: "फ़ाइल चुनें"
+  fileChooseMultiple: "फ़ाइलें चुनें"
+  fileDrop: "फ़ाइल यहाँ छोड़ें"
+  fileDropMultiple: "फ़ाइलें यहाँ छोड़ें"
+  fileRemove: "{$name} हटाएँ"

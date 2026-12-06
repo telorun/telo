@@ -225,6 +225,8 @@ receive the messages of every served language.
 | `format` | Is not a valid {$format} |
 | `additionalProperties` | Is not expected here |
 | `propertyNames` | Has a name that is not allowed: {$propertyName} |
+| `maxBytes` | {$name} is larger than {$limit}. |
+| `mediaTypes` | {$name} is not one of: {$allowed}. |
 | `chatMessage` | Message |
 | `chatComposerHint` | Enter to send, Shift+Enter for a new line |
 | `chatSend` | Send |
@@ -298,6 +300,11 @@ receive the messages of every served language.
 | `splitShow` | Show {$label} |
 | `splitHide` | Hide {$label} |
 | `rowActionsMenu` | Actions |
+| `fileChoose` | Choose file |
+| `fileChooseMultiple` | Choose files |
+| `fileDrop` | Drop file here |
+| `fileDropMultiple` | Drop files here |
+| `fileRemove` | Remove {$name} |
 
 `saving` is drawn beside a form's answer while an [`autosave`](form.md#autosave)
 write is awaited, and `retry` names the button that sends a failed autosave
@@ -311,7 +318,16 @@ refusal the API finds reads as one the browser finds. Every keyword an
 `Http.Api` issue may carry has one; an issue's `params` are its values —
 `type`'s `types` from `type`, `enum`'s `allowed` from `allowedValues`, `const`'s
 `value` from `allowedValue`, `multipleOf`'s `limit` from `multipleOf`, the
-rest by their own names.
+rest by their own names. `maxBytes` and `mediaTypes` are a
+[file field](field-kinds.md#uifilefield)'s own: the browser refuses a picked
+file with them, `{$name}` the file's name, `maxBytes`'s `{$limit}` the size
+written by the renderer's size formatter and `mediaTypes`' `{$allowed}` the
+field's media types joined by `, `.
+
+`fileChoose` and `fileChooseMultiple` name a file field's button (the second
+where it takes a list), `fileDrop` and `fileDropMultiple` the mark it shows
+while files are dragged over the page, and `fileRemove` the button removing one
+chosen file.
 
 ## What a renderer receives
 

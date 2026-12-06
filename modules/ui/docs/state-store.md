@@ -18,7 +18,7 @@ policy:
 | `key` | required | the name the state is kept under: a letter, then letters and digits |
 | `address` | `false` | whether the filter values are part of the page's address |
 | `store` | none | a `Ui.StateStore`, `!ref` or inline: where the state is stored between visits |
-| `fields` | every property shown | the properties whose filters are kept; one no filter shows is `UI_STATE_FIELD_UNKNOWN` |
+| `fields` | every property shown | the properties whose filters are kept; one no filter shows is `UI_STATE_FIELD_UNKNOWN`, and one that is never kept `UI_STATE_FIELD_NOT_KEPT` |
 
 At least one of `address: true` and `store` is written; a `state` that keeps
 nothing is a `SCHEMA_VIOLATION`.
@@ -28,6 +28,12 @@ nothing is a `SCHEMA_VIOLATION`.
   history entry; it never adds one.
 - **In a store**, the values and the fold of a collapsible bar come back on the
   next visit with no trace in the address.
+
+**Some properties are never kept**: a property the model marks `writeOnly`, a
+file and a list of files — one predicate for a bar and a form alike. An omitted
+`fields` leaves them out silently; naming one in `fields` is
+`UI_STATE_FIELD_NOT_KEPT` (twin `ERR_UI_STATE_FIELD_NOT_KEPT`), so the author
+learns the value will not come back rather than finding it missing.
 
 ## Stores
 

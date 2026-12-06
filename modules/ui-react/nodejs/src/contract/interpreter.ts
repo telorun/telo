@@ -389,6 +389,12 @@ function fill(view: View, element: HTMLElement, value: string): void {
   element.dispatchEvent(new view.Event("input", { bubbles: true }));
 }
 
+/** A file an intent carries, as the name, media type and size a vector can state. */
+function described(value: unknown, view: View): unknown {
+  if (Array.isArray(value)) return value.map((each) => described(each, view));
+  return value instanceof view.File ? { name: value.name, type: value.type, size: value.size } : value;
+}
+
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 function expectations(expectation: Expectation, session: Session, intents: unknown[][], problem: (message: string) => void): void {
@@ -669,7 +675,7 @@ async function runAgainst(
       given[intent] = (...args: unknown[]) => {
         // An argument left out and one passed as undefined are one report.
         while (args.length > 0 && args[args.length - 1] === undefined) args.pop();
-        intents.push([intent, ...args]);
+        intents.push([intent, ...args.map((arg) => described(arg, view))]);
         if (sets !== null && !(vector.hold ?? []).includes(sets)) {
           props = { ...props, [sets]: args[0] };
           draw();

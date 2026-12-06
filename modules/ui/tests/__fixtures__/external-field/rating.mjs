@@ -31,3 +31,10 @@ export const Rating = {
     };
   },
 };
+
+// Answers no spec: the kind is judged statically.
+export const Attachment = {
+  async create(resource) {
+    return { async invoke() { return { property: resource.property, problems: [] }; } };
+  },
+};

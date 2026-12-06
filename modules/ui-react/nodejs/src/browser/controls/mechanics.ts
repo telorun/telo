@@ -70,6 +70,17 @@ export const CONTROL_MECHANICS: Readonly<Partial<Record<ControlName, string>>> =
     ':is([data-telo-part="tags"] > [data-telo-part="input"], [data-telo-part="filter-tags"] > [data-telo-part="filter-input"]) { flex: 1 1 calc(var(--ui-react-control-height) * 2); width: auto; box-sizing: border-box; min-width: 0; }',
     ':is([data-telo-part="tag-remove"], [data-telo-part="filter-tag-remove"]) > [data-telo-part="icon"] { flex: none; pointer-events: none; }',
   ]),
+  FileInput: layer([
+    '[data-telo-part="files"] { position: relative; display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; }',
+    '[data-telo-part="files-choose"] { align-self: flex-start; }',
+    '[data-telo-part="files-dropzone"] { flex-direction: column; box-sizing: border-box; width: 100%; }',
+    '[data-telo-part="file"] { display: flex; align-items: center; min-width: 0; }',
+    '[data-telo-part="file-name"] { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+    ':is([data-telo-part="file-size"], [data-telo-part="file-remove"]) { flex: none; white-space: nowrap; }',
+    ':is([data-telo-part="files-choose"], [data-telo-part="files-dropzone"], [data-telo-part="file-remove"]) > [data-telo-part="icon"] { flex: none; pointer-events: none; }',
+    "/* The drop mark covers the field and takes no pointer, so the drag does not leave the field when it reaches it. */",
+    '[data-telo-part="files-drop"] { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; }',
+  ]),
   Checkbox: layer([
     "/* A boolean field is one line: the box, then its label. */",
     '[data-telo-part="field"]:has(> [data-telo-part="checkbox"]) { flex-direction: row; flex-wrap: wrap; align-items: center; }',
