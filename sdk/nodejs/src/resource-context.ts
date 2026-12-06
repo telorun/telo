@@ -186,8 +186,10 @@ export interface ResourceContext extends ControllerContext {
    *   truth — declare a sometimes-absent field with a nullable type and report
    *   it as `null`.
    * - **Validated** against the kind's `status:` on every call.
-   * - **Illegal before the resource has started** (`ERR_OBSERVED_STATE_BEFORE_START`),
-   *   except from a `Telo.Provider`, which reports from `init()` onward.
+   * - **Illegal before the resource has started** (`ERR_OBSERVED_STATE_BEFORE_START`) —
+   *   it starts when the kernel first dispatches its `run()` or `invoke()` —
+   *   except from a `Telo.Provider`, which reports from `init()` onward. A kind
+   *   declaring no `status:` is refused whenever it reports.
    * - **Sticky**: the last value reported stays published until the resource is
    *   torn down. A dispatch that reports nothing leaves the previous reading in
    *   place — a listener's bound address does not stop being true between calls.

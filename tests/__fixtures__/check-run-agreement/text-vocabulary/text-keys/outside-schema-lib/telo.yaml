@@ -18,6 +18,7 @@ metadata: { name: Reporting }
 capability: Telo.Provider
 schema: { type: object }
 status: { type: object, x-telo-text-keys: [Self.Translations] }
+observed: {}
 outputType: { type: object, x-telo-text-keys: [Self.Translations] }
 provide: !ref inner
 resources:

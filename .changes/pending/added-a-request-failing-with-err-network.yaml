@@ -1,0 +1,7 @@
+units:
+  modules/anthropic: Added
+body: A request failing with ERR_NETWORK_TIMEOUT is ERR_MODEL_TIMEOUT and one failing
+  with ERR_NETWORK_UNREACHABLE is ERR_MODEL_UNREACHABLE, following Http.Request's
+  network failure codes, which replace the bare TIMEOUT, CONNECTION_REFUSED,
+  DNS_RESOLUTION_FAILED and SSL_ERROR. A client's reading carries maxRedirects instead
+  of followRedirects.

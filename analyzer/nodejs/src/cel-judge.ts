@@ -64,6 +64,7 @@ import type { FunctionReader } from "./module-function-index.js";
 import { isModuleKind } from "./module-kinds.js";
 import type { CelSiteEvent } from "./manifest-visitor.js";
 import type { TemplateBodyResources } from "./template-body-resources.js";
+import { isObservedMappingPath } from "./observed-state-mapping.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import { DiagnosticSeverity } from "./types.js";
 import { unboundCallReason } from "./unbound-call-site.js";
@@ -438,8 +439,11 @@ export class CelJudge {
         const read = observedStateRead(chain);
         return read ? [{ chain, read }] : [];
       });
-    // A template body's entries report observed state of their own.
-    if (observedReads.length > 0 && (m.kind === "Telo.Definition" || w.reportsObservedState)) {
+    // A template body's entries report observed state of their own. A
+    // definition's `observed:` is judged with its dispatch (`OBSERVED_STATE_NEVER_RUN`
+    // over the body's reach) by the kind-document stage.
+    const observedMapping = m.kind === "Telo.Definition" && isObservedMappingPath(path);
+    if (observedReads.length > 0 && !observedMapping && (m.kind === "Telo.Definition" || w.reportsObservedState)) {
       for (const { chain, read } of observedReads) {
         // An import's exported instance is indexed under `<Alias>.<name>`,
         // the two-level shape it publishes under, so a cross-module read

@@ -710,6 +710,17 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
     };
   }
 
+  async hasWork(ctx?: InvokeContext): Promise<boolean> {
+    const c = this.c;
+    const statement = new SqlFragments()
+      .text(
+        `SELECT 1 AS found FROM ${this.table} WHERE ${c.queueName} = `,
+      )
+      .value(this.name)
+      .text(` AND ${c.state} IN ('pending', 'running') LIMIT 1`);
+    return (await this.statement(statement, undefined, ctx)).rows.length > 0;
+  }
+
   // ------------------------------------------------------------ addressable
 
   async get(id: string, ctx?: InvokeContext): Promise<StoredMessageFound | StoredMessageAbsent> {

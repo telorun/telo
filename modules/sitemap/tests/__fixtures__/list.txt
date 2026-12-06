@@ -1,0 +1,6 @@
+https://acme.example/shop/a
+
+/shop/b
+http://[broken
+https://acme.example/elsewhere
+Service temporarily unavailable

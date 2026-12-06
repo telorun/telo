@@ -1,5 +1,5 @@
 ---
-description: "Declared observed state: the status: block on a kind, the resources.<name>.status CEL segment, providers reporting from init(), and where reported values may be read"
+description: "Declared observed state: the status: block on a kind, the resources.<name>.status CEL segment, providers reporting from init(), templated kinds deriving it with observed:, and where reported values may be read"
 ---
 
 # Observed state (`status:`)
@@ -10,8 +10,9 @@ thing:
 - **What its author configured** — the port you asked for, the base URL you
   wrote. Known before anything runs.
 - **What it observed** — the port the socket actually got, the endpoint a
-  negotiation produced. Known only once the resource is running — or, for a
-  `Telo.Provider`, once it has initialized.
+  negotiation produced, how many calls a handler has served. Known only once
+  the kernel has started or invoked the resource — or, for a `Telo.Provider`,
+  once it has initialized.
 
 The first is published flat, at `resources.<name>.<field>`. The second is
 declared with a `status:` block on the kind and published under its own segment,
@@ -24,6 +25,16 @@ renamed to avoid the other.
 contract can mandate what its implementations report). Declaring it — even
 empty — opts the kind into typed `.status` reads. A kind that declares nothing
 behaves exactly as before.
+
+Only a kind the kernel dispatches may declare it: a `Telo.Service` or
+`Telo.Runnable` (started by its `run()`), a `Telo.Invocable` (started by its
+first invocation) and a `Telo.Provider` (from `init()`). A `Telo.Mount`,
+`Telo.Sink`, `Telo.Type` or `Telo.Callable` is never dispatched, so it never
+starts and nothing could report its observed state: a `status:` on one — its
+own, or inherited from a contract — is `OBSERVED_STATE_UNREPORTED`, and the
+kernel refuses the definition when it registers
+(`ERR_OBSERVED_STATE_UNREPORTED`). When each role reports is the capability
+roster's `observedState` (`dispatch`, `init` or `none`).
 
 ```yaml
 kind: Telo.Definition
@@ -93,12 +104,15 @@ Rules the kernel enforces:
   declare a sometimes-absent field with a nullable type and report it as `null`.
 - **Reporting before the resource has started is an error**
   (`ERR_OBSERVED_STATE_BEFORE_START`) — for every capability but
-  `Telo.Provider`. Only a provider learns anything in `init()` (see
+  `Telo.Provider`. A resource starts when the kernel first dispatches it: its
+  `run()`, or its `invoke()`, so a handler reports from the call it serves.
+  Only a provider learns anything in `init()` (see
   [Providers](#providers-report-from-init)).
 - **Every report is validated** against the kind's `status:` at the call that
   made it (`ERR_OBSERVED_STATE_INVALID`, or `ERR_OBSERVED_STATE_UNDECLARED` when
-  the kind declares no block), so an invalid claim is refused where it was made
-  rather than surfacing at some later publication.
+  the kind declares no block, whenever it reports), so an invalid claim is
+  refused where it was made rather than surfacing at some later publication. An
+  integer an expression computed fits an `integer` field.
 - **A reading is sticky.** The last value reported stays published until the
   resource is torn down: a dispatch that reports nothing leaves it in place,
   because a listener's bound address does not stop being true between calls.
@@ -155,6 +169,50 @@ fields:
 
 Every other capability keeps the rules above unchanged.
 
+## Templated kinds derive it with `observed:`
+
+A kind built from a template body has no controller to call `setStatus`, so
+its observed state is derived from what its body's entries report. Beside
+`status:`, it declares `observed:` — a `!cel`, or a map of leaves, over `self`
+and `resources`, which there holds the body's own entries only:
+
+```yaml
+kind: Telo.Definition
+metadata:
+  name: Tally
+capability: Telo.Runnable
+schema: { type: object, properties: {} }
+status:
+  type: object
+  properties:
+    total: { type: integer }
+resources:
+  - kind: Acme.Counter
+    metadata: { name: counter }
+run: !ref counter
+observed:
+  total: !cel "resources.counter.status.runs"
+```
+
+The kernel evaluates `observed:` each time an entry it reads publishes — once
+every entry it reads has a reading, so nothing is published before the entry
+reports, every member of a family having reported and a family whose loop yields
+nothing read at once as an empty map — and reports the value as the instance's
+own `setStatus` would: checked against `status:` (`ERR_OBSERVED_STATE_INVALID`,
+naming the templated resource, failing the publication of the entry that set it
+off), replacing the last reading, sticky, and held until the instance starts (a
+provider template's until its `init()` returns, an invocable template's until
+its first invocation). The three `ERR_OBSERVED_STATE_UNAVAILABLE` messages read
+the same way for it.
+
+`status:` and `observed:` come as a pair on a templated kind of a role the
+kernel dispatches: `OBSERVED_STATE_UNREPORTED` refuses a `status:` (own or
+inherited) with no `observed:`, `OBSERVED_STATE_UNDECLARED` an `observed:` with no `status:` along
+`extends`, each with an `ERR_` twin raised when the definition registers. A
+status read of an entry the kind's dispatch never starts is
+`OBSERVED_STATE_NEVER_RUN`. Details:
+[Templated definitions](/extend/templated-definitions#observed-state--observed).
+
 ## Reading it
 
 Observed state of anything but a provider flows into **calls**, never into
@@ -179,6 +237,8 @@ The analyzer rejects the rest before the application starts:
 | `OBSERVED_STATE_NEVER_RUN` | nothing can start the producing resource — it is in no `targets:` list and named by no step's `invoke:` — and it is not a `Telo.Provider` |
 | `CEL_UNKNOWN_FIELD` | the field is not one the kind declares it reports |
 | `OBSERVED_STATE_REQUIRED_FORBIDDEN` | the `status:` block declares `required:` |
+| `OBSERVED_STATE_UNREPORTED` | a kind the kernel never dispatches (a `Telo.Mount`, `Telo.Sink`, `Telo.Type` or `Telo.Callable`) declares `status:`, own or inherited; or a templated kind declares `status:` (own or inherited) and no `observed:` |
+| `OBSERVED_STATE_UNDECLARED` | a templated kind's `observed:` has no `status:` along `extends` |
 
 Cross-module reads are checked identically: an import's exported instances are
 typed under `resources.<Alias>.<name>.status`, so a typo there fails where it is
@@ -192,21 +252,20 @@ Genuine ordering is not decidable statically: a handler can be invoked from
 anywhere, so a runtime-evaluated read may legitimately run before the producing
 resource has started. What remains is caught at runtime, as three separate
 errors rather than one hedge, because each needs a different action from the
-reader and only the kernel — which records both whether the resource started and
-whether its `run()` returned — can tell them apart:
+reader and only the kernel — which records both whether the resource was
+dispatched and whether a dispatch of it returned — can tell them apart:
 
-- **The resource has not started.** Edit the `targets:` that runs before this
-  value is read.
-- **The resource started but is still running.** The read raced a service that
-  is still coming up. Move the read later, or have the producer report before it
-  becomes reachable.
-- **The resource's `run()` returned and it never reported.** That is a defect in
-  the producing module — it declares observed state and never calls
+- **Nothing has dispatched the resource yet.** Start it with a `targets:` entry,
+  or invoke it, before this value is read.
+- **It has been dispatched but has not reported yet.** The read raced a service
+  that is still coming up. Move the read later, or have the producer report
+  before it becomes reachable.
+- **A run or an invocation of it returned and it never reported.** That is a
+  defect in the producing module — it declares observed state and never calls
   `setStatus`; no change to the reading manifest fixes it, and the error names
-  the module. Only reachable for a one-shot Runnable — a long-lived Service's
-  `run()` never returns, so it is never blamed for what is actually ordering. A
-  provider that initialized without reporting is the same defect, and is named
-  the same way.
+  the module. Never reached for a long-lived Service — its `run()` never
+  returns, so it is never blamed for what is actually ordering. A provider that
+  initialized without reporting is the same defect, and is named the same way.
 
 All three raise `ERR_OBSERVED_STATE_UNAVAILABLE`. None yields an empty value or
 a bare key error.

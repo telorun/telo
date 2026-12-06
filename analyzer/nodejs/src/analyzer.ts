@@ -1,4 +1,5 @@
-import { importerDefResolver } from "./extends-resolution.js";
+import { effectiveStatusSchema, importerDefResolver } from "./extends-resolution.js";
+import { OBSERVED_MAPPING_FIELD } from "./observed-state-mapping.js";
 import { scopedImportIndex, type ScopedImportIndex, type ScopedImportReading } from "./scoped-import-index.js";
 import { scopedImportKindMessage, type ScopedImportPlace } from "./scoped-import-identity.js";
 import { moduleImportAliases, scopeArrayNameCollisions, scopedImportAliasCollisions } from "./validate-scoped-imports.js";
@@ -204,6 +205,7 @@ import {
 } from "./validate-ref-slots.js";
 import { retryForProblems } from "./retry-for-slot.js";
 import { pathParamsAnnotationProblems, pathParamsProblems } from "./path-params-slot.js";
+import { namespacePrefixProblems, XPATH_PREFIX_UNDECLARED } from "./namespaces-from-slot.js";
 import { PROPERTY_NAME_UNDECLARED, propertyNameFindings } from "./property-name-of.js";
 import { catchesForProblems } from "./catches-for-slot.js";
 import { raisesProblems } from "./raises-slot.js";
@@ -389,6 +391,7 @@ import { zoneRequirementFindings } from "./zone-requirement-findings.js";
 import { throwsFindings } from "./throws-findings.js";
 import { zoneRegionFindings } from "./zone-region-findings.js";
 import { validateExtends } from "./validate-extends.js";
+import { validateObservedStateMapping } from "./validate-observed-state-mapping.js";
 import { validateImportAndSinkLogging, validateModuleDocumentLogging } from "./validate-logging.js";
 import { validateControllerSelectorDocuments, validateModuleDocumentArtifact } from "./validate-module-artifact.js";
 import { validateNativeEntries } from "./validate-native-entries.js";
@@ -4528,6 +4531,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
           ["schema"],
           ask.shape,
           (name) => environmentRefusal(name, moduleAliasScope(identity.metadata, door.aliases, door.aliasesByModule), door.defs),
+          (schema) => ask.compare({ kind: "value", value: null, schema, shapes: "none" }).verdict !== "uncompiled",
           identity.kind !== "Telo.JsonSchema",
         ).map((problem) => relationFindingAt(identity, problem.code, problem.message, problem.path, problem.warning)),
       );
@@ -4621,6 +4625,9 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
   // its schema and its accessor fields — read off the entry and its kind. A
   // dependency's definition is judged for the template-definitions cover alone.
   templateEntries: {
+    // An entry is validated as written, an inline declaration drawn out of it
+    // (an instance of this group beneath it) included.
+    carves: false,
     instances: (region) => {
       if (!TEMPLATE_DOCUMENTS.has(region.identity.kind)) return [];
       const entries = (region.holder as { resources?: unknown }).resources;
@@ -4750,12 +4757,16 @@ function projectedBodyKeys(holder: unknown, keys: readonly (string | number)[]):
   const entries = document.resources;
   let at = keys;
   for (let depth = 0; Array.isArray(entries) && at[0] === "resources" && typeof at[1] === "number" && depth < entries.length; depth++) {
-    const origin = (entries[at[1]] as { metadata?: { xTeloOrigin?: { parentName?: unknown; keysFromParent?: readonly (string | number)[] } } } | undefined)
-      ?.metadata?.xTeloOrigin;
-    if (typeof origin?.parentName !== "string" || !origin.keysFromParent) break;
+    const origin = (
+      entries[at[1]] as
+        | { metadata?: { xTeloOrigin?: { parentName?: unknown; keysFromParent?: readonly (string | number)[]; pathFromParent?: unknown } } }
+        | undefined
+    )?.metadata?.xTeloOrigin;
+    const fromParent = origin?.keysFromParent ?? (typeof origin?.pathFromParent === "string" ? parseKeys(origin.pathFromParent) : undefined);
+    if (typeof origin?.parentName !== "string" || !fromParent) break;
     const parent = entries.findIndex((entry) => (entry as { metadata?: { name?: unknown } } | null)?.metadata?.name === origin.parentName);
     if (parent < 0) break;
-    at = ["resources", parent, ...origin.keysFromParent, ...at.slice(2)];
+    at = ["resources", parent, ...fromParent, ...at.slice(2)];
   }
   return at;
 }
@@ -5689,7 +5700,9 @@ function slotFitReader(phase: SlotFitPhase): RelationReader {
       const leaves = celLeavesOf(region.holder, region.at, slotRuleSites(identity, scope)).filter(
         (keys) =>
           identity.kind !== "Telo.Definition" ||
-          (phase === "template" ? keys[0] === "inputs" : !TEMPLATE_BODY_FIELDS.includes(String(keys[0]))),
+          (phase === "template"
+            ? keys[0] === "inputs" || keys[0] === OBSERVED_MAPPING_FIELD
+            : !TEMPLATE_BODY_FIELDS.includes(String(keys[0]))),
       );
       return uniqueAnchors(leaves, region);
     },
@@ -5837,6 +5850,11 @@ function slotFitReads(
     for (const keys of TEMPLATE_TARGET_READS.inputs!) add(keys);
     return { places: [...places.values()], targets, dependent: templateDispatchRead(identity, scope) };
   }
+  // A definition's `observed:` is held to its `status:`, folded along `extends`.
+  if (identity.kind === "Telo.Definition" && leaf[0] === OBSERVED_MAPPING_FIELD) {
+    add(["status"]);
+    add(["extends"]);
+  }
   return { places: [...places.values()], targets };
 }
 
@@ -5982,6 +6000,22 @@ function slotFitWith(
         schema: templateInputs.contract.schema,
         targetLabel: (templateInputs.invoke.name ?? templateInputs.invoke.kind) as string,
       });
+    }
+  }
+
+  // A template's `observed:` against the observed state it publishes.
+  if (identity.kind === "Telo.Definition" && leaf[0] === OBSERVED_MAPPING_FIELD) {
+    const scope = declaringModuleScope(identity.metadata.module as string | undefined, aliases, {
+      aliasesByModule: aliasesByModule as Map<string, AliasResolver>,
+      rootModules,
+    });
+    const resolveDef: DefResolver = (kind) => defs.resolve(scope.resolveKind(kind) ?? kind) ?? defs.resolve(kind);
+    const status = effectiveStatusSchema(manifest as unknown as ResourceDefinition, resolveDef);
+    const observed = (manifest as Record<string, unknown>)[OBSERVED_MAPPING_FIELD];
+    if (status) {
+      for (const slot of collectCelValueSlots(observed, status, OBSERVED_MAPPING_FIELD, namedShape).filter(atLeaf)) {
+        slots.push({ manifest, resource, filePath, ...slot, phase: "template" });
+      }
     }
   }
 
@@ -6408,6 +6442,16 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
         },
         problem.judgedAt,
       );
+    }
+    // A selector's namespace prefixes against the map its annotation names.
+    for (const problem of namespacePrefixProblems(projected, m as Record<string, unknown>, (ref) => defs.schemaForId(ref))) {
+      push({
+        severity: DiagnosticSeverity.Error,
+        code: XPATH_PREFIX_UNDECLARED,
+        source: SOURCE,
+        message: `${m.kind}/${resource.name}: ${problem.message}`,
+        data: { resource, filePath, path: problem.path },
+      });
     }
     // A string naming a property of a schema computed from the resource.
     for (const finding of propertyNameFindings(m as Record<string, any>, synthesisOf(world.valueSchemaHost))) {
@@ -13098,6 +13142,8 @@ export class StaticAnalyzer {
     if (!configuration?.own && !judging) {
       reportDocumentStage("providerCoherence", configuration !== undefined);
       pushIn("kindDocuments", ...validateProviderCoherence(allManifests, defs, aliases, rootModules));
+      reportDocumentStage("observedStateMapping", configuration !== undefined);
+      pushIn("kindDocuments", ...validateObservedStateMapping(allManifests, defs, aliases, aliasesByModule, rootModules));
     }
 
     // Validate throws: declarations and catches: coverage (rules 1, 4, 7), over

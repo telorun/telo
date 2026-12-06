@@ -1,0 +1,67 @@
+kind: Telo.Application
+metadata:
+  name: TemplateChoiceReferenceTest
+  description: >-
+    A template body entry's reference slot holding a choice is expanded per
+    instance before the bare `self.<path>` it chooses is forwarded: an instance
+    holding the reference dispatches to it, one leaving it out to the body's
+    own fallback.
+imports: { Assert: ../modules/assert }
+targets: [!ref test]
+---
+kind: Telo.Definition
+metadata: { name: Inner }
+capability: Telo.Invocable
+schema:
+  type: object
+  required: [target]
+  properties: { target: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: call }
+    steps:
+      - name: run
+        invoke: !cel "self.target"
+    outputs: !cel "steps.run.result"
+invoke: !ref call
+---
+kind: Telo.Definition
+metadata: { name: Wrapper }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { target: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+resources:
+  - kind: Self.Inner
+    metadata: { name: inner }
+    target: !if
+      if: !cel "has(self.target)"
+      then: !cel "self.target"
+      else: !ref fallback
+invoke: !ref inner
+---
+kind: Telo.Value
+metadata: { name: fallback }
+value: from-fallback
+---
+kind: Telo.Value
+metadata: { name: chosen }
+value: from-target
+---
+kind: Self.Wrapper
+metadata: { name: withTarget }
+target: !ref chosen
+---
+kind: Self.Wrapper
+metadata: { name: withoutTarget }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: withTarget, invoke: !ref withTarget }
+  - { name: withoutTarget, invoke: !ref withoutTarget }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { withTarget: !cel "steps.withTarget.result", withoutTarget: !cel "steps.withoutTarget.result" }
+      expected: { withTarget: from-target, withoutTarget: from-fallback }

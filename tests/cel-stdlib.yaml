@@ -153,9 +153,7 @@ steps:
       actual: !cel "plainSchema({'type': 'object', 'properties': {'at': {'title': 'When', 'x-telo-type': 'Telo.Timestamp'}, 'link': {'x-telo-type': {'name': 'Telo.Url'}}}})"
       expected:
         type: object
-        properties:
-          at: { title: When, type: string, format: date-time }
-          link: { type: string, format: uri }
+        properties: { at: { title: When, type: string, format: date-time }, link: { type: string } }
 ---
 kind: Telo.Sequence
 metadata: { name: encoding }

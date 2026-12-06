@@ -1,10 +1,12 @@
 {
-  "$comment": "An instance rather than a string, so the credentials inside a connection address are members a manifest reads and the runtime redacts, never text an author assembles. `members` gives the CEL fields, the object authoring form and per-member sensitivity in one declaration; `acceptsText` admits a CEL string at a slot of the type, read through the encoding when the resource holding it is created; the `scheme` parameter restricts the scheme member with a schema, while the member's CEL type stays `string`.",
+  "$comment": "An instance rather than a string, so the credentials inside an address are members a manifest reads and the runtime redacts, never text an author assembles. Its text is its identity, kept as read; `members` are what the WHATWG URL Standard derives from it — the CEL fields, the object authoring form and per-member sensitivity in one declaration. `acceptsText` admits a CEL string at a slot of the type; the member parameters restrict a member with a schema while its CEL type stays what `members` declares; `functions` are what a value answers when called, implemented by each runtime's binding row.",
   "name": "Telo.Url",
   "representation": "instance",
   "binding": "url",
   "encoding": "url-text",
-  "plainSchema": { "type": "string", "format": "uri" },
+  "plainSchema": {
+    "type": "string"
+  },
   "members": {
     "scheme": {
       "type": "string",
@@ -12,13 +14,13 @@
     },
     "host": {
       "type": "string",
-      "description": "The host: a name, an IPv4 address or an IPv6 address without its brackets. Present exactly when the URL has an authority, possibly empty."
+      "description": "The host: a name, an IPv4 address or an IPv6 address without its brackets, as the WHATWG URL Standard writes it (a special scheme's name in lower case, an internationalized one in its ASCII form). Present exactly when the URL has an authority, possibly empty."
     },
     "port": {
       "type": "integer",
-      "minimum": 1,
+      "minimum": 0,
       "maximum": 65535,
-      "description": "The port number, when the URL names one."
+      "description": "The port number, when the URL names one other than its scheme's default."
     },
     "user": {
       "type": "string",
@@ -31,15 +33,48 @@
     },
     "path": {
       "type": "string",
-      "description": "The path, unescaped (`/orders`). Absent when the URL has none."
+      "description": "The path, unescaped, its dot segments resolved (`/orders`). Absent when the URL has none."
     },
     "query": {
       "type": "object",
-      "additionalProperties": { "type": "string" },
-      "description": "The query as a map of each key to its value, unescaped. A key appears once."
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "The query as a map of each key to the list of its values, in the order read (a key spelling an array index, `0` or `7`, comes first in ascending order), each unescaped (`+` is a space). Empty after a bare `?`, absent when it has no `?`."
+    },
+    "fragment": {
+      "type": "string",
+      "description": "The fragment after '#', unescaped. Empty after a bare `#`, absent when the URL has no `#`."
     }
   },
-  "acceptsText": { "code": "URL_INVALID" },
+  "acceptsText": {
+    "code": "URL_INVALID"
+  },
+  "functions": [
+    {
+      "name": "resolve",
+      "params": [
+        {
+          "name": "reference",
+          "schema": {
+            "type": "string"
+          },
+          "description": "A URL or a relative reference (`../faq`, `/products/42`, `#top`)."
+        }
+      ],
+      "returns": {
+        "schema": {
+          "x-telo-type": "Telo.Url"
+        },
+        "nullable": true,
+        "description": "The URL the reference names, or null when it names none."
+      },
+      "description": "Resolves a reference against this URL as a browser resolves a link against its page (WHATWG \"parse with base\")."
+    }
+  ],
   "parameters": [
     {
       "name": "scheme",
@@ -65,7 +100,12 @@
       "name": "query",
       "member": "query",
       "description": "A schema the query must satisfy when present; `{ not: {} }` refuses one."
+    },
+    {
+      "name": "fragment",
+      "member": "fragment",
+      "description": "A schema the fragment must satisfy when present; `{ not: {} }` refuses one."
     }
   ],
-  "description": "A URL that may carry credentials, held as its members — scheme, host, port, user, password, path and query — each read in CEL as a field. Written as its text (`postgres://app:secret@db:5432/orders`) or as an object of members, which are escaped by RFC 3986 component rules, so a password holding `@` or `/` needs no hand escaping. The password and the whole text are redacted in logs; `string(url)` is its text."
+  "description": "A URL, held as its text exactly as read and as the members the WHATWG URL Standard derives from it — scheme, host, port, user, password, path, query and fragment — each read in CEL as a field, the query as each key's list of values. Written as its text (`postgres://app:secret@db:5432/orders`) or as an object of members, which are escaped by their component, so a password holding `@` or `/` needs no hand escaping. `url.resolve(href)` resolves a relative link against it, null when it names no URL. The password and the whole text are redacted in logs; `string(url)` is its text."
 }

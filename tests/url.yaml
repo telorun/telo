@@ -90,7 +90,7 @@ fields:
     user: app
     password: "p@ss/w:rd"
     path: /orders
-    query: { sslmode: require }
+    query: { sslmode: [require] }
 ---
 kind: Fx.DatabaseAccess
 metadata: { name: bareDatabase }
@@ -146,7 +146,7 @@ steps:
           user: app
           password: "p@ss/w:rd"
           path: /orders
-          query: { sslmode: require }
+          query: { sslmode: [require] }
         object:
           scheme: postgres
           host: db.internal
@@ -154,11 +154,11 @@ steps:
           user: app
           password: "p@ss/w:rd"
           path: /orders
-          query: { sslmode: require }
+          query: { sslmode: [require] }
         sameText: true
         written: postgres://app:p%40ss%2Fw%3Ard@db.internal:5432/orders?sslmode=require
         built: [postgresql, db.internal, "6432"]
-        bare: { password: false, port: 5432, text: postgres://db.internal }
+        bare: { password: false, port: 5432, text: POSTGRES://db.internal }
 ---
 # A kind opening the fulfilment whole receives the URL value, and the field marked
 # sensitive: the type declares its password sensitive and this URL holds one.

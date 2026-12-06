@@ -41,4 +41,4 @@ Retries are the request's: put a `retry:` policy on the `Http.Request` the model
 
 ## What it publishes
 
-`resources.<name>` reads as the `Http.Client` it is — `baseUrl`, `headers`, `timeout`, `followRedirects`. The credential is not part of the reading.
+`resources.<name>` reads as the `Http.Client` it is — `baseUrl`, `headers`, `timeout`, `maxRedirects`. The credential is not part of the reading.

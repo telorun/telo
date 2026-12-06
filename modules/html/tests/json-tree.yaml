@@ -213,10 +213,10 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        relative: !cel "steps.relativeBase.result.baseUrl"
+        relative: !cel "string(steps.relativeBase.result.baseUrl)"
         none: !cel "has(steps.noPageUrl.result.baseUrl)"
-        absolute: !cel "steps.absoluteBase.result.baseUrl"
-        page: !cel "steps.pageUrlOnly.result.baseUrl"
+        absolute: !cel "string(steps.absoluteBase.result.baseUrl)"
+        page: !cel "string(steps.pageUrlOnly.result.baseUrl)"
       expected:
         relative: https://example.com/docs/
         none: false

@@ -111,13 +111,17 @@ The patch is declarative, and the operations are named for what they **target**:
 | `set-tag` | the matched scalar | `tag` (the engine name, no `!`), optional `source`: `text` (default — the scalar's text, unchanged) or `hole` (the expression of the lone `${{ }}` hole the text is; only on a `scalar: lone-hole` rule) |
 | `insert-item` | the matched sequence | `value`, optional `at` |
 | `add-key` | the matched mapping | `key`, `value` (a scalar, or a mapping of plain data) — refuses a key the mapping already holds |
+| `nest-key` | the matched mapping | `key`, `to`, `into` — replaces the entry `key` by `to: { <into>: <its value> }` in place; refuses an absent `key` and an occupied `to` |
 | `remove-entry` | the matched mapping entry or sequence item | — |
+| `remove-key` | the matched mapping | `key` — removes that entry, keeping the others' order; refuses a value that is not a mapping and an absent `key` |
 
 No operation carries a path of its own; the matcher supplies the location. The model is JSON Patch's — a declarative edit as a short sequence of primitives over a document — but the names deliberately are not, because these are narrower: `move` relocates a value anywhere across parents and replaces an occupied destination, while `rename-key` only ever renames within one mapping and *refuses* an occupied destination.
 
 A value `set-value` or `insert-item` writes must be a **scalar** — a string, number, boolean or `null`. The file applier renders one by re-quoting it in the author's own style at the node's own span, which has no meaning for a mapping or a sequence, so a structured value there is refused when the entry is *read*. Otherwise the limitation would be invisible until someone ran `telo migrate` and was told, permanently, to fix it by hand.
 
 `add-key` is the one operation that may write a **mapping** — of plain data, with mappings, sequences and scalars beneath it. A new key owns its whole span, so nothing the author wrote is re-quoted: the file applier renders the mapping fresh, in the style of the mapping it joins — lines at the entry's column beneath a block mapping, inline before a flow mapping's closing brace — with each string written plain only when it is a bare word that reads back as that string. A sequence, or anything that is not plain data, is refused when the entry is read.
+
+`nest-key` moves a value the author wrote one level down, under a new key — what a static `add-key` cannot write, since a patch cannot read the match. The file applier keeps a value written on the key's own line as it is, wrapped as `{ <into>: <its text> }`; a block value is rendered fresh one level deeper, and one holding a comment, an anchor, an alias or a tag is left for a hand edit and reported as such. The core entry `nullable-when-matches` is the user: `x-telo-context-nullable-when`'s `equals: [allow]` becomes `matches: { enum: [allow] }` (`DEPRECATED_NULLABLE_WHEN_EQUALS`). `remove-key` drops one entry of the matched mapping; the file applier removes a block entry's line or splices a flow entry out with one adjacent comma, and leaves one with a comment, anchor, alias or tag inside for a hand edit. The same entry's first rule is its user: `equals: []`, which `matches: { enum: [] }` cannot spell, means "nullable only where nothing is at `at`" and is removed, matched by `withEntry: { key: equals, value: [] }`.
 
 The vocabulary is closed on purpose. Every operation has a known YAML edit form, and that is what makes a migration applicable to a *file* at all — and what lets the driver derive whether a quick fix exists, read straight off the verb. **A migration whose operation does not fit is a signal to extend the operation set, never to hand-write a rewrite.**
 
@@ -142,6 +146,7 @@ The vocabulary is closed on purpose. Every operation has a known YAML edit form,
 | `inSchema` | no | narrows to a JSON **schema region** — see below |
 | `ancestor` | no | `{ path, key, value }`: the matched path ends in `path` (which ends at the matched key), and the mapping holding `path`'s first key holds `key` with the scalar `value` |
 | `withoutKey` | no | the matched value must be a mapping holding none of these keys — one key, or a list |
+| `withEntry` | no | `{ key, value }`: the matched value must be a plain mapping holding `key` with a value deep-equal to `value`; not on a `scalar` rule |
 
 ### Telling a spelling apart by its shape
 

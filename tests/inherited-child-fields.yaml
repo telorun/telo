@@ -37,7 +37,7 @@ steps:
         baseUrl: https://example.com
         headers: {}
         timeout: 10000
-        followRedirects: true
+        maxRedirects: 5
         label: demo
     invoke: { kind: Assert.Equals }
 

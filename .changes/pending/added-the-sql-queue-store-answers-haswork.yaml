@@ -1,0 +1,4 @@
+units:
+  modules/queue-sql: Added
+body: The SQL queue store answers hasWork, the exact is-anything-left question
+  Queue.Drain asks.

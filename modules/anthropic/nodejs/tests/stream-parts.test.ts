@@ -235,7 +235,6 @@ describe("a call the request alone refuses", () => {
       { messages: [{ role: "user", content: [{ type: "audio", mediaType: "audio/wav", data: "aGk=" }] }] },
       "ERR_MODEL_CONTENT_UNSUPPORTED",
     ],
-    ["a response format", { ...ASK, responseFormat: { type: "json_object" } }, "ERR_MODEL_REQUEST_REJECTED"],
     ["a structural option", { ...ASK, options: { stream: false } }, "ERR_MODEL_REQUEST_REJECTED"],
   ])("rejects %s from the call, with nothing sent", async (what, input, code) => {
     const { model, invoke } = await over([]);

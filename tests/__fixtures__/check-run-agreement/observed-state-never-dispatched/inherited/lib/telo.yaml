@@ -1,0 +1,16 @@
+# A contract stating no capability may declare observed state; a mount extending
+# it inherits a `status:` nothing could report, refused at its `extends:`.
+kind: Telo.Library
+metadata: { name: NeverDispatchedInherited }
+exports: { kinds: [Plate] }
+---
+kind: Telo.Abstract
+metadata: { name: Observed }
+status: { type: object, properties: { seen: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Plate }
+capability: Telo.Mount
+extends: Self.Observed
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: {} }

@@ -1,0 +1,5 @@
+units:
+  modules/http-server: Added
+body: "The mount and route schemas write `x-telo-context-nullable-when` with `matches: {
+  enum: [allow] }` in place of the legacy `equals: [allow]`; a manifest using the module
+  is unaffected."

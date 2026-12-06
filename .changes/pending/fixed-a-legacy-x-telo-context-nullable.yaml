@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: "A legacy `x-telo-context-nullable-when` with `equals: []` (nullable only where
+  nothing is at `at`) is now migrated to `{ at, absent: true }` with no `matches`,
+  instead of an empty `matches: { enum: [] }` the validator refused. Migration entries
+  gain the `remove-key` patch verb and the `withEntry` match key, in both analyzers;
+  `remove-entry` now also removes an entry of a flow mapping."

@@ -1,0 +1,7 @@
+units:
+  modules/xml: Added
+body: "Adds the xml module: Xml.Parse reads a document into a tree of elements,
+  attributes, text and namespaces, and Xml.Records streams typed records out of XML of
+  any size with an XSLT match pattern and XPath fields (text, numbers, booleans,
+  timestamps, URLs resolved against xml:base). Entity declarations and external entities
+  are refused."

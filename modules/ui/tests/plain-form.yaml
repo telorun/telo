@@ -5,7 +5,7 @@ metadata:
   description: |
     A property holding a value type is entered in the JSON its values are
     written in, and the form's served model says so: a duration is text in its
-    grammar, an instant `date-time` text, an address `uri` text, with no value
+    grammar, an instant `date-time` text, an address plain text, with no value
     type named.
 imports: { Ui: .., Assert: ../../assert, Probe: ./__fixtures__/probe }
 targets: [!ref main]
@@ -60,7 +60,7 @@ steps:
             type: string
             pattern: "^[-+]?(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h|d|w))+)$"
           since: { type: string, format: date-time }
-          docs: { type: string, format: uri }
+          docs: { type: string }
           port: { type: integer }
   - name: entered
     invoke: { kind: Assert.Equals }

@@ -25,7 +25,7 @@ export interface EchoFailRule {
 export interface EchoReply {
   text: string;
   toolCalls?: Array<{ id: string; name: string; arguments?: Record<string, unknown> }>;
-  finishReason?: "stop" | "length" | "tool-calls";
+  finishReason?: "stop" | "length" | "tool-calls" | "content-filter";
 }
 
 export interface EchoResource {
@@ -134,7 +134,8 @@ export abstract class EchoBase {
     const text = this.echoed(last?.content) + (this.resource.suffix ?? "");
     if (!this.resource.echoRequest) return text;
     const tools = (input.tools ?? []).map((tool) => tool.name).join(",");
-    return `${text} [tools: ${tools}] [toolChoice: ${input.toolChoice ?? "absent"}]`;
+    const format = input.responseFormat ? ` [responseFormat: ${JSON.stringify(input.responseFormat)}]` : "";
+    return `${text} [tools: ${tools}] [toolChoice: ${input.toolChoice ?? "absent"}]${format}`;
   }
 
   /** True on the first tool-calling turn — tools offered and nothing answered yet —

@@ -1,0 +1,254 @@
+kind: Telo.Application
+metadata:
+  name: RobotsFetchTest
+  version: 1.0.0
+  description: >-
+    Robots.Fetch reads the robots.txt at a site's origin and applies the standard
+    outcomes: parsed rules for a 2xx, everything allowed for a 4xx, nothing allowed
+    for a 5xx or a failed connection, and more than five redirects counted as absent.
+    With a retry policy, a 5xx answered once and then a file reads the file.
+imports:
+  Robots: ../
+  Http: ../../http-client
+  Server: ../../http-server
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Assert: ../../assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  gone: { env: TELO_TEST_PORT_GONE, protocol: http, default: 0 }
+  broken: { env: TELO_TEST_PORT_BROKEN, protocol: http, default: 0 }
+  five: { env: TELO_TEST_PORT_FIVE, protocol: http, default: 0 }
+  six: { env: TELO_TEST_PORT_SIX, protocol: http, default: 0 }
+  large: { env: TELO_TEST_PORT_LARGE, protocol: http, default: 0 }
+  flaky: { env: TELO_TEST_PORT_FLAKY, protocol: http, default: 0 }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: requests }
+table: requests
+columns: { id: { type: integer, primaryKey: true, identity: always } }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref requests]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: okApi }
+    routes:
+      - request:
+          path: /robots.txt
+          method: GET
+          schema: { headers: { type: object, additionalProperties: true } }
+        returns:
+          - status: 200
+            content:
+              text/plain:
+                schema: { type: string }
+                body: !interpolate "User-agent: ${{ request.headers['user-agent'] }}\nDisallow: /private/\nSitemap: https://acme.example/sitemap.xml\n"
+  - kind: Server.Api
+    metadata: { name: goneApi }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns:
+          - { status: 404 }
+  - kind: Server.Api
+    metadata: { name: brokenApi }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns:
+          - { status: 503 }
+  - kind: Server.Api
+    metadata: { name: fiveApi }
+    routes:
+      - { request: { path: /robots.txt, method: GET }, returns: [{ status: 302, headers: { Location: /a1 } }] }
+      - { request: { path: /a1, method: GET }, returns: [{ status: 301, headers: { Location: /a2 } }] }
+      - { request: { path: /a2, method: GET }, returns: [{ status: 302, headers: { Location: /a3 } }] }
+      - { request: { path: /a3, method: GET }, returns: [{ status: 302, headers: { Location: /a4 } }] }
+      - { request: { path: /a4, method: GET }, returns: [{ status: 302, headers: { Location: /final } }] }
+      - request: { path: /final, method: GET }
+        returns:
+          - status: 200
+            content: { text/plain: { schema: { type: string }, body: "User-agent: *\nDisallow: /\n" } }
+  - kind: Server.Api
+    metadata: { name: sixApi }
+    routes:
+      - { request: { path: /robots.txt, method: GET }, returns: [{ status: 302, headers: { Location: /a1 } }] }
+      - { request: { path: /a1, method: GET }, returns: [{ status: 302, headers: { Location: /a2 } }] }
+      - { request: { path: /a2, method: GET }, returns: [{ status: 302, headers: { Location: /a3 } }] }
+      - { request: { path: /a3, method: GET }, returns: [{ status: 302, headers: { Location: /a4 } }] }
+      - { request: { path: /a4, method: GET }, returns: [{ status: 302, headers: { Location: /a5 } }] }
+      - { request: { path: /a5, method: GET }, returns: [{ status: 302, headers: { Location: /final } }] }
+      - request: { path: /final, method: GET }
+        returns:
+          - status: 200
+            content: { text/plain: { schema: { type: string }, body: "User-agent: *\nDisallow: /\n" } }
+  # Past the 512,000-byte limit: the first rule is read and the one beyond the limit is not.
+  - kind: Server.Api
+    metadata: { name: largeApi }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/plain:
+                schema: { type: string }
+                body: !cel "'User-agent: *\\nDisallow: /early\\n' + range(6000).map(i, '#' + '##################################################################################################').join('\\n') + '\\n' + 'Disallow: /late\\n'"
+  # 503 on the first request, the file on every later one.
+  - kind: Server.Api
+    metadata: { name: flakyApi }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        handler:
+          kind: Telo.Sequence
+          steps:
+            - name: record
+              invoke: { kind: Sql.Command, connection: !ref db }
+              inputs: { sql: !sql "INSERT INTO requests DEFAULT VALUES" }
+            - name: count
+              invoke: { kind: Sql.Query, connection: !ref db }
+              inputs: { sql: !sql "SELECT CAST(count(*) AS INTEGER) AS n FROM requests" }
+          outputs: { n: !cel "steps.count.result.rows[0].n" }
+        returns:
+          - { status: 503, when: !cel "result.n == 1" }
+          - status: 200
+            content: { text/plain: { schema: { type: string }, body: "User-agent: *\nDisallow: /flaky/\n" } }
+  - kind: Server.Server
+    metadata: { name: flakyServer }
+    listen: { port: !cel "ports.flaky" }
+    mounts: [{ path: /, mount: !ref flakyApi }]
+  - kind: Server.Server
+    metadata: { name: okServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref okApi }]
+  - kind: Server.Server
+    metadata: { name: goneServer }
+    listen: { port: !cel "ports.gone" }
+    mounts: [{ path: /, mount: !ref goneApi }]
+  - kind: Server.Server
+    metadata: { name: brokenServer }
+    listen: { port: !cel "ports.broken" }
+    mounts: [{ path: /, mount: !ref brokenApi }]
+  - kind: Server.Server
+    metadata: { name: fiveServer }
+    listen: { port: !cel "ports.five" }
+    mounts: [{ path: /, mount: !ref fiveApi }]
+  - kind: Server.Server
+    metadata: { name: largeServer }
+    listen: { port: !cel "ports.large" }
+    mounts: [{ path: /, mount: !ref largeApi }]
+  - kind: Server.Server
+    metadata: { name: sixServer }
+    listen: { port: !cel "ports.six" }
+    mounts: [{ path: /, mount: !ref sixApi }]
+targets:
+  - !ref flakyServer
+  - !ref okServer
+  - !ref goneServer
+  - !ref brokenServer
+  - !ref fiveServer
+  - !ref sixServer
+  - !ref largeServer
+steps:
+  - name: ok
+    invoke: { kind: Robots.Fetch, client: { kind: Http.Client, timeout: 5000 } }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.http }}/some/page?q=1#top"
+      userAgent: FooBot/1.0
+  - name: assertOk
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        availability: !cel "steps.ok.result.availability"
+        userAgents: !cel "steps.ok.result.groups.map(g, g.userAgents)"
+        disallow: !cel "steps.ok.result.groups.map(g, g.disallow)"
+        sitemaps: !cel "steps.ok.result.sitemaps.map(s, string(s))"
+        allowed: !cel "Robots.allows(steps.ok.result, 'foobot', 'https://acme.example/private/x')"
+      expected:
+        availability: available
+        userAgents: [[FooBot/1.0]]
+        disallow: [[/private/]]
+        sitemaps: [https://acme.example/sitemap.xml]
+        allowed: false
+
+  - name: gone
+    invoke: { kind: Robots.Fetch }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.gone }}/anything"
+      userAgent: FooBot
+  - name: broken
+    invoke: { kind: Robots.Fetch }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.broken }}/anything"
+      userAgent: FooBot
+  - name: five
+    invoke: { kind: Robots.Fetch }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.five }}/anything"
+      userAgent: FooBot
+  - name: six
+    invoke: { kind: Robots.Fetch }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.six }}/anything"
+      userAgent: FooBot
+  # Nothing listens on port 2. A literal is needed: a port the kernel assigns and
+  # nothing claims resets connections. Port 1 is a Fetch "bad port", refused unsent.
+  - name: closed
+    invoke: { kind: Robots.Fetch }
+    inputs: { url: http://127.0.0.1:2/anything, userAgent: FooBot }
+  - name: flaky
+    invoke: { kind: Robots.Fetch, timeout: 5000, retry: { attempts: 1, initialDelay: 10ms } }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.flaky }}/anything"
+      userAgent: FooBot
+  - name: assertFlaky
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        availability: !cel "steps.flaky.result.availability"
+        disallow: !cel "steps.flaky.result.groups.map(g, g.disallow)"
+      expected: { availability: available, disallow: [[/flaky/]] }
+  - name: large
+    invoke: { kind: Robots.Fetch }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ ports.large }}/anything"
+      userAgent: FooBot
+  - name: assertLarge
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        availability: !cel "steps.large.result.availability"
+        truncated: !cel "steps.large.result.truncated"
+        disallow: !cel "steps.large.result.groups.map(g, g.disallow)"
+      expected: { availability: available, truncated: true, disallow: [[/early]] }
+  - name: assertOutcomes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        gone: !cel "steps.gone.result"
+        goneAllows: !cel "Robots.allows(steps.gone.result, 'foobot', 'https://acme.example/x')"
+        broken: !cel "steps.broken.result.availability"
+        brokenAllows: !cel "Robots.allows(steps.broken.result, 'foobot', 'https://acme.example/x')"
+        five: !cel "steps.five.result.availability"
+        fiveAllows: !cel "Robots.allows(steps.five.result, 'foobot', 'https://acme.example/x')"
+        six: !cel "steps.six.result.availability"
+        closed: !cel "steps.closed.result.availability"
+      expected:
+        gone: { availability: unavailable, groups: [], sitemaps: [], ignored: [], truncated: false }
+        goneAllows: true
+        broken: unreachable
+        brokenAllows: false
+        five: available
+        fiveAllows: false
+        six: unavailable
+        closed: unreachable

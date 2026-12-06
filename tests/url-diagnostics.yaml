@@ -36,7 +36,7 @@ expect:
     - code: URL_INVALID
       message: "Fx.DatabaseAccess/wrongScheme: /fields/url is not a Telo.Url: its scheme must be one of postgres, postgresql"
     - code: URL_INVALID
-      message: "Fx.DatabaseAccess/badMember: /fields/url is not a Telo.Url: its 'port' member is not an integer from 1 to 65535"
+      message: "Fx.DatabaseAccess/badMember: /fields/url is not a Telo.Url: its 'port' member is not an integer from 0 to 65535"
     - code: URL_INVALID
       message: "Fx.DatabaseAccess/literalBesideExpression: /fields/url is not a Telo.Url: its scheme must be one of postgres, postgresql"
 ---
@@ -46,7 +46,7 @@ source: ./__fixtures__/url/diagnostics/typing.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_FIELD
-      message: "'resources.database.url.nope' is not defined (available: scheme, host, port, user, password, path, query)"
+      message: "'resources.database.url.nope' is not defined (available: scheme, host, port, user, password, path, query, fragment)"
     - code: CEL_TYPE_ERROR
       message: "source is 'Telo.Url', target expects 'string'"
     - code: CEL_TYPE_ERROR
@@ -75,14 +75,14 @@ metadata: { name: computed }
 source: ./__fixtures__/url/diagnostics/computed.yaml
 expect:
   errors: []
-  runFails: "UrlFixtures.DatabaseAccess/database: /fields/url is not a Telo.Url: it holds a fragment ('#'), which a Telo.Url does not carry"
+  runFails: "UrlFixtures.DatabaseAccess/database: /fields/url is not a Telo.Url: the WHATWG URL Standard does not read it as a URL (a host, a port or an IPv6 address it refuses, or no host after a scheme that needs one)"
 ---
 kind: Assert.Manifest
 metadata: { name: computedMember }
 source: ./__fixtures__/url/diagnostics/computed-member.yaml
 expect:
   errors: []
-  runFails: "/fields/url is not a Telo.Url: its 'port' member is not an integer from 1 to 65535"
+  runFails: "/fields/url is not a Telo.Url: its 'port' member is not an integer from 0 to 65535"
 ---
 kind: Assert.Manifest
 metadata: { name: computedSupply }

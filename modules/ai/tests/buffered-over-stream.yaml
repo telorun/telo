@@ -62,6 +62,14 @@ tools:
       required: [a, b]
       properties: { a: { type: number }, b: { type: number } }
 ---
+kind: AiEcho.EchoModelStream
+metadata: { name: streamingFormat }
+echoRequest: true
+---
+kind: Ai.Buffered
+metadata: { name: foldedFormat }
+model: !ref streamingFormat
+---
 kind: Ai.Agent
 metadata: { name: assistant }
 model: !ref foldedWithTool
@@ -144,4 +152,20 @@ steps:
       actual: !cel "steps.direct.result.content"
       expected:
         - { type: text, text: "hello!" }
+    invoke: !ref Assert.equals
+
+  # The response format reaches the streaming model as given: the adapter adds
+  # nothing and drops nothing.
+  - name: formatted
+    inputs:
+      messages:
+        - { role: user, content: hello }
+      responseFormat:
+        name: reply
+        schema: { type: object, properties: { city: { type: string } } }
+    invoke: !ref foldedFormat
+  - name: assertFormatForwarded
+    inputs:
+      actual: !cel "steps.formatted.result.text"
+      expected: "hello [tools: ] [toolChoice: absent] [responseFormat: {\"name\":\"reply\",\"schema\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}}]"
     invoke: !ref Assert.equals

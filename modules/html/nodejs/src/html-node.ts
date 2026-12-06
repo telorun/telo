@@ -1,5 +1,7 @@
 /** The `Html.Node` / `Html.Parsed` value shapes, as the controllers hold them. */
 
+import type { UrlValue } from "@telorun/sdk";
+
 export type ForeignNamespace = "svg" | "mathml";
 
 export interface ElementNode {
@@ -31,7 +33,7 @@ export type HtmlNode = ElementNode | TextNode | CommentNode | DoctypeNode;
 
 export interface Parsed {
   nodes: HtmlNode[];
-  baseUrl?: string;
+  baseUrl?: UrlValue;
 }
 
 export const HTML_NS = "http://www.w3.org/1999/xhtml";

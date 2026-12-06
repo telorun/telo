@@ -42,7 +42,7 @@ schema:
               properties:
                 principal:
                   $ref: "telo://Self/Principal"
-                  x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: true }
+                  x-telo-context-nullable-when: { at: "0/authentication/anonymous", matches: { enum: [allow] }, absent: true }
         properties:
           mount: { x-telo-ref: { kind: Self.Router, use: dependency } }
           authentication:
@@ -86,7 +86,7 @@ schema:
                     principal:
                       x-telo-context-from-referrer: request/principal
                       type: [object, "null"]
-                      x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: false }
+                      x-telo-context-nullable-when: { at: "0/authentication/anonymous", matches: { enum: [allow] }, absent: false }
 `;
 
 const ROUTER = (route = "", read = "request.principal.subject") => `---
@@ -225,6 +225,69 @@ routes:
   });
 });
 
+const PAGE_KIND = (absent: boolean) => `kind: Telo.Definition
+metadata: { name: Page }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    mediaTypes: { type: array, items: { type: string }, x-telo-eval: compile }
+    handler:
+      type: object
+      x-telo-context:
+        type: object
+        properties:
+          tree:
+            type: object
+            properties: { title: { type: string } }
+            x-telo-context-nullable-when:
+              at: "0/mediaTypes"
+              matches: { contains: { not: { enum: [text/html, application/xhtml+xml] } } }
+              absent: ${absent}
+      properties:
+        title: { x-telo-eval: runtime }
+`;
+
+const PAGE = (mediaTypes: string | undefined) => `---
+kind: App.Page
+metadata: { name: page }${mediaTypes === undefined ? "" : `\nmediaTypes: ${mediaTypes}`}
+handler: { title: !cel "tree.title" }
+`;
+
+async function pageReads(mediaTypes: string | undefined, absent = false) {
+  const application = `kind: Telo.Application
+metadata: { name: App }
+variables:
+  kind: { env: KIND, type: string, default: text/html }
+`;
+  return (await diagnostics(PAGE(mediaTypes), application, PAGE_KIND(absent)))
+    .filter((d) => d.severity === 1)
+    .map((d) => [d.code, d.name, d.path]);
+}
+
+describe("a rule judged against a schema", () => {
+  const NULLABLE = [["CEL_NULLABLE_ACCESS", "page", "handler.title"]];
+
+  it("is non-null where every literal the value holds fails the schema", async () => {
+    expect(await pageReads("[text/html, application/xhtml+xml]")).toEqual([]);
+  });
+
+  it("is nullable where one literal passes", async () => {
+    expect(await pageReads("[text/html, application/pdf]")).toEqual(NULLABLE);
+  });
+
+  it("is nullable where a computed value leaves the verdict in doubt", async () => {
+    expect(await pageReads('[text/html, !cel "variables.kind"]')).toEqual(NULLABLE);
+  });
+
+  it("reads a missing value by absent", async () => {
+    expect(await pageReads(undefined, true)).toEqual(NULLABLE);
+    expect(await pageReads(undefined, false)).toEqual([]);
+  });
+});
+
 const BAD_KIND = (context: string, extra = "") => `---
 kind: Telo.Definition
 metadata: { name: Bad }
@@ -233,7 +296,8 @@ controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
   type: object
   properties:
-    mode: { type: string, enum: [a, b] }${extra}
+    mode: { type: string, enum: [a, b] }
+    modes: { type: array, items: { type: string, enum: [a, b] } }${extra}
     shown:
       type: object
       x-telo-context:
@@ -272,14 +336,22 @@ describe("misplaced and malformed annotations", () => {
   it("refuses x-telo-context-nullable-when where it decides nothing", async () => {
     const rule = (value: string) => `          values: { type: string, x-telo-context-nullable-when: ${value} }`;
     const nullable = where("values", "x-telo-context-nullable-when");
-    expect(await misuse(rule("{ at: '0/mode', equals: [a] }"))).toEqual([["SCHEMA_VIOLATION", 1, nullable]]);
-    expect(await misuse(rule("{ at: '0/mode', equals: [], absent: false }"))).toEqual([["SCHEMA_VIOLATION", 1, nullable]]);
-    expect(await misuse(rule("{ at: '1/mode', equals: [a], absent: false }"))).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, nullable]]);
-    expect(await misuse(rule("{ at: '0/mood', equals: [a], absent: false }"))).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, nullable]]);
-    expect(await misuse(rule("{ at: '0/mode', equals: [c], absent: false }"))).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, nullable]]);
-    expect(await misuse(rule("{ at: '0/mode', equals: [a], absent: true }"))).toEqual([]);
+    expect(await misuse(rule("{ at: '0/mode', matches: { enum: [a] } }"))).toEqual([["SCHEMA_VIOLATION", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/mode', absent: false }"))).toEqual([["SCHEMA_VIOLATION", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/mode', equals: [a], absent: true }"))).toEqual([["SCHEMA_VIOLATION", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/mode', matches: [a], absent: true }"))).toEqual([["SCHEMA_VIOLATION", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/mode', matches: { type: 7 }, absent: true }"))).toEqual([["SCHEMA_VIOLATION", 1, nullable]]);
+    expect(await misuse(rule("{ at: '1/mode', matches: { enum: [a] }, absent: false }"))).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/mood', matches: { enum: [a] }, absent: false }"))).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/mode', matches: { enum: [a, c] }, absent: false }"))).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/mode', matches: { type: integer }, absent: false }"))).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/mode', matches: { not: { enum: [a, b] } }, absent: false }"))).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/modes', matches: { contains: { const: c } }, absent: false }"))).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, nullable]]);
+    expect(await misuse(rule("{ at: '0/mode', matches: { enum: [a] }, absent: true }"))).toEqual([]);
+    expect(await misuse(rule("{ at: '0/mode', absent: true }"))).toEqual([]);
+    expect(await misuse(rule("{ at: '0/modes', matches: { contains: { not: { const: a } } }, absent: false }"))).toEqual([]);
     expect(
-      await misuse("          values: { type: string }", "\n    loose: { x-telo-context-nullable-when: { at: '0/mode', equals: [a], absent: true } }"),
+      await misuse("          values: { type: string }", "\n    loose: { x-telo-context-nullable-when: { at: '0/mode', matches: { enum: [a] }, absent: true } }"),
     ).toEqual([["CONTEXT_NULLABLE_WHEN_INVALID", 1, "schema.properties.loose.x-telo-context-nullable-when"]]);
   });
 });

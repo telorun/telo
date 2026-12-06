@@ -61,7 +61,7 @@ There is no `apiKey` and no `baseUrl`: both belong to the account. Point `reques
 
 Both kinds POST to `/chat/completions` through the injected request. Each has one declared, kernel-bound `invoke`:
 
-- `OpenAI.ChatModel.invoke({messages, options, tools?, toolChoice?, responseFormat?})` → a buffered request → `{content, text, usage, finishReason, toolCalls?}`. `responseFormat` is sent as `response_format`, and a `json_schema` format is normalized into this API's nested `{type, json_schema: {…}}` form — the responses kinds take the same contract value flat under `text.format`, and each API refuses the other's shape, so both kinds reshape rather than pass through.
+- `OpenAI.ChatModel.invoke({messages, options, tools?, toolChoice?, responseFormat?})` → a buffered request → `{content, text, usage, finishReason, toolCalls?}`. `responseFormat` (an `Ai.ResponseFormat`: `{ name?, description?, schema }`) is sent as `response_format` in this API's nested `{type: json_schema, json_schema: {name, schema, strict?}}` form — the responses kinds send the same value flat under `text.format`, and each API refuses the other's shape. `name` defaults to `response`, and `strict` is set only for a schema its strict mode accepts (closed objects listing every property as required).
 - `OpenAI.ChatModelStream.invoke({messages, options, tools?, toolChoice?})` → a `stream: true` request, parsed from the SSE `data:` frames → `{output}`, an `AsyncIterable<StreamPart>`. `stream_options.include_usage` is set so the terminal `finish` part carries token usage.
 
 `toolChoice` (`auto` | `none`, legal only beside `tools`) is sent as `tool_choice` on both kinds. `none` keeps the `tools` in the request — a conversation holding earlier tool calls is only valid while they are described — and tells the model to answer without calling one; this is what an agent's concluding call sends. It is written after the merged `options`, so the call's own choice is what goes out.
@@ -138,7 +138,7 @@ How a carried part lands on this API's wire:
 - `seed: number`
 - `stop: string | string[]`
 
-Any other field OpenAI (or your compatible gateway) accepts flows through — `responseFormat`, `logitBias`, provider-specific extensions, etc. Only top-level keys are converted; nested object values (a `responseFormat` JSON schema, a `logitBias` token map) keep their own casing. Keys already written in snake_case are passed through unchanged.
+Any other field OpenAI (or your compatible gateway) accepts flows through — `logitBias`, provider-specific extensions, etc. Only top-level keys are converted; nested object values (a `logitBias` token map) keep their own casing. Keys already written in snake_case are passed through unchanged.
 
 ## Snapshot
 

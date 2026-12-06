@@ -52,12 +52,19 @@ pub enum MigrationOperation {
     InsertItem { value: Value, at: Option<usize> },
     /// Write a value under a key the matched mapping does not hold.
     AddKey { key: String, value: Value },
+    /// Replace the matched mapping's entry `key` by `to: { <into>: <its value> }` at the
+    /// entry's position; an absent `key` and an occupied `to` are refused.
+    NestKey { key: String, to: String, into: String },
     /// Remove the matched mapping entry or sequence item.
     RemoveEntry,
+    /// Remove the entry `key` from the matched mapping, keeping the others' order; an absent
+    /// `key` is refused.
+    RemoveKey { key: String },
 }
 
 /// The operation names, in the order an entry's refusal lists them.
-pub const MIGRATION_OPS: [&str; 6] = ["rename-key", "set-value", "set-tag", "insert-item", "add-key", "remove-entry"];
+pub const MIGRATION_OPS: [&str; 8] =
+    ["rename-key", "set-value", "set-tag", "insert-item", "add-key", "nest-key", "remove-entry", "remove-key"];
 
 /// One legacy spelling and the edit that replaces it.
 #[derive(Debug, Clone)]

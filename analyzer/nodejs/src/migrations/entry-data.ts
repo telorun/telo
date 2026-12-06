@@ -59,7 +59,9 @@ const OPERATION_KEYS: Record<(typeof MIGRATION_OPS)[number], readonly string[]> 
   "set-tag": ["tag", "source"],
   "insert-item": ["value", "at"],
   "add-key": ["key", "value"],
+  "nest-key": ["key", "to", "into"],
   "remove-entry": [],
+  "remove-key": ["key"],
 };
 
 /** Top-level entry keys. `$comment` is the sanctioned place for author notes —
@@ -187,8 +189,12 @@ function readOperation(file: string, raw: unknown, index: number): MigrationOper
       requireAddedValue(file, index, raw.value);
       return { op, key, value: raw.value };
     }
+    case "nest-key":
+      return { op, key: requireString(file, raw, "key"), to: requireString(file, raw, "to"), into: requireString(file, raw, "into") };
     case "remove-entry":
       return { op };
+    case "remove-key":
+      return { op, key: requireString(file, raw, "key") };
     default:
       throw new MigrationEntryError(file, `patch[${index}].op '${op}' is unhandled`);
   }

@@ -44,6 +44,8 @@ fn operation_keys(op: &str) -> &'static [&'static str] {
         "set-tag" => &["tag", "source"],
         "insert-item" => &["value", "at"],
         "add-key" => &["key", "value"],
+        "nest-key" => &["key", "to", "into"],
+        "remove-key" => &["key"],
         _ => &[],
     }
 }
@@ -168,6 +170,12 @@ fn read_operation(file: &str, raw: &Value, index: usize) -> Result<MigrationOper
             }
             MigrationOperation::AddKey { key, value: value.clone() }
         }
+        "nest-key" => MigrationOperation::NestKey {
+            key: require_string(file, raw, "key")?.to_string(),
+            to: require_string(file, raw, "to")?.to_string(),
+            into: require_string(file, raw, "into")?.to_string(),
+        },
+        "remove-key" => MigrationOperation::RemoveKey { key: require_string(file, raw, "key")?.to_string() },
         _ => MigrationOperation::RemoveEntry,
     })
 }
@@ -244,7 +252,7 @@ mod tests {
     fn refuses_what_the_closed_vocabulary_does_not_define_in_nodes_words() {
         assert_eq!(
             refusal(entry(rule(json!({ "op": "move", "to": "y" })))),
-            "Invalid migration entry 'bad.json': patch[0].op 'move' is not one of rename-key, set-value, set-tag, insert-item, add-key, remove-entry"
+            "Invalid migration entry 'bad.json': patch[0].op 'move' is not one of rename-key, set-value, set-tag, insert-item, add-key, nest-key, remove-entry, remove-key"
         );
         assert_eq!(
             refusal(entry(rule(json!({ "op": "rename-key", "too": "y" })))),
@@ -268,5 +276,27 @@ mod tests {
         let mut commented = entry(rule(json!({ "op": "remove-entry" })));
         commented["$comment"] = json!("why");
         assert!(parse_migration_entry("ok.json", &commented, MigrationSurface::Core).is_ok());
+    }
+
+    #[test]
+    fn refuses_a_remove_key_without_key_and_a_malformed_with_entry() {
+        assert_eq!(
+            refusal(entry(rule(json!({ "op": "remove-key" })))),
+            "Invalid migration entry 'bad.json': 'key' must be a non-empty string"
+        );
+        let with_entry = |value: Value| {
+            json!([{ "match": { "key": "k", "inKind": ["Telo.Application"], "under": ["legacy"], "withEntry": value },
+                     "patch": [{ "op": "remove-key", "key": "a" }] }])
+        };
+        assert!(refusal(entry(with_entry(json!({ "key": "a" })))).ends_with("'match.withEntry.value' is required"));
+        assert!(refusal(entry(with_entry(json!({ "key": "a", "value": 1, "more": 2 }))))
+            .ends_with("'match.withEntry' has no key 'more'. Known keys: key, value."));
+        assert!(refusal(entry(with_entry(json!({ "key": "", "value": 1 }))))
+            .ends_with("'match.withEntry.key' must be a non-empty string"));
+        let scalar = json!([{ "match": { "scalar": "lone-hole", "inKind": ["Telo.Application"], "under": ["legacy"],
+                                         "withEntry": { "key": "a", "value": 1 } },
+                              "patch": [{ "op": "remove-key", "key": "a" }] }]);
+        assert!(refusal(entry(scalar)).ends_with("'match.withEntry' does not apply to a 'scalar' rule"));
+        assert!(parse_migration_entry("ok.json", &entry(with_entry(json!({ "key": "a", "value": [] }))), MigrationSurface::Core).is_ok());
     }
 }

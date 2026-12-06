@@ -1,0 +1,65 @@
+{
+  "$comment": "`equals: [a, b]` is exactly `matches: { enum: [a, b] }`, so the list moves under `enum` of the new key. `equals: []` is the one list that cannot be written that way (an empty `enum` is refused) and meant \"nullable only when nothing is at `at`\", which `absent: true` alone says, so the first rule drops it; the second rule's `nest-key` then finds no `equals` at that site and refuses silently, leaving one rewrite per site. `withoutKey` leaves a rule already in the current spelling alone, and the patch refuses one holding no `equals`, which is left for the validator. `inSchema` with the wildcard `inKind` / `under` reaches the annotation wherever a kind or a named shape writes it; `notUnder` keeps the rules out of data-bearing keywords.",
+  "id": "nullable-when-matches",
+  "code": "DEPRECATED_NULLABLE_WHEN_EQUALS",
+  "severity": "warning",
+  "reason": "`x-telo-context-nullable-when` judges the value at `at` against a JSON Schema, `matches`, so a node can be nullable by any shape of that value — an item a list contains, a pattern, a range — rather than only by a listed value; `equals: [...]` is the schema `{ enum: [...] }`.",
+  "rules": [
+    {
+      "match": {
+        "key": "x-telo-context-nullable-when",
+        "inKind": [
+          "*"
+        ],
+        "under": [
+          "*"
+        ],
+        "inSchema": true,
+        "withEntry": {
+          "key": "equals",
+          "value": []
+        },
+        "withoutKey": "matches",
+        "notUnder": [
+          "const",
+          "default",
+          "enum",
+          "examples"
+        ]
+      },
+      "patch": [
+        {
+          "op": "remove-key",
+          "key": "equals"
+        }
+      ]
+    },
+    {
+      "match": {
+        "key": "x-telo-context-nullable-when",
+        "inKind": [
+          "*"
+        ],
+        "under": [
+          "*"
+        ],
+        "inSchema": true,
+        "withoutKey": "matches",
+        "notUnder": [
+          "const",
+          "default",
+          "enum",
+          "examples"
+        ]
+      },
+      "patch": [
+        {
+          "op": "nest-key",
+          "key": "equals",
+          "to": "matches",
+          "into": "enum"
+        }
+      ]
+    }
+  ]
+}

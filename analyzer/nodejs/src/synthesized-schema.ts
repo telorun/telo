@@ -26,7 +26,6 @@
 import { isCompiledValue, parseCanonicalTypeSchemaId } from "@telorun/sdk";
 import { expansionTagOf, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { readRelativePointer, type RelativePointer } from "./element-from-item.js";
-import { nullableWhenValueProblem } from "./context-nullable-when.js";
 import { isRefSlot } from "./ref-slot.js";
 import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
 
@@ -36,6 +35,17 @@ export const SYNTHESIZED_SCHEMA_INVALID = "SYNTHESIZED_SCHEMA_INVALID";
 type Schema = Record<string, any>;
 
 const isSchema = (node: unknown): node is Schema => !!node && typeof node === "object" && !Array.isArray(node);
+
+/** Why a case's `when` — `{ at, equals, absent }`, its omitted keys filled — decides nothing, or undefined. */
+function caseWhenProblem(when: { at: unknown; equals: unknown; absent: unknown }): string | undefined {
+  if (!readRelativePointer(when.at)) {
+    return "'at' must be a relative JSON pointer — the levels to climb from the context holder, then a JSON Pointer ('0/options/mode')";
+  }
+  if (typeof when.absent !== "boolean") return "'absent' must be true or false — whether a value missing at 'at' makes the case apply";
+  if (!Array.isArray(when.equals)) return "'equals' must be a list of the values at 'at' that make the case apply";
+  if (when.equals.length === 0 && when.absent !== true) return "'equals' is empty and 'absent' is false, so it never applies";
+  return undefined;
+}
 
 // ---------------------------------------------------------------------------
 // The grammar
@@ -183,7 +193,7 @@ export function readSynthesisExpression(raw: unknown, where = "the expression"):
         if (!isSchema(when)) return { invalid: `${at}.when must be '{ at, equals?, absent? }'` };
         const normalized = { at: when.at, equals: when.equals ?? [], absent: when.absent ?? false };
         const extra = Object.keys(when).find((key) => key !== "at" && key !== "equals" && key !== "absent");
-        const problem = extra !== undefined ? `'${extra}' is not one of its keys — it takes 'at', 'equals' and 'absent'` : nullableWhenValueProblem(normalized);
+        const problem = extra !== undefined ? `'${extra}' is not one of its keys — it takes 'at', 'equals' and 'absent'` : caseWhenProblem(normalized);
         if (problem !== undefined) return { invalid: `${at}.when: ${problem}` };
         const then = sub(entry.then, `cases[${index}].then`);
         if ("invalid" in then) return then;

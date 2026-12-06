@@ -1,0 +1,40 @@
+# A consumer whose stream input expects exactly the members `fields:` declares,
+# at the types they map to, checks clean.
+kind: Telo.Application
+metadata: { name: RecordItemsTyped, version: 1.0.0 }
+imports: { Xml: ../../ }
+targets:
+  - !ref test
+---
+kind: Telo.Definition
+metadata: { name: Take }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./take.mjs#Take]
+inputType:
+  type: object
+  properties:
+    records:
+      x-telo-type:
+        name: Telo.Stream
+        of:
+          type: object
+          required: [loc, lastmod]
+          properties:
+            loc: { x-telo-type: Telo.Url }
+            lastmod: { anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+schema: { type: object }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: read
+    invoke:
+      kind: Xml.Records
+      match: url
+      fields:
+        loc: { select: loc, type: url }
+        lastmod: { select: lastmod, type: timestamp, nullable: true }
+    inputs: { content: "<urlset/>" }
+  - name: take
+    invoke: { kind: RecordItemsTyped.Take }
+    inputs: { records: !cel "steps.read.result.records" }

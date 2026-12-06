@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata:
+  name: RobotsStaticSurfaceTest
+  version: 1.0.0
+  description: >-
+    Robots.Fetch takes an http or https URL only: a mailto address is refused by
+    telo check.
+imports: { Assert: ../../assert }
+targets:
+  - !ref mailto
+---
+kind: Assert.Manifest
+metadata: { name: mailto }
+source: ./__fixtures__/fetch-mailto.yaml
+expect:
+  errors:
+    - { code: URL_INVALID, message: "scheme must be one of http, https" }

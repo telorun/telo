@@ -54,8 +54,7 @@
       },
       "expect": {
         "title": "Database",
-        "type": "string",
-        "format": "uri"
+        "type": "string"
       }
     },
     {
@@ -225,8 +224,7 @@
           "tags": {
             "type": "object",
             "additionalProperties": {
-              "type": "string",
-              "format": "uri"
+              "type": "string"
             }
           },
           "pair": {

@@ -8,6 +8,9 @@ targets:
   - !ref everyMode
   - !ref missingField
   - !ref conversionFailure
+  - !ref urlFields
+  - !ref urlWithoutBase
+  - !ref urlUnresolvable
   - !ref htmlNotSerializable
   - !ref inheritedAttributeName
 ---
@@ -159,3 +162,90 @@ steps:
     inputs:
       actual: !cel "steps.extract.result.fields"
       expected: { proto: null, builder: [] }
+---
+# A `url` field resolves the attribute against the document's base URL; a
+# `<base href>` moves that base for the links after it is read.
+kind: Telo.Sequence
+metadata: { name: urlFields }
+steps:
+  - name: parse
+    invoke: { kind: Html.JsonTree }
+    inputs:
+      baseUrl: https://acme.example/a/b/
+      html: <a href="../faq">faq</a><a href="https://other.example/x#top">other</a><a>none</a>
+  - name: parseWithBase
+    invoke: { kind: Html.JsonTree }
+    inputs:
+      baseUrl: https://acme.example/a/b/
+      html: <head><base href="/docs/"></head><a href="intro">intro</a>
+  - name: extract
+    invoke:
+      kind: Html.Extraction
+      fields:
+        links: { selector: "a[href]", type: url, attr: href, many: true }
+        first: { selector: a, type: url, attr: href }
+        missing: { selector: "a:not([href])", type: url, attr: href, nullable: true }
+    inputs: { document: !cel "steps.parse.result" }
+  - name: extractWithBase
+    invoke:
+      kind: Html.Extraction
+      fields: { link: { selector: a, type: url, attr: href } }
+    inputs: { document: !cel "steps.parseWithBase.result" }
+  - name: assertUrls
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        links: !cel "steps.extract.result.fields.links.map(u, string(u))"
+        first: !cel "string(steps.extract.result.fields.first)"
+        host: !cel "steps.extract.result.fields.first.host"
+        fragment: !cel "steps.extract.result.fields.links[1].?fragment.value()"
+        missing: !cel "steps.extract.result.fields.missing"
+        withBase: !cel "string(steps.extractWithBase.result.fields.link)"
+      expected:
+        links: ["https://acme.example/a/faq", "https://other.example/x#top"]
+        first: https://acme.example/a/faq
+        host: acme.example
+        fragment: top
+        missing: null
+        withBase: https://acme.example/docs/intro
+---
+# With no base URL only an absolute attribute is a URL.
+kind: Telo.Sequence
+metadata: { name: urlWithoutBase }
+steps:
+  - name: parse
+    invoke: { kind: Html.JsonTree }
+    inputs: { html: <a href="https://acme.example/x">x</a> }
+  - name: extract
+    invoke:
+      kind: Html.Extraction
+      fields: { link: { selector: a, type: url, attr: href } }
+    inputs: { document: !cel "steps.parse.result" }
+  - name: assertAbsolute
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "string(steps.extract.result.fields.link)"
+      expected: https://acme.example/x
+---
+# An attribute that resolves to no URL is a conversion failure naming the field.
+kind: Telo.Sequence
+metadata: { name: urlUnresolvable }
+steps:
+  - name: parse
+    invoke: { kind: Html.JsonTree }
+    inputs: { html: <a href="/relative">x</a> }
+  - name: extract
+    try:
+      - name: run
+        invoke:
+          kind: Html.Extraction
+          fields: { link: { selector: a, type: url, attr: href } }
+        inputs: { document: !cel "steps.parse.result" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTML_FIELD_CONVERSION. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "error.code"
+          expected: ERR_HTML_FIELD_CONVERSION

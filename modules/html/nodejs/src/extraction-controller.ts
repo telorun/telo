@@ -1,12 +1,13 @@
-import { InvokeError, type ResourceManifest } from "@telorun/sdk";
+import { InvokeError, type ResourceManifest, type UrlValue } from "@telorun/sdk";
 import { toText } from "hast-util-to-text";
+import { resolveReference } from "./base-url.js";
 import { toHast, type HastTree } from "./hast-tree.js";
 import type { ElementNode, HtmlNode, Parsed } from "./html-node.js";
 import { findUnserializableIn, serializeNode } from "./html-serialization.js";
 import { selectAll, type Scope } from "./selector-matcher.js";
 import { indexTree, type TreeIndex } from "./tree-index.js";
 
-type FieldType = "text" | "html" | "attr" | "number" | "integer";
+type FieldType = "text" | "html" | "attr" | "url" | "number" | "integer";
 
 interface Field {
   selector: string;
@@ -27,6 +28,7 @@ interface Tree {
   readonly index: TreeIndex;
   readonly hast: HastTree;
   readonly nodes: readonly HtmlNode[];
+  readonly baseUrl: UrlValue | undefined;
   paths?: Map<HtmlNode, string>;
 }
 
@@ -68,6 +70,19 @@ export async function create(resource: ExtractionResource) {
       }
       case "attr":
         return Object.hasOwn(node.attrs, field.attr!) ? node.attrs[field.attr!] : undefined;
+      case "url": {
+        if (!Object.hasOwn(node.attrs, field.attr!)) return undefined;
+        const written = node.attrs[field.attr!]!;
+        const resolved = resolveReference(written.trim(), tree.baseUrl);
+        if (resolved !== undefined) return resolved;
+        throw new InvokeError(
+          "ERR_HTML_FIELD_CONVERSION",
+          `${label}: field '${path}' read ${JSON.stringify(written)} from '${field.attr}', which is not a URL${
+            tree.baseUrl === undefined ? " (the document has no base URL to resolve it against)" : ""
+          }.`,
+          { field: path, text: written },
+        );
+      }
       case "number":
       case "integer": {
         const text = toText(match).trim();
@@ -128,7 +143,7 @@ export async function create(resource: ExtractionResource) {
 
   return {
     async invoke({ document }: { document: Parsed }): Promise<{ fields: Record<string, unknown> }> {
-      const tree: Tree = { index: indexTree(document.nodes), hast: toHast(document.nodes), nodes: document.nodes };
+      const tree: Tree = { index: indexTree(document.nodes), hast: toHast(document.nodes), nodes: document.nodes, baseUrl: document.baseUrl };
       return { fields: extractFields(resource.fields, "", "root", tree) };
     },
   };

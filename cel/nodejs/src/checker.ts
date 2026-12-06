@@ -622,7 +622,7 @@ class Checker implements MacroHost {
     if (qualified) return qualified;
     const operand = this.typeOfOperand(node.operand);
     if (node.field === "") return DYN;
-    const guarded = this.checkNullable(node.operand, operand, `.${node.field}`, node.fieldRange);
+    const guarded = this.checkNullable(node, operand, presence);
     const subject = this.narrowedNode(operand, guarded, this.nodeAt(node.operand));
     const branches: BranchRead[] | undefined = this.nodes ? [] : undefined;
     const held = this.memberType(guarded, node.field, node.fieldRange, presence, false, guarded, subject, subject, branches, node.operand);
@@ -861,7 +861,7 @@ class Checker implements MacroHost {
   private indexType(node: Extract<CelNode, { kind: "index" }>): CelType {
     const operand = this.typeOfOperand(node.operand);
     const index = this.typeOf(node.index);
-    const guarded = this.checkNullable(node.operand, operand, "[…]", node.range);
+    const guarded = this.checkNullable(node, operand, node.optional);
     const subject = this.narrowedNode(operand, guarded, this.nodeAt(node.operand));
     const branches: BranchRead[] | undefined = this.nodes ? [] : undefined;
     const held = this.elementType(guarded, index, node, node.optional, false, guarded, subject, subject, branches);
@@ -1160,23 +1160,37 @@ class Checker implements MacroHost {
   }
 
   /**
-   * A dereference of something that may be null. The type is answered with null taken
-   * out either way, so one missing guard is one diagnostic rather than a cascade.
+   * A dereference of something that may be null, whatever the operand's form; only a plain
+   * chain can be proven. A presence-shaped read asks whether the member is there, which a
+   * null answers as absence, so it is never one. The type is answered with null taken out
+   * either way, so one missing guard is one diagnostic rather than a cascade.
    */
-  private checkNullable(operand: CelNode, type: CelType, access: string, range: SourceRange): CelType {
+  private checkNullable(read: Extract<CelNode, { kind: "select" | "index" }>, type: CelType, presence: boolean): CelType {
     if (!admitsNull(type)) return type;
-    const chain = chainText(operand);
-    if (chain === undefined || this.provenNonNull(chain)) return withoutNull(type);
+    const operand = read.operand;
+    const range = read.kind === "select" ? read.fieldRange : read.range;
     if (type.kind === "primitive") {
       this.report("CEL_TYPE_ERROR", `null holds no members`, range, { schemaNode: this.nodeAt(operand) });
       return DYN;
     }
-    this.report(
-      "CEL_NULLABLE_ACCESS",
-      `${JSON.stringify(chain)} may be null — guard it (e.g. '${chain} != null && …' or '${chain} == null ? … : ${chain}${access}') before reading ${access}`,
-      range,
-      { schemaNode: this.nodeAt(operand) },
-    );
+    if (presence) return withoutNull(type);
+    const chain = chainText(operand);
+    if (chain !== undefined && this.provenNonNull(chain)) return withoutNull(type);
+    const source = this.expression.source;
+    let message: string;
+    if (chain !== undefined) {
+      const access = read.kind === "select" ? `.${read.field}` : "[…]";
+      message = `${JSON.stringify(chain)} may be null — guard it (e.g. '${chain} != null && …' or '${chain} == null ? … : ${chain}${access}') before reading ${access}`;
+    } else {
+      const text = source.slice(operand.range[0], operand.range[1]);
+      const key = read.kind === "index" ? source.slice(read.index.range[0], read.index.range[1]) : "";
+      const access = read.kind === "select" ? `.${read.field}` : `[${key}]`;
+      const asPresence = read.kind === "select" ? `.?${read.field}` : `[?${key}]`;
+      // An operator's operand is written in parentheses before a member read.
+      const operandText = operand.kind === "conditional" || operand.kind === "binary" || operand.kind === "unary" ? `(${text})` : text;
+      message = `${JSON.stringify(text)} may be null, and only a plain chain can be guarded — read it as '${operandText}${asPresence}', or bind it (e.g. 'cel.bind(v, ${text}, v != null ? v${access} : …)') before reading ${access}`;
+    }
+    this.report("CEL_NULLABLE_ACCESS", message, range, { schemaNode: this.nodeAt(operand) });
     return withoutNull(type);
   }
 

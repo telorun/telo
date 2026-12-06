@@ -25,21 +25,54 @@ pub struct RosterEntry {
     /// The entry's own `capability:` names itself.
     pub role: bool,
     pub declarable: bool,
+    /// When a resource of this role reports observed state — `dispatch`, `init`
+    /// or `none`; none for an entry that is no role.
+    pub observed_state: Option<&'static str>,
     pub description: String,
 }
 
-/// The roster, in entry-file order.
+/// The values a role's `observedState` takes.
+const OBSERVED_STATE_TIMINGS: [&str; 3] = ["dispatch", "init", "none"];
+
+/// The roster, in entry-file order. A role stating no valid `observedState` is a
+/// defect in the vocabulary itself, so it panics naming the entry.
 pub fn capability_roster() -> Vec<RosterEntry> {
     builtin_entries()
         .iter()
         .filter(|entry| entry.kind == "Telo.Abstract" && entry.declarable.is_some())
-        .map(|entry| RosterEntry {
-            name: entry.name.clone(),
-            role: entry.capability.as_deref() == Some(entry.name.as_str()),
-            declarable: entry.declarable == Some(true),
-            description: entry.description.clone(),
+        .map(|entry| {
+            let role = entry.capability.as_deref() == Some(entry.name.as_str());
+            let observed_state = role.then(|| {
+                OBSERVED_STATE_TIMINGS
+                    .into_iter()
+                    .find(|timing| entry.observed_state.as_deref() == Some(*timing))
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "sdk/builtins/{}: a role states 'observedState', one of {}; found {:?}",
+                            entry.file,
+                            OBSERVED_STATE_TIMINGS.join(", "),
+                            entry.observed_state
+                        )
+                    })
+            });
+            RosterEntry {
+                name: entry.name.clone(),
+                role,
+                declarable: entry.declarable == Some(true),
+                observed_state,
+                description: entry.description.clone(),
+            }
         })
         .collect()
+}
+
+/// When a resource of capability `name` reports observed state, or none for a
+/// name that is no role.
+pub fn observed_state_of(name: &str) -> Option<&'static str> {
+    capability_roster()
+        .into_iter()
+        .find(|entry| entry.role && entry.name == name)
+        .and_then(|entry| entry.observed_state)
 }
 
 /// The names an authored `capability:` may hold, lexically sorted.
@@ -182,6 +215,30 @@ mod tests {
                     assert_eq!(answer.message, row["message"].as_str().expect("message"), "{id}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn states_when_every_role_reports_observed_state() {
+        let vectors: Value = serde_json::from_str(VECTORS).expect("vectors parse");
+        let expected: Vec<(String, String)> = vectors["roster"]
+            .as_array()
+            .expect("roster")
+            .iter()
+            .map(|row| {
+                (
+                    row["name"].as_str().expect("name").to_string(),
+                    row["observedState"].as_str().expect("observedState").to_string(),
+                )
+            })
+            .collect();
+        let actual: Vec<(String, String)> = capability_roster()
+            .into_iter()
+            .filter_map(|entry| entry.observed_state.map(|timing| (entry.name, timing.to_string())))
+            .collect();
+        assert_eq!(actual, expected);
+        for (name, timing) in &expected {
+            assert_eq!(observed_state_of(name), Some(timing.as_str()), "{name}");
         }
     }
 

@@ -1,0 +1,77 @@
+kind: Telo.Library
+metadata:
+  name: Url
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data]
+  description: >-
+    Normalizes URLs so the same page has one spelling: lower-cases the scheme and
+    host, drops a default port, removes dot segments, undoes needless
+    percent-encoding, strips the fragment, removes tracking parameters and sorts
+    the query. For deduplicating links in a crawler, cache keys and comparing
+    addresses, with the parameters that matter declared per site.
+requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Its controllers import the SDK's `readUrlText`, `writeUrlText` and `isUrlValue`, which an older runtime lacks, so the controller fails to load."
+exports: { kinds: [Normalize], resources: [normalize] }
+---
+kind: Telo.Definition
+metadata:
+  name: Normalize
+  description: >-
+    Rewrites a URL to a canonical form with the configured policy and returns it as
+    a URL, whose text is the key to compare or deduplicate on. Accepts a URL or its
+    text; text that is not a URL fails the call. Pure: the same URL and policy always
+    give the same result.
+capability: Telo.Callable
+deterministic: true
+params:
+  - name: url
+    schema:
+      anyOf:
+        - { x-telo-type: Telo.Url }
+        - { type: string }
+returns: { schema: { x-telo-type: Telo.Url } }
+controllers: [pkg:telo/local/js?path=./nodejs/url.mjs&local_path=./nodejs/src/index.ts#Normalize]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    removeFragment:
+      title: Remove fragment
+      description: Drop the fragment, which names a place in a page, not another page.
+      type: boolean
+      default: true
+    sortQuery:
+      title: Sort query
+      description: Order the query parameters by name, keeping the values of one name in the order read.
+      type: boolean
+      default: true
+    query:
+      title: Query parameters
+      description: Which query parameters identify a page, selected by name.
+      type: object
+      additionalProperties: false
+      properties:
+        keep:
+          description: >-
+            RE2 patterns on parameter names; when present, only a parameter whose name
+            matches one is kept. A pattern matches anywhere in the name — anchor it with
+            `^` and `$`.
+          type: array
+          items: { type: string, format: regex }
+        remove:
+          description: RE2 patterns on parameter names; a parameter whose name matches one is removed, after `keep` is applied.
+          type: array
+          items: { type: string, format: regex }
+  examples:
+    - { query: { remove: ["^utm_", "^fbclid$"] } }
+---
+kind: Self.Normalize
+metadata:
+  name: normalize
+  description: >-
+    Normalizes a URL with the default policy: the fragment removed and the query
+    sorted, every parameter kept.

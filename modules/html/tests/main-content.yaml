@@ -49,7 +49,7 @@ steps:
         title: !cel "steps.main.result.title"
         byline: !cel "steps.main.result.byline"
         lang: !cel "steps.main.result.lang"
-        base: !cel "steps.main.result.content.baseUrl"
+        base: !cel "string(steps.main.result.content.baseUrl)"
         hasNav: !cel "steps.text.result.text.contains('About')"
         hasFooter: !cel "steps.text.result.text.contains('Copyright')"
         hasBody: !cel "steps.text.result.text.contains('A second paragraph')"

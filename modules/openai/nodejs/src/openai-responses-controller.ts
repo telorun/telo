@@ -378,7 +378,7 @@ abstract class ResponsesBase {
    *  would drop a sibling the author declared, with no error. */
   private textBlock(
     params: Record<string, unknown>,
-    responseFormat: Record<string, unknown> | undefined,
+    responseFormat: ModelInvokeInput["responseFormat"],
   ): Record<string, unknown> | undefined {
     const existing = (params.text ?? undefined) as Record<string, unknown> | undefined;
     if (!responseFormat) return existing;

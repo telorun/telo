@@ -8,8 +8,7 @@ metadata:
     reported where it is written. The kinds are exercised through a fixture
     library of concrete queue kinds; the behaviour against real storage is a
     backend's own suite.
-imports:
-  Assert: ../../assert
+imports: { Assert: ../../assert }
 targets:
   - !ref documentedUse
   - !ref streamInMessageType
@@ -19,6 +18,7 @@ targets:
   - !ref nonRetryableNotThrown
   - !ref deadMessageNullable
   - !ref statusMessageReads
+  - !ref deferTypo
 ---
 kind: Assert.Manifest
 metadata: { name: documentedUse }
@@ -38,10 +38,8 @@ metadata: { name: workerWithoutTimeoutOrRetry }
 source: ./__fixtures__/worker-required/telo.yaml
 expect:
   errors:
-    - code: SCHEMA_VIOLATION
-      message: "is missing required property 'timeout'"
-    - code: SCHEMA_VIOLATION
-      message: "is missing required property 'retry'"
+    - { code: SCHEMA_VIOLATION, message: "is missing required property 'timeout'" }
+    - { code: SCHEMA_VIOLATION, message: "is missing required property 'retry'" }
 ---
 kind: Assert.Manifest
 metadata: { name: statusOnPlainQueue }
@@ -58,8 +56,7 @@ expect:
   errors:
     - code: CONTRACT_INPUTS_MISMATCH
       message: "/message is missing required property 'orderId'"
-    - code: CONTRACT_INPUTS_MISMATCH
-      message: "/after must be a Telo.Duration"
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/after must be a Telo.Duration" }
 ---
 kind: Assert.Manifest
 metadata: { name: nonRetryableNotThrown }
@@ -74,8 +71,7 @@ metadata: { name: deadMessageNullable }
 source: ./__fixtures__/dead-message-nullable/telo.yaml
 expect:
   errors:
-    - code: CEL_NULLABLE_ACCESS
-      message: "'message' may be null"
+    - { code: CEL_NULLABLE_ACCESS, message: "'message' may be null" }
 ---
 # A status answer's message is null when the stored body no longer has the
 # queue's message type: a mistyped member and an unguarded read are refused,
@@ -87,5 +83,13 @@ expect:
   errors:
     - code: CEL_UNKNOWN_FIELD
       message: "'steps.s.result.message.orderIdd' is not defined (available: orderId)"
-    - code: CEL_NULLABLE_ACCESS
-      message: "'steps.s.result.message' may be null"
+    - { code: CEL_NULLABLE_ACCESS, message: "'steps.s.result.message' may be null" }
+---
+# `defer` is typed over the handler's result.
+kind: Assert.Manifest
+metadata: { name: deferTypo }
+source: ./__fixtures__/defer-typo/telo.yaml
+expect:
+  errors:
+    - code: CEL_UNKNOWN_FIELD
+      message: "'result.retryAfterr' is not defined (available: retryAfter)"

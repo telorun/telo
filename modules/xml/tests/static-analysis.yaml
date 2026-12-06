@@ -1,0 +1,40 @@
+kind: Telo.Application
+metadata:
+  name: XmlStaticAnalysisTest
+  version: 1.0.0
+  description: What `telo check` refuses in a manifest using Xml.Records.
+imports: { Assert: ../../assert }
+targets:
+  - !ref undeclaredPrefix
+  - !ref nonStreamableMatch
+  - !ref recordItemsMisread
+  - !ref recordItemsTyped
+---
+kind: Assert.Manifest
+metadata: { name: undeclaredPrefix }
+source: ./__fixtures__/undeclared-prefix.yaml
+expect:
+  errors:
+    - { code: XPATH_PREFIX_UNDECLARED, message: "'sm'" }
+    - { code: XPATH_PREFIX_UNDECLARED, message: "'sm'" }
+---
+kind: Assert.Manifest
+metadata: { name: nonStreamableMatch }
+source: ./__fixtures__/non-streamable-match.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "xslt-pattern" }
+---
+# Each record is typed from `fields:`, through the stream's element.
+kind: Assert.Manifest
+metadata: { name: recordItemsMisread }
+source: ./__fixtures__/record-items-misread.yaml
+expect:
+  errors:
+    - { code: CEL_TYPE_ARGUMENT_MISMATCH, message: "<of>/lcoation: required by target but missing" }
+    - { code: CEL_TYPE_ARGUMENT_MISMATCH, message: "source is 'Telo.Url', target expects 'Telo.Timestamp'" }
+---
+kind: Assert.Manifest
+metadata: { name: recordItemsTyped }
+source: ./__fixtures__/record-items-typed.yaml
+expect: {}

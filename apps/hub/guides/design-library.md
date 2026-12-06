@@ -420,8 +420,8 @@ throws:
   `x-telo-context-withheld: <reason>` beside it to refuse a read no referrer
   binds. A root `x-telo-context` is in scope at every field, inherited without
   `base:`. `x-telo-context-from-path-template: "0/path"` types one as a path's
-  variables; `x-telo-context-nullable-when: { at, equals, absent }` makes it
-  nullable where the holder's field says so.
+  variables; `x-telo-context-nullable-when: { at, matches, absent }` makes it
+  nullable where the holder's field passes the schema `matches`.
 - `x-telo-ref: { …, outputTo: { slot, member, from? } }`: the target's
   output (at `from`) is a sibling target's input member.
 - `x-telo-ref: { …, inputs: /inputs, completedWhen: /prompt }`: where the

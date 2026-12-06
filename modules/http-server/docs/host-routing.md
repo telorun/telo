@@ -60,7 +60,7 @@ needs:
 
 | Need type | Field | Parameters |
 | --- | --- | --- |
-| `Telo.PublicUrl` | `url`, an `http` / `https` origin — host and optional port, no path, query or credentials (`resources.site.url.host` is its host) | `port` (required at the root), `primary`, `customDomains` |
+| `Telo.PublicUrl` | `url`, an `http` / `https` origin — host and optional port, no path, query, fragment or credentials (`resources.site.url.host` is its host) | `port` (required at the root), `primary`, `customDomains` |
 | `Telo.PublicHostPattern` | `pattern`, a pattern origin: `https://*.tenants.example`, `https://*-tenants.example` | `port` (required at the root) |
 
 Both are declared by the kernel; their rules — supply through the root only,

@@ -10,18 +10,23 @@
 //! - **An instance declaring `members`** is a type whose members are its fields, and
 //!   `string(value)` is its plain encoding's text, registered with that encoder as its
 //!   implementation.
+//! - **An instance declaring `functions`** answers each as a method (`value.name(args)`),
+//!   its parameters and result read from the declared schemas (a `nullable` result joined
+//!   with `null`) and its implementation the binding row's function of that name.
 //!
 //! Types register in entry-file order, the order Node's `VALUE_TYPES` iterates in.
 
 use std::sync::Arc;
 
 use serde_json::Value;
-use telorun_cel::{CelCallContext, CelEnvironment, FunctionMetadata, NominalTypeDefinition, PropertyMap};
+use telorun_cel::{
+    union_of, CelCallContext, CelEnvironment, CelSignature, FunctionMetadata, NominalTypeDefinition, PropertyMap, NULL,
+};
 use telorun_cel_value::{cel_error, CelEvaluationCode, CelValue};
 use telorun_sdk_core::plain_encoding::host_text;
 use telorun_sdk_core::value_type::{
-    cel_type_of_value_type, value_brand_bases, value_type_of, value_types, value_types_in_order, Representation,
-    ValueType,
+    cel_type_of_value_type, value_brand_bases, value_type_function, value_type_of, value_types, value_types_in_order,
+    Representation, ValueType,
 };
 
 /// Registers every value type's CEL face. A refusal is a defect in the entries or the
@@ -89,6 +94,52 @@ pub fn register_value_types(environment: &mut CelEnvironment) {
                 },
             )
             .unwrap_or_else(|refusal| panic!("string({name}) does not register: {refusal}"));
+    }
+    // After every type, so a function may take or answer any of them.
+    for entry in value_types_in_order() {
+        let name = cel_type_of_value_type(entry);
+        let type_of = |text: &str| {
+            environment
+                .type_expression(text)
+                .unwrap_or_else(|refusal| panic!("a function of {name} names a type that does not read: {refusal}"))
+        };
+        let mut signatures = Vec::new();
+        for declared in &entry.functions {
+            let returns = type_of(&cel_type_of_schema(&Value::Object(declared.returns.clone())));
+            signatures.push((
+                declared,
+                CelSignature {
+                    name: declared.name.clone(),
+                    receiver: Some(type_of(name)),
+                    parameters: declared.params.iter().map(|(_, schema)| type_of(&cel_type_of_schema(&Value::Object(schema.clone())))).collect(),
+                    returns: if declared.nullable { union_of([returns, NULL]) } else { returns },
+                },
+            ));
+        }
+        for (declared, signature) in signatures {
+            let function = entry
+                .binding
+                .as_deref()
+                .and_then(|binding| value_type_function(binding, &declared.name))
+                .unwrap_or_else(|| panic!("{name}.{} has no implementation in this runtime", declared.name));
+            let label = declared.name.clone();
+            let implementation = Arc::new(move |context: &CelCallContext, args: &[CelValue]| match args.split_first() {
+                Some((value, rest)) => function(value, rest).unwrap_or_else(|refusal| {
+                    cel_error(CelEvaluationCode::InvalidArgument, refusal, context.range).into()
+                }),
+                None => cel_error(CelEvaluationCode::NoMatchingOverload, format!("{label}: expected a receiver"), context.range).into(),
+            });
+            environment
+                .register_function(
+                    signature,
+                    FunctionMetadata {
+                        implementation: Some(implementation),
+                        description: Some(declared.description.clone()),
+                        ..FunctionMetadata::default()
+                    },
+                )
+                .unwrap_or_else(|refusal| panic!("{name}.{} does not register: {refusal}", declared.name));
+        }
     }
 }
 

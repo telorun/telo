@@ -1,0 +1,191 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientRedirectRequestsTest
+  version: 1.0.0
+  description: >-
+    The request a redirect makes next follows WHATWG Fetch: a POST answered 301 or
+    302, and a non-GET/HEAD request answered 303, becomes a bodiless GET, every
+    other redirect repeats method, body and content type, a kept stream body is
+    refused and a Location that is not http(s) is invalid. Credentials stay with
+    the origin they were made for.
+imports: { Http: ../, Server: ../../http-server, Stream: ../../stream, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+# A credential contributing x-api-key, so the credential's own headers can be told from the request's.
+kind: Http.ApiKeyHeader
+metadata: { name: apiKey }
+header: x-api-key
+key: credential-key
+---
+kind: Http.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+---
+kind: Http.Client
+metadata: { name: keyed }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+credential: !ref apiKey
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      # Landing routes echo what arrived.
+      - request: { path: /land, method: GET, schema: { headers: { type: object, additionalProperties: true } } }
+        returns:
+          - status: 200
+            headers: { x-method: !cel "request.method" }
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  authorization: !cel "'authorization' in request.headers ? request.headers['authorization'] : ''"
+                  cookie: !cel "'cookie' in request.headers ? request.headers['cookie'] : ''"
+                  apiKey: !cel "'x-api-key' in request.headers ? request.headers['x-api-key'] : ''"
+                  contentType: !cel "'content-type' in request.headers ? request.headers['content-type'] : ''"
+      - request: { path: /land, method: POST, schema: { headers: { type: object, additionalProperties: true }, body: { type: object, additionalProperties: true } } }
+        returns:
+          - status: 200
+            headers: { x-method: !cel "request.method" }
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  body: !cel "request.body"
+                  contentType: !cel "'content-type' in request.headers ? request.headers['content-type'] : ''"
+      - request: { path: /land, method: PUT, schema: { headers: { type: object, additionalProperties: true }, body: { type: object, additionalProperties: true } } }
+        returns:
+          - status: 200
+            headers: { x-method: !cel "request.method" }
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { body: !cel "request.body" }
+      # Redirecting routes.
+      - { request: { path: /post303, method: POST, schema: { body: { type: object, additionalProperties: true } } }, returns: [{ status: 303, headers: { Location: /land } }] }
+      - { request: { path: /post302, method: POST, schema: { body: { type: object, additionalProperties: true } } }, returns: [{ status: 302, headers: { Location: /land } }] }
+      - { request: { path: /post307, method: POST, schema: { body: { type: object, additionalProperties: true } } }, returns: [{ status: 307, headers: { Location: /land } }] }
+      - { request: { path: /post308, method: POST, schema: { body: { type: object, additionalProperties: true } } }, returns: [{ status: 308, headers: { Location: /land } }] }
+      - { request: { path: /put301, method: PUT, schema: { body: { type: object, additionalProperties: true } } }, returns: [{ status: 301, headers: { Location: /land } }] }
+      - { request: { path: /head303, method: GET }, returns: [{ status: 303, headers: { Location: /land } }] }
+      - { request: { path: /ftp, method: GET }, returns: [{ status: 302, headers: { Location: "ftp://acme.example/file" } }] }
+      # The same server under another origin (localhost), then back.
+      - request: { path: /elsewhere, method: GET }
+        returns: [{ status: 302, headers: { Location: !interpolate "http://localhost:${{ ports.http }}/land" } }]
+      - request: { path: /same, method: GET }
+        returns: [{ status: 302, headers: { Location: /land } }]
+      - request: { path: /away, method: GET }
+        returns: [{ status: 302, headers: { Location: !interpolate "http://localhost:${{ ports.http }}/back" } }]
+      - request: { path: /back, method: GET }
+        returns: [{ status: 302, headers: { Location: !interpolate "http://127.0.0.1:${{ ports.http }}/land" } }]
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets:
+  - !ref srv
+steps:
+  - name: p303
+    invoke: { kind: Http.Request, client: !ref client, url: /post303, method: POST, body: { a: 1 } }
+  - name: p302
+    invoke: { kind: Http.Request, client: !ref client, url: /post302, method: POST, body: { a: 1 } }
+  - name: assertToGet
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        p303: !cel "{'method': steps.p303.result.headers['x-method'], 'contentType': steps.p303.result.body.contentType}"
+        p302: !cel "{'method': steps.p302.result.headers['x-method'], 'contentType': steps.p302.result.body.contentType}"
+      expected:
+        p303: { method: GET, contentType: "" }
+        p302: { method: GET, contentType: "" }
+
+  - name: p307
+    invoke: { kind: Http.Request, client: !ref client, url: /post307, method: POST, body: { a: 1 } }
+  - name: p308
+    invoke: { kind: Http.Request, client: !ref client, url: /post308, method: POST, body: { a: 2 } }
+  - name: put301
+    invoke: { kind: Http.Request, client: !ref client, url: /put301, method: PUT, body: { a: 3 } }
+  - name: assertKept
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        p307: !cel "{'method': steps.p307.result.headers['x-method'], 'body': steps.p307.result.body.body, 'contentType': steps.p307.result.body.contentType}"
+        p308: !cel "{'method': steps.p308.result.headers['x-method'], 'body': steps.p308.result.body.body, 'contentType': steps.p308.result.body.contentType}"
+        put301: !cel "{'method': steps.put301.result.headers['x-method'], 'body': steps.put301.result.body.body}"
+      expected:
+        p307: { method: POST, body: { a: 1 }, contentType: application/json }
+        p308: { method: POST, body: { a: 2 }, contentType: application/json }
+        put301: { method: PUT, body: { a: 3 } }
+
+  - name: head303
+    invoke: { kind: Http.Request, client: !ref client, url: /head303, method: HEAD, responseType: text }
+  - name: assertHead
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'status': steps.head303.result.status, 'method': steps.head303.result.headers['x-method']}"
+      expected: { status: 200, method: HEAD }
+
+  - { name: source, invoke: { kind: Stream.Of, items: ['{"a":1}'] } }
+  - name: streamBody
+    try:
+      - name: call
+        invoke: { kind: Http.Request, client: !ref client, url: /post307, method: POST }
+        inputs:
+          headers: { content-type: application/json }
+          body: !cel "steps.source.result.output"
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_BODY_NOT_REPLAYABLE. }
+    catch:
+      - name: assertStream
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "error.code"
+          expected: ERR_HTTP_BODY_NOT_REPLAYABLE
+
+  - name: notHttp
+    try:
+      - name: call
+        invoke: { kind: Http.Request, client: !ref client, url: /ftp }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_REDIRECT_INVALID. }
+    catch:
+      - name: assertScheme
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "error.code"
+          expected: ERR_HTTP_REDIRECT_INVALID
+
+  # Credentials: request-set authorization and cookie, and the client credential's x-api-key.
+  - name: sameOrigin
+    invoke:
+      kind: Http.Request
+      client: !ref keyed
+      url: /same
+      headers: { authorization: Bearer request-token, cookie: "sid=1" }
+  - name: crossOrigin
+    invoke:
+      kind: Http.Request
+      client: !ref keyed
+      url: /elsewhere
+      headers: { authorization: Bearer request-token, cookie: "sid=1" }
+  - name: crossAndBack
+    invoke:
+      kind: Http.Request
+      client: !ref keyed
+      url: /away
+      headers: { authorization: Bearer request-token, cookie: "sid=1" }
+  - name: assertCredentials
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        sameOrigin: !cel "steps.sameOrigin.result.body"
+        crossOrigin: !cel "steps.crossOrigin.result.body"
+        crossAndBack: !cel "steps.crossAndBack.result.body"
+      expected:
+        sameOrigin: { authorization: Bearer request-token, cookie: sid=1, apiKey: credential-key, contentType: "" }
+        crossOrigin: { authorization: "", cookie: "", apiKey: "", contentType: "" }
+        crossAndBack: { authorization: "", cookie: "", apiKey: "", contentType: "" }

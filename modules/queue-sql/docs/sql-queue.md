@@ -95,7 +95,7 @@ Indexes, each named `queue_<table>_…`:
 | `_group_running` | (`queue_name`, `group_key`) where `state = 'running'` | a group's message under a live lease |
 | `_settled` | (`queue_name`, `state`, `settled_at`) | the purge; expiry |
 
-`Queue.Stats` counts every row of the queue, which is what `exact: true` promises; nothing else reads more than the rows it answers with. The layout is internal to `queue-sql` and changes only through the engine schema's migrations.
+`Queue.Drain` asks the store whether any row of the queue is `pending` or `running` (`hasWork`), one indexed existence probe, so a scheduled message or a lapsed claim keeps a drain open on every replica. `Queue.Stats` counts every row of the queue, which is what `exact: true` promises; nothing else reads more than the rows it answers with. The layout is internal to `queue-sql` and changes only through the engine schema's migrations.
 
 ## Refusals
 

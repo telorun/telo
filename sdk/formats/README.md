@@ -61,6 +61,16 @@ and that reason is what both `telo check` and the kernel's refusal print.
   entry's `description` lists it). What the two engines read differently — `.`,
   `\s` / `\S`, one engine's escape spellings — is refused, as is everything one
   of them lacks; the conformance set is the authority.
+- **`xpath`** — an XPath 1.0 expression evaluated with the core function
+  library and no variable bindings. A variable reference, a function outside the
+  core library and a call with the wrong number of arguments are refused. Its
+  checker is the analyzer's XPath reader, the one `x-telo-namespaces-from` reads
+  a selector's namespace prefixes with.
+- **`xslt-pattern`** — an XSLT 1.0 pattern in the streamable profile, decided on
+  reaching an element: alternatives of name-test paths joined by `/` and `//`,
+  with predicates reading only the element's attributes. Another axis, a
+  position, a child element, a function, a variable and arithmetic are refused,
+  each by name. The same reader as `xpath`.
 - **`time-zone`** — an IANA time zone name of the tzdata release `@telorun/cel`
   bundles (2026c): `UTC`, or a Zone or Link name holding a `/`, matched in exact
   case. Its checker is `@telorun/cel`'s zone predicate, the one the kernel asks

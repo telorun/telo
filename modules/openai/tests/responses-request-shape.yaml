@@ -170,29 +170,25 @@ steps:
     invoke: { kind: Assert.Equals }
 
   # `responseFormat` is ONE contract value with two incompatible wire shapes: flat
-  # here, nested on the chat kinds, and each API refuses the other's. Given the
-  # chat form, this kind reshapes it rather than passing it on to a 400 — which is
-  # what makes swapping providers under `Ai.Model` actually work.
-  - name: nestedFormat
+  # here, nested on the chat kinds, and each API refuses the other's. This kind
+  # builds its own from `{ name?, description?, schema }`.
+  - name: responseFormat
     inputs:
       messages:
         - role: user
           content: [{ type: text, text: hello }]
       responseFormat:
-        type: json_schema
-        json_schema:
-          name: reply
-          strict: true
-          schema:
-            type: object
-            properties: { city: { type: string } }
-            required: [ city ]
-            additionalProperties: false
+        name: reply
+        schema:
+          type: object
+          properties: { city: { type: string } }
+          required: [ city ]
+          additionalProperties: false
     invoke: !ref model
 
   - name: assertFormatFlattened
     inputs:
-      actual: !cel "parseJson(steps.nestedFormat.result.text).text"
+      actual: !cel "parseJson(steps.responseFormat.result.text).text"
       expected:
         format:
           type: json_schema

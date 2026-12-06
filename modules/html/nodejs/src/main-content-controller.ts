@@ -1,4 +1,4 @@
-import { InvokeError, type ResourceManifest } from "@telorun/sdk";
+import { InvokeError, writeUrlText, type ResourceManifest } from "@telorun/sdk";
 import { Readability } from "@mozilla/readability";
 import { fromDomChildren, toDomDocument } from "./dom-tree.js";
 import type { Parsed } from "./html-node.js";
@@ -52,7 +52,10 @@ export async function create(resource: MainContentResource) {
       const dom = toDomDocument(document.nodes);
       // The detector resolves relative links and media against these.
       for (const key of ["baseURI", "documentURI"]) {
-        Object.defineProperty(dom, key, { value: document.baseUrl, configurable: true });
+        Object.defineProperty(dom, key, {
+          value: document.baseUrl === undefined ? undefined : writeUrlText(document.baseUrl),
+          configurable: true,
+        });
       }
       const article = new Readability<any>(dom as unknown as Document, {
         ...options,

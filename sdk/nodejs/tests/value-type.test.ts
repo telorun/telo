@@ -221,7 +221,7 @@ describe("a value type with members", () => {
 
   it("reads members, a text refusal code and a member-bound parameter", () => {
     const entry = VALUE_TYPES.get("Telo.Url")!;
-    expect(Object.keys(entry.members!)).toEqual(["scheme", "host", "port", "user", "password", "path", "query"]);
+    expect(Object.keys(entry.members!)).toEqual(["scheme", "host", "port", "user", "password", "path", "query", "fragment"]);
     expect(entry.acceptsText).toEqual({ code: "URL_INVALID" });
     expect(entry.parameters).toMatchObject([
       { name: "scheme", member: "scheme" },
@@ -229,8 +229,40 @@ describe("a value type with members", () => {
       { name: "password", member: "password" },
       { name: "path", member: "path" },
       { name: "query", member: "query" },
+      { name: "fragment", member: "fragment" },
     ]);
     expect(sensitiveMembersOf(entry)).toEqual(["password"]);
+  });
+
+  it("reads the functions an instance declares, each implemented by its binding row", () => {
+    expect(VALUE_TYPES.get("Telo.Url")!.functions).toMatchObject([
+      { name: "resolve", params: [{ name: "reference", schema: { type: "string" } }], returns: { nullable: true } },
+    ]);
+    const declared = (name: string) => ({
+      name,
+      params: [],
+      returns: { schema: { type: "string" } },
+      description: "x",
+    });
+    expect(instance({ functions: [declared("unimplemented")] })).toThrow(
+      /function 'unimplemented' has no implementation in binding 'url'/,
+    );
+    expect(instance({ functions: [declared("resolve"), declared("resolve")] })).toThrow(/declared twice/);
+    expect(instance({ functions: [declared("not a name")] })).toThrow(
+      /functions\[0\] name 'not a name' is not spelled as a name/,
+    );
+    expect(instance({ functions: [{ ...declared("resolve"), description: undefined }] })).toThrow(
+      /'description' must be a non-empty string/,
+    );
+    expect(() =>
+      parseValueTypeEntry("json-functions.json", {
+        name: "Telo.JsonFunctions",
+        representation: "json",
+        base: "string",
+        functions: [declared("resolve")],
+        description: "x",
+      }),
+    ).toThrow(/'functions' belongs to an 'instance' representation/);
   });
 
   it("refuses members anywhere but a non-live instance whose encoding builds from them", () => {

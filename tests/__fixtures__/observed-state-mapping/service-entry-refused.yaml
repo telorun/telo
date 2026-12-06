@@ -1,0 +1,22 @@
+# The pulse reports one beat once started, and `status:` admits none: the
+# refusal surfaces from the pulse's own report, naming the templated resource.
+kind: Telo.Application
+metadata: { name: ServiceEntryRefused, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - !ref heart
+---
+kind: Telo.Definition
+metadata: { name: Heart }
+capability: Telo.Service
+schema: { type: object, properties: {} }
+status: { type: object, properties: { beats: { type: integer, maximum: 0 } } }
+resources:
+  - { kind: Kinds.Pulse, metadata: { name: pulse } }
+targets:
+  - !ref pulse
+observed:
+  beats: !cel "resources.pulse.status.beats"
+---
+kind: Self.Heart
+metadata: { name: heart }

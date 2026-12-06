@@ -17,6 +17,7 @@ import { refuseInvalidCallable, type DefinitionScopeHost } from "./callable-guar
 import { refuseThrowsOutsideCeiling } from "./throws-ceiling-guard.js";
 import { registeredKindOf } from "./resource-definition-controller.js";
 import { refuseInvalidObserves } from "./observes-guard.js";
+import { refuseUnreportableObservedState } from "./observed-state-guard.js";
 import { refuseInvalidCompletedWhen } from "./completed-when-guard.js";
 import { refuseInvalidOutputTo } from "./output-to-guard.js";
 import { refuseInvalidRestInputs } from "./rest-inputs-guard.js";
@@ -125,6 +126,7 @@ class ResourceAbstract implements ResourceInstance {
         | undefined,
       resolveDef,
     );
+    refuseUnreportableObservedState(this.resource as unknown as ResourceDefinition, resolveDef);
     refuseInvalidCompletedWhen(this.resource, this.resource.schema, ctx);
     refuseInvalidOutputTo(this.resource, this.resource.schema, ctx);
     refuseInvalidRestInputs(this.resource, this.resource.schema);

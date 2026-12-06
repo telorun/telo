@@ -103,7 +103,7 @@ export function buildKernelGlobalsIndex(
    *  typed as that value. */
   narrowing?: InputNarrowing,
   /** What a template body's own entries add to `resources` inside the body. */
-  body?: Pick<TemplateBodyResources, "properties">,
+  body?: Pick<TemplateBodyResources, "properties" | "bodyOnly">,
   /** Each declaring module's globals built once, `narrowing` laid over them
    *  entry by entry; without it the blocks are narrowed whole. */
   overlays?: ModuleGlobalsOverlays,
@@ -182,6 +182,24 @@ export function buildKernelGlobalsIndex(
     return schema;
   };
 
+  // A definition's `observed:` reads the body's entries and nothing else.
+  const onlyBody = new WeakMap<object, WeakMap<object, Record<string, any>>>();
+  const withBodyOnly = (base: Record<string, any>, entries: Record<string, any>): Record<string, any> => {
+    let byBase = onlyBody.get(entries);
+    if (!byBase) onlyBody.set(entries, (byBase = new WeakMap()));
+    const known = byBase.get(base);
+    if (known) return known;
+    const schema = {
+      ...base,
+      properties: {
+        ...base.properties,
+        resources: { type: "object", properties: { ...entries }, additionalProperties: false },
+      },
+    };
+    byBase.set(base, schema);
+    return schema;
+  };
+
   const globalsOf = (m: ResourceManifest, path: string): Record<string, any> => {
     {
       const meta = m.metadata as { module?: string; moduleGlobals?: ModuleGlobals } | undefined;
@@ -205,10 +223,13 @@ export function buildKernelGlobalsIndex(
       if (isUntrustedJudgement(m)) return UNTRUSTED_GLOBALS;
       const base = globalsOf(m, path);
       const entries = body?.properties(m, path);
+      if (body?.bodyOnly(m, path)) return withBodyOnly(base, entries ?? NO_ENTRIES);
       return entries ? withBody(base, entries) : base;
     },
   };
 }
+
+const NO_ENTRIES: Record<string, any> = {};
 
 /** The roots a stored document's expressions name and withhold: every root
  *  the kernel binds, `self` included. */

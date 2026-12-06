@@ -21,7 +21,7 @@ requires:
   # release that carries them.
   telo: ">=0.129.0"
 exports:
-  kinds: [Queue, AddressableQueue, Enqueue, EnqueueMany, Worker, Stats, Status, List, Cancel, Requeue]
+  kinds: [Queue, AddressableQueue, Enqueue, EnqueueMany, Worker, Drain, Stats, Status, List, Cancel, Requeue]
   resources: [GroupBy, EnqueueItem]
   # The store contract a backend implements and the shared controllers it may
   # re-export. Optional for a backend — a store is recognised by its methods,
@@ -364,20 +364,18 @@ schema:
       description: The queue the messages are added to.
       x-telo-ref: { kind: Self.Queue, use: dependency }
 ---
-# Queue.Worker — claims messages and runs a handler for each. Every delivery
-# outcome — retry, backoff, dead-lettering, lease renewal, cancellation,
-# shutdown — is decided here, once for every backend.
-kind: Telo.Definition
+# Queue.Consumer — the delivery rules `Queue.Worker` and `Queue.Drain` share:
+# claim, lease, run a handler per attempt, retry, dead-letter, defer. Every
+# delivery outcome is decided here, once for every backend.
+kind: Telo.Abstract
 metadata:
-  name: Worker
+  name: Consumer
   description: >-
-    Processes messages from a durable queue in the background: claims each under
-    a renewed lease, runs a handler with a per-attempt timeout, retries failures
-    with exponential backoff or a wait the failure names, and dead-letters a
-    message whose retries run out after an optional dead-letter handler ran.
-    Stops claiming on shutdown and hands unfinished work back.
-capability: Telo.Service
-controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Worker]
+    The delivery rules of a durable queue's consumers: messages are claimed under
+    a renewed lease, a handler runs for each with a per-attempt timeout, failures
+    are retried with backoff, exhausted messages are dead-lettered after an
+    optional dead-letter handler, and a handler's result can push a message to a
+    later time without counting an attempt.
 schema:
   type: object
   additionalProperties: false
@@ -409,6 +407,27 @@ schema:
       x-telo-context:
         type: object
         properties:
+          message:
+            description: The delivered message, typed from the queue's `messageType`.
+            x-telo-context-ref-from: queue/messageType
+          delivery: { $ref: "#/$defs/Delivery" }
+    defer:
+      title: Defer
+      description: >-
+        Evaluated after the handler returns, over its `result`, the `message` and
+        the `delivery`: a duration or an instant makes the message visible again
+        then, without counting an attempt and without completing it; null
+        completes it. A failed attempt is never deferred.
+      anyOf:
+        - { x-telo-type: { name: Telo.Duration, minimum: 0s } }
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+      x-telo-context:
+        type: object
+        properties:
+          result:
+            description: What the handler returned.
+            x-telo-context-ref-from: invoke/outputType
           message:
             description: The delivered message, typed from the queue's `messageType`.
             x-telo-context-ref-from: queue/messageType
@@ -522,6 +541,41 @@ schema:
         enqueuedAt:
           description: When the message was enqueued, on the queue's own clock.
           x-telo-type: Telo.Timestamp
+---
+# Queue.Worker — consumes a queue for as long as the application runs.
+kind: Telo.Definition
+metadata:
+  name: Worker
+  description: >-
+    Processes messages from a durable queue in the background: claims each under
+    a renewed lease, runs a handler with a per-attempt timeout, retries failures
+    with exponential backoff or a wait the failure names, and dead-letters a
+    message whose retries run out after an optional dead-letter handler ran.
+    Stops claiming on shutdown and hands unfinished work back.
+capability: Telo.Service
+extends: Self.Consumer
+controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Worker]
+---
+# Queue.Drain — consumes a queue until nothing is left, then returns.
+kind: Telo.Definition
+metadata:
+  name: Drain
+  description: >-
+    Processes a durable queue's messages with the same delivery rules as a
+    background worker, then returns once the queue holds nothing pending,
+    scheduled for later or running, on any replica. Messages the handler enqueues
+    meanwhile are processed too. Reports how many messages completed, were
+    deferred, retried and dead-lettered.
+capability: Telo.Runnable
+extends: Self.Consumer
+controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/index.ts#Drain]
+status:
+  type: object
+  properties:
+    completed: { type: integer, description: Messages whose handler returned and were completed. }
+    deferred: { type: integer, description: Deliveries pushed to a later time by `defer`. }
+    retried: { type: integer, description: Failed attempts handed back for another attempt. }
+    dead: { type: integer, description: Messages dead-lettered. }
 ---
 kind: Telo.Definition
 metadata:

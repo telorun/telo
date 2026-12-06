@@ -739,11 +739,17 @@ acquisition would put every hold on whichever frame happened to be open and woul
 double-register wherever a caller also states it.
 
 `Status.Set` publishes **observed** state: it replaces rather than merges, is
-sticky until teardown, is validated against the kind's `status:` block, and is
-illegal before the resource has started — except from a `Telo.Provider`, which
-reports from `Controller.Init` onward. A report made during `Controller.Init` is
-published when `init` returns and discarded with the attempt when it fails or
-defers, so a provider's reading is readable wherever a value resolves at startup.
+sticky until teardown, is validated against the kind's `status:` block — a kind
+declaring none is refused with `ERR_OBSERVED_STATE_UNDECLARED` whenever it
+reports — and is illegal before the resource has started. A resource starts
+when the kernel first dispatches it — `Controller.Run`, or `Controller.Invoke`,
+sent only after the start is recorded — except a `Telo.Provider`, which reports
+from `Controller.Init` onward (the capability roster's `observedState`: `dispatch`
+or `init`; a role whose `observedState` is `none` — `Telo.Mount`, `Telo.Sink`,
+`Telo.Type`, `Telo.Callable` — may not declare `status:`). A report made during
+`Controller.Init` is published when `init` returns and discarded with the
+attempt when it fails or defers, so a provider's reading is readable wherever a
+value resolves at startup.
 
 `Event.Emit` puts a lifecycle or debug event on the kernel's event bus. A runtime
 MUST NOT emit one per effect; recovery failures surface through the resource's
@@ -1604,7 +1610,7 @@ codes cross unchanged and are not listed here.
 | `ERR_DURABLE_SUSPENDED` | a durable run parked — a **signal**, rethrown by anything that catches | `Controller.Invoke`, `Dispatch.Invoke`, `Dispatch.InvokeResolved` |
 | `ERR_ZONE_REQUIRED` | a required zone was not open | `Zone.Require` |
 | `ERR_EFFECT_SCOPE_CLOSED` | an effect was registered against a scope that has fully unwound | `Controller.Init`, `Effect.Perform`, `Effect.Register`, `Effect.Run` |
-| `ERR_OBSERVED_STATE_BEFORE_START` | observed state was reported before the resource started, by a resource that is not a `Telo.Provider` | `Status.Set` |
+| `ERR_OBSERVED_STATE_BEFORE_START` | observed state was reported before the kernel dispatched the resource (its `run()` or `invoke()`), by a resource that is not a `Telo.Provider` | `Status.Set` |
 | `ERR_OBSERVED_STATE_UNDECLARED` | observed state named a field the kind's `status:` does not declare | `Status.Set` |
 | `ERR_OBSERVED_STATE_INVALID` | observed state did not satisfy the kind's `status:` | `Status.Set` |
 | `ERR_RESOURCE_NOT_INVOKABLE` | a dispatch named a resource with no invocable entry point | `Dispatch.Invoke`, `Dispatch.InvokeResolved` |

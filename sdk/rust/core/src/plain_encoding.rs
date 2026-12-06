@@ -31,7 +31,7 @@ pub const PLAIN_ENCODINGS: &[PlainEncoding] = &[
     },
     PlainEncoding {
         name: "url-text",
-        form: "an absolute URL (postgres://user:password@db.internal:5432/orders), each component percent-encoded where RFC 3986 requires",
+        form: "an absolute URL the WHATWG URL Standard reads (postgres://user:password@db.internal:5432/orders)",
         composes: true,
     },
 ];
@@ -219,52 +219,44 @@ pub fn host_text(encoding: &str, host: &telorun_cel_value::CelHostValue) -> Opti
 }
 
 /// `url-text` — the plain encoding of `Telo.Url`, and how a URL is built from its
-/// members. The Rust half of `sdk/nodejs/src/url-text.ts`: both read, write and build
-/// every row of `sdk/value-types/encodings/url-text.json` alike, refusals word for word.
+/// members and resolved against. The Rust half of `sdk/nodejs/src/url-text.ts`: both
+/// read, build and resolve every row of `sdk/value-types/encodings/url-text.json`
+/// alike, refusals word for word. A URL is its text, kept as read, and the members the
+/// WHATWG URL Standard derives from it.
 pub mod url_text {
     use serde_json::{Map, Value};
 
     /// The type key a URL value carries — Node's `URL_TYPE_KEY`.
     pub const URL_TYPE_KEY: &str = "Telo.Url";
 
-    /// The members a URL holds, unescaped. The query is ordered by key, compared as
-    /// UTF-16 code units, which is the order its text writes it in.
+    /// A URL: the text it was read from, and its members, unescaped. The query holds
+    /// each key with its values, in the order read.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Url {
+        pub text: String,
         pub scheme: String,
         pub host: Option<String>,
         pub port: Option<u16>,
         pub user: Option<String>,
         pub password: Option<String>,
         pub path: Option<String>,
-        pub query: Option<Vec<(String, String)>>,
+        pub query: Option<Vec<(String, Vec<String>)>>,
+        pub fragment: Option<String>,
     }
 
     /// The member names, in the order a refusal lists them.
-    pub const MEMBER_NAMES: [&str; 7] = ["scheme", "host", "port", "user", "password", "path", "query"];
+    pub const MEMBER_NAMES: [&str; 8] = ["scheme", "host", "port", "user", "password", "path", "query", "fragment"];
 
-    const SUB_DELIMS: &[u8] = b"!$&'()*+,;=";
+    const UNPARSED: &str = "the WHATWG URL Standard does not read it as a URL (a host, a port or an IPv6 address it refuses, or no host after a scheme that needs one)";
 
-    fn is_unreserved(c: u8) -> bool {
-        c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.' | b'_' | b'~')
-    }
-    fn user_or_host_char(c: u8) -> bool {
-        is_unreserved(c) || SUB_DELIMS.contains(&c)
-    }
-    fn password_char(c: u8) -> bool {
-        user_or_host_char(c) || c == b':'
-    }
-    fn path_char(c: u8) -> bool {
-        user_or_host_char(c) || matches!(c, b':' | b'@' | b'/')
-    }
-    fn query_char(c: u8) -> bool {
-        (is_unreserved(c) || SUB_DELIMS.contains(&c) || matches!(c, b':' | b'@' | b'/' | b'?')) && c != b'&'
+    fn is_unreserved(c: char) -> bool {
+        c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '~')
     }
 
     fn is_scheme(text: &str) -> bool {
-        let mut bytes = text.bytes();
-        matches!(bytes.next(), Some(c) if c.is_ascii_alphabetic())
-            && bytes.all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'.' | b'-'))
+        let mut chars = text.chars();
+        matches!(chars.next(), Some(c) if c.is_ascii_alphabetic())
+            && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
     }
 
     fn is_ipv4(text: &str) -> bool {
@@ -304,228 +296,117 @@ pub mod url_text {
         if halves.len() == 2 { count <= 7 } else { count == 8 }
     }
 
-    /// The text a component's written form holds, or `None` for a character the
-    /// component does not admit raw, a malformed escape, or bytes that are not UTF-8.
-    fn unescape(written: &str, admits: fn(u8) -> bool) -> Option<String> {
-        let input = written.as_bytes();
-        let mut bytes = Vec::with_capacity(input.len());
-        let mut at = 0;
-        while at < input.len() {
-            let c = input[at];
-            if c == b'%' {
-                let hex = input.get(at + 1..at + 3)?;
-                if !hex.iter().all(u8::is_ascii_hexdigit) {
-                    return None;
-                }
-                bytes.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
-                at += 3;
-                continue;
-            }
-            if !admits(c) {
-                return None;
-            }
-            bytes.push(c);
-            at += 1;
-        }
-        String::from_utf8(bytes).ok()
+    /// WHATWG percent-decoding, then UTF-8 decoding with each invalid sequence replaced
+    /// by U+FFFD — how a member is unescaped.
+    fn unescape(written: &str) -> String {
+        percent_encoding::percent_decode_str(written).decode_utf8_lossy().into_owned()
     }
 
-    /// A component's canonical written form: every byte that is not unreserved, escaped.
+    /// A component written for the parser: every byte that is not unreserved, escaped.
     fn escape(text: &str, keep_slash: bool) -> String {
         let mut out = String::with_capacity(text.len());
-        for &c in text.as_bytes() {
-            if is_unreserved(c) || (keep_slash && c == b'/') {
-                out.push(c as char);
-            } else {
-                out.push_str(&format!("%{c:02X}"));
+        for c in text.chars() {
+            if is_unreserved(c) || (keep_slash && c == '/') {
+                out.push(c);
+                continue;
+            }
+            let mut buffer = [0u8; 4];
+            for byte in c.encode_utf8(&mut buffer).bytes() {
+                out.push_str(&format!("%{byte:02X}"));
             }
         }
         out
     }
 
-    fn compare_code_units(a: &str, b: &str) -> std::cmp::Ordering {
-        a.encode_utf16().cmp(b.encode_utf16())
+    /// What the WHATWG parser strips before it reads: a tab or line break anywhere, a
+    /// C0 control or space at either end.
+    fn stripped(text: &str) -> bool {
+        let edge = |c: char| c <= '\u{20}';
+        text.contains(['\t', '\n', '\r']) || text.starts_with(edge) || text.ends_with(edge)
     }
 
-    fn path_refusal(path: &str, authority: bool) -> Option<&'static str> {
-        if authority && !path.is_empty() && !path.starts_with('/') {
-            return Some("its path must begin with '/' when it has a host");
+    /// The order a JavaScript object enumerates its keys in: array-index keys ascending
+    /// first, every other key as written. Node's members are objects, so Rust keeps the
+    /// same order for the two to agree.
+    fn js_key_order(a: &str, b: &str) -> std::cmp::Ordering {
+        fn index(key: &str) -> Option<u32> {
+            let canonical = key == "0" || (!key.starts_with('0') && key.bytes().all(|c| c.is_ascii_digit()));
+            if key.is_empty() || !canonical {
+                return None;
+            }
+            key.parse::<u32>().ok().filter(|&n| n != u32::MAX)
         }
-        if !authority && path.starts_with("//") {
-            return Some("its path may not begin with '//' when it has no host");
+        match (index(a), index(b)) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
         }
-        None
     }
 
-    const PORT_REFUSAL: &str = "its port is not a number from 1 to 65535";
-
-    fn port_of(digits: &str) -> Result<u16, String> {
-        if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
-            return Err(PORT_REFUSAL.into());
-        }
-        let trimmed = digits.trim_start_matches('0');
-        match trimmed.parse::<u32>() {
-            Ok(port) if (1..=65535).contains(&port) && trimmed.len() <= 5 => Ok(port as u16),
-            _ => Err(PORT_REFUSAL.into()),
+    /// The URL of `text` and the members the WHATWG parser reads off its parse.
+    fn url_of(text: &str, parsed: &url::Url) -> Url {
+        let serialized = parsed.as_str();
+        let has_host = serialized[parsed.scheme().len() + 1..].starts_with("//");
+        let host = has_host.then(|| {
+            let host = parsed.host_str().unwrap_or_default();
+            match host.strip_prefix('[').and_then(|inner| inner.strip_suffix(']')) {
+                Some(inner) => inner.to_string(),
+                None => unescape(host),
+            }
+        });
+        let password = parsed.password().filter(|password| !password.is_empty());
+        // Present exactly when the text has a `?` (empty after a bare one), as `fragment` is
+        // exactly when it has a `#`: the WHATWG URL Standard's null-versus-empty.
+        let query = parsed.query().map(|query| {
+            let mut pairs: Vec<(String, Vec<String>)> = Vec::new();
+            for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+                match pairs.iter_mut().find(|(held, _)| *held == key) {
+                    Some((_, values)) => values.push(value.into_owned()),
+                    None => pairs.push((key.into_owned(), vec![value.into_owned()])),
+                }
+            }
+            pairs.sort_by(|(a, _), (b, _)| js_key_order(a, b));
+            pairs
+        });
+        Url {
+            text: text.to_string(),
+            scheme: parsed.scheme().to_string(),
+            host,
+            port: parsed.port(),
+            user: (!parsed.username().is_empty() || password.is_some()).then(|| unescape(parsed.username())),
+            password: password.map(unescape),
+            path: Some(parsed.path()).filter(|path| !path.is_empty()).map(unescape),
+            query,
+            fragment: parsed.fragment().map(unescape),
         }
     }
 
     /// The URL `text` writes, or why it writes none.
     pub fn read(text: &str) -> Result<Url, String> {
-        if text.contains('#') {
-            return Err("it holds a fragment ('#'), which a Telo.Url does not carry".into());
-        }
-        let Some(colon) = text.find(':').filter(|&colon| is_scheme(&text[..colon])) else {
+        if !text.find(':').is_some_and(|colon| is_scheme(&text[..colon])) {
             return Err("it does not begin with a scheme ('postgres:', 'https:')".into());
-        };
-        let mut url = Url {
-            scheme: text[..colon].to_ascii_lowercase(),
-            host: None,
-            port: None,
-            user: None,
-            password: None,
-            path: None,
-            query: None,
-        };
-        let mut rest = &text[colon + 1..];
-        if let Some(mark) = rest.find('?') {
-            url.query = Some(read_query(&rest[mark + 1..])?);
-            rest = &rest[..mark];
         }
-        let mut path = rest;
-        if let Some(after) = rest.strip_prefix("//") {
-            let (authority, remainder) = match after.find('/') {
-                Some(end) => (&after[..end], &after[end..]),
-                None => (after, ""),
-            };
-            path = remainder;
-            read_authority(authority, &mut url)?;
+        if stripped(text) {
+            return Err("it holds a tab or a line break, or begins or ends with a space or a control character".into());
         }
-        let unescaped = unescape(path, path_char)
-            .ok_or("its path holds a character that must be percent-encoded, or a malformed escape")?;
-        if let Some(refusal) = path_refusal(&unescaped, url.host.is_some()) {
-            return Err(refusal.into());
-        }
-        url.path = Some(unescaped).filter(|path| !path.is_empty());
-        if url.query.as_ref().is_some_and(Vec::is_empty) {
-            url.query = None;
-        }
-        Ok(url)
+        let parsed = url::Url::parse(text).map_err(|_| UNPARSED.to_string())?;
+        Ok(url_of(text, &parsed))
     }
 
-    fn read_authority(authority: &str, url: &mut Url) -> Result<(), String> {
-        let mut host_port = authority;
-        if let Some(at) = authority.rfind('@') {
-            let userinfo = &authority[..at];
-            host_port = &authority[at + 1..];
-            let (user, password) = match userinfo.find(':') {
-                Some(split) => (unescape(&userinfo[..split], user_or_host_char), Some(unescape(&userinfo[split + 1..], password_char))),
-                None => (unescape(userinfo, user_or_host_char), None),
-            };
-            let (Some(user), Some(password)) = (user, password.map_or(Some(None), |p| p.map(Some))) else {
-                return Err("its user information holds a character that must be percent-encoded ('@', '/', '?' …), or a malformed escape".into());
-            };
-            url.user = Some(user);
-            url.password = password;
-        }
-        let mut port = "";
-        let host = if let Some(bracketed) = host_port.strip_prefix('[') {
-            let Some(close) = bracketed.find(']') else {
-                return Err("its host opens '[' and never closes it".into());
-            };
-            let host = &bracketed[..close];
-            if !is_ipv6(host) {
-                return Err("its bracketed host is not an IPv6 address".into());
-            }
-            let after = &bracketed[close + 1..];
-            if !after.is_empty() {
-                let Some(digits) = after.strip_prefix(':') else {
-                    return Err("its host is followed by something other than a port".into());
-                };
-                port = digits;
-            }
-            host.to_string()
-        } else {
-            let written = match host_port.rfind(':') {
-                Some(split) => {
-                    port = &host_port[split + 1..];
-                    &host_port[..split]
-                }
-                None => host_port,
-            };
-            let unescaped = unescape(written, user_or_host_char)
-                .ok_or("its host holds a character that must be percent-encoded, or a malformed escape")?;
-            if unescaped.contains(':') {
-                return Err("its host holds ':' outside brackets, which only an IPv6 address may".into());
-            }
-            unescaped
-        };
-        url.host = Some(host);
-        if !port.is_empty() {
-            url.port = Some(port_of(port)?);
-        }
-        Ok(())
-    }
-
-    fn read_query(written: &str) -> Result<Vec<(String, String)>, String> {
-        let mut query: Vec<(String, String)> = Vec::new();
-        for pair in written.split('&').filter(|pair| !pair.is_empty()) {
-            let (key, value) = match pair.find('=') {
-                Some(split) => (unescape(&pair[..split], query_char), unescape(&pair[split + 1..], query_char)),
-                None => (unescape(pair, query_char), Some(String::new())),
-            };
-            let (Some(key), Some(value)) = (key, value) else {
-                return Err("its query holds a character that must be percent-encoded, or a malformed escape".into());
-            };
-            if key.is_empty() {
-                return Err("its query holds an entry with no key".into());
-            }
-            if query.iter().any(|(held, _)| *held == key) {
-                return Err("its query repeats a key".into());
-            }
-            query.push((key, value));
-        }
-        query.sort_by(|a, b| compare_code_units(&a.0, &b.0));
-        Ok(query)
-    }
-
-    /// The canonical text of a URL.
+    /// The text of a URL: the text it was read from.
     pub fn write(url: &Url) -> String {
-        let mut text = format!("{}:", url.scheme);
-        if let Some(host) = &url.host {
-            text.push_str("//");
-            if let Some(user) = &url.user {
-                text.push_str(&escape(user, false));
-                if let Some(password) = &url.password {
-                    text.push(':');
-                    text.push_str(&escape(password, false));
-                }
-                text.push('@');
-            }
-            if host.contains(':') {
-                text.push_str(&format!("[{host}]"));
-            } else {
-                text.push_str(&escape(host, false));
-            }
-            if let Some(port) = url.port {
-                text.push_str(&format!(":{port}"));
-            }
-        }
-        if let Some(path) = &url.path {
-            text.push_str(&escape(path, true));
-        }
-        if let Some(query) = url.query.as_ref().filter(|query| !query.is_empty()) {
-            let mut pairs = query.clone();
-            pairs.sort_by(|a, b| compare_code_units(&a.0, &b.0));
-            let written: Vec<String> =
-                pairs.iter().map(|(key, value)| format!("{}={}", escape(key, false), escape(value, false))).collect();
-            text.push('?');
-            text.push_str(&written.join("&"));
-        }
-        text
+        url.text.clone()
     }
 
-    /// The members a URL holds, by name — the object form its text is written from.
+    /// The URL `reference` names, resolved against `base` by WHATWG "parse with base",
+    /// or `None` when it names none.
+    pub fn resolve(base: &Url, reference: &str) -> Option<Url> {
+        let resolved = url::Url::parse(&base.text).ok()?.join(reference).ok()?;
+        read(resolved.as_str()).ok()
+    }
+
+    /// The members a URL holds, by name — the object form a URL is built from.
     pub fn members(url: &Url) -> Map<String, Value> {
         let mut out = Map::new();
         out.insert("scheme".into(), url.scheme.clone().into());
@@ -547,35 +428,45 @@ pub mod url_text {
         if let Some(query) = &url.query {
             out.insert(
                 "query".into(),
-                Value::Object(query.iter().map(|(k, v)| (k.clone(), Value::String(v.clone()))).collect()),
+                Value::Object(
+                    query
+                        .iter()
+                        .map(|(key, values)| (key.clone(), Value::Array(values.iter().cloned().map(Value::String).collect())))
+                        .collect(),
+                ),
             );
         }
+        if let Some(fragment) = &url.fragment {
+            out.insert("fragment".into(), fragment.clone().into());
+        }
         out
+    }
+
+    fn port_of(value: &Value) -> Option<i64> {
+        match value {
+            Value::Number(number) => {
+                number.as_i64().or_else(|| number.as_f64().filter(|f| f.fract() == 0.0 && f.abs() < 1e6).map(|f| f as i64))
+            }
+            _ => None,
+        }
     }
 
     /// Why one member's value cannot stand in a URL, or `None` when it can.
     fn member_refusal(name: &str, value: &Value) -> Option<String> {
         match name {
-            "port" => {
-                let port = match value {
-                    Value::Number(number) => number
-                        .as_i64()
-                        .or_else(|| number.as_f64().filter(|f| f.fract() == 0.0 && f.abs() < 1e6).map(|f| f as i64)),
-                    _ => None,
-                };
-                (!port.is_some_and(|port| (1..=65535).contains(&port)))
-                    .then(|| "its 'port' member is not an integer from 1 to 65535".to_string())
-            }
+            "port" => (!port_of(value).is_some_and(|port| (0..=65535).contains(&port)))
+                .then(|| "its 'port' member is not an integer from 0 to 65535".to_string()),
             "query" => {
+                let not_a_map = || Some("its 'query' member is not a map of strings to lists of strings".to_string());
                 let Value::Object(entries) = value else {
-                    return Some("its 'query' member is not a map of strings to strings".into());
+                    return not_a_map();
                 };
-                for (key, held) in entries {
-                    if key.is_empty() {
-                        return Some("its 'query' member holds an entry with no key".into());
-                    }
-                    if !held.is_string() {
-                        return Some("its 'query' member is not a map of strings to strings".into());
+                for held in entries.values() {
+                    let Value::Array(values) = held else {
+                        return not_a_map();
+                    };
+                    if !values.iter().all(Value::is_string) {
+                        return not_a_map();
                     }
                 }
                 None
@@ -595,8 +486,19 @@ pub mod url_text {
         }
     }
 
+    fn path_refusal(path: &str, authority: bool) -> Option<&'static str> {
+        if authority && !path.is_empty() && !path.starts_with('/') {
+            return Some("its path must begin with '/' when it has a host");
+        }
+        if !authority && path.starts_with("//") {
+            return Some("its path may not begin with '//' when it has no host");
+        }
+        None
+    }
+
     /// The URL an object of members builds, or why it builds none — the Node codec's
-    /// `composeUrl`, refusal for refusal.
+    /// `composeUrl`, refusal for refusal. Its text is the WHATWG serialization of the
+    /// URL the escaped members write.
     pub fn compose(members: &Map<String, Value>) -> Result<Url, String> {
         for name in members.keys() {
             if !MEMBER_NAMES.contains(&name.as_str()) {
@@ -625,24 +527,50 @@ pub mod url_text {
         if let Some(refusal) = path_refusal(&path, host.is_some()) {
             return Err(refusal.into());
         }
-        let query = members.get("query").and_then(Value::as_object).map(|entries| {
-            let mut pairs: Vec<(String, String)> =
-                entries.iter().map(|(key, value)| (key.clone(), value.as_str().unwrap_or_default().to_string())).collect();
-            pairs.sort_by(|a, b| compare_code_units(&a.0, &b.0));
-            pairs
-        });
-        Ok(Url {
-            scheme: scheme.to_ascii_lowercase(),
-            host,
-            port: members.get("port").and_then(|value| match value {
-                Value::Number(number) => number.as_i64().or_else(|| number.as_f64().map(|f| f as i64)),
-                _ => None,
-            }).map(|port| port as u16),
-            user: text("user"),
-            password: text("password"),
-            path: Some(path).filter(|path| !path.is_empty()),
-            query: query.filter(|query| !query.is_empty()),
-        })
+        let mut written = format!("{}:", scheme.to_ascii_lowercase());
+        if let Some(host) = &host {
+            written.push_str("//");
+            if let Some(user) = text("user") {
+                written.push_str(&escape(&user, false));
+                if let Some(password) = text("password") {
+                    written.push(':');
+                    written.push_str(&escape(&password, false));
+                }
+                written.push('@');
+            }
+            if host.contains(':') {
+                written.push_str(&format!("[{host}]"));
+            } else {
+                written.push_str(&escape(host, false));
+            }
+            if let Some(port) = members.get("port").and_then(port_of) {
+                written.push_str(&format!(":{port}"));
+            }
+        }
+        written.push_str(&escape(&path, true));
+        if let Some(query) = members.get("query").and_then(Value::as_object) {
+            let mut ordered: Vec<(&String, &Value)> = query.iter().collect();
+            ordered.sort_by(|(a, _), (b, _)| js_key_order(a, b));
+            let pairs: Vec<String> = ordered
+                .into_iter()
+                .flat_map(|(key, values)| {
+                    values.as_array().into_iter().flatten().filter_map(Value::as_str).map(move |value| {
+                        format!("{}={}", escape(key, false), escape(value, false))
+                    })
+                })
+                .collect();
+            written.push('?');
+            written.push_str(&pairs.join("&"));
+        }
+        if let Some(fragment) = text("fragment") {
+            written.push('#');
+            written.push_str(&escape(&fragment, false));
+        }
+        let parsed = url::Url::parse(&written).map_err(|_| {
+            "its members do not form a URL the WHATWG URL Standard reads (a host its scheme refuses, or no host for a scheme that needs one)"
+                .to_string()
+        })?;
+        read(parsed.as_str())
     }
 }
 
@@ -711,8 +639,9 @@ mod tests {
     }
 
     /// The shared vectors of `sdk/value-types/encodings/url-text.json`, which the Node
-    /// SDK runs too: every text read to its members or refused with its reason, every
-    /// object of members built or refused, and every value written canonically.
+    /// SDK runs too: every text read to its members and written back as itself, or
+    /// refused with its reason; every object of members built to its text or refused;
+    /// every reference resolved against its base to its text or to none.
     #[test]
     fn answers_the_shared_url_text_vectors() {
         use serde_json::Value;
@@ -725,9 +654,11 @@ mod tests {
                 (Err(refusal), Some(expected)) => assert_eq!(refusal, expected.as_str().unwrap(), "{text}"),
                 (Ok(url), None) => {
                     assert_eq!(members_of(&url), row["members"], "{text}");
-                    let canonical = url_text::write(&url);
-                    assert_eq!(canonical, row["canonical"].as_str().unwrap(), "{text}");
-                    assert_eq!(url_text::read(&canonical), Ok(url), "{text}");
+                    let keys = |members: &Value| -> Vec<String> {
+                        members["query"].as_object().map(|q| q.keys().cloned().collect()).unwrap_or_default()
+                    };
+                    assert_eq!(keys(&members_of(&url)), keys(&row["members"]), "{text}");
+                    assert_eq!(url_text::write(&url), text, "{text}");
                 }
                 (answer, _) => panic!("{text}: answered {answer:?} where the vector records {row}"),
             }
@@ -736,9 +667,14 @@ mod tests {
             let members = row["members"].as_object().unwrap();
             match (url_text::compose(members), row.get("refusal")) {
                 (Err(refusal), Some(expected)) => assert_eq!(refusal, expected.as_str().unwrap(), "{row}"),
-                (Ok(url), None) => assert_eq!(url_text::write(&url), row["canonical"].as_str().unwrap(), "{row}"),
+                (Ok(url), None) => assert_eq!(url_text::write(&url), row["text"].as_str().unwrap(), "{row}"),
                 (answer, _) => panic!("answered {answer:?} where the vector records {row}"),
             }
+        }
+        for row in vectors["resolve"].as_array().unwrap() {
+            let base = url_text::read(row["base"].as_str().unwrap()).unwrap();
+            let resolved = url_text::resolve(&base, row["reference"].as_str().unwrap()).map(|url| url_text::write(&url));
+            assert_eq!(resolved.as_deref(), row["resolved"].as_str(), "{row}");
         }
     }
 

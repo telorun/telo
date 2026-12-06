@@ -63,7 +63,7 @@ access:
       user: postgres
       password: postgres
       path: /postgres
-      query: { options: "-c search_path=public" }
+      query: { options: ["-c search_path=public"] }
 ---
 # The suite reads what it writes, so it must start from nothing — including the
 # ledger, which lives in the same namespace, or a previous run's declaration
