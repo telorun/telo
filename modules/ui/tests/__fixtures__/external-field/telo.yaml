@@ -8,7 +8,7 @@ metadata:
   description: >-
     Test fixture: a star rating field, a slider over a bounded number.
 imports: { Ui: ../../.. }
-exports: { kinds: [Rating] }
+exports: { kinds: [Rating, Attachment] }
 ---
 kind: Telo.Definition
 metadata:
@@ -38,3 +38,22 @@ schema:
           || Ui.controlFits('slider', m.properties[self.property], null))
       code: STARS_RATING_UNBOUNDED
       message: rates a property that is not a number declaring `minimum` and `maximum`.
+---
+kind: Telo.Definition
+metadata: { name: Attachment, description: A form field entering exactly one file. }
+capability: Telo.Invocable
+extends: Ui.Field
+controllers: [pkg:telo/local/js?path=./rating.mjs#Attachment]
+schema:
+  type: object
+  additionalProperties: false
+  properties: {}
+  x-telo-referrer-rules:
+    - referrer: Ui.Form
+      resolve: [/model]
+      condition: !cel >-
+        cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
+          !has(m.properties) || !(self.property in m.properties)
+          || Ui.fileCardinality(m.properties[self.property]) == 'one')
+      code: STARS_ATTACHMENT_NOT_ONE_FILE
+      message: enters a property that is not exactly one file.

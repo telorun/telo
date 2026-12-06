@@ -123,6 +123,8 @@ messages:
   format: 有効な {$format} ではありません
   additionalProperties: ここでは想定されていません
   propertyNames: "許可されていない名前があります: {$propertyName}"
+  maxBytes: "{$name} は {$limit} を超えています。"
+  mediaTypes: "{$name} は次のいずれの形式でもありません: {$allowed}。"
   chatMessage: "メッセージ"
   chatComposerHint: "Enter で送信、Shift+Enter で改行"
   chatSend: "送信"
@@ -210,3 +212,8 @@ messages:
   removeEntry: "エントリを削除"
   duplicateKey: "他のエントリが同じキーを持っています"
   emptyKey: "キーが必要です"
+  fileChoose: "ファイルを選択"
+  fileChooseMultiple: "複数のファイルを選択"
+  fileDrop: "ここにファイルをドロップ"
+  fileDropMultiple: "ここに複数のファイルをドロップ"
+  fileRemove: "{$name} を削除"

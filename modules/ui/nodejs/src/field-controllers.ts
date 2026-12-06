@@ -16,6 +16,7 @@ import { labelOf, plainTypes, type JsonSchema } from "./model-schema.js";
 import { descriptionOf } from "./spec-texts.js";
 import { isOptionSource, type OptionSourceSpec } from "./option-source.js";
 import { dialogSpec, isSurface } from "./surface-spec.js";
+import { fileCardinality, heldKind } from "./file-property.js";
 import { dateRangeEntryProblems, dateRangeEntrySpec, type DateRangeEntryConfig } from "./date-range-presets.js";
 
 const options = (value: unknown, resource: FieldResource, ctx: ResourceContext): Promise<OptionSourceSpec> =>
@@ -53,6 +54,31 @@ export const PickerFieldController = fieldController<FieldResource & { options: 
     return { problems, spec: { ...baseSpec("picker", resource, property), options: source, surface } };
   },
 );
+
+type FileResource = FieldResource & { display?: "button" | "dropzone" | null; mediaTypes?: string[] | null; maxBytes?: number | bigint | null };
+
+export const FileFieldController = fieldController<FileResource>(async (resource, property) => {
+  const cardinality = fileCardinality(property);
+  const problems: FieldProblem[] =
+    cardinality === undefined
+      ? [
+          {
+            code: "UI_FILE_PROPERTY_INVALID",
+            message: `enters '${resource.property}', which is ${heldKind(property)}; a file field enters a byte stream ('x-telo-type: { name: Telo.Stream, of: Telo.Bytes }') or a list of them. Give the property that type, or enter it with another field kind.`,
+          },
+        ]
+      : [];
+  return {
+    problems,
+    spec: {
+      ...baseSpec("file", resource, property),
+      display: resource.display ?? "button",
+      multiple: cardinality === "many",
+      mediaTypes: resource.mediaTypes ?? null,
+      maxBytes: resource.maxBytes == null ? null : Number(resource.maxBytes),
+    },
+  };
+});
 
 type DateRangeResource = FieldResource & DateRangeEntryConfig;
 

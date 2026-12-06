@@ -1,0 +1,9 @@
+units:
+  analyzer: Fixed
+body: 'A plain chain at a CEL slot is held to the slot by the declared node it reads, as
+  a literal or a computed value is: `pathParams: { id: !cel "input.flag" }` over a
+  `type: [string, integer, "null"]` slot, which passed `telo check`, is now
+  `CEL_TYPE_ERROR`. Schema comparison reads a `type` list as the types it names, a value
+  type with no plain JSON form (a byte stream) fits a slot of its own type and no slot
+  whose plain form is JSON data, and a map member is held to every `patternProperties`
+  entry its name matches. A binding that was always wrong now fails `telo check`.'

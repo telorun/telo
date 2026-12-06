@@ -346,10 +346,11 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
     title: "Serializable",
     description:
       "On a slot holding a shape (a reference slot with `use: schema`, or a JSON-Schema-valued field): " +
-      "values of that shape are stored or serialized, so it may hold no live value at any depth. " +
-      "A shape holding one is refused where the resource names it, and when the resource is created. Only `true`.",
-    type: "boolean",
-    const: true,
+      "`true` — values of that shape are stored or serialized, so it may hold no live value at any depth; " +
+      "`multipart/form-data` — they are sent as a multipart body, so only a top-level byte stream, or a " +
+      "top-level list of them, may be live. A shape holding any other is refused where the resource names " +
+      "it, and when the resource is created.",
+    enum: [true, "multipart/form-data"],
   },
   "x-telo-raises": {
     title: "Raises",

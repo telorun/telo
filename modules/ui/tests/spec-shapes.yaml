@@ -240,6 +240,7 @@ steps:
               consumed: []
               invalidates: []
               concurrency: parallel
+              contentType: application/json
             inputs: {}
             label: { set: Ui.Translations, key: save }
             prompt: null

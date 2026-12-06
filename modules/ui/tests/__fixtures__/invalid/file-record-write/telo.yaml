@@ -1,0 +1,57 @@
+# Files in a record editor's write, refused whatever the write shapes declare:
+# a create shape declaring the same file, an open create shape, and an edit
+# with `record.key`. `telo check` reports every one here; a consumer's own check
+# sees none of them, so there each is refused when it is first read.
+kind: Telo.Library
+metadata:
+  name: UiInvalidFileRecordWrite
+  version: 1.0.0
+  description: >-
+    Test fixture holding record-editor forms whose model holds a file, each
+    over a different write shape.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+exports: { resources: [createDeclared, createOpen, editDeclared] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Document }
+schema:
+  type: object
+  properties:
+    title: { type: string }
+    file: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+---
+kind: Ui.CollectionSource
+metadata: { name: declaring }
+basePath: /api/documents
+collection:
+  kind: DataModel.Collection
+  model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: integer }, title: { type: string } } } }
+  schemas: { create: !ref Document, update: !ref Document }
+  query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: open }
+basePath: /api/notes
+collection:
+  kind: DataModel.Collection
+  model: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: integer } } } }
+  schemas: { create: { kind: Telo.JsonSchema, schema: { type: object } } }
+  query: { filters: [], sort: [] }
+---
+kind: Ui.Form
+metadata: { name: createDeclared }
+model: !ref Document
+record: { source: !ref declaring }
+fields: [title, { kind: Ui.FileField, property: file }]
+---
+kind: Ui.Form
+metadata: { name: createOpen }
+model: !ref Document
+record: { source: !ref open }
+fields: [title, { kind: Ui.FileField, property: file }]
+---
+kind: Ui.Form
+metadata: { name: editDeclared }
+model: !ref Document
+record: { source: !ref declaring, key: 7 }
+fields: [title, { kind: Ui.FileField, property: file }]

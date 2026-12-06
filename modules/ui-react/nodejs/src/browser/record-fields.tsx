@@ -1,4 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { FileField, refusalsOf } from "./file-field.js";
+import { ChosenFiles } from "./file-entry.js";
 import { clockBindings, useClockPlace, useClockSite } from "./clock-site.js";
 import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { holds, type Binding } from "./delegated.js";
@@ -34,7 +36,7 @@ export const LONGER_THAN: Record<LengthUnit, string> = {
 /** One field of a record being entered, as the page document says: tagged by
  *  `type`, drawn while `visible` holds, in the group it names. */
 export interface Field {
-  type: "input" | "choice" | "picker" | "dateRange" | "parsedText" | "object" | "keyValue";
+  type: "input" | "choice" | "picker" | "dateRange" | "parsedText" | "object" | "keyValue" | "file";
   property: string;
   label: WireText;
   /** Drawn under the control as its hint. */
@@ -61,6 +63,11 @@ export interface Field {
   model?: JsonSchema;
   fields?: Field[];
   groups?: Group[];
+  /** A file field's look, whether it holds a list of files, and what it refuses before the model does. */
+  display?: "button" | "dropzone";
+  multiple?: boolean;
+  mediaTypes?: string[] | null;
+  maxBytes?: number | null;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -306,6 +313,8 @@ function entered(value: unknown, field: Field, schema: JsonSchema): unknown {
   if (field.type === "choice" || field.type === "picker") return chosenOf(value);
   if (field.type === "dateRange") return enteredRange(value, field);
   if (field.type === "parsedText") return parsedEntryOf(value);
+  // A file is never kept nor started from: a field holds the files picked in this form.
+  if (field.type === "file") return new ChosenFiles();
   const view = viewOf(schema);
   if (view !== schema && value !== null && value !== undefined && !ofBranch(value, view)) return new HeldValue(value);
   schema = view;
@@ -366,6 +375,7 @@ function stored(value: unknown, field: Field, schema: JsonSchema, roots: Roots):
     return chosen[0];
   }
   if (field.type === "parsedText") return (value as ParsedEntry).value;
+  if (field.type === "file") return (value as ChosenFiles).stored(field.multiple === true);
   if (field.type === "dateRange") {
     const range = value as RangeValue;
     if (range.from === "" && range.to === "") return undefined;
@@ -963,7 +973,12 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
   const property = viewOf(declared);
   const value = values[field.property];
   // A held value whose text could not be written is said on the field, as a refused text is.
-  const error = errors[placeKey([...prefix, field.property])] ?? (field.type === "parsedText" ? (value as ParsedEntry).error : undefined);
+  const refused = field.type === "file" ? refusalsOf(value as ChosenFiles, say) : [];
+  const findings = [errors[placeKey([...prefix, field.property])] ?? (field.type === "parsedText" ? (value as ParsedEntry).error : undefined), ...refused].filter(
+    (message): message is string => message !== undefined,
+  );
+  const error = findings.length > 0 ? findings.join(" ") : undefined;
+  const wrapper = useRef<HTMLDivElement>(null);
   const controlId = `${id}-${field.property}`;
   const set = (next: unknown) => onChange(field.property, next, "choice");
   const type = (next: unknown) => onChange(field.property, next, "typed");
@@ -989,7 +1004,7 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
   );
   return (
     // Leaving a field commits what was typed in it.
-    <div data-telo-part="field" data-invalid={error ? "true" : undefined} onBlur={commit}>
+    <div ref={wrapper} data-telo-part="field" data-invalid={error ? "true" : undefined} onBlur={commit}>
       {!ownLabel && field.type !== "dateRange" && !nestedRecord && label}
       {field.type === "object" ? (
         <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>
@@ -1013,6 +1028,15 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
           roots={roots}
           chosen={value as unknown[]}
           invalid={error !== undefined}
+          onChange={set}
+        />
+      ) : field.type === "file" ? (
+        <FileField
+          field={field}
+          semantics={semantics}
+          value={value as ChosenFiles}
+          maxItems={field.multiple === true && typeof declared.maxItems === "number" ? declared.maxItems : null}
+          wrapper={wrapper}
           onChange={set}
         />
       ) : field.type === "dateRange" ? (

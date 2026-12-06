@@ -1,0 +1,41 @@
+# Files below the top of a record that is sent: a file field inside an object
+# field over a byte stream, and a mutation input holding a file one level down.
+# `telo check` reports both.
+kind: Telo.Library
+metadata:
+  name: UiInvalidFileNested
+  version: 1.0.0
+  description: >-
+    Test fixture holding forms and a mutation that each place a file where it
+    cannot be sent as a part of its own.
+imports: { Ui: ../../../../ }
+---
+kind: Telo.JsonSchema
+metadata: { name: ScannedAddress }
+schema:
+  type: object
+  properties:
+    street: { type: string }
+    scan: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+---
+kind: Ui.Form
+metadata: { name: objectFieldStream }
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { address: { $ref: "telo:UiInvalidFileNested/ScannedAddress" } } }
+fields:
+  - kind: Ui.ObjectField
+    property: address
+    model: !ref ScannedAddress
+    fields: [street, { kind: Ui.FileField, property: scan }]
+---
+kind: Ui.Mutation
+metadata: { name: nestedFile }
+inputModel:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      name: { type: string }
+      meta: { type: object, properties: { file: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } } }
+url: /api/uploads

@@ -4,7 +4,7 @@ metadata:
   version: 1.0.0
   categories: [Streaming, Data, Transport]
   description: |
-    Load a CSV of accounts through a multipart file upload and download the stored rows as a stream in the format you ask for, NDJSON or server-sent events. A page lists the rows and links the download; the wire format is chosen by the route, not the handler.
+    Load CSV files of accounts from a page's upload form and download the stored rows as a stream in the format you ask for, NDJSON or server-sent events. A page lists the rows and links the download; the wire format is chosen by the route, not the handler.
 
     The import route declares its body as a stream of bytes, which is what a multipart body is, and the decoder is an ordinary resource. The export handler produces a stream of records and knows nothing about NDJSON or SSE: the route lists an encoder per media type, `Accept` picks one, and `mode: stream` writes the response as it is produced.
 lang: en
@@ -51,6 +51,20 @@ metadata: { name: migrate }
 connection: !ref db
 tables:
   - !ref accounts
+---
+# Named: the form's model and the mutation's input are one shape.
+kind: Telo.JsonSchema
+metadata: { name: ImportRequest }
+schema:
+  type: object
+  required: [files]
+  properties:
+    files:
+      type: array
+      title: CSV files of name,plan lines
+      minItems: 1
+      maxItems: 5
+      items: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
 ---
 kind: Sql.Command
 metadata: { name: exec }
@@ -136,13 +150,15 @@ steps:
     inputs:
       input: !cel "inputs.body"
       contentType: !cel "inputs.contentType"
+      maxPartBytes: 1048576
   # Splitting in CEL keeps the parsing visible in the manifest — a real CSV,
   # with quoting and embedded separators, wants a codec rather than an
   # expression.
   - name: lines
     invoke: !ref splitLines
     inputs:
-      text: !cel "string(steps.parts.result.parts[0].content)"
+      text: !cel >-
+        steps.parts.result.parts.filter(p, has(p.name) && p.name == 'files').map(p, string(p.content)).join('\n')
   - name: store
     invoke: !ref insertRows
     inputs:
@@ -220,7 +236,24 @@ mounts:
           width: contained
           children:
             - { type: text, text: Import, style: title }
-            - { type: text, text: "Send a CSV of name,plan lines as a multipart upload to POST /api/import. The README shows the curl command.", style: muted }
+            - type: composite
+              ref:
+                kind: Ui.Form
+                model: !ref ImportRequest
+                fields:
+                  - { kind: Ui.FileField, property: files, display: dropzone, mediaTypes: [text/csv], maxBytes: 1048576 }
+                onSubmit:
+                  mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref ImportRequest
+                    outputModel:
+                      kind: Telo.JsonSchema
+                      schema: { type: object, required: [imported], properties: { imported: { type: integer } } }
+                    url: /api/import
+                    invalidates: [/api/accounts]
+                  inputs: { files: !cel "values.files" }
+                  label: Import
+                afterSubmit: again
             - { type: text, text: Rows, style: title }
             - type: query
               query:
@@ -268,6 +301,8 @@ routes:
         # decoder intact, and it is declared rather than configured on the
         # server.
         body: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+    # Five files of at most 1 MiB, plus framing.
+    maxBodyBytes: 5300000
     handler: !ref importAccounts
     inputs:
       body: !cel "request.body"

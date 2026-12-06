@@ -1,5 +1,5 @@
 /**
- * `@telorun/ui-react-radix`: fifteen controls of `ui_react_controls-6` drawn
+ * `@telorun/ui-react-radix`: fifteen controls of `ui_react_controls-7` drawn
  * on Radix's primitives and Lucide's icons — the eleven layer controls as one
  * stack and the toaster beside it, the box, the list, the tabs and the glyph.
  * One copy of the primitives holds every layer a page opens, so they compose

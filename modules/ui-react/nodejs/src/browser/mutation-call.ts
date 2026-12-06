@@ -2,6 +2,7 @@ import { createContext } from "react";
 import type { Size } from "../contract/ui-react-controls.js";
 import { addressReads, resolveRefresh, resolveRequest, type AddressWire } from "./address-wire.js";
 import { readsRoot, type Binding } from "./delegated.js";
+import { multipartBody } from "./multipart-body.js";
 import { documentRoots, extendRoots, type Roots } from "./scope.js";
 import { destinationReads, openDestination, resolveDestination, type DestinationContext, type DestinationWire } from "./destination.js";
 import type { Host } from "./host.js";
@@ -31,6 +32,8 @@ export interface MutationSpec {
   /** The request targets announced after a success. */
   invalidates: AddressWire[];
   concurrency: "parallel" | "serial";
+  /** How the body is encoded: JSON, `multipart/form-data` where the input holds a file, none for a `DELETE`. Absent from a document served before it was computed, which is JSON. */
+  contentType?: "application/json" | "multipart/form-data" | null;
 }
 
 /** What a call asks before it runs: the shape of the entries and the fields entering them. */
@@ -97,11 +100,16 @@ const valued = (value: unknown): boolean => value !== undefined && value !== nul
 /**
  * The mutation contract's request: the method to the target, a `DELETE` with no
  * body, any other with the input's valued properties minus the consumed ones
- * as JSON. Whatever the mutation answered is returned; no answer at all is thrown.
+ * as JSON, or as `multipart/form-data` where the mutation's `contentType` says
+ * so. Whatever the mutation answered is returned; no answer at all is thrown.
  */
 export async function requestMutation(host: Host, url: string, mutation: MutationSpec, input: Record<string, unknown>): Promise<Response> {
   if (mutation.method === "DELETE") return host.fetch(url, { method: "DELETE" });
   const body = Object.fromEntries(Object.entries(input).filter(([property, value]) => !mutation.consumed.includes(property) && valued(value)));
+  if (mutation.contentType === "multipart/form-data") {
+    const multipart = multipartBody(body);
+    return host.fetch(url, { method: mutation.method, headers: { "content-type": multipart.contentType }, body: multipart.body });
+  }
   return host.fetch(url, { method: mutation.method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 }
 

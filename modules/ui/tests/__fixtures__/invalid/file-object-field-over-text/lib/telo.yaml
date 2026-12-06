@@ -1,0 +1,27 @@
+# A file field inside an object field over a property holding text. `telo
+# check` reports it here; a consumer's own check sees none of it, so there it
+# is refused when the form is first read.
+kind: Telo.Library
+metadata:
+  name: UiInvalidFileObjectFieldOverText
+  version: 1.0.0
+  description: Test fixture exporting a form whose object field enters a text property with a file field.
+imports: { Ui: ../../../../../ }
+exports: { resources: [objectFieldText] }
+---
+kind: Telo.JsonSchema
+metadata: { name: TypedAddress }
+schema:
+  type: object
+  properties: { street: { type: string }, scan: { type: string } }
+---
+kind: Ui.Form
+metadata: { name: objectFieldText }
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { address: { $ref: "telo:UiInvalidFileObjectFieldOverText/TypedAddress" } } }
+fields:
+  - kind: Ui.ObjectField
+    property: address
+    model: !ref TypedAddress
+    fields: [street, { kind: Ui.FileField, property: scan }]

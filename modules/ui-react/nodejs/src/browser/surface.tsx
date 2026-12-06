@@ -44,12 +44,14 @@ interface SurfaceProps {
 
 /** The state a surface's root carries, as the styling contract documents it. */
 const attributes = (spec: SurfaceSpec): Record<string, string> => {
+  // A dialog or a drawer is modal unless it says otherwise; the window's file drop finds the topmost modal by this.
+  const modal = spec.modal ?? (spec.type === "dialog" || spec.type === "drawer" ? true : undefined);
   const held: Record<string, string | undefined> = {
     "data-surface": spec.type,
     "data-side": spec.side,
     "data-size": spec.size,
     "data-align": spec.align,
-    "data-modal": spec.modal === undefined ? undefined : String(spec.modal),
+    "data-modal": modal === undefined ? undefined : String(modal),
   };
   return Object.fromEntries(Object.entries(held).filter((entry): entry is [string, string] => entry[1] !== undefined));
 };
@@ -293,7 +295,7 @@ export function Confirmation({ title, description, confirm, danger = true, cance
   // A question with nothing under it is its own description.
   const describedBy = description === undefined ? `${id}-header` : `${id}-description`;
   return (
-    <Question open labelledBy={titleId} describedBy={describedBy} attributes={{ "data-surface": "confirmation" }} onOpenChange={(open) => open || onClose()}>
+    <Question open labelledBy={titleId} describedBy={describedBy} attributes={{ "data-surface": "confirmation", "data-modal": "true" }} onOpenChange={(open) => open || onClose()}>
       <div data-telo-part="surface-header" id={`${id}-header`}>
         <h2 data-telo-part="surface-title" id={titleId}>
           {title}

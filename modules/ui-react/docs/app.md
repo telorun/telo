@@ -800,6 +800,34 @@ delete. A [`button` node](#buttons) and a markdown node's
   `warnLongerThan` is warned of. Today is the page's server clock in the
   delivered zone; a field resolves a preset when it starts and when one is
   chosen, so midnight never moves what it holds.
+- **File fields.** A `file` field draws `FileInput` and holds the files picked in
+  the form, never read back from the address or a store and never started from
+  `initialValues`; `values.<property>` carries them unchanged — a `File` for a
+  single-file property, a list for a list property. What a pick or a drop
+  admits is the same in every renderer (`conformance/file-admission.json`):
+  a file's media type is the one its extension maps to in Telo's extension
+  table, else the browser's non-empty type, else none — and a file with none is
+  admitted, the server judging. Each file is checked against the field's
+  `mediaTypes`, then `maxBytes`, the first failure its one finding; passing
+  files are appended up to the model's `maxItems`, each beyond it refused
+  under one `maxItems` finding, and a single-file field replaces its file by a
+  passing one and keeps it through a failing file or several at once. The
+  refusals are worded by `ui`'s validation texts, drawn after the model's
+  findings with the control marked invalid until the field's next pick, drop or
+  removal or until the form's values are replaced, and never block a submit.
+  The picker is filtered by the media types and every extension the table maps
+  to them; an entry with none, `*/*`, or no `mediaTypes` sets no filter.
+- **The window's drop.** While any file field is drawn the renderer listens, once
+  for the document, to files dragged over and dropped on the window, and takes the
+  browser's default of opening a dropped file; with none drawn it attaches
+  nothing and intercepts nothing. A drop on a field goes to that field; one
+  anywhere else goes to a field of the topmost interactive layer — the open
+  modal's, an open prompt's winning, else the page's; a field hidden by
+  `visible` is not one — the one holding the focus, else the one used last,
+  else the first in document order, which draws its drop mark (`dropping`)
+  while files are held over the window. Only drags carrying files are handled,
+  and a drop an element already took, as `Ui.Chat`'s message box does, is left
+  alone.
 - **Option sources.** Every request sends the source's `pageSize` as `limit`.
   While a filter the source reads from `values` holds nothing, it reads and
   offers nothing; when one changes it reads from its first page again. A
@@ -834,7 +862,15 @@ Every place that runs a [`Ui.Mutation`](https://hub.telo.run/module/oci/ghcr.io/
   put under the mount (mounted at `/admin`, a url `/api/reports` is sent to
   `/admin/api/reports`). `POST`, `PUT` and `PATCH` send
   `content-type: application/json` and the record's properties that hold a
-  value, less the ones the url `consumed`; `{}` when none remain. `DELETE`
+  value, less the ones the url `consumed`; `{}` when none remain. A mutation
+  whose `contentType` is `multipart/form-data` sends a multipart body instead,
+  built by the renderer under a boundary of its own
+  (`content-type: multipart/form-data; boundary=…`): one part per property that holds a value — a
+  file a file part named by the property, carrying its name and the media type
+  worked out as above (`application/octet-stream` when none), a list of files or
+  scalars repeated parts in list order, a string a text part, any other value one
+  `application/json` part holding its JSON text. There is no upload progress;
+  a long upload holds the mutation's serial queue. `DELETE`
   sends no body and no content type. A url that does not resolve sends nothing
   and draws the `failure` tree with `ERR_UI_ADDRESS_UNRESOLVED`. The record is
   judged against the mutation's input model first: one it refuses is not sent.

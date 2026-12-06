@@ -815,6 +815,8 @@ targets:
   - !ref crossingForward
   - !ref schemaNotSerializable
   - !ref schemaNotSerializableAtRuntime
+  - !ref schemaNotMultipart
+  - !ref schemaNotMultipartAtRuntime
   - !ref restInputsLive
   - !ref restInputsLiveAtRuntime
   - !ref restInputsInvalid
@@ -8827,6 +8829,24 @@ expect:
   errors:
     - { code: SCHEMA_NOT_SERIALIZABLE, message: "Self.Box/box: 'shape' names a shape whose values are stored or serialized, but it holds a live Telo.Stream at /parts/* — a live value exists once, as it is consumed, so it cannot be written down and read back. Declare that member as the data it carries instead." }
   runFails: "[ERR_SCHEMA_NOT_SERIALIZABLE] RuntimeError: SchemaNotSerializableLib.Box/box: 'shape' names a shape whose values are stored or serialized, but it holds a live Telo.Stream at /parts/*"
+---
+# A slot marked `x-telo-serializable: multipart/form-data` names a shape holding
+# a top-level list of byte streams, sent as parts, and a byte stream one level
+# down: the analyzer and the kernel refuse the nested one alone, through one walk.
+kind: Assert.Manifest
+metadata: { name: schemaNotMultipart }
+source: ./__fixtures__/check-run-agreement/schema-not-multipart/lib/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_NOT_SERIALIZABLE, message: "Self.Form/form: 'shape' names a shape sent as multipart/form-data, but it holds a live Telo.Stream at /meta/scan — only a top-level byte stream, or a top-level list of them, is sent as a part of its own; move it there, or declare it as the data it carries." }
+---
+kind: Assert.Manifest
+metadata: { name: schemaNotMultipartAtRuntime }
+source: ./__fixtures__/check-run-agreement/schema-not-multipart/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_NOT_SERIALIZABLE, message: "Self.Form/form: 'shape' names a shape sent as multipart/form-data, but it holds a live Telo.Stream at /meta/scan" }
+  runFails: "[ERR_SCHEMA_NOT_SERIALIZABLE] RuntimeError: SchemaNotMultipartLib.Form/form: 'shape' names a shape sent as multipart/form-data, but it holds a live Telo.Stream at /meta/scan — only a top-level byte stream, or a top-level list of them, is sent as a part of its own; move it there, or declare it as the data it carries."
 ---
 # A slot leaving its target's remaining inputs to per-call data (`restInputs:
 # data`) wired to a target whose remaining member is a live stream: refused at

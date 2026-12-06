@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: []
 packages: [modules/ui, modules/ui-react, modules/ui-react-radix, modules/ui-react-conformance, examples, docs/guides, apps/authoring-agent, apps/hub]
@@ -30,18 +30,25 @@ The validation story has the same gap: a form cannot say "this field takes up to
 - `Ui.FileField.maxBytes` — the largest file the field accepts, checked in the browser.
 - `file` — the field-spec tag `ui` hands the renderer for a `Ui.FileField`, with members `property`, `label`, `description`, `labels`, `display`, `multiple`, `mediaTypes`, `maxBytes`.
 - `Ui.MutationSpec.contentType` — `application/json`, `multipart/form-data`, or null for a `DELETE`; computed by `ui`.
-- `FileInput` — a non-layer control of `ui_react_controls-6` drawing the file field in both looks.
+- `FileInput` — a non-layer control of `ui_react_controls-7` drawing the file field in both looks.
 - Parts `files`, `files-choose`, `files-dropzone`, `files-drop`, `file`, `file-name`, `file-size`, `file-remove` — `FileInput`'s theme-visible parts (with the existing `icon` sub-part, and `data-size` / `data-invalid` on `files`).
 - `UI_FILE_PROPERTY_INVALID` / `ERR_UI_FILE_PROPERTY_INVALID` — a `Ui.FileField` over a property that is not a byte stream or a list of them.
 - `UI_FORM_AUTOSAVE_FILE_UNSUPPORTED` / `ERR_UI_FORM_AUTOSAVE_FILE_UNSUPPORTED` — an `autosave` whose mutation's input holds a file.
 - `UI_STATE_FIELD_NOT_KEPT` / `ERR_UI_STATE_FIELD_NOT_KEPT` — a form's `state.fields` or a filter bar's `policy.state.fields` naming a property that is never kept (a file, a list of files, a `writeOnly` property).
 - Text keys `maxBytes`, `mediaTypes` (validation texts for a refused file, each with `{$name}`) and `fileChoose`, `fileChooseMultiple`, `fileDrop`, `fileDropMultiple`, `fileRemove` (the field's chrome).
 - `modules/ui/conformance/file-admission.json` — vectors for which picked or dropped files a field admits and what it shows for the rest.
-- `modules/ui/conformance/file-extensions.json` — the closed extension-to-media-type table every renderer judges a file by, generated from a pinned `mime-db` (IANA-registered types only) with a `--check` mode.
+- `x-telo-serializable: multipart/form-data` — a schema slot allowing a live value only as a top-level byte stream or a top-level list of them.
+- `modules/ui/conformance/file-extensions.json` — the closed extension-to-media-type table every renderer judges a file by, generated from a pinned `mime-db` (IANA-registered types only) with a `--check` mode; the same generator writes `ui-react`'s copy.
+- `Ui.fileCardinality` / `Ui.neverKept` — exported functions judging a property: how many files it holds (`one` | `many` | null) and whether a record never keeps it.
+- `modules/ui/conformance/file-cardinality.json`, `modules/ui/conformance/never-kept.json` — rows both functions, their TS twins and the analyzer's multipart-member test are held to.
 
 **Changed**
 - `Ui.Mutation` — sends `multipart/form-data` instead of JSON when its non-consumed input holds a byte-stream property.
 - `state.fields` naming a `writeOnly` property — refused (`UI_STATE_FIELD_NOT_KEPT`) instead of silently not kept.
+- `Ui.ObjectField.model` and `Ui.Mutation.inputModel` — refuse a nested file (`SCHEMA_NOT_SERIALIZABLE`).
+- A plain CEL chain in a delegated slot — type-checked against the slot (`CEL_TYPE_ERROR`), so a file in `pathParams` or `queryParams` is refused.
+- `UI_WRITE_SHAPE_MISMATCH` — refuses any file in a record-editor form, regardless of the collection's write shapes.
+- `data-modal` — a confirmation's `surface` carries `data-modal="true"`; the window drop reads it to find the open modal.
 
 ## Impact
 
@@ -82,13 +89,13 @@ The route decodes the body itself with `Multipart.Decoder` and picks parts by `n
 
 A file is never kept: not in the address, not in a `state` store, and `initialValues` cannot hold one. `values.<property>` and `prompt.<property>` carry the picked files into `inputs` unchanged. "Never kept" is one predicate — a `writeOnly` property, a byte stream, a list of byte streams — and an explicit `state.fields` entry naming such a property, on a form or a filter bar, is `UI_STATE_FIELD_NOT_KEPT`; an omitted `fields` still skips them silently. An `autosave` whose mutation's input holds a file is `UI_FORM_AUTOSAVE_FILE_UNSUPPORTED`, because autosave re-sends the whole draft on every settled change.
 
-What cannot be sent is refused by existing codes, and `ui`'s tests pin each: a file bound into `pathParams` or `queryParams` is `CEL_TYPE_ERROR`; a file under a `DELETE` is `UI_MUTATION_INPUT_UNSENT`; a file property in a record-editor form is `UI_WRITE_SHAPE_MISMATCH`.
+What cannot be sent is refused by existing codes, and `ui`'s tests pin each: a file bound into `pathParams` or `queryParams` is `CEL_TYPE_ERROR`; a file under a `DELETE` is `UI_MUTATION_INPUT_UNSENT`; a file in a record-editor form is `UI_WRITE_SHAPE_MISMATCH`, regardless of the collection's write shapes.
 
 There is no upload progress: the form shows its existing `submitting` state, and the docs say that a long upload holds the serial mutation queue.
 
 ### The control and the window drop
 
-- `FileInput` is a non-layer control, so a theme can replace it alone. Its root `files` holds `files-choose` (the `button` look, carrying `fileChoose`, or `fileChooseMultiple` when `multiple`) or `files-dropzone` (the `dropzone` look, which also chooses when pressed), one `file` row per chosen file with `file-name`, `file-size` and `file-remove` (named by `fileRemove`), and `files-drop` (carrying `fileDrop`, or `fileDropMultiple`), drawn only while dragged files would land on this field. Which look is active is which part is drawn. Its value form is a list of files; its intent is `onChange(files)`, the whole new list. It joins `ui_react_controls-6`, which no release has published yet; if a `ui-react` release publishes generation 6 first, `FileInput` becomes `ui_react_controls-7`. `UiReact.defaultTheme` and `ui-react-radix` style every part, and `CheckTheme` reports each one a stylesheet misses as `part-unstyled`.
+- `FileInput` is a non-layer control, so a theme can replace it alone. Its root `files` holds `files-choose` (the `button` look, carrying `fileChoose`, or `fileChooseMultiple` when `multiple`) or `files-dropzone` (the `dropzone` look, which also chooses when pressed), one `file` row per chosen file with `file-name`, `file-size` and `file-remove` (named by `fileRemove`), and `files-drop` (carrying `fileDrop`, or `fileDropMultiple`), drawn only while dragged files would land on this field. Which look is active is which part is drawn. Its value form is a list of files; its intent is `onChange(files)`, the whole new list. It joins `ui_react_controls-7`, since `ui-react` 0.20.0 published generation 6. `UiReact.defaultTheme` and `ui-react-radix` style every part, and `CheckTheme` reports each one a stylesheet misses as `part-unstyled`.
 - A drop on a field goes to that field. The renderer, not a control, owns one document-level drag-and-drop listener for drops anywhere else while any file field is mounted. The eligible fields are the drawn file fields of the topmost interactive layer: the open modal's when one is open (an open prompt's field wins), otherwise the page's; a field hidden by `visible` is not eligible. The target is the eligible field focused or used last, else the first in document order, and it draws `files-drop` while files are dragged over the window. Only drags carrying files are handled, and a drop an element already took (as `Ui.Chat`'s) is left alone. While a file field is mounted, the browser's default of opening the dropped file is always prevented; with none mounted, nothing is intercepted.
 - One media-type matcher (exact, `type/*`, `*/*`, over the type admission works out) serves both the file field and `Ui.Chat`'s pick-time checks. The field's findings use the validation texts keyed by keyword — the new `maxBytes` and `mediaTypes`, the existing `maxItems`, `minItems` and `required`; the chat keeps its own texts.
 
@@ -508,13 +515,17 @@ error UI_FORM_AUTOSAVE_FILE_UNSUPPORTED  pages[0].children[1].ref.autosave: the 
 - **Refused at admission, not kept and marked.** Keeping a refused file in the value would put field-only checks into the model's validation, cannot represent a multi-file drop on a single-file property, and makes the person remove each refused file by hand.
 - **Telo's own extension table, not `.ext` entries or an `extensions` key.** Browsers report CSV as `application/vnd.ms-excel` or nothing depending on the platform; `.csv` entries would break what `mediaTypes` promises, and both alternatives make every author learn the quirk. Letting only an empty type pass would still refuse the mislabelled CSV.
 - **No upload progress.** Progress would need a second request transport (the chat's), for an upload that travels with the submit.
-- **Generation 6, not 7.** A generation may change until a release publishes it, and none has published 6.
+- **Generation 7.** A generation may change until a release publishes it, and `ui-react` 0.20.0 published 6.
+- **A nested file is refused through `x-telo-serializable: multipart/form-data`.** RFC 7578 and OpenAPI's multipart bodies make parts top-level, so a file is allowed only as a top-level byte stream or list of them. Refusing one field kind inside another would miss a nested file in a mutation's `inputModel`, which no field kind reads.
+- **Plain-chain slot typing is fixed generically.** A plain CEL chain in a delegated slot was never checked against the slot, which would have let a file into `pathParams` pass; the analyzer now checks it for every kind rather than special-casing the file.
+- **The multipart body is built by hand, not with FormData.** A JSON part carries no filename and the boundary is the renderer's.
+- **`ui-react-radix` styles the file field and does not implement `FileInput`.** No Radix primitive fits a file picker, so the built-in draws it under the Radix theme, as it does the other entry controls.
 
 ## Steps
 
 1. `ui`: `Ui.FileField` with its fit rule and twin, the `file` field spec, `Ui.MutationSpec.contentType`, the multipart row, the never-kept rule on the form and the filter bar and the autosave rule with their twins, the seven texts in every shipped translation, `file-admission.json`, and tests pinning the three new codes and the three existing ones above. Audit in-repo manifests for a `writeOnly` property named in `state.fields`.
 2. `ui-react`: `FileInput` in the built-in set with its parts, states and vectors; the parts in the part list; the multipart encoder; admission held to `file-admission.json`; the window-drop listener; the shared media-type matcher and size formatter, the chat moved onto the extension lookup; the generated `file-extensions.json` with its `--check` run in CI. Scenes through the controls interpreter's `drop` step: one field, two fields with focus deciding, an open prompt, and a page with no field; every-part scenes drawing both looks, a chosen file and the drop mark.
-3. `ui-react-radix`: `FileInput` coverage and styling; `ui-react-conformance` runs the vectors against both sets, and `CheckTheme` passes on both themes.
+3. `ui-react-radix`: styling of the file field's parts (the built-in `FileInput` draws it); `ui-react-conformance` runs the vectors against both sets, and `CheckTheme` passes on both themes.
 4. `examples/streaming-export`: the form, `maxBodyBytes`, joining the `files` parts, the updated test and README; `telo release floor` on it.
 5. Docs: `ui`'s field kinds, form, filters, state store, mutation contract and texts; `ui-react`'s controls ABI, styling and README; the authoring-agent primer and the `guide_build_ui` hub guide; a `docs/guides/what-you-get.md` entry for a file field with browser checks and window drop; release fragments for each unit, the `writeOnly` refusal written as `Added` describing the break.
 

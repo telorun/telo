@@ -1,0 +1,27 @@
+# A field kind from another module telling a single file from a list of files
+# and from text with `Ui.fileCardinality`, which `ui` knows nothing of.
+kind: Telo.Library
+metadata:
+  name: UiInvalidAttachment
+  version: 1.0.0
+  description: Test fixture exporting forms entering a single file where a list of files and text are.
+imports:
+  Ui: ../../../../
+  Stars: ../../external-field
+exports: { resources: [overList, overText] }
+---
+kind: Ui.Form
+metadata: { name: overList }
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { scans: { type: array, items: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } } } }
+fields:
+  - { kind: Stars.Attachment, property: scans }
+---
+kind: Ui.Form
+metadata: { name: overText }
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { note: { type: string } } }
+fields:
+  - { kind: Stars.Attachment, property: note }

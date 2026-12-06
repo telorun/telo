@@ -189,6 +189,8 @@ messages:
   format: Не є дійсним значенням {$format}
   additionalProperties: Тут не очікується
   propertyNames: "Містить недозволену назву: {$propertyName}"
+  maxBytes: "Файл {$name} більший за {$limit}."
+  mediaTypes: "Файл {$name} не належить до жодного з типів: {$allowed}."
   chatMessage: "Повідомлення"
   chatComposerHint: "Enter — надіслати, Shift+Enter — новий рядок"
   chatSend: "Надіслати"
@@ -276,3 +278,8 @@ messages:
   removeEntry: "Видалити запис"
   duplicateKey: "Інший запис має такий самий ключ"
   emptyKey: "Потрібен ключ"
+  fileChoose: "Вибрати файл"
+  fileChooseMultiple: "Вибрати файли"
+  fileDrop: "Перетягніть файл сюди"
+  fileDropMultiple: "Перетягніть файли сюди"
+  fileRemove: "Видалити: {$name}"

@@ -145,6 +145,8 @@ messages:
   format: Ist kein gültiger Wert im Format {$format}
   additionalProperties: Ist hier nicht vorgesehen
   propertyNames: "Hat einen nicht erlaubten Namen: {$propertyName}"
+  maxBytes: "{$name} ist größer als {$limit}."
+  mediaTypes: "{$name} ist keiner dieser Typen: {$allowed}."
   chatMessage: "Nachricht"
   chatComposerHint: "Enter zum Senden, Umschalt+Enter für einen Zeilenumbruch"
   chatSend: "Senden"
@@ -232,3 +234,8 @@ messages:
   removeEntry: "Eintrag entfernen"
   duplicateKey: "Ein anderer Eintrag hat diesen Schlüssel"
   emptyKey: "Ein Schlüssel ist erforderlich"
+  fileChoose: "Datei auswählen"
+  fileChooseMultiple: "Dateien auswählen"
+  fileDrop: "Datei hier ablegen"
+  fileDropMultiple: "Dateien hier ablegen"
+  fileRemove: "{$name} entfernen"

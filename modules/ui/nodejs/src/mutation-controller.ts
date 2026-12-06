@@ -2,6 +2,7 @@ import { RuntimeError, type ResourceContext, type ResourceInstance, type Runtime
 import { chainOf } from "./row-binding.js";
 import type { AddressSpec } from "./address-expansion.js";
 import { addressSpec, type AddressConfig } from "./address-spec.js";
+import { holdsFile } from "./file-property.js";
 import { modelSchema, type JsonSchema } from "./model-schema.js";
 import { queryId } from "./query-controller.js";
 
@@ -20,6 +21,9 @@ export interface MutationSpec {
   consumed: string[];
   invalidates: AddressSpec[];
   concurrency: "parallel" | "serial";
+  /** How the body is sent: `multipart/form-data` when a property it carries is a file
+   *  or a list of them, else `application/json`; null for a `DELETE`, which sends none. */
+  contentType: "application/json" | "multipart/form-data" | null;
 }
 
 export interface MutationInstance {
@@ -81,6 +85,7 @@ class Mutation implements ResourceInstance, MutationInstance {
       consumed,
       invalidates: (resource.invalidates ?? []).map((target, index) => addressSpec(target, ctx, `${owner} invalidates[${index}]`)),
       concurrency: resource.concurrency ?? "parallel",
+      contentType: method === "DELETE" ? null : holdsFile(schema, consumed) ? "multipart/form-data" : "application/json",
     };
   }
 
