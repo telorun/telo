@@ -1,7 +1,0 @@
-units:
-  cli: Added
-body: Under `telo run --share`, a `Telo.OpenUrl` page on a shared port (an `http`
-  address of this machine, without credentials) opens at the share's address with its
-  path, query and fragment, and a page on one of the share's own `https` addresses opens
-  as written, both once the share is first connected; any other address, one with
-  credentials included, opens as the app asked.

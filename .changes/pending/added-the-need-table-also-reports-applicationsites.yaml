@@ -1,5 +1,0 @@
-units:
-  analyzer: Added
-body: The need table also reports applicationSites, the declaration running each child
-  application with the field holding its source, so a report can read each child by its
-  own needs.

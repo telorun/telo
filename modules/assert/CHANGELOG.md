@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.2 - 2026-12-05
+### Fixed
+* `Assert.Manifest` gives a `runs` / `runFails` fixture 120s before cancelling it, up from 30s: the bound is wall-clock time shared with every test of the process, and a fixture that refuses in a second was cancelled under a busy suite.
+
 ## 0.23.0 - 2026-11-27
 ### Added
 * Assert.Schema's schema is typed as JSON Schema, so a pattern RE2 cannot read is refused by telo check and at load, at the pattern. Breaking: such a pattern, or a schema that is not JSON Schema, is now refused before the run.

@@ -1,5 +1,0 @@
-units:
-  modules/ui-react-radix: Added
-body: The Radix control set meets `ui_react_controls-6` and its theme styles the date
-  range parts. A tooltip keeps the `data-state` of the child it wraps instead of
-  overwriting it. A control set built for `ui_react_controls-5` is refused.

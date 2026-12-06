@@ -1,5 +1,0 @@
-units:
-  modules/ui-react-radix: Added
-body: The Radix control set takes the required size prop of ui_react_controls-6 and
-  carries it as data-size on the root of each sized control and on the select, combobox,
-  menu, navigation panel and toaster layers it draws.

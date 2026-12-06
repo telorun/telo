@@ -1,6 +1,6 @@
 {
   "name": "@telorun/application-archive",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The Telo application archive: a deterministic gzipped tar whose identity is the digest of its content listing, packed and unpacked as streams under hard bounds. Browser-safe and dependency-free.",
   "keywords": [
     "telo",

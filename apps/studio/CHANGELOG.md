@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.44.0 - 2026-12-05
+### Added
+* An app opening its own public address asks, and is remembered by "Always open this app", as its own page rather than as another site; the address is opened exactly as the app asked for it. An address of a kind Studio does not know still asks, naming its host.
+
 ## 0.43.0 - 2026-11-29
 ### Added
 * Rename a resource from the detail panel: the language engine renames every reference to it in the module, the new name is checked first, and a refusal is shown in words.

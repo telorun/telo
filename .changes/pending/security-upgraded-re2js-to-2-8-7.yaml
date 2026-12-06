@@ -1,8 +1,0 @@
-units:
-  cel: Security
-  templating: Security
-  modules/http-signature: Security
-body: Upgraded re2js to 2.8.7, fixing GHSA-gg6h-894w-4m9c (quadratic-time matching in
-  its lookbehind mode, which Telo never enables). Its RE2 parser now refuses a pattern
-  that compiles to more than 1,398,101 instructions (previously 3,355,443) as
-  `expression too large`; the Rust CEL engine holds the same limit.

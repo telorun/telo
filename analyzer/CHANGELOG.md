@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.143.0 - 2026-12-05
+### Added
+* A module source's failure can carry the addresses that were asked when they are not the location's own host, and its sentence names them in order.
+* `telo check` judges a template body entry with the value the kernel's `self` hands it: a value forwarded whole (`storage: !cel "self.storage"`) or a list whose items declare defaults reaches the entry with the defaults beneath it, at every position resource validation fills one (`then` / `else` as the schema's `if` decides included), through a `$ref`, an `allOf` member, a `base:` child, a nested templated kind and a `!for-each` element — one reached through a `base:` child where the mapping forwards it verbatim. Where the `if` reads a value the run evaluates when the resource is created, the entry is judged without deciding anything on what either branch fills. A resource rule reading such a member is judged on the default instead of being reported as `RESOURCE_RULE_INVALID`, so a manifest that checked clean may now report the `RESOURCE_RULE_VIOLATED` its run refuses. The one rule is exported as `schemaDefaults`, its `if` judgement as `schemaIfJudgement`.
+* telo-workspace.yaml can state the telo version its applications deploy on (telo:, an exact version with per-application overrides) and where they deploy (deploy:, a control plane, a project and per-stage differences). Both are validated with positioned messages, offered by editor completion, and resolved by helpers for deploy commands.
+* The need table also reports applicationSites, the declaration running each child application with the field holding its source, so a report can read each child by its own needs.
+### Fixed
+* A load refused for an imported library's need problem now keeps the place the library writes it (file, path and resource) on the failure's diagnostic, so the run points where `telo check` does.
+
 ## 0.142.0 - 2026-11-29
 ### Added
 * A delegated field reads `variables` by name only, and each read is written into the expression as exactly the value its literal path reaches (`variables.config.limit` ships that member alone, `has(variables.x)` ships none); `variables` as a whole or with a computed first key is refused (`CEL_UNKNOWN_IDENTIFIER`), and an unspellable value (a `Telo.Url`) is refused only where a path reaches, ends above or goes beneath it, so the variables beside it stay readable. `telo check` and the kernel judge the same reads.

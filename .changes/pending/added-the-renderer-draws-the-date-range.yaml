@@ -1,9 +1,0 @@
-units:
-  modules/ui-react: Added
-body: "The renderer draws the date range control: a trigger with previous and next
-  arrows opening presets the viewer can pin, a default the viewer can choose, two typed
-  dates and a calendar with week numbers, in a filter bar, a search box and a form, all
-  counted by the server clock in the delivered time zone. The new `RangeCalendar`
-  control and its parts join the closed control set. Breaking: `ui_react_controls-6` is
-  the only controls generation hosted, so a control set built for `ui_react_controls-5`
-  is refused, and `DateRangeInput` loses `presets` and `weekStart`."

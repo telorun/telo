@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.0 - 2026-12-05
+### Added
+* An app asking to open one of its routed addresses, main or secondary, is reported as its own page (`openUrl` with `reach: "public"`); a request made right after a port is declared waits until that port is routed, at most 10 seconds.
+### Fixed
+* A failed change of an app's ports or their public addresses is published again when the app announces it again. A failed change of the addresses alone no longer reports the port `rejected`, which left it `unrouted` for good; the addresses left unrouted are named by `route` events instead. A session's port changes are applied one at a time, so overlapping ones end with the newest set routed and its addresses recognised as the app's own.
+* A request to the Kubernetes API that has no answer within 30 seconds fails, saying the API did not answer, instead of holding what waits on it for good.
+### Security
+* The image no longer ships npm, npx, corepack or yarn. The service runs `node` alone, and the package managers it never ran carried the node-tar advisories in npm's bundled tar, which no npm release fixes yet.
+
 ## 0.31.0 - 2026-11-29
 ### Added
 * The image build carries the CEL function catalog's data, which the built-in vocabulary is now rendered from.

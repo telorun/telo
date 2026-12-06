@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2026-12-05
+### Added
+* The runner answers which addresses it serves a session on: none, since an app is reached at this host's own ports. Its requests to open a page are reported as before.
+
 ## 0.5.0 - 2026-11-27
 ### Added
 * The runner opens each application's debug-stream connection itself, a plain socket to the application's loopback --inspect address, through the runner core's inspect-endpoint opener; what an application runs and what a session reports are unchanged.
