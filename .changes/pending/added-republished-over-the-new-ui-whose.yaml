@@ -1,4 +1,0 @@
-units:
-  modules/crud-ui: Added
-body: "Republished over the new `ui`, whose date range surface changed: `CrudUi.Admin`
-  itself is unchanged, and its filter bar still derives plain filters only."

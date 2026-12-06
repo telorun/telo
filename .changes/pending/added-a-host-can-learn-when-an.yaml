@@ -1,9 +1,0 @@
-units:
-  kernel: Added
-body: "A host can learn when an application has finished starting without the
-  application declaring a route: set TELO_HOST_HEALTH_LISTEN=<host>:<port> and the root
-  kernel answers GET /readyz there, 503 while it starts and while it stops and 200 once
-  its boot targets have run, so an application with no port is ready too. An invalid
-  value is ERR_HEALTH_LISTEN_INVALID and an address that cannot be bound
-  ERR_HEALTH_LISTEN_UNAVAILABLE; the value is hidden from controllers, a child
-  application never listens, and the Rust kernel refuses it."

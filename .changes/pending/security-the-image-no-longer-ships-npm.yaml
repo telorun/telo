@@ -1,7 +1,0 @@
-units:
-  apps/docker-runner: Security
-  apps/k8s-runner: Security
-  apps/hub-web: Security
-body: The image no longer ships npm, npx, corepack or yarn. The service runs `node`
-  alone, and the package managers it never ran carried the node-tar advisories in npm's
-  bundled tar, which no npm release fixes yet.

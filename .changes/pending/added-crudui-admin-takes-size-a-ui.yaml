@@ -1,4 +1,0 @@
-units:
-  modules/crud-ui: Added
-body: CrudUi.Admin takes size, a Ui.Size forwarded to its listing and its filter bar;
-  omitted, the application's defaults decide.

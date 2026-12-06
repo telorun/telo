@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 - 2026-12-05
+### Added
+* CrudUi.Admin takes size, a Ui.Size forwarded to its listing and its filter bar; omitted, the application's defaults decide.
+* Republished over the new `ui`, whose date range surface changed: `CrudUi.Admin` itself is unchanged, and its filter bar still derives plain filters only.
+
 ## 0.12.0 - 2026-11-29
 ### Added
 * CrudUi.Admin follows the ui module's delegated vocabulary: its create, edit, layout and press regions bind their roots at delegated sites, and the documents it generates carry delivered expressions.

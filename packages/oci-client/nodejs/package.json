@@ -1,6 +1,6 @@
 {
   "name": "@telorun/oci-client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The OCI registry client Telo's tools share: the registry challenge and token flow, Docker credentials, the public-only egress guard, manifests and tags, pushes, and blobs streamed against their digest. Dependency-free.",
   "keywords": [
     "telo",

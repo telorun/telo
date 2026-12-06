@@ -1,4 +1,0 @@
-units:
-  packages/runner-protocol: Added
-body: "`openUrlPort(url)`, the port of the app's own machine a URL names: the rule
-  deciding the `port` and `reach` of an `openUrl` event, which the README now states."
