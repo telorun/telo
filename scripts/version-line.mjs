@@ -90,6 +90,12 @@ export function compareVersions(a, b) {
   return ours.length - theirs.length;
 }
 
+/** `channel` of a release whose line moved to `cliVersion`. */
+export function channelOf({ cliVersion }) {
+  if (/-/.test(cliVersion)) return "candidate";
+  return cliVersion.endsWith(".0") ? "final" : "patch";
+}
+
 /** `major.minor.patch` of a version, prerelease dropped. */
 export function releaseTriple(version) {
   return version.split(/[-+]/)[0];

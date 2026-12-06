@@ -51,8 +51,21 @@ name: Release standalone CLI
 # here compiles native code — the Node runtime and esbuild's executable are
 # downloaded prebuilt for the target, and the blob injected into the runtime is
 # platform-independent.
+#
+# Run by hand (`workflow_dispatch`, from the release branch) for a release already tagged whose
+# Publish run did not finish here; `admit` refuses a tag that branch did not release.
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The CLI version released (0.85.0-rc.1, 0.85.0, 0.85.1); its channel follows from it.'
+        type: string
+        required: true
+      tag:
+        description: 'The release tag, v<version>.'
+        type: string
+        required: true
   workflow_call:
     inputs:
       channel:
@@ -82,8 +95,35 @@ permissions:
   contents: read
 
 jobs:
+  # A run by hand works only on a release this branch made, and every later job checks out the
+  # commit it admitted; called by Publish (a Publish run by hand included) its steps are skipped.
+  admit:
+    name: Admit the release
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.admitted.outputs.commit }}
+      channel: ${{ steps.admitted.outputs.channel }}
+    steps:
+      - name: Checkout
+        if: contains(github.workflow_ref, '/.github/workflows/cli-standalone-release.yml@')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: The tag is a release of this branch
+        id: admitted
+        if: contains(github.workflow_ref, '/.github/workflows/cli-standalone-release.yml@')
+        env:
+          REF: ${{ github.ref }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
+        run: node scripts/release-dispatch.mjs --ref "$REF" --tag "$TAG" --version "$VERSION"
+
   build:
     name: Build (${{ matrix.target }})
+    needs: admit
     strategy:
       fail-fast: false
       matrix:
@@ -115,7 +155,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
           persist-credentials: false
 
       - name: Setup pnpm
@@ -130,6 +170,7 @@ jobs:
         with:
           node-version: 24
 
+      # codeql[actions/cache-poisoning/poisonable-step] a hand run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -243,6 +284,7 @@ jobs:
   # job's `telo-*` pattern collects them into the one `checksums.txt`.
   desktop-host:
     name: Desktop host helper (${{ matrix.target }})
+    needs: admit
     strategy:
       fail-fast: false
       matrix:
@@ -280,7 +322,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
           persist-credentials: false
 
       - name: Setup Rust
@@ -306,6 +348,7 @@ jobs:
           crate=$(awk '/^\[package\]/ { in_package = 1; next } /^\[/ { in_package = 0 } in_package && /^version = / { gsub(/^version = "|"$/, ""); print; exit }' cli/rust/desktop-host/Cargo.toml)
           [ "$crate" = "$VERSION" ] || { echo "cli/rust/desktop-host is $crate, the release is $VERSION" >&2; exit 1; }
 
+      # codeql[actions/cache-poisoning/poisonable-step] a hand run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
       - name: Build the helper
         run: cargo build --release --locked -p telo-desktop-host --features gui --target ${{ matrix.triple }}
 
@@ -345,12 +388,13 @@ jobs:
   # the host's Node starts, `telo-<version>-linux-arm64-musl-node/telo.mjs`.
   node-archive:
     name: Build (linux-arm64-musl-node)
+    needs: admit
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
           persist-credentials: false
 
       - name: Setup pnpm
@@ -361,6 +405,7 @@ jobs:
         with:
           node-version: 24
 
+      # codeql[actions/cache-poisoning/poisonable-step] a hand run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -454,12 +499,12 @@ jobs:
   # this passes with a binary that packages an app nobody can start.
   package-app:
     name: Package an application and run it with no Node.js
-    needs: build
+    needs: [build, admit]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
           persist-credentials: false
 
       - name: Download linux-amd64-gnu
@@ -468,6 +513,7 @@ jobs:
           name: telo-linux-amd64-gnu
           path: artifacts
 
+      # codeql[actions/cache-poisoning/poisonable-step] a hand run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
       - name: Package an example with the built binary
         env:
           VERSION: ${{ inputs.version }}
@@ -550,7 +596,7 @@ jobs:
   # it is written.
   sign:
     name: Sign the release
-    needs: release
+    needs: [release, admit]
     runs-on: ubuntu-latest
     environment: release-signing
     permissions:
@@ -560,7 +606,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
           persist-credentials: false
 
       - name: Setup pnpm
@@ -625,7 +671,7 @@ jobs:
   # release, read back from the artifact just pushed and verified as an installation would.
   bundle:
     name: Bundle (linux/${{ matrix.arch }})
-    needs: sign
+    needs: [sign, admit]
     runs-on: ubuntu-latest
     permissions:
       contents: write # zizmor: ignore[excessive-permissions] attaches the bundle to the draft release
@@ -638,7 +684,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
           persist-credentials: false
 
       - name: Setup pnpm
@@ -678,7 +724,7 @@ jobs:
 
   promote:
     name: Publish the release
-    needs: [sign, bundle]
+    needs: [sign, bundle, admit]
     runs-on: ubuntu-latest
     permissions:
       contents: write # zizmor: ignore[excessive-permissions] publishes the draft release
@@ -686,7 +732,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
           persist-credentials: false
 
       - name: Install the release scripts' dependencies
@@ -714,14 +760,14 @@ jobs:
   # candidate's installers are for whoever installs the pre-release by hand.
   redirect:
     name: Point telo.sh at this release's installers
-    needs: promote
-    if: inputs.channel != 'candidate'
+    needs: [promote, admit]
+    if: (inputs.channel || needs.admit.outputs.channel) != 'candidate'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
@@ -735,7 +781,7 @@ jobs:
         id: pointers
         env:
           VERSION: ${{ inputs.version }}
-          CHANNEL: ${{ inputs.channel }}
+          CHANNEL: ${{ inputs.channel || needs.admit.outputs.channel }}
         run: node scripts/release-pointers.mjs --version "$VERSION" --channel "$CHANNEL"
 
       - name: Update the redirect rules
