@@ -84,8 +84,8 @@ describe("a refused response that is hard to judge", () => {
 });
 
 describe("a rejection of the injected request", () => {
-  const network = (code: string) =>
-    Object.assign(new Error("fetch failed"), { error: "NetworkError", code });
+  const network = (code: string, data: Record<string, unknown> = {}) =>
+    new InvokeError(code, "fetch failed", { url: "https://api.example/v1", ...data });
   const aborted = { cancellation: { signal: AbortSignal.abort() } } as unknown as InvokeContext;
 
   const rejects = async (err: unknown, ctx?: InvokeContext) => {
@@ -108,10 +108,10 @@ describe("a rejection of the injected request", () => {
       data: {},
     });
 
-    const timeout = network("TIMEOUT");
+    const timeout = network("ERR_NETWORK_TIMEOUT");
     expect(await rejects(timeout)).toMatchObject({ code: "ERR_MODEL_TIMEOUT", cause: timeout });
-    for (const code of ["CONNECTION_REFUSED", "DNS_RESOLUTION_FAILED", "SSL_ERROR"]) {
-      const unreachable = await rejects(network(code));
+    for (const reason of ["connection-refused", "name-resolution", "tls"]) {
+      const unreachable = await rejects(network("ERR_NETWORK_UNREACHABLE", { reason }));
       expect(unreachable.code).toBe("ERR_MODEL_UNREACHABLE");
       expect(unreachable.data).toBeUndefined();
     }

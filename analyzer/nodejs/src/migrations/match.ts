@@ -146,6 +146,15 @@ export interface MigrationMatch {
    *  rewrites only a node the current spelling has not already reached. Written as
    *  one key or a list. */
   readonly withoutKey?: readonly string[];
+  /** The matched value must be a plain mapping holding `key` with a value deep-equal
+   *  to `value` — a legacy spelling told apart by an entry's value, not only its
+   *  presence. */
+  readonly withEntry?: MatchEntry;
+}
+
+export interface MatchEntry {
+  readonly key: string;
+  readonly value: unknown;
 }
 
 export interface MatchAncestor {
@@ -169,6 +178,7 @@ export const MATCH_KEYS = [
   "inSchema",
   "ancestor",
   "withoutKey",
+  "withEntry",
 ] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -235,7 +245,7 @@ export function readMigrationMatch(
     }
     // A scalar rule selects by the value's own text; a key, a value test or a
     // sibling would be a second selector with nothing to anchor it to.
-    for (const key of ["value", "valueOneOf", "valuePattern", "valueNotPattern", "withSibling"] as const) {
+    for (const key of ["value", "valueOneOf", "valuePattern", "valueNotPattern", "withSibling", "withEntry"] as const) {
       if (Object.hasOwn(raw, key)) {
         throw new Error(`${describe}: 'match.${key}' does not apply to a 'scalar' rule`);
       }
@@ -283,6 +293,7 @@ export function readMigrationMatch(
     throw new Error(`${describe}: 'match.inSchema' must be a boolean`);
   }
   if (Object.hasOwn(raw, "withoutKey")) readWithoutKey(describe, raw.withoutKey);
+  if (Object.hasOwn(raw, "withEntry")) readWithEntry(describe, raw.withEntry);
   if (Object.hasOwn(raw, "ancestor")) {
     if (bySelector !== "key") {
       throw new Error(`${describe}: 'match.ancestor' applies only to a 'key' rule`);
@@ -341,6 +352,7 @@ export function readMigrationMatch(
     inSchema?: boolean;
     ancestor?: MatchAncestor;
     withoutKey?: readonly string[];
+    withEntry?: MatchEntry;
   } = {
     ...(bySelector === "key"
       ? { key: raw.key as string }
@@ -359,7 +371,29 @@ export function readMigrationMatch(
   if (raw.inSchema === true) match.inSchema = true;
   if (Object.hasOwn(raw, "ancestor")) match.ancestor = readAncestor(describe, raw.ancestor, raw.key as string);
   if (Object.hasOwn(raw, "withoutKey")) match.withoutKey = readWithoutKey(describe, raw.withoutKey);
+  if (Object.hasOwn(raw, "withEntry")) match.withEntry = readWithEntry(describe, raw.withEntry);
   return match;
+}
+
+const WITH_ENTRY_KEYS = ["key", "value"] as const;
+
+/** Read `match.withEntry`: exactly a non-empty `key` and a `value`, any JSON. */
+function readWithEntry(describe: string, raw: unknown): MatchEntry {
+  if (!isPlainObject(raw)) throw new Error(`${describe}: 'match.withEntry' must be a mapping`);
+  for (const key of Object.keys(raw)) {
+    if (!(WITH_ENTRY_KEYS as readonly string[]).includes(key)) {
+      throw new Error(
+        `${describe}: 'match.withEntry' has no key '${key}'. Known keys: ${WITH_ENTRY_KEYS.join(", ")}.`,
+      );
+    }
+  }
+  if (typeof raw.key !== "string" || raw.key.length === 0) {
+    throw new Error(`${describe}: 'match.withEntry.key' must be a non-empty string`);
+  }
+  if (!Object.hasOwn(raw, "value")) {
+    throw new Error(`${describe}: 'match.withEntry.value' is required`);
+  }
+  return { key: raw.key, value: raw.value };
 }
 
 /** Read `match.withoutKey`: one non-empty key, or a non-empty list of them. */
@@ -702,6 +736,15 @@ export function selectMatches(
       (!isPlainObject(site.value) ||
         isTaggedSentinel(site.value) ||
         match.withoutKey.some((key) => Object.hasOwn(site.value as Record<string, unknown>, key)))
+    ) {
+      continue;
+    }
+    if (
+      match.withEntry !== undefined &&
+      (!isPlainObject(site.value) ||
+        isTaggedSentinel(site.value) ||
+        !Object.hasOwn(site.value, match.withEntry.key) ||
+        !deepEquals((site.value as Record<string, unknown>)[match.withEntry.key], match.withEntry.value))
     ) {
       continue;
     }

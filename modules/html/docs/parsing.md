@@ -19,7 +19,7 @@ sidebar_label: Parsing
 | --- | --- |
 | `html` | The page, as text — or as `{ bytes, charset? }` for undecoded bytes. |
 | `fragment` | Parse as a fragment: no implied `<html>`, `<head>` or `<body>`. Default `false`. |
-| `baseUrl` | The page's own URL. |
+| `baseUrl` | The page's own URL, a `Telo.Url` (text such as `https://example.com/post/1` is read as one). |
 
 Parsing follows the HTML standard's tree construction algorithm, so the tree is
 the one a browser builds — implied elements, misnested formatting elements and
@@ -56,7 +56,7 @@ Decoding never fails: a byte sequence the encoding cannot read becomes U+FFFD.
 
 ## The base URL
 
-`Html.Parsed.baseUrl` is the page's effective base URL, the one its relative links
+`Html.Parsed.baseUrl` is the page's effective base URL, a `Telo.Url` (`string(baseUrl)` is its text), the one its relative links
 resolve against, decided as the HTML standard decides it:
 
 - the first `<base href>` in the document, resolved against `baseUrl`;

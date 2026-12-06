@@ -1,0 +1,163 @@
+kind: Telo.Application
+metadata:
+  name: StructuredOutputTest
+  version: 1.0.0
+  description: >-
+    Ai.StructuredOutput returns a validated object, asks again with the issues found
+    when an answer is invalid, and refuses a refusal or a persistently invalid answer.
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: AiEcho.EchoModel
+metadata: { name: valid }
+replies:
+  - { text: '{"name":"Acme","price":9.5,"quantity":3}' }
+usage: { promptTokens: 4, completionTokens: 2, totalTokens: 6 }
+---
+kind: AiEcho.EchoModel
+metadata: { name: repairable }
+replies:
+  - { text: '{"name":"Acme","price":"free"}' }
+  - { text: '{"name":"Acme","price":9.5,"quantity":3}' }
+usage: { promptTokens: 4, completionTokens: 2, totalTokens: 6 }
+---
+kind: AiEcho.EchoModel
+metadata: { name: hopeless }
+replies:
+  - { text: not json }
+  - { text: '{"price":1}' }
+---
+kind: AiEcho.EchoModel
+metadata: { name: refusing }
+replies:
+  - { text: I cannot help with that, finishReason: content-filter }
+  - { text: '{"name":"Acme","price":9.5,"quantity":3}' }
+---
+kind: AiEcho.EchoModel
+metadata: { name: failing }
+failOn: { message: TRIGGER_FAILURE, code: ERR_MODEL_RATE_LIMITED, reason: slow down }
+---
+kind: Telo.JsonSchema
+metadata: { name: Product }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, price, quantity]
+  properties:
+    name: { type: string }
+    price: { type: number, minimum: 0 }
+    quantity: { type: integer }
+---
+kind: Ai.StructuredOutput
+metadata: { name: fromValid }
+model: !ref valid
+schema: !ref Product
+---
+kind: Ai.StructuredOutput
+metadata: { name: fromRepairable }
+model: !ref repairable
+schema: !ref Product
+---
+kind: Ai.StructuredOutput
+metadata: { name: fromHopeless }
+model: !ref hopeless
+schema: !ref Product
+---
+kind: Ai.StructuredOutput
+metadata: { name: fromHopelessOnce }
+model: !ref hopeless
+schema: !ref Product
+repairs: 0
+---
+kind: Ai.StructuredOutput
+metadata: { name: fromRefusing }
+model: !ref refusing
+schema: !ref Product
+---
+kind: Ai.StructuredOutput
+metadata: { name: fromFailing }
+model: !ref failing
+schema: !ref Product
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: valid
+    inputs: { prompt: extract }
+    invoke: !ref fromValid
+  - name: assertValid
+    inputs:
+      actual: !cel "steps.valid.result"
+      expected:
+        object: { name: Acme, price: 9.5, quantity: 3 }
+        usage: { promptTokens: 4, completionTokens: 2, totalTokens: 6, unit: tokens, total: 6 }
+        finishReason: stop
+        attempts: 1
+    invoke: { kind: Assert.Equals }
+
+  - name: repaired
+    inputs: { prompt: extract }
+    invoke: !ref fromRepairable
+  - name: assertRepaired
+    inputs:
+      actual: !cel "steps.repaired.result"
+      expected:
+        object: { name: Acme, price: 9.5, quantity: 3 }
+        usage: { promptTokens: 8, completionTokens: 4, totalTokens: 12, unit: tokens, total: 12 }
+        finishReason: stop
+        attempts: 2
+    invoke: { kind: Assert.Equals }
+
+  - name: invalid
+    try:
+      - name: ask
+        inputs: { prompt: extract }
+        invoke: !ref fromHopeless
+    catch:
+      - name: assertInvalid
+        inputs:
+          actual: !cel "{ 'code': error.code, 'attempts': error.data.attempts, 'text': error.data.text, 'issues': error.data.issues }"
+          expected:
+            code: ERR_AI_STRUCTURED_OUTPUT_INVALID
+            attempts: 2
+            text: '{"price":1}'
+            issues:
+              - { path: /name, message: "missing required property 'name'" }
+        invoke: { kind: Assert.Equals }
+
+  - name: invalidWithoutRepairs
+    try:
+      - name: ask
+        inputs: { prompt: extract }
+        invoke: !ref fromHopelessOnce
+    catch:
+      - name: assertNotRepaired
+        inputs:
+          actual: !cel "{ 'code': error.code, 'attempts': error.data.attempts, 'path': error.data.issues[0].path }"
+          expected: { code: ERR_AI_STRUCTURED_OUTPUT_INVALID, attempts: 1, path: "" }
+        invoke: { kind: Assert.Equals }
+
+  - name: refused
+    try:
+      - name: ask
+        inputs: { prompt: extract }
+        invoke: !ref fromRefusing
+    catch:
+      - name: assertRefused
+        inputs:
+          actual: !cel "{ 'code': error.code, 'text': error.data.text }"
+          expected: { code: ERR_AI_STRUCTURED_OUTPUT_REFUSED, text: I cannot help with that }
+        invoke: { kind: Assert.Equals }
+
+  - name: modelFailure
+    try:
+      - name: ask
+        inputs: { prompt: TRIGGER_FAILURE }
+        invoke: !ref fromFailing
+    catch:
+      - name: assertUnchanged
+        inputs:
+          actual: !cel "{ 'code': error.code, 'message': error.message }"
+          expected: { code: ERR_MODEL_RATE_LIMITED, message: slow down }
+        invoke: { kind: Assert.Equals }

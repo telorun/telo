@@ -3,6 +3,7 @@
  * and image generation). A pure function with no state — each controller bundle
  * inlines its own copy, which is exactly why nothing mutable may live here.
  */
+import type { ResponseFormat } from "@telorun/ai";
 
 /** Shallow-merge option layers, downstream wins. Manifest-level defaults sit
  *  beneath whatever the caller passed. */
@@ -51,41 +52,47 @@ export async function errorMessage(res: Response, label: string): Promise<string
 }
 
 /**
- * `responseFormat` is ONE contract field with two incompatible wire shapes.
+ * `responseFormat` is the contract's `{ name?, description?, schema }`; the two
+ * APIs spell the same request differently and each refuses the other's form
+ * (chat nests `json_schema: { name, schema, strict }`, responses takes it flat
+ * under `text.format`), so each dialect builds its own from the one value.
  *
- * The declared `Ai.Model` input is an open object, so nothing static or runtime
- * catches the difference — and the two APIs disagree in both directions. Chat
- * nests the schema (`{type: json_schema, json_schema: {name, schema, strict}}`)
- * and refuses the flat form with `Missing required parameter:
- * 'response_format.json_schema'`; responses takes it flat and refuses the nested
- * form with `Missing required parameter: 'text.format.name'`. Both verified
- * against the live endpoints.
- *
- * So each dialect NORMALIZES rather than passing through. Without it, swapping
- * `OpenAI.ChatModel` for `OpenAI.ResponsesModel` — which the docs present as an
- * interchangeable choice under one abstract — turns a working manifest into a
- * provider 400 with no Telo diagnostic.
- *
- * Only `json_schema` differs. `{type: text}`, `{type: json_object}` and anything
- * this module has not heard of pass through untouched, so a format the endpoint
- * gains tomorrow is not blocked by a translation written today.
+ * `strict` is sent only for a schema the endpoint's strict mode accepts (closed
+ * objects listing every property as required); any other schema goes unconstrained
+ * by that mode rather than being refused, and the consumer validates the answer.
  */
 
-function isJsonSchemaFormat(value: Record<string, unknown>): boolean {
-  return value.type === "json_schema";
+const DEFAULT_FORMAT_NAME = "response";
+
+function strictCompatible(node: unknown): boolean {
+  if (Array.isArray(node)) return node.every(strictCompatible);
+  if (!node || typeof node !== "object") return true;
+  const schema = node as Record<string, unknown>;
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  if (types.includes("object")) {
+    const properties = schema.properties as Record<string, unknown> | undefined;
+    const required = Array.isArray(schema.required) ? (schema.required as string[]) : [];
+    if (schema.additionalProperties !== false || !properties) return false;
+    if (!Object.keys(properties).every((key) => required.includes(key))) return false;
+  }
+  return Object.values(schema).every(strictCompatible);
 }
 
-/** Nest a flat `json_schema` format, which is what `/chat/completions` takes. */
-export function toChatResponseFormat(value: Record<string, unknown>): Record<string, unknown> {
-  if (!isJsonSchemaFormat(value) || value.json_schema !== undefined) return value;
-  const { type, ...rest } = value;
-  return { type, json_schema: rest };
+function jsonSchemaFormat(format: ResponseFormat): Record<string, unknown> {
+  return {
+    name: format.name ?? DEFAULT_FORMAT_NAME,
+    ...(format.description === undefined ? {} : { description: format.description }),
+    schema: format.schema,
+    ...(strictCompatible(format.schema) ? { strict: true } : {}),
+  };
 }
 
-/** Flatten a nested `json_schema` format, which is what `/v1/responses` takes. */
-export function toResponsesTextFormat(value: Record<string, unknown>): Record<string, unknown> {
-  if (!isJsonSchemaFormat(value)) return value;
-  const nested = value.json_schema;
-  if (!nested || typeof nested !== "object") return value;
-  return { type: value.type, ...(nested as Record<string, unknown>) };
+/** The nested form `/chat/completions` takes. */
+export function toChatResponseFormat(format: ResponseFormat): Record<string, unknown> {
+  return { type: "json_schema", json_schema: jsonSchemaFormat(format) };
+}
+
+/** The flat form `/v1/responses` takes under `text.format`. */
+export function toResponsesTextFormat(format: ResponseFormat): Record<string, unknown> {
+  return { type: "json_schema", ...jsonSchemaFormat(format) };
 }

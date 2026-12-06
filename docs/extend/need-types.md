@@ -176,8 +176,8 @@ fields:
 ```
 
 A fulfilment writes such a field as the URL's text or as an object of its members
-(`scheme`, `host`, `port`, `user`, `password`, `path`, `query`), which the type
-escapes; a value it refuses is `URL_INVALID`, or `ERR_URL_INVALID` once an
+(`scheme`, `host`, `port`, `user`, `password`, `path`, `query`, `fragment`), which
+the type escapes; a value it refuses is `URL_INVALID`, or `ERR_URL_INVALID` once an
 expression produces it.
 
 ## Supplied only through the root
@@ -206,7 +206,7 @@ parameters, having no `ports:` of its own.
 
 | Type | Field | Parameters at the root |
 | --- | --- | --- |
-| `Telo.PublicUrl` | `url`, a `Telo.Url`: an `http` / `https` origin — a host and an optional port, no path, query or credentials | `port` (required), `primary`, `customDomains` |
+| `Telo.PublicUrl` | `url`, a `Telo.Url`: an `http` / `https` origin — a host and an optional port, no path, query, fragment or credentials | `port` (required), `primary`, `customDomains` |
 | `Telo.PublicHostPattern` | `pattern`: `<scheme>://<hostname pattern>[:<port>]`, such as `https://*.tenants.example` or `https://*-tenants.example` | `port` (required) |
 
 - **`port`** names a `tcp` key of the root's `ports:`.

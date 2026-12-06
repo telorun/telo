@@ -1,0 +1,175 @@
+kind: Telo.Application
+metadata:
+  name: SitemapParseTest
+  version: 1.0.0
+  description: Sitemaps as a crawler reads them, urlset, index and plain text, gzipped or not, with scope, damaged entries and the typed entry stream.
+imports: { Sitemap: ../, Stream: ../../stream, Run: ../../run, Assert: ../../assert }
+targets:
+  - !ref urlset
+  - !ref iterateEntries
+  - !ref gzippedStream
+  - !ref index
+  - !ref plainText
+  - !ref notASitemap
+  - !ref misspelledField
+---
+kind: Telo.Sequence
+metadata: { name: urlset }
+steps:
+  - name: parse
+    invoke: { kind: Sitemap.Parse }
+    inputs:
+      content: !include-bytes ./__fixtures__/urlset.xml
+      location: https://acme.example/shop/sitemap.xml
+  - name: collect
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.parse.result.entries" }
+  - name: assertType
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.parse.result.type", expected: urlset }
+  - name: assertEntries
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel |
+        steps.collect.result.items.map(e, has(e.error)
+          ? { 'error': e.error.code }
+          : { 'loc': string(e.loc), 'lastmod': e.lastmod == null ? '' : string(e.lastmod), 'changefreq': e.changefreq, 'priority': e.priority, 'inScope': e.inScope })
+      expected:
+        - { loc: "https://acme.example/shop/tea", lastmod: "2026-01-05T08:00:00Z", changefreq: weekly, priority: 0.8, inScope: true }
+        - { loc: "https://acme.example/shop/coffee", lastmod: "", changefreq: null, priority: null, inScope: true }
+        - { loc: "https://acme.example/blog/post", lastmod: "2026-02-01T00:00:00Z", changefreq: null, priority: null, inScope: false }
+        - { error: ERR_XML_FIELD_CONVERSION }
+        - { error: ERR_XML_FIELD_CONVERSION }
+        - { error: ERR_XML_FIELD_MISSING }
+        - { loc: "https://other.example/shop/x", lastmod: "", changefreq: null, priority: null, inScope: false }
+        - { loc: "https://acme.example/shop/last", lastmod: "", changefreq: null, priority: null, inScope: true }
+  - name: assertErrorText
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.collect.result.items.filter(e, has(e.error)).map(e, e.text)"
+      expected: ['<url xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><loc>http://[broken</loc></url>', '<url xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><loc>/shop/bad-date</loc><lastmod>yesterday</lastmod></url>', '<url xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><lastmod>2026-03-01</lastmod></url>']
+---
+# A consumer tells a failure from an entry with `has(item.error)`; both are typed.
+kind: Run.Iteration
+metadata: { name: classify }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [entries]
+    properties:
+      entries:
+        x-telo-type:
+          name: Telo.Stream
+          of:
+            anyOf:
+              - { $ref: "telo:Sitemap/Entry" }
+              - { $ref: "telo:Sitemap/EntryFailure" }
+collection: !cel "inputs.entries"
+steps:
+  - name: assertClass
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "has(item.error) ? 'failed' : (item.?inScope.orValue(false) ? 'in' : 'out')"
+      expected: !cel "['in', 'in', 'out', 'failed', 'failed', 'failed', 'out', 'in'][index]"
+---
+kind: Telo.Sequence
+metadata: { name: iterateEntries }
+steps:
+  - name: parse
+    invoke: { kind: Sitemap.Parse }
+    inputs:
+      content: !include-bytes ./__fixtures__/urlset.xml
+      location: https://acme.example/shop/sitemap.xml
+  - name: each
+    invoke: !ref classify
+    inputs: { entries: !cel "steps.parse.result.entries" }
+---
+kind: Telo.Sequence
+metadata: { name: gzippedStream }
+steps:
+  - name: chunks
+    invoke: { kind: Stream.Of }
+    inputs: { items: [!include-bytes ./__fixtures__/urlset.xml.gz] }
+  - name: parse
+    invoke: { kind: Sitemap.Parse }
+    inputs:
+      content: !cel "steps.chunks.result.output"
+      location: https://acme.example/shop/sitemap.xml
+  - name: collect
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.parse.result.entries" }
+  - name: assertCount
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.collect.result.items.size()", expected: 8 }
+---
+kind: Telo.Sequence
+metadata: { name: index }
+steps:
+  - name: parse
+    invoke: { kind: Sitemap.Parse }
+    inputs:
+      content: !include-bytes ./__fixtures__/index.xml
+      location: https://acme.example/shop/sitemap.xml
+  - name: collect
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.parse.result.entries" }
+  - name: assertIndex
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel |
+        { 'type': steps.parse.result.type,
+          'entries': steps.collect.result.items.map(e, { 'loc': string(e.loc), 'lastmod': e.lastmod == null ? '' : string(e.lastmod), 'changefreq': e.changefreq, 'priority': e.priority }) }
+      expected:
+        type: sitemapindex
+        entries:
+          - { loc: "https://acme.example/shop/products-1.xml.gz", lastmod: "2026-01-05T00:00:00Z", changefreq: null, priority: null }
+          - { loc: "https://acme.example/shop/products-2.xml.gz", lastmod: "", changefreq: null, priority: null }
+---
+kind: Telo.Sequence
+metadata: { name: plainText }
+steps:
+  - name: parse
+    invoke: { kind: Sitemap.Parse }
+    inputs:
+      content: !include-bytes ./__fixtures__/list.txt
+      location: https://acme.example/shop/sitemap.txt
+  - name: collect
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.parse.result.entries" }
+  - name: assertList
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel |
+        { 'type': steps.parse.result.type,
+          'entries': steps.collect.result.items.map(e, has(e.error) ? { 'error': e.error.code, 'text': e.text } : { 'loc': string(e.loc), 'inScope': e.inScope }) }
+      expected:
+        type: text
+        entries:
+          - { loc: "https://acme.example/shop/a", inScope: true }
+          - { error: ERR_SITEMAP_LOC_INVALID, text: "/shop/b" }
+          - { error: ERR_SITEMAP_LOC_INVALID, text: "http://[broken" }
+          - { loc: "https://acme.example/elsewhere", inScope: false }
+          - { error: ERR_SITEMAP_LOC_INVALID, text: "Service temporarily unavailable" }
+---
+kind: Telo.Sequence
+metadata: { name: notASitemap }
+steps:
+  - name: attempt
+    try:
+      - name: parse
+        invoke: { kind: Sitemap.Parse }
+        inputs:
+          content: !cel "bytes('<html><body/></html>')"
+          location: https://acme.example/robots.txt
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_SITEMAP_MALFORMED }
+---
+kind: Assert.Manifest
+metadata: { name: misspelledField }
+source: ./__fixtures__/misspelled-field.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: lcoation }

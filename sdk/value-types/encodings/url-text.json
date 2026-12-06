@@ -1,5 +1,5 @@
 {
-  "$comment": "The url-text plain encoding (Telo.Url), pinned for every runtime: each runtime's codec reads every 'decode' text to the members it lists, or refuses it with exactly the reason given, and writes those members as 'canonical'; and builds every 'compose' object of members into the value whose canonical text is given, or refuses it with exactly the reason given. A port is written as a JSON number; a member that is absent is absent. A reason never quotes a value, since a URL routinely carries a password.",
+  "$comment": "The url-text plain encoding (Telo.Url), pinned for every runtime. 'decode': each runtime's codec reads every text to the members it lists — the WHATWG URL Standard's reading of it, each member unescaped, the query each key to its values in the order read, except that a key spelling an array index (`0`, `7`) comes first in ascending order, as an object enumerates its keys in every runtime — and writes it back as exactly that text, or refuses it with exactly the reason given. 'compose': each builds every object of members into the value whose text is given (the WHATWG serialization of the escaped members), or refuses it with exactly the reason given. 'resolve': each resolves every reference against its base by WHATWG 'parse with base' to the text given, or to null where it names no URL. A port is written as a JSON number; a member that is absent is absent, and `query` and `fragment` are present exactly when the text has a `?` / `#`, empty after a bare one. A reason never quotes a value, since a URL routinely carries a password.",
   "decode": [
     {
       "text": "postgres://app:s3cret@db.internal:5432/orders?sslmode=require",
@@ -11,10 +11,26 @@
         "password": "s3cret",
         "path": "/orders",
         "query": {
-          "sslmode": "require"
+          "sslmode": [
+            "require"
+          ]
         }
-      },
-      "canonical": "postgres://app:s3cret@db.internal:5432/orders?sslmode=require"
+      }
+    },
+    {
+      "text": "HTTP://Acme.example:80/a/./b?x=1&x=2#top",
+      "members": {
+        "scheme": "http",
+        "host": "acme.example",
+        "path": "/a/b",
+        "query": {
+          "x": [
+            "1",
+            "2"
+          ]
+        },
+        "fragment": "top"
+      }
     },
     {
       "text": "POSTGRES://db/orders",
@@ -22,8 +38,7 @@
         "scheme": "postgres",
         "host": "db",
         "path": "/orders"
-      },
-      "canonical": "postgres://db/orders"
+      }
     },
     {
       "text": "postgres://app:p%40ss%2Fw%3Ard@db/orders",
@@ -33,8 +48,7 @@
         "user": "app",
         "password": "p@ss/w:rd",
         "path": "/orders"
-      },
-      "canonical": "postgres://app:p%40ss%2Fw%3Ard@db/orders"
+      }
     },
     {
       "text": "postgres://app:a:b@db",
@@ -43,8 +57,17 @@
         "host": "db",
         "user": "app",
         "password": "a:b"
-      },
-      "canonical": "postgres://app:a%3Ab@db"
+      }
+    },
+    {
+      "text": "postgres://app:p@ss@db/orders",
+      "members": {
+        "scheme": "postgres",
+        "host": "db",
+        "user": "app",
+        "password": "p@ss",
+        "path": "/orders"
+      }
     },
     {
       "text": "postgres:///orders",
@@ -52,16 +75,14 @@
         "scheme": "postgres",
         "host": "",
         "path": "/orders"
-      },
-      "canonical": "postgres:///orders"
+      }
     },
     {
       "text": "postgres://",
       "members": {
         "scheme": "postgres",
         "host": ""
-      },
-      "canonical": "postgres://"
+      }
     },
     {
       "text": "http://[::1]:8080/",
@@ -70,16 +91,23 @@
         "host": "::1",
         "port": 8080,
         "path": "/"
-      },
-      "canonical": "http://[::1]:8080/"
+      }
+    },
+    {
+      "text": "http://[2001:DB8::1]:5432/x",
+      "members": {
+        "scheme": "http",
+        "host": "2001:db8::1",
+        "port": 5432,
+        "path": "/x"
+      }
     },
     {
       "text": "mailto:someone@example.com",
       "members": {
         "scheme": "mailto",
         "path": "someone@example.com"
-      },
-      "canonical": "mailto:someone%40example.com"
+      }
     },
     {
       "text": "https://h/?b=2&a=&c",
@@ -88,12 +116,17 @@
         "host": "h",
         "path": "/",
         "query": {
-          "a": "",
-          "b": "2",
-          "c": ""
+          "b": [
+            "2"
+          ],
+          "a": [
+            ""
+          ],
+          "c": [
+            ""
+          ]
         }
-      },
-      "canonical": "https://h/?a=&b=2&c="
+      }
     },
     {
       "text": "https://h/caf%C3%A9",
@@ -101,8 +134,23 @@
         "scheme": "https",
         "host": "h",
         "path": "/café"
-      },
-      "canonical": "https://h/caf%C3%A9"
+      }
+    },
+    {
+      "text": "https://h/a b",
+      "members": {
+        "scheme": "https",
+        "host": "h",
+        "path": "/a b"
+      }
+    },
+    {
+      "text": "https://h/%FF",
+      "members": {
+        "scheme": "https",
+        "host": "h",
+        "path": "/�"
+      }
     },
     {
       "text": "http://h:/x",
@@ -110,17 +158,31 @@
         "scheme": "http",
         "host": "h",
         "path": "/x"
-      },
-      "canonical": "http://h/x"
+      }
     },
     {
       "text": "http://h:080",
       "members": {
         "scheme": "http",
         "host": "h",
-        "port": 80
-      },
-      "canonical": "http://h:80"
+        "path": "/"
+      }
+    },
+    {
+      "text": "https://h:443/",
+      "members": {
+        "scheme": "https",
+        "host": "h",
+        "path": "/"
+      }
+    },
+    {
+      "text": "postgres://db:0",
+      "members": {
+        "scheme": "postgres",
+        "host": "db",
+        "port": 0
+      }
     },
     {
       "text": "x://h?options=-c%20a=b",
@@ -128,19 +190,32 @@
         "scheme": "x",
         "host": "h",
         "query": {
-          "options": "-c a=b"
+          "options": [
+            "-c a=b"
+          ]
         }
-      },
-      "canonical": "x://h?options=-c%20a%3Db"
+      }
+    },
+    {
+      "text": "x://h?q=a+b%2Bc",
+      "members": {
+        "scheme": "x",
+        "host": "h",
+        "query": {
+          "q": [
+            "a b+c"
+          ]
+        }
+      }
     },
     {
       "text": "ftp://anon@h",
       "members": {
         "scheme": "ftp",
         "host": "h",
-        "user": "anon"
-      },
-      "canonical": "ftp://anon@h"
+        "user": "anon",
+        "path": "/"
+      }
     },
     {
       "text": "ftp://:pw@h",
@@ -148,94 +223,112 @@
         "scheme": "ftp",
         "host": "h",
         "user": "",
-        "password": "pw"
-      },
-      "canonical": "ftp://:pw@h"
+        "password": "pw",
+        "path": "/"
+      }
     },
     {
       "text": "https://h?",
       "members": {
         "scheme": "https",
-        "host": "h"
-      },
-      "canonical": "https://h"
+        "host": "h",
+        "path": "/",
+        "query": {}
+      }
     },
     {
-      "text": "https://h/a,b",
+      "text": "https://h#",
       "members": {
         "scheme": "https",
         "host": "h",
-        "path": "/a,b"
-      },
-      "canonical": "https://h/a%2Cb"
+        "path": "/",
+        "fragment": ""
+      }
+    },
+    {
+      "text": "https://h/?&#",
+      "members": {
+        "scheme": "https",
+        "host": "h",
+        "path": "/",
+        "query": {},
+        "fragment": ""
+      }
+    },
+    {
+      "text": "https://h/?=1",
+      "members": {
+        "scheme": "https",
+        "host": "h",
+        "path": "/",
+        "query": {
+          "": [
+            "1"
+          ]
+        }
+      }
     },
     {
       "text": "https://h?a=1&&b=2",
       "members": {
         "scheme": "https",
         "host": "h",
+        "path": "/",
         "query": {
-          "a": "1",
-          "b": "2"
+          "a": [
+            "1"
+          ],
+          "b": [
+            "2"
+          ]
         }
-      },
-      "canonical": "https://h?a=1&b=2"
+      }
+    },
+    {
+      "text": "https://h/docs/#Section%201",
+      "members": {
+        "scheme": "https",
+        "host": "h",
+        "path": "/docs/",
+        "fragment": "Section 1"
+      }
+    },
+    {
+      "text": "https://example.com/products/42?utm_source=x&id=7#reviews",
+      "members": {
+        "scheme": "https",
+        "host": "example.com",
+        "path": "/products/42",
+        "query": {
+          "utm_source": [
+            "x"
+          ],
+          "id": [
+            "7"
+          ]
+        },
+        "fragment": "reviews"
+      }
+    },
+    {
+      "text": "https://xn--caf-dma.example/",
+      "members": {
+        "scheme": "https",
+        "host": "xn--caf-dma.example",
+        "path": "/"
+      }
+    },
+    {
+      "text": "file:///etc/hosts",
+      "members": {
+        "scheme": "file",
+        "host": "",
+        "path": "/etc/hosts"
+      }
     },
     {
       "text": "not a url",
       "refusal": "it does not begin with a scheme ('postgres:', 'https:')"
-    },
-    {
-      "text": "postgres://db/orders#top",
-      "refusal": "it holds a fragment ('#'), which a Telo.Url does not carry"
-    },
-    {
-      "text": "postgres://app:p@ss@db/orders",
-      "refusal": "its user information holds a character that must be percent-encoded ('@', '/', '?' …), or a malformed escape"
-    },
-    {
-      "text": "postgres://db:99999/orders",
-      "refusal": "its port is not a number from 1 to 65535"
-    },
-    {
-      "text": "postgres://db:0",
-      "refusal": "its port is not a number from 1 to 65535"
-    },
-    {
-      "text": "postgres://db:abc",
-      "refusal": "its port is not a number from 1 to 65535"
-    },
-    {
-      "text": "https://h/?a=1&a=2",
-      "refusal": "its query repeats a key"
-    },
-    {
-      "text": "https://h/?=1",
-      "refusal": "its query holds an entry with no key"
-    },
-    {
-      "text": "https://h/a b",
-      "refusal": "its path holds a character that must be percent-encoded, or a malformed escape"
-    },
-    {
-      "text": "https://h/%zz",
-      "refusal": "its path holds a character that must be percent-encoded, or a malformed escape"
-    },
-    {
-      "text": "https://h/%FF",
-      "refusal": "its path holds a character that must be percent-encoded, or a malformed escape"
-    },
-    {
-      "text": "http://[::1",
-      "refusal": "its host opens '[' and never closes it"
-    },
-    {
-      "text": "http://[zz]/",
-      "refusal": "its bracketed host is not an IPv6 address"
-    },
-    {
-      "text": "http://[::1]x",
-      "refusal": "its host is followed by something other than a port"
     },
     {
       "text": "1http://h",
@@ -246,30 +339,49 @@
       "refusal": "it does not begin with a scheme ('postgres:', 'https:')"
     },
     {
-      "text": "https://a%3Ab/",
-      "refusal": "its host holds ':' outside brackets, which only an IPv6 address may"
+      "text": "postgres://db:99999/orders",
+      "refusal": "the WHATWG URL Standard does not read it as a URL (a host, a port or an IPv6 address it refuses, or no host after a scheme that needs one)"
     },
     {
-      "text": "http://[a:b]/",
-      "refusal": "its bracketed host is not an IPv6 address"
+      "text": "postgres://db:abc",
+      "refusal": "the WHATWG URL Standard does not read it as a URL (a host, a port or an IPv6 address it refuses, or no host after a scheme that needs one)"
     },
     {
-      "text": "http://[2001:DB8::1]:5432/x",
+      "text": "http://[::1",
+      "refusal": "the WHATWG URL Standard does not read it as a URL (a host, a port or an IPv6 address it refuses, or no host after a scheme that needs one)"
+    },
+    {
+      "text": "http://[zz]/",
+      "refusal": "the WHATWG URL Standard does not read it as a URL (a host, a port or an IPv6 address it refuses, or no host after a scheme that needs one)"
+    },
+    {
+      "text": "https://",
+      "refusal": "the WHATWG URL Standard does not read it as a URL (a host, a port or an IPv6 address it refuses, or no host after a scheme that needs one)"
+    },
+    {
+      "text": " https://h/",
+      "refusal": "it does not begin with a scheme ('postgres:', 'https:')"
+    },
+    {
+      "text": "https://h/\n",
+      "refusal": "it holds a tab or a line break, or begins or ends with a space or a control character"
+    },
+    {
+      "text": "https://h/a\tb",
+      "refusal": "it holds a tab or a line break, or begins or ends with a space or a control character"
+    },
+    {
+      "text": "https://a.example/?b=1&2=x&1=y&b=3",
       "members": {
-        "scheme": "http",
-        "host": "2001:DB8::1",
-        "port": 5432,
-        "path": "/x"
-      },
-      "canonical": "http://[2001:DB8::1]:5432/x"
-    },
-    {
-      "text": "http://[::ffff:10.0.0.1]",
-      "members": {
-        "scheme": "http",
-        "host": "::ffff:10.0.0.1"
-      },
-      "canonical": "http://[::ffff:10.0.0.1]"
+        "scheme": "https",
+        "host": "a.example",
+        "path": "/",
+        "query": {
+          "1": ["y"],
+          "2": ["x"],
+          "b": ["1", "3"]
+        }
+      }
     }
   ],
   "compose": [
@@ -282,17 +394,19 @@
         "password": "p@ss/w:rd",
         "path": "/orders",
         "query": {
-          "sslmode": "require"
+          "sslmode": [
+            "require"
+          ]
         }
       },
-      "canonical": "postgres://app:p%40ss%2Fw%3Ard@db.internal:5432/orders?sslmode=require"
+      "text": "postgres://app:p%40ss%2Fw%3Ard@db.internal:5432/orders?sslmode=require"
     },
     {
       "members": {
         "scheme": "Postgres",
         "host": ""
       },
-      "canonical": "postgres://"
+      "text": "postgres://"
     },
     {
       "members": {
@@ -300,7 +414,7 @@
         "host": "::1",
         "path": "/"
       },
-      "canonical": "https://[::1]/"
+      "text": "https://[::1]/"
     },
     {
       "members": {
@@ -309,7 +423,7 @@
         "user": "",
         "password": "only-a-password"
       },
-      "canonical": "postgres://:only-a-password@db"
+      "text": "postgres://:only-a-password@db"
     },
     {
       "members": {
@@ -317,10 +431,54 @@
         "host": "h",
         "path": "/a b/ü",
         "query": {
-          "a key": "a&b=c"
+          "a key": [
+            "a&b=c"
+          ]
         }
       },
-      "canonical": "https://h/a%20b/%C3%BC?a%20key=a%26b%3Dc"
+      "text": "https://h/a%20b/%C3%BC?a%20key=a%26b%3Dc"
+    },
+    {
+      "members": {
+        "scheme": "https",
+        "host": "h",
+        "query": {
+          "x": [
+            "1",
+            "2"
+          ],
+          "y": [
+            ""
+          ]
+        },
+        "fragment": "top of page"
+      },
+      "text": "https://h/?x=1&x=2&y=#top%20of%20page"
+    },
+    {
+      "members": {
+        "scheme": "https",
+        "host": "h",
+        "query": {},
+        "fragment": ""
+      },
+      "text": "https://h/?#"
+    },
+    {
+      "members": {
+        "scheme": "https",
+        "host": "Acme.example",
+        "port": 443,
+        "path": "/a/../b"
+      },
+      "text": "https://acme.example/b"
+    },
+    {
+      "members": {
+        "scheme": "x",
+        "host": "::ffff:10.0.0.1"
+      },
+      "text": "x://[::ffff:a00:1]"
     },
     {
       "members": {
@@ -349,7 +507,7 @@
         "host": "h",
         "port": 70000
       },
-      "refusal": "its 'port' member is not an integer from 1 to 65535"
+      "refusal": "its 'port' member is not an integer from 0 to 65535"
     },
     {
       "members": {
@@ -357,7 +515,7 @@
         "host": "h",
         "port": 1.5
       },
-      "refusal": "its 'port' member is not an integer from 1 to 65535"
+      "refusal": "its 'port' member is not an integer from 0 to 65535"
     },
     {
       "members": {
@@ -365,14 +523,14 @@
         "host": "h",
         "port": "5432"
       },
-      "refusal": "its 'port' member is not an integer from 1 to 65535"
+      "refusal": "its 'port' member is not an integer from 0 to 65535"
     },
     {
       "members": {
         "scheme": "x",
         "nope": 1
       },
-      "refusal": "'nope' is not one of its members (scheme, host, port, user, password, path, query)"
+      "refusal": "'nope' is not one of its members (scheme, host, port, user, password, path, query, fragment)"
     },
     {
       "members": {
@@ -399,19 +557,21 @@
       "members": {
         "scheme": "x",
         "query": {
-          "a": 1
+          "a": "1"
         }
       },
-      "refusal": "its 'query' member is not a map of strings to strings"
+      "refusal": "its 'query' member is not a map of strings to lists of strings"
     },
     {
       "members": {
         "scheme": "x",
         "query": {
-          "": "v"
+          "a": [
+            1
+          ]
         }
       },
-      "refusal": "its 'query' member holds an entry with no key"
+      "refusal": "its 'query' member is not a map of strings to lists of strings"
     },
     {
       "members": {
@@ -420,7 +580,7 @@
           "a"
         ]
       },
-      "refusal": "its 'query' member is not a map of strings to strings"
+      "refusal": "its 'query' member is not a map of strings to lists of strings"
     },
     {
       "members": {
@@ -432,16 +592,92 @@
     {
       "members": {
         "scheme": "x",
-        "host": "::ffff:10.0.0.1"
+        "host": 5
       },
-      "canonical": "x://[::ffff:10.0.0.1]"
+      "refusal": "its 'host' member is not text"
     },
     {
       "members": {
         "scheme": "x",
-        "host": 5
+        "fragment": 5
       },
-      "refusal": "its 'host' member is not text"
+      "refusal": "its 'fragment' member is not text"
+    },
+    {
+      "members": {
+        "scheme": "https",
+        "host": ""
+      },
+      "refusal": "its members do not form a URL the WHATWG URL Standard reads (a host its scheme refuses, or no host for a scheme that needs one)"
+    },
+    {
+      "members": {
+        "scheme": "https",
+        "host": "a.example",
+        "path": "/",
+        "query": {
+          "b": ["1"],
+          "2": ["x"]
+        }
+      },
+      "text": "https://a.example/?2=x&b=1"
+    }
+  ],
+  "resolve": [
+    {
+      "base": "HTTP://Acme.example:80/a/./b?x=1&x=2#top",
+      "reference": "../faq",
+      "resolved": "http://acme.example/faq"
+    },
+    {
+      "base": "https://acme.example/docs/guide/intro.html",
+      "reference": "setup.html",
+      "resolved": "https://acme.example/docs/guide/setup.html"
+    },
+    {
+      "base": "https://acme.example/docs/guide/intro.html",
+      "reference": "/products/42?utm_source=x",
+      "resolved": "https://acme.example/products/42?utm_source=x"
+    },
+    {
+      "base": "https://acme.example/docs/guide/intro.html",
+      "reference": "//cdn.acme.example/app.js",
+      "resolved": "https://cdn.acme.example/app.js"
+    },
+    {
+      "base": "https://acme.example/docs/guide/intro.html",
+      "reference": "#install",
+      "resolved": "https://acme.example/docs/guide/intro.html#install"
+    },
+    {
+      "base": "https://acme.example/docs/guide/intro.html",
+      "reference": "?page=2",
+      "resolved": "https://acme.example/docs/guide/intro.html?page=2"
+    },
+    {
+      "base": "https://acme.example/docs/guide/intro.html",
+      "reference": "mailto:sales@acme.example",
+      "resolved": "mailto:sales@acme.example"
+    },
+    {
+      "base": "https://acme.example/docs/",
+      "reference": "  next  ",
+      "resolved": "https://acme.example/docs/next"
+    },
+    {
+      "base": "https://acme.example/docs/",
+      "reference": "https://[zz]/",
+      "resolved": null
+    },
+    {
+      "base": "https://acme.example/docs/",
+      "reference": "http://",
+      "resolved": null
+    },
+    {
+      "base": "mailto:someone@example.com",
+      "reference": "other",
+      "resolved": null
     }
   ]
 }

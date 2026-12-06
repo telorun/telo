@@ -1,3 +1,4 @@
+import type { UrlValue } from "@telorun/sdk";
 import { resolveUrl } from "./base-url.js";
 import { isHtmlElement, walkElements, type ElementNode, type HtmlNode, type Parsed } from "./html-node.js";
 
@@ -16,7 +17,7 @@ type JsonLdEntry = { value: unknown } | { error: string };
 interface MetadataOutputs {
   title?: string;
   lang?: string;
-  baseUrl?: string;
+  baseUrl?: UrlValue;
   meta: Record<string, string[]>;
   links: LinkEntry[];
   jsonLd: JsonLdEntry[];

@@ -1,0 +1,55 @@
+kind: Telo.Library
+metadata:
+  name: ObservedStateMappingKinds
+  version: 1.0.0
+  description: >-
+    Fixture library of resources reporting observed state at each moment a
+    resource may: an invocable counting its invocations, a value source
+    reporting what it holds once built, and a service reporting a beat once
+    started.
+exports:
+  kinds: [Tick, Reading, Pulse]
+---
+kind: Telo.Definition
+metadata:
+  name: Tick
+  description: Reports how many times it has been invoked as observed state, and returns the count.
+capability: Telo.Invocable
+controllers:
+  - pkg:telo/local/js?path=./probe.mjs#Tick
+schema: { type: object, additionalProperties: false, properties: {} }
+status:
+  type: object
+  properties:
+    runs: { type: integer }
+---
+kind: Telo.Definition
+metadata:
+  name: Reading
+  description: Provides its configured value, reporting it as observed state once built.
+capability: Telo.Provider
+controllers:
+  - pkg:telo/local/js?path=./probe.mjs#Reading
+schema:
+  type: object
+  additionalProperties: false
+  required: [value]
+  properties:
+    value: { type: string }
+status:
+  type: object
+  properties:
+    value: { type: string }
+---
+kind: Telo.Definition
+metadata:
+  name: Pulse
+  description: Reports one beat as observed state once started.
+capability: Telo.Service
+controllers:
+  - pkg:telo/local/js?path=./probe.mjs#Pulse
+schema: { type: object, additionalProperties: false, properties: {} }
+status:
+  type: object
+  properties:
+    beats: { type: integer }

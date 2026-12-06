@@ -1,0 +1,124 @@
+kind: Telo.Library
+metadata:
+  name: Sitemap
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data, Transport]
+  description: >-
+    Reads a site's sitemap so a crawler knows which pages exist: XML sitemaps,
+    sitemap indexes and plain-text URL lists, gzipped or not, as a stream of page
+    addresses with last-modified time, change frequency and priority. Resolves
+    relative links, tells whether each lies within the sitemap's own scope,
+    reports a damaged entry without losing the rest, and refuses oversized files.
+requires: { telo: ">=unreleased" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Its controllers import the SDK's `resolveUrl` and `isUrlValue`, which an older runtime lacks, so the controller fails to load."
+imports: { Xml: ../xml }
+exports: { kinds: [Parse], resources: [Entry, EntryFailure] }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Entry
+  description: >-
+    One page, or one nested sitemap of an index, a sitemap lists: its absolute
+    address, when it last changed, the hints it gives and whether it lies within the
+    sitemap's scope.
+schema:
+  type: object
+  additionalProperties: false
+  required: [loc, lastmod, changefreq, priority, inScope]
+  properties:
+    loc: { description: The absolute address, resolved against the sitemap's location., x-telo-type: Telo.Url }
+    lastmod:
+      description: When the page last changed; null when not stated. Of an index entry, when the nested sitemap did.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+    changefreq:
+      description: How often the page changes, as written (`always`, `hourly`, `daily`, `weekly`, `monthly`, `yearly`, `never`); null when not stated, and for an index entry or a plain-text sitemap.
+      type: [string, "null"]
+    priority:
+      description: The relative importance the sitemap states, 0.0 to 1.0 by the protocol; null when not stated, and for an index entry or a plain-text sitemap.
+      type: [number, "null"]
+    inScope:
+      description: >-
+        The address has the sitemap's scheme, host and port and lies under the
+        directory of the sitemap's own path, the only URLs the protocol lets it
+        describe.
+      type: boolean
+---
+kind: Telo.JsonSchema
+metadata:
+  name: EntryFailure
+  description: >-
+    An entry that could not be read, in the place it held in the sitemap: why, and
+    the entry's own text. `error` is present only here, so `has(entry.error)` tells
+    a failure from an entry.
+schema:
+  type: object
+  additionalProperties: false
+  required: [error, text]
+  properties:
+    error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: { description: "What was wrong: `ERR_XML_FIELD_MISSING` (no address), `ERR_XML_FIELD_CONVERSION` (an address or date that is not valid), `ERR_XML_RECORD_TOO_LARGE`, or `ERR_SITEMAP_LOC_INVALID` (a line of a plain-text sitemap that is not an address).", type: string }
+        message: { type: string }
+    text: { description: The entry's markup, or the line of a plain-text sitemap., type: string }
+---
+kind: Telo.Definition
+metadata:
+  name: Parse
+  description: >-
+    Reads a sitemap given as bytes or a byte stream, gzipped or not, together with
+    the address it was fetched from. Returns whether it is a urlset, a sitemap index
+    or a plain-text list, and a stream of its entries in order, each address
+    absolute and marked in or out of scope. Fails when the content is not a sitemap
+    or exceeds 50,000 entries or 50 MiB uncompressed.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/sitemap.mjs&local_path=./nodejs/src/index.ts#Parse]
+throws:
+  codes:
+    ERR_SITEMAP_MALFORMED:
+      description: The content is not a sitemap — not XML with a `urlset` or `sitemapindex` root, not well-formed, declaring entities, or corrupt gzip. Raised when the stream is read up to the fault; the cause is kept.
+    ERR_SITEMAP_LIMIT_EXCEEDED:
+      description: The sitemap lists more than 50,000 entries or is larger than 50 MiB uncompressed. `data.limit` is `entries` or `bytes`.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [content, location]
+    properties:
+      content:
+        description: The sitemap, as bytes or a stream of bytes. Gzip is recognised by its leading bytes.
+        anyOf:
+          - { x-telo-type: Telo.Bytes }
+          - { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+      location:
+        description: The address the sitemap was fetched from. Relative addresses resolve against it and its path sets the scope.
+        x-telo-type: Telo.Url
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [type, entries]
+    properties:
+      type:
+        description: What the content is; a `sitemapindex` lists sitemaps, the others pages.
+        type: string
+        enum: [urlset, sitemapindex, text]
+      entries:
+        description: The entries in order, read as the stream is pulled. An entry that could not be read is an `EntryFailure`.
+        x-telo-type:
+          name: Telo.Stream
+          of:
+            anyOf:
+              - { $ref: "telo://Self/Entry" }
+              - { $ref: "telo://Self/EntryFailure" }
+schema: { type: object, additionalProperties: false }

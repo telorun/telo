@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: ObservedStateUnreportedApp }
+imports: { Lib: ./lib }
+---
+kind: Lib.Tally
+metadata: { name: tally }

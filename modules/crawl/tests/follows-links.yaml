@@ -1,0 +1,160 @@
+kind: Telo.Application
+metadata:
+  name: CrawlFollowsLinks
+  version: 1.0.0
+  description: >-
+    A crawl starts at its seed, follows links within its scope and depth, fetches
+    two spellings of one page once, and hands every fetched page to its handler.
+imports:
+  Crawl: ../
+  CrawlQueue: ../../queue-sqlite
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  KvMemory: ../../kv-store-memory
+  Url: ../../url
+  Server: ../../http-server
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: CrawlQueue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  url: { type: text, primaryKey: true }
+  depth: { type: integer, nullable: false }
+  deliveries: { type: integer, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref frontierTable, !ref pages]
+---
+kind: CrawlQueue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: crawl
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+frontier: !ref frontier
+state: { kind: KvMemory.Store }
+userAgent: TestBot/1.0
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+maxDepth: 2
+politeness: { delay: 0s }
+normalize: { kind: Url.Normalize, query: { remove: ["^utm_"] } }
+handler:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [url, depth]
+      properties: { url: { type: string }, depth: { type: integer } }
+  steps:
+    - name: insert
+      invoke: { kind: Sql.Command, connection: !ref db }
+      inputs:
+        sql: !sql >-
+          INSERT INTO pages (url, depth, deliveries) VALUES (${{ inputs.url }}, ${{ inputs.depth }}, 1)
+          ON CONFLICT (url) DO UPDATE SET deliveries = deliveries + 1
+inputs:
+  url: !cel "page.url.path"
+  depth: !cel "page.depth"
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/a">A</a> <a href="/b?utm_source=x">B</a>
+                  <a href="/b#top">B again</a> <a href="https://elsewhere.example/x">away</a>
+                  <a href="mailto:me@acme.example">mail</a> <a href="deep">deep</a></body></html>
+      - request: { path: /a, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/a/1\">one</a></body></html>" } }
+      - request: { path: /a/1, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>leaf</body></html>" } }
+      - request: { path: /b, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/\">home</a></body></html>" } }
+      - request: { path: /deep, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/deep/2\">two</a></body></html>" } }
+      - request: { path: /deep/2, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/deep/3\">three</a></body></html>" } }
+      - request: { path: /deep/3, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>too deep</body></html>" } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: crawl
+    invoke: !ref crawler
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT url, depth, deliveries FROM pages ORDER BY url"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.handled.result.rows"
+        counts: !cel "steps.crawl.result"
+      expected:
+        pages:
+          - { url: /, depth: 0, deliveries: 1 }
+          - { url: /a, depth: 1, deliveries: 1 }
+          - { url: /a/1, depth: 2, deliveries: 1 }
+          - { url: /b, depth: 1, deliveries: 1 }
+          - { url: /deep, depth: 1, deliveries: 1 }
+          - { url: /deep/2, depth: 2, deliveries: 1 }
+        counts:
+          run: default
+          handled: 6
+          unchanged: 0
+          skipped: 0
+          disallowed: 0
+          httpError: 0
+          limited: 0
+          failed: 0
+          redirected: 0

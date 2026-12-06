@@ -31,7 +31,23 @@ export type MigrationEffect =
     }
   | { readonly kind: "insert-item"; readonly path: MigrationPath; readonly index: number; readonly value: unknown }
   | { readonly kind: "add-key"; readonly path: MigrationPath; readonly key: string; readonly value: unknown }
-  | { readonly kind: "remove-entry"; readonly path: MigrationPath };
+  | {
+      readonly kind: "nest-key";
+      readonly path: MigrationPath;
+      readonly key: string;
+      readonly to: string;
+      readonly into: string;
+      /** The value moved, as the tree held it. */
+      readonly value: unknown;
+    }
+  | { readonly kind: "remove-entry"; readonly path: MigrationPath }
+  | {
+      readonly kind: "remove-key";
+      readonly path: MigrationPath;
+      readonly key: string;
+      /** The value removed, as the tree held it. */
+      readonly value: unknown;
+    };
 
 export interface PatchPlan {
   readonly effects: readonly MigrationEffect[];
@@ -203,10 +219,30 @@ export function planPatch(
         currentValue = { ...currentValue, [op.key]: op.value };
         break;
       }
+      case "nest-key": {
+        if (!isPlainObject(currentValue) || isTaggedSentinel(currentValue)) {
+          return { ok: false, refusal: "not-a-mapping" };
+        }
+        if (!Object.hasOwn(currentValue, op.key)) return { ok: false, refusal: "path-not-found" };
+        if (op.to !== op.key && Object.hasOwn(currentValue, op.to)) return { ok: false, refusal: "destination-occupied" };
+        const moved = currentValue[op.key];
+        effects.push({ kind: "nest-key", path: currentPath, key: op.key, to: op.to, into: op.into, value: structuredClone(moved) });
+        currentValue = nested(currentValue, op.key, op.to, { [op.into]: moved });
+        break;
+      }
       case "remove-entry": {
         effects.push({ kind: "remove-entry", path: currentPath });
         currentValue = undefined;
         removed = true;
+        break;
+      }
+      case "remove-key": {
+        if (!isPlainObject(currentValue) || isTaggedSentinel(currentValue)) {
+          return { ok: false, refusal: "not-a-mapping" };
+        }
+        if (!Object.hasOwn(currentValue, op.key)) return { ok: false, refusal: "path-not-found" };
+        effects.push({ kind: "remove-key", path: currentPath, key: op.key, value: structuredClone(currentValue[op.key]) });
+        currentValue = Object.fromEntries(Object.entries(currentValue).filter(([member]) => member !== op.key));
         break;
       }
     }
@@ -265,6 +301,20 @@ export function applyEffectsToTree(root: unknown, effects: readonly MigrationEff
         if (isPlainObject(target)) target[effect.key] = structuredClone(effect.value);
         break;
       }
+      case "nest-key": {
+        const target = readAt(root, effect.path).value;
+        if (!isPlainObject(target) || !Object.hasOwn(target, effect.key)) continue;
+        // Rebuilt in place so the new key keeps the moved entry's position.
+        const rebuilt = nested(target, effect.key, effect.to, { [effect.into]: target[effect.key] });
+        for (const key of Object.keys(target)) delete target[key];
+        Object.assign(target, rebuilt);
+        break;
+      }
+      case "remove-key": {
+        const target = readAt(root, effect.path).value;
+        if (isPlainObject(target)) delete target[effect.key];
+        break;
+      }
       case "remove-entry": {
         const located = containerOf(root, effect.path);
         if (!located) continue;
@@ -277,6 +327,16 @@ export function applyEffectsToTree(root: unknown, effects: readonly MigrationEff
       }
     }
   }
+}
+
+/** `mapping` with its entry `key` replaced by `to: value` at the same position. */
+function nested(mapping: Record<string, unknown>, key: string, to: string, value: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [member, field] of Object.entries(mapping)) {
+    if (member === key) out[to] = value;
+    else out[member] = field;
+  }
+  return out;
 }
 
 function writeAt(container: unknown, key: string | number, value: unknown): void {

@@ -251,9 +251,9 @@ export function requestRejection(label: string, err: unknown): InvokeError {
     const data = (err.data ?? {}) as { status?: unknown; body?: unknown };
     return responseFailure(label, { status: data.status }, data.body, cause);
   }
-  if ((err as { error?: unknown } | null | undefined)?.error === "NetworkError") {
+  if (err instanceof InvokeError && (code === "ERR_NETWORK_UNREACHABLE" || code === "ERR_NETWORK_TIMEOUT")) {
     const message = `${label}: the request did not complete. ${messageOf(err)}`;
-    return code === "TIMEOUT"
+    return code === "ERR_NETWORK_TIMEOUT"
       ? modelTimeout(message, undefined, cause)
       : modelUnreachable(message, cause);
   }

@@ -295,13 +295,122 @@ describe("options", () => {
     },
   );
 
-  it("refuses a call carrying a response format, before anything is sent", async () => {
-    const { model, invoke } = await stubbed();
-    const error = await outcome(model, {
+  it("sends the response format as output_config.format, objects closed and unenforceable constraints removed", async () => {
+    const { model, body } = await stubbed();
+    await model.invoke({
       messages: [{ role: "user", content: "hi" }],
-      responseFormat: { type: "json_schema", name: "answer", schema: { type: "object" } },
+      responseFormat: {
+        name: "answer",
+        schema: {
+          type: "object",
+          required: ["price", "tags"],
+          properties: {
+            price: { type: "number", minimum: 0, maximum: 9 },
+            tags: { type: "array", minItems: 2, maxItems: 5, items: { type: "string", minLength: 1, pattern: "^a" } },
+            nested: { type: "object", properties: { minimum: { type: "string" } } },
+          },
+        },
+      },
     });
-    expect(error).toMatchObject({ code: "ERR_MODEL_REQUEST_REJECTED", data: {} });
-    expect(invoke).not.toHaveBeenCalled();
+    expect(body().output_config).toEqual({
+      format: {
+        type: "json_schema",
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          required: ["price", "tags"],
+          properties: {
+            price: { type: "number" },
+            tags: { type: "array", items: { type: "string", pattern: "^a" } },
+            nested: { type: "object", additionalProperties: false, properties: { minimum: { type: "string" } } },
+          },
+        },
+      },
+    });
+  });
+
+  it("refuses a map-typed member before sending, naming its path", async () => {
+    const { model } = await stubbed();
+    await expect(
+      model.invoke({
+        messages: [{ role: "user", content: "hi" }],
+        responseFormat: {
+          schema: {
+            type: "object",
+            properties: { prices: { type: "object", additionalProperties: { type: "number" } } },
+          },
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "ERR_MODEL_REQUEST_REJECTED",
+      message: expect.stringContaining("'/properties/prices'"),
+    });
+  });
+
+  it("refuses an open object with no declared properties, naming its path", async () => {
+    const { model } = await stubbed();
+    for (const meta of [{ type: "object" }, { type: "object", additionalProperties: true }]) {
+      await expect(
+        model.invoke({
+          messages: [{ role: "user", content: "hi" }],
+          responseFormat: { schema: { type: "object", properties: { meta } } },
+        }),
+      ).rejects.toMatchObject({
+        code: "ERR_MODEL_REQUEST_REJECTED",
+        message: expect.stringContaining("'/properties/meta'"),
+      });
+    }
+  });
+
+  it("refuses a root object with no declared properties", async () => {
+    const { model } = await stubbed();
+    await expect(
+      model.invoke({
+        messages: [{ role: "user", content: "hi" }],
+        responseFormat: { schema: { type: "object" } },
+      }),
+    ).rejects.toMatchObject({
+      code: "ERR_MODEL_REQUEST_REJECTED",
+      message: expect.stringContaining("'/'"),
+    });
+  });
+
+  it("closes an object that declares properties, whether additionalProperties is absent or true", async () => {
+    const { model, body } = await stubbed();
+    await model.invoke({
+      messages: [{ role: "user", content: "hi" }],
+      responseFormat: {
+        schema: {
+          type: "object",
+          properties: {
+            a: { type: "object", properties: { x: { type: "string" } } },
+            b: { type: "object", additionalProperties: true, properties: { y: { type: "string" } } },
+          },
+        },
+      },
+    });
+    expect(body().output_config).toEqual({
+      format: {
+        type: "json_schema",
+        schema: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            a: { type: "object", additionalProperties: false, properties: { x: { type: "string" } } },
+            b: { type: "object", additionalProperties: false, properties: { y: { type: "string" } } },
+          },
+        },
+      },
+    });
+  });
+
+  it("keeps an output_config option beside the format", async () => {
+    const { model, body } = await stubbed();
+    await model.invoke({
+      messages: [{ role: "user", content: "hi" }],
+      options: { outputConfig: { effort: "low" } },
+      responseFormat: { schema: { type: "object", properties: { ok: { type: "boolean" } } } },
+    });
+    expect(body().output_config).toMatchObject({ effort: "low", format: { type: "json_schema" } });
   });
 });

@@ -3058,6 +3058,10 @@
         "check": {
           "diagnostics": [
             {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"rows[0]\" may be null, and only a plain chain can be guarded — read it as 'rows[0].?zzz', or bind it (e.g. 'cel.bind(v, rows[0], v != null ? v.zzz : …)') before reading .zzz"
+            },
+            {
               "code": "CEL_UNKNOWN_FIELD",
               "message": "'rows.[*].zzz' is not defined (available: v)"
             }
@@ -5356,7 +5360,7 @@
       }
     },
     {
-      "id": "verdicts/CEL_NULLABLE_ACCESS/past_an_index_not_judged",
+      "id": "verdicts/CEL_NULLABLE_ACCESS/index_result",
       "tag": "cel",
       "source": "rows[0].v",
       "bindings": {
@@ -5485,9 +5489,14 @@
       },
       "expect": {
         "check": {
-          "diagnostics": [],
-          "type": "string",
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"rows[0]\" may be null, and only a plain chain can be guarded — read it as 'rows[0].?v', or bind it (e.g. 'cel.bind(v, rows[0], v != null ? v.v : …)') before reading .v"
+            }
+          ],
           "calls": [],
+          "readTypes": [],
           "regions": [
             {
               "start": 0,
@@ -5496,6 +5505,398 @@
           ],
           "refs": [
             "rows"
+          ],
+          "volatile": false
+        },
+        "value": "x"
+      }
+    },
+    {
+      "id": "verdicts/CEL_NULLABLE_ACCESS/call_result",
+      "tag": "cel",
+      "source": "maybe.self().a",
+      "functions": [
+        {
+          "signature": "A.self(): A",
+          "result": {
+            "a": "x"
+          }
+        }
+      ],
+      "bindings": {
+        "maybe": {
+          "a": "x"
+        }
+      },
+      "context": {
+        "type": "object",
+        "properties": {
+          "maybe": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"maybe.self()\" may be null, and only a plain chain can be guarded — read it as 'maybe.self().?a', or bind it (e.g. 'cel.bind(v, maybe.self(), v != null ? v.a : …)') before reading .a"
+            }
+          ],
+          "calls": [
+            {
+              "name": "self",
+              "form": "receiver",
+              "arity": 0,
+              "start": 0,
+              "end": 12,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "readTypes": [
+            "map|null"
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 14
+            }
+          ],
+          "refs": [
+            "maybe"
+          ],
+          "volatile": false
+        },
+        "value": "x"
+      }
+    },
+    {
+      "id": "verdicts/CEL_NULLABLE_ACCESS/namespaced_call_result",
+      "tag": "cel",
+      "source": "Billing.find(1).a",
+      "modules": {
+        "names": [
+          "Billing",
+          "Self",
+          "Shop",
+          "Telo"
+        ],
+        "functions": {
+          "Billing.find": {
+            "returns": "map",
+            "deterministic": true,
+            "hostBacked": false,
+            "resultSchema": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "a": {
+                  "type": "string"
+                }
+              }
+            },
+            "result": {
+              "a": "x"
+            }
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"Billing.find(1)\" may be null, and only a plain chain can be guarded — read it as 'Billing.find(1).?a', or bind it (e.g. 'cel.bind(v, Billing.find(1), v != null ? v.a : …)') before reading .a"
+            }
+          ],
+          "calls": [
+            {
+              "name": "Billing.find",
+              "form": "receiver",
+              "moduleCall": true,
+              "arity": 1,
+              "arguments": [
+                {
+                  "typeName": "int"
+                }
+              ],
+              "start": 0,
+              "end": 15,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "readTypes": [],
+          "regions": [
+            {
+              "start": 0,
+              "end": 17
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "dispatched": [
+          {
+            "name": "Billing.find",
+            "arguments": [
+              {
+                "$telo": "int",
+                "value": "1"
+              }
+            ]
+          }
+        ],
+        "value": "x"
+      }
+    },
+    {
+      "id": "verdicts/CEL_NULLABLE_ACCESS/conditional_result",
+      "tag": "cel",
+      "source": "(ok ? item : null).a",
+      "bindings": {
+        "item": {
+          "a": "x"
+        },
+        "ok": true
+      },
+      "context": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "item": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"ok ? item : null\" may be null, and only a plain chain can be guarded — read it as '(ok ? item : null).?a', or bind it (e.g. 'cel.bind(v, ok ? item : null, v != null ? v.a : …)') before reading .a"
+            }
+          ],
+          "calls": [],
+          "readTypes": [
+            "bool",
+            "map"
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 20
+            }
+          ],
+          "refs": [
+            "item",
+            "ok"
+          ],
+          "volatile": false
+        },
+        "value": "x"
+      }
+    },
+    {
+      "id": "verdicts/CEL_NULLABLE_ACCESS/presence_over_call_result",
+      "tag": "cel",
+      "source": "maybe.self().?a.orValue('')",
+      "functions": [
+        {
+          "signature": "A.self(): A",
+          "result": {
+            "a": "x"
+          }
+        }
+      ],
+      "bindings": {
+        "maybe": {
+          "a": "x"
+        }
+      },
+      "context": {
+        "type": "object",
+        "properties": {
+          "maybe": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "self",
+              "form": "receiver",
+              "arity": 0,
+              "start": 0,
+              "end": 12,
+              "deterministic": true,
+              "hostBacked": false
+            },
+            {
+              "name": "orValue",
+              "form": "receiver",
+              "arity": 1,
+              "start": 0,
+              "end": 27,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 27
+            }
+          ],
+          "refs": [
+            "maybe"
+          ],
+          "volatile": false
+        },
+        "value": "x"
+      }
+    },
+    {
+      "id": "verdicts/CEL_NULLABLE_ACCESS/presence_over_nullable_chain",
+      "tag": "cel",
+      "source": "has(maybe.a) && maybe.?a.orValue('') == 'x'",
+      "bindings": {
+        "maybe": {
+          "a": "x"
+        }
+      },
+      "context": {
+        "type": "object",
+        "properties": {
+          "maybe": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "bool",
+          "calls": [
+            {
+              "name": "orValue",
+              "form": "receiver",
+              "arity": 1,
+              "start": 16,
+              "end": 36,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 43
+            }
+          ],
+          "refs": [
+            "maybe"
+          ],
+          "volatile": false
+        },
+        "value": true
+      }
+    },
+    {
+      "id": "verdicts/CEL_NULLABLE_ACCESS/bind_repair",
+      "tag": "cel",
+      "source": "cel.bind(v, maybe.self(), v != null ? v.a : '')",
+      "functions": [
+        {
+          "signature": "A.self(): A",
+          "result": {
+            "a": "x"
+          }
+        }
+      ],
+      "bindings": {
+        "maybe": {
+          "a": "x"
+        }
+      },
+      "context": {
+        "type": "object",
+        "properties": {
+          "maybe": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "self",
+              "form": "receiver",
+              "arity": 0,
+              "start": 12,
+              "end": 24,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 47
+            }
+          ],
+          "refs": [
+            "maybe"
           ],
           "volatile": false
         },

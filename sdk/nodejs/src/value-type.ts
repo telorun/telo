@@ -36,7 +36,7 @@ import {
 import { celTypeNameOf } from "@telorun/cel";
 import { PLAIN_ENCODINGS, type PlainEncoding } from "./plain-encoding.js";
 import { Stream } from "./stream.js";
-import { composeUrl, isUrlValue, URL_TYPE_KEY } from "./url-text.js";
+import { composeUrl, isUrlValue, resolveUrl, URL_TYPE_KEY, type UrlValue } from "./url-text.js";
 import { VALUE_TYPE_ENTRY_FILES } from "./value-types/entries/index.js";
 
 export const X_TELO_TYPE = "x-telo-type";
@@ -188,7 +188,28 @@ export interface ValueTypeEntry {
   /** A structural shape only — the value is a local bind endpoint: which member is the
    *  interface it binds and which the port. */
   readonly bind?: ValueTypeBind;
+  /** An `instance` only — the CEL functions a value of the type answers when called
+   *  (`value.name(args)`), each implemented by the runtime's binding row
+   *  ({@link ValueTypeBinding.functions}). */
+  readonly functions?: readonly ValueTypeFunction[];
   readonly parameters: readonly ValueTypeParameter[];
+  readonly description: string;
+}
+
+/** One CEL function a value type declares, called on a value of the type. Its `params` and
+ *  `returns` are a callable's: each a JSON Schema, `nullable` admitting null. */
+export interface ValueTypeFunction {
+  readonly name: string;
+  readonly params: readonly {
+    readonly name: string;
+    readonly schema: Readonly<Record<string, unknown>>;
+    readonly description?: string;
+  }[];
+  readonly returns: {
+    readonly schema: Readonly<Record<string, unknown>>;
+    readonly nullable: boolean;
+    readonly description?: string;
+  };
   readonly description: string;
 }
 
@@ -218,6 +239,9 @@ export interface ValueTypeBinding {
   /** The ordering of two values of this representation (negative, zero, positive),
    *  for a representation that has one — what a bound parameter compares through. */
   readonly compare?: (a: unknown, b: unknown) => number;
+  /** What each function an entry over this binding declares does: called with the value
+   *  and the call's arguments, it answers the result — null where `returns` is nullable. */
+  readonly functions?: Readonly<Record<string, (value: unknown, ...args: unknown[]) => unknown>>;
 }
 
 /**
@@ -257,7 +281,10 @@ export const VALUE_TYPE_BINDINGS: Readonly<Record<string, ValueTypeBinding>> = {
   url: {
     holds: isUrlValue,
     celType: URL_TYPE_KEY,
-    placeholder: () => (composeUrl({ scheme: "x" }) as { value: unknown }).value,
+    placeholder: () => (composeUrl({ scheme: "x", host: "x" }) as { value: unknown }).value,
+    functions: {
+      resolve: (value, reference) => resolveUrl(value as UrlValue, reference as string) ?? null,
+    },
   },
 };
 
@@ -409,6 +436,7 @@ const ENTRY_KEYS = [
   "acceptsText",
   "integerForm",
   "bind",
+  "functions",
   "parameters",
   "description",
   "$comment",
@@ -778,6 +806,7 @@ export function parseValueTypeEntry(file: string, data: unknown): ValueTypeEntry
     }
   }
   const bind = readBind(file, data, members, representation);
+  const functions = readFunctions(file, data, members, representation);
 
   const entry: ValueTypeEntry = {
     name,
@@ -800,10 +829,87 @@ export function parseValueTypeEntry(file: string, data: unknown): ValueTypeEntry
     ...(acceptsText === undefined ? {} : { acceptsText }),
     ...(integerForm === undefined ? {} : { integerForm }),
     ...(bind === undefined ? {} : { bind }),
+    ...(functions === undefined ? {} : { functions }),
     parameters,
     description: requireString(file, data, "description"),
   };
   return entry;
+}
+
+/** An `instance`'s CEL functions, each a callable's signature, or nothing when it declares none. */
+function readFunctions(
+  file: string,
+  data: Record<string, unknown>,
+  members: Record<string, Record<string, unknown>> | undefined,
+  representation: string,
+): ValueTypeFunction[] | undefined {
+  if (data.functions === undefined) return undefined;
+  if (representation !== "instance") {
+    throw new ValueTypeEntryError(file, "'functions' belongs to an 'instance' representation, whose binding implements them");
+  }
+  if (!Array.isArray(data.functions) || data.functions.length === 0) {
+    throw new ValueTypeEntryError(file, "'functions' must be a non-empty sequence of functions");
+  }
+  const functions: ValueTypeFunction[] = [];
+  for (const [i, raw] of data.functions.entries()) {
+    const at = `functions[${i}]`;
+    if (!isPlainObject(raw) || Object.keys(raw).some((key) => !["name", "params", "returns", "description"].includes(key))) {
+      throw new ValueTypeEntryError(file, `${at} is a mapping of 'name', 'params', 'returns' and 'description'`);
+    }
+    const name = requireString(file, raw, "name");
+    if (!MEMBER_NAME.test(name)) throw new ValueTypeEntryError(file, `${at} name '${name}' is not spelled as a name`);
+    if (functions.some((held) => held.name === name)) {
+      throw new ValueTypeEntryError(file, `function '${name}' is declared twice`);
+    }
+    if (members !== undefined && name in members) {
+      throw new ValueTypeEntryError(file, `function '${name}' is named like one of its members`);
+    }
+    // A declared function nothing implements would type-check and fail when evaluated.
+    if (!VALUE_TYPE_BINDINGS[data.binding as string]?.functions?.[name]) {
+      throw new ValueTypeEntryError(
+        file,
+        `function '${name}' has no implementation in binding '${data.binding as string}' of this runtime's table`,
+      );
+    }
+    if (!Array.isArray(raw.params)) throw new ValueTypeEntryError(file, `${at}.params must be a sequence`);
+    const params = raw.params.map((param, k) => {
+      if (
+        !isPlainObject(param) ||
+        Object.keys(param).some((key) => !["name", "schema", "description"].includes(key)) ||
+        typeof param.name !== "string" ||
+        !isPlainObject(param.schema) ||
+        (param.description !== undefined && typeof param.description !== "string")
+      ) {
+        throw new ValueTypeEntryError(file, `${at}.params[${k}] is a mapping of 'name', a 'schema' and an optional 'description'`);
+      }
+      return {
+        name: param.name,
+        schema: param.schema,
+        ...(param.description === undefined ? {} : { description: param.description as string }),
+      };
+    });
+    const returns = raw.returns;
+    if (
+      !isPlainObject(returns) ||
+      Object.keys(returns).some((key) => !["schema", "nullable", "description"].includes(key)) ||
+      !isPlainObject(returns.schema) ||
+      (returns.nullable !== undefined && typeof returns.nullable !== "boolean") ||
+      (returns.description !== undefined && typeof returns.description !== "string")
+    ) {
+      throw new ValueTypeEntryError(file, `${at}.returns is a mapping of a 'schema', an optional 'nullable' and an optional 'description'`);
+    }
+    functions.push({
+      name,
+      params,
+      returns: {
+        schema: returns.schema,
+        nullable: returns.nullable === true,
+        ...(returns.description === undefined ? {} : { description: returns.description as string }),
+      },
+      description: requireString(file, raw, "description"),
+    });
+  }
+  return functions;
 }
 
 /** A non-live instance's members, each a schema node, or nothing when it declares none. */
@@ -1032,7 +1138,7 @@ export interface ValueTypeSlot {
    *  Present separately from `name` so a diagnostic can report the name the
    *  author wrote rather than swallowing an unknown one. */
   readonly entry: ValueTypeEntry | undefined;
-  /** Type arguments by parameter name. Each value is a schema node. */
+  /** Type arguments by parameter name: a schema node, or the written value of a parameter {@link writtenArgument} names (a token, a bound, a member type). */
   readonly args: Readonly<Record<string, unknown>>;
 }
 
@@ -1176,7 +1282,7 @@ export function structuralShapeSchema(schema: unknown, value?: unknown): Record<
 
 /** Whether a parameter's argument is a written value — a token, a bound, a member type —
  *  rather than a schema. A member argument takes its target parameter's form. */
-function writtenArgument(entry: ValueTypeEntry | undefined, key: string): boolean {
+export function writtenArgument(entry: ValueTypeEntry | undefined, key: string): boolean {
   const parameter = entry?.parameters.find((p) => p.name === key);
   if (!parameter) return false;
   if (parameter.hostEntry || parameter.hostMediaType || parameter.hostContains || parameter.token || parameter.bound || parameter.memberType) {

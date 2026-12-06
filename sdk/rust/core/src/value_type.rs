@@ -224,8 +224,58 @@ pub struct ValueType {
     pub integer_unit: Option<String>,
     /// A structural shape only — which members are a bind endpoint's interface and port.
     pub bind: Option<Bind>,
+    /// An `instance` only — the CEL functions a value answers when called
+    /// (`value.name(args)`), each implemented by this runtime's binding row.
+    pub functions: Vec<ValueTypeFunctionDeclaration>,
     pub parameters: Vec<Parameter>,
     pub description: String,
+}
+
+/// One CEL function a value type declares — the Node reader's `ValueTypeFunction`. Its
+/// `params` and `returns` are a callable's: each a JSON Schema, `nullable` admitting null.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ValueTypeFunctionDeclaration {
+    pub name: String,
+    pub params: Vec<(String, serde_json::Map<String, Value>)>,
+    pub returns: serde_json::Map<String, Value>,
+    pub nullable: bool,
+    pub description: String,
+}
+
+/// What a function a value type declares does: called with the value and the call's
+/// arguments, it answers the result — `Null` where the declaration's result is nullable —
+/// or why it answers none.
+pub type ValueTypeFunction =
+    fn(&telorun_cel_value::CelValue, &[telorun_cel_value::CelValue]) -> Result<telorun_cel_value::CelValue, String>;
+
+/// The implementation of the function `name` an entry over `binding` declares.
+pub fn value_type_function(binding: &str, name: &str) -> Option<ValueTypeFunction> {
+    bindings()
+        .get(binding)?
+        .functions
+        .iter()
+        .find_map(|(declared, function)| (*declared == name).then_some(*function))
+}
+
+/// `Telo.Url`'s `resolve(string)`: the reference resolved against the URL, or null.
+fn resolve_url(
+    value: &telorun_cel_value::CelValue,
+    args: &[telorun_cel_value::CelValue],
+) -> Result<telorun_cel_value::CelValue, String> {
+    use crate::plain_encoding::url_text;
+    use telorun_cel_value::{CelHostValue, CelValue};
+    let (CelValue::Host(host), [CelValue::String(reference)]) = (value, args) else {
+        return Err("resolve: expected a Telo.Url and a string".into());
+    };
+    let Some(base) = host.payload().downcast_ref::<url_text::Url>() else {
+        return Err("resolve: expected a Telo.Url".into());
+    };
+    Ok(match url_text::resolve(base, reference) {
+        Some(url) => CelValue::Host(
+            CelHostValue::named(url_text::URL_TYPE_KEY, std::sync::Arc::new(url)).map_err(|refused| refused.to_string())?,
+        ),
+        None => CelValue::Null,
+    })
 }
 
 /// What this runtime can say about an `instance` representation.
@@ -243,6 +293,8 @@ pub struct Binding {
     /// compares through. An entry declaring a bound over an unordered binding is
     /// refused, as the Node reader refuses one whose binding has no `compare`.
     pub ordered: bool,
+    /// What each function an entry over this binding declares does, by name.
+    pub functions: &'static [(&'static str, ValueTypeFunction)],
 }
 
 /// This runtime's binding table — the ONLY per-language artifact in the whole
@@ -252,16 +304,23 @@ fn bindings() -> &'static HashMap<&'static str, Binding> {
     static BINDINGS: OnceLock<HashMap<&'static str, Binding>> = OnceLock::new();
     BINDINGS.get_or_init(|| {
         HashMap::from([
-            ("bytes", Binding { rust_type: "Bytes", cel_type: "bytes", ordered: false }),
-            ("duration", Binding { rust_type: "Duration", cel_type: "google.protobuf.Duration", ordered: true }),
-            ("stream", Binding { rust_type: "Stream", cel_type: "Stream", ordered: false }),
-            ("timestamp", Binding { rust_type: "Timestamp", cel_type: "google.protobuf.Timestamp", ordered: false }),
+            ("bytes", Binding { rust_type: "Bytes", cel_type: "bytes", ordered: false, functions: &[] }),
+            (
+                "duration",
+                Binding { rust_type: "Duration", cel_type: "google.protobuf.Duration", ordered: true, functions: &[] },
+            ),
+            ("stream", Binding { rust_type: "Stream", cel_type: "Stream", ordered: false, functions: &[] }),
+            (
+                "timestamp",
+                Binding { rust_type: "Timestamp", cel_type: "google.protobuf.Timestamp", ordered: false, functions: &[] },
+            ),
             (
                 "url",
                 Binding {
                     rust_type: "plain_encoding::url_text::Url",
                     cel_type: crate::plain_encoding::url_text::URL_TYPE_KEY,
                     ordered: false,
+                    functions: &[("resolve", resolve_url)],
                 },
             ),
         ])
@@ -327,6 +386,7 @@ const ENTRY_KEYS: &[&str] = &[
     "acceptsText",
     "integerForm",
     "bind",
+    "functions",
     "parameters",
     "description",
     "$comment",
@@ -597,10 +657,8 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
             .filter(|members| !members.is_empty())
             .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': 'members' must be a non-empty mapping of member names to schemas"));
         for (member, schema) in members {
-            let mut chars = member.chars();
             assert!(
-                matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
-                    && chars.all(|c| c.is_ascii_alphanumeric() || c == '_'),
+                is_member_name(member),
                 "Invalid value-type entry '{file}': member '{member}' is not spelled as a name, which a CEL field must be"
             );
             assert!(schema.is_object(), "Invalid value-type entry '{file}': member '{member}' must be a schema");
@@ -713,6 +771,7 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
         };
         Bind { address: member("address"), port: member("port") }
     });
+    let functions = read_functions(file, obj, representation, binding.as_deref(), members.as_ref());
 
     ValueType {
         name,
@@ -728,9 +787,115 @@ fn read_entry(file: &str, raw: &Value) -> ValueType {
         accepts_text,
         integer_unit,
         bind,
+        functions,
         parameters,
         description: string("description").unwrap_or_default(),
     }
+}
+
+/// Whether `name` is spelled as a name, which a CEL field or method must be.
+fn is_member_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_') && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// An `instance`'s CEL functions — the Node reader's `readFunctions`, refusal for refusal.
+fn read_functions(
+    file: &str,
+    obj: &serde_json::Map<String, Value>,
+    representation: Representation,
+    binding: Option<&str>,
+    members: Option<&serde_json::Map<String, Value>>,
+) -> Vec<ValueTypeFunctionDeclaration> {
+    let Some(raw) = obj.get("functions") else {
+        return Vec::new();
+    };
+    assert!(
+        representation == Representation::Instance,
+        "Invalid value-type entry '{file}': 'functions' belongs to an 'instance' representation, whose binding implements them"
+    );
+    let items = raw
+        .as_array()
+        .filter(|items| !items.is_empty())
+        .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': 'functions' must be a non-empty sequence of functions"));
+    let mut functions: Vec<ValueTypeFunctionDeclaration> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let object = item
+            .as_object()
+            .filter(|object| object.keys().all(|key| matches!(key.as_str(), "name" | "params" | "returns" | "description")))
+            .unwrap_or_else(|| {
+                panic!("Invalid value-type entry '{file}': functions[{i}] is a mapping of 'name', 'params', 'returns' and 'description'")
+            });
+        let name = object
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': 'name' must be a non-empty string"))
+            .to_owned();
+        assert!(
+            is_member_name(&name),
+            "Invalid value-type entry '{file}': functions[{i}] name '{name}' is not spelled as a name"
+        );
+        assert!(
+            !functions.iter().any(|held| held.name == name),
+            "Invalid value-type entry '{file}': function '{name}' is declared twice"
+        );
+        assert!(
+            !members.is_some_and(|members| members.contains_key(&name)),
+            "Invalid value-type entry '{file}': function '{name}' is named like one of its members"
+        );
+        assert!(
+            binding.and_then(|binding| value_type_function(binding, &name)).is_some(),
+            "Invalid value-type entry '{file}': function '{name}' has no implementation in binding '{}' of this runtime's table",
+            binding.unwrap_or_default()
+        );
+        let params = object
+            .get("params")
+            .and_then(Value::as_array)
+            .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': functions[{i}].params must be a sequence"))
+            .iter()
+            .enumerate()
+            .map(|(k, param)| {
+                let param = param
+                    .as_object()
+                    .filter(|param| {
+                        param.keys().all(|key| matches!(key.as_str(), "name" | "schema" | "description"))
+                            && param.get("name").is_some_and(Value::is_string)
+                            && param.get("schema").is_some_and(Value::is_object)
+                            && param.get("description").is_none_or(Value::is_string)
+                    })
+                    .unwrap_or_else(|| {
+                        panic!("Invalid value-type entry '{file}': functions[{i}].params[{k}] is a mapping of 'name', a 'schema' and an optional 'description'")
+                    });
+                (param["name"].as_str().unwrap_or_default().to_owned(), param["schema"].as_object().cloned().unwrap_or_default())
+            })
+            .collect();
+        let returns = object
+            .get("returns")
+            .and_then(Value::as_object)
+            .filter(|returns| {
+                returns.keys().all(|key| matches!(key.as_str(), "schema" | "nullable" | "description"))
+                    && returns.get("schema").is_some_and(Value::is_object)
+                    && returns.get("nullable").is_none_or(Value::is_boolean)
+                    && returns.get("description").is_none_or(Value::is_string)
+            })
+            .unwrap_or_else(|| {
+                panic!("Invalid value-type entry '{file}': functions[{i}].returns is a mapping of a 'schema', an optional 'nullable' and an optional 'description'")
+            });
+        functions.push(ValueTypeFunctionDeclaration {
+            name,
+            params,
+            returns: returns["schema"].as_object().cloned().unwrap_or_default(),
+            nullable: returns.get("nullable").and_then(Value::as_bool).unwrap_or(false),
+            description: object
+                .get("description")
+                .and_then(Value::as_str)
+                .filter(|description| !description.is_empty())
+                .unwrap_or_else(|| panic!("Invalid value-type entry '{file}': 'description' must be a non-empty string"))
+                .to_owned(),
+        });
+    }
+    functions
 }
 
 fn read_member_type(file: &str, raw: &Value) -> MemberType {
@@ -1342,9 +1507,61 @@ mod tests {
         let mut members: Vec<&str> =
             members_of(&json!({ "x-telo-type": "Telo.Url" })).unwrap().keys().map(String::as_str).collect();
         members.sort_unstable();
-        assert_eq!(members, ["host", "password", "path", "port", "query", "scheme", "user"]);
+        assert_eq!(members, ["fragment", "host", "password", "path", "port", "query", "scheme", "user"]);
         assert!(members_of(&json!({ "x-telo-type": "Telo.Bytes" })).is_none());
         assert!(members_of(&json!({ "type": "object" })).is_none());
+    }
+
+    #[test]
+    fn reads_the_functions_an_instance_declares_with_their_implementation() {
+        let declared = &value_types()["Telo.Url"].functions;
+        assert_eq!(declared.iter().map(|function| function.name.as_str()).collect::<Vec<_>>(), ["resolve"]);
+        assert!(declared[0].nullable);
+        assert!(value_type_function("url", "resolve").is_some());
+    }
+
+    #[test]
+    #[should_panic(expected = "function 'unimplemented' has no implementation in binding 'url'")]
+    fn a_function_with_no_implementation_is_refused() {
+        read_entry(
+            "unimplemented.json",
+            &json!({
+                "name": "Telo.Unimplemented",
+                "representation": "instance",
+                "binding": "url",
+                "encoding": "url-text",
+                "plainSchema": { "type": "string" },
+                "functions": [{ "name": "unimplemented", "params": [], "returns": { "schema": { "type": "string" } }, "description": "x" }],
+                "description": "x"
+            }),
+        );
+    }
+
+    fn function_entry(function: serde_json::Value) {
+        read_entry(
+            "function.json",
+            &json!({
+                "name": "Telo.Function",
+                "representation": "instance",
+                "binding": "url",
+                "encoding": "url-text",
+                "plainSchema": { "type": "string" },
+                "functions": [function],
+                "description": "x"
+            }),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "functions[0] name 'not a name' is not spelled as a name")]
+    fn a_function_named_unlike_a_name_is_refused() {
+        function_entry(json!({ "name": "not a name", "params": [], "returns": { "schema": { "type": "string" } }, "description": "x" }));
+    }
+
+    #[test]
+    #[should_panic(expected = "'description' must be a non-empty string")]
+    fn a_function_without_a_description_is_refused() {
+        function_entry(json!({ "name": "resolve", "params": [], "returns": { "schema": { "type": "string" } } }));
     }
 
     #[test]

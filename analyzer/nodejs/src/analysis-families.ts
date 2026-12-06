@@ -56,6 +56,7 @@ export const DOCUMENT_STAGES = [
   "extends",
   "baseMapping",
   "providerCoherence",
+  "observedStateMapping",
   "schemaCompile",
   "schemaInPlaceCycle",
   "callableKinds",

@@ -24,6 +24,8 @@ import { re2PatternChecker } from "./re2-pattern-format.js";
 import { timeZoneChecker } from "./time-zone-format.js";
 import { vcsRevisionChecker } from "./vcs-revision-format.js";
 import { vcsUrlChecker } from "./vcs-url-format.js";
+import { xpathChecker } from "./xpath-format.js";
+import { xsltPatternChecker } from "./xslt-pattern-format.js";
 import { FORMAT_ENTRY_FILES } from "./formats/entries/index.js";
 
 /** Why a value is not in a format's grammar. */
@@ -58,6 +60,8 @@ const CHECKERS: Readonly<Record<string, TeloFormatChecker>> = {
   "time-zone": timeZoneChecker,
   "vcs-revision": vcsRevisionChecker,
   "vcs-url": vcsUrlChecker,
+  xpath: xpathChecker,
+  "xslt-pattern": xsltPatternChecker,
 };
 
 const ENTRY_KEYS = new Set(["name", "grammar", "standIn", "description", "conformance"]);

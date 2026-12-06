@@ -25,7 +25,7 @@ interface HttpClientManifest {
   baseUrl?: string;
   headers?: Record<string, string>;
   timeout?: number;
-  followRedirects?: boolean;
+  maxRedirects?: number;
   throwOnHttpError?: boolean;
   retry?: Record<string, unknown>;
   credential?: unknown;
@@ -110,7 +110,7 @@ class HttpClientResource implements ResourceInstance {
       baseUrl: this.manifest.baseUrl ?? "",
       headers: this.manifest.headers ?? {},
       timeout: this.manifest.timeout ?? 10000,
-      followRedirects: this.manifest.followRedirects ?? true,
+      maxRedirects: this.manifest.maxRedirects ?? 5,
       ...(this.manifest.throwOnHttpError === undefined
         ? {}
         : { throwOnHttpError: this.manifest.throwOnHttpError }),

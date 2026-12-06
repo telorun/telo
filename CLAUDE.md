@@ -180,7 +180,7 @@ Loaded **only** as an imported dependency.
 - **Capability governs wiring, not dispatch**: a resource that must be both started and invoked is two kinds.
 - **Observable side effects belong in `run()`, never `init()`.** `init()` may allocate but performs no externally visible I/O. Exception: a `Telo.Provider` may acquire external resources in `init()` when each acquisition's inverse releases it completely.
 - **`init()` and `run()` RETURN what undoes them** (a `ctx.effect(reason, body)` chain); there is no `teardown()`. Spec `kernel/specs/revertible-effects.md`.
-- **Configured state is pulled, observed state is pushed**: `snapshot()` returns configuration; `ctx.setStatus(...)` reports observed state against the declared `status:` block.
+- **Configured state is pulled, observed state is pushed**: `snapshot()` returns configuration; `ctx.setStatus(...)` reports observed state against the declared `status:` block, which a templated kind derives from its entries with `observed:`.
 - **A document a controller's own users wrote (a stored rule, a saved query) is prepared, never created**: `ctx.prepareDeclaration(text, { references })` judges it as `telo check` judges a declaration in the controller's module and answers its diagnostics plus, when none is an error, an evaluated handle the controller expands per call and releases. Spec `kernel/specs/controller-protocol.md` §7.9.
 - Controllers resolve a `!ref` slot with `ctx.resolveRef(...)`; read configuration through `ctx.env` or declared `variables` / `secrets` (never `process.env`); key shared in-process state by `ctx.kernelInstanceId`, never module-global; reach module files with `ctx.resolveModuleFile` / `ctx.resolveControllerFile`; read the time as `ctx.now()`, never `Date.now()`.
 - **Every inbound source takes a kernel hold while armed**, in `run()`; the app exits at zero holds.
@@ -202,7 +202,7 @@ Inside `Telo.Definition` schemas. Each annotation has ONE reader in the analyzer
 - `x-telo-resource-rules` / `x-telo-referrer-rules` — CEL rules over one resource / its referrers.
 - `x-telo-type` — what a value IS (`Telo.Url`, `Telo.Duration`, `Telo.HostPath`, `Telo.Stream`, …); a union with an instance branch uses `anyOf`, never `oneOf`.
 - Text shown to a person is typed `Text` (MessageFormat 2), with `x-telo-text-*` annotations; translations are `Telo.TextTranslations` / `Telo.KeyedTranslations`. Guide `docs/extend/text-records.md`.
-- Others: `x-telo-sensitive`, `x-telo-serializable`, `x-telo-retry-for`, `x-telo-span-attribute`, `x-telo-browser-export`, `x-telo-path-params-for`, `x-telo-application-source`, `x-telo-widget`, `x-telo-synthesized-schema` / `x-telo-property-name-of`, the zone trio (`x-telo-provides-zone` / `-requires-zone` / `-violates-zone`, plus `x-telo-zone-enlists`), and the function trio (`x-telo-context-parameters-from` / `-returns-from` / `-unbound-calls`).
+- Others: `x-telo-sensitive`, `x-telo-serializable`, `x-telo-retry-for`, `x-telo-span-attribute`, `x-telo-browser-export`, `x-telo-path-params-for`, `x-telo-namespaces-from`, `x-telo-application-source`, `x-telo-widget`, `x-telo-synthesized-schema` / `x-telo-property-name-of`, the zone trio (`x-telo-provides-zone` / `-requires-zone` / `-violates-zone`, plus `x-telo-zone-enlists`), and the function trio (`x-telo-context-parameters-from` / `-returns-from` / `-unbound-calls`).
 - Shared fragments live at `telo://manifest#/$defs/<Name>` (`Step`, `RetryPolicy`, `JsonSchema7`, `KindSchema`, `Text`, `Clock`, `Locale`, …), owned by the analyzer.
 
 ## Host paths and module files

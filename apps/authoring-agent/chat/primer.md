@@ -193,17 +193,18 @@ and an executable `invoke:` on the same kind. `x-telo-step-context` is the legac
 spelling, still read, never written in new manifests.
 
 A `Telo.Definition` / `Telo.Abstract` may also declare `status:` — a JSON
-Schema for the OBSERVED STATE the kind reports while running, published at
+Schema for the OBSERVED STATE the kind reports once started, published at
 `resources.<name>.status.<field>` and kept separate from the flat, configured
 half. Declare it only for values a resource LEARNS (a bound port, a negotiated
 endpoint), never for config echoes. `required:` inside `status:` is rejected —
 every declared field is mandatory once the resource has run, so a
 sometimes-absent one is declared with a nullable type instead. A controller
-reports it with `ctx.setStatus({...})` from `run()` (or a handler it reaches),
+reports it with `ctx.setStatus({...})` from `run()` or `invoke()` (or a handler it reaches),
 while `snapshot()` keeps returning only what the author configured — the two
 halves travel on separate channels, so neither shape is written twice.
 Reporting REPLACES the previous reading and is rejected before the resource
-has started — except from a `Telo.Provider`, which has no `run()`: it reports
+has started — a resource starts when its `run()` or first `invoke()` is
+dispatched — except from a `Telo.Provider`, which has no `run()`: it reports
 from `init()` (where it may also acquire external resources, a connection or a
 container, each as an effect whose inverse releases it), and its reading is
 published when `init()` returns. So a Provider's status — and only a
@@ -213,9 +214,23 @@ Provider's config, such as a database-access fulfilment's URL members:
 That read orders `pg` first; two Providers reading each other at startup are
 `DEPENDENCY_CYCLE`. A Service's or Runnable's status there is still
 `OBSERVED_STATE_IN_STARTUP_FIELD` — read it in a step's `inputs:` instead. A `with:` member's own fields cannot read a sibling in `resources` at all; read it in the sequence's steps.
+Only a Service, Runnable, Invocable or Provider kind may declare `status:`: a
+`Telo.Mount`, `Telo.Sink`, `Telo.Type` or `Telo.Callable` is never dispatched,
+so its `status:` (own or inherited) is `OBSERVED_STATE_UNREPORTED`.
 A `Telo.Abstract` may declare `status:` to mandate what its
 implementations report; an implementation's own block MERGES with it, and the
 consumer does not need to import the abstract's library to read either half.
+A TEMPLATED kind (a `resources:` body, no controller) cannot call `setStatus`:
+beside `status:` it declares `observed:` — a `!cel` or a map of leaves over
+`self` and `resources`, which there holds the body's own entries only —
+e.g. `observed: { total: !cel "resources.counter.status.runs" }`. It is
+re-evaluated each time an entry it reads reports, publishes nothing until every
+entry it reads has (a family with no member reads as an empty map), is held
+until the instance starts (an Invocable template's first invocation), and is
+checked against `status:`. A templated kind with
+`status:` (own or inherited) and no `observed:` is `OBSERVED_STATE_UNREPORTED`;
+`observed:` with no `status:` is `OBSERVED_STATE_UNDECLARED`; reading an entry
+the kind's dispatch never starts is `OBSERVED_STATE_NEVER_RUN`.
 
 A definition's `schema:`, its `status:` block and a `Telo.JsonSchema`
 resource's `schema:` are checked AS JSON Schema (draft-07): a misspelled
@@ -367,10 +382,11 @@ added over it by binding name.
 binding as the variables of the path template the resource holds there — one
 required string per `{name}` segment, closed, so a variable the template lacks
 is `CEL_UNKNOWN_FIELD`; with no template there, an open map of strings.
-`x-telo-context-nullable-when: { at, equals, absent }` makes a binding or member
-nullable only where the resource's own value at the relative pointer `at` is one of
-`equals` (or, with `absent: true`, missing), so an unguarded read is
-`CEL_NULLABLE_ACCESS` exactly where it can be null.
+`x-telo-context-nullable-when: { at, matches, absent }` makes a binding or member
+nullable only where the resource's own value at the relative pointer `at` passes
+the JSON Schema `matches` (`{ enum: [allow] }`, `{ contains: { not: { enum: [a] } } }`;
+a computed value counts as passing) or, with `absent: true`, is missing, so an
+unguarded read is `CEL_NULLABLE_ACCESS` exactly where it can be null.
 `x-telo-context-partial: true` beside a binding's typing annotation (or its own
 `properties`) makes it some members of that record: each optional and nullable,
 an unknown one still `CEL_UNKNOWN_FIELD`.
@@ -850,6 +866,19 @@ operation's `context` input (on all four) must satisfy the resolver's
         conversation: !cel "context.conversationId"
         id: !cel "part.uri"
       result: !cel "{'type': 'file', 'mediaType': result.mediaType, 'data': result.bytes}"
+
+`Ai.StructuredOutput` answers a typed OBJECT: `model`, `schema` (a
+`Telo.JsonSchema` whose root is an object, else
+`AI_STRUCTURED_OUTPUT_ROOT_NOT_OBJECT`), optional `system`, `options`,
+`resolver` and `repairs` (default 1); the inputs are `Ai.Text`'s and the output
+`{ object, usage, finishReason, attempts }` with `object` typed from `schema`
+(`result.object.pirce` is `CEL_UNKNOWN_FIELD`; `Telo.Url` and timestamp members
+arrive as values). The provider enforces the schema natively (`responseFormat`
+is an `Ai.ResponseFormat` `{ name?, description?, schema }`, which Anthropic now
+accepts too); an invalid answer is asked again with the issues up to `repairs`
+times, then `ERR_AI_STRUCTURED_OUTPUT_INVALID` (`attempts`, `issues`, `text`); a
+refusal is `ERR_AI_STRUCTURED_OUTPUT_REFUSED`, never repaired; model failures
+escape unchanged.
 
 `usage` ON EVERY COMPLETION is `promptTokens`, `completionTokens`,
 `totalTokens`, `unit`, `total`, plus `cachedPromptTokens` (the part of the
@@ -1362,6 +1391,13 @@ A step's guard (`if:`, `while:`, `switch:`, a `try` step's `when:`) narrows a nu
 value in the guarded steps only for `inputs` and `steps`; for any other root
 (`variables`, `secrets`, `error`, `request`, a kind's own binding) keep the guard
 in the same expression, `a != null && a.b`, or use `.orValue(…)`.
+
+A guard proves only a plain chain of names. A chained read off anything else
+that may be null — a function's result (`url.resolve(href)`, a module function
+declaring a nullable result), an indexed element, a conditional — is
+`CEL_NULLABLE_ACCESS` however it is guarded: read it with `.?`
+(`url.resolve(href).?host.orValue('')`) or bind it first
+(`cel.bind(u, url.resolve(href), u != null ? u.host : '')`).
 
 **CEL reads are typed from the declared shapes, to full depth.** Every binding
 (`inputs`, `steps.<n>.result`, `request`, `self`, `variables`, a module call's
@@ -2142,7 +2178,12 @@ docs import the queue module as `Queues` and the ENGINE as `Queue` — when you
 copy from them, keep one alias per module and rewrite the prefixes. Kinds:
 `Queue.Worker` (a Service — list it in `targets:`), `Queue.Enqueue` /
 `Queue.EnqueueMany`, `Queue.Stats`, and on an addressable queue (every SQL one)
-`Queue.Status` / `List` / `Cancel` / `Requeue`; `QueueSql.Enqueue` /
+`Queue.Status` / `List` / `Cancel` / `Requeue`; `Queue.Drain` (a Runnable: the
+worker's delivery rules until nothing is pending, scheduled or running, then it
+returns — a one-shot job or a test); `defer` on `Queue.Worker` / `Queue.Drain`
+(a CEL value over `result`, `message`, `delivery`: a duration or instant makes
+the message visible again then, without counting an attempt, null completes
+it); `QueueSql.Enqueue` /
 `QueueSql.EnqueueMany`; the engine's `Table` and `Queue`.
 
     kind: QueuePostgres.Table          # one field; every column is the queue's
@@ -2365,10 +2406,15 @@ One annotation says what the value at a slot is, beyond what JSON Schema's
   - `Telo.HostPath` — an absolute path on the machine running the app (a
     plain `string` in CEL), declared over `type: string`. See "Paths" below.
   - `Telo.Url` — a URL that may carry credentials, held as its members
-    `scheme`, `host`, `port`, `user`, `password`, `path` and `query` (a map of
-    string to string), each read in CEL as a FIELD (`url.host`, `url.?port`,
-    `has(url.password)`; any other name is `CEL_UNKNOWN_FIELD`). `string(url)`
-    is its text. Write it as its text (`postgres://app:p%40ss@db:5432/orders`,
+    `scheme`, `host`, `port`, `user`, `password`, `path`, `query` (each key to
+    the list of its values) and `fragment`, each read in CEL as a FIELD (`url.host`,
+    `url.?port`, `has(url.password)`; any other name is `CEL_UNKNOWN_FIELD`);
+    `query` / `fragment` are present exactly when the text has a `?` / `#`, empty
+    (`{}` / `""`) after a bare one. It holds any absolute URL the WHATWG URL
+    Standard reads. `string(url)` is its text. `url.resolve(href)` resolves a
+    link against the URL as a browser does and answers a `Telo.Url`, or null when
+    the reference names no URL, so read a member off it with `.?`
+    (`url.resolve(href).?host.orValue('')`). Write it as its text (`postgres://app:p%40ss@db:5432/orders`,
     each component percent-encoded where RFC 3986 requires) or — whenever any
     part is a value of yours, a password above all — as an OBJECT of members,
     each a literal or a `!cel`, which the type escapes:
@@ -2382,7 +2428,8 @@ One annotation says what the value at a slot is, beyond what JSON Schema's
     Application `variables:` / `secrets:` entry still writes `type: string` beside
     it; restrict the scheme with the `scheme` argument,
     a schema: `x-telo-type: { name: Telo.Url, scheme: { enum: [postgres,
-    postgresql] } }`. A literal that does not read, or whose scheme the slot
+    postgresql] } }`, and `user`, `password`, `path`, `query` and `fragment` the
+    same way (`fragment: { not: {} }` refuses one). A literal that does not read, or whose scheme the slot
     refuses, is `URL_INVALID` wherever it is written (a field, a call's `inputs:`,
     an import's `variables:`, a `default:`); a computed one `ERR_URL_INVALID` at creation, and at a call's
     dispatch `ERR_INPUT_INVALID` / `ERR_OUTPUT_INVALID` (catch those; the entry in
@@ -2451,6 +2498,15 @@ relative to the element it is matched from starts with `:scope`
 `telo check` error naming the offset and what was expected; a `!cel` value
 there passes the check and its result is refused at creation (or dispatch)
 with the same reason.
+
+An XPath 1.0 expression (`format: xpath`: the core function library, no
+variables) and an XSLT pattern in its streamable profile (`format:
+xslt-pattern`: name-test steps joined by `/` and `//`, predicates reading only
+the element's attributes) are checked the same way. Beside either,
+`x-telo-namespaces-from: /namespaces` names the map, as a JSON Pointer from the
+resource root, whose keys are the prefixes the selector may write. A prefix the
+map does not declare is `XPATH_PREFIX_UNDECLARED` at the selector; `xml` needs
+no entry.
 
 A language tag (`format: language-tag`, RFC 5646: `en`, `pl-PL`, `zh-Hant-TW`),
 a MessageFormat 2 pattern (`format: message-pattern`) and a path template
@@ -2591,7 +2647,9 @@ then projects to that sub-collection's closed object, recursively) and
 `reference`. No other key is allowed. A consumer
 slot declares `x-telo-schema-projection-from: <pointer to a ref>`, or `""` for
 the declaration it is written on — which is how a kind's own `outputType`
-types `steps.x.result.fields.cards[0].name` from its `fields:` entries. The
+types `steps.x.result.fields.cards[0].name` from its `fields:` entries; a
+stream's element may hold one too (`x-telo-type: { name: Telo.Stream, of:
+{ x-telo-schema-projection-from: "" } }`), typing every item. The
 pointer CROSSES references: `/relationship/source` continues inside the
 declaration `relationship` names, each hop resolved in the scope of the module
 that declared the declaration holding it. Only a field the holder's kind
@@ -2793,20 +2851,28 @@ way. The older config-level `mode` is deprecated.
 `success:` defines what a FAILURE is; `throwOnHttpError:` decides what happens
 to one. They are orthogonal. `success` takes a list of status codes or a CEL
 boolean over `status`, `headers` and `body`, and defaults to `status < 400`. A
-response it accepts is never retried and never followed as a redirect, which is
-how a resumable upload declares `success: [200, 201, 308]` and reads its 308
-rather than chasing it. `body` is null when the response is streamed, so a
+response it accepts is never retried. Redirects (301, 302, 303, 307, 308 with a
+`Location`) are followed BEFORE `success`, `retryOn` and `throwOnHttpError`
+judge the response, so `success` sees the final one and a resumable upload's
+`success: [200, 201, 308]` still reads its 308 (it has no `Location`).
+`maxRedirects` (default 5; `0` returns the first redirect as the response, its
+`headers.location` readable) bounds the chain; one longer is
+`ERR_HTTP_TOO_MANY_REDIRECTS`, terminal. `followRedirects` is gone. The output
+`url` is the final URL, a `Telo.Url`. `body` is null when the response is streamed, so a
 predicate reading it must guard for null.
 
 `retryOn:` takes the same two spellings and is consulted ONLY for responses
 `success` rejected, so a status named by both is a success. `retry:` carries
 the shared retry policy plus `honorRetryAfter`; `Http.Client` supplies defaults
 for a whole API. `nonRetryable` and `retryAfter` read each failure as `error`: a
-network failure under its own code (`TIMEOUT`, `CONNECTION_REFUSED`, …) and a
+network failure as `ERR_NETWORK_UNREACHABLE` (`data.reason` says why) or
+`ERR_NETWORK_TIMEOUT` (`data.timeout`; the outcome is unknown) and a
 retried response as `ERR_HTTP_STATUS` with `data.status` / `headers` / `body`. A
 duration `retryAfter` yields wins over the `Retry-After` header. On an
 `Http.Client`, `retryAfter` is resolved once when the client is created and
-cannot read `error`.
+cannot read `error`. A route handler calling `Http.Request` throws
+`ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_TIMEOUT` and `ERR_HTTP_TOO_MANY_REDIRECTS`,
+so its route's `catches:` needs entries for them or a catch-all.
 
     - name: fetch
       inputs:
@@ -3030,13 +3096,51 @@ Scrape with `Html.Extraction`, whose result is TYPED from its own `fields:`, so
               price: { selector: .price, type: number }
       inputs: { document: !cel "steps.parse.result" }
 
-A field has `type` (`text|html|attr|number|integer`, `attr:` with `attr`) OR a
+A field has `type` (`text|html|attr|number|integer|url`, `attr:` with `attr`; `url`
+with `attr` resolves the attribute against `document.baseUrl` into a `Telo.Url`,
+`ERR_HTML_FIELD_CONVERSION` when it does not resolve) OR a
 nested `fields:`; `many: true` gives a list, `nullable: true` a `null` instead of
 `ERR_HTML_FIELD_MISSING`. Nested selectors run relative to each match — write a
 child as `:scope > h2`, never `> h2`. `selector` and `attr` accept `!cel` at any
 depth (typed as strings by `telo check`, and a computed selector's grammar is
 checked when the resource is created); `type`, `many`, `nullable` and
 `fields` must be literal, because they decide the result's type.
+
+## Crawling a site — `url`, `xml`, `sitemap`, `robots` and `crawl`
+
+Pieces, each a hub module: `url` (`Url.Normalize`, a CEL function kind
+configured with `removeFragment`, `sortQuery`, `query: { keep, remove }` RE2
+patterns on parameter names; `Url.normalize` the default instance, so
+`string(Url.normalize(link))` is a dedupe key); `xml` (`Xml.Parse` a bounded
+tree; `Xml.Records` streams typed records: `namespaces`, `match` an
+`xslt-pattern`, `fields` with XPath `select` and `type` `text|number|integer|
+boolean|timestamp|url|xml`, `many`, `nullable`, nested `fields`; entity
+declarations are `ERR_XML_ENTITY_REFUSED`); `sitemap` (`Sitemap.Parse` of
+`content` and `location`: `type` and a stream of `entries` `loc` / `lastmod` /
+`changefreq` / `priority` / `inScope`, a bad entry `{ error, text }`, gzip
+detected); `robots` (`Robots.Fetch` of any URL on the site plus `userAgent`,
+optional `client`, `timeout`, `retry`; `Robots.Parse`, and the CEL functions
+`Robots.allows(rules, userAgent, url)` and `Robots.crawlDelay(rules, userAgent)`).
+
+`Crawl.Crawler` (module `crawl`, a Runnable) crawls until the site is covered
+and returns the counts: `frontier` and `state` (take them from `crawl-sqlite`,
+on a `Telo.DurableDirectory` need `store`, or `crawl-postgres`, on a connection
+input — each exports `frontier`, `state` and `stack`; list `!ref
+CrawlStore.stack` in `targets:` before the crawler), `userAgent` (required),
+`seeds` `{ urls, sitemaps, sitemapsFromRobots }`, `scope`, `maxDepth`,
+`maxPages`, `politeness` `{ delay, concurrency }` per host across replicas,
+`links.follow` (CEL over `link`, a `Telo.Url`), `handler` + `inputs` (CEL over
+`page`: `id`, `url`, `status`, `mediaType`, `body`, `document`, `depth`, …;
+delivery is at least once, so write by `page.id`), `timeout`, `retry`. It
+fetches with `maxRedirects: 0`: a redirect is outcome `redirected` and its
+target is crawled through `scope`. `page.document` is non-null while every
+`mediaTypes` entry is HTML. Resume with the same `run` input, recrawl changes
+with a new one. While it runs `resources.<name>.status` holds the counts
+(`handled`, `unchanged`, `skipped`, `disallowed`, `httpError`, `redirected`,
+`limited`, `failed`). Its rule failures are `RESOURCE_RULE_VIOLATED` naming the
+code; `ERR_CRAWL_FETCH_FAILED` wraps only the two network codes, and an
+unreachable robots.txt fails the page with `ERR_CRAWL_ROBOTS_UNREACHABLE`
+(retried under `retry`, then dead-lettered as `failed`).
 
 Sanitize untrusted markup with a preset — `invoke: !ref Html.basicFormatting`
 (also `Html.stripAll`, `Html.richContent`) — or a literal `Html.SafeTree` policy
@@ -3883,7 +3987,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   (`connectionString` no longer exists; writing it is `SCHEMA_VIOLATION`).
   `Postgres.Connection.access` is required and takes a `Postgres.DatabaseAccess`
   need or fulfilment, whose one field `url` is a `Telo.Url` (scheme `postgres` /
-  `postgresql`, TLS as `query: { sslmode: require }`). The type declares
+  `postgresql`, TLS as `query: { sslmode: [require] }`). The type declares
   `version: semver` and `features: [pgvector, postgis]`; the connection reports
   the server's version and available extensions when it starts, so a need
   stating `version: ">=15.0.0"` / `features: [pgvector]` is checked against the

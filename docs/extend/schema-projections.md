@@ -128,6 +128,17 @@ Resolving a hop needs declarations only, never a live instance, so a `use:
 schema` target declared after the consumer projects the same, and `telo check`
 types a slot exactly as the kernel binds it.
 
+A slot is any schema node of a contract, a value type's type argument included
+wherever the type takes that argument as a schema — so a stream's element is
+projected like any other node, and every item it yields carries the shape:
+
+```yaml
+outputType:
+  type: object
+  properties:
+    records: { x-telo-type: { name: Telo.Stream, of: { x-telo-schema-projection-from: "" } } }
+```
+
 The object form narrows what is projected:
 
 | Key | Meaning |

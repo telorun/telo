@@ -120,6 +120,17 @@ const roster = documents
 const roleName = (data) => `Telo.${data.metadata.name}`;
 const isRole = (data) => data.capability === roleName(data);
 
+// When a resource of a role reports observed state: every role states it.
+const OBSERVED_STATES = ["dispatch", "init", "none"];
+for (const data of roster) {
+  if (isRole(data) && !OBSERVED_STATES.includes(data.observedState)) {
+    fail(
+      `sdk/builtins/${data.metadata.name}.json: a role states 'observedState', one of ` +
+        `${OBSERVED_STATES.join(", ")}; found ${JSON.stringify(data.observedState)}.`,
+    );
+  }
+}
+
 function derivedList(flag, where) {
   if (!ROSTER_FLAGS.includes(flag)) {
     fail(`${where}: '${MARKER}: ${JSON.stringify(flag)}' — the flags are ${ROSTER_FLAGS.join(", ")}.`);

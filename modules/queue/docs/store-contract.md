@@ -42,7 +42,7 @@ raises no other code: the operations declare only these.
 
 A store is recognised by its methods alone — never by its class, and never by
 having imported `@telorun/queue`, since a backend may live in another
-repository. `isQueueStore` checks the eight base methods; `isAddressableQueueStore`
+repository. `isQueueStore` checks the eight base methods (`hasWork` is asked only by `Queue.Drain`, which refuses a store without it); `isAddressableQueueStore`
 the twelve. The contract grows only additively.
 
 Every method takes the calling invocation's context (`InvokeContext`) last, so a
@@ -52,7 +52,7 @@ opened (`ctx.zonesFor`). A local store may ignore it.
 ## Settings
 
 ```ts
-settings(): { messageType: <JSON Schema>; maxMessageBytes: number }
+settings(): { messageType: <JSON Schema>; maxMessageBytes: number; name?: string }
 ```
 
 What the queue was configured with, as the operations need it: the resolved
@@ -61,7 +61,10 @@ backend computes it once in `create()` with `queueSettingsOf(resource, ctx)`
 from `@telorun/queue`, which resolves the `messageType` slot — a named shape, a
 reference, or a schema written in place — and fills the default, and answers it
 from then on. A backend whose storage holds less may declare a lower maximum for
-`maxMessageBytes` in its own kind's schema.
+`maxMessageBytes` in its own kind's schema. A backend whose queue has a durable
+identity of its own (a `name` key) adds it as `name`, so a consumer keeping state
+about the queue keys it by that rather than by the resource's name; a backend
+with none leaves it out.
 
 ## Instants, durations and precision
 
@@ -190,6 +193,15 @@ Counts per state — `scheduled` is not yet visible (delayed or backing off),
 `running` is claimed under an unexpired lease — and how long the oldest pending
 message has been visible (`null` when none is). `exact: false` when the counts
 are an estimate (a backend may estimate a large table rather than scan it).
+
+### `hasWork(ctx) → boolean`
+
+Whether any message is pending, scheduled for later or running — a lapsed claim
+included — across every consumer of the queue. Always exact: `Queue.Drain`
+returns on the first `false`. Completed, cancelled and dead messages are not
+work. A store answering `false` while a message of the queue is unsettled makes a
+drain return early, and one answering `true` forever makes it hang, so an
+estimate is not an answer.
 
 ## The addressable level
 

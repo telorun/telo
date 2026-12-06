@@ -70,6 +70,7 @@ team does not have to build or remember, each described in detail below:
 - **Texts checked for translation.** Text shown to a person is typed `Text` and written in the module's `lang:`, with `{$name}` placeholders and plural cases chosen by the language's CLDR rules. A text that does not parse, a plural case its language lacks, a value a text reads that the call does not give, a placeholder the screen or controller that shows the text will not fill, an expression where a text must be written at the call, and a translation reading a placeholder its source lacks are refused before the app runs, and the same mistakes in a computed text when it is computed, at start or per call; a translation nothing shows is warned about, and so is every text and every library key that a language the application serves has no translation for, listed per language before the app runs. Each controller receives the text with the language it is written in — a text you hand a library through a `variables:` entry typed `Text` included, judged in your module's language rather than the library's.
 - **Security settings that would do nothing are refused.** A sensitive mark no contract reaches, a redaction path that does not parse, a version requirement nothing compares.
 - **Failures point at the cause.** A failed start reports the root cause first, with the resources it blocked collapsed under it and the manifest location named.
+- **Links resolved against their page.** `url.resolve(href)` on any `Telo.Url` resolves a relative link as a browser does and returns a typed URL whose `host`, `path`, `query` and `fragment` are fields; one that names no URL is null, and reading a field off it unguarded is refused by `telo check`. `Html.Extraction` does the same for a field written `type: url`.
 
 ### Observability and security
 
@@ -133,6 +134,7 @@ team does not have to build or remember, each described in detail below:
 - **Resilient by default.** Retries on 408/429/5xx and network failures, `Retry-After` honoured, a 10 s default timeout, network errors normalized to one set of codes.
 - **Credential refresh.** A 401 refreshes the credential and retries once.
 - **No empty resends.** A streamed body is never re-sent as an empty one.
+- **Redirects followed, bounded and typed.** A 301, 302, 303, 307 or 308 is followed as a browser would, method and body rules included and credentials dropped when the target is another site, up to `maxRedirects` (`0` returns the redirect itself), before `success`, `retryOn` and `throwOnHttpError` judge the answer. The result carries the final `url`, and a loop is one coded failure.
 
 ### SQL
 
@@ -184,6 +186,7 @@ team does not have to build or remember, each described in detail below:
 
 - **Background jobs that survive a crash.** A `Queue.Worker` runs a handler for each message of a durable, typed queue kept in your own PostgreSQL or SQLite database: a message is checked against the queue's `messageType` where it is enqueued, held under a renewed lease while it runs, cancelled at its `timeout`, retried with backoff stored in the database so any worker picks it up, and handed to `onDead` and kept for `Queue.Requeue` when it cannot be processed. `QueueSql.Enqueue` inside a `Sql.Transaction` is a transactional outbox — the message commits or rolls back with your writes, and an enqueue outside such a transaction is refused before the app runs. Workers on several machines share one queue without waiting on each other, `groupBy` delivers one entity's messages in order, and an id enqueued twice within `retention` is stored once.
 - **Duplicate deliveries change nothing.** `IdempotencySql.Once` records a key — a message's `delivery.messageId`, a request id — in the same transaction as the writes it guards, so a redelivered message or a retried request commits its effects once per key. A concurrent duplicate waits for the first and then skips or runs as it committed or rolled back, a key reused with a different `fingerprint` is refused rather than skipped, and a `Once` outside a transaction on its ledger's database is refused before the app runs.
+- **Process a queue, then exit.** `Queue.Drain` handles a queue with a worker's delivery rules and returns once nothing is pending, scheduled or running, so a one-shot job or a test ends by itself. `defer:` on a worker or drain makes a message visible again later without counting an attempt, which paces work with no sleeping.
 
 ### Durable execution
 
@@ -231,6 +234,14 @@ team does not have to build or remember, each described in detail below:
 - **Translated texts.** `Telo.TextTranslations` holds one language's translations; catalogs layer in order, so a later one overrides an earlier one's text. `I18n.translate(text, lang, values)` formats a text in the language asked for — falling back from `pl-PL` to `pl` to the source, with numbers and plural cases by the language's CLDR rules and no ambient locale; a text translated twice in one catalog is refused before the app runs.
 - **A library's own texts, by key.** A library declares its labels and messages once in a `Telo.KeyedTranslations` document — `keys:`, each with its source wording and the values it is formatted with — and names the sets a kind shows with `x-telo-text-keys`, so the kind's controller receives each key in every served language, a kind extending it included; an application translates them under `messages:` in a catalog of the library's own translation kind, where a misspelt key, a placeholder the key does not declare or a plural case the language lacks is refused before the app runs, and overriding a library's wording never rewrites a text you wrote yourself.
 
+### Web crawling and extraction
+
+- **One page, one spelling.** `Url.Normalize` lower-cases the scheme and host, drops default ports and dot segments, sorts the query and removes the fragment, and keeps or removes the parameters you name by pattern (`query: { remove: ["^utm_"] }`), so `string(Url.normalize(link))` is a dedupe key.
+- **Typed streaming XML.** `Xml.Records` turns each element a `match` picks into a record read with XPath `fields` typed as text, number, integer, boolean, timestamp or URL, from text, bytes or a stream, in flat memory however large the document. Entity declarations are refused and sizes are bounded, and `Xml.Parse` gives a tree when you want one.
+- **Sitemaps read as the protocol says.** `Sitemap.Parse` reads urlsets, indexes, plain-text lists and gzip, and streams entries with a typed `loc`, `lastmod` and `inScope`; a damaged entry comes back as itself with its error instead of ending the read, and an oversized sitemap is refused.
+- **robots.txt honoured.** `Robots.Fetch` reads a site's rules with the standard outcomes for a missing or failing file, and `Robots.allows(rules, userAgent, url)` and `Robots.crawlDelay(rules, userAgent)` answer inside any expression.
+- **Polite, resumable web crawling.** A `Crawl.Crawler` crawls from seeds and sitemaps within a `scope`, `maxDepth` and `maxPages`, honours robots.txt and a per-host `politeness.delay` shared by every replica, calls your `handler` once per page with a typed `page`, and resumes with the same `run` after a restart. A new `run` refetches only what changed, and the run's counts are readable as `resources.<name>.status` while it runs. Import `crawl-sqlite` or `crawl-postgres` and list its `stack` in `targets:`.
+
 ### Files and streams
 
 - **Atomic writes.** `Fs.FileWrite` renames into place and `Blob.Put` replaces whole; an over-size write stores nothing.
@@ -272,6 +283,7 @@ team does not have to build or remember, each described in detail below:
 - **Concurrent tool calls.** Run concurrently, results returned in call order.
 - **One error set per provider family.** Every model provider — and every search, OCR, graph and MCP client — reports one closed set of codes, with `retryAfterSeconds`.
 - **Vector dimensions.** Enforced at insert and query.
+- **Structured answers checked against your schema.** `Ai.StructuredOutput` asks a model for an object matching a `schema` you write, which the provider enforces natively, validates the answer, asks again with the issues up to `repairs` times and returns `object` typed from the schema, so `result.object.pirce` is refused by `telo check` and a malformed answer never reaches storage.
 
 ## For module authors
 
@@ -279,8 +291,10 @@ team does not have to build or remember, each described in detail below:
 - **Renames that repair your consumers.** A library declares `migrations:` for a kind or field it renames or reshapes; every manifest importing it, under any alias and including published dependencies, loads the new spelling with a warning on its own line, and `telo migrate` writes the repair into the files. A fixture per migration proves it.
 - **One boot line for a whole stack.** A library exports a `Telo.Target` naming its services in order, and an application starts them all with `!ref <Alias>.stack` in `targets:`.
 - **Rules for your kinds.** State cross-field and referrer rules as data, checked before the app runs.
+- **XML selectors checked before the app runs.** A field declared `format: xpath` or `format: xslt-pattern` is parsed by `telo check`, and with `x-telo-namespaces-from` every namespace prefix a selector writes must be declared in the resource's prefix map.
 - **Stored declarations checked like manifests.** A kind that keeps documents its users write, such as an alert rule in a table, has each one checked as `telo check` checks a declaration, through `ctx.prepareDeclaration`.
 - **Templated definitions.** Checked like any manifest; an error in a forwarded value is reported on the consumer's line. A template turns a consumer's list or map into resources, routes, map entries and steps with `!for-each`, and chooses with `!if` / `!switch` from what the consumer wrote; it is checked with no consumer and again for each one before the app runs, and each generated resource keeps a stable name that does not shift when an entry is added.
+- **Observed state for composed kinds.** A templated kind declares `status:` plus `observed: !cel "resources.<entry>.status"`, and publishes what its entries report as its own observed state, typed against `status:` before the app runs and republished each time the entry reports.
 - **Typed node trees.** A kind whose schema is a recursive node tree (`$ref` to a named shape) gets every expression in it typed and evaluated at every depth, a nested `x-telo-context` adding its names to the enclosing one.
 - **No bundler config.** The kernel bundles TypeScript controllers and `exports.browser:` entries; `telo publish` uses the same builder.
 - **Native controllers.** Rust controllers build on load, the kernels that can host a kind are derived from its `controllers:`, and `native:` files are declared once.

@@ -93942,6 +93942,720 @@
       }
     },
     {
+      "id": "telo/nullableAccess/index_result",
+      "source": "rows[0].a",
+      "declarations": {
+        "rows": {
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "a": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "bindings": {
+        "rows": [
+          {
+            "a": "x"
+          }
+        ]
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"rows[0]\" may be null, and only a plain chain can be guarded — read it as 'rows[0].?a', or bind it (e.g. 'cel.bind(v, rows[0], v != null ? v.a : …)') before reading .a",
+              "range": {
+                "start": 8,
+                "end": 9
+              },
+              "schemaNode": {
+                "document": "rows",
+                "pointer": "/items"
+              }
+            }
+          ],
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "rows",
+              "pointer": ""
+            },
+            {
+              "document": "rows",
+              "pointer": "/items"
+            },
+            {
+              "document": "rows",
+              "pointer": "/items/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 9
+              },
+              "type": "string",
+              "schemaNode": {
+                "document": "rows",
+                "pointer": "/items/properties/a"
+              }
+            }
+          ]
+        },
+        "value": "x"
+      }
+    },
+    {
+      "id": "telo/nullableAccess/call_result",
+      "source": "maybe.self().a",
+      "declarations": {
+        "maybe": {
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "functions": [
+        {
+          "signature": "A.self(): A"
+        }
+      ],
+      "bindings": {
+        "maybe": {
+          "a": "x"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"maybe.self()\" may be null, and only a plain chain can be guarded — read it as 'maybe.self().?a', or bind it (e.g. 'cel.bind(v, maybe.self(), v != null ? v.a : …)') before reading .a",
+              "range": {
+                "start": 13,
+                "end": 14
+              }
+            }
+          ],
+          "calls": [
+            {
+              "name": "self",
+              "form": "receiver",
+              "arity": 0,
+              "range": {
+                "start": 0,
+                "end": 12
+              },
+              "signature": "A.self(): A",
+              "returns": "map|null",
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "schemaDependencies": [
+            {
+              "document": "maybe",
+              "pointer": ""
+            },
+            {
+              "document": "maybe",
+              "pointer": "/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 14
+              },
+              "type": "string",
+              "schemaNode": {
+                "document": "maybe",
+                "pointer": "/properties/a"
+              }
+            }
+          ]
+        },
+        "error": {
+          "code": null,
+          "celCode": "unbound_function",
+          "message": "unbound function 'self' — A.self(): A is declared and nothing implements it",
+          "range": {
+            "start": 0,
+            "end": 12
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/nullableAccess/namespaced_call_result",
+      "source": "Ns.find().a",
+      "namespaces": {
+        "Ns": [
+          {
+            "name": "find",
+            "returns": {
+              "schema": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"Ns.find()\" may be null, and only a plain chain can be guarded — read it as 'Ns.find().?a', or bind it (e.g. 'cel.bind(v, Ns.find(), v != null ? v.a : …)') before reading .a",
+              "range": {
+                "start": 10,
+                "end": 11
+              },
+              "schemaNode": {
+                "document": "Ns.find",
+                "pointer": ""
+              }
+            }
+          ],
+          "calls": [
+            {
+              "name": "Ns.find",
+              "form": "receiver",
+              "namespace": "Ns",
+              "arity": 0,
+              "range": {
+                "start": 0,
+                "end": 9
+              },
+              "returns": "map|null",
+              "deterministic": true,
+              "hostBacked": false,
+              "argumentTypeNames": []
+            }
+          ],
+          "schemaDependencies": [
+            {
+              "document": "Ns.find",
+              "pointer": ""
+            },
+            {
+              "document": "Ns.find",
+              "pointer": "/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 11
+              },
+              "type": "string",
+              "schemaNode": {
+                "document": "Ns.find",
+                "pointer": "/properties/a"
+              }
+            }
+          ]
+        },
+        "error": {
+          "code": null,
+          "celCode": "CEL_NULLABLE_ACCESS",
+          "message": "\"Ns.find()\" may be null, and only a plain chain can be guarded — read it as 'Ns.find().?a', or bind it (e.g. 'cel.bind(v, Ns.find(), v != null ? v.a : …)') before reading .a",
+          "range": {
+            "start": 10,
+            "end": 11
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/nullableAccess/conditional_result",
+      "source": "(ok ? item : null).a",
+      "declarations": {
+        "ok": "bool",
+        "item": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "bindings": {
+        "ok": true,
+        "item": {
+          "a": "x"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_NULLABLE_ACCESS",
+              "message": "\"ok ? item : null\" may be null, and only a plain chain can be guarded — read it as '(ok ? item : null).?a', or bind it (e.g. 'cel.bind(v, ok ? item : null, v != null ? v.a : …)') before reading .a",
+              "range": {
+                "start": 19,
+                "end": 20
+              }
+            }
+          ],
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "item",
+              "pointer": ""
+            },
+            {
+              "document": "item",
+              "pointer": "/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 1,
+                "end": 20
+              },
+              "type": "string",
+              "schemaNode": {
+                "document": "item",
+                "pointer": "/properties/a"
+              }
+            }
+          ]
+        },
+        "value": "x"
+      }
+    },
+    {
+      "id": "telo/nullableAccess/presence_over_call_result",
+      "source": "maybe.self().?a.orValue('')",
+      "declarations": {
+        "maybe": {
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "functions": [
+        {
+          "signature": "A.self(): A"
+        }
+      ],
+      "bindings": {
+        "maybe": {
+          "a": "x"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "self",
+              "form": "receiver",
+              "arity": 0,
+              "range": {
+                "start": 0,
+                "end": 12
+              },
+              "signature": "A.self(): A",
+              "returns": "map|null",
+              "deterministic": true,
+              "hostBacked": false
+            },
+            {
+              "name": "orValue",
+              "form": "receiver",
+              "arity": 1,
+              "range": {
+                "start": 0,
+                "end": 27
+              },
+              "signature": "optional<A>.orValue(A): A",
+              "returns": "string",
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "schemaDependencies": [
+            {
+              "document": "maybe",
+              "pointer": ""
+            },
+            {
+              "document": "maybe",
+              "pointer": "/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 27
+              },
+              "type": "string"
+            }
+          ]
+        },
+        "error": {
+          "code": null,
+          "celCode": "unbound_function",
+          "message": "unbound function 'self' — A.self(): A is declared and nothing implements it",
+          "range": {
+            "start": 0,
+            "end": 12
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/nullableAccess/presence_over_nullable_chain",
+      "source": "has(maybe.a) && maybe.?a.orValue('') == 'x'",
+      "declarations": {
+        "maybe": {
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "bindings": {
+        "maybe": {
+          "a": "x"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "bool",
+          "calls": [
+            {
+              "name": "orValue",
+              "form": "receiver",
+              "arity": 1,
+              "range": {
+                "start": 16,
+                "end": 36
+              },
+              "signature": "optional<A>.orValue(A): A",
+              "returns": "string",
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "schemaDependencies": [
+            {
+              "document": "maybe",
+              "pointer": ""
+            },
+            {
+              "document": "maybe",
+              "pointer": "/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 43
+              },
+              "type": "bool"
+            }
+          ]
+        },
+        "value": true
+      }
+    },
+    {
+      "id": "telo/nullableAccess/bind_repair",
+      "source": "cel.bind(v, maybe.self(), v != null ? v.a : '')",
+      "declarations": {
+        "maybe": {
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "functions": [
+        {
+          "signature": "A.self(): A"
+        }
+      ],
+      "bindings": {
+        "maybe": {
+          "a": "x"
+        }
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "self",
+              "form": "receiver",
+              "arity": 0,
+              "range": {
+                "start": 12,
+                "end": 24
+              },
+              "signature": "A.self(): A",
+              "returns": "map|null",
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "schemaDependencies": [
+            {
+              "document": "maybe",
+              "pointer": ""
+            },
+            {
+              "document": "maybe",
+              "pointer": "/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 38,
+                "end": 41
+              },
+              "type": "string",
+              "schemaNode": {
+                "document": "maybe",
+                "pointer": "/properties/a"
+              }
+            },
+            {
+              "range": {
+                "start": 44,
+                "end": 46
+              },
+              "type": "string"
+            }
+          ]
+        },
+        "error": {
+          "code": null,
+          "celCode": "unbound_function",
+          "message": "unbound function 'self' — A.self(): A is declared and nothing implements it",
+          "range": {
+            "start": 12,
+            "end": 24
+          }
+        }
+      }
+    },
+    {
+      "id": "telo/nullableAccess/optional_select_on_null",
+      "source": "maybe.?a",
+      "declarations": {
+        "maybe": {
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "bindings": {
+        "maybe": null
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "optional<string>",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "maybe",
+              "pointer": ""
+            },
+            {
+              "document": "maybe",
+              "pointer": "/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 8
+              },
+              "type": "optional<string>"
+            }
+          ]
+        },
+        "value": {
+          "$cel": "optional"
+        }
+      }
+    },
+    {
+      "id": "telo/nullableAccess/optional_index_on_null",
+      "source": "maybe[?'a']",
+      "declarations": {
+        "maybe": {
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "bindings": {
+        "maybe": null
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "optional<string>",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "maybe",
+              "pointer": ""
+            },
+            {
+              "document": "maybe",
+              "pointer": "/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 11
+              },
+              "type": "optional<string>"
+            }
+          ]
+        },
+        "value": {
+          "$cel": "optional"
+        }
+      }
+    },
+    {
+      "id": "telo/nullableAccess/presence_on_null",
+      "source": "has(maybe.a)",
+      "declarations": {
+        "maybe": {
+          "schema": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "bindings": {
+        "maybe": null
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "bool",
+          "calls": [],
+          "schemaDependencies": [
+            {
+              "document": "maybe",
+              "pointer": ""
+            },
+            {
+              "document": "maybe",
+              "pointer": "/properties/a"
+            }
+          ],
+          "resultOrigins": [
+            {
+              "range": {
+                "start": 0,
+                "end": 12
+              },
+              "type": "bool"
+            }
+          ]
+        },
+        "value": false
+      }
+    },
+    {
       "id": "telo/assumptions/declared_proves_absolute_in_binding",
       "source": "[1].map(x, .x.a.b)",
       "declarations": {

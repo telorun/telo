@@ -26,7 +26,7 @@ export type {
   StoredMessageAbsent,
   StoredMessageFound,
 } from "./queue-store-contract.js";
-export { isAddressableQueueStore, isQueueStore } from "./queue-store-contract.js";
+export { canDrain, isAddressableQueueStore, isQueueStore } from "./queue-store-contract.js";
 export { DEFAULT_MAX_MESSAGE_BYTES, queueSettingsOf } from "./queue-settings.js";
 export {
   bodyBytes,
@@ -44,6 +44,7 @@ export { mintMessageId } from "./message-id.js";
 export * as Enqueue from "./enqueue-controller.js";
 export * as EnqueueMany from "./enqueue-many-controller.js";
 export * as Worker from "./worker-controller.js";
+export * as Drain from "./drain-controller.js";
 export * as Stats from "./stats-controller.js";
 export * as Status from "./status-controller.js";
 export * as List from "./list-controller.js";

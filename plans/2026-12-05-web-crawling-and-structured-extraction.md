@@ -1,9 +1,10 @@
 ---
-status: draft
+status: done
 priority: high
 depends-on: []
-packages: [sdk, analyzer, kernel, templating, modules/html, modules/http-client, modules/queue, modules/ai, modules/openai, modules/anthropic, modules/url, modules/xml, modules/sitemap, modules/robots, modules/crawl, modules/crawl-sqlite, modules/crawl-postgres, docs, apps/authoring-agent]
+packages: [sdk, analyzer, kernel, templating, modules/html, modules/http-client, modules/queue, modules/queue-sql, modules/ai, modules/openai, modules/anthropic, modules/url, modules/xml, modules/sitemap, modules/robots, modules/crawl, modules/crawl-sqlite, modules/crawl-postgres, docs, apps/authoring-agent]
 refinement: not-started
+tracking: feat/web-crawling
 ---
 
 # Web crawling and typed extraction
@@ -32,20 +33,27 @@ None.
 - `Telo.Url` function `resolve(string)` — resolves a reference against the URL; nullable `Telo.Url`.
 - `Html.Extraction` field `type: url` — an attribute resolved against the document's base URL, typed `Telo.Url`.
 - `Http.Request` output `url` — the final `Telo.Url` after redirects.
+- `maxRedirects` — key on `Http.Client` and `Http.Request` (default 5; `0` returns the first redirect); codes `ERR_HTTP_TOO_MANY_REDIRECTS`, `ERR_HTTP_REDIRECT_INVALID`; migration `HTTP_FOLLOW_REDIRECTS_REPLACED`.
+- codes `ERR_NETWORK_UNREACHABLE` (`data.reason`) and `ERR_NETWORK_TIMEOUT`; SDK export `ERR_NETWORK_TIMEOUT`, `NetworkErrorData.reason` and `writtenArgument`.
+- `Telo.Url` member parameter `fragment`; `Telo.PublicUrl` refuses a fragment.
+- `observed:` on a templated kind — a `!cel` or map over `resources.<entry>.status`, with codes `OBSERVED_STATE_UNREPORTED` and `OBSERVED_STATE_UNDECLARED`.
+- `x-telo-context-nullable-when` `matches` (replaces `equals`); migration `DEPRECATED_NULLABLE_WHEN_EQUALS` (verb `nest-key`).
+- `CEL_NULLABLE_ACCESS` judges any nullable operand (a function result, an indexed element, a conditional); a presence read never.
 - module `url`: kind `Url.Normalize` (keys `removeFragment`, `sortQuery`, `query.keep`, `query.remove`) and instance `Url.normalize`.
 - module `xml`: kinds `Xml.Parse`, `Xml.Records` (keys `namespaces`, `match`, `fields` with `select` / `type` / `many` / `nullable` / nested `fields`, `maxBytes`, `maxRecordBytes`; input `baseUrl`; output `records`); shapes `Xml.Document`, `Xml.Node`.
 - formats `xpath`, `xslt-pattern`; annotation `x-telo-namespaces-from`; static code `XPATH_PREFIX_UNDECLARED`.
 - codes `ERR_XML_MALFORMED`, `ERR_XML_ENTITY_REFUSED`, `ERR_XML_TOO_LARGE`, `ERR_XML_RECORD_TOO_LARGE`, `ERR_XML_FIELD_MISSING`, `ERR_XML_FIELD_CONVERSION`.
 - module `sitemap`: kind `Sitemap.Parse` (inputs `content`, `location`; output `type`, `entries` with `loc`, `lastmod`, `changefreq`, `priority`, `inScope`, or `error` / `text`); codes `ERR_SITEMAP_MALFORMED`, `ERR_SITEMAP_LIMIT_EXCEEDED`.
-- module `robots`: kinds `Robots.Parse`, `Robots.Fetch` (key `client`; input `userAgent`); shape `Robots.Rules` (`availability`, `groups`, `sitemaps`, `ignored`, `truncated`); callables `Robots.allows`, `Robots.crawlDelay`.
+- module `robots`: kinds `Robots.Parse`, `Robots.Fetch` (keys `client`, `timeout`, `retry`; input `userAgent`); shape `Robots.Rules` (`availability`, `groups`, `sitemaps`, `ignored`, `truncated`); callables `Robots.allows`, `Robots.crawlDelay`.
 - `Ai.ResponseFormat` — shared shape `{ name?, description?, schema }`.
 - `Ai.StructuredOutput` — kind (keys `model`, `schema`, `system`, `options`, `resolver`, `repairs`; output `object`, `usage`, `finishReason`, `attempts`).
 - codes `ERR_AI_STRUCTURED_OUTPUT_INVALID`, `ERR_AI_STRUCTURED_OUTPUT_REFUSED`, `AI_STRUCTURED_OUTPUT_ROOT_NOT_OBJECT` / `ERR_AI_STRUCTURED_OUTPUT_ROOT_NOT_OBJECT`.
 - `Queue.Drain` — kind: consume a queue until it holds nothing pending, scheduled or running, then return.
 - `defer` — key on `Queue.Worker` and `Queue.Drain`: redeliver later without counting an attempt.
-- module `crawl`: kind `Crawl.Crawler` (keys `frontier`, `state`, `seeds`, `scope`, `maxDepth`, `maxPages`, `maxBodyBytes`, `maxLinksPerPage`, `concurrency`, `politeness`, `userAgent`, `mediaTypes`, `statuses`, `links`, `normalize`, `conditionalRequests`, `fetch`, `handler`, `inputs`, `timeout`, `retry`, `onDead`; input `run`; status `run`, `handled`, `unchanged`, `skipped`, `disallowed`, `httpError`, `limited`, `failed`); shapes `Crawl.Page`, `Crawl.FrontierEntry`.
-- codes `CRAWL_FRONTIER_MESSAGE_TYPE_MISMATCH`, `CRAWL_FRONTIER_SHARED`, `CRAWL_USER_AGENT_TOKEN_INVALID`, `CRAWL_SEEDS_EMPTY` (each with an `ERR_` twin), `ERR_CRAWL_FETCH_FAILED`, `ERR_CRAWL_STATE_UNAVAILABLE`.
-- modules `crawl-sqlite`, `crawl-postgres` — each exports instances `frontier` and `state`.
+- module `crawl`: kind `Crawl.Crawler` (keys `frontier`, `state`, `seeds`, `scope`, `maxDepth`, `maxPages`, `maxBodyBytes`, `maxLinksPerPage`, `concurrency`, `politeness`, `userAgent`, `mediaTypes`, `statuses`, `links`, `normalize`, `conditionalRequests`, `fetch`, `handler`, `inputs`, `timeout`, `retry`, `onDead`; input `run`; the invocation returns, and `resources.<name>.status` publishes while it runs, `run`, `handled`, `unchanged`, `skipped`, `disallowed`, `httpError`, `redirected`, `limited`, `failed`); shapes `Crawl.Page`, `Crawl.FrontierEntry`.
+- codes `CRAWL_FRONTIER_MESSAGE_TYPE_MISMATCH`, `CRAWL_FRONTIER_SHARED`, `CRAWL_USER_AGENT_TOKEN_INVALID`, `CRAWL_SEEDS_EMPTY` (each with an `ERR_` twin), `ERR_CRAWL_FETCH_FAILED`, `ERR_CRAWL_ROBOTS_UNREACHABLE`, `ERR_CRAWL_STATE_UNAVAILABLE`.
+- `name` on the queue store's settings (`@telorun/queue`): a queue's durable identity, for a backend that has one.
+- modules `crawl-sqlite`, `crawl-postgres` — each exports instances `frontier` and `state` and a `Telo.Target` `stack` the application lists in `targets:`.
 - `docs/guides/what-you-get.md` entries: typed link resolution, URL normalization for dedupe, typed streaming XML extraction, sitemap reading, robots.txt compliance, typed LLM structured output, polite resumable multi-worker web crawling.
 
 **Changed**
@@ -55,11 +63,17 @@ None.
 - `Html.Parsed.baseUrl`, `Html.JsonTree` input `baseUrl`, `Html.Metadata` output `baseUrl` — `string` → `Telo.Url`.
 - `Ai.Model` / `Ai.ModelStream` input `responseFormat` — open object → `Ai.ResponseFormat`.
 - `Anthropic.MessagesModel` / `Anthropic.MessagesModelStream` — accept `responseFormat` and send it as `output_config.format`, instead of `ERR_MODEL_REQUEST_REJECTED`.
-- `Http.Request` — never sends a fragment in the request target; resolves redirects through `Telo.Url.resolve`.
+- `Http.Request` — never sends a fragment in the request target; follows redirects before `success`, `retryOn` and `throwOnHttpError` judge the response (301, 302, 303, 307, 308, WHATWG method rules, credentials stripped across origins), resolving `Location` through `Telo.Url.resolve`.
+- `Telo.Url` `plainSchema` — `{ type: string }`.
+- Query keys that look like integers order first on both runtimes (the JavaScript rule).
+- Schema projections resolve inside a value type's schema-valued `x-telo-type` arguments.
+- Module rule failures of a `crawl` kind are reported as `RESOURCE_RULE_VIOLATED` naming the code.
 
 **Removed**
 
-None.
+- `Http.Request` / `Http.Client` key `followRedirects` — replaced by `maxRedirects`; the migration rewrites it.
+- The bare network codes of `http-client` (`TIMEOUT`, `CONNECTION_REFUSED`, …) — replaced by `ERR_NETWORK_UNREACHABLE` (`data.reason`) and `ERR_NETWORK_TIMEOUT`.
+- `x-telo-context-nullable-when` `equals` — replaced by `matches`.
 
 ## Impact
 
@@ -72,13 +86,13 @@ None.
 
 **`Telo.Url` holds any URL.** It follows the WHATWG URL Standard: members `scheme`, `host`, `port`, `user`, `password` (still redacted), `path`, `query` (key → list of values) and `fragment`. The text is the value's identity, kept exactly as read; `string(url)` returns it. Existing connection-address uses keep working; an object-form query writes each value as a list (`query: { sslmode: [require] }`).
 
-**Resolution belongs to the type.** Value-type entries gain a `functions` key, and `Telo.Url` declares `resolve(string)`, WHATWG "parse with base". An author writes `steps.page.result.baseUrl.resolve(href)`; the result is nullable, so `telo check` reports an unguarded `.host` read as `CEL_NULLABLE_ACCESS`. The analyzer and both CEL hosts register `functions` generically, naming no type.
+**Resolution belongs to the type.** Value-type entries gain a `functions` key, and `Telo.Url` declares `resolve(string)`, WHATWG "parse with base". An author writes `steps.page.result.baseUrl.resolve(href).?host.orValue('')`; the result is nullable, so `telo check` reports an unguarded `.host` read as `CEL_NULLABLE_ACCESS`, which judges any nullable operand (a function result, an indexed element, a conditional) while a presence read is never refused. Its plain JSON form is `{ type: string }`, a member `fragment` parameter restricts the fragment (`Telo.PublicUrl` refuses one), and query keys that look like integers order first on both runtimes, as in JavaScript. The analyzer and both CEL hosts register `functions` generically, naming no type.
 
 **Html resolves links for you.** `Html.Extraction` field `type: url` (with `attr`) resolves the attribute against `document.baseUrl` and returns a typed `Telo.Url`. An attribute that does not resolve is `ERR_HTML_FIELD_CONVERSION`. Every Html base URL is a `Telo.Url`.
 
 **Normalization is declared policy.** The `url` module's `Url.Normalize` is a callable kind: RFC 3986 §6.2.2 normalization on top of WHATWG parsing (lower-case scheme and host, default port dropped, dot segments removed, percent-encoding of unreserved characters undone), then `removeFragment` (default true), `query.keep` / `query.remove` (RE2 patterns on parameter names) and `sortQuery` (default true). It returns a `Telo.Url`; the dedupe key is its text. `Url.normalize` is the exported default instance.
 
-**http-client reports where it landed.** `Http.Request` output gains `url`, the final URL after redirects, so links resolve against the right base and dedupe uses the right key.
+**http-client follows redirects and reports where it landed.** `maxRedirects` (default 5) replaces `followRedirects`; the migration `HTTP_FOLLOW_REDIRECTS_REPLACED` rewrites the old key. Redirects are followed before `success`, `retryOn` and `throwOnHttpError` judge the response: 301, 302, 303, 307 and 308 with the WHATWG method and body rules, credentials dropped when the target is another origin. `0` returns the first redirect as the response; a longer chain is `ERR_HTTP_TOO_MANY_REDIRECTS` and an unreadable `Location` `ERR_HTTP_REDIRECT_INVALID`. Network failures are `ERR_NETWORK_UNREACHABLE` (`data.reason`) and `ERR_NETWORK_TIMEOUT`; the bare codes are gone. The output gains `url`, the final URL, so links resolve against the right base and dedupe uses the right key.
 
 ### XML and sitemaps
 
@@ -106,7 +120,7 @@ None.
 
 **`Crawl.Crawler` is a run that ends when the site is covered.** Each run enqueues its seeds into a borrowed frontier queue and drains it. Every replica running the same target cooperates on one frontier; running again with the same `run` resumes. It is a templated kind composed of `Queue.Drain`, `Http.Request`, `Robots.Fetch` / `Robots.allows` / `Robots.crawlDelay`, `Sitemap.Parse`, `Html.JsonTree`, `Html.Extraction`, `Url.Normalize` and `Queue.EnqueueMany`, with one unexported controller kind for the per-page pipeline. Its code names only abstracts (`Queue.AddressableQueue`, `KvStore.Store`, `Http.Client`), so any backend serves it.
 
-**Frontier and visited set are one thing.** `frontier` is a `Queue.AddressableQueue` of `Crawl.FrontierEntry` (`run`, `type: page | sitemap`, `url`, `depth`, `referrer`, `lastmod`). A message id is a digest of the run and the normalized URL, so a link found again stores nothing while its message is unsettled or within the queue's `retention`, which must outlast the longest run (stated in the docs). `state` is a `KvStore.Store` holding per-host slots and leases, cached robots rules (at most 24 h), recrawl validators with each page's links, and run counters, all keyed under the frontier's name.
+**Frontier and visited set are one thing.** `frontier` is a `Queue.AddressableQueue` of `Crawl.FrontierEntry` (`run`, `type: page | sitemap`, `url`, `depth`, `referrer`, `lastmod`). A message id is a digest of the run and the normalized URL, so a link found again stores nothing while its message is unsettled or within the queue's `retention`, which must outlast the longest run (stated in the docs). `state` is a `KvStore.Store` holding per-host slots and leases, cached robots rules (at most 24 h), recrawl validators with each page's links, and run counters, all keyed under the frontier queue's durable `name`.
 
 **Configuration:**
 
@@ -118,17 +132,26 @@ None.
 - `mediaTypes` (default HTML types; also the `Accept` header) and `statuses` (default 2xx). A body of another type is abandoned unread.
 - `links`: `selector` (default `a[href], area[href]`) and `follow`, a `!cel` boolean over `link` (`Telo.Url`) and `page`. Links are taken from HTML pages only, then filtered by `scope`, `follow` and `maxDepth`.
 - `normalize`: a `Url.Normalize`, default `Url.normalize`. `conditionalRequests` (default true). `fetch`: `client`, `timeout`, `retry`, forwarded to `Http.Request`.
-- `handler` + `inputs`: any executable, called per page with `inputs` evaluated over `page` (`Crawl.Page`): `id`, `run`, `url`, `finalUrl`, `status`, `headers`, `mediaType`, `body` (`Telo.Bytes`), `document` (`Html.Parsed`; typed non-null when every `mediaTypes` entry is an HTML type), `depth`, `referrer`, `fetchedAt`. Delivery is at least once; `id` makes a handler's write idempotent.
+- `handler` + `inputs`: any executable, called per page with `inputs` evaluated over `page` (`Crawl.Page`): `id`, `run`, `url`, `status`, `headers`, `mediaType`, `body` (`Telo.Bytes`), `document` (`Html.Parsed`; non-null when every `mediaTypes` entry is an HTML type, through `x-telo-context-nullable-when` `matches`), `depth`, `referrer`, `fetchedAt`. Delivery is at least once; `id` makes a handler's write idempotent.
 - `timeout`, `retry`, `onDead`: per attempt, as on `Queue.Worker`.
 - input `run` (default `"default"`): the crawl generation every frontier id is scoped by.
 
 **Recrawl** is a new `run`, typically from a `Scheduler.Cron` passing a run derived from its tick. With `conditionalRequests`, stored ETag / Last-Modified validators are sent; a 304 is `unchanged`, skips the handler and re-enqueues the page's stored links so the same graph is covered; a sitemap entry whose `lastmod` is not after the last fetch is `unchanged` without a request.
 
-**Failures.** Network failures and retryable statuses retry inside `Http.Request`; once exhausted, `ERR_CRAWL_FETCH_FAILED` dead-letters the page without a second retry layer. Handler and state failures (`ERR_CRAWL_STATE_UNAVAILABLE`) retry under `retry`, then dead-letter. A non-accepted status is `httpError`; an oversized body, a refused media type or a redirect out of scope is `skipped` with its reason logged; a robots refusal is `disallowed`. The `status:` block reports the last run's counts; each page is a span carrying its outcome. Dead pages are inspected and requeued with the existing `Queue.List` / `Queue.Requeue`.
+**Redirects.** Pages and sitemaps are fetched with `maxRedirects: 0`. A redirect is outcome `redirected`: its target is normalized, checked against `scope` and enqueued at the same depth with the redirecting URL as referrer, so it passes its own host's robots check and pacing slot, and `Crawl.Page` has no final URL.
 
-**Static checks.** A frontier that is not addressable is `REFERENCE_KIND_MISMATCH`; one whose `messageType` is not `Crawl.FrontierEntry` is `CRAWL_FRONTIER_MESSAGE_TYPE_MISMATCH`; two crawlers on one frontier are `CRAWL_FRONTIER_SHARED`; a `userAgent` whose first product name is not an RFC 9309 token is `CRAWL_USER_AGENT_TOKEN_INVALID`; no seeds is `CRAWL_SEEDS_EMPTY`. Each has an `ERR_` twin at creation. `links.follow` and `inputs` are type-checked over `link` / `page`, and `inputs` against the handler's contract.
+**Failures.** Network failures and retryable statuses retry inside `Http.Request`; once exhausted, `ERR_CRAWL_FETCH_FAILED` (wrapping only `ERR_NETWORK_UNREACHABLE` and `ERR_NETWORK_TIMEOUT`) dead-letters the page without a second retry layer. Handler and state failures (`ERR_CRAWL_STATE_UNAVAILABLE`) and an unreachable robots.txt (`ERR_CRAWL_ROBOTS_UNREACHABLE`, never cached) retry under `retry`, then dead-letter. A non-accepted status is `httpError`; an oversized body, a refused media type or a redirect out of scope is `skipped` with its reason logged; a robots refusal is `disallowed`. `Crawl.Crawler` declares `status:` and a templated `observed:`, so `resources.<name>.status` carries the run's counts live (including `redirected`) and the invocation returns the same counts; each page is a span carrying its outcome. Dead pages are inspected and requeued with the existing `Queue.List` / `Queue.Requeue`.
 
-**Wiring libraries.** `crawl-sqlite` (on a `Telo.DurableDirectory` need) and `crawl-postgres` (on a `connection` resource input) each export a ready `frontier` and `state`, so a single machine or a cluster needs one import besides `crawl`.
+**Static checks.** A frontier that is not addressable is `REFERENCE_KIND_MISMATCH`; one whose `messageType` is not `Crawl.FrontierEntry` is `CRAWL_FRONTIER_MESSAGE_TYPE_MISMATCH`; two crawlers on one frontier are `CRAWL_FRONTIER_SHARED`; a `userAgent` whose first product name is not an RFC 9309 token is `CRAWL_USER_AGENT_TOKEN_INVALID`; no seeds is `CRAWL_SEEDS_EMPTY`. Each has an `ERR_` twin at creation; a module rule is reported under `RESOURCE_RULE_VIOLATED` naming its code. `links.follow` and `inputs` are type-checked over `link` / `page`, and `inputs` against the handler's contract.
+
+**Wiring libraries.** `crawl-sqlite` (on a `Telo.DurableDirectory` need) and `crawl-postgres` (on a `connection` resource input) each export a ready `frontier` and `state` and a `stack` (a `Telo.Target` creating the tables) the application lists in `targets:` before the crawler, so a single machine or a cluster needs one import besides `crawl`.
+
+### Core additions
+
+- **Observed state for composed kinds.** A templated kind declares `status:` beside `observed:` (a `!cel` or map over `resources.<entry>.status`), republished each time the entry reports; `OBSERVED_STATE_UNREPORTED` and `OBSERVED_STATE_UNDECLARED` hold the two halves together.
+- **Nullable context.** `x-telo-context-nullable-when` takes `matches` (a pattern) instead of `equals`; `DEPRECATED_NULLABLE_WHEN_EQUALS` rewrites the old spelling with verb `nest-key`.
+- **Projections inside type arguments.** A schema projection resolves inside a value type's schema-valued `x-telo-type` arguments.
+- **SDK.** `ERR_NETWORK_TIMEOUT`, `NetworkErrorData.reason` and the export `writtenArgument`.
 
 ### Docs and bookkeeping
 
@@ -161,16 +184,20 @@ kind: Telo.Application
 metadata: { name: CatalogueIndexer }
 imports:
   Crawl: oci://ghcr.io/telorun/crawl
-  CrawlStore: oci://ghcr.io/telorun/crawl-sqlite
+  CrawlStore:
+    source: oci://ghcr.io/telorun/crawl-sqlite
+    needs: { store: !ref store }
   Html: oci://ghcr.io/telorun/html
   Ai: oci://ghcr.io/telorun/ai
   OpenAI: oci://ghcr.io/telorun/openai
   HttpClient: oci://ghcr.io/telorun/http-client
   Sql: oci://ghcr.io/telorun/sql
   SQLite: oci://ghcr.io/telorun/sqlite
-targets: [ !ref catalogue ]
+needs:
+  store: { kind: Telo.DurableDirectory }
+targets: [ !ref CrawlStore.stack, !ref catalogue ]
 variables:
-  productsDb: { env: PRODUCTS_DB, type: string, default: ./products.db }
+  productsDb: { env: PRODUCTS_DB, type: string, x-telo-type: Telo.HostPath, default: ./products.db }
 secrets:
   openaiApiKey: { env: OPENAI_API_KEY, type: string }
 ---
@@ -245,7 +272,9 @@ handler:
                   ${{ steps.product.result.object.currency }})
           ON CONFLICT (page_id) DO UPDATE SET name = excluded.name,
             price = excluded.price, currency = excluded.currency
-inputs: !cel "{ 'id': page.id, 'url': page.finalUrl, 'document': page.document }"
+inputs: !cel "{ 'id': page.id, 'url': page.url, 'document': page.document }"
+timeout: 2m
+retry: { attempts: 3 }
 ```
 
 Running it twice with the same `run` resumes rather than restarts; running it on three replicas against `crawl-postgres` splits the pages between them while keeping one request every 2 s per host; a nightly `Scheduler.Cron` passing a new `run` refetches only what changed.

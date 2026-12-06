@@ -283,6 +283,16 @@ code: !cel "error == null ? 'ok' : error.code"
 The common case is `error` inside a `finally:` block, which is null when the
 `try:` succeeded.
 
+A guard proves only a plain chain of names (`error`, `steps.page.result.next`).
+A member read off anything else that may be null — a function's result, an
+indexed element, a conditional — is reported too, and is repaired with a
+presence read or by naming the value first:
+
+```yaml
+host: !cel "steps.page.result.baseUrl.resolve(href).?host.orValue('')"
+host: !cel "cel.bind(u, steps.page.result.baseUrl.resolve(href), u != null ? u.host : '')"
+```
+
 ## Putting both together
 
 ```yaml

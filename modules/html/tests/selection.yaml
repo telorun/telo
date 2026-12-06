@@ -88,10 +88,10 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
-        selected: !cel "steps.select.result.baseUrl"
-        metadata: !cel "steps.metadata.result.baseUrl"
+        selected: !cel "string(steps.select.result.baseUrl)"
+        metadata: !cel "string(steps.metadata.result.baseUrl)"
         stylesheet: !cel "steps.metadata.result.links[0].href"
-        content: !cel "steps.main.result.content.baseUrl"
+        content: !cel "string(steps.main.result.content.baseUrl)"
         link: !cel "steps.links.result.nodes[0].?attrs.href.value()"
         image: !cel "steps.links.result.nodes[1].?attrs.src.value()"
       expected:

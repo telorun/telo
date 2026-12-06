@@ -1,0 +1,158 @@
+kind: Telo.Application
+metadata:
+  name: CrawlPolitenessLanes
+  version: 1.0.0
+  description: >-
+    With two requests allowed to one host and a delay between them, pages arriving
+    while both are in flight wait about the delay, not the attempt timeout, each
+    keeping its turn, and a cold site's robots.txt is fetched once for all of them.
+imports:
+  Crawl: ../
+  CrawlQueue: ../../queue-sqlite
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  KvMemory: ../../kv-store-memory
+  Server: ../../http-server
+  Timer: ../../timer
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: CrawlQueue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Table
+metadata: { name: hits }
+table: hits
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+  at: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref frontierTable, !ref hits]
+---
+# Named: the crawler forwards it to several body entries, each of which would
+# otherwise read an inline queue as one of its own.
+kind: CrawlQueue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: lanes
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+# Records a request as the server receives it, then answers after 300ms.
+kind: Telo.Sequence
+metadata: { name: serve }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties: { path: { type: string } }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO hits (path, at) VALUES (${{ inputs.path }}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+  - name: wait
+    if: !cel "inputs.path != '/robots.txt'"
+    then:
+      - { name: delay, invoke: { kind: Timer.Delay }, inputs: { duration: 300ms } }
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+frontier: !ref frontier
+state: { kind: KvMemory.Store }
+userAgent: TestBot
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/p1"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/p2"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/p3"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/p4"
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/p5"
+concurrency: 5
+politeness: { delay: 1s, concurrency: 2 }
+handler: { kind: Telo.Sequence, steps: [] }
+timeout: 60s
+retry: { attempts: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        handler: !ref serve
+        inputs: { path: /robots.txt }
+        returns: [{ status: 200, content: { text/plain: { body: "User-agent: *\nAllow: /\n" } } }]
+      - request: { path: /p1, method: GET }
+        handler: !ref serve
+        inputs: { path: /p1 }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>1</body></html>" } } }]
+      - request: { path: /p2, method: GET }
+        handler: !ref serve
+        inputs: { path: /p2 }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>2</body></html>" } } }]
+      - request: { path: /p3, method: GET }
+        handler: !ref serve
+        inputs: { path: /p3 }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>3</body></html>" } } }]
+      - request: { path: /p4, method: GET }
+        handler: !ref serve
+        inputs: { path: /p4 }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>4</body></html>" } } }]
+      - request: { path: /p5, method: GET }
+        handler: !ref serve
+        inputs: { path: /p5 }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>5</body></html>" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+targets:
+  - !ref siteServer
+steps:
+  - name: crawl
+    invoke: !ref crawler
+  - name: pages
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT at FROM hits WHERE path != '/robots.txt' ORDER BY at"
+  - name: robots
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT CAST(count(*) AS INTEGER) AS times FROM hits WHERE path = '/robots.txt'"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        handled: !cel "steps.crawl.result.handled"
+        robotsFetched: !cel "steps.robots.result.rows[0].times"
+        # A third request waits for a lane, free a delay after a response.
+        spacedByDelay: !cel >-
+          cel.bind(s, steps.pages.result.rows.map(r, timestamp(r.at)),
+            size(s) == 5 && [0, 1, 2].all(i, s[i + 2] - s[i] >= duration('1s')))
+        # Waiting on the 60s attempt timeout takes far longer; the bound allows a loaded machine.
+        withinDelays: !cel >-
+          cel.bind(s, steps.pages.result.rows.map(r, timestamp(r.at)),
+            size(s) == 5 && s[4] - s[0] < duration('20s'))
+      expected:
+        handled: 5
+        robotsFetched: 1
+        spacedByDelay: true
+        withinDelays: true

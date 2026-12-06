@@ -1,0 +1,19 @@
+# The module declares the replacement of `followRedirects:`, so it reaches a
+# consumer under any alias: the fixture imports it as `Web`.
+kind: Telo.Application
+metadata:
+  name: HttpClientManifestMigrations
+  version: 1.0.0
+  description: A legacy `followRedirects:` loads migrated, as `maxRedirects:`, under a custom alias.
+imports: { Assert: ../../assert }
+targets:
+  - !ref httpFollowRedirectsReplaced
+---
+kind: Assert.Manifest
+metadata: { name: httpFollowRedirectsReplaced }
+source: ./__fixtures__/manifest-migrations/http-follow-redirects-replaced/telo.yaml
+expect:
+  warnings:
+    - { code: HTTP_FOLLOW_REDIRECTS_REPLACED }
+    - { code: HTTP_FOLLOW_REDIRECTS_REPLACED }
+  runs: true

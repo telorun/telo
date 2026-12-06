@@ -1,0 +1,189 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRedirects
+  version: 1.0.0
+  description: >-
+    A redirect is not followed inline: the redirecting page is recorded as
+    redirected and its target becomes a frontier entry, fetched once when in scope
+    and never when out of it; a redirect loop ends because a URL is crawled once.
+imports:
+  Crawl: ../
+  CrawlQueue: ../../queue-sqlite
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  KvMemory: ../../kv-store-memory
+  Server: ../../http-server
+  Assert: ../../assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  other: { env: TELO_TEST_PORT_OTHER, protocol: http, default: 0 }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: CrawlQueue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  url: { type: text, primaryKey: true }
+  referrer: { type: text, nullable: false }
+  deliveries: { type: integer, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: requests }
+table: requests
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  server: { type: text, nullable: false }
+  path: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref frontierTable, !ref pages, !ref requests]
+---
+kind: CrawlQueue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: crawl
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+# Records every request one of the two servers answers, robots.txt included.
+kind: Telo.Sequence
+metadata: { name: hit }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [server, path]
+    properties: { server: { type: string }, path: { type: string } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO requests (server, path) VALUES (${{ inputs.server }}, ${{ inputs.path }})"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+frontier: !ref frontier
+state: { kind: KvMemory.Store }
+userAgent: TestBot
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+politeness: { delay: 0s }
+handler:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [url, referrer]
+      properties: { url: { type: string }, referrer: { type: string } }
+  steps:
+    - name: insert
+      invoke: { kind: Sql.Command, connection: !ref db }
+      inputs:
+        sql: !sql >-
+          INSERT INTO pages (url, referrer, deliveries) VALUES (${{ inputs.url }}, ${{ inputs.referrer }}, 1)
+          ON CONFLICT (url) DO UPDATE SET deliveries = deliveries + 1
+inputs:
+  url: !cel "page.url.path"
+  referrer: !cel "page.referrer == null ? '' : page.referrer.path"
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/away">away</a> <a href="/moved">moved</a>
+                  <a href="/loop1">loop</a></body></html>
+      - request: { path: /away, method: GET }
+        returns:
+          - status: 301
+            headers: { Location: !interpolate "http://127.0.0.1:${{ ports.other }}/x" }
+      - request: { path: /moved, method: GET }
+        returns:
+          - { status: 302, headers: { Location: /landed } }
+      - request: { path: /landed, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>landed</body></html>" } }
+      - request: { path: /loop1, method: GET }
+        returns:
+          - { status: 307, headers: { Location: /loop2 } }
+      - request: { path: /loop2, method: GET }
+        returns:
+          - { status: 308, headers: { Location: /loop1 } }
+  - kind: Server.Api
+    metadata: { name: otherSite }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        handler: !ref hit
+        inputs: { server: other, path: /robots.txt }
+        returns: [{ status: 404 }]
+      - request: { path: /x, method: GET }
+        handler: !ref hit
+        inputs: { server: other, path: /x }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>out of scope</body></html>" } }
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+  - kind: Server.Server
+    metadata: { name: otherServer }
+    listen: { port: !cel "ports.other" }
+    mounts: [{ path: /, mount: !ref otherSite }]
+targets:
+  - !ref siteServer
+  - !ref otherServer
+steps:
+  - name: crawl
+    invoke: !ref crawler
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT url, referrer, deliveries FROM pages ORDER BY url"
+  - name: otherRequests
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT path FROM requests WHERE server = 'other'"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.handled.result.rows"
+        otherRequests: !cel "steps.otherRequests.result.rows"
+        redirected: !cel "steps.crawl.result.redirected"
+        handled: !cel "steps.crawl.result.handled"
+      expected:
+        pages:
+          - { url: /, referrer: "", deliveries: 1 }
+          - { url: /landed, referrer: /moved, deliveries: 1 }
+        otherRequests: []
+        redirected: 4
+        handled: 2

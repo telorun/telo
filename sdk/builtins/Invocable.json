@@ -7,5 +7,6 @@
   "capability": "Telo.Invocable",
   "extends": "Telo.Executable",
   "declarable": true,
-  "throwsAllowed": true
+  "throwsAllowed": true,
+  "observedState": "dispatch"
 }

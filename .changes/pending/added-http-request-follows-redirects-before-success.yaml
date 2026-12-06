@@ -1,0 +1,22 @@
+units:
+  modules/http-client: Added
+body: "Http.Request follows redirects before success, retryOn and throwOnHttpError judge
+  the response: 301, 302, 303, 307 and 308 carrying a Location are followed, any other
+  3xx (and a redirect without a Location) is returned as an ordinary response. New
+  maxRedirects (integer, at least 0; default 5 on Http.Client, overridable per request):
+  0 returns the first redirect, and a chain past the limit raises
+  ERR_HTTP_TOO_MANY_REDIRECTS (url, status, location, redirects), never retried. success
+  no longer stops a redirect being followed. The next request follows WHATWG Fetch (a
+  POST answered 301/302 and a non-GET/HEAD answered 303 become a bodiless GET; a kept
+  stream body is ERR_HTTP_BODY_NOT_REPLAYABLE), a Location that is not http or https is
+  ERR_HTTP_REDIRECT_INVALID, and a hop to another origin drops authorization,
+  proxy-authorization, cookie and the credential's headers for good. The request timeout
+  now covers the whole redirect chain. Breaking: Http.Client followRedirects is removed
+  (it was never read; the HTTP_FOLLOW_REDIRECTS_REPLACED migration rewrites false to
+  maxRedirects: 0), Http.Client no longer accepts keys it does not declare, and network
+  failures are InvokeErrors declared in throws: ERR_NETWORK_UNREACHABLE (data.reason:
+  name-resolution, connection-refused, connection-reset, host-unreachable,
+  connect-timeout, tls, other) and the new ERR_NETWORK_TIMEOUT (data.timeout), replacing
+  the bare codes TIMEOUT, CONNECTION_REFUSED, DNS_RESOLUTION_FAILED and SSL_ERROR and
+  the NetworkError marker. Retry, nonRetryable and retryAfter key on the two codes. A
+  route whose handler calls Http.Request now needs a catch-all (UNCOVERED_THROW_CODE)."

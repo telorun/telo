@@ -7,6 +7,7 @@
   "capability": "Telo.Provider",
   "declarable": true,
   "throwsAllowed": false,
+  "observedState": "init",
   "schema": {
     "x-telo-eval": "compile"
   }

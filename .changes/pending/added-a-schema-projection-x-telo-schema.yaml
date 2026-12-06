@@ -1,0 +1,10 @@
+units:
+  analyzer: Added
+body: "A schema projection (`x-telo-schema-projection-from`) written inside a value
+  type's schema-valued type argument — such as a stream's element, `x-telo-type: { name:
+  Telo.Stream, of: { x-telo-schema-projection-from: \"\" } }` — is now resolved, so
+  every item the stream yields is typed from the declaration's entries: `telo check`
+  reports a consumer expecting a member the items lack, or a member of another type, as
+  `CEL_TYPE_ARGUMENT_MISMATCH`, and the kernel binds the same projected contract
+  (refusing an unresolvable one with `ERR_SCHEMA_PROJECTION_UNRESOLVED` where it was
+  silently left open before)."

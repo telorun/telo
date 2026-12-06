@@ -29,4 +29,5 @@ The module's `requires.telo` is measured. What raised it, release by release:
 - 0.123.0: `Http.Server` declares `throws.codes` with a `displayMessage`, and the controllers call `ctx.declaredDisplayMessage`.
 - 0.129.0: the controllers read `ctx.translations` to negotiate `request.lang`.
 - 0.130.0: the controllers import `errorValueOf` for the `streamFailed` failure trace, and the mount authentication schema uses `x-telo-context-from-referrer`, `x-telo-context-nullable-when`, `x-telo-ref.outputTo` and the object form of `x-telo-catches-for`.
+- Unreleased: the mount authentication schema writes `x-telo-context-nullable-when` with `matches`, which an older analyzer refuses as a malformed annotation.
 - It is deliberately not raised for the scope-level `catches:` lists: 0.87.0 reads the module with no issues, because both new annotation forms degrade to silence there. A floor nothing can refute is a claim nothing checks.

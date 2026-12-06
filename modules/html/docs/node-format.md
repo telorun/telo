@@ -9,7 +9,7 @@ A parsed page is an `Html.Parsed`:
 
 ```yaml
 nodes: [<Html.Node>, …]   # the top-level nodes, in document order
-baseUrl: https://…        # the effective base URL, when one is known
+baseUrl: https://…        # the effective base URL (a Telo.Url), when one is known
 ```
 
 An `Html.Node` is one of four shapes, told apart by `type`:

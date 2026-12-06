@@ -1,0 +1,7 @@
+units:
+  modules/http-client: Added
+body: Http.Request raises ERR_HTTP_URL_INVALID (data.url, credentials redacted) for a
+  URL that is not a URL instead of a raw TypeError, and ERR_HTTP_BODY_INVALID (url,
+  status, contentType, reason) for a response body that is not the JSON its media type
+  declares; neither is retried, so a retry policy no longer re-sends a request whose
+  answer arrived. ERR_HTTP_STATUS carries the URL that answered, after redirects.

@@ -69,6 +69,17 @@ export * from "./logger.js";
 export * from "./network-fetch.js";
 export * from "./observed-state.js";
 export { PLAIN_ENCODINGS, type MembersCodec, type PlainEncoding } from "./plain-encoding.js";
+export {
+  composeUrl,
+  isUrlValue,
+  readUrlText,
+  resolveUrl,
+  URL_TYPE_KEY,
+  writeUrlText,
+  type UrlMembers,
+  type UrlReading,
+  type UrlValue,
+} from "./url-text.js";
 export * from "./plain-json.js";
 export * from "./runtime-error.js";
 export * from "./runtime-event.js";

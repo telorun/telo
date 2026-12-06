@@ -1,0 +1,722 @@
+kind: Telo.Library
+metadata:
+  name: Crawl
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data, Transport]
+  description: >-
+    Crawls websites politely and resumably: starts from seed pages and sitemaps,
+    follows links within a declared scope and depth, honours robots.txt and
+    per-host delays across every worker, deduplicates URLs, skips unchanged pages
+    on a recrawl, and hands each fetched page to your own processing step for
+    scraping, indexing or extraction.
+requires: { telo: ">=unreleased" }
+imports:
+  Queue: ../queue
+  KvStore: ../kv-store
+  Http: ../http-client
+  Robots: ../robots
+  Sitemap: ../sitemap
+  Html: ../html
+  Url: ../url
+exports: { kinds: [Crawler], resources: [Page, FrontierEntry] }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: FrontierEntry
+  description: >-
+    One URL waiting to be crawled: the run it belongs to, whether it is a page or
+    a sitemap, its address, how many links away from a seed it was found, the page
+    that led to it and the last-modified time a sitemap stated for it.
+schema:
+  type: object
+  additionalProperties: false
+  required: [run, type, url, depth, referrer, lastmod]
+  properties:
+    run: { type: string, description: The crawl run this entry belongs to. }
+    type: { type: string, enum: [page, sitemap], description: Whether the URL is a page to fetch or a sitemap to read. }
+    url: { x-telo-type: Telo.Url, description: The normalized address. }
+    depth: { type: integer, minimum: 0, description: Links followed from a seed; 0 for a seed or a sitemap entry. }
+    referrer:
+      description: The page, sitemap or redirect that led here; null for a seed.
+      anyOf:
+        - { x-telo-type: Telo.Url }
+        - { type: "null" }
+    lastmod:
+      description: When a sitemap says the page last changed; null when no sitemap said.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Page
+  description: >-
+    A fetched web page as a crawl hands it to its processing step: a stable id,
+    the address, status, headers, media type and body, the parsed document for
+    HTML, how deep it was found and from where, and when it was fetched.
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, run, url, status, headers, mediaType, body, document, depth, referrer, fetchedAt]
+  properties:
+    id:
+      type: string
+      description: The page's frontier id, the same on every delivery of it in one run; key a write by it to make it idempotent.
+    run: { type: string, description: The crawl run that fetched the page. }
+    url: { x-telo-type: Telo.Url, description: The address the body came from. }
+    status: { type: integer, description: The HTTP status. }
+    headers:
+      type: object
+      additionalProperties: { type: string }
+      description: The response headers, keys lower-cased.
+    mediaType: { type: string, description: "The response's media type without parameters, lower-cased (`text/html`)." }
+    body: { x-telo-type: Telo.Bytes, description: The response body as received. }
+    document:
+      description: The parsed page when the media type is HTML; null otherwise.
+      anyOf:
+        - { $ref: "telo://Html/Parsed" }
+        - { type: "null" }
+    depth: { type: integer, minimum: 0, description: Links followed from a seed to reach the page. }
+    referrer:
+      description: The page or sitemap that led here; null for a seed.
+      anyOf:
+        - { x-telo-type: Telo.Url }
+        - { type: "null" }
+    fetchedAt: { x-telo-type: Telo.Timestamp, description: When the response arrived. }
+---
+# What a run did to its pages, counted across every replica.
+kind: Telo.JsonSchema
+metadata:
+  name: RunCounts
+  description: >-
+    How many pages of one crawl run ended each way: handled, unchanged, skipped,
+    disallowed by robots.txt, answered with an unaccepted status, over the page
+    limit, dead after failures, or redirected elsewhere.
+schema:
+  type: object
+  additionalProperties: false
+  required: [run, handled, unchanged, skipped, disallowed, httpError, limited, failed, redirected]
+  properties:
+    run: { type: string, description: The run counted. }
+    handled: { type: integer, description: Pages fetched and given to the handler. }
+    unchanged: { type: integer, description: Pages the server or a sitemap reported unchanged since the last fetch. }
+    skipped: { type: integer, description: Pages refused for their media type or size. }
+    disallowed: { type: integer, description: Pages robots.txt refused. }
+    httpError: { type: integer, description: Pages answered with a status outside `statuses`. }
+    limited: { type: integer, description: Pages not fetched because `maxPages` was reached. }
+    failed: { type: integer, description: Pages dead-lettered after their failures. }
+    redirected: { type: integer, description: Pages answered with a redirect. }
+---
+kind: Telo.Definition
+metadata:
+  name: Crawler
+  description: >-
+    Crawls a website from seed URLs and sitemaps until every in-scope page is
+    covered, then returns the run's counts. Pages are fetched politely under
+    robots.txt and per-host delays shared by every replica, links are followed
+    within scope and depth, and each page is handed to a handler; a failure is
+    retried, then dead-lettered.
+capability: Telo.Runnable
+throws: { inherit: true }
+schema:
+  type: object
+  additionalProperties: false
+  required: [frontier, state, seeds, userAgent, handler, timeout, retry]
+  properties:
+    frontier:
+      title: Frontier
+      description: >-
+        The queue of URLs to crawl and the record of those seen, of message type
+        `Crawl.FrontierEntry`. Its retention must outlast the longest run.
+      x-telo-ref: { kind: Queue.AddressableQueue, use: dependency }
+    state:
+      title: State
+      description: Where per-host pacing, cached robots rules, recrawl validators and run counts are kept, shared by every replica.
+      x-telo-ref: { kind: KvStore.Store, use: dependency }
+    seeds:
+      title: Seeds
+      description: Where a run starts.
+      type: object
+      additionalProperties: false
+      x-telo-eval: compile
+      properties:
+        urls:
+          description: Pages fetched first, at depth 0.
+          type: array
+          default: []
+          items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
+        sitemaps:
+          description: Sitemaps or sitemap indexes whose in-scope entries are crawled at depth 0.
+          type: array
+          default: []
+          items: { x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } } }
+        sitemapsFromRobots:
+          description: Also read the sitemaps the seed hosts' robots.txt lists.
+          type: boolean
+          default: false
+    scope:
+      title: Scope
+      description: Which URLs the crawl may fetch, applied to every link, redirect target and sitemap found and to every entry before it is fetched.
+      type: object
+      additionalProperties: false
+      default: {}
+      properties:
+        hosts:
+          description: >-
+            Hosts that may be fetched, `host` or `host:port`; `*.acme.example` covers
+            every subdomain. Omitted, the hosts of the seeds.
+          type: array
+          items: { type: string, minLength: 1 }
+        include:
+          description: RE2 patterns over the URL's text; when present, a URL must match one.
+          type: array
+          items: { type: string, format: regex }
+        exclude:
+          description: RE2 patterns over the URL's text; a URL matching one is not fetched.
+          type: array
+          items: { type: string, format: regex }
+    maxDepth:
+      title: Max depth
+      description: How many links away from a seed a page may be. Omitted, no limit.
+      type: integer
+      minimum: 0
+    maxPages:
+      title: Max pages
+      description: Page fetches allowed in one run across every replica; a page past it is `limited`. Omitted, no limit.
+      type: integer
+      minimum: 1
+    maxBodyBytes:
+      title: Max body bytes
+      description: The largest page body read; a larger one is skipped.
+      type: integer
+      minimum: 1
+      default: 10485760
+    maxLinksPerPage:
+      title: Max links per page
+      description: The most links followed from one page.
+      type: integer
+      minimum: 0
+      default: 1000
+    concurrency:
+      title: Concurrency
+      description: How many pages this process works on at once.
+      type: integer
+      minimum: 1
+      default: 1
+    politeness:
+      title: Politeness
+      description: The pacing every host gets across all replicas; a robots.txt Crawl-delay raises `delay`.
+      type: object
+      additionalProperties: false
+      default: {}
+      properties:
+        delay:
+          description: The wait after a response before that slot of the host makes its next request; 1s when omitted.
+          x-telo-type: { name: Telo.Duration, minimum: 0s }
+        concurrency:
+          description: Requests in flight to one host at once.
+          type: integer
+          minimum: 1
+          default: 1
+    userAgent:
+      title: User agent
+      description: >-
+        The User-Agent header sent; its first product name is the token robots.txt
+        groups are matched by (`AcmeBot/1.0 (+https://acme.example/bot)`).
+      type: string
+      minLength: 1
+    mediaTypes:
+      title: Media types
+      description: The media types fetched, also sent as the Accept header; a body of another type is abandoned unread.
+      type: array
+      x-telo-eval: compile
+      minItems: 1
+      default: [text/html, application/xhtml+xml]
+      items: { type: string, pattern: "^[!#$%&'*+.^_`|~0-9A-Za-z-]+/[!#$%&'*+.^_`|~0-9A-Za-z-]+$" }
+    statuses:
+      title: Statuses
+      description: The statuses whose pages are handled, codes or classes (`2xx`); another is `httpError`.
+      type: array
+      minItems: 1
+      default: [2xx]
+      items:
+        anyOf:
+          - { type: integer, minimum: 100, maximum: 599 }
+          - { type: string, pattern: "^[1-5]xx$" }
+    links:
+      title: Links
+      description: Which links of an HTML page are followed.
+      type: object
+      additionalProperties: false
+      default: {}
+      properties:
+        selector:
+          description: The CSS selector of elements whose `href` is a link.
+          type: string
+          format: css-selector
+          default: "a[href], area[href]"
+        follow:
+          description: >-
+            A condition over `link` (the normalized URL) and `page` deciding whether a
+            link in scope is followed. Omitted, every one is.
+          type: boolean
+    normalize:
+      title: Normalize
+      description: The URL normalization deciding when two links are one page. Omitted, `Url.normalize`.
+      x-telo-ref: { kind: Url.Normalize, use: call }
+    conditionalRequests:
+      title: Conditional requests
+      description: >-
+        On a new run, send each page's stored ETag and Last-Modified and treat a 304,
+        or a sitemap `lastmod` not after the last fetch, as unchanged.
+      type: boolean
+      default: true
+    fetch:
+      title: Fetch
+      description: How pages, sitemaps and robots.txt are requested.
+      type: object
+      additionalProperties: false
+      properties:
+        client:
+          description: The HTTP client requests go through.
+          x-telo-ref: { kind: Http.Client, use: dependency }
+        timeout:
+          description: The time one request may take, in milliseconds, redirects included.
+          type: integer
+          minimum: 1
+        retry:
+          description: How a network failure or a retryable status is re-attempted before the page fails.
+          $ref: telo://manifest#/$defs/RetryPolicy
+    handler:
+      title: Handler
+      description: What runs for each fetched page; failing re-attempts the page under `retry`.
+      x-telo-ref: { kind: Telo.Executable, use: call }
+    inputs:
+      title: Inputs
+      description: The handler's inputs, evaluated per page over `page`.
+      type: object
+      additionalProperties: true
+      default: {}
+    timeout:
+      title: Timeout
+      description: How long one attempt at a page may run, fetch and handler included.
+      x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }
+    retry:
+      title: Retry
+      description: >-
+        How a failed page is re-attempted; a fetch that failed after the fetch's own
+        retries is dead-lettered at once.
+      $ref: telo://manifest#/$defs/RetryPolicy
+      required: [attempts]
+    onDead:
+      title: On dead
+      description: What runs before a page is dead-lettered, over `message`, `delivery` and `error`.
+      type: object
+      additionalProperties: false
+      required: [invoke]
+      properties:
+        invoke:
+          description: What runs for a page about to be dead-lettered.
+          x-telo-ref: { kind: Telo.Executable, use: call }
+        inputs:
+          description: Its inputs, over `message`, `delivery` and `error`.
+          type: object
+          additionalProperties: true
+          default: {}
+  x-telo-resource-rules:
+    - condition: !cel "size(self.seeds.?urls.orValue([])) + size(self.seeds.?sitemaps.orValue([])) > 0"
+      code: CRAWL_SEEDS_EMPTY
+      message: names no seed URL or sitemap, so a run has nowhere to start.
+    - condition: !cel "self.userAgent.matches('^[A-Za-z_-]+(/|\\\\s|$)')"
+      code: CRAWL_USER_AGENT_TOKEN_INVALID
+      message: >-
+        has a user agent whose first product name is not a robots.txt token (letters,
+        `-` and `_`), so no robots.txt group could name it.
+    - resolve: [/frontier/messageType]
+      # A frontier with no message type is no queue; the reference check reports it.
+      condition: !cel >-
+        !self.frontier.?messageType.hasValue()
+          || (self.frontier.?messageType.?metadata.?name.orValue('') == 'FrontierEntry'
+            && self.frontier.?messageType.?metadata.?module.orValue('Crawl') == 'Crawl')
+      code: CRAWL_FRONTIER_MESSAGE_TYPE_MISMATCH
+      message: has a frontier whose message type is not `Crawl.FrontierEntry`.
+    - coReferrers: /frontier
+      condition: !cel "coReferrers.size() == 0"
+      code: CRAWL_FRONTIER_SHARED
+      message: shares its frontier with another crawler; give each crawler a frontier of its own.
+  examples:
+    - frontier: !ref frontier
+      state: !ref state
+      userAgent: AcmeBot/1.0 (+https://acme.example/bot)
+      seeds: { urls: ["https://acme.example/"] }
+      handler: !ref indexPage
+      inputs: { url: !cel "page.url" }
+      timeout: 1m
+      retry: { attempts: 3 }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      run:
+        type: string
+        minLength: 1
+        default: default
+        description: The crawl generation every frontier id is scoped by; the same run resumes, a new one recrawls.
+outputType: !ref RunCounts
+status:
+  type: object
+  properties:
+    run: { type: string, description: The run reported. }
+    handled: { type: integer, description: Pages fetched and given to the handler. }
+    unchanged: { type: integer, description: Pages reported unchanged since the last fetch. }
+    skipped: { type: integer, description: Pages refused for their media type or size. }
+    disallowed: { type: integer, description: Pages robots.txt refused. }
+    httpError: { type: integer, description: Pages answered with a status outside `statuses`. }
+    limited: { type: integer, description: Pages not fetched because `maxPages` was reached. }
+    failed: { type: integer, description: Pages dead-lettered after their failures. }
+    redirected: { type: integer, description: Pages answered with a redirect. }
+observed: !cel "resources.progress.status"
+resources:
+  - kind: Http.Request
+    metadata: { name: request }
+    client: !cel "self.fetch.client"
+    timeout: !cel "self.fetch.timeout"
+    retry: !cel "self.fetch.retry"
+    maxRedirects: 0
+  - kind: Robots.Fetch
+    metadata: { name: robots }
+    client: !cel "self.fetch.client"
+    timeout: !cel "self.fetch.timeout"
+    retry: !cel "self.fetch.retry"
+  - { kind: Self.Progress, metadata: { name: progress } }
+  - { kind: Sitemap.Parse, metadata: { name: sitemap } }
+  - { kind: Html.JsonTree, metadata: { name: tree } }
+  - kind: Html.Extraction
+    metadata: { name: extract }
+    fields:
+      links: { selector: !cel "self.links.selector", type: attr, attr: href, many: true }
+  - kind: Queue.EnqueueMany
+    metadata: { name: enqueue }
+    queue: !cel "self.frontier"
+  - kind: Self.Visit
+    metadata: { name: visit }
+    frontier: !cel "self.frontier"
+    state: !cel "self.state"
+    request: !ref request
+    robots: !ref robots
+    allows: !ref Robots.allows
+    crawlDelay: !ref Robots.crawlDelay
+    sitemap: !ref sitemap
+    tree: !ref tree
+    extract: !ref extract
+    enqueue: !ref enqueue
+    normalize: !if { if: !cel "has(self.normalize)", then: !cel "self.normalize", else: !ref Url.normalize }
+    progress: !ref progress
+    handler: !cel "self.handler"
+    inputs: !cel "self.inputs"
+    follow: !cel "self.links.follow"
+    onDead: !cel "self.onDead"
+    seeds: !cel "self.seeds"
+    scope: !cel "self.scope"
+    maxDepth: !cel "self.maxDepth"
+    maxPages: !cel "self.maxPages"
+    maxBodyBytes: !cel "self.maxBodyBytes"
+    maxLinksPerPage: !cel "self.maxLinksPerPage"
+    politeness: !cel "self.politeness"
+    userAgent: !cel "self.userAgent"
+    mediaTypes: !cel "self.mediaTypes"
+    statuses: !cel "self.statuses"
+    conditionalRequests: !cel "self.conditionalRequests"
+    timeout: !cel "self.timeout"
+  - kind: Queue.Drain
+    metadata: { name: drain }
+    queue: !cel "self.frontier"
+    invoke: !ref visit
+    inputs: { op: page, message: !cel "message", delivery: !cel "delivery" }
+    defer: !cel "result.deferUntil"
+    concurrency: !cel "self.concurrency"
+    timeout: !cel "self.timeout"
+    retry:
+      attempts: !cel "self.retry.attempts"
+      initialDelay: !cel "self.retry.initialDelay"
+      factor: !cel "self.retry.factor"
+      maxDelay: !cel "self.retry.maxDelay"
+      jitter: !cel "self.retry.jitter"
+      retryAfter: !cel "self.retry.retryAfter"
+      # A fetch already exhausted its own retries; a second layer would repeat them.
+      nonRetryable: !cel "self.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED']"
+    onDead:
+      invoke: !ref visit
+      inputs: { op: dead, message: !cel "message", delivery: !cel "delivery", error: !cel "error" }
+  - kind: Telo.Sequence
+    metadata: { name: crawl }
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        properties: { run: { type: string, minLength: 1, default: default } }
+    outputType: !ref RunCounts
+    steps:
+      - name: start
+        invoke: !ref progress
+      - name: seed
+        invoke: !ref visit
+        inputs: { op: seed, run: !cel "inputs.run" }
+      - name: drain
+        invoke: !ref drain
+      - name: counts
+        invoke: !ref visit
+        inputs: { op: counts, run: !cel "inputs.run" }
+    outputs: !cel "steps.counts.result.counts"
+invoke: !ref crawl
+run: !ref crawl
+inputs:
+  run: !cel "inputs.run"
+---
+# The per-page pipeline behind Crawl.Crawler: what the step grammar cannot say —
+# host slots and the page budget by compare-and-set, robots and validator caches,
+# run counters — lives in this controller.
+kind: Telo.Definition
+metadata:
+  name: Visit
+  description: >-
+    Works one crawl frontier entry: checks robots.txt, waits for the host's turn,
+    fetches the page or sitemap, follows its links and runs the page handler; also
+    seeds a run and reads its counts.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Visit]
+throws:
+  inherit: true
+  codes:
+    ERR_CRAWL_FETCH_FAILED:
+      description: >-
+        A page or sitemap could not be fetched — the network failed or the request
+        timed out — after the fetch's own retries. The page is dead-lettered.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, code]
+        properties:
+          url: { type: string, description: The URL that could not be fetched. }
+          code: { type: string, description: "The fetch's failure: `ERR_NETWORK_UNREACHABLE` or `ERR_NETWORK_TIMEOUT`." }
+    ERR_CRAWL_ROBOTS_UNREACHABLE:
+      description: >-
+        The site's robots.txt could not be read — a 5xx answer, a network failure or a
+        timeout after the fetch's own retries — so nothing on it may be fetched yet. The
+        page is re-attempted under `retry`, then dead-lettered.
+      data:
+        type: object
+        additionalProperties: false
+        required: [origin, url]
+        properties:
+          origin: { type: string, description: "The site whose robots.txt failed (`https://acme.example`)." }
+          url: { type: string, description: The robots.txt address requested. }
+    ERR_CRAWL_STATE_UNAVAILABLE:
+      description: The crawl state store could not be read or written. The page is re-attempted under `retry`.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [op]
+    properties:
+      op:
+        type: string
+        enum: [seed, page, dead, counts]
+        description: "`seed` enqueues a run's seeds, `page` works one entry, `dead` counts a dead one, `counts` reads a run's counts."
+      run: { type: string, description: The run, for `seed` and `counts`. }
+      message:
+        description: The frontier entry, for `page` and `dead`; null when a dead entry did not decode.
+        anyOf:
+          - { $ref: "telo://Self/FrontierEntry" }
+          - { type: "null" }
+      delivery: { type: object, additionalProperties: true, description: The queue delivery, for `page` and `dead`. }
+      error: { type: object, additionalProperties: true, description: Why the entry is dead, for `dead`. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [deferUntil]
+    properties:
+      outcome:
+        type: string
+        enum: [handled, unchanged, skipped, disallowed, httpError, limited, redirected, sitemap, dead]
+        description: How a worked entry ended.
+        x-telo-span-attribute: telo.crawl.outcome
+      deferUntil:
+        description: When the entry's host has a slot for it, or null when it was worked.
+        anyOf:
+          - { x-telo-type: Telo.Timestamp }
+          - { type: "null" }
+      counts: { $ref: "telo://Self/RunCounts" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [frontier, state, request, robots, allows, crawlDelay, sitemap, tree, extract, enqueue, normalize, progress, seeds, userAgent, timeout]
+  properties:
+    frontier: { x-telo-ref: { kind: Queue.AddressableQueue, use: dependency } }
+    state: { x-telo-ref: { kind: KvStore.Store, use: dependency } }
+    request: { x-telo-ref: { kind: Http.Request, use: call } }
+    robots: { x-telo-ref: { kind: Robots.Fetch, use: call } }
+    allows: { x-telo-ref: { kind: Robots.Allows, use: call } }
+    crawlDelay: { x-telo-ref: { kind: Robots.CrawlDelay, use: call } }
+    sitemap: { x-telo-ref: { kind: Sitemap.Parse, use: call } }
+    tree: { x-telo-ref: { kind: Html.JsonTree, use: call } }
+    extract: { x-telo-ref: { kind: Html.Extraction, use: call } }
+    enqueue: { x-telo-ref: { kind: Queue.EnqueueMany, use: call } }
+    normalize:
+      description: The URL normalization deciding when two links are one page.
+      x-telo-ref: { kind: Url.Normalize, use: call }
+    progress:
+      description: Where the run's counts are reported as observed state.
+      x-telo-ref: { kind: Self.Progress, use: dependency }
+    handler:
+      description: What runs for each fetched page.
+      x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs }
+    inputs:
+      description: The handler's inputs over `page`.
+      type: object
+      additionalProperties: true
+      default: {}
+      x-telo-context:
+        type: object
+        properties:
+          page:
+            type: object
+            additionalProperties: false
+            required: [id, run, url, status, headers, mediaType, body, document, depth, referrer, fetchedAt]
+            properties:
+              id: { type: string }
+              run: { type: string }
+              url: { x-telo-type: Telo.Url }
+              status: { type: integer }
+              headers: { type: object, additionalProperties: { type: string } }
+              mediaType: { type: string }
+              body: { x-telo-type: Telo.Bytes }
+              document: { $ref: "telo://Html/Parsed", x-telo-context-nullable-when: { at: "0/mediaTypes", matches: { contains: { not: { enum: [text/html, application/xhtml+xml] } } }, absent: false } }
+              depth: { type: integer, minimum: 0 }
+              referrer:
+                anyOf:
+                  - { x-telo-type: Telo.Url }
+                  - { type: "null" }
+              fetchedAt: { x-telo-type: Telo.Timestamp }
+    follow:
+      description: Whether a link in scope is followed, over `link` and `page`.
+      type: boolean
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          link: { x-telo-type: Telo.Url, description: The normalized link. }
+          page:
+            type: object
+            additionalProperties: false
+            required: [id, run, url, status, headers, mediaType, body, document, depth, referrer, fetchedAt]
+            properties:
+              id: { type: string }
+              run: { type: string }
+              url: { x-telo-type: Telo.Url }
+              status: { type: integer }
+              headers: { type: object, additionalProperties: { type: string } }
+              mediaType: { type: string }
+              body: { x-telo-type: Telo.Bytes }
+              document: { $ref: "telo://Html/Parsed" }
+              depth: { type: integer, minimum: 0 }
+              referrer:
+                anyOf:
+                  - { x-telo-type: Telo.Url }
+                  - { type: "null" }
+              fetchedAt: { x-telo-type: Telo.Timestamp }
+    onDead:
+      type: object
+      additionalProperties: false
+      required: [invoke]
+      x-telo-context:
+        type: object
+        properties:
+          message:
+            description: The frontier entry, or null when its body did not decode.
+            anyOf:
+              - { $ref: "telo://Self/FrontierEntry" }
+              - { type: "null" }
+          delivery:
+            type: object
+            additionalProperties: false
+            required: [messageId, attempt, enqueuedAt]
+            properties:
+              messageId: { type: string }
+              attempt: { type: integer, minimum: 1 }
+              enqueuedAt: { x-telo-type: Telo.Timestamp }
+          error:
+            type: object
+            additionalProperties: false
+            required: [code, message]
+            properties: { code: { type: string }, message: { type: string }, data: {} }
+      properties:
+        invoke: { x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs } }
+        inputs: { type: object, additionalProperties: true, default: {} }
+    seeds:
+      type: object
+      additionalProperties: false
+      properties:
+        urls: { type: array, items: { x-telo-type: Telo.Url } }
+        sitemaps: { type: array, items: { x-telo-type: Telo.Url } }
+        sitemapsFromRobots: { type: boolean }
+    scope:
+      type: object
+      additionalProperties: false
+      properties:
+        hosts: { type: array, items: { type: string } }
+        include: { type: array, items: { type: string } }
+        exclude: { type: array, items: { type: string } }
+    maxDepth: { type: integer, minimum: 0 }
+    maxPages: { type: integer, minimum: 1 }
+    maxBodyBytes: { type: integer, minimum: 1 }
+    maxLinksPerPage: { type: integer, minimum: 0 }
+    politeness:
+      type: object
+      additionalProperties: false
+      properties:
+        delay: { x-telo-type: { name: Telo.Duration, minimum: 0s } }
+        concurrency: { type: integer, minimum: 1 }
+    userAgent: { type: string, minLength: 1 }
+    mediaTypes: { type: array, items: { type: string }, x-telo-eval: compile }
+    statuses:
+      type: array
+      items:
+        anyOf:
+          - { type: integer }
+          - { type: string }
+    conditionalRequests: { type: boolean }
+    timeout: { x-telo-type: Telo.Duration }
+---
+# Visit reports the run's counts here, so a started resource sets them as observed state.
+kind: Telo.Definition
+metadata:
+  name: Progress
+  description: >-
+    Holds the counts of the crawl run in progress as observed state, replacing
+    them with each report. Running it marks the crawler started so reports are
+    accepted; a report whose counts sum below the one before it, in the same run,
+    is dropped.
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/crawl.mjs&local_path=./nodejs/src/index.ts#Progress]
+schema: { type: object, additionalProperties: false, properties: {} }
+status:
+  type: object
+  properties:
+    run: { type: string, description: The run reported. }
+    handled: { type: integer, description: Pages fetched and given to the handler. }
+    unchanged: { type: integer, description: Pages reported unchanged since the last fetch. }
+    skipped: { type: integer, description: Pages refused for their media type or size. }
+    disallowed: { type: integer, description: Pages robots.txt refused. }
+    httpError: { type: integer, description: Pages answered with a status outside `statuses`. }
+    limited: { type: integer, description: Pages not fetched because `maxPages` was reached. }
+    failed: { type: integer, description: Pages dead-lettered after their failures. }
+    redirected: { type: integer, description: Pages answered with a redirect. }

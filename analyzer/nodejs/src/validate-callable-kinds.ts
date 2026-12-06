@@ -347,18 +347,6 @@ export function callableKindIssues(
     });
   }
 
-  if (doc.status !== undefined) {
-    issues.push({
-      code: "CALLABLE_DEFINITION_INVALID",
-      path: "status",
-      message:
-        `${label(definition)}: declares \`status:\`. Observed state is reported with ` +
-        `\`ctx.setStatus()\` from a resource that has STARTED, and a callable never starts — it is ` +
-        `evaluated inside a CEL expression, with no context to report through and no reading to ` +
-        `publish. Drop the block.`,
-    });
-  }
-
   for (const key of TEMPLATE_BODY_KEYS) {
     if (doc[key] === undefined) continue;
     issues.push({

@@ -679,7 +679,7 @@ type's tag by name, with no frame generation to bump.
 | `google.protobuf.Timestamp` | `google.protobuf.Timestamp` | RFC 3339 in UTC with a `Z` suffix: `YYYY-MM-DDTHH:MM:SS`, and, when the instant is not whole, `.` and one to nine digits with no trailing zero (`2026-01-15T07:30:00Z`, `2026-01-15T07:30:00.5Z`, `2026-01-15T07:30:00.000000001Z`) |
 | `google.protobuf.Duration` | `google.protobuf.Duration` | Seconds with an `s` suffix: an optional `-`, whole seconds with no leading zero, and, when not whole, `.` and up to nine digits with no trailing zero (`5400s`, `-1.5s`, `0.000000001s`) |
 | `map` | `map` | A list of `[key, value]` pairs, each a frame |
-| `Telo.Url` | `Telo.Url` | Its `url-text`: the scheme in lower case, each component's bytes that are not RFC 3986 unreserved percent-encoded with upper-case hex (a path keeps its `/`), the host of an IPv6 address in brackets, and the query's entries ordered by key, compared as UTF-16 code units (`postgres://app:p%40ss@db.internal:5432/orders?sslmode=require`) |
+| `Telo.Url` | `Telo.Url` | Its `url-text`: the text the value was read from, exactly as read, or — for a value built from members — the WHATWG URL Standard's serialization of the members, each escaped by its component (`postgres://app:p%40ss@db.internal:5432/orders?sslmode=require`) |
 
 **A timestamp and a duration are both nanosecond, and both trim.** The fraction is
 absent when the value is whole and carries no trailing zero otherwise, so one
@@ -700,7 +700,7 @@ the slot's declared schema, and `$telo` never appears.
 | `google.protobuf.Timestamp` | RFC 3339 in UTC, as the payload in §6.3 | RFC 3339 with any offset and one to nine fractional digits; a tenth is refused, never rounded |
 | `google.protobuf.Duration` | Seconds, as the payload in §6.3 | Any CEL duration string (`1h30m`) |
 | `bytes` | Base64url without padding | The same form |
-| `Telo.Url` | Its `url-text`, as the payload in §6.3 | Any absolute URL RFC 3986 reads with no fragment and no repeated query key; the vectors at `sdk/value-types/encodings/url-text.json` pin both directions |
+| `Telo.Url` | Its `url-text`, as the payload in §6.3 | Any absolute URL the WHATWG URL Standard reads with no tab, line break, or space or control character at either end, kept as written; the vectors at `sdk/value-types/encodings/url-text.json` pin reading, building from members and resolution |
 | `int`, `uint` | Its exact decimal digits, as a JSON number | A JSON number |
 
 An `int` or `uint` follows `kernel/specs/invocation-contract.md` §4.4: exact
@@ -792,7 +792,7 @@ Values a runtime writes and reads:
 | map int keys | `{"map":[[{"int":"10"},{"string":"ten"}],[{"int":"2"},{"string":"two"}],[{"int":"-1"},{"string":"minus one"}]]}` | `{"$telo":"map","value":[[{"$telo":"int","value":"-1"},"minus one"],[{"$telo":"int","value":"10"},"ten"],[{"$telo":"int","value":"2"},"two"]]}` |
 | map mixed key types | `{"map":[[{"uint":"3"},{"string":"y"}],[{"int":"2"},{"string":"x"}],[{"bool":true},{"null":null}],[{"string":"a"},{"double":1.5}]]}` | `{"$telo":"map","value":[["a",1.5],[true,null],[{"$telo":"int","value":"2"},"x"],[{"$telo":"uint","value":"3"},"y"]]}` |
 | nested | `{"map":[[{"string":"meta"},{"map":[[{"string":"$telo"},{"string":"not a tag"}]]}],[{"string":"events"},{"list":[{"map":[[{"string":"size"},{"int":"3"}],[{"string":"at"},{"timestamp":{"seconds":"1768469400","nanos":250000000}}]]}]}]]}` | `{"events":[{"at":{"$telo":"google.protobuf.Timestamp","value":"2026-01-15T09:30:00.25Z"},"size":{"$telo":"int","value":"3"}}],"meta":{"$telo":"map","value":[["$telo","not a tag"]]}}` |
-| url | `{"url":{"scheme":"postgres","host":"db.internal","port":5432,"user":"app","password":"p@ss/w:rd","path":"/orders","query":{"sslmode":"require"}}}` | `{"$telo":"Telo.Url","value":"postgres://app:p%40ss%2Fw%3Ard@db.internal:5432/orders?sslmode=require"}` |
+| url | `{"url":{"scheme":"postgres","host":"db.internal","port":5432,"user":"app","password":"p@ss/w:rd","path":"/orders","query":{"sslmode":["require"]}}}` | `{"$telo":"Telo.Url","value":"postgres://app:p%40ss%2Fw%3Ard@db.internal:5432/orders?sslmode=require"}` |
 
 Frames a runtime refuses to read:
 
@@ -827,8 +827,7 @@ Frames a runtime refuses to read:
 | map int and uint keys of one number | `{"$telo":"map","value":[[{"$telo":"int","value":"2"},1],[{"$telo":"uint","value":"2"},2]]}` | `"/value/1/0"` |
 | map tagged with plain string keys | `{"$telo":"map","value":[["a",1]]}` | `"/value"` |
 | url payload not text | `{"$telo":"Telo.Url","value":{}}` | `"/value"` |
-| url not canonical | `{"$telo":"Telo.Url","value":"POSTGRES://db"}` | `"/value"` |
-| url that does not read | `{"$telo":"Telo.Url","value":"postgres://db#top"}` | `"/value"` |
+| url that does not read | `{"$telo":"Telo.Url","value":"postgres://db:99999"}` | `"/value"` |
 | nested payload | `[{"a":{"$telo":"uint","value":"x"}}]` | `"/0/a/value"` |
 | unpaired surrogate | `"\ud800"` | `""` |
 | unpaired surrogate in a key | `{"\ud800":1}` | `"/�"` |

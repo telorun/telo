@@ -22,7 +22,7 @@ targets:
 kind: HttpClient.Client
 metadata: { name: visitor }
 baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
-followRedirects: false
+maxRedirects: 0
 ---
 kind: HttpClient.Client
 metadata: { name: signedIn }

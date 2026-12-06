@@ -133,6 +133,30 @@ export function readMembersLiteral(slot: MembersSlot, written: unknown): unknown
 }
 
 /**
+ * The value an object of members builds where each member in `stoodIn` is a stand-in for an
+ * expression: its members as given, or — when those build nothing — each stood-in member the
+ * binding's own stand-in holds taken from it instead, since a refusal only the stand-ins'
+ * combination makes (an empty host beside a port) is not the author's. A literal member that
+ * cannot stand is refused either way.
+ */
+export function composeStoodIn(
+  slot: MembersSlot,
+  members: Record<string, unknown>,
+  stoodIn: ReadonlySet<string>,
+): { readonly value: unknown } | { readonly refusal: string } {
+  const built = slot.codec.compose(members);
+  if ("value" in built || stoodIn.size === 0) return built;
+  const standIn = slot.binding.placeholder?.() as Record<string, unknown> | undefined;
+  if (standIn === undefined) return built;
+  const retried = { ...members };
+  for (const member of stoodIn) {
+    if (standIn[member] !== undefined) retried[member] = standIn[member];
+  }
+  const again = slot.codec.compose(retried);
+  return "value" in again ? again : built;
+}
+
+/**
  * What a value written or produced at the slot builds: text decoded, an object of members
  * built, an instance as it is — or why it builds nothing. No argument is judged here; the
  * slot's assertion does that, and {@link membersValueRefusal} explains it.

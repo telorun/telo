@@ -89,10 +89,19 @@ pub struct MigrationMatch {
     pub ancestor: Option<MatchAncestor>,
     /// The matched mapping holds none of these keys.
     pub without_key: Option<Vec<String>>,
+    /// The matched mapping holds `key` with a value deep-equal to `value`.
+    pub with_entry: Option<MatchEntry>,
+}
+
+/// `match.withEntry`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchEntry {
+    pub key: String,
+    pub value: Value,
 }
 
 /// The keys a `match` block may hold, in the order a refusal lists them.
-pub const MATCH_KEYS: [&str; 14] = [
+pub const MATCH_KEYS: [&str; 15] = [
     "key",
     "scalar",
     "entryOf",
@@ -107,6 +116,7 @@ pub const MATCH_KEYS: [&str; 14] = [
     "inSchema",
     "ancestor",
     "withoutKey",
+    "withEntry",
 ];
 
 /// Structural equality over JSON values, numbers compared by value as JavaScript's `===`
@@ -176,7 +186,7 @@ pub fn read_migration_match(
             Some("interpolated") => Some(ScalarShape::Interpolated),
             _ => return refuse(format!("'match.scalar' must be one of {}", SCALAR_SHAPES.join(", "))),
         };
-        for key in ["value", "valueOneOf", "valuePattern", "valueNotPattern", "withSibling"] {
+        for key in ["value", "valueOneOf", "valuePattern", "valueNotPattern", "withSibling", "withEntry"] {
             if has(key) {
                 return refuse(format!("'match.{key}' does not apply to a 'scalar' rule"));
             }
@@ -214,6 +224,10 @@ pub fn read_migration_match(
             Some(keys.iter().filter_map(Value::as_str).map(str::to_string).collect())
         }
         Some(_) => return refuse("'match.withoutKey' must be a non-empty string or a non-empty sequence of them".into()),
+    };
+    let with_entry = match raw.get("withEntry") {
+        None => None,
+        Some(entry) => Some(read_with_entry(describe, entry)?),
     };
     let key = raw.get("key").and_then(Value::as_str).unwrap_or_default();
     let mut ancestor = None;
@@ -270,7 +284,30 @@ pub fn read_migration_match(
         in_schema,
         ancestor,
         without_key,
+        with_entry,
     })
+}
+
+const WITH_ENTRY_KEYS: [&str; 2] = ["key", "value"];
+
+/// Read `match.withEntry`: exactly a non-empty `key` and a `value`, any JSON.
+fn read_with_entry(describe: &str, raw: &Value) -> Result<MatchEntry, MigrationEntryError> {
+    let refuse = |detail: String| Err(MigrationEntryError::new(format!("{describe}: {detail}")));
+    let Some(raw) = raw.as_object() else {
+        return refuse("'match.withEntry' must be a mapping".into());
+    };
+    for key in raw.keys() {
+        if !WITH_ENTRY_KEYS.contains(&key.as_str()) {
+            return refuse(format!("'match.withEntry' has no key '{key}'. Known keys: {}.", WITH_ENTRY_KEYS.join(", ")));
+        }
+    }
+    let Some(key) = non_empty_string(raw.get("key")) else {
+        return refuse("'match.withEntry.key' must be a non-empty string".into());
+    };
+    let Some(value) = raw.get("value") else {
+        return refuse("'match.withEntry.value' is required".into());
+    };
+    Ok(MatchEntry { key: key.to_string(), value: value.clone() })
 }
 
 const ANCESTOR_KEYS: [&str; 3] = ["path", "key", "value"];
@@ -644,6 +681,15 @@ pub fn select_matches(index: &MatchIndex, document: &Value, matcher: &MigrationM
                 continue;
             }
         }
+        if let Some(entry) = &matcher.with_entry {
+            let holds = site
+                .value
+                .as_object()
+                .is_some_and(|map| !is_tagged_sentinel(site.value) && map.get(&entry.key).is_some_and(|held| deep_equals(held, &entry.value)));
+            if !holds {
+                continue;
+            }
+        }
         if matcher.ancestor.as_ref().is_some_and(|ancestor| !ancestor_matches(document, &site.path, ancestor)) {
             continue;
         }
@@ -715,6 +761,25 @@ mod tests {
             );
         }
         assert_eq!(read(scope(json!({ "withoutKey": ["protocol", "transport"] }))), Ok(()));
+    }
+
+    #[test]
+    fn selects_a_mapping_by_an_entry_it_holds() {
+        let matcher = read_migration_match(
+            "r",
+            Some(&json!({ "key": "k", "inKind": ["Telo.Application"], "under": ["legacy"], "withEntry": { "key": "equals", "value": [] } })),
+            MigrationSurface::Core,
+        )
+        .expect("reads");
+        let document = |held: Value| json!({ "kind": "Telo.Application", "legacy": { "k": held } });
+        for (held, selected) in [
+            (json!({ "equals": [] }), true),
+            (json!({ "equals": ["a"] }), false),
+            (json!({ "at": "x" }), false),
+            (json!("text"), false),
+        ] {
+            assert_eq!(!find_matches(&document(held.clone()), &matcher).is_empty(), selected, "{held}");
+        }
     }
 
     #[test]

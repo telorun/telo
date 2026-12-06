@@ -6,5 +6,6 @@
   },
   "capability": "Telo.Service",
   "declarable": true,
-  "throwsAllowed": false
+  "throwsAllowed": false,
+  "observedState": "dispatch"
 }

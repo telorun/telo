@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { listOf } from "../src/cel-type.js";
 import { CelEnvironment } from "../src/environment.js";
+import { CelUnknownTypeNameError } from "../src/type-expression.js";
 
 /** A name no host of this engine uses, so a test's vocabulary is its own. */
 const MONEY = {
@@ -136,5 +138,11 @@ describe("registration", () => {
     expect(environment.convertsToString(typeOf("paid"))).toBe(false);
     environment.registerFunction("string(Money): string");
     expect(environment.convertsToString(typeOf("paid"))).toBe(true);
+  });
+
+  it("reads a type expression against the types registered in it", () => {
+    const environment = new CelEnvironment().registerType(MONEY).registerVariable("paid", "Money");
+    expect(environment.typeExpression("list<Money>")).toEqual(listOf(environment.check("paid").type!));
+    expect(() => new CelEnvironment().typeExpression("Money")).toThrow(CelUnknownTypeNameError);
   });
 });

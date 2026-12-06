@@ -96,3 +96,25 @@ onDead:
   inputs:
     orderId: !cel "message != null ? message.orderId : null"
     code: !cel "error.code"
+---
+kind: Run.Sequence
+metadata: { name: probe }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [retryAfter]
+    properties: { retryAfter: { x-telo-type: Telo.Duration } }
+steps:
+  - name: done
+    value: !cel "{'retryAfter': duration('30s')}"
+outputs:
+  retryAfter: !cel "steps.done.result.retryAfter"
+---
+kind: Queue.Drain
+metadata: { name: backfill }
+queue: !ref orders
+timeout: 1m
+invoke: !ref probe
+retry: { attempts: 2 }
+defer: !cel "result.retryAfter"

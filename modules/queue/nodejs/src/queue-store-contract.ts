@@ -40,6 +40,11 @@ export interface QueueStore {
   kill(claim: string, error: QueueError, ctx?: InvokeContext): Promise<SettleOutcome>;
   /** Counts per state and the age of the oldest pending message. */
   stats(ctx?: InvokeContext): Promise<QueueStats>;
+  /** Whether any message is pending, scheduled for later or running — a lapsed
+   *  claim included — across every consumer. Always exact: a drain returns on
+   *  the first `false`. Dead, completed and cancelled messages are not work.
+   *  Optional: only a store a drain runs on needs it (`canDrain`). */
+  hasWork?(ctx?: InvokeContext): Promise<boolean>;
 }
 
 /** The addressable level: an id names at most one message until `retention`
@@ -63,6 +68,9 @@ export interface QueueSettings {
   readonly messageType: Record<string, unknown>;
   /** The largest encoded body, in UTF-8 bytes. */
   readonly maxMessageBytes: number;
+  /** The queue's durable identity, for a backend that has one: what a consumer
+   *  keys state of its own by, so renaming the resource keeps it. */
+  readonly name?: string;
 }
 
 /** A failure as it is recorded with a message. */
@@ -233,4 +241,10 @@ export function isQueueStore(value: unknown): value is QueueStore {
 
 export function isAddressableQueueStore(value: unknown): value is AddressableQueueStore {
   return hasMethods(value, QUEUE_METHODS) && hasMethods(value, ADDRESSABLE_METHODS);
+}
+
+/** A store that also answers `hasWork`, which only a drain asks — a store
+ *  written before that operation still serves every other kind. */
+export function canDrain(value: unknown): value is QueueStore & Required<Pick<QueueStore, "hasWork">> {
+  return isQueueStore(value) && hasMethods(value, ["hasWork"]);
 }

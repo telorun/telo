@@ -392,7 +392,7 @@ schema:
                 principal:
                   $ref: "telo://Auth/Principal"
                   description: The authenticated caller; null where the mount allows anonymous callers or declares no authentication.
-                  x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: true }
+                  x-telo-context-nullable-when: { at: "0/authentication/anonymous", matches: { enum: [allow] }, absent: true }
         properties:
           path:
             title: Path
@@ -540,7 +540,7 @@ schema:
                         timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                         method: { type: string }
                         ip: { type: string }
-                        principal: { $ref: "telo://Auth/Principal", description: "The authenticated caller; null where the mount allows anonymous callers.", x-telo-context-nullable-when: { at: "1/authentication/anonymous", equals: [allow], absent: true } }
+                        principal: { $ref: "telo://Auth/Principal", description: "The authenticated caller; null where the mount allows anonymous callers.", x-telo-context-nullable-when: { at: "1/authentication/anonymous", matches: { enum: [allow] }, absent: true } }
               catches:
                 title: Catches
                 description: >-
@@ -587,7 +587,7 @@ schema:
                         timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                         method: { type: string }
                         ip: { type: string }
-                        principal: { $ref: "telo://Auth/Principal", description: "The authenticated caller; null where the mount allows anonymous callers.", x-telo-context-nullable-when: { at: "1/authentication/anonymous", equals: [allow], absent: true } }
+                        principal: { $ref: "telo://Auth/Principal", description: "The authenticated caller; null where the mount allows anonymous callers.", x-telo-context-nullable-when: { at: "1/authentication/anonymous", matches: { enum: [allow] }, absent: true } }
                     error:
                       type: object
                       additionalProperties: false
@@ -1275,7 +1275,7 @@ schema:
                     timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                     method: { type: string }
                     ip: { type: string }
-                    principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: false } }
+                    principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", matches: { enum: [allow] }, absent: false } }
           maxBodyBytes:
             title: Max Body Bytes
             description: >-
@@ -1332,7 +1332,7 @@ schema:
                     timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                     method: { type: string }
                     ip: { type: string }
-                    principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: false } }
+                    principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", matches: { enum: [allow] }, absent: false } }
           handler:
             title: Handler
             description: Route handler — Invocable or Runnable.
@@ -1391,7 +1391,7 @@ schema:
                     timeZone: { type: string, format: time-zone, description: "The viewer's time zone: a zone name, always present." }
                     method: { type: string }
                     ip: { type: string }
-                    principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", equals: [allow], absent: false } }
+                    principal: { description: "The authenticated caller, as the mounts reaching this route authenticate it; null where anonymous callers are allowed.", x-telo-context-from-referrer: request/principal, type: [object, "null"], x-telo-context-nullable-when: { at: "0/authentication/anonymous", matches: { enum: [allow] }, absent: false } }
                 result:
                   x-telo-context-ref-from: "handler/outputType"
                   type: object

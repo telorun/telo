@@ -15,8 +15,8 @@ targets:
 ---
 kind: HttpClient.Client
 metadata: { name: browser }
-followRedirects: false
 throwOnHttpError: false
+maxRedirects: 0
 ---
 kind: HttpClient.Request
 metadata: { name: visit }

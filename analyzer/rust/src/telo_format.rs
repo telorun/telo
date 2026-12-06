@@ -5,7 +5,7 @@
 
 use crate::{
     cpe_format, css_selector_format, language_tag_format, message_pattern_format, package_url_format, path_template_format,
-    re2_pattern_format, time_zone_format, vcs_revision_format, vcs_url_format,
+    re2_pattern_format, time_zone_format, vcs_revision_format, vcs_url_format, xpath_format, xslt_pattern_format,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +35,7 @@ pub fn describe_failure(name: &str, value: &str, failure: &FormatFailure) -> Str
 }
 
 /// Every Telo format, lexically by name — the vocabulary `sdk/formats/` declares.
-pub const TELO_FORMATS: [&str; 10] = [
+pub const TELO_FORMATS: [&str; 12] = [
     "cpe",
     "css-selector",
     "language-tag",
@@ -46,6 +46,8 @@ pub const TELO_FORMATS: [&str; 10] = [
     "time-zone",
     "vcs-revision",
     "vcs-url",
+    "xpath",
+    "xslt-pattern",
 ];
 
 /// Whether `name` is a Telo format.
@@ -67,6 +69,8 @@ pub fn format_failure(name: &str, value: &str) -> Option<FormatFailure> {
         "time-zone" => time_zone_format::check(value),
         "vcs-revision" => vcs_revision_format::check(value),
         "vcs-url" => vcs_url_format::check(value),
+        "xpath" => xpath_format::check(value),
+        "xslt-pattern" => xslt_pattern_format::check(value),
         _ => None,
     }
 }

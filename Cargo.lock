@@ -3996,11 +3996,13 @@ dependencies = [
 name = "telorun-sdk-core"
 version = "0.143.1"
 dependencies = [
+ "percent-encoding",
  "regex",
  "serde",
  "serde_json",
  "telorun-cel-value",
  "thiserror 1.0.69",
+ "url",
 ]
 
 [[package]]

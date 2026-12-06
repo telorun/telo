@@ -195,6 +195,12 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
       "Replace this node with the projection of the declaration at the named field — a JSON Pointer that crosses references, or `{ from, pick?, omit? }` to select one entry or drop some. On a kind document, beside `schema:`: every declaration of the kind projects as that derivation.",
     anyOf: [{ type: "string" }, { type: "object" }],
   },
+  "x-telo-namespaces-from": {
+    title: "Namespaces from",
+    description:
+      "On a string declaring `format: xpath` or `format: xslt-pattern`: a JSON Pointer from the resource root to the map binding the namespace prefixes the selector writes, each key a prefix. A prefixed name the map does not declare is refused at the selector; `xml` needs no entry.",
+    type: "string",
+  },
   "x-telo-returns-from": {
     title: "Returns from",
     description:
@@ -419,12 +425,12 @@ const PARTIAL_ENTRY = {
 const NULLABLE_WHEN_ENTRY = {
   title: "Context nullable when",
   description:
-    "This node may be null where the resource's value at `at` — a relative JSON pointer from the context holder, schema defaults filling a member whose object is present — is one of `equals`, or, with `absent: true`, where nothing is there. A computed or undecided value counts as a match. Null is added to whatever type the node resolves to.",
+    "This node may be null where the resource's value at `at` — a relative JSON pointer from the context holder, schema defaults filling a member whose object is present — passes the JSON Schema `matches`, or, with `absent: true`, where nothing is there. A value not known before it runs counts as passing. Null is added to whatever type the node resolves to.",
   type: "object",
-  required: ["at", "equals", "absent"],
+  required: ["at", "absent"],
   properties: {
     at: { type: "string" },
-    equals: { type: "array" },
+    matches: { type: "object" },
     absent: { type: "boolean" },
   },
   additionalProperties: false,

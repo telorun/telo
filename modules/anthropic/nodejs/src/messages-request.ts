@@ -17,6 +17,7 @@ import {
 } from "@telorun/ai";
 import type { InvokeError } from "@telorun/sdk";
 import type { HttpRequestInstance } from "./anthropic-endpoint.js";
+import { outputFormat } from "./output-format.js";
 
 /**
  * The model contract's call as a Messages API request body.
@@ -451,12 +452,6 @@ export function buildBody(
   input: ModelInvokeInput,
   label: string,
 ): Record<string, unknown> {
-  if (input.responseFormat !== undefined) {
-    throw modelRequestRejected(
-      `${label}: 'responseFormat' is not supported — this kind cannot make the endpoint ` +
-        `enforce an answer's shape, and does not send a request that would ignore one.`,
-    );
-  }
   const params = requestParams(resource, input.options, label);
   const translated = translateMessages(input.messages, input.providerState, resource, label);
   translated.applyBreakpoints(resource.cacheLifetime ?? "5m");
@@ -468,6 +463,15 @@ export function buildBody(
     messages: translated.turns,
     ...(tools ? { tools } : {}),
     ...params,
+    // Beside any `output_config` option (effort, …), never replacing it.
+    ...(input.responseFormat
+      ? {
+          output_config: {
+            ...((params.output_config as Record<string, unknown> | undefined) ?? {}),
+            format: outputFormat(input.responseFormat),
+          },
+        }
+      : {}),
     // After the options, so the call's own choice is what is sent. `none`
     // keeps the tools declared and forbids a new call.
     ...(tools && input.toolChoice ? { tool_choice: { type: input.toolChoice } } : {}),

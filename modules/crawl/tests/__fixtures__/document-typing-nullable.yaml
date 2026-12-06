@@ -1,0 +1,57 @@
+kind: Telo.Application
+metadata: { name: CrawlDocumentTypingNullable, version: 1.0.0 }
+imports:
+  Crawl: ../../
+  CrawlQueue: ../../../queue-sqlite
+  SQLite: ../../../sqlite
+  KvMemory: ../../../kv-store-memory
+targets: [!ref appSchema, !ref crawler]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: CrawlQueue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref frontierTable]
+---
+kind: CrawlQueue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: crawl
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: KvMemory.Store
+metadata: { name: state }
+---
+kind: Telo.Sequence
+metadata: { name: index }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [count]
+    properties: { count: { type: integer } }
+steps: []
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+frontier: !ref frontier
+state: !ref state
+userAgent: AcmeBot/1.0
+seeds: { urls: ["https://acme.example/"] }
+mediaTypes: [text/html, application/pdf]
+handler: !ref index
+inputs: { count: !cel "size(page.document.nodes)" }
+links: { follow: !cel "size(page.document.nodes) >= 0" }
+timeout: 10s
+retry: { attempts: 0 }

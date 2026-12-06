@@ -64,7 +64,7 @@ access:
       user: postgres
       password: postgres
       path: /postgres
-      query: { options: "-c search_path=public" }
+      query: { options: ["-c search_path=public"] }
 ---
 kind: Assert.Equals
 metadata: { name: check }

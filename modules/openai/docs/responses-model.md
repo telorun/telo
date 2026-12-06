@@ -106,13 +106,7 @@ Two details are load-bearing:
 - **A tool call carries `call_id` AND `id`, and they are different values.** The contract's `ToolCall.id` is the `call_id` — the value a `function_call_output` answers. Keying on the item's own `id` produces a request the endpoint accepts and answers wrongly.
 - **The reasoning items' position matters.** The endpoint requires a reasoning item to precede what it reasoned its way to, and the contract hands state over out-of-band, so the position is reconstructed: immediately before the newest assistant message's output — its text, then its function calls. That holds inside a tool loop and across runs alike, so a run that ended in plain text replays as reasoning, then that text, then whatever the user said next. The state is never appended: a reasoning item left as the last input is continued from, and the model answers the previous turn again instead of the messages after it. A state with no assistant output to precede is dropped.
 
-**`responseFormat` differs in shape, not only in key.** A `json_schema` format is flat
-here — `{type, name, schema, strict}` — and nested on the chat kinds —
-`{type, json_schema: {name, schema, strict}}` — and each API refuses the other's form
-(`Missing required parameter: 'text.format.name'` one way, `'response_format.json_schema'`
-the other). Both kinds therefore normalize whichever form they are given, so one value
-works on either and swapping providers under `Ai.Model` does not turn into a 400. Formats
-other than `json_schema` pass through untouched.
+**`responseFormat` differs in shape, not only in key.** The contract value is `{ name?, description?, schema }` (an `Ai.ResponseFormat`). It is sent flat — `text.format: {type: json_schema, name, description?, schema, strict?}` — and nested on the chat kinds (`{type, json_schema: {name, schema, strict?}}`); each API refuses the other's form (`Missing required parameter: 'text.format.name'` one way, `'response_format.json_schema'` the other), so each kind builds its own from the one value and swapping providers under `Ai.Model` does not turn into a 400. `name` defaults to `response`; `strict` is set only for a schema its strict mode accepts (closed objects listing every property as required).
 
 ### Content parts
 

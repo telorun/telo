@@ -48,7 +48,7 @@ describe("selecting entries of the built-in vocabulary", () => {
       "  browser entries",
     ]);
     expect(lines[1]).toContain("Abstract, Application,");
-    expect(lines[5]).toBe("  formats: cpe, css-selector, language-tag, message-pattern, package-url, path-template, re2-pattern, time-zone, vcs-revision, vcs-url");
+    expect(lines[5]).toBe("  formats: cpe, css-selector, language-tag, message-pattern, package-url, path-template, re2-pattern, time-zone, vcs-revision, vcs-url, xpath, xslt-pattern");
     expect(lines[6]).toBe(
       "  error codes: ERR_CONTRACT_UNRESOLVABLE, ERR_FUNCTION_FAILED, ERR_INPUT_INVALID, ERR_OUTPUT_INVALID, ERR_PREDICATE_NOT_BOOLEAN, ERR_SCHEMA_PROJECTION_UNRESOLVED",
     );

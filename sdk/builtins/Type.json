@@ -6,5 +6,6 @@
   },
   "capability": "Telo.Type",
   "declarable": true,
-  "throwsAllowed": false
+  "throwsAllowed": false,
+  "observedState": "none"
 }

@@ -170,6 +170,13 @@ pub(crate) fn check_expression(expression: &CelExpression, context: &CheckerCont
     .run()
 }
 
+/// The member read a nullable check judges: a select or an index.
+#[derive(Clone, Copy)]
+enum NullableRead<'a> {
+    Select(&'a CelSelectNode),
+    Index(&'a CelIndexNode),
+}
+
 /// What the walk does next.
 enum Step<'a> {
     /// Type a node; the flag says its member chain is already known to read no dotted
@@ -1076,7 +1083,7 @@ impl<'a> Checker<'a, '_> {
             return DYN;
         }
         let from = self.nodes.is_some().then(|| operand.clone());
-        let guarded = self.check_nullable(&node.operand, operand, &format!(".{}", node.field), node.field_range);
+        let guarded = self.check_nullable(NullableRead::Select(node), operand, presence);
         let subject = from.and_then(|from| self.narrowed_node(&from, &guarded, self.node_at(&node.operand)));
         let mut branches = self.nodes.is_some().then(Vec::new);
         let held = self.member_type(&guarded, &node.field, node.field_range, presence, subject, branches.as_mut(), Some(&node.operand));
@@ -1389,7 +1396,7 @@ impl<'a> Checker<'a, '_> {
 
     fn finish_index(&mut self, node: &CelIndexNode, operand: CelType, index: CelType) -> CelType {
         let from = self.nodes.is_some().then(|| operand.clone());
-        let guarded = self.check_nullable(&node.operand, operand, "[…]", node.range);
+        let guarded = self.check_nullable(NullableRead::Index(node), operand, node.optional);
         let subject = from.and_then(|from| self.narrowed_node(&from, &guarded, self.node_at(&node.operand)));
         let mut branches = self.nodes.is_some().then(Vec::new);
         let held = self.element_type(&guarded, &index, node, node.optional, subject, branches.as_mut());
@@ -1565,30 +1572,68 @@ impl<'a> Checker<'a, '_> {
         judged.into_iter().filter(|branch| !lacks_member(branch, member, layered)).collect()
     }
 
-    /// A dereference of something that may be null. The type is answered with null taken
-    /// out either way, so one missing guard is one diagnostic.
-    fn check_nullable(&mut self, operand: &CelNode, ty: CelType, access: &str, range: SourceRange) -> CelType {
+    /// A dereference of something that may be null, whatever the operand's form; only a plain
+    /// chain can be proven. A presence-shaped read asks whether the member is there, which a
+    /// null answers as absence, so it is never one. The type is answered with null taken out
+    /// either way, so one missing guard is one diagnostic.
+    fn check_nullable(&mut self, read: NullableRead<'_>, ty: CelType, presence: bool) -> CelType {
         if !admits_null(&ty) {
             return ty;
         }
-        let Some(chain) = chain_text(operand) else { return without_null(&ty) };
-        if self.proven_non_null(&chain) {
-            return without_null(&ty);
-        }
+        let (operand, range) = match read {
+            NullableRead::Select(node) => (&*node.operand, node.field_range),
+            NullableRead::Index(node) => (&*node.operand, node.range),
+        };
         let at = self.node_at(operand);
         if matches!(ty, CelType::Primitive(_)) {
             self.report_at(CelCheckCode::TypeError, "null holds no members".into(), range, at);
             return DYN;
         }
-        self.report_at(
-            CelCheckCode::NullableAccess,
-            format!(
-                "{} may be null — guard it (e.g. '{chain} != null && …' or '{chain} == null ? … : {chain}{access}') before reading {access}",
-                json_quote(&chain)
-            ),
-            range,
-            at,
-        );
+        if presence {
+            return without_null(&ty);
+        }
+        let chain = chain_text(operand);
+        if let Some(chain) = &chain {
+            if self.proven_non_null(chain) {
+                return without_null(&ty);
+            }
+        }
+        let message = match chain {
+            Some(chain) => {
+                let access = match read {
+                    NullableRead::Select(node) => format!(".{}", node.field),
+                    NullableRead::Index(_) => "[…]".to_string(),
+                };
+                format!(
+                    "{} may be null — guard it (e.g. '{chain} != null && …' or '{chain} == null ? … : {chain}{access}') before reading {access}",
+                    json_quote(&chain)
+                )
+            }
+            None => {
+                let expression = self.expression;
+                let units = self.source_units.get_or_insert_with(|| expression.source.encode_utf16().collect());
+                let operand_range = operand.range();
+                let text = utf16_slice(units, operand_range.start, operand_range.end);
+                let (access, as_presence) = match read {
+                    NullableRead::Select(node) => (format!(".{}", node.field), format!(".?{}", node.field)),
+                    NullableRead::Index(node) => {
+                        let key_range = node.index.range();
+                        let key = utf16_slice(units, key_range.start, key_range.end);
+                        (format!("[{key}]"), format!("[?{key}]"))
+                    }
+                };
+                // An operator's operand is written in parentheses before a member read.
+                let operand_text = match operand {
+                    CelNode::Conditional(_) | CelNode::Binary(_) | CelNode::Unary(_) => format!("({text})"),
+                    _ => text.clone(),
+                };
+                format!(
+                    "{} may be null, and only a plain chain can be guarded — read it as '{operand_text}{as_presence}', or bind it (e.g. 'cel.bind(v, {text}, v != null ? v{access} : …)') before reading {access}",
+                    json_quote(&text)
+                )
+            }
+        };
+        self.report_at(CelCheckCode::NullableAccess, message, range, at);
         without_null(&ty)
     }
 

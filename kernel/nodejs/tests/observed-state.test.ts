@@ -163,19 +163,19 @@ describe("observed state — publication is a reading, not a live window", () =>
 });
 
 describe("observed state — the three runtime read failures", () => {
-  it("says 'has not started' when the whole segment is missing", () => {
+  it("says nothing has dispatched it when the whole segment is missing", () => {
     const props = buildPublishedProps({}, { ...base, started: false, completed: false });
 
     const message = diagnoseObservedStateAccess(props, "status");
-    expect(message).toContain("has not started yet");
+    expect(message).toContain("nothing has dispatched it yet");
     expect(message).toContain("'redirectUri'");
   });
 
-  it("blames the producing module only once run() has RETURNED", () => {
+  it("blames the producing module only once a dispatch has RETURNED", () => {
     const props = buildPublishedProps({}, { ...base, started: true, completed: true });
 
     const message = diagnoseObservedStateAccess(props, "status");
-    expect(message).toContain("finished running without ever reporting");
+    expect(message).toContain("returned from a run or an invocation without ever reporting");
     expect(message).toContain("oauth-client");
     expect(message).toContain("no change to this manifest will fix it");
   });
@@ -187,7 +187,7 @@ describe("observed state — the three runtime read failures", () => {
     const props = buildPublishedProps({}, { ...base, started: true, completed: false });
 
     const message = diagnoseObservedStateAccess(props, "status");
-    expect(message).toContain("still running, so this read raced it");
+    expect(message).toContain("has been dispatched but has not reported its observed state yet — this read raced it");
     expect(message).not.toContain("defect");
   });
 

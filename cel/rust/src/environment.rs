@@ -926,6 +926,13 @@ impl CelEnvironment {
         self.variables.contains_key(name)
     }
 
+    /// The type a type expression denotes in this environment, its names read against the
+    /// types registered here — what a host builds a signature from when the grammar cannot
+    /// write it (a result joined with `null`).
+    pub fn type_expression(&self, text: &str) -> Result<CelType, CelTypeTextError> {
+        self.read_type(text)
+    }
+
     /// Every schema-typed registration whose schema could not be judged whole, by name in
     /// UTF-16 code-unit order — a variable's, or `<namespace>.<name>` for a namespaced
     /// function's result. Empty is every node judged.

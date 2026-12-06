@@ -22,6 +22,7 @@ Model access for Telo — defines the `Ai.Model` and `Ai.ImageModel` abstracts e
 | `Ai.ModelStream` | The same, delivered as parts as they are generated. A separate abstract — see below. |
 | `Ai.Buffered` | Presents an `Ai.ModelStream` as an `Ai.Model`, folding its parts into one answer. |
 | `Ai.Text` | Buffered single-turn call over any `Ai.Model`. |
+| `Ai.StructuredOutput` | A call whose answer is a schema-validated, typed object, asked again with the issues found when it is invalid. |
 | `Ai.TextStream` | Streaming counterpart over any `Ai.ModelStream`; returns `{ output: Stream<StreamPart> }`. |
 | `Ai.Agent` | Tool-use loop over any `Ai.Model` — calls tools, replays results, loops to a final answer; typed caller context for its tools, tool calls that wait for approval, the messages to persist, and a step budget that can end in a concluding answer. |
 | `Ai.AgentStream` | The same loop, streaming its parts as it goes — each model call's usage, every tool call under a stable id, each tool's result beside what the model was told, every appended message as a record, approval decisions and requests, and provider state. |
@@ -74,6 +75,7 @@ The model and its client are the only provider-specific documents. Providers in 
 
 - [`Ai.Model`](docs/ai-model.md) — provider contract and implementation walkthrough.
 - [`Ai.Text`](docs/ai-text.md) — buffered single-turn call.
+- [`Ai.StructuredOutput`](docs/ai-structured-output.md) — validated, typed object answers.
 - [`Ai.TextStream`](docs/ai-text-stream.md) — streaming consumer.
 - [`Ai.Agent`](docs/ai-agent.md) — tool-use loop.
 - [`Ai.AgentStream`](docs/ai-agent-stream.md) — the streaming loop: its parts, tool results and spans.
@@ -186,7 +188,7 @@ A breakpoint on a part a model produces (`tool-call`, `reasoning`, `citation`, `
 
 The code is the retry contract; there is no separate "retryable" flag and nothing here retries — the request's own `retry:` policy is the one retrying layer. `status` is present only when an HTTP response carried the failure, and `retryAfterSeconds` only when the endpoint named a wait in a standard `Retry-After` header. A model's own refusal *given as its answer* is not a failure: it arrives as a `refusal` part with `finishReason: content-filter`. A cancelled call (`ERR_INVOKE_CANCELLED`) is never reported as one of these.
 
-`Ai.Text`, `Ai.TextStream`, `Ai.Agent`, `Ai.AgentStream` and `Ai.Buffered` each declare `throws: { inherit: true }`: whatever the model they hold throws escapes them unchanged, so the model's codes are part of the operation's own throw union. Two things follow:
+`Ai.Text`, `Ai.StructuredOutput`, `Ai.TextStream`, `Ai.Agent`, `Ai.AgentStream` and `Ai.Buffered` each declare `throws: { inherit: true }`: whatever the model they hold throws escapes them unchanged, so the model's codes are part of the operation's own throw union. Two things follow:
 
 - A `catch:` step or a route's `catches:` over one of these may name a model code and read its declared `error.data`; a misspelled member (`error.data.staus`) is `CEL_UNKNOWN_FIELD`.
 - `telo check` holds a `catches:` list to the whole union. A list that names some codes and has no catch-all is `UNCOVERED_THROW_CODE`, listing the operation's remaining codes *and its model's*; a code no model raises is `UNDECLARED_THROW_CODE`.
@@ -233,6 +235,5 @@ The record is emitted by the **operation**, not the provider — the same grain 
 
 ## Out of Scope
 
-- **Structured outputs / JSON mode** — `responseFormat` carries the request to a provider that enforces one; nothing here validates the answer against it.
 - **Multi-provider routing / failover** — hold two models and choose in the manifest.
 - **Prompt templating** — CEL at the call site is the templating.
