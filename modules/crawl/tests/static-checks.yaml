@@ -1,0 +1,94 @@
+kind: Telo.Application
+metadata:
+  name: CrawlStaticChecks
+  version: 1.0.0
+  description: >-
+    telo check refuses a crawler with no seeds, a user agent with no robots.txt
+    token, a frontier that is not an addressable queue of Crawl.FrontierEntry or
+    that another crawler shares, and handler inputs or a link condition reading
+    what a page or link does not hold, and a normalize that is not a URL
+    normalization; a page's document is nullable only when a listed media type
+    is not HTML; the run refuses each too.
+imports: { Assert: ../../assert }
+targets:
+  - !ref seedsEmpty
+  - !ref userAgentInvalid
+  - !ref messageTypeMismatch
+  - !ref frontierShared
+  - !ref frontierNotAddressable
+  - !ref typingErrors
+  - !ref documentTypingClean
+  - !ref documentTypingNullable
+  - !ref normalizeMismatch
+---
+kind: Assert.Manifest
+metadata: { name: seedsEmpty }
+source: ./__fixtures__/seeds-empty.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: names no seed URL or sitemap }
+  runFails: names no seed URL or sitemap
+---
+kind: Assert.Manifest
+metadata: { name: userAgentInvalid }
+source: ./__fixtures__/user-agent-invalid.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: is not a robots.txt token }
+  runFails: is not a robots.txt token
+---
+kind: Assert.Manifest
+metadata: { name: messageTypeMismatch }
+source: ./__fixtures__/message-type-mismatch.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "has a frontier whose message type is not `Crawl.FrontierEntry`" }
+  runFails: "has a frontier whose message type is not `Crawl.FrontierEntry`"
+---
+kind: Assert.Manifest
+metadata: { name: frontierShared }
+source: ./__fixtures__/frontier-shared.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Crawler/crawler: shares its frontier with another crawler" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Crawler/second: shares its frontier with another crawler" }
+  runFails: shares its frontier with another crawler
+---
+kind: Assert.Manifest
+metadata: { name: frontierNotAddressable }
+source: ./__fixtures__/frontier-not-addressable.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "does not implement 'Queues.AddressableQueue'" }
+  runFails: "does not implement 'Queues.AddressableQueue'"
+---
+kind: Assert.Manifest
+metadata: { name: typingErrors }
+source: ./__fixtures__/typing-errors.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'page.adress' is not defined" }
+    - { code: CEL_TYPE_ERROR, message: "target expects 'integer'" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'link.hots' is not defined" }
+  runFails: "'page.adress' is not defined"
+---
+kind: Assert.Manifest
+metadata: { name: documentTypingClean }
+source: ./__fixtures__/document-typing-clean.yaml
+expect: {}
+---
+kind: Assert.Manifest
+metadata: { name: documentTypingNullable }
+source: ./__fixtures__/document-typing-nullable.yaml
+expect:
+  errors:
+    - { code: CEL_NULLABLE_ACCESS, message: page.document }
+  runFails: page.document
+---
+kind: Assert.Manifest
+metadata: { name: normalizeMismatch }
+source: ./__fixtures__/normalize-mismatch.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "does not match required 'Url.Normalize'" }
+  runFails: "does not match required 'Url.Normalize'"

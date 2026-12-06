@@ -75,6 +75,6 @@ export async function create(resource: QueueManifest, ctx: ResourceContext): Pro
     name,
     retention,
     groupByOf(describe, resource.groupBy),
-    queueSettingsOf(resource, ctx),
+    Object.freeze({ ...queueSettingsOf(resource, ctx), name }),
   );
 }

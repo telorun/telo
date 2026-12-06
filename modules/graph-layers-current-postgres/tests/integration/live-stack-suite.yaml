@@ -44,7 +44,7 @@ access:
       user: postgres
       password: postgres
       path: /postgres
-      query: { options: "-c search_path=public" }
+      query: { options: ["-c search_path=public"] }
 ---
 # The suite must start empty — the ledger included, which lives in the same
 # namespace, or a previous run's declaration would decide what this one plans.

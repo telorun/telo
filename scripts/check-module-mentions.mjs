@@ -59,7 +59,7 @@ const GENERIC_NAMES = new Set([
   "image", "javascript", "lease", "log", "mediatype", "metrics", "openai", "otlp", "pdf",
   "postgres", "protection", "queue", "queues", "recordstream", "run", "scheduler",
   "session", "shell", "sql", "sqlite", "stream", "tar", "test", "timer", "type", "ui",
-  "watch", "yaml",
+  "url", "watch", "xml", "yaml",
 ]);
 
 const NOT_A_MODULE_FILE = /(^|\/)(tests|__fixtures__|example)\//;

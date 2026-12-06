@@ -1,0 +1,11 @@
+# A mount is never dispatched, so nothing could report the observed state it declares.
+kind: Telo.Library
+metadata: { name: NeverDispatchedMount }
+exports: { kinds: [Plate] }
+---
+kind: Telo.Definition
+metadata: { name: Plate }
+capability: Telo.Mount
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: {} }
+status: { type: object, properties: { seen: { type: integer } } }

@@ -67,6 +67,9 @@ describe("Telo formats", () => {
       join(src, "vcs-url-format.ts"),
       join(src, "vcs-revision-format.ts"),
       join(src, "time-zone-format.ts"),
+      join(src, "xpath-format.ts"),
+      join(src, "xslt-pattern-format.ts"),
+      join(src, "xpath-reading.ts"),
       ...readdirSync(parserDir)
         .filter((f) => f.endsWith(".js"))
         .map((f) => join(parserDir, f)),

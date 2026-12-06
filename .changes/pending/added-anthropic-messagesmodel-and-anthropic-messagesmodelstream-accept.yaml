@@ -1,0 +1,8 @@
+units:
+  modules/anthropic: Added
+body: "`Anthropic.MessagesModel` and `Anthropic.MessagesModelStream` accept
+  `responseFormat` and send it as `output_config.format` (`type: json_schema`) with
+  every object closed and the constraints the endpoint cannot enforce removed, instead
+  of refusing it with `ERR_MODEL_REQUEST_REJECTED`. A schema typing an object's
+  additional properties (a map) is refused before sending as
+  `ERR_MODEL_REQUEST_REJECTED` naming its path, since closing it would return it empty."

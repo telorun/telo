@@ -1,7 +1,8 @@
-import type { CelEnvironment } from "@telorun/cel";
+import { NULL, unionOf, type CelEnvironment } from "@telorun/cel";
 import {
   celTypeOfValueType,
   PLAIN_ENCODINGS,
+  VALUE_TYPE_BINDINGS,
   VALUE_TYPES,
   valueBrandBases,
   valueTypeOf,
@@ -23,6 +24,9 @@ import {
  *   its members are the type's FIELDS, read by `.`, `.?` and `has()` through the engine's
  *   member-read seam, and `string(value)` is its plain encoding's text — a conversion
  *   registered WITH that encoder as its implementation, dispatched on the value's key.
+ * - **An instance declaring `functions`** answers each as a method (`value.name(args)`),
+ *   its parameters and result read from the declared schemas (a `nullable` result joined
+ *   with `null`) and its implementation the binding row's function of that name.
  */
 export function registerValueTypes(environment: CelEnvironment): void {
   for (const [brand, base] of Object.entries(valueBrandBases())) {
@@ -49,6 +53,29 @@ export function registerValueTypes(environment: CelEnvironment): void {
       implementation: (ctx, value) => encoding.encode(value),
       description: `The text of a ${name}, in its plain encoding.`,
     });
+  }
+  // After every type, so a function may take or answer any of them.
+  for (const entry of VALUE_TYPES.values()) {
+    if (entry.functions === undefined) continue;
+    const receiver = environment.typeExpression(celTypeOfValueType(entry));
+    const implementations = VALUE_TYPE_BINDINGS[entry.binding!]!.functions!;
+    for (const declared of entry.functions) {
+      const returns = environment.typeExpression(celTypeOfSchema(declared.returns.schema));
+      const implementation = implementations[declared.name]!;
+      environment.registerFunction(
+        {
+          name: declared.name,
+          form: "receiver",
+          receiver,
+          parameters: declared.params.map((param) => environment.typeExpression(celTypeOfSchema(param.schema))),
+          returns: declared.returns.nullable ? unionOf([returns, NULL]) : returns,
+        },
+        {
+          implementation: (ctx, value, ...args) => implementation(value, ...args) as never,
+          description: declared.description,
+        },
+      );
+    }
   }
 }
 

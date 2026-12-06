@@ -1,0 +1,62 @@
+# Selectors held to the prefix map `x-telo-namespaces-from` names, at the top
+# level and at every depth of a recursive field shape, and the annotation's
+# strict half.
+kind: Telo.Library
+metadata: { name: Acme }
+---
+kind: Telo.Definition
+metadata: { name: Feed }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    namespaces: { type: object, additionalProperties: { type: string }, x-telo-eval: compile }
+    match: { type: string, format: xslt-pattern, x-telo-namespaces-from: /namespaces }
+    fields: { $ref: "#/$defs/Fields" }
+  $defs:
+    Fields:
+      type: object
+      additionalProperties:
+        type: object
+        properties:
+          select: { type: string, format: xpath, x-telo-namespaces-from: /namespaces }
+          fields: { $ref: "#/$defs/Fields" }
+---
+kind: Telo.Definition
+metadata: { name: Broken }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    namespaces: { type: object }
+    label: { type: string }
+    relative: { type: string, format: xpath, x-telo-namespaces-from: namespaces }
+    unformatted: { type: string, x-telo-namespaces-from: /namespaces }
+    nowhere: { type: string, format: xpath, x-telo-namespaces-from: /prefixes }
+    notMap: { type: string, format: xslt-pattern, x-telo-namespaces-from: /label }
+---
+kind: Self.Feed
+metadata: { name: declared }
+namespaces: { ac: "urn:acme:rows", image: "urn:acme:images" }
+match: "/ac:rowset/ac:row[@xml:lang]"
+fields:
+  loc: { select: "ac:key" }
+  images: { select: "image:image", fields: { url: { select: "image:loc" } } }
+---
+kind: Self.Feed
+metadata: { name: undeclared }
+namespaces: { ac: "urn:acme:rows" }
+match: "ac:row | blog:entry"
+fields:
+  images: { select: "image:image", fields: { url: { select: "image:loc/image:caption | ac:key" } } }
+---
+kind: Self.Feed
+metadata: { name: omitted }
+match: "ac:row"
+---
+kind: Self.Feed
+metadata: { name: computed }
+namespaces: !cel "{'x': 'urn:x'}"
+match: "ac:row"

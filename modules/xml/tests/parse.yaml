@@ -1,0 +1,102 @@
+kind: Telo.Application
+metadata:
+  name: XmlParseTest
+  version: 1.0.0
+  description: The document tree of a namespaced document, and every refusal of Xml.Parse.
+imports: { Xml: ../, Assert: ../../assert }
+targets:
+  - !ref tree
+  - !ref malformed
+  - !ref tooLarge
+  - !ref entityRefused
+  - !ref entityBehindQuotedComment
+---
+kind: Telo.Sequence
+metadata: { name: tree }
+steps:
+  - name: parse
+    invoke: { kind: Xml.Parse }
+    inputs:
+      content: |
+        <?xml version="1.0"?><!--lead--><a:feed xmlns:a="urn:a" xmlns="urn:d" id="1" a:rev="2"><t>x<![CDATA[<y>]]></t><?pi data?></a:feed>
+  - name: assertDocument
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.parse.result.document"
+      expected:
+        before: [{ type: comment, text: lead }]
+        after: []
+        root:
+          type: element
+          name: feed
+          namespace: urn:a
+          prefix: a
+          attributes:
+            - { name: id, value: "1" }
+            - { name: rev, namespace: urn:a, prefix: a, value: "2" }
+          children:
+            - type: element
+              name: t
+              namespace: urn:d
+              attributes: []
+              children: [{ type: text, text: "x<y>" }]
+            - { type: processingInstruction, target: pi, text: data }
+---
+kind: Telo.Sequence
+metadata: { name: malformed }
+steps:
+  - name: parse
+    try:
+      - { name: run, invoke: { kind: Xml.Parse }, inputs: { content: "<a><b></a>" } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_MALFORMED. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_MALFORMED }
+---
+kind: Telo.Sequence
+metadata: { name: tooLarge }
+steps:
+  - name: parse
+    try:
+      - name: run
+        invoke: { kind: Xml.Parse, maxBytes: 5 }
+        inputs: { content: "<a>12345</a>" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_TOO_LARGE. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_TOO_LARGE }
+---
+kind: Telo.Sequence
+metadata: { name: entityRefused }
+steps:
+  - name: parse
+    try:
+      - name: run
+        invoke: { kind: Xml.Parse }
+        inputs: { content: '<!DOCTYPE a [<!ENTITY e SYSTEM "file:///etc/passwd">]><a>&e;</a>' }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_ENTITY_REFUSED. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_ENTITY_REFUSED }
+---
+kind: Telo.Sequence
+metadata: { name: entityBehindQuotedComment }
+steps:
+  - name: parse
+    try:
+      - name: run
+        invoke: { kind: Xml.Parse }
+        inputs:
+          content: '<!DOCTYPE a [<!ATTLIST a b CDATA "<!--"><!ENTITY e "x"><!ATTLIST a c CDATA "-->">]><a>&e;</a>'
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_XML_ENTITY_REFUSED. }
+    catch:
+      - name: assertCode
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_XML_ENTITY_REFUSED }

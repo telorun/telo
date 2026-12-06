@@ -11,7 +11,7 @@ metadata:
       - `responseType: bytes` buffers a binary response without the corruption a
         text read causes,
       - `success:` decides what counts as a failure, so a 308 can be returned
-        rather than treated as one,
+        rather than treated as one (a 308 without a Location is returned),
       - `retryOn:` + `retry:` re-attempt a failing status and eventually succeed,
         which also proves the backoff loop terminates,
       - `retry.retryAfter` reads the failure and replaces an hour's backoff with
@@ -82,9 +82,9 @@ with:
                 body:
                   echoed: !cel "result.echoed"
                   length: !cel "result.length"
-      # 308 is a SUCCESS signal for a resumable upload, and a 3xx that the client
-      # must not chase. Only 301/302 are followed, so what this really proves is
-      # that `success` governs `throwOnHttpError` rather than the old `>= 400`.
+      # 308 is a SUCCESS signal for a resumable upload. It carries no Location, so
+      # the client has nothing to follow and returns it; what this proves is that
+      # `success` governs `throwOnHttpError` rather than the old `>= 400`.
       - request: { path: /resume, method: PUT }
         handler: !ref echoBody
         inputs:
@@ -149,8 +149,8 @@ steps:
       expected: "ew=="
     invoke: { kind: Assert.Equals }
 
-  # 308 declared successful: it neither raises under throwOnHttpError nor is
-  # followed as a redirect.
+  # 308 declared successful: it does not raise under throwOnHttpError, and with no
+  # Location there is nothing to follow.
   - name: resume
     inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/resume", method: PUT }
     invoke: { kind: Http.Request, throwOnHttpError: true, success: [200, 201, 308] }

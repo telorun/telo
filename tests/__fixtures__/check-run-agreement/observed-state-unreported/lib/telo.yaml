@@ -1,0 +1,15 @@
+# A templated kind declaring `status:` and no `observed:`: a template body has no
+# controller to report it, so nothing ever would.
+kind: Telo.Library
+metadata: { name: ObservedStateUnreportedLib }
+imports: { Kinds: ../../scope-members/kinds }
+exports: { kinds: [Tally] }
+---
+kind: Telo.Definition
+metadata: { name: Tally }
+capability: Telo.Runnable
+schema: { type: object, properties: {} }
+status: { type: object, properties: { total: { type: integer } } }
+resources:
+  - { kind: Kinds.Counter, metadata: { name: counter } }
+run: !ref counter

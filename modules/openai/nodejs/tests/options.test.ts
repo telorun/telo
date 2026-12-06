@@ -115,40 +115,47 @@ describe("option normalization (camelCase → OpenAI snake_case)", () => {
   });
 
   it("only converts top-level keys — nested object values keep their casing", async () => {
-    const model = await makeModel({
-      responseFormat: { type: "json_schema", jsonSchema: { name: "x" } },
-    });
+    const model = await makeModel({ logitBias: { fooBar: 1 } });
     await model.invoke({ messages: [{ role: "user", content: "hi" }] });
 
     const body = sentBody();
-    expect(body.response_format).toEqual({ type: "json_schema", jsonSchema: { name: "x" } });
-    expect(body).not.toHaveProperty("responseFormat");
+    expect(body.logit_bias).toEqual({ fooBar: 1 });
+    expect(body).not.toHaveProperty("logitBias");
   });
 
-  it("nests a flat json_schema responseFormat, which is what this API takes", async () => {
-    // The same contract value is FLAT on the responses kinds. Each API refuses the
-    // other's shape, so a caller that moves between them must not have to reshape
-    // by hand — passing this one on unchanged is a provider 400.
+  it("nests the contract's responseFormat, which is what this API takes", async () => {
+    // The same contract value is FLAT on the responses kinds; each API refuses the
+    // other's shape, so each kind builds its own from `{ name?, description?, schema }`.
     const model = await makeModel({});
+    const schema = {
+      type: "object",
+      additionalProperties: false,
+      required: ["city"],
+      properties: { city: { type: "string" } },
+    };
     await model.invoke({
       messages: [{ role: "user", content: "hi" }],
-      responseFormat: { type: "json_schema", name: "reply", strict: true, schema: { type: "object" } },
+      responseFormat: { name: "reply", schema },
     });
 
     expect(sentBody().response_format).toEqual({
       type: "json_schema",
-      json_schema: { name: "reply", strict: true, schema: { type: "object" } },
+      json_schema: { name: "reply", schema, strict: true },
     });
   });
 
-  it("leaves a format that is already nested, and any non-json_schema format, alone", async () => {
+  it("sends no strict flag for a schema strict mode cannot take", async () => {
     const model = await makeModel({});
+    const schema = { type: "object", properties: { city: { type: "string" } } };
     await model.invoke({
       messages: [{ role: "user", content: "hi" }],
-      responseFormat: { type: "json_object" },
+      responseFormat: { schema },
     });
 
-    expect(sentBody().response_format).toEqual({ type: "json_object" });
+    expect(sentBody().response_format).toEqual({
+      type: "json_schema",
+      json_schema: { name: "response", schema },
+    });
   });
 
   it("normalizes options on the streaming path too, and requests usage", async () => {

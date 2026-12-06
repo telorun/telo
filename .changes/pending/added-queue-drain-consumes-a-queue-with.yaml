@@ -1,0 +1,6 @@
+units:
+  modules/queue: Added
+body: Queue.Drain consumes a queue with Queue.Worker's delivery rules until nothing is
+  pending, scheduled or running, then returns; defer on Queue.Worker and Queue.Drain
+  makes a message visible again later without counting an attempt; the store contract
+  gains hasWork.

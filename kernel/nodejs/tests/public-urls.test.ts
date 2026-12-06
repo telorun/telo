@@ -233,6 +233,9 @@ describe("a URL that is not an origin", () => {
   it.each([
     ["a path", "http://shop.example/app", "its path must be one of /"],
     ["a query", "http://shop.example/?a=1", "it must have no query"],
+    ["an empty query", "https://app.example/?", "it must have no query"],
+    ["a fragment", "https://app.example/#top", "it must have no fragment"],
+    ["an empty fragment", "https://app.example/#", "it must have no fragment"],
     ["credentials", "http://me:pw@shop.example", "it must have no user"],
     ["another scheme", "ftp://shop.example", "its scheme must be one of http, https"],
   ])("refuses %s", async (_what, url, reason) => {

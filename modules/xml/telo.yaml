@@ -1,0 +1,327 @@
+kind: Telo.Library
+metadata:
+  name: Xml
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data]
+  description: >-
+    Reads any XML: parse a document into a tree of elements, attributes, text and
+    namespaces, or stream typed records out of feeds, sitemaps and exports of any
+    size with XPath selectors and declared namespace prefixes. Converts values to
+    numbers, booleans, timestamps and absolute links, and refuses entity
+    expansion, so untrusted input cannot exhaust memory or read files.
+requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Its controllers import the SDK's `resolveUrl` and `readUrlText`, which an older runtime lacks, so the controller fails to load."
+exports:
+  kinds: [Parse, Records]
+  resources: [Node, Document]
+  code:
+    - specifier: "@telorun/xml"
+      format: js
+      path: ./nodejs/xml.mjs
+      source: ./nodejs/src/index.ts
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Node
+  description: >-
+    One node of a parsed XML document as plain data: an element with its local
+    name, namespace, attributes and children, a run of text, a comment, or a
+    processing instruction. Recursive, closed and position-free, so expressions can
+    walk and filter a document.
+schema:
+  title: Node
+  type: object
+  additionalProperties: false
+  required: [type]
+  properties:
+    type:
+      description: What the node is.
+      type: string
+      enum: [element, text, comment, processingInstruction]
+    name: { description: "An element's local name, without its prefix.", type: string }
+    namespace:
+      description: The namespace URI of an element; absent when it has none.
+      type: string
+    prefix:
+      description: The prefix the element was written with. Informational; the namespace is what identifies it.
+      type: string
+    attributes:
+      description: >-
+        An element's attributes in document order, without namespace declarations.
+        Each has its local `name`, the `namespace` and `prefix` it was written with
+        when it has them, and its decoded `value`.
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, value]
+        properties:
+          name: { type: string }
+          namespace: { type: string }
+          prefix: { type: string }
+          value: { type: string }
+    children:
+      description: An element's children in document order. Adjacent text and CDATA sections are one text node.
+      type: array
+      items: { $ref: "#" }
+    text:
+      description: The content of a text or comment node, or the data of a processing instruction.
+      type: string
+    target: { description: A processing instruction's target., type: string }
+  if: { properties: { type: { const: element } } }
+  then:
+    required: [name, attributes, children]
+    properties: { text: false, target: false }
+  else:
+    if: { properties: { type: { const: processingInstruction } } }
+    then:
+      required: [target, text]
+      properties:
+        name: false
+        namespace: false
+        prefix: false
+        attributes: false
+        children: false
+    else:
+      required: [text]
+      properties:
+        name: false
+        namespace: false
+        prefix: false
+        attributes: false
+        children: false
+        target: false
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Document
+  description: >-
+    A parsed XML document: its root element, and the comments and processing
+    instructions written before and after it.
+schema:
+  title: Document
+  type: object
+  additionalProperties: false
+  required: [root, before, after]
+  properties:
+    root: { description: The document element., $ref: "telo:Xml/Node" }
+    before:
+      description: Comments and processing instructions before the root element.
+      type: array
+      items: { $ref: "telo:Xml/Node" }
+    after:
+      description: Comments and processing instructions after the root element.
+      type: array
+      items: { $ref: "telo:Xml/Node" }
+---
+kind: Telo.Definition
+metadata:
+  name: Parse
+  description: >-
+    Parses XML text or bytes, in the encoding the document declares, into a
+    document tree of elements, attributes, text, comments and processing
+    instructions with namespaces resolved. Fails when the input is not well-formed,
+    is larger than the bound, or declares entities.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/xml.mjs&local_path=./nodejs/src/index.ts#Parse]
+throws:
+  codes:
+    ERR_XML_MALFORMED:
+      description: The input is not well-formed XML, or declares a character encoding that is not supported. The message names the line and column.
+    ERR_XML_ENTITY_REFUSED:
+      description: The DOCTYPE declares an entity, or the document refers to one an external DTD would define. Entities are never expanded and nothing external is loaded.
+    ERR_XML_TOO_LARGE: { description: The input is larger than `maxBytes`. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [content]
+    properties:
+      content:
+        description: The document, as text, bytes or a stream of bytes.
+        anyOf:
+          - { type: string }
+          - { x-telo-type: Telo.Bytes }
+          - { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [document]
+    properties: { document: { $ref: "telo://Self/Document" } }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    maxBytes:
+      title: Max bytes
+      description: The most input bytes read before the document is refused.
+      type: integer
+      minimum: 1
+      default: 10485760
+---
+# `records` is typed from each declaration's own `fields:` — the same
+# projection `Html.Extraction` uses — so `result.records` yields one typed
+# record per matched element and a misspelled field is caught before running.
+kind: Telo.Definition
+metadata:
+  name: Records
+  description: >-
+    Streams typed records out of an XML document of any size, such as a feed, a
+    sitemap or an export: each element a pattern matches becomes one record whose
+    fields are read with XPath and converted to text, numbers, booleans, timestamps
+    or absolute links. Memory stays flat however large the input; a missing or
+    unreadable field fails with its path.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/xml.mjs&local_path=./nodejs/src/index.ts#Records]
+throws:
+  codes:
+    ERR_XML_MALFORMED:
+      description: The input is not well-formed XML, or declares a character encoding that is not supported. Raised when the stream is read up to the fault.
+    ERR_XML_ENTITY_REFUSED:
+      description: The DOCTYPE declares an entity, or the document refers to one an external DTD would define. Entities are never expanded and nothing external is loaded.
+    ERR_XML_TOO_LARGE: { description: The input is larger than `maxBytes`. }
+    ERR_XML_RECORD_TOO_LARGE: { description: A matched element is larger than `maxRecordBytes`. }
+    ERR_XML_FIELD_MISSING:
+      description: A field that is neither `many` nor `nullable` selected nothing. The message names the field path.
+    ERR_XML_FIELD_CONVERSION:
+      description: A field selected text that is not a valid value of its `type`, or a `url` field has no base to resolve a relative reference against. The message names the field path and the text.
+    ERR_XML_SELECTOR_INVALID:
+      description: A `match` or `select` expression cannot be read, raised when the resource is created.
+    ERR_XML_PREFIX_UNDECLARED:
+      description: A `match` or `select` expression uses a prefix `namespaces` does not declare, raised when the resource is created.
+x-telo-schema-projection:
+  entries: /fields
+  key: type
+  array: many
+  nullable: nullable
+  nested: fields
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [content]
+    properties:
+      content:
+        description: The document, as text, bytes or a stream of bytes.
+        anyOf:
+          - { type: string }
+          - { x-telo-type: Telo.Bytes }
+          - { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+      baseUrl:
+        description: Where relative `url` fields resolve when no `xml:base` applies, usually the document's own address.
+        anyOf:
+          - { x-telo-type: Telo.Url }
+          - { type: "null" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [records]
+    properties:
+      records:
+        x-telo-type: { name: Telo.Stream, of: { x-telo-schema-projection-from: "" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [match, fields]
+  $defs:
+    Field:
+      title: Field
+      type: object
+      additionalProperties: false
+      required: [select]
+      properties:
+        select:
+          description: >-
+            An XPath 1.0 expression naming the value, evaluated from the record
+            element — inside a nested field, from each match of the enclosing field.
+            An unprefixed name matches an element in no namespace.
+          type: string
+          format: xpath
+          x-telo-namespaces-from: /namespaces
+        type:
+          description: >-
+            What to read: `text` (the string value), `number` or `integer` (the text
+            parsed), `boolean` (`true`, `false`, `1` or `0`), `timestamp` (an XML
+            Schema dateTime or W3C-DTF; a date alone is midnight UTC, a missing zone
+            is UTC), `url` (resolved against `xml:base`, then the input `baseUrl`) or
+            `xml` (the selected element as markup text).
+          type: string
+          enum: [text, number, integer, boolean, timestamp, url, xml]
+          x-telo-schema-map:
+            text: { type: string }
+            number: { type: number }
+            integer: { type: integer }
+            boolean: { type: boolean }
+            timestamp: { x-telo-type: Telo.Timestamp }
+            url: { x-telo-type: Telo.Url }
+            xml: { type: string }
+        many:
+          description: Read every match as a list (empty when nothing matches) instead of the first.
+          type: boolean
+          default: false
+        nullable:
+          description: Yield `null` when nothing matches, instead of failing.
+          type: boolean
+          default: false
+        fields:
+          description: A record read from each matched element, in place of `type`.
+          type: object
+          minProperties: 1
+          additionalProperties: { $ref: "#/$defs/Field" }
+      allOf:
+        - if: { required: [fields] }
+          then: { properties: { type: false } }
+          else: { required: [type] }
+        - if: { required: [many], properties: { many: { const: true } } }
+          then: { properties: { nullable: { const: false } } }
+  properties:
+    namespaces:
+      title: Namespaces
+      description: >-
+        The namespace URI each prefix stands for in `match` and `select`. `xml` is
+        always bound. An unprefixed name tests for no namespace, as in XPath 1.0.
+      type: object
+      additionalProperties: { type: string, minLength: 1 }
+    match:
+      title: Match
+      description: >-
+        An XSLT pattern picking the record element, read as the document streams
+        by: name tests joined by `/` and `//`, unions with `|`, and predicates that
+        test an element's own attributes. An element inside a record never starts
+        another.
+      type: string
+      format: xslt-pattern
+      x-telo-namespaces-from: /namespaces
+    fields:
+      title: Fields
+      description: The values to read from each record, by name.
+      type: object
+      minProperties: 1
+      additionalProperties: { $ref: "#/$defs/Field" }
+    maxBytes:
+      title: Max bytes
+      description: The most input bytes read before the stream fails. Unbounded when omitted.
+      type: integer
+      minimum: 1
+    maxRecordBytes:
+      title: Max record bytes
+      description: The most a single record element may hold, counting names and text, before the stream fails.
+      type: integer
+      minimum: 1
+      default: 1048576
+  examples:
+    - match: sm:url
+      namespaces: { sm: "http://www.sitemaps.org/schemas/sitemap/0.9" }
+      fields:
+        loc: { select: "sm:loc", type: url }
+        lastmod: { select: "sm:lastmod", type: timestamp, nullable: true }

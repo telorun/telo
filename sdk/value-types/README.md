@@ -36,6 +36,7 @@ An entry declares **how the value is represented** and nothing about any runtime
 | `acceptsText`    | Non-live `instance` with an `encoding` only: `{ code }`. A CEL `string` stands at a slot of the type and is read through the encoding when the resource holding it is created, or — at a contract — when the call is dispatched. Every refusal of the type is `code` statically, at every site a literal is written (a resource field, a call's `inputs:`, a schema-derived slot, a need supply, an import's `variables:` / `secrets:`, a `default:`), and `ERR_<code>` at runtime: raised as itself at creation and at an import, carried as an entry inside `ERR_INPUT_INVALID` / `ERR_OUTPUT_INVALID` at a contract boundary and inside `ERR_MANIFEST_VALIDATION_FAILED` at load. |
 | `integerForm`    | Non-live `instance` with an `encoding` only: `{ unit }`. A JSON integer written where text is decoded is read as the text `<integer><unit>` through the encoding (`Telo.Duration`: `250` is `250ms`). The encoding must read `0<unit>`, or the entry is a startup error. |
 | `bind`           | Structural shape only: `{ address, port }`, the members that are a local bind endpoint's interface and port. Its presence makes a value of the type a bind endpoint, which the port checks find by this key. |
+| `functions`      | `instance` only: the CEL functions a value of the type answers when called (`url.resolve(href)`), a non-empty list of `{ name, params, returns, description }` — `params` and `returns` a callable's (`params` each `{ name, schema, description? }`, `returns` `{ schema, nullable?, description? }`). Each is implemented by the runtime's binding row under its name; one with no implementation there is a startup error. No name may be a member's. |
 | `parameters`     | Named type parameters. Each is optional and defaults to *any*. A parameter's own keys: `name`, `description`, `element` (its argument is what iterating a value yields), `member` (its argument is a schema the member of that name must satisfy), `hostEntry` (its argument is a token, `file` or `directory`, saying what a host path names — only on a `fromHost` type, at most one), `hostMediaType` with `signatures` (its argument is a media type, a key of `signatures`, saying what the file a host path names starts with — only on a `fromHost` type, at most one), `hostContains` (its argument is a list of relative paths a directory a host path names must hold — only on a `fromHost` type, at most one), `bound` (`minimum`, `maximum`, `exclusiveMinimum` or `exclusiveMaximum`: its argument is a value of the type, below), `token` (`{ pattern }`: its argument is a token or a non-empty list of tokens, each fully matching the RE2 `pattern`, read as a set — a source fits a slot when its set is within the slot's), `memberType` and `memberArgument` (structural shapes only, below). `token`, `memberType` and `memberArgument` each take no other role. |
 | `description`    | What `telo builtins` and the generated docs section print.                     |
 
@@ -183,6 +184,32 @@ type's FIELDS — read by `.`, `.?` and `has()`, an undeclared one `CEL_UNKNOWN_
 `string(value)` is its plain encoding's text. The CEL face is registered from the
 entry alone, on every environment, so no runtime names the type in code.
 
+A URL's text is its identity, kept exactly as read: `string(url)` of
+`HTTP://Acme.example:80/a/./b?x=1&x=2#top` is that text, while its members are what
+the WHATWG URL Standard derives from it — `scheme` `http`, `host` `acme.example`, no
+`port` (the scheme's default), `path` `/a/b`, `query` `{ x: ["1", "2"] }` (each key to
+the list of its values, in the order read) and `fragment` `top`. A key spelling an array
+index (`0`, `7`) comes first, ascending, then the rest in the order read — the order an
+object enumerates its keys in, which the members are in Node — and every runtime follows it,
+in reading a query and in writing one. They are parsed once,
+when the value is built. As the Standard tells a null component from an empty one, `query`
+and `fragment` are present exactly when the text has a `?` / `#`: `https://a.example/?#`
+holds `query` `{}` and `fragment` `""`, `https://a.example/` neither.
+
+## Functions
+
+An instance declaring `functions` answers each as a method: `Telo.Url` declares
+`resolve(string)`, so `steps.page.result.baseUrl.resolve(href)` resolves a link as a
+browser resolves one against its page (WHATWG "parse with base"). A function's
+parameters and result are typed from its declared schemas — a `nullable` result is the
+declared type joined with `null`, so a member read off it — off the call itself, or off a
+name it is bound to (`cel.bind`, a step's result) unguarded — is `CEL_NULLABLE_ACCESS`;
+`url.resolve(href).?host` reads it as a presence read. Each runtime implements a function
+in its binding row (`functions` in Node's `VALUE_TYPE_BINDINGS`, `functions` on the Rust
+`Binding`), and both CEL hosts and the analyzer register every declared function from
+the entries alone, naming no type. `resolve` answers null where the reference names no
+URL.
+
 It is written two ways, both read through its encoding: as its TEXT, or as an
 OBJECT of its members, each a literal or an expression, escaped by the encoding.
 `acceptsText` also admits a CEL `string` wherever the type is wanted, built into the
@@ -252,11 +279,12 @@ error.
 | `base64url`    | base64url without padding           | the same form                     |
 | `rfc3339`      | RFC 3339 in UTC with a trailing `Z`, fraction trimmed | RFC 3339 with any offset and one to nine fractional digits |
 | `cel-duration` | seconds with an `s` suffix (`5400s`) | any CEL duration string (`1h30m`, `30d`; units `ns` to `w`) within ±315576000000s; through `Telo.Duration`'s integer form, an integer number of milliseconds |
-| `url-text`     | the scheme in lower case; each component's bytes that are not RFC 3986 unreserved percent-encoded with upper-case hex, a path keeping its `/`; an IPv6 host in brackets; the query ordered by key | any absolute URL RFC 3986 reads, with no fragment and no repeated query key |
+| `url-text`     | the text the value was read from, exactly; a value built from members as the WHATWG URL Standard serializes them, each member first escaped by its component (every byte that is not RFC 3986 unreserved percent-encoded with upper-case hex, a path keeping its `/`; an IPv6 host in brackets; the query in the order written, each value of a key's list its own entry) | any absolute URL the WHATWG URL Standard reads — a fragment and repeated query keys included — that holds no tab or line break and neither begins nor ends with a space or control character, which the parser would strip |
 
 `url-text` is pinned for every runtime by `encodings/url-text.json` beside the
-entries — texts read to their members or refused with their reason, objects of
-members built or refused — which the Node and Rust codecs both run. A subdirectory,
+entries — texts read to their members (each written back as itself) or refused with
+their reason, objects of members built to their text or refused, references resolved
+against a base or to none — which the Node and Rust codecs both run. A subdirectory,
 so the entry copy, which reads this directory's own `*.json`, never takes it for an
 entry.
 

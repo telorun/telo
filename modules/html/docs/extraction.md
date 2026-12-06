@@ -36,7 +36,7 @@ declaration itself.
 | --- | --- |
 | `selector` | Where the value is (a `css-selector`). |
 | `type` | What to read — see below. |
-| `attr` | The attribute to read; required exactly when `type: attr`. |
+| `attr` | The attribute to read; required exactly when `type` is `attr` or `url`. |
 | `many` | Read every match as a list; `[]` when nothing matches. Default `false`. |
 | `nullable` | Yield `null` when nothing matches instead of failing. Default `false`. |
 | `fields` | A record read from each match, in place of `type`. |
@@ -59,6 +59,7 @@ the declaration before anything runs; a `!cel` there is `CEL_IN_NON_EVAL_FIELD`.
 | `text` | The match's rendered text (its plain-text rendering) | `string` |
 | `html` | The match's outer markup, written as `Html.Markup` writes it | `string` |
 | `attr` | The raw value of the attribute `attr` | `string` |
+| `url` | The attribute `attr` resolved against the document's base URL | `Telo.Url` |
 | `number` | The rendered text, trimmed, parsed as a decimal number | `number` |
 | `integer` | The rendered text, trimmed, parsed as an integer | `integer` |
 
@@ -70,6 +71,12 @@ the declaration before anything runs; a `!cel` there is `CEL_IN_NON_EVAL_FIELD`.
 - A single field reads the **first** match; when that match lacks the attribute
   an `attr` field reads, the field is missing (or `null` when `nullable`). In a
   `many` field, matches without the attribute are left out of the list.
+- A `url` field resolves the attribute the way a browser resolves a link, against
+  `document.baseUrl` — the page URL, moved by a `<base href>` (see
+  [Parsing](./parsing.md#the-base-url)) — and yields a `Telo.Url`, so
+  `fields.link.host` is typed and `string(fields.link)` is the absolute text. An
+  absolute attribute needs no base; a relative one in a document with no base URL
+  does not resolve. A matched element without the attribute is missing, as for `attr`.
 - Nothing is converted silently: `number` accepts `3.5`, `-2`, `1e3`; `integer`
   accepts `12`, `-3`. Anything else — `12 items`, an empty string — fails; neither
   ever yields `NaN` or `null` for text that does not parse.
@@ -79,7 +86,7 @@ the declaration before anything runs; a `!cel` there is `CEL_IN_NON_EVAL_FIELD`.
 | Code | When |
 | --- | --- |
 | `ERR_HTML_FIELD_MISSING` | A field that is neither `many` nor `nullable` matched nothing (or only an element without its attribute). A nested record that matched nothing is missing the same way. |
-| `ERR_HTML_FIELD_CONVERSION` | A `number` or `integer` field matched text that does not parse. |
+| `ERR_HTML_FIELD_CONVERSION` | A `number` or `integer` field matched text that does not parse, or a `url` field read an attribute that does not resolve to a URL. |
 | `ERR_HTML_NOT_SERIALIZABLE` | An `html` field matched an element whose markup, written on its own, would not read back as that element — the readback `Html.Markup` makes (see [Markup](./rendering.md#faithful-or-refused)), with the match as the whole tree. A match that cannot stand alone is refused: `head`, `body`, and a foreign element other than an `svg` or `math` root (a `circle` alone reads back as an HTML element). The message also names the first differing node's path (`nodes[0].children[2]`) and what it reads back as. |
 
 Every message names the field by its path (`products.price`) and the resource.

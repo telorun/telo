@@ -8,15 +8,30 @@ metadata:
   description: >-
     Calls HTTP APIs: any method, with query parameters, headers and a JSON or string
     body, returning the status, headers and a parsed body. Shared connection settings
-    — base URL, default headers, timeout, redirect handling — live in a reusable
-    client that individual requests inherit. Bodies can be streamed and network
-    failures retried.
+    — base URL, default headers, timeout, redirect limit — live in a reusable
+    client that individual requests inherit. Redirects are followed up to a limit,
+    bodies can be streamed and network failures retried.
 requires:
   # `Http.Client.tls` declares a `Telo.HostPath` file member, which 0.97.0 rejects
   # as X_TELO_TYPE_UNKNOWN (recorded by http-server's own floor of the same
   # type); the client controller also returns its effect chain from `init()`.
-  telo: ">=0.98.0"
+  # Newer SDK imports are held by the restriction below.
+  telo: ">=0.138.0"
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Its controllers import the SDK's `networkUnreachable`, `ERR_NETWORK_TIMEOUT`, `readUrlText`, `writeUrlText` and `resolveUrl`, which an older runtime lacks, so the controller fails to load."
 exports: { kinds: [ApiKeyHeader, BasicAuth, BearerToken, Client, Credential, QueryKey, Request] }
+migrations:
+  HTTP_FOLLOW_REDIRECTS_REPLACED:
+    reason: "`followRedirects` is now `maxRedirects`: `false` is `maxRedirects: 0`, and `true` (the default) is no longer written."
+    rules:
+      - rewrite: Self.Client
+        match: { type: object, required: [followRedirects], properties: { followRedirects: { const: false } } }
+        remove: [/followRedirects]
+        set: { maxRedirects: 0 }
+      - rewrite: Self.Client
+        match: { type: object, required: [followRedirects], properties: { followRedirects: { const: true } } }
+        remove: [/followRedirects]
 ---
 # Http.Credential — how a client authenticates the requests made through it.
 #
@@ -260,7 +275,7 @@ metadata:
   name: "Client"
   description: >-
     Holds shared HTTP connection settings — base URL, default headers such as
-    Authorization, request timeout and redirect handling — as a reusable
+    Authorization, request timeout and redirect limit — as a reusable
     resource. It performs no calls itself; Request resources reference it and
     inherit these defaults, resolving their relative paths against the base URL
     and merging their own headers over the client's.
@@ -268,6 +283,7 @@ capability: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/http-client.mjs&local_path=./nodejs/src/index.ts#HttpClientController]
 schema:
   type: "object"
+  additionalProperties: false
   examples:
     - baseUrl: https://jsonplaceholder.typicode.com
       headers: { Authorization: Bearer token }
@@ -297,11 +313,15 @@ schema:
       minimum: 1
       default: 10000
       description: "Default timeout in milliseconds"
-    followRedirects:
-      title: Follow Redirects
-      type: "boolean"
-      default: true
-      description: "Whether redirects should be followed automatically."
+    maxRedirects:
+      title: Max Redirects
+      type: integer
+      minimum: 0
+      default: 5
+      description: >-
+        How many redirects a request follows before raising
+        `ERR_HTTP_TOO_MANY_REDIRECTS`; 0 returns the first redirect response
+        as it is. An individual request overrides it.
     throwOnHttpError:
       title: Throw On HTTP Error
       type: "boolean"
@@ -418,10 +438,11 @@ metadata:
   description: >-
     Performs an outbound HTTP call — GET, POST, PUT, PATCH, DELETE or any other method
     — with the URL, query parameters, headers and body supplied per invocation. The
-    body may be text, JSON, raw bytes or a byte stream. Returns the status,
-    lowercase-keyed headers and a body read as JSON, text, bytes or a stream. Which
-    statuses count as success and which are worth retrying are declared per request,
-    with exponential backoff and Retry-After honoured.
+    body may be text, JSON, raw bytes or a byte stream. Returns the final URL after
+    redirects, the status, lowercase-keyed headers and a body read as JSON, text,
+    bytes or a stream. Redirects are followed first; which final statuses count as
+    success and which are worth retrying are declared per request, with exponential
+    backoff and Retry-After honoured.
 capability: Telo.Invocable
 # The call contract. The request-parameter shape is spelled in two places that
 # say different things: HERE it is what a CALLER may pass, and on `inputs:` below
@@ -440,7 +461,9 @@ inputType:
     properties:
       url:
         type: string
-        description: Absolute URL, or a path resolved against the client's base URL.
+        description: >-
+          Absolute URL, or a path resolved against the client's base URL. A fragment is
+          never sent.
       method: { type: string, description: HTTP method. Defaults to GET. }
       query:
         type: object
@@ -497,11 +520,87 @@ throws:
         reads the server's own explanation rather than a status line.
     ERR_HTTP_BODY_NOT_REPLAYABLE:
       description: >-
-        A retry or a credential re-send needed the request body a second time and it
-        was a consumed stream. Raised rather than re-sending nothing, which would
-        succeed against an empty payload.
+        A retry, a credential re-send or a redirect needed the request body a second
+        time and it was a consumed stream. Raised rather than re-sending nothing,
+        which would succeed against an empty payload.
+    ERR_HTTP_URL_INVALID:
+      description: >-
+        The assembled request URL is not a URL, so nothing was sent. Terminal. Names
+        the URL text with any credentials replaced.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url]
+        properties:
+          url: { type: string, description: The URL text, userinfo redacted. }
+    ERR_HTTP_BODY_INVALID:
+      description: >-
+        A response arrived but its body could not be read as JSON, which its media
+        type declared. Terminal: never retried, since the peer already answered.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, status, contentType, reason]
+        properties:
+          url: { type: string, description: The URL that answered. }
+          status: { type: integer }
+          contentType: { type: string, description: The response's content type, empty when none. }
+          reason: { type: string, description: The parser's message. }
     ERR_HTTP_CLASSIFIER_INVALID:
       description: A `success` or `retryOn` predicate evaluated to something other than a boolean.
+    ERR_HTTP_REDIRECT_INVALID:
+      description: >-
+        A redirect's `Location` does not resolve to an http or https URL against the
+        URL that answered with it.
+    ERR_HTTP_TOO_MANY_REDIRECTS:
+      description: >-
+        The response after `maxRedirects` redirects was still a redirect. Terminal:
+        never retried. Carries the last URL requested, its status, the raw
+        `Location` and the limit.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, status, location, redirects]
+        properties:
+          url: { type: string, description: The last URL requested. }
+          status: { type: integer, description: The redirect status that answered it. }
+          location: { type: string, description: The `Location` header as sent. }
+          redirects: { type: integer, description: The limit that was reached. }
+    ERR_NETWORK_UNREACHABLE:
+      description: >-
+        The request never reached the peer: name resolution, connecting, a reset or
+        TLS failed. Retried under `retry`.
+      data:
+        type: object
+        additionalProperties: false
+        required: [operation, url, host, reason, cause]
+        properties:
+          operation: { type: string, description: What was being attempted. }
+          url: { type: string, description: The URL being requested when it failed. }
+          host: { type: string }
+          port: { type: integer }
+          reason:
+            type: string
+            enum: [name-resolution, connection-refused, connection-reset, host-unreachable, connect-timeout, tls, other]
+            description: The portable reason, the same on every platform.
+          cause: { type: string, description: The platform's own code, for diagnosis. }
+          detail: { type: string, description: The underlying error's message. }
+          resource: { type: string }
+          setting: { type: string }
+    ERR_NETWORK_TIMEOUT:
+      description: >-
+        The request's `timeout` elapsed — connecting, waiting or reading the body,
+        across every redirect it followed. The server may have acted on the
+        request; the outcome is unknown. Retried under `retry`.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, host, timeout]
+        properties:
+          url: { type: string, description: The URL being requested when the time ran out. }
+          host: { type: string }
+          port: { type: integer }
+          timeout: { x-telo-type: Telo.Duration, description: The timeout that elapsed. }
     ERR_INVOKE_CANCELLED:
       description: The caller's cancellation token was signalled before or during the request.
 outputType:
@@ -509,8 +608,13 @@ outputType:
   schema:
     type: object
     additionalProperties: false
-    required: [status, headers, body]
+    required: [url, status, headers, body]
     properties:
+      url:
+        description: >-
+          The URL the response came from: the last one requested, after redirects,
+          without a fragment.
+        x-telo-type: Telo.Url
       status: { type: integer, description: HTTP response status code. }
       headers:
         type: object
@@ -537,7 +641,15 @@ schema:
       title: Timeout
       type: "integer"
       minimum: 1
-      description: "Overrides the client or default timeout (in ms)"
+      description: "Overrides the client or default timeout (in ms). It covers the whole call, every redirect included."
+    maxRedirects:
+      title: Max Redirects
+      type: integer
+      minimum: 0
+      description: >-
+        Overrides the client's limit (default 5). Redirect statuses 301, 302, 303,
+        307 and 308 carrying a `Location` are followed before `success` judges the
+        response; 0 returns the first one as it is.
     throwOnHttpError:
       title: Throw On HTTP Error
       type: "boolean"
@@ -549,12 +661,10 @@ schema:
     success:
       title: Success
       description: >-
-        Which responses count as successful — a list of status codes, or a CEL
-        boolean over `status`, `headers` and `body`. Defaults to `status < 400`.
-        A successful response is never retried and is never followed as a
-        redirect, which is what lets a resumable upload declare
-        `success: [200, 201, 308]` and have its 308 returned rather than chased.
-        `body` is null when the response is streamed, so a predicate reading it
+        Which final responses count as successful — a list of status codes, or a
+        CEL boolean over `status`, `headers` and `body`. Defaults to `status < 400`.
+        It judges the response after redirects are followed, and a successful
+        response is never retried. `body` is null when the response is streamed, so a predicate reading it
         must guard for null — the analyzer requires the guard.
       anyOf:
         - { type: array, items: { type: integer } }
@@ -593,11 +703,12 @@ schema:
       # cannot, since a branch only ever sees its own `properties`.
       $ref: "telo://manifest#/$defs/RetryPolicy"
       description: >-
-        How a retryable failure is re-attempted. Network failures are retried
-        whatever `retryOn` says; a response is retried when `retryOn` accepts it.
-        `retryAfter` and `nonRetryable` read each failure as `error`: a network
-        failure under its own code (`TIMEOUT`, `CONNECTION_REFUSED`, …) with
-        `data.url`, and a retried response as `ERR_HTTP_STATUS` with `data`
+        How a retryable failure is re-attempted. Network failures
+        (`ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_TIMEOUT`) are retried whatever
+        `retryOn` says; a response is retried when `retryOn` accepts it. Each
+        attempt follows the whole redirect chain. `retryAfter` and `nonRetryable`
+        read each failure as `error`: a network failure under its code with its
+        `data` (`url`, and `reason` for the first), and a retried response as `ERR_HTTP_STATUS` with `data`
         holding its `status`, `url`, `headers` and `body` (null when streamed).
         A duration `retryAfter` yields is waited instead of both the backoff and
         the `Retry-After` header, capped by `maxDelay`.

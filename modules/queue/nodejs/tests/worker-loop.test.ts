@@ -9,7 +9,7 @@ import {
   type InvokeContext,
   type Logger,
 } from "@telorun/sdk";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DecodedMessage } from "../src/queue-operation.js";
 import type {
   ClaimedMessage,
@@ -72,6 +72,12 @@ class FakeStore implements QueueStore {
   async stats() {
     return { pending: 0, scheduled: 0, running: 0, dead: 0, oldestPendingAge: null, exact: true };
   }
+  /** Work is left while messages are unclaimed or `hasWorkAnswers` says so. */
+  hasWorkAnswers: boolean[] = [];
+  async hasWork() {
+    this.calls.push(["hasWork"]);
+    return this.hasWorkAnswers.shift() ?? this.queue.length > 0;
+  }
   settlements() {
     return this.calls.filter(([what]) => what === "complete" || what === "release" || what === "kill");
   }
@@ -102,6 +108,7 @@ const policy = (overrides: Partial<WorkerPolicy> = {}): WorkerPolicy => ({
 
 interface Recorded {
   warnings: string[];
+  warningEvents: Array<string | undefined>;
   handled: Array<{ delivery: Delivery; message: unknown }>;
   dead: Array<{ message: unknown; error: QueueError }>;
 }
@@ -113,10 +120,15 @@ function host(
     onDead?: ((error: QueueError) => Promise<unknown>) | null;
     read?: (message: ClaimedMessage) => DecodedMessage;
     retryAfterMs?: (err: unknown) => number | undefined;
+    deferMs?: (delivery: Delivery, message: unknown, result: unknown) => number | undefined;
   } = {},
 ): { host: WorkerHost; recorded: Recorded } {
-  const recorded: Recorded = { warnings: [], handled: [], dead: [] };
-  const log: Logger = { ...NOOP_LOGGER, warn: (message: string) => void recorded.warnings.push(message) };
+  const recorded: Recorded = { warnings: [], warningEvents: [], handled: [], dead: [] };
+  const log: Logger = { ...NOOP_LOGGER, warn: (message: string, attributes?: unknown, options?: { eventName?: string }) => {
+      recorded.warnings.push(message);
+      recorded.warningEvents.push(options?.eventName);
+    },
+  };
   const onDead = behaviour.onDead === undefined ? async () => undefined : behaviour.onDead;
   return {
     recorded,
@@ -139,6 +151,7 @@ function host(
               return onDead(error);
             },
           }),
+      ...(behaviour.deferMs ? { deferMs: behaviour.deferMs } : {}),
       retryAfterMs: behaviour.retryAfterMs ?? (() => undefined),
       random: () => 0.5,
     },
@@ -440,6 +453,89 @@ describe("Queue.Worker delivery outcomes", () => {
     expect(store.calls.filter(([what]) => what === "claim-failed")).toHaveLength(2);
     expect(store.settlements()).toEqual([["complete", "c1"]]);
     expect(recorded.warnings.filter((w) => w.includes("claiming from the queue failed"))).toHaveLength(2);
+  });
+});
+
+describe("Queue.Worker defer", () => {
+  it("hands a deferred delivery back after the wait, its attempt not counted, seeing the handler's result", async () => {
+    const store = new FakeStore([claimed({ attempt: 3 })]);
+    const seen: unknown[] = [];
+    const { host: h } = host(store, {
+      handler: async () => ({ ready: false }),
+      deferMs: (_delivery, _message, result) => {
+        seen.push(result);
+        return 2_000;
+      },
+    });
+    await runUntil(worker(store, h), store);
+    const [[what, , release]] = store.settlements() as [[string, string, ReleaseRequest]];
+    expect(what).toBe("release");
+    expect(ms(release.visibleAfter)).toBe(2_000);
+    expect(release).toMatchObject({ giveBack: true, error: null });
+    expect(seen).toEqual([{ ready: false }]);
+  });
+
+  it("completes a delivery whose defer answers nothing", async () => {
+    const store = new FakeStore([claimed()]);
+    const { host: h } = host(store, { deferMs: () => undefined });
+    await runUntil(worker(store, h), store);
+    expect(store.settlements()).toEqual([["complete", "c1"]]);
+  });
+
+  it("treats a defer that throws as the attempt's failure", async () => {
+    const store = new FakeStore([claimed()]);
+    const { host: h } = host(store, {
+      deferMs: () => {
+        throw new InvokeError("ERR_QUEUE_DEFER_INVALID", "not a duration");
+      },
+    });
+    await runUntil(worker(store, h), store);
+    const [[what, , release]] = store.settlements() as [[string, string, ReleaseRequest]];
+    expect(what).toBe("release");
+    expect(release.error).toMatchObject({ code: "ERR_QUEUE_DEFER_INVALID" });
+    expect(release.giveBack).toBe(false);
+  });
+});
+
+describe("Queue.Drain", () => {
+  it("drains once the queue is processed and the store holds no work, counting outcomes", async () => {
+    const store = new FakeStore([claimed(), claimed({ id: "m2", claim: "c2" })]);
+    const { host: h } = host(store);
+    const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, true);
+    loops.push(loop);
+    loop.start();
+    await loop.drained;
+    expect(store.settlements()).toEqual([["complete", "c1"], ["complete", "c2"]]);
+    expect(loop.counts).toEqual({ completed: 2, deferred: 0, retried: 0, dead: 0 });
+  });
+
+  it("keeps polling while the store still reports work, such as a message scheduled for later", async () => {
+    const store = new FakeStore([]);
+    store.hasWorkAnswers = [true, true, false];
+    const { host: h } = host(store);
+    const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, true);
+    loops.push(loop);
+    loop.start();
+    await loop.drained;
+    expect(store.calls.filter(([what]) => what === "hasWork")).toHaveLength(3);
+  });
+
+  it("warns once, as queue.drain.blocked, when work stays left and nothing can be claimed", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = new FakeStore([]);
+      store.hasWorkAnswers = [...Array(40).fill(true), false];
+      const { host: h, recorded } = host(store);
+      const loop = new WorkerLoop("Queue.Drain \"test\"", policy(), h, true);
+      loops.push(loop);
+      loop.start();
+      await vi.advanceTimersByTimeAsync(120_000);
+      await loop.drained;
+      expect(recorded.warningEvents).toEqual(["queue.drain.blocked"]);
+      expect(recorded.warnings[0]).toContain("dead message in a grouped queue parks its group");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

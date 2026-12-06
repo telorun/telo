@@ -2,6 +2,7 @@ import { isCelRecord, isCompiledValue } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import {
   celPlaceholderForSchema,
+  composeStoodIn,
   memberSlotSchemas,
   membersSlotOf,
   type ExternalSchemaResolver,
@@ -190,7 +191,12 @@ export function stripCompiledValues(
           );
         }
         if (members) {
-          const built = members.codec.compose(out);
+          const stoodIn = new Set(
+            Object.entries(value as Record<string, unknown>)
+              .filter(([, val]) => (isCompiledValue(val) || isTaggedSentinel(val)) && readStandIn(val)?.kind === "stand-in")
+              .map(([k]) => k),
+          );
+          const built = composeStoodIn(members, out, stoodIn);
           return "value" in built ? built.value : out;
         }
         return out;

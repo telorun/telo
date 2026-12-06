@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: NonStreamableMatch, version: 1.0.0 }
+imports: { Xml: ../../ }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: read
+    invoke:
+      kind: Xml.Records
+      match: "url[2]"
+      fields: { loc: { select: loc, type: text } }
+    inputs: { content: "<r/>" }

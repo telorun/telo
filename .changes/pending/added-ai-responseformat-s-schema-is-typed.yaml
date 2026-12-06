@@ -1,0 +1,4 @@
+units:
+  modules/ai: Added
+body: Ai.ResponseFormat's schema is typed as a JSON Schema, so a misspelled type or
+  keyword value is refused by telo check.

@@ -19,9 +19,12 @@ import type { ClaimedMessage, QueueError, QueueStore, SettleOutcome } from "./qu
 
 export const ERR_QUEUE_TIMEOUT = "ERR_QUEUE_TIMEOUT";
 export const ERR_QUEUE_LEASE_EXPIRED = "ERR_QUEUE_LEASE_EXPIRED";
+export const ERR_QUEUE_DEFER_INVALID = "ERR_QUEUE_DEFER_INVALID";
 
 /** How often an idle worker asks for work: from the first, doubling to the last. */
 const IDLE_POLL_MS = { first: 50, max: 1_000 };
+/** Idle polls of a drain, each finding work left and nothing claimable, before it says it is waiting. */
+const BLOCKED_DRAIN_POLLS = 15;
 /** How a worker backs off a store that fails: from the first, doubling to the last. */
 const OUTAGE_BACKOFF_MS = { first: 250, max: 30_000 };
 /** How long a handler cancelled at shutdown, after its message was handed back,
@@ -67,6 +70,10 @@ export interface WorkerHost {
     error: QueueError,
     ctx: InvokeContext,
   ) => Promise<unknown>;
+  /** How long to defer the delivery after its handler returned `result`, in ms,
+   *  or undefined to complete it. Absent when the consumer declares no `defer`.
+   *  Throws when the expression yields something else. */
+  readonly deferMs?: (delivery: Delivery, message: unknown, result: unknown) => number | undefined;
   /** What the retry policy's `retryAfter` asks to wait after `err`, in ms, or
    *  undefined to keep the computed backoff. */
   retryAfterMs(err: unknown): number | undefined;
@@ -123,7 +130,15 @@ class InFlight {
   }
 }
 
-type RunResult = { ok: true } | { ok: false; error: unknown };
+type RunResult = { ok: true; result: unknown } | { ok: false; error: unknown };
+
+/** What a consumer settled, by outcome. */
+export interface DeliveryCounts {
+  completed: number;
+  deferred: number;
+  retried: number;
+  dead: number;
+}
 
 /**
  * Queue.Worker's delivery loop: claims while there is room, runs each
@@ -138,13 +153,23 @@ export class WorkerLoop {
   private loopDone: Promise<void> | undefined;
   private wake: (() => void) | undefined;
   private readonly claimSource: CancellationSource;
+  readonly counts: DeliveryCounts = { completed: 0, deferred: 0, retried: 0, dead: 0 };
+  /** Settles once, when `untilEmpty` and the queue held no work. */
+  readonly drained: Promise<void>;
+  private markDrained!: () => void;
 
+  /**
+   * `untilEmpty`: stop claiming and settle `drained` once nothing is in flight
+   * here and the store answers that no message is pending, scheduled or running.
+   */
   constructor(
     private readonly label: string,
     private readonly policy: WorkerPolicy,
     private readonly host: WorkerHost,
+    private readonly untilEmpty = false,
   ) {
     this.claimSource = host.createCancellationSource();
+    this.drained = new Promise((resolve) => (this.markDrained = resolve));
   }
 
   /** Start claiming. */
@@ -210,6 +235,7 @@ export class WorkerLoop {
   private async loop(): Promise<void> {
     let idleMs = 0;
     let failures = 0;
+    let blockedPolls = 0;
     while (!this.stopping) {
       const room = this.policy.concurrency - this.inFlight.size;
       if (room <= 0) {
@@ -245,17 +271,52 @@ export class WorkerLoop {
         failures = 0;
       }
       if (claimed.length === 0) {
+        if (this.untilEmpty && this.inFlight.size === 0) {
+          if (!(await this.anyWork())) {
+            this.markDrained();
+            return;
+          }
+          // Waiting is right (a message scheduled for later, a lease running out
+          // elsewhere), but a parked group never ends it, so say so once.
+          if (++blockedPolls === BLOCKED_DRAIN_POLLS) this.warnBlocked();
+        }
         idleMs = idleMs === 0 ? IDLE_POLL_MS.first : Math.min(IDLE_POLL_MS.max, idleMs * 2);
         await this.pause(idleMs);
         continue;
       }
       idleMs = 0;
+      blockedPolls = 0;
       if (this.stopping) {
         // Claimed while the worker was stopping: handed straight back unrun.
         await Promise.all(claimed.map((message) => this.handBackUnrun(message)));
         return;
       }
       for (const message of claimed) this.begin(message, claimedAt);
+    }
+  }
+
+  private warnBlocked(): void {
+    this.host.log.warn(
+      `${this.label}: the queue still holds work but no message can be claimed, so the drain keeps waiting. ` +
+        `A message scheduled for later or leased elsewhere ends it by itself; a dead message in a grouped ` +
+        `queue parks its group until it is requeued or cancelled.`,
+      { "telo.queue.drain.polls": BLOCKED_DRAIN_POLLS },
+      { eventName: "queue.drain.blocked" },
+    );
+  }
+
+  /** Whether the store holds work; a store failure is reported and counts as
+   *  work, so a drain never ends on an answer it did not get. */
+  private async anyWork(): Promise<boolean> {
+    const { store } = this.host;
+    if (!store.hasWork) throw new Error(`${this.label}: the store has no hasWork, which a drain needs.`);
+    try {
+      return await store.hasWork(this.host.rootContext(this.claimSource));
+    } catch (err) {
+      if (!this.stopping) {
+        this.host.log.warn(`${this.label}: asking the queue whether work is left failed`, {}, { error: err });
+      }
+      return true;
     }
   }
 
@@ -335,23 +396,45 @@ export class WorkerLoop {
     }
     const run = await this.runBounded(flight, base, (ctx) => this.host.runHandler(flight.delivery, value, ctx));
     if (flight.ending) return "cancelled";
-    if (run.ok) {
-      await this.settle(flight, "complete", (ctx) => this.host.store.complete(message.claim, ctx));
+    let outcome: RunResult = run;
+    if (run.ok && this.host.deferMs) {
+      try {
+        const waitMs = this.host.deferMs(flight.delivery, value, run.result);
+        if (waitMs !== undefined) {
+          const settled = await this.settle(flight, "defer", (ctx) =>
+            this.host.store.release(
+              message.claim,
+              { visibleAfter: durationOfMs(waitMs), error: null, giveBack: true },
+              ctx,
+            ),
+          );
+          if (settled) this.counts.deferred++;
+          return "ok";
+        }
+      } catch (err) {
+        outcome = { ok: false, error: err };
+      }
+    }
+    if (outcome.ok) {
+      if (await this.settle(flight, "complete", (ctx) => this.host.store.complete(message.claim, ctx))) {
+        this.counts.completed++;
+      }
       return "ok";
     }
-    const failure = run.error;
+    const failure = outcome.error;
     const error = queueErrorOf(failure);
     if (!isRetryable(failure, this.policy.retry.nonRetryable) || message.attempt >= this.budget) {
       return this.dead(flight, base, value, error);
     }
     const waitMs = this.retryWaitMs(flight, failure, message.attempt - 1);
-    await this.settle(flight, "release", (ctx) =>
+    const released = await this.settle(flight, "release", (ctx) =>
       this.host.store.release(
         message.claim,
         { visibleAfter: durationOfMs(waitMs), error, giveBack: false },
         ctx,
       ),
     );
+    if (released) this.counts.retried++;
     return "failed";
   }
 
@@ -396,6 +479,7 @@ export class WorkerLoop {
     }
     const settled = await this.settle(flight, "kill", (ctx) => this.host.store.kill(message.claim, error, ctx));
     if (settled) {
+      this.counts.dead++;
       this.host.log.warn(`${this.label}: message dead-lettered — ${error.message}`, {
         ...this.attributes(flight),
         "error.type": error.code,
@@ -422,8 +506,8 @@ export class WorkerLoop {
       source.cancel("queue attempt timeout");
     }, this.policy.timeoutMs);
     try {
-      await call(deriveContext(base, { cancellation: source.token }));
-      return timedOut && !flight.ending ? { ok: false, error: this.timeoutError(flight) } : { ok: true };
+      const result = await call(deriveContext(base, { cancellation: source.token }));
+      return timedOut && !flight.ending ? { ok: false, error: this.timeoutError(flight) } : { ok: true, result };
     } catch (err) {
       return { ok: false, error: timedOut && !flight.ending ? this.timeoutError(flight) : err };
     } finally {

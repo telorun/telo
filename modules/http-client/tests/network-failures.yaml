@@ -1,0 +1,120 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientNetworkFailuresTest
+  version: 1.0.0
+  description: >-
+    A request that never reaches the peer raises ERR_NETWORK_UNREACHABLE with a
+    portable `data.reason`, one whose timeout elapses raises ERR_NETWORK_TIMEOUT
+    with the timeout it hit, and a `catches` clause naming either code checks clean.
+imports: { Http: ../, Server: ../../http-server, Timer: ../../timer, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Timer.Delay
+metadata: { name: hold }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /slow, method: GET }
+        handler: !ref hold
+        inputs: { duration: 10s }
+        returns: [{ status: 200 }]
+      # A route answering a network failure by its code.
+      - request: { path: /proxy, method: GET }
+        handler: { kind: Http.Request }
+        inputs: { url: "http://127.0.0.1:1/x" }
+        returns: [{ status: 200 }]
+        catches:
+          - when: !cel "error.code == 'ERR_NETWORK_UNREACHABLE'"
+            status: 502
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { reason: !cel "error.data.reason" }
+          - { status: 500 }
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets:
+  - !ref srv
+steps:
+  # Nothing listens on port 1. A literal is needed: a port the kernel assigns and
+  # nothing claims closes connections (a reset), where a refusal is what is asserted.
+  - name: refused
+    try:
+      - name: call
+        invoke: { kind: Http.Request }
+        inputs: { url: "http://127.0.0.1:1/x" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_NETWORK_UNREACHABLE. }
+    catch:
+      - name: assertRefused
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "{'code': error.code, 'reason': error.data.reason, 'url': error.data.url, 'host': error.data.host, 'port': error.data.port}"
+          expected: { code: ERR_NETWORK_UNREACHABLE, reason: connection-refused, url: "http://127.0.0.1:1/x", host: 127.0.0.1, port: 1 }
+  - name: invalidUrl
+    try:
+      - name: call
+        invoke: { kind: Http.Request }
+        inputs: { url: "http://user:secret@/x" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_URL_INVALID. }
+    catch:
+      - name: assertInvalidUrl
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "{'code': error.code, 'url': error.data.url, 'redacted': !error.message.contains('secret')}"
+          expected: { code: ERR_HTTP_URL_INVALID, url: "http://***@/x", redacted: true }
+  - name: notAUrl
+    try:
+      - { name: call, invoke: { kind: Http.Request }, inputs: { url: not-a-url } }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_URL_INVALID. }
+    catch:
+      - name: assertNotAUrl
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "{'code': error.code, 'url': error.data.url}"
+          expected: { code: ERR_HTTP_URL_INVALID, url: not-a-url }
+  # `.invalid` never resolves (RFC 6761).
+  - name: unresolved
+    try:
+      - name: call
+        invoke: { kind: Http.Request }
+        inputs: { url: "http://acme.invalid/x" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_NETWORK_UNREACHABLE. }
+    catch:
+      - name: assertUnresolved
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "{'code': error.code, 'reason': error.data.reason}"
+          expected: { code: ERR_NETWORK_UNREACHABLE, reason: name-resolution }
+  - name: slow
+    try:
+      - name: call
+        invoke: { kind: Http.Request, timeout: 300 }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/slow" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_NETWORK_TIMEOUT. }
+    catch:
+      - name: assertSlow
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "{'code': error.code, 'timeout': string(error.data.timeout), 'host': error.data.host}"
+          expected: { code: ERR_NETWORK_TIMEOUT, timeout: 0.3s, host: 127.0.0.1 }
+  - name: proxied
+    invoke: { kind: Http.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/proxy" }
+  - name: assertProxied
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'status': steps.proxied.result.status, 'body': steps.proxied.result.body}"
+      expected: { status: 502, body: { reason: connection-refused } }

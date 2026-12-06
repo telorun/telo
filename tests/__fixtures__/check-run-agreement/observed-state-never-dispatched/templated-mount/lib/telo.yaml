@@ -1,0 +1,17 @@
+# A templated mount mapping its entry's observed state: the mount is never
+# dispatched, so its `status:` is the one refusal, whatever `observed:` says.
+kind: Telo.Library
+metadata: { name: NeverDispatchedTemplatedMount }
+imports: { Kinds: ../../../scope-members/kinds }
+exports: { kinds: [Plate] }
+---
+kind: Telo.Definition
+metadata: { name: Plate }
+capability: Telo.Mount
+schema: { type: object, properties: {} }
+status: { type: object, properties: { total: { type: integer } } }
+resources:
+  - { kind: Kinds.Counter, metadata: { name: counter } }
+mount: !ref counter
+observed:
+  total: !cel "resources.counter.status.runs"

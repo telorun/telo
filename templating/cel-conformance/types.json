@@ -1799,7 +1799,7 @@
           "diagnostics": [
             {
               "code": "CEL_TYPE_ERROR",
-              "message": "null holds no elements"
+              "message": "null holds no members"
             }
           ],
           "calls": [],
@@ -2217,7 +2217,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2262,7 +2264,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2310,7 +2314,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2320,7 +2326,7 @@
       "expect": {
         "check": {
           "diagnostics": [],
-          "type": "string",
+          "type": "list<string>",
           "calls": [],
           "regions": [
             {
@@ -2333,7 +2339,9 @@
           ],
           "volatile": false
         },
-        "value": "require"
+        "value": [
+          "require"
+        ]
       }
     },
     {
@@ -2355,7 +2363,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2400,7 +2410,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2445,7 +2457,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2496,7 +2510,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2543,7 +2559,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2592,7 +2610,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2604,7 +2624,7 @@
           "diagnostics": [
             {
               "code": "CEL_UNKNOWN_FIELD",
-              "message": "\"nope\" is not a field of Telo.Url (fields: scheme, host, port, user, password, path, query)"
+              "message": "\"nope\" is not a field of Telo.Url (fields: scheme, host, port, user, password, path, query, fragment)"
             }
           ],
           "calls": [],
@@ -2646,7 +2666,9 @@
               "value": "5432"
             },
             "query": {
-              "sslmode": "require"
+              "sslmode": [
+                "require"
+              ]
             },
             "scheme": "postgres",
             "user": "app"
@@ -2679,7 +2701,7 @@
           ],
           "volatile": false
         },
-        "value": "string({\"$cel\":\"host\",\"type\":\"Telo.Url\",\"value\":{\"host\":\"db.internal\",\"path\":\"/orders\",\"port\":{\"$telo\":\"int\",\"value\":\"5432\"},\"query\":{\"sslmode\":\"require\"},\"scheme\":\"postgres\",\"user\":\"app\"}})"
+        "value": "string({\"$cel\":\"host\",\"type\":\"Telo.Url\",\"value\":{\"host\":\"db.internal\",\"path\":\"/orders\",\"port\":{\"$telo\":\"int\",\"value\":\"5432\"},\"query\":{\"sslmode\":[\"require\"]},\"scheme\":\"postgres\",\"user\":\"app\"}})"
       }
     },
     {

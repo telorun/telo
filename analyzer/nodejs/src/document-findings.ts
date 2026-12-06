@@ -55,6 +55,7 @@ import { validateControllerSelectorDocuments, validateModuleDocumentArtifact } f
 import { validateKindDocumentMetadata, validateModuleDocumentMetadata } from "./validate-module-metadata.js";
 import { validateNativeEntries } from "./validate-native-entries.js";
 import { validateProviderCoherence } from "./validate-provider-coherence.js";
+import { validateObservedStateMapping } from "./validate-observed-state-mapping.js";
 import { validateTemplateBodyReferenceForms } from "./validate-reference-forms.js";
 import { validateRequires, type ValidateRequiresOptions } from "./validate-requires.js";
 import { untaggedInterpolationInLibraries } from "./untagged-interpolation.js";
@@ -96,6 +97,11 @@ export const KIND_STAGES: readonly KindStage[] = [
   { name: "extends", run: (kinds, { defs, aliases, rootModules }) => validateExtends([...kinds], defs, aliases, rootModules) },
   { name: "baseMapping", run: (kinds, { defs, aliases, rootModules }) => validateBaseMapping([...kinds], defs, aliases, rootModules) },
   { name: "providerCoherence", run: (kinds, { defs, aliases, rootModules }) => validateProviderCoherence([...kinds], defs, aliases, rootModules) },
+  {
+    name: "observedStateMapping",
+    run: (kinds, { defs, aliases, aliasesByModule, rootModules }) =>
+      validateObservedStateMapping(kinds, defs, aliases, aliasesByModule, rootModules),
+  },
   {
     name: "bodyReferenceForms",
     run: (kinds, { defs, aliases, aliasesByModule }) => validateTemplateBodyReferenceForms([...kinds], defs, aliases, aliasesByModule),

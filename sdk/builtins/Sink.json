@@ -6,5 +6,6 @@
   },
   "capability": "Telo.Sink",
   "declarable": true,
-  "throwsAllowed": false
+  "throwsAllowed": false,
+  "observedState": "none"
 }

@@ -8,6 +8,7 @@ describe("a template instance's resources record", () => {
   it("gathers a family's members under its name by element key, and layers over the module's readings", () => {
     const record = new TemplateBodyResources();
     record.declareFamilies(
+      ["crons", "slots", "ops"],
       places([
         ["crons['a']", { family: "crons", keys: ["a"] }],
         ["slots[0]", { family: "slots", keys: [0] }],
@@ -33,7 +34,7 @@ describe("a template instance's resources record", () => {
     const first = new TemplateBodyResources();
     const second = new TemplateBodyResources();
     for (const record of [first, second]) {
-      record.declareFamilies(places([["f['k']", { family: "f", keys: ["k"] }]]));
+      record.declareFamilies(["f"], places([["f['k']", { family: "f", keys: ["k"] }]]));
       record.publish("f['k']", { v: 1 });
       record.publish("plain", { v: 1 });
     }
@@ -67,7 +68,7 @@ describe("a template instance's resources record", () => {
       const record = new TemplateBodyResources();
       const table = new Map<string, FamilyPlace>();
       for (let i = 0; i < members; i++) table.set(`f['k${i}']`, { family: "f", keys: [`k${i}`] });
-      record.declareFamilies(table);
+      record.declareFamilies(["f"], table);
       const start = performance.now();
       for (let round = 0; round < 3; round++) {
         for (const name of table.keys()) record.publish(name, { status: { round } });

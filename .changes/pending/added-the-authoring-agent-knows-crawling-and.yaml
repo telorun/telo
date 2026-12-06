@@ -1,0 +1,7 @@
+units:
+  apps/authoring-agent: Added
+body: "The authoring agent knows crawling and typed extraction: a Telo.Url's query
+  lists, fragment and resolve(href) read with .?, XPath and XSLT-pattern selectors with
+  their namespace map, HTTP redirects (maxRedirects) and the two network failure codes,
+  and the url, xml, sitemap, robots and crawl modules with Ai.StructuredOutput,
+  Queue.Drain and defer."

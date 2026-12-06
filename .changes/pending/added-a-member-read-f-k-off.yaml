@@ -1,0 +1,13 @@
+units:
+  cel: Added
+  templating: Added
+body: "A member read (`.f`, `[k]`) off any value that may be null is now
+  `CEL_NULLABLE_ACCESS`, not only one off a plain chain: a function's result declaring a
+  nullable return (`url.resolve(href).host`, a module function with a nullable
+  `returns`), an indexed element whose type admits null (`rows[0].v`), a conditional or
+  a `cel.bind` result. This is a break: such reads checked clean before. A guard still
+  proves only a plain chain, so repair one with a presence read
+  (`url.resolve(href).?host.orValue('')`) or a binding (`cel.bind(u, url.resolve(href),
+  u != null ? u.host : '')`); the message names both. A presence read (`.?f`, `[?k]`,
+  `has(x.f)`) is never reported, a chain's included, and an operand typed exactly `null`
+  is `CEL_TYPE_ERROR` \"null holds no members\" in every form."

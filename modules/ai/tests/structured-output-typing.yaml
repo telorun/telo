@@ -1,0 +1,36 @@
+kind: Telo.Application
+metadata:
+  name: StructuredOutputTypingTest
+  version: 1.0.0
+  description: >-
+    The object an Ai.StructuredOutput returns is typed from its schema, and a schema
+    that is not an object at its root is refused both by telo check and at creation, and
+    a response format whose schema is not a JSON Schema is refused by telo check.
+imports: { Assert: ../../assert }
+targets:
+  - !ref misspelledMember
+  - !ref rootNotObject
+  - !ref responseFormatType
+---
+kind: Assert.Manifest
+metadata: { name: misspelledMember }
+source: ./__fixtures__/structured-output-typo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "pirce" }
+---
+kind: Assert.Manifest
+metadata: { name: rootNotObject }
+source: ./__fixtures__/structured-output-root-not-object.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.StructuredOutput/extract: asks for an answer whose schema is not an object at its root."
+  runFails: asks for an answer whose schema is not an object at its root
+---
+kind: Assert.Manifest
+metadata: { name: responseFormatType }
+source: ./__fixtures__/response-format-typo.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/responseFormat/schema/type must be equal to one of the allowed values" }

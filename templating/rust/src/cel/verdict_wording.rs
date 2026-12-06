@@ -4,7 +4,7 @@
 //! The engine judges every member read, operand and nullable read; this only phrases them.
 //! A read the engine refuses in several branches of a union is one finding listing what
 //! every branch declares. A refused member is named by its whole chain with the members the
-//! node declares, unless it is declared absent; a nullable read by the value and the member read off it; a member read
+//! node declares, unless it is declared absent; a nullable read off a plain chain by the chain and the member read off it; a member read
 //! off a stream by the stream and how to read one. Any other
 //! verdict, and one whose read or node cannot be named, keeps the engine's own words.
 
@@ -14,7 +14,7 @@ use serde_json::json;
 use telorun_cel::{walk_tree, CelCheckCode, CelCheckDiagnostic, CelNode, JsonValue, SchemaDependency, SourceRange};
 use telorun_sdk_core::value_type::members_of;
 
-use crate::cel::analyze::member_read_path;
+use crate::cel::analyze::{member_read_path, plain_dotted_chain};
 
 pub fn worded_verdicts(source: &str, ast: &CelNode, diagnostics: &[CelCheckDiagnostic]) -> Vec<CelCheckDiagnostic> {
     let mut order: Vec<(CelCheckCode, SourceRange)> = Vec::new();
@@ -57,7 +57,7 @@ pub fn worded_verdicts(source: &str, ast: &CelNode, diagnostics: &[CelCheckDiagn
         };
         let message = match (first.code, select.or(index)) {
             (CelCheckCode::UnknownField, Some(read)) if select.is_some() => unknown_member_message(read, group),
-            (CelCheckCode::NullableAccess, Some(read)) => Some(nullable_read_message(source, read)),
+            (CelCheckCode::NullableAccess, Some(read)) => nullable_read_message(source, read),
             _ => stream_read.map(|read| stream_read_message(source, read)),
         };
         if let Some(message) = message {
@@ -128,16 +128,19 @@ fn declared_names(located: Option<&SchemaDependency>) -> Option<Vec<String>> {
     })
 }
 
-fn nullable_read_message(source: &str, read: &CelNode) -> String {
+/// A nullable read off a plain chain, with its guard; a read off any other operand keeps the
+/// engine's words, which name the repairs a guard cannot give it.
+fn nullable_read_message(source: &str, read: &CelNode) -> Option<String> {
     let (operand, access) = match read {
         CelNode::Select(select) => (&select.operand, format!(".{}", select.field)),
         CelNode::Index(index) => (&index.operand, "[index]".to_string()),
         _ => unreachable!("a nullable read is a select or an index"),
     };
+    plain_dotted_chain(operand)?;
     let value = utf16_slice(source, operand.range()).trim().to_string();
-    format!(
+    Some(format!(
         "'{value}' may be null — guard it (e.g. '{value} != null && …' or '{value} == null ? … : {value}{access}') before accessing '{access}'"
-    )
+    ))
 }
 
 /// Whether the node a verdict names declares a stream.

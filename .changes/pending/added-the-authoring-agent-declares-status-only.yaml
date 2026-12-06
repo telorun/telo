@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: The authoring agent declares `status:` only on a Service, Runnable, Invocable or
+  Provider kind, reports an Invocable's observed state from `invoke()`, and reads an
+  invocable template's mapped status after its first invocation.

@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Added
+body: The authoring agent writes `observed:` beside `status:` on a templated kind,
+  mapping what its body's entries report onto the kind's observed state.

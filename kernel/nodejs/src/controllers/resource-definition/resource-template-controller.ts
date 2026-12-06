@@ -14,7 +14,9 @@ import {
   implicitEvalSites,
   mergeCelEvalSites,
   NO_CEL_EVAL_SITES,
+  observedEntryReads,
   pathMatchesScope,
+  reportsFromInit,
   resolvedReference,
   schemaDefaults,
   schemaIfJudgement,
@@ -32,13 +34,14 @@ import {
   type EffectiveKind,
 } from "@telorun/analyzer";
 import {
+  hostValueOf,
   isCompiledValue,
   RuntimeError,
   type ResourceDefinition,
   type ResourceManifest,
 } from "@telorun/sdk";
 import { refSentinelTarget } from "@telorun/sdk";
-import { isRefSentinel } from "@telorun/templating";
+import { expansionBody, expansionTagOf, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { celSelfView } from "../../evaluation-context.js";
 import {
   provenanceAlong,
@@ -129,6 +132,36 @@ function readsResources(value: CompiledValue): boolean {
   return (value.refs ?? []).includes("resources");
 }
 
+/** The name of every family a body's `resources:` declares — a `!for-each`
+ *  at a declaration position, through the `!if` / `!switch` choosing it —
+ *  whatever its loop yields, so one that yields nothing is still a family. */
+function declaredFamilyNames(resources: unknown): string[] {
+  const names: string[] = [];
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+      return;
+    }
+    const tag = expansionTagOf(value);
+    if (tag === "for-each") {
+      const name = (expansionBody(value as never).metadata as { name?: unknown } | undefined)?.name;
+      if (typeof name === "string") names.push(name);
+      return;
+    }
+    if (tag !== undefined) {
+      for (const member of Object.values(expansionBody(value as never))) visit(member);
+      return;
+    }
+    // A declaration names no family; a case map holds declarations.
+    if (!value || typeof value !== "object" || isCompiledValue(value) || isTaggedSentinel(value) || "kind" in value) {
+      return;
+    }
+    for (const member of Object.values(value)) visit(member);
+  };
+  visit(resources);
+  return names;
+}
+
 /** What a nested kind's schema says about one body entry: where its own
  *  controller evaluates CEL, and the author-facing schema its step bodies are
  *  read through. */
@@ -208,6 +241,7 @@ export function createTemplateController(definition: {
   mount?: unknown;
   provide?: unknown;
   result?: Record<string, any>;
+  observed?: unknown;
 },
 /** Resolves a body entry's reference positions in the DEFINING module's scope —
  *  the kernel's resource context (`ResourceContextImpl`). Optional for the same
@@ -315,6 +349,40 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
       const bodyResources = new TemplateBodyResources();
       childContext.layerResources?.(bodyResources, () => definingContext.context.resources);
 
+      // `observed:` — the instance's observed state, derived from what its
+      // entries report: evaluated over `self` and the body's own entries each
+      // time an entry it reads publishes, once every entry it reads has a
+      // reading, and reported through the instance's own `setStatus`, so it is
+      // validated, held until the instance starts (a Provider's until its
+      // `init()` returns, an Invocable's until its first invocation) and sticky
+      // as any report is.
+      const observedReads = definition.observed != null ? observedEntryReads(definition.observed) : [];
+      const observedNames = new Set(observedReads.map((read) => read.name));
+      const observesFromInit = reportsFromInit(
+        refPositions.effectiveKindOf(definition as unknown as ResourceDefinition)?.capability,
+      );
+      let observing = false;
+      const publishObserved = async (): Promise<void> => {
+        if (!observing || definition.observed == null) return;
+        if (!observedReads.every((read) => bodyResources.hasReading(read.name, read.status))) return;
+        const status = childContext.expandWith(definition.observed, {
+          self: celSelfView(declaredSelf()),
+          resources: bodyResources.ownRecord(),
+        });
+        // A CEL result crosses to a host reader here.
+        await ctx.setStatus(hostValueOf(status) as Record<string, unknown>);
+      };
+      if (definition.observed != null) {
+        bodyResources.observe((name) => (observedNames.has(name) ? publishObserved() : undefined));
+      }
+      // The instance has started: the kernel dispatched it. Published once; each
+      // later publication follows an entry's.
+      const startObserving = async (): Promise<void> => {
+        if (observing) return;
+        observing = true;
+        await publishObserved();
+      };
+
       // Resolves the live instance of a dispatch target from the child context.
       // Every `resources:` entry is a persistent child created once at init(),
       // so the target is looked up — never re-created — per call.
@@ -363,7 +431,10 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
         for (const family of expansion.families.values()) {
           for (const member of family.members) places.set(member.name, { family: family.name, keys: member.keys });
         }
-        bodyResources.declareFamilies(places);
+        bodyResources.declareFamilies(
+          [...declaredFamilyNames(definition.resources), ...[...expansion.families.values()].map((f) => f.name)],
+          places,
+        );
         return expansion.definition as unknown as Record<string, any>;
       };
 
@@ -639,20 +710,28 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
               }
               registered = true;
             }
+            // A Provider reports from `init()`: what an entry publishes while
+            // the body initializes is held by the kernel until `init()` returns.
+            if (observesFromInit) observing = true;
             await childContext.initializeResources();
+            if (observesFromInit) await publishObserved();
             return { result: undefined, inverse: () => childContext.teardownResources() };
           }),
 
         ...(definition.invoke != null && {
-          invoke: async (inputs: any) => {
+          // Through the child context's invoke chokepoint, as `run:` goes through
+          // its run path, so the entry is traced, counts as started (it may report
+          // `ctx.setStatus` from the call) and is marked completed when it returns.
+          invoke: async (inputs: any, invokeCtx?: InvokeContext) => {
             const invokeTarget = requireTarget(invokeTargetName(), "invoke");
             const entry = dispatchEntry(invokeTarget, "invoke");
             if (!entry.instance?.invoke) {
               throw capabilityError(entry, invokeTarget, "invoke", "Telo.Invocable");
             }
+            await startObserving();
             const invokeInputs =
               body.inputs != null ? expand(body.inputs, { self: celSelfView(declaredSelf()), inputs }) : inputs;
-            const raw = await entry.instance.invoke(invokeInputs);
+            const raw = await childContext.invoke(entry.resource.kind as string, invokeTarget, invokeInputs, invokeCtx);
             if (body.result == null) return raw;
             return expand(body.result, { self: celSelfView(declaredSelf()), result: raw });
           },
@@ -668,6 +747,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
             if (!entry.instance?.run) {
               throw capabilityError(entry, runTarget, "run", "Telo.Runnable");
             }
+            await startObserving();
             await childContext.run(runTarget, invokeCtx);
           },
         }),
@@ -680,6 +760,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
         // exactly as an Application's `targets:` do.
         ...(hasTargets && {
           run: async (invokeCtx?: InvokeContext) => {
+            await startObserving();
             for (const name of startTargets) {
               dispatchEntry(name, "targets");
               await childContext.run(name, invokeCtx);
@@ -698,7 +779,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
             if (target?.invoke) {
               const provideInputs: any =
                 body.inputs != null ? expand(body.inputs, { self: celSelfView(declaredSelf()) }) : {};
-              raw = await target.invoke(provideInputs);
+              raw = await childContext.invoke(entry.resource.kind as string, provideTarget, provideInputs);
             } else if (target?.provide) {
               // `provide()` is parameterless, so there is nowhere for `inputs:` to go.
               if (body.inputs != null) {

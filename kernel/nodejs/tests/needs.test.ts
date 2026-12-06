@@ -376,14 +376,14 @@ needs:
   };
 
   it("joins a value that does not read, or that the slot's scheme refuses, to the application's validation failure as ERR_URL_INVALID, naming the variable and never the value", async () => {
-    const failure = load({ DATABASE_URL: "mysql://root:hunter2@db/app", REPLICA_URL: "postgres://root:s3cret@db/app#top" });
+    const failure = load({ DATABASE_URL: "mysql://root:hunter2@db/app", REPLICA_URL: "postgres://root:s3cret@db:99999/app" });
     await expect(failure).rejects.toMatchObject({ code: "ERR_MANIFEST_VALIDATION_FAILED" });
     const message = ((await failure.catch((e) => e)) as Error).message;
     expect(message).toContain(
       "needs database.url: environment variable DATABASE_URL: ERR_URL_INVALID: not a Telo.Url — its scheme must be one of postgres, postgresql",
     );
     expect(message).toContain(
-      "replica: environment variable REPLICA_URL: ERR_URL_INVALID: not a Telo.Url — it holds a fragment ('#')",
+      "replica: environment variable REPLICA_URL: ERR_URL_INVALID: not a Telo.Url — the WHATWG URL Standard does not read it as a URL",
     );
     expect(message).not.toContain("hunter2");
     expect(message).not.toContain("s3cret");

@@ -1,4 +1,4 @@
-import { celMapFromEntries, isCelMap, type IndexKey } from "@telorun/sdk";
+import { celMapFromEntries, isCelMap, OBSERVED_STATE_KEY, type IndexKey } from "@telorun/sdk";
 
 /** Where a family's member stands: the family's name and the keys of its loops,
  *  outermost first. */
@@ -24,6 +24,12 @@ type Level = Record<string, unknown>;
 export class TemplateBodyResources {
   private readonly local: Level = Object.create(null);
   private places: ReadonlyMap<string, FamilyPlace> = new Map();
+  /** Each declared family's members, by identity — none for an empty family. */
+  private families = new Map<string, readonly string[]>();
+  /** Per family, how many members have not published yet, and how many have no
+   *  observed state in their latest reading. */
+  private unread = new Map<string, number>();
+  private unreported = new Map<string, number>();
   /** Bumped whenever a name is written at the record's top level, which is all a
    *  cached merge depends on beside its base: a family member's update lands
    *  inside a map already held. */
@@ -32,18 +38,82 @@ export class TemplateBodyResources {
   private readonly produced = new WeakSet<object>();
   private override: unknown;
   private overridden = false;
+  /** The latest reading of each entry, by its identity. */
+  private readonly readings = new Map<string, Record<string, unknown>>();
+  private readonly listeners: Array<(name: string) => void | Promise<void>> = [];
 
-  /** The members of every family the instance's body declared, by identity. */
-  declareFamilies(places: ReadonlyMap<string, FamilyPlace>): void {
+  /**
+   * The families the instance's body declared — `families`, every one, a family
+   * with no member included — and where each member stands. A family with no
+   * member reads as an empty map from the start: no member will ever publish
+   * into it.
+   */
+  declareFamilies(families: Iterable<string>, places: ReadonlyMap<string, FamilyPlace>): void {
     this.places = places;
+    const members = new Map<string, string[]>();
+    for (const family of families) members.set(family, []);
+    for (const [name, place] of places) {
+      const list = members.get(place.family);
+      if (list) list.push(name);
+      else members.set(place.family, [name]);
+    }
+    this.families = members;
+    for (const [family, list] of members) {
+      this.unread.set(family, list.length);
+      this.unreported.set(family, list.length);
+      if (list.length === 0 && this.local[family] === undefined) {
+        this.local[family] = Object.create(null);
+        this.shape++;
+      }
+    }
   }
 
   /** The identities of the members of the family `family`. */
   membersOf(family: string): string[] {
-    return [...this.places].filter(([, place]) => place.family === family).map(([name]) => name);
+    return [...(this.families.get(family) ?? [])];
   }
 
-  publish(name: string, reading: Record<string, unknown>): void {
+  /** Call `listener` after each publication with the name a read of the
+   *  entry uses — a member's family name. */
+  observe(listener: (name: string) => void | Promise<void>): void {
+    this.listeners.push(listener);
+  }
+
+  /** The body's own entries, as a record of their latest readings. */
+  ownRecord(): Level {
+    return { ...this.local };
+  }
+
+  /**
+   * Whether the entry a read names has published — every member, for a family
+   * — and, with `status`, whether each such reading carries observed state.
+   */
+  hasReading(name: string, status: boolean): boolean {
+    if (this.families.has(name)) return ((status ? this.unreported : this.unread).get(name) ?? 0) === 0;
+    const reading = this.readings.get(name);
+    return reading !== undefined && (!status || reading[OBSERVED_STATE_KEY] !== undefined);
+  }
+
+  publish(name: string, reading: Record<string, unknown>): void | Promise<void> {
+    this.record(name, reading);
+    const family = this.places.get(name)?.family;
+    if (family !== undefined) this.count(family, this.readings.get(name), reading);
+    this.readings.set(name, reading);
+    if (this.listeners.length === 0) return;
+    const read = this.places.get(name)?.family ?? name;
+    return Promise.all(this.listeners.map((listener) => listener(read))).then(() => undefined);
+  }
+
+  /** A family member's reading replaced `previous`: the family's counts of
+   *  members unread and unreported, moved by what changed. */
+  private count(family: string, previous: Record<string, unknown> | undefined, reading: Record<string, unknown>): void {
+    if (previous === undefined) this.unread.set(family, (this.unread.get(family) ?? 0) - 1);
+    const before = previous !== undefined && previous[OBSERVED_STATE_KEY] !== undefined;
+    const after = reading[OBSERVED_STATE_KEY] !== undefined;
+    if (before !== after) this.unreported.set(family, (this.unreported.get(family) ?? 0) + (after ? -1 : 1));
+  }
+
+  private record(name: string, reading: Record<string, unknown>): void {
     const place = this.places.get(name);
     if (!place) {
       this.local[name] = reading;

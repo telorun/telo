@@ -6,5 +6,6 @@
   },
   "capability": "Telo.Callable",
   "declarable": true,
-  "throwsAllowed": false
+  "throwsAllowed": false,
+  "observedState": "none"
 }

@@ -3,8 +3,8 @@ units:
 body: "One plain JSON form of a schema, shared by both runtimes: a non-live instance
   value type is its entry's new required `plainSchema` (Bytes `{ type: string,
   contentEncoding: base64url, pattern }`, Timestamp `format: date-time`, Duration its
-  grammar's pattern, Url `format: uri`), a json type its base (`format: uint64` for a
-  uint), a live type left as written. `plainSchemaOf` now lowers json brands too (a port
-  is an `integer`); new `plainSchemaNode` and `plainSchemaOfValue` in Node and
-  `plain_schema_of` in `telorun-sdk-core`. Breaking: a non-live instance entry without
-  `plainSchema` is refused, and a plain encoding no longer carries a `schema`."
+  grammar's pattern, Url plain `{ type: string }`), a json type its base (`format:
+  uint64` for a uint), a live type left as written. `plainSchemaOf` now lowers json
+  brands too (a port is an `integer`); new `plainSchemaNode` and `plainSchemaOfValue` in
+  Node and `plain_schema_of` in `telorun-sdk-core`. Breaking: a non-live instance entry
+  without `plainSchema` is refused, and a plain encoding no longer carries a `schema`."

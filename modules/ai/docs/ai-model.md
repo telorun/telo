@@ -80,7 +80,7 @@ async invoke(input: ModelInvokeInput, ctx?: InvokeContext) {
 | `tools` | The tools this call may ask for. Absent when the caller offers none. |
 | `toolChoice` | `auto` or `none`; absent means `auto`. Legal only beside `tools`. |
 | `providerState` | Opaque state a previous turn produced, replayed verbatim. |
-| `responseFormat` | The shape the answer must take, when the provider enforces one. |
+| `responseFormat` | The shape the answer must take, an `Ai.ResponseFormat`: `{ name?, description?, schema }`, where `schema` is a plain JSON Schema (typed, so `telo check` refuses a misspelled keyword value) whose root is an object. The provider enforces it natively, projecting `schema` to the subset its endpoint accepts and dropping only constraints it cannot enforce; it never validates the answer (`Ai.StructuredOutput` does). |
 
 ### `toolChoice` — a call that may not use a tool
 

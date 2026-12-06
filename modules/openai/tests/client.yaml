@@ -95,10 +95,10 @@ steps:
           baseUrl: https://api.openai.com/v1
           headers: {}
           timeout: 600000
-          followRedirects: true
+          maxRedirects: 5
         local:
           baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
           headers: { OpenAI-Organization: org-test }
           timeout: 1234
-          followRedirects: true
+          maxRedirects: 5
         answer: hello

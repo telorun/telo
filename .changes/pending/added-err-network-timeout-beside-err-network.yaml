@@ -1,0 +1,6 @@
+units:
+  sdk: Added
+body: ERR_NETWORK_TIMEOUT beside ERR_NETWORK_UNREACHABLE, NetworkErrorData.reason (the
+  portable name-resolution | connection-refused | connection-reset | host-unreachable |
+  connect-timeout | tls | other) filled by networkFailureReason, and networkUnreachable,
+  the builder fetchOrThrow uses, for a controller that sends its own request.

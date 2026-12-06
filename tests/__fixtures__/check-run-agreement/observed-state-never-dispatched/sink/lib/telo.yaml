@@ -1,0 +1,12 @@
+# A sink is written to directly, never dispatched, so nothing could report the
+# observed state it declares.
+kind: Telo.Library
+metadata: { name: NeverDispatchedSink }
+exports: { kinds: [Drain] }
+---
+kind: Telo.Definition
+metadata: { name: Drain }
+capability: Telo.Sink
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: {} }
+status: { type: object, properties: { written: { type: integer } } }

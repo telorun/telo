@@ -186,6 +186,54 @@ describe("reading observed state of a resource nothing can start", () => {
     ).toEqual([]);
   });
 
+  describe("of an Invocable, which reports once it is invoked", () => {
+    const handler = {
+      ...LISTENER_DEF,
+      metadata: { name: "Handler", module: "OAuthClient" },
+      capability: "Telo.Invocable",
+    } as unknown as ResourceManifest;
+    const instance = { kind: "OAuthClient.Handler", metadata: { name: "loopback" } } as unknown as ResourceManifest;
+    const sequence = {
+      kind: "Telo.Definition",
+      metadata: { name: "Sequence", module: "Run" },
+      capability: "Telo.Runnable",
+      schema: {
+        type: "object",
+        properties: {
+          steps: {
+            type: "array",
+            "x-telo-step-context": { invoke: "invoke" },
+            items: {
+              type: "object",
+              properties: {
+                name: { type: "string" },
+                invoke: { type: "object", anyOf: [{ "x-telo-ref": "Telo.Executable" }] },
+              },
+            },
+          },
+        },
+      },
+    } as unknown as ResourceManifest;
+    const login = (steps: unknown[]) =>
+      ({ kind: "Run.Sequence", metadata: { name: "login" }, steps }) as unknown as ResourceManifest;
+    const read = { name: "use", invoke: makeTaggedSentinel("ref", "browser") };
+    const reader = consumer("url", "resources.loopback.status.redirectUri");
+    const run = app([makeTaggedSentinel("ref", "login")]);
+
+    it("rejects a read of one no control edge reaches", () => {
+      expect(
+        analyze([handler, CONSUMER_DEF, sequence, run, instance, reader, login([read])], "OBSERVED_STATE_NEVER_RUN"),
+      ).toHaveLength(1);
+    });
+
+    it("accepts a read of one a step's invoke: reaches", () => {
+      const call = { name: "call", invoke: makeTaggedSentinel("ref", "loopback") };
+      expect(
+        analyze([handler, CONSUMER_DEF, sequence, run, instance, reader, login([call, read])], "OBSERVED_STATE_NEVER_RUN"),
+      ).toEqual([]);
+    });
+  });
+
   it("says nothing about a kind that declares no status:", () => {
     const plain = {
       kind: "Telo.Definition",

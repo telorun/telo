@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: NullableApp }
+---
+kind: Telo.Definition
+metadata: { name: Mount }
+capability: Telo.Type
+schema:
+  type: object
+  properties:
+    anonymous: { type: string, enum: [allow, deny], x-telo-eval: compile }
+    action:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          principal: { type: object, x-telo-context-nullable-when: { at: "0/anonymous", equals: [], absent: true } }

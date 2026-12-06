@@ -11,7 +11,8 @@
  *  parse site uses, so a tagged scalar is a node here exactly as it is in the
  *  loader's tree. */
 
-import { isMap, isPair, isScalar, isSeq, type Document, type Node } from "yaml";
+import { isAlias, isCollection, isMap, isPair, isScalar, isSeq, visit, type Document, type Node, type YAMLMap } from "yaml";
+import { isTaggedSentinel } from "@telorun/templating";
 import { renderFixReplacement, type TextEdit } from "../yaml-source-edit.js";
 import type { MigrationEffect } from "./patch.js";
 import type { MigrationPath } from "./types.js";
@@ -154,9 +155,21 @@ export function planTextEdits(
         edits.push(edit);
         break;
       }
+      case "nest-key": {
+        const nested = nestKeyEdits(doc, text, docPath, effect.key, effect.to, effect.into, effect.value);
+        if (!nested) return undefined;
+        edits.push(...nested);
+        break;
+      }
       case "remove-entry":
         // Handled above.
         break;
+      case "remove-key": {
+        const removed = removeEntryEdit(doc, text, [...docPath, effect.key]);
+        if (!removed) return undefined;
+        edits.push(...removed);
+        break;
+      }
     }
   }
 
@@ -336,6 +349,68 @@ function addKeyEdit(
   return { start: at, end: at, newText: `${prefix}${lines.join("\n")}\n` };
 }
 
+/**
+ * The entry `key` of the mapping at `path` written as `to: { <into>: <value> }`.
+ * A value on the key's own line (a scalar or a flow collection) is wrapped as
+ * written, `{ <into>: <its text> }`; a block value is rendered fresh one level
+ * deeper, refused where it holds a comment, an anchor, an alias or a tag the
+ * rendering would drop.
+ */
+function nestKeyEdits(
+  doc: Document,
+  text: string,
+  path: MigrationPath,
+  key: string,
+  to: string,
+  into: string,
+  value: unknown,
+): TextEdit[] | undefined {
+  const pair = pairAt(doc, path, key);
+  if (!isPair(pair) || !isScalar(pair.key)) return undefined;
+  const keyRange = rangeOf(pair.key);
+  const valueRange = rangeOf(pair.value);
+  if (!keyRange || !valueRange) return undefined;
+  const edits: TextEdit[] = [];
+  if (to !== key) {
+    const renamed = renderScalar(text.slice(keyRange[0], keyRange[1]), to);
+    if (renamed === undefined) return undefined;
+    edits.push({ start: keyRange[0], end: keyRange[1], newText: renamed });
+  }
+  const renderedInto = freshScalar(into);
+  if (renderedInto === undefined) return undefined;
+  const colon = text.indexOf(":", keyRange[1]);
+  if (colon < 0 || text.slice(keyRange[1], colon).trim() !== "") return undefined;
+  const node = pair.value as Node;
+  const block = isScalar(node) ? node.type === "BLOCK_LITERAL" || node.type === "BLOCK_FOLDED" : isCollection(node) && !node.flow;
+  if (!block) {
+    // The value's own text, its tag and anchor included, starts after the colon.
+    const start = colon + 1 + (text.slice(colon + 1).match(/^[ \t]*/)?.[0].length ?? 0);
+    if (start > valueRange[0]) return undefined;
+    edits.push({ start, end: valueRange[1], newText: `{ ${renderedInto}: ${text.slice(start, valueRange[1])} }` });
+    return edits;
+  }
+  if (!/^[ \t]*(\r?\n[ \t]*)*$/.test(text.slice(colon + 1, valueRange[0]).replace(/[|>][-+0-9]*$/, ""))) return undefined;
+  let lost = holdsTag(value);
+  visit(node, (_key, each) => {
+    const held = each as { comment?: string | null; commentBefore?: string | null; anchor?: string; tag?: string };
+    if (isAlias(each) || held.comment || held.commentBefore || held.anchor || held.tag) lost = true;
+  });
+  if (lost) return undefined;
+  const { indent } = lineGeometry(text, keyRange[0]);
+  const lines = blockEntry(into, value, indent + 2);
+  if (!lines) return undefined;
+  const end = valueRange[1];
+  const closing = text[end - 1] === "\n" ? "\n" : "";
+  edits.push({ start: colon + 1, end, newText: `\n${lines.join("\n")}${closing}` });
+  return edits;
+}
+
+function holdsTag(value: unknown): boolean {
+  if (isTaggedSentinel(value)) return true;
+  if (Array.isArray(value)) return value.some(holdsTag);
+  return isMapping(value) && Object.values(value).some(holdsTag);
+}
+
 function removeEntryEdit(
   doc: Document,
   text: string,
@@ -343,6 +418,8 @@ function removeEntryEdit(
 ): TextEdit[] | undefined {
   const located = locateEntry(doc, path);
   if (!located) return undefined;
+  const parent = located.item ? undefined : nodeAt(doc, path.slice(0, -1));
+  if (isMap(parent) && parent.flow) return removeFlowEntryEdit(doc, text, path, parent, located);
   const { lineStart } = lineGeometry(text, located.start);
   const prefix = text.slice(lineStart, located.start);
   const opensSequenceItem = /^-\s+$/.test(prefix.trimStart());
@@ -375,6 +452,60 @@ function removeEntryEdit(
     return [{ start: located.start, end: next, newText: "" }];
   }
   return undefined;
+}
+
+/**
+ * The entry at `path` spliced out of the flow mapping holding it, with one adjacent
+ * comma: the comma after it and the whitespace behind that, or — for the last entry —
+ * the comma before it. A lone entry empties the braces. Refused where a comment, an
+ * anchor, an alias or a tag sits inside the span, or anything but whitespace separates
+ * the entry from its comma, since the splice would drop it.
+ */
+function removeFlowEntryEdit(
+  doc: Document,
+  text: string,
+  path: MigrationPath,
+  map: YAMLMap,
+  located: { start: number; end: number },
+): TextEdit[] | undefined {
+  const key = String(path[path.length - 1]);
+  const at = map.items.findIndex((item) => isPair(item) && isScalar(item.key) && String(item.key.value) === key);
+  const pair = map.items[at];
+  const mapRange = rangeOf(map);
+  if (!isPair(pair) || !mapRange) return undefined;
+  let lost = false;
+  for (const part of [pair.key, pair.value]) {
+    if (!part) continue;
+    visit(part as Node, (_key, each) => {
+      const held = each as { comment?: string | null; commentBefore?: string | null; anchor?: string; tag?: string };
+      if (isAlias(each) || held.comment || held.commentBefore || held.anchor || held.tag) lost = true;
+    });
+  }
+  if (lost) return undefined;
+  const close = text.lastIndexOf("}", mapRange[1]);
+  if (close < mapRange[0]) return undefined;
+  const open = mapRange[0] + 1;
+
+  if (map.items.length === 1) {
+    const before = text.slice(open, located.start);
+    const after = text.slice(located.end, close);
+    if (!/^\s*$/.test(before) || !/^\s*,?\s*$/.test(after)) return undefined;
+    return [{ start: open, end: close, newText: "" }];
+  }
+  const gap = /^\s*(,)?/.exec(text.slice(located.end, close))!;
+  if (gap[1]) {
+    const commaEnd = located.end + gap[0].length;
+    const trailing = text.slice(commaEnd, close).match(/^\s*/)![0].length;
+    return [{ start: located.start, end: commaEnd + trailing, newText: "" }];
+  }
+  if (!/^\s*$/.test(text.slice(located.end, close))) return undefined;
+  const previous = map.items[at - 1];
+  const previousEnd = isPair(previous)
+    ? (rangeOf(previous.value as Node) ?? rangeOf(previous.key as Node))?.[1]
+    : undefined;
+  if (previousEnd === undefined) return undefined;
+  if (!/^\s*,\s*$/.test(text.slice(previousEnd, located.start))) return undefined;
+  return [{ start: previousEnd, end: located.end, newText: "" }];
 }
 
 /** Offset of the key of the entry FOLLOWING `path` in its own mapping, or

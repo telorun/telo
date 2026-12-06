@@ -1,0 +1,20 @@
+# The counter reports one run, and `status:` admits no total above zero.
+kind: Telo.Application
+metadata: { name: OutsideStatus, version: 1.0.0 }
+imports: { Kinds: ../check-run-agreement/scope-members/kinds }
+targets:
+  - !ref tally
+---
+kind: Telo.Definition
+metadata: { name: Tally }
+capability: Telo.Runnable
+schema: { type: object, properties: {} }
+status: { type: object, properties: { total: { type: integer, maximum: 0 } } }
+resources:
+  - { kind: Kinds.Counter, metadata: { name: counter } }
+run: !ref counter
+observed:
+  total: !cel "resources.counter.status.runs"
+---
+kind: Self.Tally
+metadata: { name: tally }

@@ -45,6 +45,23 @@
         "description": "What a resource of this kind reports while running, published at `resources.<name>.status.<field>`.",
         "$ref": "telo://manifest#/$defs/JsonSchema7"
       },
+      "observed": {
+        "title": "Observed state mapping",
+        "description": "A templated kind's observed state, derived from what its `resources:` entries report: a `!cel`, or a map of leaves, over `self` and `resources.<entry>`. Republished each time an entry it reads reports, and checked against `status:`.",
+        "type": "object",
+        "x-telo-context": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "self": {
+              "x-telo-context-from-root": "schema"
+            },
+            "clock": {
+              "x-telo-context-withheld": "observed state is derived from what the body's entries report, never from the time it is read"
+            }
+          }
+        }
+      },
       "inputType": {
         "title": "Input type",
         "description": "The schema of the inputs a call passes — a `!ref` to a named shape, or inline JSON Schema.",
@@ -193,6 +210,63 @@
     "required": [
       "kind",
       "metadata"
+    ],
+    "allOf": [
+      {
+        "if": {
+          "required": [
+            "controllers"
+          ]
+        },
+        "then": {
+          "properties": {
+            "observed": false
+          }
+        }
+      },
+      {
+        "if": {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "resources"
+                ]
+              },
+              {
+                "required": [
+                  "invoke"
+                ]
+              },
+              {
+                "required": [
+                  "provide"
+                ]
+              },
+              {
+                "required": [
+                  "run"
+                ]
+              },
+              {
+                "required": [
+                  "targets"
+                ]
+              },
+              {
+                "required": [
+                  "mount"
+                ]
+              }
+            ]
+          }
+        },
+        "then": {
+          "properties": {
+            "observed": false
+          }
+        }
+      }
     ],
     "if": {
       "required": [

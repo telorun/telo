@@ -1,4 +1,4 @@
-import { celTimestamp, isCelTimestamp, Stream } from "@telorun/sdk";
+import { celTimestamp, isCelTimestamp, readUrlText, Stream, writeUrlText, type UrlValue } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { catalogKnownLibraries, catalogLibraryMembers, isCelError } from "@telorun/cel";
 import { buildCelEnvironment, celFunctionCatalog, DIALECT_SUPPLIED_LIBRARIES } from "../src/cel/environment.js";
@@ -51,6 +51,23 @@ describe("buildCelEnvironment", () => {
     expect(env.check("input.text").diagnostics).toEqual([
       { code: "CEL_TYPE_ERROR", message: "Stream holds no members", range: [6, 10] },
     ]);
+  });
+
+  it("answers a value type's declared functions as methods, typed from its entry", () => {
+    const env = buildCelEnvironment().registerVariable("page", "Telo.Url");
+    const page = (readUrlText("https://acme.example/docs/guide/intro.html") as { value: UrlValue }).value;
+    expect(writeUrlText(env.evaluate("page.resolve('../faq')", { page }) as UrlValue)).toBe("https://acme.example/docs/faq");
+    expect(env.evaluate("page.resolve('http://')", { page })).toBeNull();
+    // A nullable result: the declared type joined with null, so a named result read
+    // unguarded is refused and a guarded read checks.
+    expect(env.check("page.resolve('../faq')").type).toMatchObject({
+      kind: "union",
+      members: [{ kind: "nominal", name: "Telo.Url" }, { kind: "primitive", name: "null" }],
+    });
+    expect(env.check("cel.bind(u, page.resolve('../faq'), u.host)").diagnostics.map((d) => d.code)).toEqual([
+      "CEL_NULLABLE_ACCESS",
+    ]);
+    expect(env.check("cel.bind(u, page.resolve('../faq'), u == null ? '' : u.host)")).toMatchObject({ valid: true });
   });
 
   it("default sha256 stub throws a helpful error", () => {

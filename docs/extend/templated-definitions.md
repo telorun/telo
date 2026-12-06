@@ -34,6 +34,7 @@ A templated definition omits `controllers:` and instead supplies:
 | `targets:` | Service / Runnable only, instead of `run:` — the internal resources the instance **starts**, in order, when it runs (`!ref` entries, inline declarations, or repeats and choices emitting them) |
 | `inputs` | top-level sibling — the values passed *to* the dispatch target |
 | `result` | top-level sibling — post-call mapping applied to the target's output |
+| `status` / `observed` | the observed state the kind reports, and how it is derived from what its entries report ([below](#observed-state--observed)) |
 | `extends` | the `Telo.Abstract` this kind implements (optional) |
 
 The dispatch field, `inputs`, and `result` are **top-level siblings** on the definition — the same `{ name, inputs, invoke }` factoring used by `Telo.Sequence` steps.
@@ -210,6 +211,72 @@ Each refusal is reported by `telo check` at the definition and, for a
 dependency's definition the consumer's check does not read, by the kernel when
 the definition is registered (`ERR_TEMPLATE_TARGETS_WITH_RUN`, …). A module
 writing `targets:` on a definition declares `requires: telo: ">=0.96.0"`.
+
+## Observed state — `observed:`
+
+A templated kind has no controller to call `ctx.setStatus`, so what it reports
+is derived from what its entries report. Declare the shape with `status:`, as
+any kind does, and map onto it with `observed:`:
+
+```yaml
+kind: Telo.Definition
+metadata:
+  name: Tally
+capability: Telo.Runnable
+schema: { type: object, properties: {} }
+status:
+  type: object
+  properties:
+    total: { type: integer }
+resources:
+  - kind: Acme.Counter          # reports `status.runs` each time it runs
+    metadata: { name: counter }
+run: !ref counter
+observed:
+  total: !cel "resources.counter.status.runs"
+```
+
+After a `Tally` named `tally` has run, `resources.tally.status.total` is the
+counter's latest `runs`. An entry whose own status already has the right shape
+is mapped whole: `observed: !cel "resources.counter.status"`.
+
+- **What it reads.** `self`, and `resources` holding the body's own entries
+  only — a module resource is `CEL_UNKNOWN_FIELD` there, and `inputs`,
+  `result`, `request` and `clock`, which belong to a call rather than to the
+  instance, are `CEL_UNKNOWN_IDENTIFIER`. Each entry is typed from its kind's
+  `status:`.
+- **When it is published.** Each time an entry it reads publishes a reading, and
+  only once every entry it reads has one — every member of a family, and a
+  family whose loop yields nothing at once, read as an empty map: an entry that
+  has not reported yet publishes nothing, so a read of the kind's own status
+  still says why it is missing. The value is reported as the instance's own
+  `setStatus` is — it replaces the last one, stays published until teardown,
+  and is held until the instance starts: a `Telo.Provider` template's until
+  `init()` returns (dropped if that fails), an Invocable template's until its
+  first invocation, a Runnable or Service template's until it runs. A computed
+  integer is published as the integer `status:` declares.
+- **Checked against `status:`** — statically, where the expression's type does
+  not fit (`CEL_TYPE_ERROR` at `observed:`), and at run, where a value does not
+  validate (`ERR_OBSERVED_STATE_INVALID`, naming the templated resource). A
+  refused value fails the publication of the entry that set it off — that
+  entry's `run()` or invocation, or for a provider entry the template's
+  `init()`.
+- **Only entries that run.** A read of an entry's status that nothing the kind
+  dispatches to starts — through `targets:`, a dispatch slot, a step's
+  `invoke:` or a slot that calls it — is `OBSERVED_STATE_NEVER_RUN`, unless the
+  entry is a `Telo.Provider`.
+
+`status:` and `observed:` come together on a templated kind. A templated kind
+declaring `status:` — or inheriting one through `extends` — with no `observed:`
+is `OBSERVED_STATE_UNREPORTED`, since nothing would ever report it; an
+`observed:` with no `status:` along `extends` is `OBSERVED_STATE_UNDECLARED`.
+A `Telo.Mount`, `Telo.Sink` or `Telo.Type` kind cannot declare `status:` at
+all, templated or not: the kernel never dispatches one, so it never starts, and
+its `status:` is `OBSERVED_STATE_UNREPORTED` whatever `observed:` says. The
+kernel refuses each when the definition registers
+(`ERR_OBSERVED_STATE_UNREPORTED` / `ERR_OBSERVED_STATE_UNDECLARED`), so a
+dependency's kind is refused too. `observed:` on a kind with a controller, or
+with no body, is a schema violation.
 
 ## Repeats and choices inside a body
 
@@ -496,12 +563,12 @@ Which nodes survive the template's `init()` is decided by the nested kind too: a
 | `self` | this definition's `schema` | everywhere — `resources` (at any depth), `inputs`, `result`, and CEL in `schema` |
 | `inputs` | the enclosing `inputType` at top-level `inputs:`; a nested entry's OWN `inputType` inside it | top-level `inputs` — **Invocable / Runnable only** — and wherever the nested kind binds it |
 | `result` | the dispatch target's `outputType` | top-level `result` |
-| `resources` | the defining module's resources, plus this body's own entries | everywhere in the body — see below |
+| `resources` | the defining module's resources, plus this body's own entries; in `observed:`, the body's own entries alone | everywhere in the body — see below |
 | whatever the nested kind binds | that kind's own annotations | inside the entry that declares it — `item` / `index` in an iteration, `request` in a route, `error` in a `catch:` |
 
 `self` may be mixed with a call-time name in one expression. A field the instance leaves out reads as its schema `default:` through `self`, read as the same literal written there would be — a `Telo.Url` or `Telo.Duration` default is the URL or duration it spells, never its text. One rule decides which defaults fill `self`, the one resource validation follows. A default fills a member the instance leaves out under `properties`; beneath each item of an `items` schema, and at a tuple position the list leaves out; beneath each item past a tuple (`additionalItems`); beneath each member `additionalProperties` describes (one no `properties` entry names and no pattern matches) or a `patternProperties` pattern matches; beneath the object when a `dependencies` schema's key is present; and under `then` when `if` passes, `else` when it fails. Each of those is reached through a `$ref` (a named shape included) or an `allOf` member, never inside `anyOf`, `oneOf`, `not`, `if` itself, `contains` or `propertyNames`; beneath a value the instance writes in part as beneath one it leaves out, and beneath a default just filled. An `if` is judged as validation judges it: on the value as filled so far — after the node's `$ref` and `allOf` defaults, before its own `properties` defaults. Where the value `if` reads is an expression evaluated only when the body runs, `if` is decided only when every value it could take gives the same answer; otherwise neither branch fills `self`. Where it is an expression evaluated when the resource is created, `telo check` judges the entry without deciding anything on what either branch would fill, since the run will know it. So a body forwarding `storage: !cel "self.storage"` hands the entry `{ size: 3, engine: wal }` when the instance writes `storage: { size: 3 }` and the schema defaults `engine`, and `telo check` judges the entry with that value.
 
-**`resources` inside a body is the module's record with the body's own entries over it.** Every entry is readable by name from every CEL site of the body — the entries' own fields, `inputs:` and `result:` — so a step reads `resources.server.url`, or `resources.tally.status.runs` for a sibling that reports observed state, typed from the sibling's kind. A body name shadows a module resource of the same name, exactly as a body `!ref` resolves siblings first. A family is one name holding a map from element key to member reading — `string` keys for a map source, `int` keys for a list source, one map per loop of a nested family — so a repeat over the family's source reads `resources.crons[each.key].status.lastRun`, typed for string keys; an int-keyed family is left open by the analysis, like a list source's step results. A family's member identity (`crons['nightlyReport']`) is never a name in the record. Readings are fresh: a reading republished after a member runs is what the next read sees. The module rules apply unchanged: a body entry's startup (compile-eval) read of a sibling's observed state is `OBSERVED_STATE_IN_STARTUP_FIELD` unless the sibling is a `Telo.Provider` — the entry is then created after it, after every member of a family read through its index — and an entry of the body is invisible to the module's own resources (`CEL_UNKNOWN_FIELD`). Nothing starts a body's entries from the analysis's point of view, so `OBSERVED_STATE_NEVER_RUN` is not reported for a body sibling.
+**`resources` inside a body is the module's record with the body's own entries over it.** Every entry is readable by name from every CEL site of the body — the entries' own fields, `inputs:` and `result:` — so a step reads `resources.server.url`, or `resources.tally.status.runs` for a sibling that reports observed state, typed from the sibling's kind. A body name shadows a module resource of the same name, exactly as a body `!ref` resolves siblings first. A family is one name holding a map from element key to member reading — `string` keys for a map source, `int` keys for a list source, one map per loop of a nested family — so a repeat over the family's source reads `resources.crons[each.key].status.lastRun`, typed for string keys; an int-keyed family is left open by the analysis, like a list source's step results. A family's member identity (`crons['nightlyReport']`) is never a name in the record. Readings are fresh: a reading republished after a member runs is what the next read sees. The module rules apply unchanged: a body entry's startup (compile-eval) read of a sibling's observed state is `OBSERVED_STATE_IN_STARTUP_FIELD` unless the sibling is a `Telo.Provider` — the entry is then created after it, after every member of a family read through its index — and an entry of the body is invisible to the module's own resources (`CEL_UNKNOWN_FIELD`). Nothing starts a body's entries from the analysis's point of view, so `OBSERVED_STATE_NEVER_RUN` is not reported for a body sibling read inside the body; the definition's own `observed:` is judged against its dispatch ([above](#observed-state--observed)).
 
 An expression reading nothing but `self` is resolved once, when the instance is created — unless it calls a function whose result differs per call (`uuidv4()`, or a deprecated clock function such as `now()`), which is always evaluated where the nested kind evaluates the field.
 

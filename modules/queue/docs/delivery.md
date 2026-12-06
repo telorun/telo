@@ -38,6 +38,7 @@ storage only stores.
 | `shutdownGrace` | `5s` | How long an in-flight delivery may finish when the application shuts down. |
 | `retry` | required | The shared retry policy; `attempts` is required. |
 | `onDead` | none | `{ invoke, inputs }`: runs before a message is marked dead. |
+| `defer` | none | A value over `result`, `message` and `delivery`, evaluated after the handler returned: a duration or an instant makes the message visible again then, without counting an attempt; null completes it. See [Deferring](#deferring). |
 
 In `inputs`, `message` is the message, typed from the queue's `messageType`, and
 `delivery` is `{ messageId, attempt, enqueuedAt }` (`attempt` is 1 on the first
@@ -54,6 +55,7 @@ inside them.
 | What happened | What the worker does |
 | --- | --- |
 | The handler returned | The message is completed — removed from a plain queue, kept for `retention` on an addressable one. |
+| The handler returned and `defer` yielded a duration or an instant | The message is handed back, visible again at that time, its attempt not counted and no error recorded. |
 | The handler failed, retryably, with attempts left | The message is handed back, visible again after the backoff — or after the duration `retry.retryAfter` yields for this failure. The failure is recorded as its last error. |
 | A code in `retry.nonRetryable`, a contract violation (`ERR_INPUT_INVALID`, …), a target that does not resolve, or the last allowed attempt failed | `onDead` runs, then the message is marked dead. |
 | The attempt ran past `timeout` | The handler is cancelled and the attempt fails with `ERR_QUEUE_TIMEOUT`, retried like any failure. |
@@ -69,6 +71,37 @@ inside them.
 Every dead-lettering writes one structured `warn` log record carrying
 `telo.queue.message.id`, `telo.queue.delivery.attempt` and the failure's code as
 `error.type`.
+
+## Deferring
+
+`defer` is how a handler's answer reschedules its own message: "not ready, ask
+again in ten seconds", or a slot reserved for it on a shared resource. Over
+`result` (what the handler returned, typed from its output contract), `message`
+and `delivery`, it yields a `Telo.Duration` (from the store's now), a
+`Telo.Timestamp`, or null. A value hands the message back visible at that time
+with its attempt given back, so deferring never uses up `retry.attempts`, and
+each replica asking for the same slot respects it without sleeping. A past
+instant or zero duration makes the message visible at once. A failed attempt is
+never deferred, and a `defer` that yields anything else fails the attempt with
+`ERR_QUEUE_DEFER_INVALID`, retried like any failure.
+
+## Draining a queue
+
+`Queue.Drain` is a `Telo.Runnable` with every key of `Queue.Worker` (both extend
+the abstract `Queue.Consumer`, which holds them once). It starts claiming and
+returns when this process has nothing in flight and the store answers that the
+queue holds no message pending, scheduled for later (a retry's backoff or a
+`defer` included) or running — on any replica. A message the handler enqueues
+while it runs is processed before the drain returns; a drain that finds the
+queue empty returns at once. It holds the kernel while it runs, and a
+cancellation hands unfinished work back as a worker's shutdown does.
+
+Name it as a target, or invoke it from a step, to run a finite job. When it
+returns, `resources.<name>.status` reports `completed`, `deferred`, `retried`
+and `dead` — the outcomes this run settled. A dead message is not work, so it does not hold a drain open. A message parked
+behind a dead one in a grouped queue is still pending to the store, so a drain
+of a grouped queue holding a dead message waits until it is requeued or
+cancelled. A drain that keeps finding work left with nothing it can claim (fifteen idle polls in a row, some twelve seconds) logs one warning, event `queue.drain.blocked`, saying so and naming that cause; it keeps waiting.
 
 ## Retries
 

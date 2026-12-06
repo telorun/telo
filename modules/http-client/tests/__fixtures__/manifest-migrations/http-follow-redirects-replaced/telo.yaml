@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata:
+  name: LegacyFollowRedirects
+  version: 1.0.0
+  description: |
+    Clients written with the legacy `followRedirects:` spelling, under an import
+    alias the standard library never named.
+imports: { Web: ../../../.., Assert: ../../../../../assert }
+targets:
+  - !ref check
+---
+kind: Web.Client
+metadata: { name: stops }
+followRedirects: false
+---
+kind: Web.Client
+metadata: { name: follows }
+followRedirects: true
+---
+kind: Telo.Sequence
+metadata: { name: check }
+steps:
+  - name: assertLimits
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "{'stops': resources.stops.maxRedirects, 'follows': resources.follows.maxRedirects}"
+      expected: { stops: 0, follows: 5 }

@@ -102,7 +102,7 @@ Reading goes on after the stop reason, up to `message_stop` or the end of the bo
 **The call rejects** for everything the request alone decides, and nothing has been sent when it does:
 
 - a content part the API cannot carry — `ERR_MODEL_CONTENT_UNSUPPORTED`;
-- a `responseFormat`, or a call's `options` naming `model`, `messages`, `system`, `tools`, `toolChoice` or `stream` — `ERR_MODEL_REQUEST_REJECTED`;
+- a call's `options` naming `model`, `messages`, `system`, `tools`, `toolChoice` or `stream` — `ERR_MODEL_REQUEST_REJECTED`;
 - a request that could not be built for any other reason — `ERR_MODEL_REQUEST_REJECTED`, with the original as its `cause`.
 
 A route's `catches:` or a `try:` step around the call can answer these.

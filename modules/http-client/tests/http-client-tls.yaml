@@ -171,6 +171,14 @@ steps:
         inputs:
           actual: !cel "error.message"
           value: UNABLE_TO_VERIFY_LEAF_SIGNATURE
+      - name: assertUntrustedReason
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: !cel "{'code': error.code, 'reason': error.data.reason, 'cause': error.data.cause}"
+          expected:
+            code: ERR_NETWORK_UNREACHABLE
+            reason: tls
+            cause: UNABLE_TO_VERIFY_LEAF_SIGNATURE
 
   # Two clients, two CAs, one application: neither disturbs the other.
   - name: wrongCa

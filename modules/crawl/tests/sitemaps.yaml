@@ -1,0 +1,203 @@
+kind: Telo.Application
+metadata:
+  name: CrawlSitemaps
+  version: 1.0.0
+  description: >-
+    A crawl reads its seed sitemaps, follows a sitemap index to the sitemaps it
+    lists, reads the sitemaps the seed host's robots.txt names, and crawls the
+    entries each sitemap may describe. A sitemap outside the crawl's scope, whether
+    robots.txt or an index lists it, is never requested.
+imports:
+  Crawl: ../
+  CrawlQueue: ../../queue-sqlite
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  KvMemory: ../../kv-store-memory
+  Server: ../../http-server
+  Assert: ../../assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  other: { env: TELO_TEST_PORT_OTHER, protocol: http, default: 0 }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: CrawlQueue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  url: { type: text, primaryKey: true }
+  referrer: { type: text, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: hits }
+table: hits
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  path: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref frontierTable, !ref pages, !ref hits]
+---
+kind: CrawlQueue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: crawl
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+# Records a request for a sitemap the crawl must not read.
+kind: Telo.Sequence
+metadata: { name: hit }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties: { path: { type: string } }
+steps:
+  - name: insert
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql "INSERT INTO hits (path) VALUES (${{ inputs.path }})"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+frontier: !ref frontier
+state: { kind: KvMemory.Store }
+userAgent: TestBot
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+  sitemaps:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/sitemap-index.xml"
+  sitemapsFromRobots: true
+scope: { exclude: ["/sitemaps/excluded/"] }
+maxDepth: 0
+politeness: { delay: 0s }
+handler:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [url, referrer]
+      properties: { url: { type: string }, referrer: { type: string } }
+  steps:
+    - name: insert
+      invoke: { kind: Sql.Command, connection: !ref db }
+      inputs:
+        sql: !sql "INSERT INTO pages (url, referrer) VALUES (${{ inputs.url }}, ${{ inputs.referrer }})"
+inputs:
+  url: !cel "page.url.path"
+  referrer: !cel "page.referrer == null ? '' : page.referrer.path"
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/plain:
+                body: !interpolate "User-agent: *\nAllow: /\nSitemap: http://127.0.0.1:${{ ports.http }}/robots-sitemap.xml\nSitemap: http://127.0.0.1:${{ ports.other }}/elsewhere.xml\n"
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body><a href=\"/linked\">not followed at depth 0</a></body></html>" } }
+      - request: { path: /sitemap-index.xml, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/xml:
+                body: >-
+                  <?xml version="1.0" encoding="UTF-8"?>
+                  <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                  <sitemap><loc>/sitemaps/pages.xml</loc></sitemap>
+                  <sitemap><loc>/sitemaps/excluded/more.xml</loc></sitemap>
+                  </sitemapindex>
+      - request: { path: /sitemaps/pages.xml, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/xml:
+                body: >-
+                  <?xml version="1.0" encoding="UTF-8"?>
+                  <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+                  <url><loc>/sitemaps/page-a</loc><lastmod>2026-01-02</lastmod></url>
+                  <url><loc>/outside</loc></url>
+                  </urlset>
+      - request: { path: /robots-sitemap.xml, method: GET }
+        returns:
+          - status: 200
+            content: { text/plain: { body: !interpolate "http://127.0.0.1:${{ ports.http }}/from-robots\n" } }
+      - request: { path: /sitemaps/page-a, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>a</body></html>" } } }]
+      - request: { path: /from-robots, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>r</body></html>" } } }]
+      - request: { path: /outside, method: GET }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>out of the sitemap's scope</body></html>" } } }]
+      - request: { path: /sitemaps/excluded/more.xml, method: GET }
+        handler: !ref hit
+        inputs: { path: /sitemaps/excluded/more.xml }
+        returns: [{ status: 200, content: { text/plain: { body: "" } } }]
+  - kind: Server.Api
+    metadata: { name: otherSite }
+    routes:
+      - request: { path: /elsewhere.xml, method: GET }
+        handler: !ref hit
+        inputs: { path: /elsewhere.xml }
+        returns: [{ status: 200, content: { text/plain: { body: "" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+  - kind: Server.Server
+    metadata: { name: otherServer }
+    listen: { port: !cel "ports.other" }
+    mounts: [{ path: /, mount: !ref otherSite }]
+targets:
+  - !ref siteServer
+  - !ref otherServer
+steps:
+  - name: crawl
+    invoke: !ref crawler
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT url, referrer FROM pages ORDER BY url"
+  - name: hits
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT path FROM hits"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.handled.result.rows"
+        outOfScopeRequests: !cel "steps.hits.result.rows"
+      expected:
+        pages:
+          - { url: /, referrer: "" }
+          - { url: /from-robots, referrer: /robots-sitemap.xml }
+          - { url: /sitemaps/page-a, referrer: /sitemaps/pages.xml }
+        outOfScopeRequests: []

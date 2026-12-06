@@ -45,11 +45,13 @@ imports:
 | [`Queue.Enqueue`](docs/operations.md#queueenqueue) | Add one message. `{ message, id?, after? }` → `{ id, enqueued }`. |
 | [`Queue.EnqueueMany`](docs/operations.md#queueenqueuemany) | Add up to 1000 messages in one round trip. `{ messages }` → `{ messages: [{ id, enqueued }] }`. |
 | [`Queue.Worker`](docs/delivery.md) | A Service: claims messages and runs a handler for each. |
+| [`Queue.Drain`](docs/delivery.md#draining-a-queue) | A Runnable: processes a queue with the worker's delivery rules until nothing is pending, scheduled or running, then returns. |
 | [`Queue.Stats`](docs/operations.md#queuestats) | Counts per state and the oldest pending message's age. |
 | [`Queue.Status`](docs/operations.md#queuestatus) | One message by id (addressable). |
 | [`Queue.List`](docs/operations.md#queuelist) | A page of messages in one state (addressable). |
 | [`Queue.Cancel`](docs/operations.md#queuecancel) | Cancel a message by id (addressable). |
 | [`Queue.Requeue`](docs/operations.md#queuerequeue) | Bring a dead message back (addressable). |
+| `Queue.Consumer` | Abstract: the delivery rules `Queue.Worker` and `Queue.Drain` share. |
 | `Queue.GroupBy` | The shape of a backend's `groupBy` field: messages of one group delivered in order. |
 | `Queue.EnqueueItem` | The shape of one message to enqueue. |
 

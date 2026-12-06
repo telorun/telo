@@ -1,0 +1,242 @@
+kind: Telo.Application
+metadata:
+  name: CrawlRobotsAndPoliteness
+  version: 1.0.0
+  description: >-
+    A crawl never fetches what robots.txt disallows for its token, and spaces its
+    requests to one host by the Crawl-delay robots.txt asks for, even with several
+    pages worked at once. A site whose robots.txt cannot be read has nothing
+    fetched: its pages are re-attempted, reading robots.txt again each time, then
+    dead-lettered as failed.
+imports:
+  Crawl: ../
+  CrawlQueue: ../../queue-sqlite
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  KvMemory: ../../kv-store-memory
+  Server: ../../http-server
+  Assert: ../../assert
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  down: { env: TELO_TEST_PORT_DOWN, protocol: http, default: 0 }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: CrawlQueue.Table
+metadata: { name: frontierTable }
+table: crawl_frontier
+---
+kind: SQLite.Table
+metadata: { name: pages }
+table: pages
+columns:
+  url: { type: text, primaryKey: true }
+  fetched_at: { type: text, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: events }
+table: events
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  kind: { type: text, nullable: false }
+  detail: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref frontierTable, !ref pages, !ref events]
+---
+kind: CrawlQueue.Queue
+metadata: { name: frontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: crawl
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: CrawlQueue.Queue
+metadata: { name: downFrontier }
+connection: !ref db
+schema: !ref appSchema
+table: !ref frontierTable
+name: down
+retention: 1d
+messageType: !ref Crawl.FrontierEntry
+---
+kind: KvMemory.Store
+metadata: { name: state }
+---
+kind: Sql.Command
+metadata: { name: log }
+connection: !ref db
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+frontier: !ref frontier
+state: !ref state
+userAgent: TestBot/2.0 (+https://acme.example/bot)
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.http }}/"
+concurrency: 3
+politeness: { delay: 0s }
+handler:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [url, fetchedAt]
+      properties: { url: { type: string }, fetchedAt: { type: string } }
+  steps:
+    - name: insert
+      invoke: !ref log
+      inputs:
+        sql: !sql "INSERT INTO pages (url, fetched_at) VALUES (${{ inputs.url }}, ${{ inputs.fetchedAt }})"
+inputs:
+  url: !cel "page.url.path"
+  fetchedAt: !cel "string(page.fetchedAt)"
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: Crawl.Crawler
+metadata: { name: unreachable }
+frontier: !ref downFrontier
+state: !ref state
+userAgent: TestBot
+seeds:
+  urls:
+    - !interpolate "http://127.0.0.1:${{ ports.down }}/page"
+politeness: { delay: 0s }
+handler: { kind: Telo.Sequence, steps: [] }
+timeout: 10s
+retry: { attempts: 1, initialDelay: 10ms }
+onDead:
+  invoke:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [code]
+        properties: { code: { type: string } }
+    steps:
+      - name: record
+        invoke: !ref log
+        inputs:
+          sql: !sql "INSERT INTO events (kind, detail) VALUES ('dead', ${{ inputs.code }})"
+  inputs: { code: !cel "error.code" }
+---
+# Records a request to the site whose robots.txt fails.
+kind: Telo.Sequence
+metadata: { name: hit }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [path]
+    properties: { path: { type: string } }
+steps:
+  - name: record
+    invoke: !ref log
+    inputs:
+      sql: !sql "INSERT INTO events (kind, detail) VALUES ('requested', ${{ inputs.path }})"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: site }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/plain:
+                body: "User-agent: *\nDisallow: /\n\nUser-agent: testbot\nDisallow: /private/\nCrawl-delay: 0.3\n"
+      - request: { path: /, method: GET }
+        returns:
+          - status: 200
+            content:
+              text/html:
+                body: >-
+                  <html><body><a href="/one">1</a> <a href="/two">2</a>
+                  <a href="/private/secret">secret</a></body></html>
+      - request: { path: /one, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>one</body></html>" } }
+      - request: { path: /two, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>two</body></html>" } }
+      - request: { path: /private/secret, method: GET }
+        returns:
+          - status: 200
+            content: { text/html: { body: "<html><body>never fetched</body></html>" } }
+  - kind: Server.Api
+    metadata: { name: downSite }
+    routes:
+      - request: { path: /robots.txt, method: GET }
+        handler: !ref hit
+        inputs: { path: /robots.txt }
+        returns: [{ status: 503 }]
+      - request: { path: /page, method: GET }
+        handler: !ref hit
+        inputs: { path: /page }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>never fetched</body></html>" } } }]
+  - kind: Server.Server
+    metadata: { name: siteServer }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref site }]
+  - kind: Server.Server
+    metadata: { name: downServer }
+    listen: { port: !cel "ports.down" }
+    mounts: [{ path: /, mount: !ref downSite }]
+targets:
+  - !ref siteServer
+  - !ref downServer
+steps:
+  - name: crawl
+    invoke: !ref crawler
+  - name: crawlDown
+    invoke: !ref unreachable
+  - name: handled
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT url, fetched_at AS at FROM pages ORDER BY fetched_at"
+  - name: events
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql "SELECT kind, detail, CAST(count(*) AS INTEGER) AS times FROM events GROUP BY kind, detail ORDER BY kind, detail"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.handled.result.rows.map(r, r.url)"
+        spacedByCrawlDelay: !cel >-
+          cel.bind(r, steps.handled.result.rows,
+            timestamp(r[1].at) - timestamp(r[0].at) >= duration('300ms')
+              && timestamp(r[2].at) - timestamp(r[1].at) >= duration('300ms'))
+        disallowed: !cel "steps.crawl.result.disallowed"
+        handled: !cel "steps.crawl.result.handled"
+        down: !cel "[steps.crawlDown.result.failed, steps.crawlDown.result.disallowed, steps.crawlDown.result.handled]"
+        downEvents: !cel "steps.events.result.rows"
+      expected:
+        pages: [/, /one, /two]
+        spacedByCrawlDelay: true
+        disallowed: 1
+        handled: 3
+        down: [1, 0, 0]
+        downEvents:
+          - { kind: dead, detail: ERR_CRAWL_ROBOTS_UNREACHABLE, times: 1 }
+          - { kind: requested, detail: /robots.txt, times: 2 }

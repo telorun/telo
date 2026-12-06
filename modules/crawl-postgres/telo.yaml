@@ -1,0 +1,63 @@
+kind: Telo.Library
+metadata:
+  name: CrawlPostgres
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Storage, Data]
+  description: >-
+    Keeps a web crawl's URL frontier, seen-page record, per-host pacing, robots
+    rules and recrawl validators in PostgreSQL, so crawler replicas on many
+    machines share one frontier and one politeness budget, and a crawl survives
+    restarts and resumes where it stopped. One import gives the crawler its
+    frontier and state, with no tables to declare.
+requires: { telo: ">=unreleased" }
+imports:
+  Crawl: ../crawl
+  Queue: ../queue-postgres
+  KvStore: ../kv-store-sql
+  Postgres: ../postgres
+resources:
+  connection:
+    kind: Postgres.Connection
+    description: The database the frontier and the state are kept in.
+variables:
+  name:
+    type: string
+    default: crawl
+    description: >-
+      Names the queue and the tables, so two crawls can share one database. Letters, digits and underscores.
+  retention:
+    x-telo-type: Telo.Duration
+    default: 720h
+    description: >-
+      How long a completed URL is remembered as seen. It must outlast the longest
+      run; past it, the same URL found again is crawled again.
+exports: { resources: [frontier, state, stack] }
+---
+kind: Queue.Table
+metadata: { name: frontierTable }
+table: !cel "variables.name + '_frontier'"
+---
+kind: Postgres.Schema
+metadata: { name: schema }
+connection: !ref connection
+tables: [!ref frontierTable]
+---
+kind: Queue.Queue
+metadata: { name: frontier }
+connection: !ref connection
+schema: !ref schema
+table: !ref frontierTable
+name: !cel "variables.name"
+retention: !cel "variables.retention"
+messageType: !ref Crawl.FrontierEntry
+---
+kind: KvStore.Store
+metadata: { name: state }
+connection: !ref connection
+table: !cel "variables.name + '_state'"
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref schema]

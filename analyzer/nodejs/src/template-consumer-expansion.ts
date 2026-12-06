@@ -943,7 +943,8 @@ function setPath(target: Record<string, unknown>, segments: readonly string[], v
   let at = target;
   segments.forEach((segment, i) => {
     if (i === segments.length - 1) {
-      at[segment] = value;
+      // An absent value leaves the member absent, so a presence test reads it as unset.
+      if (value !== undefined) at[segment] = value;
       return;
     }
     const next = at[segment];

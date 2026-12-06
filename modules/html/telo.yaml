@@ -13,6 +13,8 @@ metadata:
     content from navigation and ads.
 requires: { telo: ">=0.133.0" }
 restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: "Its controllers import the SDK's `resolveUrl`, `readUrlText` and `writeUrlText`, which an older runtime lacks, so the controller fails to load."
   - requires: { telo: ">=0.101.0" }
     reason: "0.101.0 reads the extraction projection through its `$defs` entry schema and `nested:`, evaluates the `x-telo-eval` inside it and checks `format: css-selector`; 0.100.0 was verified to differ."
 exports:
@@ -189,8 +191,7 @@ schema:
       description: >-
         The effective base URL: the first `<base href>` resolved against the page URL
         supplied at parse time, or that URL. Absent when no base is known.
-      type: string
-      format: uri
+      x-telo-type: Telo.Url
 ---
 kind: Telo.Definition
 metadata:
@@ -276,8 +277,7 @@ inputType:
         description: >-
           The page's own URL. A relative `<base href>` resolves against it; with none,
           relative URLs stay as written.
-        type: string
-        format: uri
+        x-telo-type: Telo.Url
 outputType: !ref Parsed
 ---
 kind: Telo.Definition
@@ -322,9 +322,10 @@ metadata:
   name: Extraction
   description: >-
     Scrapes typed values out of a parsed page with CSS selectors: text, inner
-    markup, attributes, numbers and integers, single or repeated, optional or
-    required, and nested records for lists of cards or rows. The result is typed
-    from the declared fields, so a misspelled field is caught before running.
+    markup, attributes, links resolved to absolute URLs, numbers and integers,
+    single or repeated, optional or required, and nested records for lists of
+    cards or rows. The result is typed from the declared fields, so a misspelled
+    field is caught before running.
 capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/html.mjs&local_path=./nodejs/src/index.ts#Extraction]
 throws:
@@ -335,8 +336,9 @@ throws:
         element without the attribute it reads. The message names the field path.
     ERR_HTML_FIELD_CONVERSION:
       description: >-
-        A `number` or `integer` field matched text that is not a number or integer.
-        The message names the field path and the text.
+        A `number` or `integer` field matched text that is not a number or integer, or
+        a `url` field read an attribute that does not resolve to a URL. The message
+        names the field path and the text.
     ERR_HTML_NOT_SERIALIZABLE:
       description: >-
         An `html` field matched an element whose markup, written on its own, would not
@@ -384,17 +386,19 @@ schema:
         type:
           description: >-
             What to read: `text` (the rendered text), `html` (the element's markup),
-            `attr` (an attribute's raw value), `number` or `integer` (the text parsed).
+            `attr` (an attribute's raw value), `url` (an attribute resolved against the
+            document's base URL), `number` or `integer` (the text parsed).
           type: string
-          enum: [text, html, attr, number, integer]
+          enum: [text, html, attr, url, number, integer]
           x-telo-schema-map:
             text: { type: string }
             html: { type: string }
             attr: { type: string }
+            url: { x-telo-type: Telo.Url }
             number: { type: number }
             integer: { type: integer }
         attr:
-          description: "The attribute to read, for `type: attr`. May be computed with `!cel`."
+          description: "The attribute to read, for `type: attr` or `url`. May be computed with `!cel`."
           type: string
           minLength: 1
           x-telo-eval: compile
@@ -414,7 +418,7 @@ schema:
           minProperties: 1
           additionalProperties: { $ref: "#/$defs/Field" }
       allOf:
-        - if: { required: [type], properties: { type: { const: attr } } }
+        - if: { required: [type], properties: { type: { enum: [attr, url] } } }
           then: { required: [attr] }
           else: { properties: { attr: false } }
         - if: { required: [fields] }
@@ -759,7 +763,7 @@ outputType:
     properties:
       title: { description: "The first `<title>`, with whitespace collapsed.", type: string }
       lang: { description: The root element's `lang`., type: string }
-      baseUrl: { description: The page's base URL., type: string, format: uri }
+      baseUrl: { description: The page's base URL., x-telo-type: Telo.Url }
       meta:
         description: >-
           Each `<meta>` `name` and `property` value, mapped to the `content` values

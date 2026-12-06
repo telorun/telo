@@ -79,7 +79,7 @@ access:
       user: app
       password: !cel "secrets.dbPassword"
       path: /shop
-      query: { sslmode: require }
+      query: { sslmode: [require] }
 ```
 
 A library importing `postgres` declares the need and lets its importer supply

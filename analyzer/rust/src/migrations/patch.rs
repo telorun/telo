@@ -22,7 +22,11 @@ pub enum MigrationEffect {
     SetTag { path: MigrationPath, tag: String, source: String, replaces: bool },
     InsertItem { path: MigrationPath, index: usize, value: Value },
     AddKey { path: MigrationPath, key: String, value: Value },
+    /// `value`: the value moved, as the tree held it.
+    NestKey { path: MigrationPath, key: String, to: String, into: String, value: Value },
     RemoveEntry { path: MigrationPath },
+    /// `value`: the value removed, as the tree held it.
+    RemoveKey { path: MigrationPath, key: String, value: Value },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -184,9 +188,50 @@ pub fn plan_patch(root: &Value, path: &[PathSegment], ops: &[MigrationOperation]
                 next.insert(key.clone(), added.clone());
                 current_value = Some(Value::Object(next));
             }
+            MigrationOperation::NestKey { key, to, into } => {
+                let Value::Object(map) = &value else {
+                    return Err(MigrationRefusal::NotAMapping);
+                };
+                if is_tagged_sentinel(&value) {
+                    return Err(MigrationRefusal::NotAMapping);
+                }
+                let Some(moved) = map.get(key) else {
+                    return Err(MigrationRefusal::PathNotFound);
+                };
+                if to != key && map.contains_key(to) {
+                    return Err(MigrationRefusal::DestinationOccupied);
+                }
+                effects.push(MigrationEffect::NestKey {
+                    path: current_path.clone(),
+                    key: key.clone(),
+                    to: to.clone(),
+                    into: into.clone(),
+                    value: moved.clone(),
+                });
+                current_value = Some(Value::Object(nested(map, key, to, into)));
+            }
             MigrationOperation::RemoveEntry => {
                 effects.push(MigrationEffect::RemoveEntry { path: current_path.clone() });
                 current_value = None;
+            }
+            MigrationOperation::RemoveKey { key } => {
+                let Value::Object(map) = &value else {
+                    return Err(MigrationRefusal::NotAMapping);
+                };
+                if is_tagged_sentinel(&value) {
+                    return Err(MigrationRefusal::NotAMapping);
+                }
+                let Some(removed) = map.get(key) else {
+                    return Err(MigrationRefusal::PathNotFound);
+                };
+                effects.push(MigrationEffect::RemoveKey {
+                    path: current_path.clone(),
+                    key: key.clone(),
+                    value: removed.clone(),
+                });
+                let mut next = map.clone();
+                next.shift_remove(key);
+                current_value = Some(Value::Object(next));
             }
         }
     }
@@ -219,6 +264,19 @@ pub fn apply_effects_to_tree(root: &mut Value, effects: &[MigrationEffect]) {
                     map.insert(key.clone(), value.clone());
                 }
             }
+            MigrationEffect::NestKey { path, key, to, into, .. } => {
+                if let Some(Value::Object(map)) = read_at_mut(root, path) {
+                    if map.contains_key(key) {
+                        // Rebuilt in place so the new key keeps the moved entry's position.
+                        *map = nested(map, key, to, into);
+                    }
+                }
+            }
+            MigrationEffect::RemoveKey { path, key, .. } => {
+                if let Some(Value::Object(map)) = read_at_mut(root, path) {
+                    map.shift_remove(key);
+                }
+            }
             MigrationEffect::RemoveEntry { path } => {
                 let Some((last, parents)) = path.split_last() else { continue };
                 match (read_at_mut(root, parents), last) {
@@ -233,6 +291,21 @@ pub fn apply_effects_to_tree(root: &mut Value, effects: &[MigrationEffect]) {
             }
         }
     }
+}
+
+/// `map` with its entry `key` replaced by `to: { <into>: <its value> }` at the same position.
+fn nested(map: &serde_json::Map<String, Value>, key: &str, to: &str, into: &str) -> serde_json::Map<String, Value> {
+    let mut out = serde_json::Map::new();
+    for (member, field) in map {
+        if member == key {
+            let mut wrapped = serde_json::Map::new();
+            wrapped.insert(into.to_string(), field.clone());
+            out.insert(to.to_string(), Value::Object(wrapped));
+        } else {
+            out.insert(member.clone(), field.clone());
+        }
+    }
+    out
 }
 
 fn write_at(root: &mut Value, path: &[PathSegment], value: Value) {
@@ -266,4 +339,32 @@ pub fn format_migration_path(path: &[PathSegment]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn key(name: &str) -> PathSegment {
+        PathSegment::Key(name.to_string())
+    }
+
+    #[test]
+    fn plans_a_key_removal_only_from_a_plain_mapping_that_holds_the_key() {
+        let op = [MigrationOperation::RemoveKey { key: "a".into() }];
+        let plan = plan_patch(&json!({ "m": { "a": 1, "b": 2 } }), &[key("m")], &op).expect("plans");
+        assert_eq!(plan.after, Some(json!({ "b": 2 })));
+        assert_eq!(plan_patch(&json!({ "m": { "b": 2 } }), &[key("m")], &op), Err(MigrationRefusal::PathNotFound));
+        assert_eq!(plan_patch(&json!({ "m": [1] }), &[key("m")], &op), Err(MigrationRefusal::NotAMapping));
+    }
+
+    #[test]
+    fn applies_a_key_removal_keeping_the_others_order() {
+        let mut tree = json!({ "m": { "at": "x", "equals": [], "absent": true } });
+        let op = [MigrationOperation::RemoveKey { key: "equals".into() }];
+        let plan = plan_patch(&tree, &[key("m")], &op).expect("plans");
+        apply_effects_to_tree(&mut tree, &plan.effects);
+        assert_eq!(serde_json::to_string(&tree).unwrap(), r#"{"m":{"at":"x","absent":true}}"#);
+    }
 }

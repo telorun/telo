@@ -1,0 +1,37 @@
+{
+  "diagnostics": [
+    {
+      "severity": 2,
+      "code": "DEPRECATED_NULLABLE_WHEN_EQUALS",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "`equals: []` in `x-telo-context-nullable-when` is no longer used.\n`x-telo-context-nullable-when` judges the value at `at` against a JSON Schema, `matches`, so a node can be nullable by any shape of that value — an item a list contains, a pattern, a range — rather than only by a listed value; `equals: [...]` is the schema `{ enum: [...] }`.\nno quick fix (removes a key) — run `telo migrate`",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties.action.x-telo-context.properties.principal.x-telo-context-nullable-when",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Mount"
+        },
+        "migration": {
+          "id": "nullable-when-matches",
+          "legacyPath": "schema.properties.action.x-telo-context.properties.principal.x-telo-context-nullable-when",
+          "migratedPath": "schema.properties.action.x-telo-context.properties.principal.x-telo-context-nullable-when"
+        }
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 67
+        },
+        "end": {
+          "line": 16,
+          "character": 114
+        }
+      }
+    }
+  ],
+  "runFails": null
+}

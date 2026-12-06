@@ -1,0 +1,38 @@
+{
+  "name": "xpath",
+  "grammar": "https://www.w3.org/TR/1999/REC-xpath-19991116/#section-Expressions",
+  "standIn": ".",
+  "description": "An XPath 1.0 expression evaluated with the core function library and no variable bindings: location paths on every axis, predicates, operators, literals, numbers and calls of the core functions with the arguments each takes. A variable reference ($name), a function outside the core library (an unknown name, a prefixed extension function) and a call with the wrong number of arguments are refused. A prefixed name test (ac:key) names a namespace the slot's prefix map declares.",
+  "conformance": {
+    "valid": [
+      ".",
+      "ac:key",
+      "blog:link[@rel = 'alternate']/@href",
+      "normalize-space(string(title))",
+      "count(item) > 2 and not(@hidden)",
+      "//p:*[@xml:lang = 'en'] | ../@id",
+      "a div div",
+      "2 * * - -1",
+      "processing-instruction('x')",
+      "substring(., 1, 3)",
+      "child::a/following-sibling::b[last()]",
+      "/",
+      "(a | b)[1]/c"
+    ],
+    "invalid": [
+      "",
+      "a[",
+      "a b",
+      "$x",
+      "foo()",
+      "p:f(.)",
+      "concat('a')",
+      "'unclosed",
+      "a:",
+      "a ! b",
+      "..[1]",
+      "next::a",
+      "//"
+    ]
+  }
+}

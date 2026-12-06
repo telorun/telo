@@ -6,6 +6,7 @@ import {
   SchemaNodeValidator,
 } from "@telorun/analyzer";
 import { detachSnapshotValue, OBSERVED_STATE_KEY, RuntimeError } from "@telorun/sdk";
+import { bigIntView } from "./bigint-schema-view.js";
 
 /**
  * Publication of a resource's **observed state** — what it learns while running,
@@ -38,11 +39,12 @@ export interface ObservedStateInfo {
   module?: string;
   /** The fields the kind declares it reports. */
   fields: string[];
-  /** True once the resource's `run()` has been dispatched. */
+  /** True once the kernel has dispatched the resource — a `run()` or an
+   *  `invoke()`. */
   started: boolean;
-  /** True once its `run()` has RETURNED. Never true for a long-lived Service,
-   *  whose `run()` stays pending — which is what separates "still coming up"
-   *  from "finished and reported nothing". */
+  /** True once a dispatch of it has RETURNED. Never true for a long-lived
+   *  Service, whose `run()` stays pending — which is what separates "still
+   *  coming up" from "returned and reported nothing". */
   completed: boolean;
   /** True for a Provider, which reports from `init()` and has no `run()`: its
    *  reading is published when `init()` returns, so a published reading with
@@ -114,9 +116,12 @@ export function acceptReportedStatus(
     );
   }
   const validate = validatorFor(opts.statusSchema);
-  if (!validate(status)) {
+  // A CEL integer is a BigInt, which the validator's type check cannot see, so
+  // it checks the normalized view; the reading keeps the BigInt.
+  const { view, context } = bigIntView(status);
+  if (!validate(view, context)) {
     const judged = judgeSchemaFindings(validate.errors, {
-      value: status,
+      value: view,
       schema: opts.statusSchema,
       validate: (node, value) => judgeNodes().findingsFor(opts.statusSchema!)(node, value),
       reference: (node, ref) => judgeNodes().reference(node, ref),
@@ -143,9 +148,9 @@ export interface PublishOptions {
   /** The last value the resource reported, or undefined if it has reported
    *  none. Already validated and detached by {@link acceptReportedStatus}. */
   status?: Record<string, unknown>;
-  /** Whether the resource's `run()` has been dispatched. */
+  /** Whether the kernel has dispatched the resource. */
   started: boolean;
-  /** Whether its `run()` has returned. */
+  /** Whether a dispatch of it has returned. */
   completed: boolean;
   /** Whether the kind reports from `init()` (a Provider). */
   reportsFromInit?: boolean;
@@ -204,13 +209,13 @@ export function buildPublishedProps(
  * `container` is the value the access chain reached, `missingKey` the key that
  * was not there. Each cause gets its own message because they need different
  * actions from the reader, and the kernel — which records both whether the
- * resource started and whether its `run()` returned — is the only party that
- * can tell them apart:
+ * resource was dispatched and whether a dispatch returned — is the only party
+ * that can tell them apart:
  *
- *  - not started → order the `targets:` so it runs first;
- *  - started, still running → the read raced a resource that is still coming up
- *    (a Service binding asynchronously); reorder or read later;
- *  - `run()` returned and it never reported → the producing module declares
+ *  - not dispatched → start or invoke it before the read;
+ *  - dispatched, not reported yet → the read raced it (a Service binding
+ *    asynchronously); reorder or read later;
+ *  - a dispatch returned and it never reported → the producing module declares
  *    something it does not report, and no edit here fixes that.
  *
  * A Provider has no `run()`: once its reading is published its `init()` has
@@ -228,11 +233,11 @@ export function diagnoseObservedStateAccess(
       return `'${info.name}' initialized without reporting its observed state, which ${info.kind} declares it reports (${formatFields(info.fields)}). This is a defect in the ${info.module ?? "producing"} module — its init() never called setStatus, and no change to this manifest will fix it.`;
     }
     if (!info.started) {
-      return `'${info.name}' reports ${formatFields(info.fields)} only while it is running, and it has not started yet. Read reported values where the call happens — a step's inputs:, a request's url, a route handler, or a returns: expression — and make sure '${info.name}' is listed in the targets: that runs before this value is read.`;
+      return `'${info.name}' reports ${formatFields(info.fields)} only once it has been started or invoked, and nothing has dispatched it yet. Read reported values where the call happens — a step's inputs:, a request's url, a route handler, or a returns: expression — and make sure '${info.name}' is started by a targets: entry or invoked before this value is read.`;
     }
     return info.completed
-      ? `'${info.name}' finished running without ever reporting its observed state, which ${info.kind} declares it reports (${formatFields(info.fields)}). This is a defect in the ${info.module ?? "producing"} module — it never called setStatus, and no change to this manifest will fix it.`
-      : `'${info.name}' has started but has not reported its observed state yet — it is still running, so this read raced it. Move the read after the point where '${info.name}' has reported.`;
+      ? `'${info.name}' returned from a run or an invocation without ever reporting its observed state, which ${info.kind} declares it reports (${formatFields(info.fields)}). This is a defect in the ${info.module ?? "producing"} module — it never called setStatus, and no change to this manifest will fix it.`
+      : `'${info.name}' has been dispatched but has not reported its observed state yet — this read raced it. Move the read after the point where '${info.name}' has reported.`;
   }
 
   if (info.fields.includes(missingKey)) {

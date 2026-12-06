@@ -1,0 +1,87 @@
+kind: Telo.Application
+metadata:
+  name: RobotsRulesTest
+  version: 1.0.0
+  description: >-
+    Robots.Parse reads robots.txt text into typed rules, and Robots.allows and
+    Robots.crawlDelay answer from them, also from rules read back from JSON.
+imports: { Robots: ../, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: parse
+    invoke: { kind: Robots.Parse }
+    inputs:
+      text: |
+        User-agent: FooBot
+        User-agent: BarBot
+        Disallow: /private/
+        Allow: /private/open.html
+        Crawl-delay: 1.5
+
+        User-agent: *
+        Disallow: /*.gif$
+        Sitemap: https://acme.example/sitemap.xml
+        Sitemap: not a url
+        Colour: blue
+  - name: assertParsed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        availability: !cel "steps.parse.result.availability"
+        userAgents: !cel "steps.parse.result.groups.map(g, g.userAgents)"
+        disallow: !cel "steps.parse.result.groups.map(g, g.disallow)"
+        delay: !cel "cel.bind(d, steps.parse.result.groups[0].crawlDelay, d == null ? '' : string(d))"
+        noDelay: !cel "steps.parse.result.groups[1].crawlDelay == null"
+        sitemap: !cel "steps.parse.result.sitemaps.map(s, string(s))"
+        sitemapHost: !cel "steps.parse.result.sitemaps[0].host"
+        ignored: !cel "steps.parse.result.ignored"
+        truncated: !cel "steps.parse.result.truncated"
+      expected:
+        availability: available
+        userAgents: [[FooBot, BarBot], ["*"]]
+        disallow: [[/private/], [/*.gif$]]
+        delay: 1.5s
+        noDelay: true
+        sitemap: [https://acme.example/sitemap.xml]
+        sitemapHost: acme.example
+        ignored:
+          - { line: 10, text: "Sitemap: not a url", reason: invalid-value }
+          - { line: 11, text: "Colour: blue", reason: unknown-directive }
+        truncated: false
+  - name: assertAllows
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        blocked: !cel "Robots.allows(steps.parse.result, 'foobot', 'https://acme.example/private/a.html')"
+        reopened: !cel "Robots.allows(steps.parse.result, 'FooBot/2.1', 'https://acme.example/private/open.html?x=1#top')"
+        fallsBack: !cel "Robots.allows(steps.parse.result, 'other', 'https://acme.example/private/a.html')"
+        anchored: !cel "Robots.allows(steps.parse.result, 'other', 'https://acme.example/a/b.gif')"
+        fromUrl: !cel "Robots.allows(steps.parse.result, 'other', steps.parse.result.sitemaps[0])"
+      expected: { blocked: false, reopened: true, fallsBack: true, anchored: false, fromUrl: true }
+  - name: assertDelay
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        named: !cel "cel.bind(d, Robots.crawlDelay(steps.parse.result, 'barbot'), d == null ? '' : string(d))"
+        none: !cel "Robots.crawlDelay(steps.parse.result, 'other') == null"
+      expected: { named: 1.5s, none: true }
+  # What a crawler caches: the rules as JSON text, read back and used as they were.
+  - name: cached
+    value: !cel "parseJson(json(steps.parse.result))"
+  - name: assertCached
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        sitemaps: !cel "steps.cached.result.sitemaps"
+        delayText: !cel "steps.cached.result.groups[0].crawlDelay"
+        blocked: !cel "Robots.allows(steps.cached.result, 'foobot', 'https://acme.example/private/a.html')"
+        delay: !cel "cel.bind(d, Robots.crawlDelay(steps.cached.result, 'foobot'), d == null ? '' : string(d))"
+      expected:
+        sitemaps: [https://acme.example/sitemap.xml]
+        delayText: 1.5s
+        blocked: false
+        delay: 1.5s

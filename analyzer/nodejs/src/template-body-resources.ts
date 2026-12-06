@@ -4,6 +4,7 @@ import { moduleScopedDefResolver, type ModuleScopes } from "./alias-resolver.js"
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { FamilyExpansion } from "./template-expansion.js";
 import { TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
+import { isObservedMappingPath } from "./observed-state-mapping.js";
 import {
   applyObservedStateNode,
   analyzedKind,
@@ -19,7 +20,8 @@ import {
  * The rule is the module's, applied inside the instance: every entry is
  * readable from every CEL site of the body — the entries' own fields, the
  * definition's `inputs:` and `result:` — and a body name shadows a module
- * resource of the same name, as a body `!ref` resolves siblings first.
+ * resource of the same name, as a body `!ref` resolves siblings first. The
+ * definition's `observed:` reads the body's entries alone.
  *
  * Browser-safe.
  */
@@ -29,6 +31,9 @@ export interface TemplateBodyResources {
   properties(definition: ResourceManifest, path: string): Record<string, any> | undefined;
   /** The plain body entry `name` is, for a read at `path` of `definition`. */
   entry(definition: ResourceManifest, path: string, name: string): AnalyzedResource | undefined;
+  /** Whether a read at `path` of `definition` sees the body's entries alone —
+   *  its `observed:` mapping — rather than over the module's record. */
+  bodyOnly(definition: ResourceManifest, path: string): boolean;
 }
 
 export interface TemplateBodyResourcesInputs {
@@ -139,11 +144,13 @@ export function templateBodyResourcesOf(inputs: TemplateBodyResourcesInputs): Te
     return reading;
   };
 
-  const inBody = (path: string): boolean => TEMPLATE_BODY_FIELDS.includes(path.split(/[.[]/)[0]!);
+  const inBody = (path: string): boolean =>
+    TEMPLATE_BODY_FIELDS.includes(path.split(/[.[]/)[0]!) || isObservedMappingPath(path);
 
   return {
     properties: (definition, path) => (inBody(path) ? readingOf(definition)?.properties : undefined),
     entry: (definition, path, name) => (inBody(path) ? readingOf(definition)?.entries.get(name) : undefined),
+    bodyOnly: (definition, path) => definition.kind === "Telo.Definition" && isObservedMappingPath(path),
   };
 }
 

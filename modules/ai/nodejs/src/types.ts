@@ -122,6 +122,14 @@ export interface CompletionResult {
   alternatives?: Record<string, unknown>[];
 }
 
+/** The shape an answer must take — `Ai.ResponseFormat`: a plain JSON Schema for
+ *  the answer, with the name and description a provider may show the model. */
+export interface ResponseFormat {
+  name?: string;
+  description?: string;
+  schema: Record<string, unknown>;
+}
+
 /** Input passed to a model, buffered or streaming — `Ai.Model`'s and
  *  `Ai.ModelStream`'s declared `inputType`.
  *
@@ -139,7 +147,7 @@ export interface ModelInvokeInput {
   /** Opaque state a previous turn produced, replayed verbatim so reasoning
    *  survives a tool loop. Never inspected here. */
   providerState?: unknown;
-  responseFormat?: Record<string, unknown>;
+  responseFormat?: ResponseFormat;
 }
 
 /** Tagged part emitted by a streaming invocation — `Ai.StreamPart`.

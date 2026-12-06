@@ -1,4 +1,4 @@
-import type { ResourceManifest } from "@telorun/sdk";
+import type { ResourceManifest, UrlValue } from "@telorun/sdk";
 import type { Nodes as MdastNodes } from "mdast";
 import { toMdast } from "hast-util-to-mdast";
 import { gfmToMarkdown } from "mdast-util-gfm";
@@ -17,7 +17,7 @@ interface MarkdownResource extends ResourceManifest {
   ruleStyle?: "-" | "*" | "_";
 }
 
-function absolutize(node: MdastNodes, base: string): void {
+function absolutize(node: MdastNodes, base: UrlValue): void {
   if (node.type === "link" || node.type === "image" || node.type === "definition") {
     node.url = resolveUrl(node.url, base);
   }

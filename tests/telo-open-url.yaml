@@ -64,7 +64,7 @@ metadata: { name: readBeforeServer }
 source: ./__fixtures__/open-url/before-server.yaml
 expect:
   errors: []
-  runFails: "!cel \"resources.server.status.localUrl\": 'server' reports 'localUrl' only while it is running, and it has not started yet"
+  runFails: "!cel \"resources.server.status.localUrl\": 'server' reports 'localUrl' only once it has been started or invoked, and nothing has dispatched it yet"
 ---
 kind: Assert.Manifest
 metadata: { name: literalCredentials }

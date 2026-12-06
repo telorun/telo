@@ -478,6 +478,16 @@ export class CelEnvironment {
   }
 
   /**
+   * The type a type expression denotes in this environment, its names read against the
+   * types registered here — what a host builds a signature from when the grammar cannot
+   * write it (a result joined with `null`). Text this grammar cannot read throws
+   * `CelTypeExpressionError`, a name nothing is registered under `CelUnknownTypeNameError`.
+   */
+  typeExpression(text: string): CelType {
+    return this.readType(text);
+  }
+
+  /**
    * Every schema-typed registration whose schema this engine could not judge whole, with
    * each node by JSON Pointer, by name: a variable's, or `<namespace>.<name>` for a
    * namespaced function's result. Empty is every node judged, which is the normal answer.

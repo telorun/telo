@@ -1,0 +1,42 @@
+{
+  "name": "xslt-pattern",
+  "grammar": "https://www.w3.org/TR/1999/REC-xslt-19991116#patterns",
+  "standIn": "*",
+  "description": "An XSLT 1.0 pattern in the streamable profile, matching an element on reaching it: alternatives joined by '|', each a path of name tests (a name, '*' or 'prefix:*') joined by '/' (a child) or '//' (a descendant), optionally rooted with '/' or '//', each step optionally written child::. A predicate reads only the element's attributes: '@name' (or attribute::name) tests one is present, a comparison (=, !=, <, <=, >, >=) holds one against a string, a number or another attribute, joined with 'and', 'or' and parentheses. Another axis, an attribute or node-type step, a position, a child element, a function, a variable and arithmetic are refused.",
+  "conformance": {
+    "valid": [
+      "*",
+      "item",
+      "ac:row",
+      "/ac:rowset/ac:row",
+      "//entry",
+      "feed//entry | channel/item",
+      "child::a/b",
+      "p:*",
+      "a[@id]",
+      "a[@type = 'x' and (@lang != \"en\" or @p:n >= -1)]",
+      "a[@from = @to]",
+      "link[attribute::rel = 'alternate']"
+    ],
+    "invalid": [
+      "",
+      "/",
+      "following-sibling::x",
+      "descendant::x",
+      "a[2]",
+      "a[b]",
+      "a[contains(@x, 'y')]",
+      "id('x')",
+      "a/text()",
+      "@a",
+      "../a",
+      "a[@n + 1]",
+      "a['x']",
+      "a['x' = 'y']",
+      "a[@a = 1 = 2]",
+      "a[$x]",
+      "a[.]",
+      "a b"
+    ]
+  }
+}

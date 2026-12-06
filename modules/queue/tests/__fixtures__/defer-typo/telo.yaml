@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata:
+  name: QueueDeferTypo
+  version: 1.0.0
+  description: A drain whose defer reads a member the handler does not return.
+imports: { Queue: ../../.., Fixture: ../kinds, Run: ../../../../run }
+---
+kind: Fixture.PlainQueue
+metadata: { name: pages }
+messageType: { kind: Telo.JsonSchema, schema: { type: object } }
+---
+kind: Run.Sequence
+metadata: { name: probe }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [retryAfter]
+    properties: { retryAfter: { x-telo-type: Telo.Duration } }
+steps:
+  - name: done
+    value: !cel "{'retryAfter': duration('30s')}"
+outputs:
+  retryAfter: !cel "steps.done.result.retryAfter"
+---
+kind: Queue.Drain
+metadata: { name: drain }
+queue: !ref pages
+timeout: 1m
+invoke: !ref probe
+retry: { attempts: 0 }
+defer: !cel "result.retryAfterr"

@@ -145,7 +145,7 @@ const celDuration: PlainEncoding = {
 };
 
 const urlText: PlainEncoding = {
-  form: "an absolute URL (postgres://user:password@db.internal:5432/orders), each component percent-encoded where RFC 3986 requires",
+  form: "an absolute URL the WHATWG URL Standard reads (postgres://user:password@db.internal:5432/orders)",
   decode(text) {
     const read = readUrlText(text);
     return "value" in read ? read.value : undefined;
