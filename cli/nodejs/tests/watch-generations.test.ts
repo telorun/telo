@@ -31,7 +31,7 @@ beforeAll(() => {
 afterEach(async () => {
   if (child?.pid !== undefined) await stopGroup(child.pid);
   child = undefined;
-});
+}, 20_000);
 
 function groupAlive(pid: number): boolean {
   try {
@@ -104,16 +104,19 @@ type Frame = { kind: string; event?: string; payload?: any; line?: string };
 function frames(dir: string): Frame[] {
   const file = path.join(dir, ".telo.debug.jsonl");
   if (!fs.existsSync(file)) return [];
-  return fs
-    .readFileSync(file, "utf8")
-    .split("\n")
+  // The session is still appending: the text after the last newline may be half a frame.
+  const lines = fs.readFileSync(file, "utf8").split("\n");
+  lines.pop();
+  return lines
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.parse(line) as Frame);
 }
 
 const events = (dir: string, name: string) => frames(dir).filter((f) => f.kind === "event" && f.event === name);
 
-async function until(what: string, done: () => boolean, timeoutMs = 90_000): Promise<void> {
+// A generation's boot is a full load and analysis, which a contended runner can stretch past
+// a minute; each wait may take most of the test's 180s, which still bounds the whole test.
+async function until(what: string, done: () => boolean, timeoutMs = 170_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!done()) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
