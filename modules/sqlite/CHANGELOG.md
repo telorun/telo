@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0 - 2026-12-07
+### Added
+* SQLite.Schema renders `textInList(expression, values)` as `IN (SELECT value FROM json_each(?))` with the list bound as one JSON text, so a list longer than SQLite's bound-parameter limit still runs.
+
 ## 0.16.0 - 2026-11-22
 ### Added
 * Each staged source declares the package its files are a release of (`purl` in `sources:`), the identity a software bill of materials lists.

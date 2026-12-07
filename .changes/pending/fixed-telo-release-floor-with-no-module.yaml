@@ -1,5 +1,0 @@
-units:
-  cli: Fixed
-body: telo release floor with no --module now measures every workspace module telo
-  release check judges, including one that also ships an image, so a floor the release
-  record carries onto such a module is re-measured instead of failing the check.

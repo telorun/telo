@@ -1,5 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: The authoring agent's primer teaches the port protocol, transport and exposure,
-  the loopback bind check, tls under listen, free ports and status.ports, and the
-  application's own ports use the new spelling.

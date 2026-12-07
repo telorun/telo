@@ -1,6 +1,0 @@
-units:
-  kernel: Fixed
-body: "A templated kind declared as a `with:` scope member can prepare a stored document
-  through `ctx.prepareDeclaration` from its body: the body entry's declaration of record
-  is found beneath the scope member, where before the call failed with ERR_FATAL \"its
-  declaration is not one the load's analysis holds\"."

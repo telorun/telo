@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 - 2026-12-07
+### Added
+* Docs and README examples declare each port's protocol (protocol: http), and the testing guidance supplies port 0 and reads status.ports.
+
 ## 0.15.0 - 2026-11-06
 ### Added
 * Sse.Encoder declares its input as a stream of Sse.Frame, so telo check refuses a stream whose producer declares an element of another shape. A stream that declares no element is judged only at run time, where a value that is not a frame ends the stream in the error frame.

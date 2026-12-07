@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.39.0 - 2026-12-07
+### Added
+* Added `Ai.StructuredOutput`, which returns a schema-validated, typed object (`object`, `usage`, `finishReason`, `attempts`), asks again with the issues found when an answer is invalid (`repairs`, default 1), and raises `ERR_AI_STRUCTURED_OUTPUT_INVALID` or `ERR_AI_STRUCTURED_OUTPUT_REFUSED`; a schema whose root is not an object is `AI_STRUCTURED_OUTPUT_ROOT_NOT_OBJECT` in `telo check`. Added the `Ai.ResponseFormat` shape (`name?`, `description?`, `schema`); `responseFormat` on `Ai.Model` and `Ai.ModelStream` now has that shape instead of an open object, so a value written in a provider-specific form such as `{ type: json_schema, json_schema: { … } }` or `{ type: json_object }` must be rewritten to it.
+* Ai.ResponseFormat's schema is typed as a JSON Schema, so a misspelled type or keyword value is refused by telo check.
+* Docs: a console application that generates an image from a typed description and saves it, reporting a refusal instead of failing.
+
 ## 0.38.2 - 2026-11-24
 ### Fixed
 * Regular expressions that could take polynomial or exponential time on crafted input now run in linear time with the same results.

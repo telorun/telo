@@ -1,6 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: "The agent's primer teaches the collection source and endpoint model: screens name
-  a Ui.CollectionSource, relations and option sources name a Ui.CollectionEndpoint, and
-  a collection's label and query.search are the default for how a related record is
-  shown and searched."

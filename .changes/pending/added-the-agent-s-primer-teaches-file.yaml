@@ -1,6 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: "The agent's primer teaches file uploads: `Ui.FileField` (`display`, `mediaTypes`,
-  `maxBytes`, one file or a list by the model's property), mutations sent as
-  `multipart/form-data` automatically, files never kept, and `x-telo-serializable:
-  multipart/form-data`."

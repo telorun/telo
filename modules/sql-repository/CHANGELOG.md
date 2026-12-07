@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 - 2026-12-07
+### Added
+* Docs: a walkthrough of a REST API over one table, with repository kinds as route handlers.
+* Docs and README examples declare each port's protocol (protocol: http), and the testing guidance supplies port 0 and reads status.ports.
+
 ## 0.21.2 - 2026-11-09
 ### Fixed
 * `requires.telo` now holds the measured floor, raised to the highest floor among the workspace modules this module imports.

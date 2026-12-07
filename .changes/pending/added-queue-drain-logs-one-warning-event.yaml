@@ -1,6 +1,0 @@
-units:
-  modules/queue: Added
-body: Queue.Drain logs one warning, event queue.drain.blocked, when it keeps finding
-  work left with nothing it can claim (a dead message parking its group, for one), and
-  keeps waiting. The store contract's hasWork is optional in the QueueStore type, as the
-  shape guard already treated it.

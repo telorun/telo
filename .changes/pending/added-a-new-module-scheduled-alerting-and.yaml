@@ -1,7 +1,0 @@
-units:
-  modules/alert-rules: Added
-body: "A new module: scheduled alerting and recording rules over any source answering
-  labelled values, such as a metrics query. Rule groups declared in the manifest are
-  evaluated at aligned instants by any number of replicas under leases, with pending and
-  firing state kept on a rule store across restarts, no-data and error handling, alert
-  limits, and resends to any alert manager."

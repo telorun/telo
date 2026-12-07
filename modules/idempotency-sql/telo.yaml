@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: IdempotencySql
-  version: 0.4.2
+  version: 0.5.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Reliability, Data]
@@ -18,7 +18,7 @@ requires:
   # as a field named by an object and refuses every call with
   # ERR_ZONE_ANNOTATION_MISSING. Forward-declared: 0.129.0 is the release that
   # carries them.
-  telo: ">=unreleased"
+  telo: ">=0.144.0"
 imports: { Sql: ../sql }
 exports:
   kinds: [Ledger, Once]

@@ -1,6 +1,0 @@
-units:
-  modules/data-model: Added
-body: A collection names the property that names one of its records with `label`,
-  published in its reading. `label` naming no property of `model` is refused as
-  DATA_MODEL_LABEL_UNKNOWN_PROPERTY, and one holding an object or a list as
-  DATA_MODEL_LABEL_UNSUPPORTED, at check and at start.

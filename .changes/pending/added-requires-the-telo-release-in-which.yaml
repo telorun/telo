@@ -1,9 +1,0 @@
-units:
-  blueprints/agent-app: Added
-  blueprints/approval-app: Added
-  blueprints/workflow-app: Added
-  modules/ai-chat: Added
-  modules/mcp-server: Added
-body: Requires the telo release in which a port declares its application `protocol`,
-  `transport` and `exposure` and may be supplied `0`, since the HTTP server it imports
-  needs it.

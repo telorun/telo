@@ -1,5 +1,0 @@
-units:
-  modules/queue: Added
-body: A queue store's `settings()` may answer `name`, the queue's durable identity, for
-  a backend that has one, so a consumer keeps state about a queue under the name that
-  survives renaming its resource.

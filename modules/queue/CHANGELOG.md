@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 - 2026-12-07
+### Added
+* A queue store's `settings()` may answer `name`, the queue's durable identity, for a backend that has one, so a consumer keeps state about a queue under the name that survives renaming its resource.
+* Queue.Drain consumes a queue with Queue.Worker's delivery rules until nothing is pending, scheduled or running, then returns; defer on Queue.Worker and Queue.Drain makes a message visible again later without counting an attempt; the store contract gains hasWork.
+* Queue.Drain logs one warning, event queue.drain.blocked, when it keeps finding work left with nothing it can claim (a dead message parking its group, for one), and keeps waiting. The store contract's hasWork is optional in the QueueStore type, as the shape guard already treated it.
+* The transactional-outbox guide describes enqueueing on the connection a store's kind enlists: it joins the store's transaction, and an enqueue on another connection is refused at run.
+
 ## 0.5.0 - 2026-11-29
 ### Added
 * Queue.GroupBy is written !path: groupBy: !path "message.customerId" replaces the !cel a plain-chain accessor took, and a later telo refuses !cel at an accessor field.

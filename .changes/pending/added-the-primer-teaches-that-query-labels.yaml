@@ -1,6 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: The primer teaches that query labels carry job and instance, the target_info
-  series, the exported_ prefix, the reserved instrument attribute names, the { labels,
-  value } samples of Metrics.Write with job and instance among the labels, and that an
-  outputTo member is passed by the holder and never written in the inputs map.

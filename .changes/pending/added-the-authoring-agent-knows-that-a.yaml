@@ -1,5 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: "The authoring agent knows that a Telo.HostPath directory slot may list the
-  entries it holds (contains: [index.html]), and that a !module-path directory missing
-  one is HOST_PATH_CHILD_MISSING."

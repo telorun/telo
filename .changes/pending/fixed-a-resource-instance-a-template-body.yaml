@@ -1,7 +1,0 @@
-units:
-  kernel: Fixed
-body: "A resource instance a template body forwards with a bare `self.<path>` keeps its
-  identity when the receiving resource's fields are evaluated at creation, also for an
-  instance its controller created as a plain object (a `Telo.Value`). It was copied, so
-  a reader of the declaration behind it found nothing: a derived `Telo.Type` declaration
-  whose source was forwarded that way stood for an empty shape at boot."

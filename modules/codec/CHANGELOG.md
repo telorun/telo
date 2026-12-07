@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 - 2026-12-07
+### Added
+* Docs and README examples declare each port's protocol (protocol: http), and the testing guidance supplies port 0 and reads status.ports.
+
 ## 0.9.1 - 2026-11-01
 ### Fixed
 * Reformatted the manifest to the canonical layout (short lists and maps in flow style); no change in behaviour.

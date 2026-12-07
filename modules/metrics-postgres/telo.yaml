@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: MetricsPostgres
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Storage]
@@ -11,7 +11,7 @@ metadata:
     once, query with PromQL semantics, roll old points up into coarser
     resolutions and expire them past retention. One import gives the instruments,
     the store, the queries and the maintenance service.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports: { MetricsSql: ../metrics-sql, Metrics: ../metrics, Postgres: ../postgres }
 exports:
   kinds: [SeriesTable, PointTable, Store, Metrics.Counter, Metrics.UpDownCounter, Metrics.Histogram, Metrics.Gauge, Metrics.ObservableCounter, Metrics.ObservableUpDownCounter, Metrics.ObservableGauge, Metrics.Record, Metrics.StoreSink, Metrics.Query, Metrics.Evaluate, Metrics.EvaluateRange, Metrics.Series, Metrics.LabelNames, Metrics.LabelValues, Metrics.Metadata, Metrics.Exemplars, Metrics.Write, MetricsSql.Maintenance]

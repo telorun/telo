@@ -1,4 +1,0 @@
-units:
-  apps/authoring-agent: Fixed
-body: The authoring agent's primer says metric points are stamped on the kernel clock,
-  the one `clock.now` reads, and shift with it under `TELO_HOST_CLOCK_START`.

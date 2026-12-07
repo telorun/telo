@@ -1,4 +1,0 @@
-units:
-  apps/deploy-agent: Fixed
-body: The image builds again from a source tree whose Cargo workspace lists a test
-  fixture crate the build context did not admit.

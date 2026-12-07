@@ -1,4 +1,0 @@
-units:
-  apps/hub: Added
-body: The library design guide tells a library generic over a store to key its zone on
-  the store and have the store kind enlist its connection.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-07
+### Added
+* The view model gains applicationContract: the owner Application's variables, secrets and ports (each port with its protocol, transport and exposure), null for a Library.
+
 ## 0.4.0 - 2026-11-29
 ### Added
 * A diagnostic's `fix.tag` may be `path`, and a tagged fix of a value already behind a tag replaces that tag.

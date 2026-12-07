@@ -1,7 +1,0 @@
-units:
-  modules/ui: Added
-body: "Ui.fileCardinality and Ui.neverKept are exported functions a field kind of any
-  module judges a property with: how many files it holds (one, many or none) and whether
-  a record never keeps it. The rules about files read them instead of spelling the
-  byte-stream test out, and UI_WRITE_SHAPE_MISMATCH words its refusal of a file apart
-  from the shape's declared properties."

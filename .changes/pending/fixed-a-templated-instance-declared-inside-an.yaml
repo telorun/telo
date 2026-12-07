@@ -1,9 +1,0 @@
-units:
-  analyzer: Fixed
-  kernel: Fixed
-body: A templated instance declared inside an imported library whose body reads past a
-  reference — a repeat's `in:` (`self.api.ruler.sources`) or a choice — now reads the
-  declaration the reference names in that library, and for one of its `resources:`
-  inputs the declaration its importer supplied, so it is no longer refused as
-  `REPEAT_COMPUTED` / `BRANCH_UNDECIDABLE` at the import by `telo check` and at boot. An
-  input supplied from another library is left to the run.

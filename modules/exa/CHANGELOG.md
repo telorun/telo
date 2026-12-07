@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 - 2026-12-07
+### Fixed
+* Requires the next telo release, which its HTTP client dependency now needs: redirects are followed before success is judged and network failures carry declared codes.
+
 ## 0.9.0 - 2026-11-29
 ### Added
 * The start of a recency window is computed from `clock.now`, so it reads the same instant as the rest of the expansion and follows a shifted clock under `TELO_HOST_CLOCK_START`.

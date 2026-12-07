@@ -1,4 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: "The agent knows the alert-rules module: scheduled alerting and recording rules
-  over any source that answers labelled values."

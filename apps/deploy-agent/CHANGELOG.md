@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-07
+### Fixed
+* The image builds again from a source tree whose Cargo workspace lists a test fixture crate the build context did not admit.
+
 ## 0.2.1 - 2026-12-05
 ### Security
 * The images embed the real release root keys, so they trust no key anyone can derive; their tests verify releases against the test roots through a test-only feature of the release-signature crate.

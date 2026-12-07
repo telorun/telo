@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AuthBearer
-  version: 0.4.1
+  version: 0.5.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Security]
@@ -14,7 +14,7 @@ metadata:
     challenge.
 requires:
   # 0.129.0 first reads a bounded `Telo.Duration` (`exclusiveMinimum: 0s`).
-  telo: ">=unreleased"
+  telo: ">=0.144.0"
 imports: { Auth: ../auth, Jose: ../jose, KvStore: ../kv-store, Cache: ../cache, Http: ../http-client }
 exports: { kinds: [AccessTokenVerifier, Jwt, Introspection, Revoke] }
 ---

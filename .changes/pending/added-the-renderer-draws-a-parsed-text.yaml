@@ -1,6 +1,0 @@
-units:
-  modules/ui-react: Added
-body: "The renderer draws a parsed-text field: the value it holds is shown as the text
-  its format route answers, typed text is read into a value by its parse route after the
-  typing pause, and a 400 refusal of the text is shown on the field and blocks the
-  submission."

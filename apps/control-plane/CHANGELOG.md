@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 - 2026-12-07
+### Added
+* A closure's port entry carries the application protocol, transport and exposure (deploy contract 1, changed in place): tcp is decided by the transport, so a dns port over udp is never counted as tcp, and a local port is never the application's main port.
+* A development build with the cargo feature `unreleased-runtime` (image build argument `CARGO_FEATURES`) deploys on a build's unreleased identity `X+unreleased`, run by the image `TELO_CONTROL_PLANE_UNRELEASED_IMAGES` names and described by its `run.telo.*` labels; the feature does not compile with `TELO_REQUIRE_RELEASE_ROOTS=1`, a build without it refuses to start with that variable set, and where none is run `X+unreleased` is refused 422 `telo_version_unsupported` with `minimum` null. A closure prepared by another telo than its deployment's fails `preparation_failed` naming both.
+
 ## 0.2.1 - 2026-12-05
 ### Security
 * The images embed the real release root keys, so they trust no key anyone can derive; their tests verify releases against the test roots through a test-only feature of the release-signature crate.

@@ -1,7 +1,0 @@
-units:
-  kernel: Added
-body: Each `Kernel.PortsResolved` entry carries `transport` (`tcp` | `udp`) and
-  `exposure` (`network` | `local`), and its `protocol` is the port's application
-  protocol (`http`, `dns`) rather than its transport — breaking for a host that read
-  `protocol` as the transport. Port values are resolved from the application contract's
-  port entries.

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Prometheus
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Transport]
@@ -11,7 +11,7 @@ metadata:
     server that speaks that API. PromQL queries, series, label and metadata
     lookups and exemplars are answered by the application's own query engine.
     One import also gives the instruments, recording and every query kind.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports: { Metrics: ../metrics, HttpClient: ../http-client }
 exports:
   kinds: [QueryApi, Source, Metrics.Counter, Metrics.UpDownCounter, Metrics.Histogram, Metrics.Gauge, Metrics.ObservableCounter, Metrics.ObservableUpDownCounter, Metrics.ObservableGauge, Metrics.Record, Metrics.Query, Metrics.Evaluate, Metrics.EvaluateRange, Metrics.Series, Metrics.LabelNames, Metrics.LabelValues, Metrics.Metadata, Metrics.Exemplars]

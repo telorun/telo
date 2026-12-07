@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0 - 2026-12-07
+### Added
+* CrudUi.Admin no longer takes `relations`: write them on its source, a CrudUi.CollectionSource, which inherits `relations` and a `basePath` that may be a path template or a collection endpoint. The admin hands its source straight to the listing and the filter bar, and a page variable read in the source's templated address is checked against the page placing the admin. Breaking: an admin written with `relations` is rewritten at load (CRUD_UI_ADMIN_RELATIONS_MOVED) into an inline source, and `telo migrate` writes it back.
+
 ## 0.13.0 - 2026-12-05
 ### Added
 * CrudUi.Admin takes size, a Ui.Size forwarded to its listing and its filter bar; omitted, the application's defaults decide.

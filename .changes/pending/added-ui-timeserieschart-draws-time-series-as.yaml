@@ -1,8 +1,0 @@
-units:
-  modules/ui: Added
-body: "Ui.TimeSeriesChart draws time series as lines or areas, stacked or not, over a
-  range: the viewer drags to zoom, hides and shows series from the legend and reads
-  every shown series' value at one time with the pointer or the arrow keys. A value that
-  is no finite number is a gap, the axis and readout are formatted as a number, a
-  percentage, bytes or a duration in the viewer's language and time zone, and a zoom can
-  be written to two query parameters of the page address."

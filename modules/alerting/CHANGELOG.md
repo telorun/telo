@@ -1,0 +1,8 @@
+# Changelog
+
+## 0.2.0 - 2026-12-07
+### Added
+* New alerting module: an alert manager inside the application. Alerting.PostAlerts deduplicates alerts by labels; Alerting.StoredManager routes them through a tree of matchers, groups and paces notifications (groupWait, groupInterval, repeatInterval), mutes them with silences, inhibit rules and time windows read in a time zone, and keeps acknowledgements; Alerting.Receiver delivers each notification through named integrations whose inputs are typed CEL over the notification; Alerting.EscalationPolicy tells more receivers while a group goes unacknowledged; Alerting.Dispatcher delivers at least once, in order, with retries, from any number of replicas over one Alerting.Store. Every change is announced as a domain event inside its transaction.
+* The store contract documents how a store whose writes ride a connection makes a handler's statements and outbox enqueues on that connection join an alert's change: its kind enlists the connection into the zone keyed on the store.
+### Fixed
+* An application whose only target is `Alerting.Dispatcher` stays up while the dispatcher runs, rather than exiting at once with the process out of work.
