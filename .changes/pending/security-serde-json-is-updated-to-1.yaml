@@ -1,0 +1,9 @@
+units:
+  release: Security
+  cli: Security
+  apps/control-plane: Security
+  apps/deploy-agent: Security
+  apps/studio: Security
+body: serde_json is updated to 1.0.157, fixing RUSTSEC-2026-0649 (a RawValue read from a
+  map skipped JSON validation) and RUSTSEC-2026-0650 (a crafted RawValue could bypass
+  the nesting limit and overflow the stack).

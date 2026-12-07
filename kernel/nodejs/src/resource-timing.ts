@@ -12,7 +12,6 @@
  * (`heapDeltaBytes`).
  */
 import type { EmitEvent, ResourceManifest } from "@telorun/sdk";
-import { getHeapStatistics } from "v8";
 
 export const RESOURCE_CREATE_COMPLETED = "Kernel.ResourceCreateCompleted";
 export const RESOURCE_INITIALIZATION_COMPLETED = "Kernel.ResourceInitializationCompleted";
@@ -45,11 +44,10 @@ export interface TimingStart {
 }
 
 /** Heap plus off-heap (`external`, which includes array buffers) memory in use.
- *  Read from the heap statistics rather than `process.memoryUsage()`, which also
- *  reads the resident set size — several times the cost, paid twice per window. */
+ *  Not `v8.getHeapStatistics()`: under Bun it walks the whole heap on every call. */
 function memoryInUse(): number {
-  const { used_heap_size, external_memory } = getHeapStatistics();
-  return used_heap_size + external_memory;
+  const { heapUsed, external } = process.memoryUsage();
+  return heapUsed + external;
 }
 
 /** A start reading, or undefined when nobody listens for `event`. The clock is

@@ -56,6 +56,8 @@ describe("Kernel lifecycle split", () => {
           outcome: "initialized",
         }),
       ]);
+      expect(Number.isFinite(createAttempts[0].heapDeltaBytes)).toBe(true);
+      expect(Number.isFinite(initAttempts[0].heapDeltaBytes)).toBe(true);
     });
 
     it("initializes resources without running targets", async () => {

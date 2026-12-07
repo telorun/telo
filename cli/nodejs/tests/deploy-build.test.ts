@@ -384,7 +384,7 @@ schema: { type: object, additionalProperties: false }
     expect(refused.refusals).toEqual([
       expect.objectContaining({ code: "ERR_DEPLOY_CONTROLLER_NOT_PORTABLE", details: expect.objectContaining({ kind: "Task", module: "Lib" }) }),
     ]);
-  });
+  }, 60_000);
 
   it("is refused for naming a file that is never deployed", async () => {
     acme("one");

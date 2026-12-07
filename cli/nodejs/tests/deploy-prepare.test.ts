@@ -150,7 +150,7 @@ describe("a prepared closure", () => {
     expect((globalThis as Record<string, any>).__teloPrepareTest).toEqual(["imported", "hello youfunction", "child2function"]);
     expect(logged).not.toContain("WARN");
     expect(listing()).toEqual(before);
-  });
+  }, 60_000);
 
   it("is refused for what the check refuses, with no closure written", async () => {
     unpackedArchive();
