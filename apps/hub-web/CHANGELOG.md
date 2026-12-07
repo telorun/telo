@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-07
+### Added
+* An application's ports on a module page show their transport and exposure.
+
 ## 0.2.1 - 2026-12-05
 ### Security
 * react-router is updated to 7.18.5, which fixes an unauthenticated denial of service (CVE-2026-139995).

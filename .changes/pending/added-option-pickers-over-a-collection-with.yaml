@@ -1,8 +1,0 @@
-units:
-  modules/ui-react: Added
-body: Option pickers over a collection with a text search send it as `search=<text>`; a
-  written property and operator pair is sent as `<property>.<operator>=<text>`, and a
-  source that searches nothing draws no search input. This replaces the untyped pair the
-  renderer read before, so a document built by an older `ui` no longer searches. A write
-  under a source's path, written or taken from its collection endpoint, now reloads the
-  pickers over it as it does listings.

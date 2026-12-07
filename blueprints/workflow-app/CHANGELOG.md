@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 - 2026-12-07
+### Added
+* Requires the telo release in which a port declares its application `protocol`, `transport` and `exposure` and may be supplied `0`, since the HTTP server it imports needs it.
+
 ## 0.9.0 - 2026-11-29
 ### Added
 * Requires the telo release that resolves the viewer's time zone, which the HTTP server it builds on now needs.

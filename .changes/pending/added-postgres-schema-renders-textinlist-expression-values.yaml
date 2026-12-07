@@ -1,4 +1,0 @@
-units:
-  modules/postgres: Added
-body: Postgres.Schema renders `textInList(expression, values)` as `= ANY(CAST(? AS
-  text[]))` with the list bound as one array value.

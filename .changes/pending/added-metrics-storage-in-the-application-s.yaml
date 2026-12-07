@@ -1,7 +1,0 @@
-units:
-  modules/metrics-sql: Added
-body: "Metrics storage in the application's own database, shared by the SQLite and
-  PostgreSQL engines: points of every OTLP type stored exactly once per series and
-  instant, queries read the finest resolution that covers their range, a per-metric
-  series limit, and a maintenance service that rolls points up into coarser resolutions
-  and purges them past retention on the database clock from any number of replicas."

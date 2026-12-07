@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0 - 2026-12-07
+### Added
+* A local port is never exposed or published, container ports follow the port's transport, and only an http port gets the proxy URL.
+
 ## 0.23.0 - 2026-12-05
 ### Added
 * Behind `RUNNER_PUBLIC_BASE_URL`, an app asking to open its own address is reported as its own page (`openUrl` with `reach: "public"`).

@@ -1,6 +1,0 @@
-units:
-  kernel: Added
-body: "The kernel refuses `x-telo-serializable: multipart/form-data` slots when it
-  creates a resource, as `telo check` does: `ERR_SCHEMA_NOT_SERIALIZABLE` for a shape
-  holding a live value anywhere but a top-level byte stream or a top-level list of them,
-  read through the same walk."

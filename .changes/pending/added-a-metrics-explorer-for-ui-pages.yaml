@@ -1,8 +1,0 @@
-units:
-  modules/metrics-ui: Added
-body: "A metrics explorer for ui pages from one declaration: MetricsUi.Explorer shows
-  PromQL results, label names and values, metric metadata and exemplars with trace
-  links, served by MetricsUi.Api over any metrics source. MetricsUi.ExpressionField
-  shows a property holding a Metrics.Expression as PromQL text in a form, through the
-  API's POST /expression/parse and /expression/format, and places a syntax error on the
-  field."

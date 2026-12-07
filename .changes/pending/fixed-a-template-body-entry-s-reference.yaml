@@ -1,7 +1,0 @@
-units:
-  analyzer: Fixed
-body: "A template body entry's reference slot that a named shape varying between
-  configurations declares is now checked: a `!ref` to a sibling or a module resource of
-  the wrong kind is reported, labelled with the configurations it holds in, where before
-  it went unreported; and a rule among a body's entries reading a field such a shape
-  types no longer stops `telo check` with an internal error."

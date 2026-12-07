@@ -1,8 +1,0 @@
-units:
-  modules/ui: Added
-body: 'A form field enters the plain JSON form of its property: Ui.controlFits and its
-  TypeScript twin read a property with a value type as the JSON its values are written
-  in, and every served model (Ui.Form, Ui.Prompt, Ui.ObjectField) is delivered in that
-  form with no value-type annotation. A duration is entered as pattern-checked text by a
-  bare name, "*" or Ui.InputField; an instant, a URL and a port fit as date-time text,
-  uri text and an integer; a stream is refused as UI_FIELD_UNSUPPORTED.'

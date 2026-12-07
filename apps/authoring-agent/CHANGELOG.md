@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.45.0 - 2026-12-07
+### Added
+* HUB_MCP_URL names the Telo hub's MCP endpoint discovery reads (default https://telo.sh/mcp), so a gateway or a local stand-in can take its place.
+* The agent knows a declared rule group is listed and refused as read-only before any evaluator runs, so an application that only manages groups needs no evaluator.
+* The agent knows rule sources answer { samples }, that metrics queries answer { samples } or { series } / { names } / { values } and that an observable instrument's observe answers { measurements }.
+* The agent knows the alert-rules module: scheduled alerting and recording rules over any source that answers labelled values.
+* The agent knows the alerting module: posting alerts, routing, receivers with typed notification inputs, escalation policies, the dispatcher and the alerting events.
+* The agent knows the `stringify` schema-expression operator, and that a metrics query's labels are text with every required label present, possibly empty.
+* The agent's primer teaches file uploads: `Ui.FileField` (`display`, `mediaTypes`, `maxBytes`, one file or a list by the model's property), mutations sent as `multipart/form-data` automatically, files never kept, and `x-telo-serializable: multipart/form-data`.
+* The agent's primer teaches metrics queries: PromQL written as a Metrics.Expression tree, Metrics.Query and the evaluation and series lookup kinds, the series a store exposes and the query error codes.
+* The agent's primer teaches moving metrics between applications: the OTLP metric sink, the OTLP receiver mount and the Prometheus query API and source.
+* The agent's primer teaches that instruments are scoped by the module declaring them, that one module's instrument names are unique, `ctx.controllerMeter`, and resource rules' `coDeclared: true`.
+* The agent's primer teaches that a schema expression's `from` ending at `inputType` or `outputType` past a reference reads the contract the referenced resource resolves to.
+* The agent's primer teaches the metrics module: declaring instruments with closed attribute sets, recording with Metrics.Record, observable instruments, and keeping the application's metrics in a store through Metrics.StoreSink and Metrics.Write.
+* The agent's primer teaches the collection source and endpoint model: screens name a Ui.CollectionSource, relations and option sources name a Ui.CollectionEndpoint, and a collection's label and query.search are the default for how a related record is shown and searched.
+* The agent's primer teaches the metrics: block: metric sinks with their interval and temporality, the dispatch and process metrics every application gets, ctx.meter, and views with their one-aggregation rule and cardinality limit.
+* The agent's primer teaches typed query labels (every label name held to what its operand carries, a query's output labels typed from its tree), x-telo-synthesized-schema and x-telo-property-name-of, and a rule's kinds: with satisfies.
+* The agent writes kinds whose reference slots receive arguments from their holder (`x-telo-ref` `inputType`), bindings typed from a slot target's output or a stream's item, and texts whose values come from bindings in scope.
+* The authoring agent declares `status:` only on a Service, Runnable, Invocable or Provider kind, reports an Invocable's observed state from `invoke()`, and reads an invocable template's mapped status after its first invocation.
+* The authoring agent knows crawling and typed extraction: a Telo.Url's query lists, fragment and resolve(href) read with .?, XPath and XSLT-pattern selectors with their namespace map, HTTP redirects (maxRedirects) and the two network failure codes, and the url, xml, sitemap, robots and crawl modules with Ai.StructuredOutput, Queue.Drain and defer.
+* The authoring agent knows that a Telo.HostPath directory slot may list the entries it holds (contains: [index.html]), and that a !module-path directory missing one is HOST_PATH_CHILD_MISSING.
+* The authoring agent's primer teaches the port protocol, transport and exposure, the loopback bind check, tls under listen, free ports and status.ports, and the application's own ports use the new spelling.
+* The authoring agent writes `observed:` beside `status:` on a templated kind, mapping what its body's entries report onto the kind's observed state.
+* The library design guidance covers events a contract library declares for its implementations to announce: that library is lifecycle: shared, the implementing kind announces from its template body, and the application declares no emit.
+* The library design guidance states how a backend module re-exports its contracts — every concrete kind with a reference slot for the backend's kinds, every shape those kinds name and every instance the contract exports, never an abstract — that a re-export keeps the owner's identity, and that a name is exported once per list.
+* The primer teaches requirements naming only zone attributes and `x-telo-zone-enlists`, and how a domain-event handler joins a store's change through it.
+* The primer teaches that query labels carry job and instance, the target_info series, the exported_ prefix, the reserved instrument attribute names, the { labels, value } samples of Metrics.Write with job and instance among the labels, and that an outputTo member is passed by the holder and never written in the inputs map.
+### Fixed
+* The authoring agent's primer says metric points are stamped on the kernel clock, the one `clock.now` reads, and shift with it under `TELO_HOST_CLOCK_START`.
+
 ## 0.44.0 - 2026-12-05
 ### Added
 * The agent's primer teaches that an app serving a UI or API docs declares its address as an optional Telo.PublicUrl need named site, and that the page it opens with Telo.OpenUrl is built from resources.site.url, falling back to the server's localUrl, never from a literal localhost address.

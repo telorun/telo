@@ -1,8 +1,0 @@
-units:
-  modules/alert-rules: Added
-body: A rule source answers { samples }, a list or stream of { labels, value }, so a
-  Telo.Sequence mapping SQL rows to samples with CEL, or one combining two queries,
-  drives an alerting rule with no rule-specific module; a source answering a bare list
-  or { rows } is refused by telo check at the rule's source. A recording rule hands only
-  the samples to its record target, a stream passed through as the target reads it
-  rather than held, and an annotation reads the value as {$value}.

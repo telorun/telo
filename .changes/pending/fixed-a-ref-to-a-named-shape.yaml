@@ -1,6 +1,0 @@
-units:
-  analyzer: Fixed
-body: A `$ref` to a named shape nested inside a function's `returns.schema` or
-  `params[].schema` is read as one reference site, not two, so a function whose nested
-  shape varies between configurations is labelled instead of failing with an internal
-  lost-anchor error.

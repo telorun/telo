@@ -1,3 +1,0 @@
-units:
-  apps/hub: Added
-body: The library design guide names the `stringify` schema-expression operator.

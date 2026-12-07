@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 - 2026-12-07
+### Added
+* A local port is no longer announced, and announced ports carry their transport.
+
 ## 0.7.0 - 2026-12-05
 ### Added
 * The runner answers which addresses it serves a session on: none, since an app is reached at this host's own ports. Its requests to open a page are reported as before.

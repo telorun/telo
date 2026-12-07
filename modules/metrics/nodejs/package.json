@@ -1,6 +1,6 @@
 {
   "name": "@telorun/metrics-build",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "description": "Telo metrics module \u2014 instruments, recording, the store write contract and the metric sink that feeds a store. Never published: the controllers ship inside the module artifact as a pkg:telo/local/js bundle, and a storage backend reaches the store contract through the module's exports.code specifier.",

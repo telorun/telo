@@ -1,8 +1,0 @@
-units:
-  kernel: Added
-  sdk: Added
-body: "`ctx.meter` now creates instruments under the scope of the module that declares
-  the resource, not the one declaring its kind, so two libraries declaring an instrument
-  of one name export two streams; the new `ctx.controllerMeter` creates them under the
-  module declaring the kind, for what a controller records about itself. Breaking for a
-  controller that relied on `ctx.meter` reporting under its kind's module."

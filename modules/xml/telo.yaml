@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Xml
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]
@@ -13,7 +13,7 @@ metadata:
     expansion, so untrusted input cannot exhaust memory or read files.
 requires: { telo: ">=0.133.0" }
 restrictions:
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `resolveUrl` and `readUrlText`, which an older runtime lacks, so the controller fails to load."
 exports:
   kinds: [Parse, Records]

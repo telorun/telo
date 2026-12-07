@@ -1,5 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: The agent writes kinds whose reference slots receive arguments from their holder
-  (`x-telo-ref` `inputType`), bindings typed from a slot target's output or a stream's
-  item, and texts whose values come from bindings in scope.

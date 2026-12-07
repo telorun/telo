@@ -1,4 +1,0 @@
-units:
-  modules/queue-sql: Added
-body: "`QueueSql.Queue`'s store answers its `name` in `settings()`, so a consumer such
-  as a crawler keys its own state by the queue's durable name."

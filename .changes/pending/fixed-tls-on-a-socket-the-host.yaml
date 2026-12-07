@@ -1,5 +1,0 @@
-units:
-  modules/http-server: Fixed
-body: "TLS on a socket the host or kernel holds reports a failed handshake as on a bound
-  socket: plain HTTP sent to a TLS port is logged as ERR_SSL_HTTP_REQUEST and a rejected
-  client certificate carries network.peer.address."

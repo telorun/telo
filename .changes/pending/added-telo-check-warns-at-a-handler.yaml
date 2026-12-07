@@ -1,7 +1,0 @@
-units:
-  analyzer: Added
-body: "telo check warns at a handler (a declaration a dispatch reaches as a co-referrer)
-  whose target no dispatch in the application names, since it is never called; when a
-  dispatch names another instance of it, the warning says the declaring library is
-  imported more than once as isolated and should be declared lifecycle: shared. Reported
-  for an application's own modules only, as CO_REFERRER_UNREACHED."

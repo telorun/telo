@@ -1,8 +1,0 @@
-units:
-  analyzer: Fixed
-  kernel: Fixed
-body: "A shape a library re-exports through `exports.resources` now resolves to the
-  module that declares it: `!ref <Alias>.<Shape>` and `telo://<Alias>/<Shape>`, with or
-  without a JSON Pointer and through any number of re-exporting hops, check and run as
-  they do against the owner, where they failed because no shape of the re-exporter's
-  name existed."

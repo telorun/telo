@@ -1,8 +1,0 @@
-units:
-  analyzer: Added
-body: "A schema expression's `from` that crosses a reference and ends at `inputType` or
-  `outputType` (`from: 0/source/inputType`) reads the contract the referenced resource
-  resolves to — its own, else its kind's, nearest along `extends`. A reference to a
-  declaration whose kind's schema root carries `x-telo-synthesized-schema` stands for
-  what that root computes, and a property naming a named shape stays a `$ref` in a
-  synthesized schema instead of being copied inline."

@@ -1,4 +1,0 @@
-units:
-  modules/metrics-postgres: Fixed
-body: The PostgreSQL store's documentation names the series index as the schema creates
-  it, `metrics_<table>_name_job` on (`name`, `job`).

@@ -1,6 +1,0 @@
-units:
-  modules/sql: Added
-body: The engine schema contract gains `SqlTextListSchema` — `textInList(expression,
-  values)`, a test that a text expression is one of a list bound as one value, so a list
-  of any length stays within the engine's parameter limit — and the guard
-  `rendersTextListMembership` a consumer refuses an older schema with.

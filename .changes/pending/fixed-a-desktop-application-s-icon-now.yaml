@@ -1,6 +1,0 @@
-units:
-  cli: Fixed
-body: "A desktop application's icon now shows in the taskbar on Linux whatever its size:
-  the desktop helper scales the application icon to 256 px for its windows and to 64 px
-  for a tray icon, so a large PNG no longer leaves the taskbar blank. hello-desktop uses
-  the Telo icon."

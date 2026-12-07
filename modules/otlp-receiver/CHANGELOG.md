@@ -1,0 +1,6 @@
+# Changelog
+
+## 0.2.0 - 2026-12-07
+### Added
+* A new otlp-receiver module: OTLPReceiver.HttpEndpoint is a mount serving POST /v1/metrics (OTLP/HTTP, protobuf or JSON, optionally gzipped) into a Metrics.Store, bounding the body, reporting partial_success for points a store refused and answering 503 with Retry-After while the store fails, so a retried export is stored once.
+* A series is stored under the job and instance its resource names (service.namespace/service.name and service.instance.id), and the resource's other attributes become one target_info series, so replicas that send a unique service.instance.id never merge into one series; the docs say how job, instance and target_info are derived.

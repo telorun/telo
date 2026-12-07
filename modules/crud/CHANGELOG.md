@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.42.0 - 2026-12-07
+### Added
+* A shape slot that is an inline declaration (or reference) of a derived data-shape kind is read as the shape it stands for.
+* `Crud.Collection` inherits `label`, the property naming a record, and refuses a `label` that `schemas.list` omits as CRUD_COLLECTION_LABEL_NOT_LISTED, at check and at start.
+* Docs and README examples declare each port's protocol (protocol: http), and the testing guidance supplies port 0 and reads status.ports.
+
 ## 0.41.0 - 2026-11-29
 ### Added
 * Requires the telo release that resolves the viewer's time zone, which the HTTP server it builds on now needs.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-07
+### Added
+* A collection names the property that names one of its records with `label`, published in its reading. `label` naming no property of `model` is refused as DATA_MODEL_LABEL_UNKNOWN_PROPERTY, and one holding an object or a list as DATA_MODEL_LABEL_UNSUPPORTED, at check and at start.
+
 ## 0.5.0 - 2026-11-27
 ### Added
 * The collection contract: POST answers 2xx with the stored record, valid against the collection model, as PATCH does, so a form can read result of its create.

@@ -1,6 +1,0 @@
-units:
-  analyzer: Fixed
-body: "`telo check` judges a resource's configuration with the defaults its creation
-  fills, and a call's inputs with the defaults a named shape chosen per configuration
-  fills, so a filled default that the schema beside it refuses is reported in the
-  configurations whose run refuses it."

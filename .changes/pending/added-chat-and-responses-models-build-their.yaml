@@ -1,7 +1,0 @@
-units:
-  modules/openai: Added
-body: "Chat and responses models build their `response_format` / `text.format` from the
-  typed `responseFormat` (`name?`, `description?`, `schema`), each in its own API form;
-  `strict` is sent only for a schema its strict mode accepts. A `responseFormat` written
-  in the former open form (`{ type: json_schema, … }`, `{ type: json_object }`) is no
-  longer accepted."

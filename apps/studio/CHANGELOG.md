@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.45.0 - 2026-12-07
+### Added
+* The port editor edits a ports entry's application protocol, transport and exposure, accepts a default of 0 for an OS-assigned port, and creates a new port as http.
+* The Variables tab and a run's port mappings read the engine's applicationContract; a run sends each port's protocol, transport and exposure. A module edited against an older engine keeps the previous file read and sends no transport.
+
 ## 0.44.0 - 2026-12-05
 ### Added
 * An app opening its own public address asks, and is remembered by "Always open this app", as its own page rather than as another site; the address is opened exactly as the app asked for it. An address of a kind Studio does not know still asks, naming its host.

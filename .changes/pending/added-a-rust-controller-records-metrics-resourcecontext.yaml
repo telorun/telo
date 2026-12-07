@@ -1,9 +1,0 @@
-units:
-  sdk: Added
-body: "A Rust controller records metrics: `ResourceContext::meter()` creates counters,
-  up-down counters, histograms, gauges and observable instruments, reaching the Node
-  kernel's `ctx.meter` over napi, where a conflicting instrument is refused under
-  `ERR_METRIC_INSTRUMENT_CONFLICT`; under the Rust kernel its instruments record
-  nothing. The controller protocol moves to generation `telo-11`, adding the six
-  `Meter.*` messages. Breaking for an implementor of `ResourceContext`, which must now
-  provide `meter()`."

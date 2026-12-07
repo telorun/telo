@@ -1,6 +1,0 @@
-units:
-  modules/alert-rules-sql: Added
-body: The store leases a declared rule group only to an evaluator whose ruler declares
-  its name, and wakes evaluators only for groups they may lease; the names are bound as
-  one value however many there are, so the store needs an engine schema rendering text
-  list membership and refuses an older one when it is created.

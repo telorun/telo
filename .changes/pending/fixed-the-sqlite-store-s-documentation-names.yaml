@@ -1,5 +1,0 @@
-units:
-  modules/metrics-sqlite: Fixed
-body: The SQLite store's documentation names the series index as the schema creates it,
-  `metrics_<table>_name_job` on (`name`, `job`), and lists the series table's `job` and
-  `instance` columns.

@@ -1,5 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: "The agent's primer teaches metrics queries: PromQL written as a
-  Metrics.Expression tree, Metrics.Query and the evaluation and series lookup kinds, the
-  series a store exposes and the query error codes."

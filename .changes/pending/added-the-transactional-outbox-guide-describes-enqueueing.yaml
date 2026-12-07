@@ -1,5 +1,0 @@
-units:
-  modules/queue: Added
-body: "The transactional-outbox guide describes enqueueing on the connection a store's
-  kind enlists: it joins the store's transaction, and an enqueue on another connection
-  is refused at run."

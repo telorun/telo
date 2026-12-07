@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.144.0 - 2026-12-07
+### Added
+* buildViewModel computes applicationContract from the analysis and requirements the outline uses, null for a Library.
+
 ## 0.143.0 - 2026-12-05
 ### Added
 * telo-workspace.yaml can state the telo version its applications deploy on (telo:, an exact version with per-application overrides) and where they deploy (deploy:, a control plane, a project and per-stage differences). Both are validated with positioned messages, offered by editor completion, and resolved by helpers for deploy commands.
