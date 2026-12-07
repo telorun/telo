@@ -1,0 +1,8 @@
+units:
+  apps/agent: Added
+body: On This computer, editor sessions run as a contained session supervisor on
+  loopback ports the agent gives it, each app port reaching its run through the port
+  mapping's variable, and session hosts are routed by the bundled session router as a
+  child listening on loopback and controlled over its standard input and output. A
+  desktop app run in a session gets a desktop state directory of its own, removed with
+  the session.

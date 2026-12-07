@@ -32,8 +32,9 @@ export function OpenCloudProjectDialog({
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
 
+  const signedIn = cloud.session.status === "signedIn";
   useEffect(() => {
-    if (!open) return;
+    if (!open || !signedIn) return;
     let stopped = false;
     setProjects(null);
     setError(null);
@@ -48,7 +49,7 @@ export function OpenCloudProjectDialog({
     return () => {
       stopped = true;
     };
-  }, [api, open]);
+  }, [api, open, signedIn]);
 
   async function handleOpen(project: CloudProject) {
     setOpening(project.id);
@@ -68,8 +69,16 @@ export function OpenCloudProjectDialog({
             A project is copied to this device. Your edits stay here until you commit them.
           </DialogDescription>
         </DialogHeader>
+        {!signedIn && (
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">Your Telo Cloud projects are listed once you sign in.</p>
+            <Button variant="outline" size="sm" onClick={cloud.signIn}>
+              Sign in to Telo Cloud
+            </Button>
+          </div>
+        )}
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {!projects && !error && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {signedIn && !projects && !error && <p className="text-sm text-muted-foreground">Loading…</p>}
         {projects?.length === 0 && (
           <p className="text-sm text-muted-foreground">
             You have no projects in this organization yet.

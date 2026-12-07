@@ -95,6 +95,17 @@ async fn asks_over_a_unix_socket() {
 }
 
 #[tokio::test]
+async fn a_plain_client_asks_its_own_host_and_port_whatever_a_url_names() {
+    let server = started(ServerOptions::default(), |request, _| async move {
+        answer(format!("{} {}", request.headers()["host"].to_str().unwrap(), request.uri()))
+    })
+    .await;
+    let plain = HttpClient::plain(server.address.ip().to_string(), server.address.port());
+    let response = plain.send(get("https://telo.example.com/agent/v1/desired"), Deadlines::default()).await.unwrap();
+    assert_eq!(text(response).await, "telo.example.com /agent/v1/desired");
+}
+
+#[tokio::test]
 async fn connects_to_no_address_its_policy_refuses() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -108,6 +119,27 @@ async fn connects_to_no_address_its_policy_refuses() {
     let server = started(ServerOptions::default(), |_, _| async { answer(Body::empty()) }).await;
     let admitting = HttpClient::tcp(None, EgressPolicy::admitting(|address| address.is_loopback()));
     admitting.send(get(server.url("/")), Deadlines::default()).await.unwrap();
+}
+
+#[tokio::test]
+async fn reaches_a_name_beneath_localhost_on_loopback_without_a_resolver() {
+    let server = started(ServerOptions::default(), |request, _| async move {
+        answer(request.headers()["host"].to_str().unwrap().to_owned())
+    })
+    .await;
+    let judged = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&judged);
+    let client = HttpClient::tcp(
+        None,
+        EgressPolicy::admitting(move |address| {
+            seen.lock().unwrap().push(address.to_string());
+            true
+        }),
+    );
+    let host = format!("App.localhost.:{}", server.address.port());
+    let response = client.send(get(format!("http://{host}/")), Deadlines::default()).await.unwrap();
+    assert_eq!(text(response).await, host);
+    assert_eq!(*judged.lock().unwrap(), ["127.0.0.1", "::1"]);
 }
 
 #[tokio::test]

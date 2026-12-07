@@ -86,9 +86,11 @@ export async function requiredChecks(context: CheckContext): Promise<void> {
 
   await check("createDeployment.version_types", async () => {
     const { environment } = context.need();
-    const other = VERSION_TYPES.find((type) => !client.discovery.versionTypes.includes(type));
+    // Uploaded through the archive routes, a source is refused for the feature where `archives` is not served.
+    const askable = (type: string) => type !== "source" || client.discovery.features.includes("archives");
+    const other = VERSION_TYPES.find((type) => !client.discovery.versionTypes.includes(type) && askable(type));
     if (other === undefined) throw new Skipped("the host deploys every type of version");
-    const version = other === "archive" ? { type: other, digest: `sha256:${"0".repeat(64)}` } : { type: other, version: "conformance" };
+    const version = other === "oci" ? { type: other, version: "conformance" } : { type: other, digest: `sha256:${"0".repeat(64)}` };
     await client.refused("createDeployment", "version_type_unsupported", { parameters: { environment: environment.id }, body: { version }, key: context.key() });
   });
 

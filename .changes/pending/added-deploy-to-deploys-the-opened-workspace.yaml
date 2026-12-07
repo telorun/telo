@@ -1,0 +1,8 @@
+units:
+  apps/studio: Added
+body: "Deploy to… deploys the opened workspace by source: Studio packs the folder as a
+  source archive (without node_modules, .telo, .git and sensitive env files) and the
+  control plane builds it, so controllers compiled from source, native files and fetched
+  sources deploy from Studio. A control plane that takes no source versions is refused
+  naming the upgrade, and a build that fails lists its diagnostics in Deploy to… and the
+  Deployments history, opening the files they name."

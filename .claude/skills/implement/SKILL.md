@@ -73,8 +73,11 @@ second round, no second audit, never two builders at once.
 ## 5. Verify, then `/pr`
 
 Re-run every part's quick checks and read the output. Anything red: stop and report it, no pull
-request. All green: invoke `pr`, passing a scope naming this change if the tree held other work
-before step 1.
+request. All green: when the task is a plan under `plans/`, set its `status: done` and drop its
+`tracking:` in this change — every part built is the plan implemented. A Verify item no check here
+can run (another OS, a real cluster, a load test) and a fix CI asks for while the change lands do not
+keep it open: name the unrun items in the final message instead. Then invoke `pr`, passing a scope
+naming this change if the tree held other work before step 1.
 
 Final message: `/pr`'s result, then findings left unfixed and why, builders' *Choices*, and
 pre-existing defects found.

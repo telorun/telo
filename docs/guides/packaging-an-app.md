@@ -65,8 +65,9 @@ telo package ./telo.yaml --out dist/orders --platform linux/amd64/musl
 ```
 
 It defaults to the host. On linux, an omitted `libc` means `gnu`, and packaging
-says so. `linux/arm64/musl` has no published runtime, so no such binary can
-exist and the command refuses rather than failing at the download.
+says so. A `musl` binary starts on a bare musl system such as Alpine, with no
+`libstdc++` installed; a native file a module ships still needs whatever
+libraries it links against.
 
 **Packaging a darwin platform requires a macOS host.** On Mach-O the payload
 goes into a segment of its own and the binary is re-signed afterwards, which

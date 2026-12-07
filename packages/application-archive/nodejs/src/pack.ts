@@ -1,6 +1,7 @@
 import { ArchiveBounds, boundsFor } from "./bounds.js";
 import { malformed, tooLarge } from "./errors.js";
 import { ArchiveIndex, APP_ROOT, assertIndexSize, INDEX_PATH, serializeArchiveIndex, validateArchiveIndex } from "./index-file.js";
+import { excludedSourceName, serializeSourceIndex, SourceIndex, SOURCE_INDEX_PATH, SOURCE_ROOT, validateSourceIndex } from "./source-index.js";
 import { LinkTargets } from "./links.js";
 import { ListingDigest, ListingMode } from "./listing.js";
 import { assertPath, compareUtf8, linkTargetViolation, PathRegistry, utf8 } from "./paths.js";
@@ -83,6 +84,20 @@ function* entryHeaders(path: string, type: "0" | "2", size: number, executable: 
   });
 }
 
+/** What one kind of archive holds besides its entries: its index, and the directory everything else is below. */
+interface PackProfile {
+  readonly links: boolean;
+  readonly bounds: ArchiveBounds;
+  readonly index?: {
+    readonly path: string;
+    readonly bytes: Uint8Array;
+    /** Paths the index names, each a file of the archive. */
+    readonly files: readonly string[];
+    readonly missing: (file: string) => string;
+  };
+  readonly root?: { readonly dir: string; readonly outside: string; readonly excluded: boolean };
+}
+
 /**
  * Packs a tree into a gzipped tar and the digest of its listing. `stream` is the archive; `result`
  * settles when it has been read to its end (or rejects when it fails). Memory holds the entries'
@@ -90,35 +105,90 @@ function* entryHeaders(path: string, type: "0" | "2", size: number, executable: 
  */
 export function packArchive(options: PackOptions): { stream: ReadableStream<Uint8Array>; result: Promise<PackResult> } {
   const links = options.links === true;
-  const create = options.createHasher ?? createJsSha256;
   const bounds = boundsFor(links, options.bounds);
   if (!links && options.index === undefined) {
     throw malformed("index-missing", "An application archive needs its index; pass `links: true` to pack a plain tree.");
   }
   if (links && options.index !== undefined) throw malformed("index-unexpected", "A tree packed with `links` has no index.");
+  let profile: PackProfile = { links, bounds };
+  if (options.index !== undefined) {
+    const index = validateArchiveIndex({ ...options.index, modules: [...options.index.modules].sort((a, b) => compareUtf8(a.path, b.path)) });
+    const bytes = serializeArchiveIndex(index);
+    assertIndexSize(bytes.length);
+    profile = {
+      links,
+      bounds,
+      index: {
+        path: INDEX_PATH,
+        bytes,
+        files: index.modules.map((module) => module.path),
+        missing: (file) => `${INDEX_PATH}: the module ${JSON.stringify(file)} is not a file of the archive.`,
+      },
+      root: { dir: APP_ROOT, outside: "path-outside-app", excluded: false },
+    };
+  }
+  return packWith(profile, options.files, options.createHasher ?? createJsSha256);
+}
 
-  const inputs = [...options.files].sort((a, b) => compareUtf8(a.path, b.path));
+export interface PackSourceOptions {
+  /** The workspace's files, each below `src/`; links are refused. */
+  files: Iterable<ArchiveFile>;
+  index: SourceIndex;
+  bounds?: Partial<ArchiveBounds>;
+  createHasher?: CreateSha256;
+}
+
+/**
+ * Packs a workspace into a source archive: the application archive's container, bounds and listing
+ * digest, with `telo-source.json` first and every file below `src/`. A path in `node_modules`, `.telo`
+ * or `.git` is refused; leaving out the sensitive env files is the caller's.
+ */
+export function packSource(options: PackSourceOptions): { stream: ReadableStream<Uint8Array>; result: Promise<PackResult> } {
+  const index = validateSourceIndex(options.index);
+  const bytes = serializeSourceIndex(index);
+  assertIndexSize(bytes.length, SOURCE_INDEX_PATH);
+  const profile: PackProfile = {
+    links: false,
+    bounds: boundsFor(false, options.bounds),
+    index: {
+      path: SOURCE_INDEX_PATH,
+      bytes,
+      files: [index.entry],
+      missing: (file) => `${SOURCE_INDEX_PATH}: the entry ${JSON.stringify(file)} is not a file of the archive.`,
+    },
+    root: { dir: SOURCE_ROOT, outside: "path-outside-source", excluded: true },
+  };
+  return packWith(profile, options.files, options.createHasher ?? createJsSha256);
+}
+
+function packWith(
+  profile: PackProfile,
+  files: Iterable<ArchiveInput>,
+  create: CreateSha256,
+): { stream: ReadableStream<Uint8Array>; result: Promise<PackResult> } {
+  const { links, bounds, root } = profile;
+  const inputs = [...files].sort((a, b) => compareUtf8(a.path, b.path));
   const registry = new PathRegistry(bounds);
   const linkTargets = new LinkTargets(bounds);
   let unpacked = 0;
-  let index: ArchiveIndex | undefined;
-  let indexBytes: Uint8Array | undefined;
-  if (options.index !== undefined) {
-    index = validateArchiveIndex({ ...options.index, modules: [...options.index.modules].sort((a, b) => compareUtf8(a.path, b.path)) });
-    indexBytes = serializeArchiveIndex(index);
-    assertIndexSize(indexBytes.length);
-    registry.add(INDEX_PATH);
-  }
-  const entryCount = inputs.length + (index === undefined ? 0 : 1);
+  const indexBytes = profile.index?.bytes;
+  if (profile.index !== undefined) registry.add(profile.index.path);
+  const entryCount = inputs.length + (indexBytes === undefined ? 0 : 1);
   if (entryCount > bounds.maxEntries) throw tooLarge("too-many-entries", `The archive holds ${entryCount} entries; the bound is ${bounds.maxEntries}.`);
   for (const input of inputs) {
     assertPath(input.path);
     registry.add(input.path);
-    if (!links && !input.path.startsWith(`${APP_ROOT}/`)) {
-      throw malformed("path-outside-app", `The path ${JSON.stringify(input.path)} is not below ${APP_ROOT}/.`);
+    if (root !== undefined) {
+      if (!input.path.startsWith(`${root.dir}/`)) {
+        throw malformed(root.outside, `The path ${JSON.stringify(input.path)} is not below ${root.dir}/.`);
+      }
+      const excluded = root.excluded ? excludedSourceName(input.path) : undefined;
+      if (excluded !== undefined) {
+        throw malformed("path-excluded", `The path ${JSON.stringify(input.path)} lies in ${excluded}, which a source archive never holds.`);
+      }
     }
     if (isLink(input)) {
-      if (!links) throw malformed("link-not-allowed", `The path ${JSON.stringify(input.path)} is a link; an application archive holds regular files only.`);
+      if (!links) throw malformed("link-not-allowed", `The path ${JSON.stringify(input.path)} is a link; ${root?.excluded ? "a source" : "an application"} archive holds regular files only.`);
       const violation = linkTargetViolation(input.link);
       if (violation !== null) throw malformed(violation, `The link ${JSON.stringify(input.path)} has a target that is refused (${violation}).`);
       linkTargets.add(input.path, input.link);
@@ -133,12 +203,13 @@ export function packArchive(options: PackOptions): { stream: ReadableStream<Uint
   if (indexBytes !== undefined) unpacked += indexBytes.length;
   if (unpacked > bounds.maxUnpackedBytes) throw tooLarge("too-much-content", `The archive holds ${unpacked} bytes of content; the bound is ${bounds.maxUnpackedBytes}.`);
   linkTargets.checkConfinement();
-  if (index !== undefined) {
-    const files = new Set(inputs.filter((input) => !isLink(input)).map((input) => input.path));
-    for (const module of index.modules) {
-      if (!files.has(module.path)) throw malformed("index-invalid", `${INDEX_PATH}: the module ${JSON.stringify(module.path)} is not a file of the archive.`);
+  if (profile.index !== undefined) {
+    const present = new Set(inputs.filter((input) => !isLink(input)).map((input) => input.path));
+    for (const file of profile.index.files) {
+      if (!present.has(file)) throw malformed("index-invalid", profile.index.missing(file));
     }
   }
+  const indexPath = profile.index?.path;
 
   let settle!: { resolve: (result: PackResult) => void; reject: (error: unknown) => void };
   const result = new Promise<PackResult>((resolve, reject) => {
@@ -148,9 +219,9 @@ export function packArchive(options: PackOptions): { stream: ReadableStream<Uint
 
   const listing = new ListingDigest(create);
   async function* tar(): AsyncGenerator<Uint8Array, void, undefined> {
-    if (indexBytes !== undefined) {
-      listing.hold(INDEX_PATH, "644", indexBytes.length, sha256Hex(create, indexBytes));
-      yield* entryHeaders(INDEX_PATH, "0", indexBytes.length, false);
+    if (indexBytes !== undefined && indexPath !== undefined) {
+      listing.hold(indexPath, "644", indexBytes.length, sha256Hex(create, indexBytes));
+      yield* entryHeaders(indexPath, "0", indexBytes.length, false);
       yield indexBytes;
       yield padding(indexBytes.length);
     }

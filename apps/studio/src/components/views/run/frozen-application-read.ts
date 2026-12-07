@@ -14,10 +14,11 @@ import type { DeclaredEnvEntry } from "./DeclaredEnvEditor";
 import { formatDefault, isSupportedType, summariseConstraints } from "./declared-env";
 import type { DeclaredPortEntry } from "./declared-ports";
 
-/** A port mapping in the runner's old form: no `transport`, no `exposure`, the
- *  protocol being the transport. Runners read it as `tcp` → `http`, network. */
-export function legacySessionPort(port: number, protocol: string): SessionPort {
-  return { port, protocol } as SessionPort;
+/** A port an engine before the contract declared: its protocol was the
+ *  transport, read as `tcp` → `http`, network — the mapping it stands for. */
+export function legacySessionPort(port: number, env: string, protocol: string): SessionPort {
+  const transport = protocol === "udp" ? "udp" : "tcp";
+  return { port, env, protocol: transport === "tcp" ? "http" : "udp", transport, exposure: "network" };
 }
 
 export function frozenApplicationInputs(manifest: ParsedManifest | null | undefined): ApplicationInputs {

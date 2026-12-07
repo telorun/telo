@@ -13,17 +13,29 @@ use crate::connector::Destination;
 
 /// The task reading and writing a connection, which ends with it.
 #[derive(Debug)]
-pub(crate) struct Driver(pub(crate) AbortHandle);
+pub(crate) struct Driver(Option<AbortHandle>);
 
 impl Driver {
+    pub(crate) fn new(task: AbortHandle) -> Self {
+        Self(Some(task))
+    }
+
     pub(crate) fn ended(&self) -> bool {
-        self.0.is_finished()
+        self.0.as_ref().is_none_or(AbortHandle::is_finished)
+    }
+
+    /// Left to end by itself: a connection switched to another protocol ends its task as it hands the
+    /// connection over.
+    pub(crate) fn let_go(mut self) {
+        self.0 = None;
     }
 }
 
 impl Drop for Driver {
     fn drop(&mut self) {
-        self.0.abort();
+        if let Some(task) = self.0.take() {
+            task.abort();
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 import type { ApplicationContract } from "@telorun/analyzer";
+import path from "node:path";
 import type { JsonDiagnostic } from "../logger.js";
+import { findWorkspaceRoot } from "../workspace-marker.js";
 import type { NeedsReport } from "../needs-report.js";
 
 /**
@@ -9,11 +11,12 @@ import type { NeedsReport } from "../needs-report.js";
  * know — and a change a reader could not ignore is a new generation.
  */
 
-/** The generations this release answers, and the CLI of it asks for. */
-export const DEPLOY_CONTRACTS: readonly number[] = [1];
+/** The generations this release answers, and the CLI of it asks for. Generation 2: `build` takes a source
+ *  tree and fetches the packages its lockfile fixes that are not installed. */
+export const DEPLOY_CONTRACTS: readonly number[] = [1, 2];
 
 /** The telo version that first answered a generation, named to whoever asks a release older than every common one. */
-export const DEPLOY_CONTRACT_SINCE: Readonly<Record<number, string>> = { 1: "0.143.0" };
+export const DEPLOY_CONTRACT_SINCE: Readonly<Record<number, string>> = { 1: "0.143.0", 2: "0.144.0" };
 
 /** The release's lowest supported telo: what answers the oldest generation this CLI speaks. */
 export function lowestSupportedTelo(): string {
@@ -42,7 +45,8 @@ export interface DeployApplication {
 export type DeployInputs = Pick<ApplicationContract, "variables" | "secrets" | "ports">;
 
 interface DeployDocument {
-  readonly contract: 1;
+  /** The generation asked for. */
+  readonly contract: number;
   /** The release answering. */
   readonly telo: string;
   /** False when any error diagnostic or refusal exists. */
@@ -51,6 +55,9 @@ interface DeployDocument {
   readonly diagnostics: readonly JsonDiagnostic[];
   readonly refusals: readonly DeployRefusal[];
 }
+
+/** A diagnostic of a place the tree does not hold: it names no file, line or column. */
+export type UnplacedDiagnostic = Omit<JsonDiagnostic, "file" | "line" | "column">;
 
 /** What `telo deploy build` answers. */
 export interface DeployBuildDocument extends DeployDocument {
@@ -72,7 +79,9 @@ export interface DeployBuildDocument extends DeployDocument {
 }
 
 /** What `telo deploy prepare` answers. */
-export type DeployPrepareDocument = DeployDocument;
+export interface DeployPrepareDocument extends Omit<DeployDocument, "diagnostics"> {
+  readonly diagnostics: readonly (JsonDiagnostic | UnplacedDiagnostic)[];
+}
 
 /** `closure.json`, at the root of a prepared tree. */
 export interface DeployClosure {
@@ -111,4 +120,46 @@ export class DeployFindings {
   refuse(refusal: DeployRefusal): void {
     if (!this.refusals.some((held) => held.message === refusal.message)) this.refusals.push(refusal);
   }
+}
+
+/** The tree a document's diagnostics are placed in: the workspace of `entry` when it lies in one, else its directory. */
+export function treeRootOf(entry: string): string {
+  const directory = path.dirname(path.resolve(entry));
+  return findWorkspaceRoot(directory) ?? directory;
+}
+
+/**
+ * Each diagnostic with a `file` that is a `/`-separated path relative to `root`, never absolute and never holding
+ * `..`: one reported outside the tree (a cached module, a URL) is placed at `entry` instead, line 1 column 1.
+ */
+export function inTree(diagnostics: readonly JsonDiagnostic[], root: string, entry: string): JsonDiagnostic[] {
+  const relative = (file: string): string | undefined => (file.includes("://") ? undefined : treeRelative(root, file));
+  const home = relative(entry) ?? path.basename(entry);
+  return diagnostics.map((diagnostic) => {
+    const file = relative(diagnostic.file);
+    return file === undefined ? { ...diagnostic, file: home, line: 1, column: 1 } : { ...diagnostic, file };
+  });
+}
+
+/**
+ * Each diagnostic with a `file` that is a `/`-separated path relative to `root`, never absolute and never holding
+ * `..`; one reported outside the tree (a cached module, a URL, a pinned reference) keeps its message and loses
+ * its place.
+ */
+export function withinTree(diagnostics: readonly JsonDiagnostic[], root: string): (JsonDiagnostic | UnplacedDiagnostic)[] {
+  return diagnostics.map((diagnostic) => {
+    const found = diagnostic.file.includes("://") ? undefined : treeRelative(root, diagnostic.file);
+    if (found !== undefined) return { ...diagnostic, file: found };
+    const unplaced: Record<string, unknown> = { ...diagnostic };
+    delete unplaced.file;
+    delete unplaced.line;
+    delete unplaced.column;
+    return unplaced as UnplacedDiagnostic;
+  });
+}
+
+function treeRelative(root: string, file: string): string | undefined {
+  const found = path.relative(root, path.resolve(file));
+  if (found === "" || found === ".." || found.startsWith(`..${path.sep}`) || path.isAbsolute(found)) return undefined;
+  return found.split(path.sep).join("/");
 }

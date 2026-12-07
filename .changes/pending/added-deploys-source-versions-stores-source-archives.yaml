@@ -1,0 +1,9 @@
+units:
+  apps/control-plane: Added
+body: "Deploys source versions: stores source archives, has an agent that builds sources
+  build each once per project and telo release, records the built archive on the
+  deployment and reuses it for other stages, redeploys and promotions, and refuses a
+  release without deploy contract generation 2 with `telo_version_unsupported`.
+  `TELO_CONTROL_PLANE_PACKAGE_UPSTREAM` names an npm mirror that packages of the default
+  registry are fetched from through `/sources`; a package path that would leave the
+  upstream (`https://registry.npmjs.org///host/…`) is refused `400`."

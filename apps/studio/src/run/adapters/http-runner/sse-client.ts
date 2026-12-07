@@ -10,6 +10,8 @@ export interface SessionEvents {
 export interface SessionEventsDeps {
   /** `…/v1/sessions/:id/events`. */
   url: string;
+  /** The fetch of the address's transport. */
+  fetch: typeof fetch;
   credentials: RunnerCredentials;
   onEvent: (event: RunEvent) => void;
   /** The stream ended without being closed: refused, or lost. */
@@ -41,7 +43,7 @@ export function openSessionEvents(deps: SessionEventsDeps): SessionEvents {
       const target = new URL(deps.url, window.location.href);
       target.searchParams.set("lastEventId", String(cursor.value));
       const open = async () =>
-        fetch(target.toString(), {
+        deps.fetch(target.toString(), {
           headers: {
             ...(await deps.credentials.headers({ method: "GET", url: deps.url })),
             accept: "text/event-stream",
@@ -57,7 +59,7 @@ export function openSessionEvents(deps: SessionEventsDeps): SessionEvents {
       // Not a proxy restarting, which the reader rides out: the runner cannot
       // check the sign-in, which the user is told.
       if (res.status === 503 && (await refusalCode(res)) === "identity_provider_unavailable") {
-        throw new Error("the runner cannot reach the identity provider to check your sign-in. Try again.");
+        throw new Error("the server cannot reach the identity provider to check your sign-in. Try again.");
       }
       return res;
     },
@@ -75,11 +77,13 @@ export function openSessionEvents(deps: SessionEventsDeps): SessionEvents {
         deps.onEvent({ type: "progress", phase: "boot", message: "stream reconnected — earlier events truncated" });
         return false;
       }
-      if (!FORWARDED.has(frame.event)) return false;
+      // The event's `type` is in its data, as the protocol says; the frame's `event:` line is optional.
+      if (frame.event !== "message" && !FORWARDED.has(frame.event)) return false;
       const event = JSON.parse(frame.data) as RunEvent;
       if (!event || typeof event !== "object" || typeof event.type !== "string") {
-        throw new Error(`runner event carries no type: ${frame.data.slice(0, 200)}`);
+        throw new Error(`a session event carries no type: ${frame.data.slice(0, 200)}`);
       }
+      if (!FORWARDED.has(event.type)) return false;
       deps.onEvent(event);
       return event.type === "status" && isTerminal(event.status);
     },
@@ -89,8 +93,8 @@ export function openSessionEvents(deps: SessionEventsDeps): SessionEvents {
     onFailure(failure) {
       deps.onClosed(
         failure.kind === "lost"
-          ? "The runner's event stream was lost."
-          : `The runner's event stream failed: ${failure.cause instanceof Error ? failure.cause.message : String(failure.cause)}`,
+          ? "The session's event stream was lost."
+          : `The session's event stream failed: ${failure.cause instanceof Error ? failure.cause.message : String(failure.cause)}`,
       );
     },
   });
@@ -99,9 +103,9 @@ export function openSessionEvents(deps: SessionEventsDeps): SessionEvents {
 async function refusedReason(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { message?: unknown };
-    if (typeof body.message === "string") return `The runner refused the event stream: ${body.message}`;
+    if (typeof body.message === "string") return `The server refused the session's event stream: ${body.message}`;
   } catch {
     // fall through to the status code
   }
-  return `The runner refused the event stream (HTTP ${res.status}).`;
+  return `The server refused the session's event stream (HTTP ${res.status}).`;
 }

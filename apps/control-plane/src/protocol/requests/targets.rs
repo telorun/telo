@@ -1,15 +1,17 @@
 //! Targets and the enrollment of their agents. No Node twin.
 
 use serde_json::{json, Map, Value};
-use telo_deploy_agent_protocol::{CheckRequest, RouteAddress, CHECK_ID_PREFIX};
+use telo_agent_protocol::{CheckRequest, RouteAddress, CHECK_ID_PREFIX};
 use telorun_deploy_protocol::shapes::{
     CreateTarget, Enrollment, EnrollmentCommand, Forward, ForwardPage, Role, SetDrain, TargetEnvironment,
-    TargetEnvironmentPage, TargetPage, TargetStatus, TargetTest, TargetUpdate, UpdateTarget,
+    TargetEnvironmentPage, TargetPage, TargetSession, TargetSessionPage, TargetSessionStatus, TargetStatus, TargetTest,
+    TargetUpdate, UpdateTarget,
 };
 use telorun_deploy_protocol::{IdKind, ProblemCode, TokenKind};
 
-use crate::agents::install::install_command;
+use crate::agents::install::install_commands;
 use crate::bounds::ENROLLMENT_LIFE;
+use crate::edge_intermediates::refuse_control_plane_host;
 use crate::error::Failure;
 use crate::identity::tokens::{ids_json, issue_secret};
 use crate::instants::{instant, instant_or_null};
@@ -28,11 +30,12 @@ use crate::model::targets::{
     set_base_domains, target_view, target_views, DRIVERS,
 };
 use crate::protocol::handlers::{Answer, Call};
+use crate::protocol::message::Outgoing;
 use crate::protocol::refusal::Refusal;
 use crate::random::{new_id, new_own_id};
 use crate::store::records::{by_id, insert, select};
 use crate::store::Tx;
-use crate::values;
+use crate::{in_read, values};
 
 /// The target a request names; a deleted one is none.
 async fn named(tx: &Tx<'_>, call: &Call<'_>) -> Result<TargetRow, Failure> {
@@ -101,6 +104,7 @@ pub async fn create(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     check_projects(tx, allowed.as_deref(), "/body/allowedProjectIds").await?;
     name_free(tx, &body.name).await?;
     let base_domains = body.base_domains.unwrap_or_default();
+    refuse_control_plane_host(tx, &call.host.tokens, call.host.studio.url.as_deref(), false, base_named(&base_domains)).await?;
     let grants = body.grants.unwrap_or_default();
     let row = TargetRow {
         id: new_id(IdKind::Target)?,
@@ -132,12 +136,14 @@ pub async fn create(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
         drain_started_at: None,
         drain_started_by_json: None,
         drain_attempt_at: None,
+        sessions_max: 0,
         version: 1,
         created_at: tx.now,
         updated_at: tx.now,
     };
     insert(tx, &row, "").await?;
     set_base_domains(tx, &row.id, &base_domains).await?;
+    crate::model::edge_hosts::ensure(tx, &row.id).await?;
     let metadata = json!({ "name": row.name, "baseDomains": base_domains, "grants": grants });
     call.audited(tx, "target.created", ("target", &row.id), metadata).await?;
     Ok(existing(tx, &row.id).await?.created(row.id))
@@ -176,8 +182,20 @@ pub async fn update(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
         check_settings(facts.as_ref(), &settings)?;
         next.settings_json = serde_json::to_string(&settings)?;
     }
+    let local = target.local == 1;
+    if let Some(named) = &body.base_domains {
+        refuse_control_plane_host(tx, &call.host.tokens, call.host.studio.url.as_deref(), local, base_named(named)).await?;
+    }
+    if let Some(domain) = &body.default_base_domain {
+        let named = [("/body/defaultBaseDomain".to_owned(), domain.as_str())];
+        refuse_control_plane_host(tx, &call.host.tokens, call.host.studio.url.as_deref(), local, named).await?;
+    }
     let base_domains = body.base_domains.unwrap_or_else(|| before.base_domains.clone());
     if base_domains != before.base_domains {
+        if target.drain_to_target_id.is_some() {
+            let message = "cannot change while the target is drained: its base domains go to the destination once nothing is left";
+            return Err(Refusal::unprocessable("/body/baseDomains", message).into());
+        }
         set_base_domains(tx, &target.id, &base_domains).await?;
     }
     if let Some(domain) = body.default_base_domain {
@@ -196,15 +214,20 @@ pub async fn update(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     if let Some(update) = body.update {
         next.update_mode = update.as_str().to_owned();
     }
+    if let Some(sessions) = &body.sessions {
+        // Lowering it stops none of those running.
+        next.sessions_max = sessions.max;
+    }
     let desired = |row: &TargetRow| (row.settings_json.clone(), row.grants_json.clone(), row.update_mode.clone());
     let own =
         |row: &TargetRow| (row.name.clone(), row.allowed_project_ids_json.clone(), row.default_base_domain.clone());
     let desired_changed = desired(&next) != desired(&target);
-    if desired_changed || own(&next) != own(&target) || base_domains != before.base_domains {
+    let sessions_changed = next.sessions_max != target.sessions_max;
+    if desired_changed || own(&next) != own(&target) || base_domains != before.base_domains || sessions_changed {
         tx.run(
             "UPDATE targets SET name = ?, settings_json = ?, settings_generation = settings_generation + ?, \
              grants_json = ?, update_mode = ?, allowed_project_ids_json = ?, default_base_domain = ?, \
-             version = version + 1, updated_at = ? WHERE id = ?",
+             sessions_max = ?, version = version + 1, updated_at = ? WHERE id = ?",
             values![
                 &next.name,
                 &next.settings_json,
@@ -213,6 +236,7 @@ pub async fn update(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
                 &next.update_mode,
                 &next.allowed_project_ids_json,
                 &next.default_base_domain,
+                next.sessions_max,
                 tx.now,
                 &target.id,
             ],
@@ -220,6 +244,8 @@ pub async fn update(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
         .await?;
         let members: Vec<&String> = call.body.as_object().into_iter().flat_map(Map::keys).collect();
         call.audited(tx, "target.updated", ("target", &target.id), json!({ "members": members })).await?;
+        // A target a build before edge labels made gets one with its next change.
+        crate::model::edge_hosts::ensure(tx, &target.id).await?;
         touch_target(tx, &target.id).await?;
     }
     existing(tx, &target.id).await
@@ -251,6 +277,8 @@ pub async fn delete(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
         return Err(refusal.with("environmentIds", Vec::<String>::new()).into());
     }
     give_base_domains(tx, &target.id).await?;
+    // Its sessions go with it: their storage is there, so none is moved.
+    crate::model::sessions::stop_all_on_target(tx, &target.id).await?;
     call.audited(tx, "target.deleted", ("target", &target.id), json!({ "name": target.name })).await?;
     if !tx.exists("SELECT 1 AS found FROM agents WHERE target_id = ?", of()).await? {
         // Nobody is on its machine to clean it.
@@ -277,6 +305,13 @@ pub async fn drain(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     drains::drain(tx, &target, &body, &call.caller.principal, call.origin).await?;
     let drained = target_by_id(tx, &target.id).await?.ok_or_else(|| Failure::internal("a target is gone"))?;
     let to = drained.drain_to_target_id.clone();
+    // Its base domains are the destination's once nothing is left on it.
+    if let Some(destination) = to.as_deref() {
+        let destination = target_by_id(tx, destination).await?.ok_or_else(|| Failure::internal("a target is gone"))?;
+        let held = target_view(tx, &target).await?.base_domains;
+        let named = held.iter().map(|domain| ("/body/toTargetId".to_owned(), domain.as_str()));
+        refuse_control_plane_host(tx, &call.host.tokens, call.host.studio.url.as_deref(), destination.local == 1, named).await?;
+    }
     call.audited(tx, "target.drained", ("target", &target.id), json!({ "toTargetId": to })).await?;
     existing(tx, &target.id).await
 }
@@ -331,6 +366,37 @@ pub async fn environments(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failur
     Answer::of(&TargetEnvironmentPage { items, next_cursor })
 }
 
+/// The sessions placed on a target, oldest first, each with its owner.
+pub async fn sessions(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
+    let target = named_any(tx, call).await?;
+    let mut rows = crate::model::sessions::sessions_of_target(tx, &target.id).await?;
+    // Keyed by when it was made, as text that sorts as the number does, then by id.
+    let key = |row: &crate::model::sessions::SessionRow| (format!("{:020}", row.created_at), row.id.clone());
+    if let Some((created, id)) = call.page.after_texts() {
+        let after = (created.to_owned(), id.to_owned());
+        rows.retain(|row| key(row) > after);
+    }
+    rows.truncate(usize::try_from(call.page.asked()).unwrap_or(usize::MAX));
+    let next_cursor = call.page.cut(&mut rows, |row| {
+        let (created, id) = key(row);
+        vec![created.into(), id.into()]
+    });
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let account = crate::identity::accounts::account_by_id(tx, &row.owner_id).await?;
+        let owner = account.map(|account| account.principal()).unwrap_or_else(crate::identity::caller::system);
+        items.push(TargetSession {
+            id: row.id,
+            workspace: row.workspace,
+            owner,
+            status: TargetSessionStatus::from(row.status.as_str()),
+            created_at: instant(row.created_at),
+            last_active_at: instant(row.last_active_at),
+        });
+    }
+    Answer::of(&TargetSessionPage { items, next_cursor })
+}
+
 pub async fn forwards(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     let target = named(tx, call).await?;
     let after = call.page.after_texts();
@@ -338,7 +404,9 @@ pub async fn forwards(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     let next_cursor = call
         .page
         .cut(&mut rows, |(_, route)| vec![route.environment_id.as_str().into(), route.address.as_str().into()]);
-    let machine = facts_of(&target)?.and_then(|facts| facts.routing_addresses?.into_iter().next());
+    let facts = facts_of(&target)?;
+    let listener = crate::model::addresses::public_listener(facts.as_ref());
+    let machine = facts.and_then(|facts| facts.routing_addresses?.into_iter().next());
     let mut items = Vec::with_capacity(rows.len());
     for (forward, route) in rows {
         let environment = environment_by_id(tx, &forward.environment_id).await?;
@@ -347,15 +415,10 @@ pub async fn forwards(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
         let app: AppRow = by_id(tx, &environment.app_id).await?.ok_or_else(gone)?;
         let stage = stage_view(tx, &environment.stage_id).await?.ok_or_else(gone)?;
         let (address, record) = match forwards::route_address(&route)? {
-            RouteAddress::Host(at) => {
-                (format!("https://{}", at.host), Some(record_of(tx, &environment, &at.host).await?))
-            }
+            RouteAddress::Host(at) => (listener.origin(&at.host), Some(record_of(tx, &environment, &at.host).await?)),
             RouteAddress::Port(at) => {
-                let host = match machine.as_deref().map(str::parse::<std::net::IpAddr>) {
-                    Some(Ok(std::net::IpAddr::V6(v6))) => format!("[{v6}]"),
-                    _ => machine.clone().unwrap_or_default(),
-                };
-                (format!("https://{host}:{}", at.port), None)
+                let host = crate::model::addresses::url_host(machine.as_deref().unwrap_or_default());
+                (listener.origin_at(&host, at.port), None)
             }
             RouteAddress::Other(_) => continue,
         };
@@ -444,15 +507,31 @@ pub async fn enroll(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     )
     .await?;
     call.audited(tx, "enrollment.created", ("target", &target.id), json!({})).await?;
-    let of_target = |name: &str| target.driver.as_ref().is_none_or(|driver| driver == name);
-    // None while the control plane holds no release of its own version to install an agent from.
-    let command = install_command(tx, &call.host.tokens).await?;
-    let commands = DRIVERS
-        .iter()
-        .filter(|driver| of_target(driver.name))
-        .filter_map(|driver| Some(EnrollmentCommand { driver: driver.name.to_owned(), command: command.clone()? }))
+    Answer::of(&Enrollment { token: secret.token, expires_at: instant(expires_at), commands: Vec::new() })
+}
+
+/// An enrollment takes no `Idempotency-Key`: its token is shown once.
+pub async fn enroll_again(_: &Tx<'_>, _: &Call<'_>, _: &str) -> Result<Option<Answer>, Failure> {
+    Err(Failure::internal("createEnrollment takes no Idempotency-Key"))
+}
+
+/// The enrollment just written, with the lines that install an agent: the script an agent installs from is
+/// rendered for this control plane, so its hash is asked of the release's blob once no transaction is held.
+/// None while the control plane holds no release of its own version to install an agent from.
+pub async fn check_enrolled(call: &Call<'_>, written: Option<Answer>) -> Result<Outgoing, Failure> {
+    let written = written.ok_or_else(|| Failure::internal("createEnrollment answers what it wrote"))?;
+    let body = written.body.ok_or_else(|| Failure::internal("createEnrollment wrote no answer"))?;
+    let mut enrollment: Value = serde_json::from_slice(&body)?;
+    let driver = in_read!(&call.host.store, tx => named(&tx, call).await.map(|target| target.driver))?;
+    let commands: Vec<EnrollmentCommand> = install_commands(call.host)
+        .await?
+        .into_iter()
+        .filter(|(name, _)| driver.as_ref().is_none_or(|driver| driver == name))
+        .map(|(driver, command)| EnrollmentCommand { driver: driver.to_owned(), command })
         .collect();
-    Answer::of(&Enrollment { token: secret.token, expires_at: instant(expires_at), commands })
+    enrollment["commands"] = serde_json::to_value(commands)?;
+    let status = written.status.unwrap_or_else(|| call.definition.responses.first().map_or(200, |(status, _)| *status));
+    Outgoing::json(status, &enrollment)
 }
 
 pub async fn revoke(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
@@ -467,4 +546,9 @@ pub async fn revoke(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     call.audited(tx, "agent.revoked", ("target", &target.id), json!({})).await?;
     touch_target(tx, &target.id).await?;
     Ok(Answer::none())
+}
+
+/// Each base domain named in a body, with its pointer.
+fn base_named(domains: &[String]) -> impl Iterator<Item = (String, &str)> {
+    domains.iter().enumerate().map(|(at, domain)| (format!("/body/baseDomains/{at}"), domain.as_str()))
 }

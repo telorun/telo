@@ -2,8 +2,8 @@
 status: draft
 priority: medium
 depends-on: [2026-11-07-contract-first-discovery.md]
-packages: [modules, apps/hub, apps/authoring-agent, docs, examples, starters, blueprints]
-refinement: in-progress
+packages: [analyzer, kernel, cli, modules, apps/hub, apps/studio, apps/authoring-agent, docs, examples, starters, blueprints]
+refinement: not-ready
 ---
 
 # Import what you configure, never the contract behind it
@@ -14,7 +14,7 @@ A backend module declares the store, queue or channel, and the operations on it 
 
 - An outbox on PostgreSQL takes five imports: `postgres`, `sql`, `queue`, `queue-sql`, `queue-postgres`. Two are configured: `postgres` and `queue-postgres`.
 - Most example, starter and blueprint applications on SQLite import `sql` beside `sqlite` only to reach `Query`, `Command` or `Transaction`, and a few import it without using it.
-- The rule that a backend re-exports its contracts is already written in `CLAUDE.md` and `modules/CLAUDE.md`, but its wording leaves "which kinds" to judgement, and no module except `tesseract` applies it.
+- The rule that a backend re-exports its contracts is written in `CLAUDE.md` and `modules/CLAUDE.md`, but it asks every backend author to hand-copy a set of kinds that its own manifest already determines, and to re-copy it at every contract release. No module except `tesseract` does.
 
 Two defects stand in the way:
 - **The hub hides re-exports.** `get_kinds` for `tesseract`'s `Language` answers `# NOT DEFINED by this module`, so an agent imports the contract.
@@ -27,23 +27,27 @@ None.
 ## Surface
 
 **Added**
-- `exports.kinds` and `exports.resources` entries of the modules under Solution, "Re-exports by module".
+- `reexport` — boolean key on a `Telo.Library` import entry (`imports: { <Alias>: { source, reexport: true } }`): the library re-exports that contract's selected kinds and shapes.
+- `reexports: [{ name, list, owner: { ref, name, version } }]` — member of `telo module manifest --json` for a library, listing every re-exported kind (`list: kinds`) and shape or instance (`list: resources`), hand-written or computed.
 - `QueueSql.TransactionalEnqueue`, `QueueSql.TransactionalEnqueueMany` — the outbox pair's new names.
 - `QUEUE_SQL_ENQUEUE_RENAMED` — library migration on `queue-sql` from the old names.
-- `get_kinds` lines `# <Kind>: re-exported from <OwnerModule> (<owner ref>@<version>)` and `# RE-EXPORTED, OWNER NOT TRACKED: <Kind> (<ref>)`.
-- `reexportedBy: [{ ref, name }]` — member of `search_resources` kind and instance hits and of `list_libraries` entries.
+- `get_kinds` lines: on a backend, `# <Kind>: re-exported from <Owner> (<ref>@<version>)`, suffixed `, definition not indexed` until the owner version is ingested; on an owner, `# <Kind>: re-exported by <Name> (<ref>), …`.
+- `reexportedBy: [{ ref, name }]` — member of `search_resources` kind and instance hits.
 - `reexportsFrom: [{ ref, name }]` — member of `find_implementations` rows.
 
 **Changed**
+- Every analyzer diagnostic and `ERR_` message names a kind as the file spells it, followed once by the owner's canonical name when the two differ (`Postgres.Query (Sql.Query)`); a kind the file cannot spell is named canonically.
+- `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE` — also raised for a name a `reexport` import brings, reported at that import and naming both owners.
 - `get_kinds` on a backend's ref answers a kind it re-exports under that backend's header and import line, and its `It exports:` list includes re-exports.
+- Studio's palette lists each import's re-exports and writes the alias the kind was picked under.
 
 **Removed**
 - `QueueSql.Enqueue`, `QueueSql.EnqueueMany` — left unoccupied.
 
 ## Impact
 
-**Performance** — None: re-exports resolve through the existing export tables at load; hub derivations are read-time joins over stored rows.
-**Complexity** — About 25 hand-written export lists (roughly 300 entries) that a contract change must update, held by one repo test and its shared-half exclusion list; the hub keeps re-exported resource owners at ingest and two wire members.
+**Performance** — One selection pass per library at load, over kinds already loaded, proportional to the library's own kinds and its contracts' kinds; the hub computes nothing and the `LIBRARY INDEX:` does not grow.
+**Complexity** — One selection reader in each of the Node and Rust analyzers held to one shared vector set, an alias-aware kind printer in both, one import key, one CLI report member, owner auto-registration at hub ingest, and a Studio palette rule; about 40 modules gain `reexport: true` on one or two imports instead of roughly 300 hand-kept entries.
 
 ## Solution
 
@@ -51,50 +55,65 @@ None.
 
 A *contract* of library L is any module declaring an abstract on the `extends` chain of one of L's concrete kinds.
 
-L's *selection* starts with L's own concrete kinds and grows until nothing more joins:
+L's *selection* starts with L's own concrete kinds and grows until nothing more joins. Each step uses one test — a kind *is or extends* another:
 1. **Operation** — a contract's concrete kind joins when it has a single-valued reference slot (a property, not a list item) whose declared kind is a contract kind that a selected kind is or extends. A slot typed by a capability or a `Telo.*` kind never counts.
 2. **Closed variant** — a contract's concrete kind joins when it extends a contract abstract that types a reference slot of a selected kind, and no kind of L extends that abstract (`Container.LogReady`).
-3. **Zone** — every concrete kind of a module whose zone a kind of L provides joins (`Durable.*`).
+3. **Zone** — a contract's concrete kind joins when one of its zone requirements (at the schema root or a field) names a kind that a selected kind is or extends (`Durable.Sleep`, which requires `Durable.Run`, through `DurableLocal.Workflow`). A requirement naming no kind never counts here, and nothing joins for sharing a module.
 
-L lists in `exports.kinds` its selection minus its own kinds, and in `exports.resources` every shape or instance owned by a contract that a selected kind names (its resolved `inputType` / `outputType`, a `$ref`, or a slot's declared kind). Nothing else, and no wildcard: a wildcard publishes abstracts and same-named kinds (`Connection`, `Table`, `Schema`) and turns every SQL engine into `EXPORT_KIND_DUPLICATE`.
+### Re-exporting a contract
 
-The only exception is a *shared half* — a library applications do not import, whose engines re-export (`queue-sql`, `api-key-sql`, `idempotency-sql`, `graph-layers-sql`). It re-exports nothing; the manifests cannot show this, so it is written in the test's exclusion list with a reason.
+A library marks an import `reexport: true`. Every load — checkout or published, Node or Rust — computes the selection and re-exports every selected kind, and every shape or instance a selected kind names (its resolved `inputType` / `outputType`, a `$ref`, a slot's declared kind), whose owner is a marked import. Nothing is hand-copied or materialized: when a contract gains an operation, a backend picks it up by bumping that import, and the pin change already forces its release.
 
-A re-export keeps the owner's kind identity (not a thin child kind, which would split identity and list each operation once per engine), so zones, rules, co-referrers and reference slots work unchanged and an app importing both modules is unaffected. No renaming in `exports`: a diagnostic would print a name the reader did not write. Each module imports every contract it re-exports directly, so each list is readable in one file. An alias reaches the canonical kind, so `Postgres.Query` is `Sql.Query` and accepts any engine's connection; the docs say so.
+- The flag sits on the import, so it can name only a real import and needs no refusal of its own; an `Application` import has no `reexport` key (`SCHEMA_VIOLATION`). Hand-written qualified entries (`exports.kinds: [Alias.Kind]`) stay valid beside it.
+- Only the selection is brought, never abstracts or a contract's other kinds, so same-named kinds (`Connection`, `Table`, `Schema`) do not collide the way a whole-module re-export would.
+- The computed entries join the library's export tables, keeping the owner's kind identity: zones, rules, co-referrers and slots work unchanged, and an app importing both modules is unaffected. No renaming: a diagnostic would print a name the reader did not write. A computed name that collides with an own kind or another marked import's is `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE` at the import, naming both owners; the author unmarks the import or renames the less generic kind.
+- A shared half (`queue-sql`, `api-key-sql`, `idempotency-sql`, `graph-layers-sql`, `alert-rules-sql`, `alerting-sql`, `metrics-sql`) marks nothing: applications never import one, and its engines mark it.
+- Both analyzers run one conformance vector set for the selection (each step, two hops, collisions, an empty selection).
 
-### Re-exports by module
+### Printed names
 
-The rule decides every row; the table is the expected result the test reproduces.
+An alias reaches the canonical kind, so `Postgres.Query` is `Sql.Query` and takes any engine's connection, and `OpenAi.Text` takes any provider's model. A message names a kind as the reader can find it: a kind written at the site as written, plus the canonical name in parentheses when it differs; a kind the file did not write but can reach (a slot's expected kind) under the first alias in `imports:` order that exports it, the same way; a kind the file cannot spell, canonically. The rule is general — it also covers an alias differing from a module's name (`Queue.Enqueue (Queues.Enqueue)`).
 
-| Module | `exports.kinds` adds | `exports.resources` adds |
+Studio's palette lists each import's exports, re-exports included, and writes the alias the kind was picked under; a slot's picker lists each canonical kind once, under the first import in `imports:` order that exports it.
+
+Verify: a fixture importing only `postgres` with a mismatched `connection` names its subject and expected kind in the file's spelling, with the canonical name in parentheses; the same fixture in Studio adds `Postgres.Query` from the palette.
+
+### Contracts by module
+
+Each row marks the listed imports `reexport: true`; the kinds are what the rule yields, checked by Verify. Shapes come with them.
+
+| Module | Marked imports | Re-exported kinds |
 | --- | --- | --- |
-| `sqlite`, `postgres` | from `sql`: `Query`, `Command`, `Transaction`, `Selection` | — |
-| `broadcast-postgres` | from `broadcast`: `Publish`, `Subscription` | — |
-| `queue-postgres`, `queue-sqlite` | from `queue`: `Enqueue`, `EnqueueMany`, `Worker`, `Stats`, `Status`, `List`, `Cancel`, `Requeue`; from `queue-sql`: `TransactionalEnqueue`, `TransactionalEnqueueMany` | from `queue`: `EnqueueItem` |
-| `idempotency-postgres`, `idempotency-sqlite` | from `idempotency-sql`: `Once` | — |
-| `api-key-postgres`, `api-key-sqlite` | from `api-key`: `Verifier`, `Issue`, `List`, `Revoke`, `Rotate` | from `api-key`: `Owner`, `KeyRecord` |
-| `graph-sql` | from `graph`: `CreateNode`, `MergeNode`, `UpdateNode`, `DeleteNode`, `GetNode`, `FindNodes`, `CreateRelationship`, `MergeRelationship`, `UpdateRelationship`, `DeleteRelationship`, `FindRelationships`, `Traverse` | — |
-| `graph-layers-current-postgres`, `graph-layers-current-sqlite` | the 12 of `graph-sql`; from `graph-layers`: `RetractNode`, `RetractRelationship` | — |
-| `graph-layers-drafts-postgres`, `graph-layers-drafts-sqlite` | all of the current strategy's; from `graph-layers`: `OpenDraft`, `DraftSession`, `Publish`, `DiscardDraft`, `RebaseDraft`, `ListDrafts`, `NodeConflicts`, `RelationshipConflicts`, `ResolveNodeConflict`, `ResolveRelationshipConflict` | from `graph-layers`: `Actor` |
-| `graph-layers-revisions-postgres`, `graph-layers-revisions-sqlite` | all of the drafts strategy's; from `graph-layers`: `ListRevisions`, `PinBase`, `UnpinBase`, `ListBases`, `LabelRevision` | from `graph-layers`: `Actor`, `PinnedBase` |
-| `vector-store-memory`, `vector-store-pgvector` | from `vector-store`: `Record`, `Match`, `Removal` | — |
-| `cache-memory`, `cache-redis` | from `cache`: `Lookup`, `Entry`, `View` | — |
-| `blob-fs` | from `blob`: `Put`, `Get`, `Head`, `Delete` | from `blob`: `Key` |
-| `docker` | from `container`: `Instance`, `Port`, `LogReady` | — |
-| `durable-local` | from `durable`: `Idempotent`, `Sleep`, `Await`, `Value` | — |
-| `record-stream-sql` | from `record-stream`: `Journal`, `JournalSink`, `JournalClaim`, `JournalSource`, `JournalRead`, `JournalRemoval`, `JournalCancel`, `JournalExpiry` | — |
-| `ai-conversation-sql` | from `ai-conversation`: `Create`, `Read`, `List`, `Entries`, `Append`, `Update`, `Admit`, `Delete`, `RecordApproval`, `RegisterAttachment`, `ReadAttachment`, `ExpireAttachments`, `ForgetAttachments` | from `ai-conversation`: `Header`, `EntryRow`, `Siblings`, `Approval`, `Attachment` |
-| `app` | from `channel`: `SendLine`, `ReadUntil`, `End` | — |
-| `openai`, `anthropic` | from `ai`: `Text`, `TextStream`, `Agent`, `AgentStream`, `Image`, `Buffered`, `Tools` | the `ai` shapes these name |
-| `ai-chat` | — | the `conversation` shapes its own kinds name |
-| `mail-resend`, `sms-twilio`, `brave`, `kagi`, `tavily`, `exa`, `searxng`, the codecs, `auth-*` | — | the contract shapes their own kinds name |
+| `sqlite`, `postgres` | `sql` | `Query`, `Command`, `Transaction`, `Selection` |
+| `broadcast-postgres` | `broadcast` | `Publish`, `Subscription` |
+| `queue-postgres`, `queue-sqlite` | `queue`, `queue-sql` | `Enqueue`, `EnqueueMany`, `Worker`, `Stats`, `Status`, `List`, `Cancel`, `Requeue`; `TransactionalEnqueue`, `TransactionalEnqueueMany` (shapes include `EnqueueItem`, `GroupBy`) |
+| `idempotency-postgres`, `idempotency-sqlite` | `idempotency-sql` | `Once` |
+| `api-key-postgres`, `api-key-sqlite` | `api-key` | `Issue`, `List`, `Revoke`, `Rotate` — not `Verifier`, whose `sources` is a list; an application configuring it imports `api-key` |
+| `identity-postgres`, `identity-sqlite` | `identity` | `CreateUser`, `GetUser`, `ListUsers`, `UpdateUser`, `SetPassword`, `DeleteUser` (shape `User`) |
+| `authz-postgres`, `authz-sqlite` | `authz` | `Assign`, `Unassign`, `ListAssignments` (shape `Assignment`) |
+| `graph-sql` | `graph` | the twelve graph operations |
+| `graph-layers-current-*` | `graph`, `graph-layers` | the twelve; `RetractNode`, `RetractRelationship` |
+| `graph-layers-drafts-*` | `graph`, `graph-layers` | the current strategy's; the ten drafting kinds |
+| `graph-layers-revisions-*` | `graph`, `graph-layers` | the drafts strategy's; the five revision kinds |
+| `vector-store-memory`, `vector-store-pgvector` | `vector-store` | `Record`, `Match`, `Removal` |
+| `cache-memory`, `cache-redis` | `cache` | `Lookup`, `Entry`, `View` |
+| `blob-fs` | `blob` | `Put`, `Get`, `Head`, `Delete` |
+| `docker` | `container` | `Instance`, `Port`, `LogReady` |
+| `durable-local` | `durable` | `Sleep`, `Await`, `Value` |
+| `durable-journal-file`, `durable-journal-postgres` | `durable-local`, `durable` | `Workflow`, `Deliver`, `Status`, `Result`, `Cancel`, `Resumer`, `Schedule`, `Resume`; `Sleep`, `Await`, `Value` |
+| `record-stream-sql` | `record-stream` | the eight `Journal*` kinds |
+| `ai-conversation-sql` | `ai-conversation` | the thirteen conversation operations |
+| `app` | `channel` | `SendLine`, `ReadUntil`, `End` |
+| `openai`, `anthropic` | `ai` | `Text`, `TextStream`, `Agent`, `AgentStream`, `Image`, `Buffered`, `Tools` |
+| `tesseract` | `tesseract-model` | none — `Language`, `OrientationModel` as shapes; its hand entries go |
+| `ai-chat`, `mail-resend`, `sms-twilio`, `brave`, `kagi`, `tavily`, `exa`, `searxng`, the codecs, `auth-*` | their contract | none — shapes only |
 
-Selecting nothing: `kv-store-*` (`kv-store` exports no operation), `tesseract` (already re-exports `Language` and `OrientationModel`), `durable-journal-file` / `durable-journal-postgres` (their contract is `durable-local`, a backend the application chose and imports), `crud`, `http-server`, `ai-mcp`, `ui-*` (only list slots or no contract operation), and the shared halves.
+A row for a module not yet in the tree when this plan is built (`identity-*`, `authz-*`) is applied by the plan that creates the module.
 
-**Drift test.** A repo test in the module suite derives every stdlib library's selection from the analyzer's registry and asserts its re-export entries equal it in both directions, naming the library and the kind. Its exclusion list holds shared halves only. A collision the rule produces fails the test and is resolved by renaming the less generic kind, never by an exclusion. `modules/CLAUDE.md` keeps "a new contract operation joins every backend's `exports` in the same change"; the test enforces it.
+A durable application imports only its journal (and its database). `Durable.Idempotent` requires no zone and has no reference slot, so it is not re-exported; an application using it imports `durable`.
 
 Before: `postgres` + `sql` + `queue` + `queue-sql` + `queue-postgres`. After: `postgres` + `queue-postgres`.
-Verify: the drift test passes with an exclusion list naming only shared halves; adding an operation to `queue` without touching `queue-sqlite` fails it; for each changed module a test importing only it and what it configures declares a re-exported kind; an app importing only `openai` checks clean with `OpenAi.Text`.
+Verify: the vector set passes in both analyzers; no stdlib manifest hand-lists a contract kind or shape; adding an operation to `queue` without touching `queue-sqlite` lets a test importing only `queue-sqlite` declare it, on both kernels; per row, a test importing only that module and what it configures declares a re-exported kind; a test importing only `mail-resend` types a sequence with its message shape; adding an unrelated concrete kind to a fixture `durable` changes no backend's exports; a fixture third-party library marking an import gets its selection.
 
 ### Queue names
 
@@ -103,23 +122,54 @@ Verify: an old manifest loads as the transactional kind and is still refused out
 
 ### Hub and agent
 
-- Ingest records re-exported resource owners beside re-exported kinds.
-- `get_kinds` on a backend's ref answers a re-exported kind, read at the version the backend pins; an owner the hub does not track answers `# RE-EXPORTED, OWNER NOT TRACKED`.
-- `search_resources` kind and instance hits and `list_libraries` entries carry `reexportedBy`; there is no second hit and ranking is unchanged.
-- `find_implementations` rows carry `reexportsFrom` — the modules a backend re-exports kinds or shapes from, never the kind list, which `get_kinds` on the backend answers. HTTP routes keep their shape.
-- The authoring agent writes a kind under the chosen backend's alias when its hit lists that backend in `reexportedBy`; `get_kinds` on the backend is authoritative.
+- The hub computes nothing: ingest reads the `reexports` member of `telo module manifest --json`, which for a library with a marked import loads the import closure as it already does for an application. An import the CLI cannot read fails that version's ingest with `last_error`.
+- Ingest registers every reported owner ref it does not track. Until that owner version is indexed, `get_kinds` answers `# <Kind>: re-exported from <Owner> (<ref>@<version>), definition not indexed`.
+- `get_kinds` on a backend's ref answers a re-exported kind, read at the version the backend pins; on an owner's kind it adds `# <Kind>: re-exported by <Name> (<ref>), …`.
+- `search_resources` kind and instance hits carry `reexportedBy`; there is no second hit and ranking is unchanged. `find_implementations` rows carry `reexportsFrom` — the backend's marked imports, never the kind list. `list_libraries` gains nothing, so the `LIBRARY INDEX:` stays its size. HTTP routes keep their shape.
+- The authoring agent, before importing a contract for an operation, reads its hit's `reexportedBy` or the `re-exported by` line of `get_kinds`, and writes the kind under the chosen backend's alias.
 
-Verify: hub integration tests for `Enqueue` and `TransactionalEnqueue` on `queue-postgres`, an untracked owner, and a two-hop re-export; `find_implementations` for `Queue.Queue` shows `queue-postgres` with `reexportsFrom` naming `queue` and `queue-sql`; for "outbox on Postgres" the agent imports `postgres` and `queue-postgres` only.
+Verify: hub integration tests for `Enqueue` and `TransactionalEnqueue` on `queue-postgres` and a two-hop re-export; ingesting `durable-journal-postgres` alone on an empty hub ends with `durable-local` and `durable` tracked and `get_kinds` answering `Sleep` under the journal's ref; `find_implementations` for `Queues.Queue` shows `queue-postgres` with `reexportsFrom` naming `queue` and `queue-sql`; the `LIBRARY INDEX:` is the same size before and after the stdlib adopts the flag; for "outbox on Postgres" the agent imports `postgres` and `queue-postgres` only.
 
 ### Documentation and manifests
 
-- `CLAUDE.md` ("One import instead of two") and `modules/CLAUDE.md`: the rule paragraph is replaced by the rule above, the drift test named; the sentence on libraries that own wiring and export instances stays.
-- Updated with it: the primer, the `design-library` and `write-integration-tests` guides, each changed module's README and docs, and every document naming `QueueSql.Enqueue`.
-- `docs/guides/what-you-get.md` gains **One import per backend**: configuring a store, queue or engine imports that module alone, and every operation on it is written under its alias.
+- `CLAUDE.md` ("One import instead of two") and `modules/CLAUDE.md`: the rule paragraph becomes the rule and `reexport` above; the "same change" sentence goes; the sentence on libraries that own wiring and export instances stays. `analyzer/nodejs/CLAUDE.md` documents the key, the reader and the printing rule; the hub README and package guide document `reexports` ingest.
+- Updated with it: the primer, the `design-library` and `write-integration-tests` guides, `docs/extend/` on library exports, `durable-local`'s README and docs (applications import the journal), each changed module's README and docs, and every document naming `QueueSql.Enqueue`.
+- `docs/guides/what-you-get.md` gains **One import per backend**: configuring a store, queue, engine or journal imports that module alone, and every operation on it is written under its alias.
 - Examples, starters and blueprints drop imports the rule makes unnecessary, and the unused `sql` (`api-integration`, `todo-app`, `url-shortener`, `starters/apps/todo`, `starters/libs/repository`) and `run` (`starters/apps/ai-agent-service`) imports.
-- Fragments for every changed unit; `telo release floor` run over the result.
+- Fragments for every changed unit; `telo release floor` run over the modules that adopt the key.
 
 ## Examples
+
+### A backend marks its contracts
+
+`queue-postgres`, before and after. The `Queues` import is new: only a direct import can be marked.
+
+```yaml
+# before
+kind: Telo.Library
+metadata: { name: QueuePostgres, version: 0.6.0 }
+imports: { QueueSql: ../queue-sql, Postgres: ../postgres }
+exports: { kinds: [Table, Queue] }
+```
+
+```yaml
+# after
+kind: Telo.Library
+metadata: { name: QueuePostgres, version: 0.7.0 }
+imports:
+  Queues: { source: ../queue, reexport: true }
+  QueueSql: { source: ../queue-sql, reexport: true }
+  Postgres: ../postgres
+exports: { kinds: [Table, Queue] }
+```
+
+Refused while `queue-sql` still declares the old names:
+
+```
+$ telo check modules/queue-postgres/telo.yaml
+error EXPORT_KIND_DUPLICATE telo.yaml:6 — 'Enqueue' is re-exported from both Queues (import Queues) and QueueSql (import QueueSql)
+error EXPORT_KIND_DUPLICATE telo.yaml:6 — 'EnqueueMany' is re-exported from both Queues (import Queues) and QueueSql (import QueueSql)
+```
 
 ### An outbox application, before
 
@@ -181,6 +231,9 @@ steps:
             invoke: { kind: QueueSql.Enqueue, queue: !ref confirmations }
             inputs: { message: { orderId: !cel "inputs.id" } }
     inputs: { id: !cel "uuidv4()" }
+  - name: audit
+    invoke: { kind: Queue.Enqueue, queue: !ref confirmations }
+    inputs: { message: { orderId: audit }, id: audit-sample }
 ---
 kind: Queue.Worker
 metadata: { name: confirmationWorker }
@@ -191,16 +244,23 @@ timeout: 1m
 retry: { attempts: 3 }
 ```
 
+`telo migrate` rewrites the one `QueueSql.Enqueue` site of this file:
+
+```
+$ telo migrate orders.yaml
+orders.yaml: QUEUE_SQL_ENQUEUE_RENAMED — QueueSql.Enqueue → QueueSql.TransactionalEnqueue (1 site)
+```
+
 ### The same application, after
 
-Two imports. `Queue.TransactionalEnqueue` must sit inside the transaction; `Queue.Enqueue` outside it takes the shape `Queue.EnqueueItem` re-exported by `queue-postgres`.
+Two imports; every kind written under the alias of the module it configures. `Queue.TransactionalEnqueue` must sit inside the transaction; `Queue.Enqueue` outside it joins none.
 
 ```yaml
 kind: Telo.Application
 metadata: { name: Orders, version: 1.0.0 }
 imports:
-  Postgres: oci://ghcr.io/telorun/postgres@0.13.2
-  Queue: oci://ghcr.io/telorun/queue-postgres@0.6.0
+  Postgres: oci://ghcr.io/telorun/postgres@0.14.0
+  Queue: oci://ghcr.io/telorun/queue-postgres@0.7.0
 needs: { databaseAccess: { kind: Postgres.DatabaseAccess } }
 targets: [!ref appSchema, !ref confirmationWorker, !ref placeSampleOrder]
 ---
@@ -249,16 +309,10 @@ steps:
           - name: confirmation
             invoke: { kind: Queue.TransactionalEnqueue, queue: !ref confirmations }
             inputs: { message: { orderId: !cel "inputs.id" } }
-    inputs: { id: sample-1 }
-  - name: resend
-    invoke:
-      kind: Telo.Sequence
-      inputType: !ref Queue.EnqueueItem
-      steps:
-        - name: enqueue
-          invoke: { kind: Queue.Enqueue, queue: !ref confirmations }
-          inputs: { message: !cel "inputs.message", id: !cel "inputs.id" }
-    inputs: { message: { orderId: sample-1 }, id: resend-sample-1 }
+    inputs: { id: !cel "uuidv4()" }
+  - name: audit
+    invoke: { kind: Queue.Enqueue, queue: !ref confirmations }
+    inputs: { message: { orderId: audit }, id: audit-sample }
 ---
 kind: Queue.Worker
 metadata: { name: confirmationWorker }
@@ -269,15 +323,54 @@ timeout: 1m
 retry: { attempts: 3 }
 ```
 
+Refused cases, printed in the file's spelling:
+
+```
+$ telo check orders.yaml        # the confirmation step moved beside audit
+error ZONE_REQUIREMENT_UNSATISFIED orders.yaml:62 — Queue.TransactionalEnqueue (QueueSql.TransactionalEnqueue) requires an atomic zone on 'db': the message would be stored apart from the data written in the same transaction
+
+$ telo check orders.yaml        # the worker's invoke written { kind: Postgres.Query, connection: !ref messages }
+error REFERENCE_KIND_MISMATCH orders.yaml:68 — Postgres.Query (Sql.Query) connection expects Postgres.Connection (Sql.Connection); 'messages' is a Queue.Table (QueuePostgres.Table)
+
+$ telo check acme-outbox/telo.yaml      # a third-party Telo.Definition with extends: QueueSql.Enqueue
+error EXTENDS_UNKNOWN_TARGET telo.yaml:12 — 'QueueSql.Enqueue' is not a kind of QueueSql
+
+$ telo check orders.yaml        # imports: { Queue: { source: oci://ghcr.io/telorun/queue-postgres@0.7.0, reexport: true } }
+error SCHEMA_VIOLATION orders.yaml:5 — imports.Queue: property 'reexport' is not allowed on an Application import
+```
+
+### A durable application on one import
+
+The zone step brings `Sleep` with the journal; the workflow, its journal and the wait are all written under one alias.
+
+```yaml
+kind: Telo.Application
+metadata: { name: Reminders, version: 1.0.0 }
+imports:
+  Durable: oci://ghcr.io/telorun/durable-journal-file@0.10.0
+variables:
+  runsDir: { env: RUNS_DIR, type: Telo.HostPath, default: ./runs }
+targets: [!ref remind]
+---
+kind: Durable.Workflow
+metadata: { name: remind }
+journal: { kind: Durable.Journal, directory: !cel "variables.runsDir" }
+steps:
+  - name: wait
+    invoke: { kind: Durable.Sleep, for: 10m }
+  - name: done
+    invoke: { kind: Telo.Value, value: { reminded: true } }
+```
+
 ### Both aliases, one kind
 
-An application that also imports the contract declares one kind through either alias; diagnostics print the canonical name.
+An application that also imports the contract may write one kind through either alias; both are `Sql.Query`.
 
 ```yaml
 kind: Telo.Application
 metadata: { name: Reports, version: 1.0.0 }
 imports:
-  Postgres: oci://ghcr.io/telorun/postgres@0.13.2
+  Postgres: oci://ghcr.io/telorun/postgres@0.14.0
   Sql: oci://ghcr.io/telorun/sql@0.31.6
 needs: { databaseAccess: { kind: Postgres.DatabaseAccess } }
 targets: [!ref report]
@@ -294,43 +387,58 @@ steps:
     inputs: { sql: !sql "SELECT 1 AS one" }
   - name: viaContract
     invoke: { kind: Sql.Query, connection: !ref db }
-    inputs: { sql: !sql "SELECT ${{ steps.viaBackend.result.rows[0].missing }}" }
+    inputs: { sql: !sql "SELECT 2 AS two" }
 ```
 
 ```
 $ telo check reports.yaml
-error CEL_UNKNOWN_FIELD reports.yaml:20 — Sql.Query result row has no field 'missing'
+reports.yaml: no diagnostics
 ```
 
-### Refusals
+### CLI report and hub
+
+After `queue-postgres` 0.7.0 is published:
 
 ```
-$ telo check orders-outside.yaml        # Queue.TransactionalEnqueue as a top-level step, no transaction
-error ZONE_REQUIREMENT_UNSATISFIED orders-outside.yaml:31 — QueueSql.TransactionalEnqueue requires an atomic zone on 'db': the message would be stored apart from the data written in the same transaction
-
-$ telo check legacy-extension.yaml      # a third-party Telo.Definition with extends: QueueSql.Enqueue
-error EXTENDS_UNKNOWN_TARGET legacy-extension.yaml:12 — 'QueueSql.Enqueue' is not a kind of QueueSql
-
-$ telo migrate legacy-outbox.yaml       # an application declaring kind: QueueSql.Enqueue
-legacy-outbox.yaml: QUEUE_SQL_ENQUEUE_RENAMED — QueueSql.Enqueue → QueueSql.TransactionalEnqueue (2 sites)
+$ telo module manifest --json modules/queue-postgres | jq '.reexports[:3]'
+[
+  { "name": "Enqueue", "list": "kinds",
+    "owner": { "ref": "oci://ghcr.io/telorun/queue", "name": "Queues", "version": "0.6.0" } },
+  { "name": "TransactionalEnqueue", "list": "kinds",
+    "owner": { "ref": "oci://ghcr.io/telorun/queue-sql", "name": "QueueSql", "version": "0.6.0" } },
+  { "name": "EnqueueItem", "list": "resources",
+    "owner": { "ref": "oci://ghcr.io/telorun/queue", "name": "Queues", "version": "0.6.0" } }
+]
 ```
 
-### Hub
-
 ```
-→ get_kinds { "ref": "oci://ghcr.io/telorun/queue-postgres@0.7.0", "kinds": ["Enqueue", "TransactionalEnqueue", "Table"] }
-← # queue-postgres 0.7.0
-  imports:  Queue: oci://ghcr.io/telorun/queue-postgres@0.7.0#sha256:<pin>
+→ get_kinds { "ref": "oci://ghcr.io/telorun/queue-postgres@0.7.0", "kinds": ["Enqueue"] }
+← # QueuePostgres 0.7.0 — imports: Queue: oci://ghcr.io/telorun/queue-postgres@0.7.0#sha256:4c1e9a7d0b2f5e8c3a6d9f1b4e7a0c3d6f9b2e5a8c1d4f7b0e3a6c9d2f5b8e1a
   # Enqueue: re-exported from Queues (oci://ghcr.io/telorun/queue@0.6.0)
-  # TransactionalEnqueue: re-exported from QueueSql (oci://ghcr.io/telorun/queue-sql@0.6.0)
-  <three Telo.Definition documents>
+  # It exports: Table, Queue, Enqueue, EnqueueMany, Worker, Stats, Status, List, Cancel, Requeue, TransactionalEnqueue, TransactionalEnqueueMany
+  kind: Telo.Definition
+  metadata: { name: Enqueue, description: "Adds a message to a queue; returns its id and whether it was stored." }
+  capability: Telo.Invocable
+  schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { x-telo-ref: { kind: Self.Queue, use: dependency } } } }
+
+→ get_kinds { "ref": "oci://acme.example/registry/acme-queue@1.2.0", "kinds": ["Enqueue"] }
+← # AcmeQueue 1.2.0 — imports: Queue: oci://acme.example/registry/acme-queue@1.2.0#sha256:9e2b6d1f4a8c0e3b7d5f2a9c6e1b4d8f0a3c7e5b9d2f6a1c4e8b0d3f7a5c9e2b
+  # Enqueue: re-exported from AcmeQueueContract (oci://acme.example/registry/acme-queue-contract@0.3.0), definition not indexed
+
+→ get_kinds { "ref": "oci://ghcr.io/telorun/queue@0.6.0", "kinds": ["Enqueue"] }
+← # Queues 0.6.0 — imports: Queues: oci://ghcr.io/telorun/queue@0.6.0#sha256:1a7c3e9b5d2f8a4c6e0b3d7f9a1c5e8b2d4f6a0c3e7b9d1f5a8c2e4b6d0f3a7c
+  # Enqueue: re-exported by QueuePostgres (oci://ghcr.io/telorun/queue-postgres), QueueSqlite (oci://ghcr.io/telorun/queue-sqlite)
 
 → find_implementations { "kind": "Queues.Queue" }
 ← [ { "ref": "oci://ghcr.io/telorun/queue-postgres", "name": "QueuePostgres", "kind": "Queue",
       "reexportsFrom": [ { "ref": "oci://ghcr.io/telorun/queue", "name": "Queues" },
-                         { "ref": "oci://ghcr.io/telorun/queue-sql", "name": "QueueSql" } ] }, … ]
+                         { "ref": "oci://ghcr.io/telorun/queue-sql", "name": "QueueSql" } ] },
+    { "ref": "oci://ghcr.io/telorun/queue-sqlite", "name": "QueueSqlite", "kind": "Queue",
+      "reexportsFrom": [ { "ref": "oci://ghcr.io/telorun/queue", "name": "Queues" },
+                         { "ref": "oci://ghcr.io/telorun/queue-sql", "name": "QueueSql" } ] } ]
 
-→ search_resources { "queries": ["enqueue a message"] }
-← kind hit Queues.Enqueue, "reexportedBy": [ { "ref": "oci://ghcr.io/telorun/queue-postgres", "name": "QueuePostgres" },
-                                             { "ref": "oci://ghcr.io/telorun/queue-sqlite", "name": "QueueSqlite" } ]
+→ search_resources { "queries": ["pause a durable workflow"] }
+← kind hit Durable.Sleep, "reexportedBy": [ { "ref": "oci://ghcr.io/telorun/durable-local", "name": "DurableLocal" },
+                                            { "ref": "oci://ghcr.io/telorun/durable-journal-file", "name": "DurableJournalFile" },
+                                            { "ref": "oci://ghcr.io/telorun/durable-journal-postgres", "name": "DurableJournalPostgres" } ]
 ```

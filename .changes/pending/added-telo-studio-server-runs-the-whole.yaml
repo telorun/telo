@@ -1,0 +1,16 @@
+units:
+  apps/studio-server: Added
+body: "telo-studio-server runs the whole Telo stack on one computer from one executable,
+  listening on loopback alone, with no Docker on Windows, macOS or Linux: the control
+  plane at http://127.0.0.1:7600 (--port), this computer's agent with its edge at
+  http://<label>.localhost:7700 (--edge-port), a session router, and the telo release
+  and Caddy it bundles, so the first start needs no network. Its first start makes the
+  target local (base domain localhost, 8 sessions, desktop apps where it runs in a
+  graphical session) and opens the browser signed in by a single-use code;
+  telo-studio-server sign-in prints another. --allow-origin admits another page origin,
+  --state-dir moves the one directory it writes in (by default telo-studio-server in the
+  per-user application-data directory), --no-open opens no browser, and -o json prints
+  one line for the desktop shell. A start on a held port is refused port_in_use, one on
+  a root another server runs from opens that server's Studio. Quitting stops every app
+  and session supervisor it started, none outliving it however it ends, and the next
+  start brings them back."

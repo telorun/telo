@@ -11,9 +11,10 @@ import { WebSocket } from "ws-npm";
 
 import { classifyTunnelClose, type ShareLostReason, type ShareTunnelWarningReason } from "./close-classification.js";
 import {
-  assertSharePorts,
+  announcedPorts,
   encodeControlMessage,
   readRelayControlMessage,
+  type AnnouncedPort,
   type ClientControlMessage,
   type SharePort,
 } from "./control-messages.js";
@@ -65,8 +66,8 @@ export const DEFAULT_SHARE_TUNNEL_TIMINGS: Readonly<ShareTunnelTimings> = {
 export interface ShareTunnelOptions {
   /** The share's `tunnelUrl`, as `POST /v1/shares` answered it. */
   tunnelUrl: string;
-  /** The runner the share was taken from: what credentials are asked for. */
-  runnerUrl: string;
+  /** The resource (RFC 8707) credentials are asked for: the control plane's address, the audience of the access token. */
+  resource: string;
   credentials: RunnerCredentialProvider;
   /** The `tcp` ports to route, when known at start; `setPorts` replaces them. */
   ports?: readonly SharePort[];
@@ -136,6 +137,11 @@ type AttemptResult =
   | { kind: "ended"; ending: ShareTunnelEnding }
   | { kind: "retry"; handshook: boolean; warning?: ShareTunnelWarning };
 
+type ConnectionResult =
+  | AttemptResult
+  /** The relay answered the upgrade `401`, asking for a proof carrying this DPoP nonce. */
+  | { kind: "nonce"; nonce: string };
+
 class ShareTunnelEngine implements ShareTunnel {
   readonly ended: Promise<ShareTunnelEnding>;
   readonly timings: ShareTunnelTimings;
@@ -149,8 +155,10 @@ class ShareTunnelEngine implements ShareTunnel {
   readonly forwardAnswered = (port: number): void => {
     if (this.failedPorts.delete(port)) this.options.onEvent?.({ type: "forward-recovered", port });
   };
-  ports: SharePort[] | undefined;
+  ports: AnnouncedPort[] | undefined;
   epoch: number | null = null;
+  /** The newest DPoP nonce the relay gave (a `401` to an upgrade, or a `nonce` message), carried by every proof after. */
+  nonce: string | undefined;
 
   private readonly stop = new AbortController();
   private readonly finished: Promise<void>;
@@ -162,10 +170,7 @@ class ShareTunnelEngine implements ShareTunnel {
   constructor(readonly options: ShareTunnelOptions) {
     this.timings = { ...DEFAULT_SHARE_TUNNEL_TIMINGS, ...options.timings };
     this.proofUrl = tunnelProofUrl(options.tunnelUrl);
-    if (options.ports !== undefined) {
-      assertSharePorts(options.ports);
-      this.ports = options.ports.map((port) => ({ ...port }));
-    }
+    if (options.ports !== undefined) this.ports = announcedPorts(options.ports);
     this.ended = this.run().finally(() => {
       this.stop.abort();
       this.current?.closeLocally({ kind: "stop" });
@@ -182,9 +187,13 @@ class ShareTunnelEngine implements ShareTunnel {
   }
 
   setPorts(ports: readonly SharePort[]): void {
-    assertSharePorts(ports);
-    this.ports = ports.map((port) => ({ ...port }));
+    this.ports = announcedPorts(ports);
     this.current?.announcePorts();
+  }
+
+  /** A fresh proof for the tunnel URL, carrying the nonce the relay asked for. */
+  proof(credential: RunnerCredential): Promise<string> {
+    return credential.proof({ htm: "GET", htu: this.proofUrl, ...(this.nonce === undefined ? {} : { nonce: this.nonce }) });
   }
 
   async close(): Promise<void> {
@@ -201,7 +210,7 @@ class ShareTunnelEngine implements ShareTunnel {
   async askCredential(signal: AbortSignal): Promise<RunnerCredentialAnswer | undefined> {
     try {
       return await this.options.credentials.credential({
-        runnerUrl: this.options.runnerUrl,
+        resource: this.options.resource,
         minLifetimeMs: this.timings.credentialMinLifetimeMs,
         signal,
       });
@@ -281,28 +290,41 @@ class ShareTunnelEngine implements ShareTunnel {
     return { outcome: "closed" };
   }
 
+  /** One connect; a `401` asking for a DPoP nonce is answered at once by one more upgrade carrying it. */
   private async attempt(credential: RunnerCredential): Promise<AttemptResult> {
-    const proof = await credential.proof({ htm: "GET", htu: this.proofUrl });
-    if (this.stopping) return { kind: "retry", handshook: false };
-    const connection = new TunnelConnection(this, credential, proof);
-    this.current = connection;
-    try {
-      return await connection.done;
-    } finally {
-      this.current = undefined;
+    for (let asked = 0; ; asked++) {
+      const proof = await this.proof(credential);
+      if (this.stopping) return { kind: "retry", handshook: false };
+      const connection = new TunnelConnection(this, credential, proof);
+      this.current = connection;
+      let result: ConnectionResult;
+      try {
+        result = await connection.done;
+      } finally {
+        this.current = undefined;
+      }
+      if (result.kind !== "nonce") return result;
+      this.nonce = result.nonce;
+      if (asked > 0) {
+        return {
+          kind: "retry",
+          handshook: false,
+          warning: { reason: "credential-refused", code: 401, detail: "the relay asked again for a DPoP nonce" },
+        };
+      }
     }
   }
 }
 
 /** One WebSocket to the relay, from upgrade to close. */
 class TunnelConnection {
-  readonly done: Promise<AttemptResult>;
+  readonly done: Promise<ConnectionResult>;
 
   private readonly ws: WebSocket;
   private readonly abort = new AbortController();
   private readonly presentedEpoch: number | null;
   private presented: RunnerCredential;
-  private settle!: (result: AttemptResult) => void;
+  private settle!: (result: ConnectionResult) => void;
   private fail!: (error: unknown) => void;
   private opened = false;
   private handshook = false;
@@ -310,6 +332,10 @@ class TunnelConnection {
   private selectedSubprotocol: string | null | undefined;
   private localClose: LocalClose | undefined;
   private lastError: Error | undefined;
+  /** The status of an upgrade the relay answered instead of switching. */
+  private answered: number | undefined;
+  /** The DPoP nonce a `401` to the upgrade asked for. */
+  private nonceAsked: string | undefined;
   private duplex: WebSocketDuplex | undefined;
   private session: http2.ServerHttp2Session | undefined;
   private lastReceivedAt = Date.now();
@@ -325,7 +351,7 @@ class TunnelConnection {
   ) {
     this.presented = credential;
     this.presentedEpoch = engine.epoch;
-    this.done = new Promise<AttemptResult>((resolve, reject) => {
+    this.done = new Promise<ConnectionResult>((resolve, reject) => {
       this.settle = resolve;
       this.fail = reject;
     });
@@ -337,6 +363,7 @@ class TunnelConnection {
       followRedirects: false,
     });
     this.ws.on("upgrade", (res) => this.onUpgrade(res));
+    this.ws.on("unexpected-response", (req, res) => this.onUnexpectedResponse(res));
     this.ws.on("open", () => this.onOpen());
     this.ws.on("message", (data, isBinary) => this.onMessage(data as Buffer, isBinary));
     this.ws.on("ping", () => this.received());
@@ -367,6 +394,24 @@ class TunnelConnection {
     if (close.kind === "protocol") this.ws.pause();
     this.ws.close(...closeFrame(close));
     this.terminateTimer = setTimeout(() => this.ws.terminate(), this.engine.timings.closeGraceMs);
+  }
+
+  /** An HTTP answer instead of the switch: a `401` asking for a DPoP nonce, or a status retried through. */
+  private onUnexpectedResponse(res: IncomingMessage): void {
+    this.answered = res.statusCode;
+    const nonce = res.headers["dpop-nonce"];
+    const challenge = res.headers["www-authenticate"];
+    if (
+      res.statusCode === 401 &&
+      typeof nonce === "string" &&
+      nonce !== "" &&
+      typeof challenge === "string" &&
+      /error="use_dpop_nonce"/.test(challenge)
+    ) {
+      this.nonceAsked = nonce;
+    }
+    res.resume();
+    this.ws.terminate();
   }
 
   private onUpgrade(res: IncomingMessage): void {
@@ -409,6 +454,15 @@ class TunnelConnection {
       this.closeLocally({ kind: "protocol", detail: reading.error });
       return;
     }
+    if (reading.message.type === "nonce") {
+      if (!this.handshook) {
+        this.closeLocally({ kind: "protocol", detail: "a nonce before the relay's hello" });
+        return;
+      }
+      // The newest nonce, whichever source gave it, is the one every later proof carries.
+      this.engine.nonce = reading.message.nonce;
+      return;
+    }
     if (this.handshook) {
       this.closeLocally({ kind: "protocol", detail: "a second hello" });
       return;
@@ -439,10 +493,11 @@ class TunnelConnection {
     this.settle(this.result(code, reason));
   }
 
-  private result(code: number, reason: string): AttemptResult {
+  private result(code: number, reason: string): ConnectionResult {
     const handshook = this.handshook;
     const local = this.localClose;
     if (local?.kind === "stop") return { kind: "retry", handshook };
+    if (this.nonceAsked !== undefined) return { kind: "nonce", nonce: this.nonceAsked };
     if (code === TunnelCloseCode.shareGone || code === TunnelCloseCode.superseded) {
       const closeClass = classifyTunnelClose(code);
       if (closeClass.outcome === "lost") {
@@ -484,7 +539,8 @@ class TunnelConnection {
       };
     }
     if (!this.opened) {
-      return { kind: "retry", handshook, warning: { reason: "unreachable", detail: this.lastError?.message ?? "" } };
+      const detail = this.answered !== undefined ? `Unexpected server response: ${this.answered}` : (this.lastError?.message ?? "");
+      return { kind: "retry", handshook, warning: { reason: "unreachable", detail } };
     }
     const closeClass = classifyTunnelClose(code);
     if (closeClass.outcome === "runner-unsupported") {
@@ -583,7 +639,7 @@ class TunnelConnection {
       this.reauthTimer = setTimeout(() => this.reauth(failures + 1), this.engine.backoff(failures));
       return;
     }
-    const proof = await answer.credential.proof({ htm: "GET", htu: this.engine.proofUrl });
+    const proof = await this.engine.proof(answer.credential);
     if (this.closed || this.localClose !== undefined) return;
     this.send({ type: "auth", accessToken: answer.credential.accessToken, proof });
     this.presented = answer.credential;

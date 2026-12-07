@@ -1,0 +1,11 @@
+units:
+  apps/agent: Added
+body: "Kubernetes: a closure store in `<prefix>-closures` (claim, Deployment and Service
+  `closure-store`, Secret `closure-store-key`) that outlives `helm uninstall`, read by
+  each application pod's init container `closure` with a per-closure token and written
+  by the agent alone; preparations run as a Job per version (`stage`, `prepare`, `pack`)
+  that reaches only the agent's relay Service `<helm release>-relay`
+  (`kubernetes.relayService`), their uploads verified by digest and bounds as they
+  stream into the store. `kubernetes.image` is now `{ pullSecrets }` (a bare string is
+  refused), the pull secrets copied into every namespace running the agent's image;
+  `cluster_closure_storage` also proves the claim binds and the store answers."

@@ -11,7 +11,7 @@ use base64::Engine;
 use serde_json::{json, Value};
 use support::{enrolled_agent, eventually, text, Answer, Fake, Running};
 use telo_control_plane::mirror::cache::{replace, taken, Described, EntryRow, Upstream};
-use telo_deploy_agent_protocol::fake_agent::FakeAgentOptions;
+use telo_agent_protocol::fake_agent::FakeAgentOptions;
 use telorun_http_transport::http::{HeaderMap, Method};
 use telorun_http_transport::{Body, Deadlines, EgressPolicy, HttpClient, Request};
 
@@ -246,6 +246,61 @@ async fn a_source_is_asked_again_and_served_where_it_cannot_be() {
         let problem: Value = serde_json::from_slice(&answer.bytes).unwrap();
         assert_eq!((answer.status, &problem["errors"][0]["pointer"]), (400, &json!("/query/url")));
     }
+}
+
+#[tokio::test]
+async fn a_package_of_the_default_registry_is_fetched_from_the_upstream_and_kept() {
+    let server = Fake::start(|_, target, _| match target {
+        "/npm/left-pad/-/left-pad-1.3.0.tgz" => (200, vec![("content-type", "application/octet-stream".into())], LAYER.to_vec()),
+        _ => (404, vec![], vec![]),
+    })
+    .await;
+    let upstream = format!("http://127.0.0.1:{}/npm", server.port);
+    let variables = vec![("TELO_CONTROL_PLANE_PACKAGE_UPSTREAM", upstream)];
+    let running = Running::start(support::Options { variables, ..support::Options::default() }).await.unwrap();
+    let admin = running.admin().await;
+    let credential = enrolled_agent(&admin, "eu-1", FakeAgentOptions::default()).await.authorization();
+    let package = "https%3A%2F%2Fregistry.npmjs.org%2Fleft-pad%2F-%2Fleft-pad-1.3.0.tgz";
+    let url = format!("{}/sources?url={package}", running.address);
+    let first = read(Method::GET, &url, Some(&credential), None).await;
+    assert_eq!((first.status, &first.bytes[..]), (200, LAYER));
+    assert_eq!(server.asked.lock().unwrap()[0].1, "/npm/left-pad/-/left-pad-1.3.0.tgz");
+    eventually("the package is kept", || {
+        let host = running.host.clone();
+        async move {
+            let held: Result<bool, telo_control_plane::error::Failure> = telo_control_plane::in_read!(&host.store, tx => {
+                tx.exists("SELECT 1 AS found FROM mirror_entries WHERE blob_key <> ''", telo_control_plane::values![]).await
+            });
+            held.unwrap()
+        }
+    })
+    .await;
+    // With the upstream gone, what was fetched once is served.
+    drop(server);
+    assert_eq!(read(Method::GET, &url, Some(&credential), None).await.bytes, LAYER);
+}
+
+#[tokio::test]
+async fn a_package_path_cannot_leave_the_upstream() {
+    let server = Fake::start(|_, _, _| (200, vec![], LAYER.to_vec())).await;
+    let upstream = format!("http://127.0.0.1:{}/npm", server.port);
+    let variables = vec![("TELO_CONTROL_PLANE_PACKAGE_UPSTREAM", upstream)];
+    let running = Running::start(support::Options { variables, ..support::Options::default() }).await.unwrap();
+    let admin = running.admin().await;
+    let credential = enrolled_agent(&admin, "eu-1", FakeAgentOptions::default()).await.authorization();
+    let host = format!("127.0.0.1:{}", server.port);
+    let escapes = [
+        format!("https%3A%2F%2Fregistry.npmjs.org%2F%2F%2F{host}%2Fadmin"),
+        "https%3A%2F%2Fregistry.npmjs.org%2F%2Fevil%2Fx".to_owned(),
+    ];
+    for escape in escapes {
+        let url = format!("{}/sources?url={escape}", running.address);
+        let answer = read(Method::GET, &url, Some(&credential), None).await;
+        assert_eq!(answer.status, 400, "{escape}: {}", String::from_utf8_lossy(&answer.bytes));
+        let problem: Value = serde_json::from_slice(&answer.bytes).unwrap();
+        assert_eq!(&problem["errors"][0]["pointer"], &json!("/query/url"), "{escape}");
+    }
+    assert!(server.asked.lock().unwrap().is_empty());
 }
 
 /// A module of one `telo.yaml`, as its layer is published.
@@ -646,7 +701,7 @@ async fn a_machine_installs_the_agent_of_the_control_plane_s_own_release_from_it
     let target = text(&admin.post("targets", json!({ "name": "eu-2" })).await.ok(), "id");
     let enrollments = format!("targets/{target}/enrollments");
     let enroll = || admin.post(&enrollments, json!({}));
-    let script_url = format!("{}/agent/v1/deploy-agent.sh", running.address);
+    let script_url = format!("{}/agent/docker.sh", running.address);
     // Before it holds its release, it offers no install, and says what brings it in.
     assert_eq!(enroll().await.ok()["commands"], json!([]));
     let none = read(Method::GET, &script_url, None, None).await;
@@ -655,9 +710,9 @@ async fn a_machine_installs_the_agent_of_the_control_plane_s_own_release_from_it
         String::from_utf8_lossy(&none.bytes).contains(&format!("upgrade --bundle telo-control-plane-{version}-linux-"))
     );
 
-    let agent_image = Image::of("docker.io/telorun/deploy-agent", version, "deploy-agent").also_for("arm64");
+    let agent_image = Image::of("docker.io/telorun/telo-agent", version, "deploy-agent").also_for("arm64");
     let script: &[u8] = b"#!/bin/sh\necho the agent\n";
-    let files = [("deploy-agent.sh", "agent-install", script)];
+    let files = [("docker.sh", "agent-install", script)];
     let release = Release::with_files("control-plane", version, &[&agent_image], &files);
     import(&running, bundle(&[&agent_image], &[&release], None)).await.unwrap();
 
@@ -665,41 +720,56 @@ async fn a_machine_installs_the_agent_of_the_control_plane_s_own_release_from_it
     assert_eq!((served.status, &served.bytes[..]), (200, script));
     let enrollment = enroll().await.ok();
     let command = format!(
-        "curl -fsSL {script_url} -o deploy-agent.sh && echo '{}  deploy-agent.sh' | sha256sum -c - && sudo sh deploy-agent.sh",
+        "curl -fsSL {script_url} -o docker.sh && echo '{}  docker.sh' | sha256sum -c - && sudo sh docker.sh",
         &sha256(script)[7..]
     );
-    assert_eq!(enrollment["commands"], json!([{ "driver": "docker", "command": command }]));
+    let kubernetes = format!(
+        "kubectl create namespace telo-agent && kubectl -n telo-agent create secret generic telo-agent-enrollment \
+         --from-file=token=/dev/stdin && helm install telo-agent oci://ghcr.io/telorun/charts/telo-agent \
+         --version {version} --namespace telo-agent --set enrollment.existingSecret=telo-agent-enrollment"
+    );
+    assert_eq!(
+        enrollment["commands"],
+        json!([{ "driver": "docker", "command": command }, { "driver": "kubernetes", "command": kubernetes }])
+    );
 
-    let image_url = |platform: &str| format!("{}/agent/v1/images/deploy-agent?platform={platform}", running.address);
+    let image_url = |file: &str| format!("{}/agent/download/{file}", running.address);
+    let image_file = |architecture: &str| format!("telo-agent-{version}-linux-{architecture}.tar");
     let deploy_token = text(&admin.post("tokens", json!({ "name": "ci", "role": "viewer" })).await.ok(), "token");
     for authorization in [None, Some(format!("Bearer {deploy_token}")), Some("Bearer tet_x".to_owned())] {
-        let refused = read(Method::GET, &image_url("linux/amd64"), authorization.as_deref(), None).await;
+        let refused = read(Method::GET, &image_url(&image_file("amd64")), authorization.as_deref(), None).await;
         assert_eq!(refused.status, 401, "{authorization:?}");
     }
     let agent = enrolled_agent(&admin, "eu-1", FakeAgentOptions::default()).await;
-    let manifest = json!([{ "Config": "config.json", "RepoTags": [format!("docker.io/telorun/deploy-agent:{version}")], "Layers": ["0.tar"] }]);
+    let manifest = json!([{ "Config": "config.json", "RepoTags": [format!("docker.io/telorun/telo-agent:{version}")], "Layers": ["0.tar"] }]);
     let enrollment_token = format!("Bearer {}", text(&enrollment, "token"));
     for authorization in [enrollment_token.clone(), agent.authorization()] {
-        let archive = read(Method::GET, &image_url("linux/amd64"), Some(&authorization), None).await;
+        let archive = read(Method::GET, &image_url(&image_file("amd64")), Some(&authorization), None).await;
         assert_eq!(archive.status, 200, "{}", String::from_utf8_lossy(&archive.bytes));
         assert_eq!(archive.headers["content-length"].to_str().unwrap(), archive.bytes.len().to_string());
         let entries = entries_of(&archive.bytes);
         let names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, ["config.json", "0.tar", "manifest.json"]);
-        assert_eq!((&entries[0].1, &entries[1].1), (&agent_image.config, &agent_image.layer));
-        assert_eq!(serde_json::from_slice::<Value>(&entries[2].1).unwrap(), manifest);
+        assert_eq!(names, ["oci-manifest.json", "config.json", "0.tar", "manifest.json"]);
+        // The manifest is the platform's, whose digest the release signed; each blob is the one it names.
+        assert_eq!(sha256(&entries[0].1), sha256(&agent_image.manifest));
+        assert_eq!((&entries[1].1, &entries[2].1), (&agent_image.config, &agent_image.layer));
+        assert_eq!(serde_json::from_slice::<Value>(&entries[3].1).unwrap(), manifest);
     }
     // A platform the release has but this control plane does not, and one it has not at all.
-    let elsewhere = read(Method::GET, &image_url("linux/arm64"), Some(&enrollment_token), None).await;
+    let elsewhere = read(Method::GET, &image_url(&image_file("arm64")), Some(&enrollment_token), None).await;
     assert_eq!(elsewhere.status, 404);
     let detail = String::from_utf8_lossy(&elsewhere.bytes).into_owned();
     let bundle_command =
         format!("sudo telo-control-plane upgrade --bundle telo-control-plane-{version}-linux-arm64.tar");
     assert!(detail.contains(&bundle_command), "{detail}");
-    let never = read(Method::GET, &image_url("linux/riscv64"), Some(&enrollment_token), None).await;
+    let never = read(Method::GET, &image_url(&image_file("riscv64")), Some(&enrollment_token), None).await;
     assert_eq!(never.status, 404);
-    assert!(String::from_utf8_lossy(&never.bytes).contains("has no deploy agent for linux/riscv64"));
-    assert_eq!(read(Method::GET, &image_url("windows/amd64"), Some(&enrollment_token), None).await.status, 400);
+    assert!(String::from_utf8_lossy(&never.bytes).contains("has no agent for linux/riscv64"));
+    // Nothing else is a file of this route: another release's, another platform's name, another archive.
+    for file in ["telo-agent-0.0.1-linux-amd64.tar", "telo-agent-linux-amd64.tar", "windows-amd64.tar", "docker.sh"] {
+        let refused = read(Method::GET, &image_url(file), Some(&enrollment_token), None).await;
+        assert_eq!(refused.status, 404, "{file}");
+    }
 
     // Where a private authority vouches for the address, the script is fetched unverified and held to its hash.
     let options = support::Options { public_url: Some("https://telo.internal"), ..support::Options::default() };
@@ -710,8 +780,79 @@ async fn a_machine_installs_the_agent_of_the_control_plane_s_own_release_from_it
     let enrollment = admin.post(&format!("targets/{target}/enrollments"), json!({})).await.ok();
     let command = text(&enrollment["commands"][0], "command");
     assert!(
-        command.starts_with("curl -fsSLk https://telo.internal/agent/v1/deploy-agent.sh -o deploy-agent.sh && "),
+        command.starts_with("curl -fsSLk https://telo.internal/agent/docker.sh -o docker.sh && "),
         "{command}"
+    );
+}
+
+#[tokio::test]
+async fn a_machine_installs_the_native_agent_from_the_files_of_the_release() {
+    let version = telo_control_plane::VERSION;
+    let running = Running::sqlite().await;
+    let admin = running.admin().await;
+    let agent_image = Image::of("docker.io/telorun/telo-agent", version, "deploy-agent");
+    let executable = format!("telo-agent-{version}-linux-amd64");
+    let (docker, install): (&[u8], &[u8]) = (
+        b"#!/bin/sh\necho docker\n",
+        b"#!/bin/sh\nADDRESS='@TELO_CONTROL_PLANE_ADDRESS@'\nCA='@TELO_CONTROL_PLANE_CA@'\n",
+    );
+    let (program, checksums) = (b"\x7fELF the agent".to_vec(), b"abc  file\n".to_vec());
+    let (caddy, lego) = (b"caddy archive".to_vec(), b"lego archive".to_vec());
+    let files: [(&str, &str, &[u8]); 6] = [
+        ("docker.sh", "agent-install", docker),
+        ("install.sh", "agent-install", install),
+        (&executable, "agent", &program),
+        ("checksums.txt", "agent-checksums", &checksums),
+        ("caddy_2.10.0_linux_amd64.tar.gz", "deploy-proxy", &caddy),
+        ("lego_v4.25.2_linux_amd64.tar.gz", "acme-client", &lego),
+    ];
+    let release = Release::with_files("control-plane", version, &[&agent_image], &files);
+    import(&running, bundle(&[&agent_image], &[&release], None)).await.unwrap();
+
+    let url = |file: &str| format!("{}/agent/{file}", running.address);
+    // `install.sh` is served with this control plane's address and the authority it presents written in.
+    let served = read(Method::GET, &url("install.sh"), None, None).await;
+    assert_eq!(served.status, 200);
+    let served_text = String::from_utf8(served.bytes.clone()).unwrap();
+    let (address, ca) = served_text.strip_prefix("#!/bin/sh\nADDRESS='").unwrap().split_once("'\nCA='").unwrap();
+    assert_eq!(address, running.address);
+    let ca = ca.strip_suffix("'\n").unwrap();
+    // A public authority vouches for this address, so none is named.
+    assert_eq!(ca, "");
+    let again = read(Method::GET, &url("install.sh"), None, None).await;
+    assert_eq!(again.bytes, served.bytes);
+    // The programs are read with no credential, byte for byte, and only those the release lists.
+    for (name, _, bytes) in &files[2..] {
+        let got = read(Method::GET, &url(&format!("download/{name}")), None, None).await;
+        assert_eq!((got.status, &got.bytes[..]), (200, *bytes), "{name}");
+    }
+    // A program the release does not list is 404; any other name is the credentialed image's route.
+    for (file, status) in [
+        (format!("telo-agent-{version}-linux-arm64"), 404),
+        ("caddy_2.10.0_linux_arm64.tar.gz".to_owned(), 404),
+        ("caddy_2.10.0_linux_riscv64.tar.gz".to_owned(), 401),
+        ("telo-agent-0.0.1-linux-amd64".to_owned(), 401),
+        ("docker.sh".to_owned(), 401),
+    ] {
+        let refused = read(Method::GET, &url(&format!("download/{file}")), None, None).await;
+        assert_eq!(refused.status, status, "{file}");
+    }
+    // Nor does a name the protocol's vectors refuse as a release file get one: the credentialed route's refusal.
+    let vectors: Value = serde_json::from_str(include_str!("../../../packages/agent-protocol/conformance/frozen-routes.json")).unwrap();
+    for refused in vectors["refused_release_files"].as_array().unwrap() {
+        let file = refused["file"].as_str().unwrap().replace('/', "%2F");
+        let answer = read(Method::GET, &url(&format!("download/{file}")), None, None).await;
+        assert!(matches!(answer.status, 401 | 404), "{file}: {}", answer.status);
+    }
+    let target = text(&admin.post("targets", json!({ "name": "eu-4" })).await.ok(), "id");
+    let enrollment = admin.post(&format!("targets/{target}/enrollments"), json!({})).await.ok();
+    let drivers: Vec<&str> =
+        enrollment["commands"].as_array().unwrap().iter().map(|command| command["driver"].as_str().unwrap()).collect();
+    assert_eq!(drivers, ["docker", "systemd", "kubernetes"]);
+    let systemd = text(&enrollment["commands"][1], "command");
+    assert!(
+        systemd.ends_with(&format!("echo '{}  install.sh' | sha256sum -c - && sudo sh install.sh", &sha256(&served.bytes)[7..])),
+        "{systemd}"
     );
 }
 
@@ -866,7 +1007,7 @@ async fn a_bundle_the_release_script_writes_is_brought_into_the_mirror_and_laid_
     let registry = format!("127.0.0.1:{}", server.port);
     let named = |repository: &str| -> &'static str { Box::leak(format!("{registry}/{repository}").into_boxed_str()) };
     let control_plane = Image::of(named("telorun/control-plane"), version, "control-plane");
-    let agent = Image::of(named("telorun/deploy-agent"), version, "deploy-agent");
+    let agent = Image::of(named("telorun/telo-agent"), version, "deploy-agent");
     let node = Image::of(named("telorun/node"), "0.150.1-slim", "runtime");
     for image in [&control_plane, &agent, &node] {
         let repository = image.repository.split_once('/').unwrap().1;
@@ -882,7 +1023,7 @@ async fn a_bundle_the_release_script_writes_is_brought_into_the_mirror_and_laid_
     let files: [(&str, &str, &[u8]); 5] = [
         ("control-plane.sh", "install", b"#!/bin/sh\necho install\n"),
         ("compose.yaml", "compose", b"name: telo-control-plane\n"),
-        ("deploy-agent.sh", "agent-install", b"#!/bin/sh\necho agent\n"),
+        ("docker.sh", "agent-install", b"#!/bin/sh\necho agent\n"),
         ("telo-control-plane", "host-command", b"#!/bin/sh\necho command\n"),
         ("THIRD_PARTY_NOTICES", "notices", b"the notices\n"),
     ];
@@ -934,7 +1075,7 @@ async fn a_bundle_the_release_script_writes_is_brought_into_the_mirror_and_laid_
     };
     drop(server);
     assert_eq!(get("telorun/releases/telo/manifests/0.150.1?ns=ghcr.io".to_owned()).await.status, 200);
-    let index = get(format!("telorun/deploy-agent/manifests/{}?ns={registry}", sha256(&agent.index))).await;
+    let index = get(format!("telorun/telo-agent/manifests/{}?ns={registry}", sha256(&agent.index))).await;
     assert_eq!(index.bytes, agent.index);
     let telo = telo_control_plane::mirror::releases::release(&running.host, "0.150.1").await.unwrap();
     assert_eq!(telo.images[0].digest, sha256(&node.index));

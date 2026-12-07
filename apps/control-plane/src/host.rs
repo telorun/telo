@@ -7,12 +7,15 @@ use tokio::sync::{watch, Notify, Semaphore};
 
 use crate::blobs::Blobs;
 use crate::bounds::{
-    AGENT_BODIES_BYTES, DOWNLOADS, EXCHANGE_BODIES_BYTES, FOLLOWERS, JSON_BODIES_BYTES, LOG_FOLLOWERS, UPLOADS,
+    AGENT_BODIES_BYTES, DOWNLOADS, EXCHANGE_BODIES_BYTES, FOLLOWERS, JSON_BODIES_BYTES, LOG_FOLLOWERS, PASSWORD_HASHES,
+    UPLOADS,
 };
 use crate::dns::Resolver;
 use crate::error::Failure;
 use crate::identity::client_address::TrustedProxies;
+use crate::identity::dpop::Nonces;
 use crate::identity::issuer_keys::IssuerKeys;
+use crate::identity::origins::FixedOrigins;
 use crate::identity::tokens::TokenHost;
 use crate::mirror::Mirror;
 use crate::sealing::data_keys::DataKeys;
@@ -20,6 +23,8 @@ use crate::store::Store;
 
 pub struct Host {
     pub address: String,
+    /// What people see this control plane called.
+    pub name: String,
     /// The path of the address, without a slash at its end.
     pub root: String,
     pub store: Store,
@@ -32,6 +37,10 @@ pub struct Host {
     pub keys: DataKeys,
     pub tokens: TokenHost,
     pub issuers: IssuerKeys,
+    /// The identity provider's endpoints are asked through it, held as an issuer's are.
+    pub identity_http: telorun_http_transport::HttpClient,
+    pub nonces: Nonces,
+    pub origins: FixedOrigins,
     pub mirror: Mirror,
     pub cache_max_bytes: u64,
     /// The images `X+unreleased` is run by; none but in a build with the feature `unreleased-runtime`.
@@ -41,6 +50,9 @@ pub struct Host {
     pub limits: Limits,
     pub polls: Polls,
     pub faults: Faults,
+    pub sessions: SessionSettings,
+    pub shares: ShareSettings,
+    pub studio: StudioSettings,
     /// `true` once it stops: what is held open ends.
     pub stopping: watch::Sender<bool>,
 }
@@ -51,6 +63,42 @@ impl Host {
         let mut stopping = self.stopping.subscribe();
         // The sender is this host's own, so it outlives whoever waits.
         let _ = stopping.wait_for(|stopping| *stopping).await;
+    }
+}
+
+/// What its configuration says of editor sessions.
+#[derive(Debug, Clone, Default)]
+pub struct SessionSettings {
+    /// The co-resident session agent every session is offered.
+    pub agent: Option<crate::session_agent::SessionAgentConfig>,
+    /// The most running sessions one account holds across every target.
+    pub max_per_owner: Option<u64>,
+}
+
+/// What its configuration says of shares.
+#[derive(Debug, Clone, Default)]
+pub struct ShareSettings {
+    /// The most shares one account holds connected at once; `None` for as many as it keeps.
+    pub max_connected_per_owner: Option<u64>,
+    /// Bytes per second a share's tunnel carries each way, which the relay shapes it to; `None` for no shaping.
+    pub max_bytes_per_second: Option<u64>,
+}
+
+/// Where Studio's web build is served, if anywhere.
+#[derive(Debug, Clone)]
+pub struct StudioSettings {
+    /// Off, every path of it answers the page saying how Studio desktop connects.
+    pub enabled: bool,
+    /// The origin it is served at where that is another than the control plane's own; at the control plane's own
+    /// host every path of it is then redirected there.
+    pub url: Option<String>,
+}
+
+impl StudioSettings {
+    /// The host Studio is served at apart from the control plane's, lowercase.
+    pub fn host(&self) -> Option<String> {
+        let url = url::Url::parse(self.url.as_deref()?).ok()?;
+        url.host_str().map(str::to_ascii_lowercase)
     }
 }
 
@@ -67,6 +115,8 @@ pub struct Limits {
     /// Event streams that are followed, and those of them that are of logs.
     pub followers: Arc<Semaphore>,
     pub log_followers: Arc<Semaphore>,
+    /// Passwords hashed at once.
+    pub password_hashes: Arc<Semaphore>,
 }
 
 impl Default for Limits {
@@ -80,6 +130,7 @@ impl Default for Limits {
             agent_bytes: of(AGENT_BODIES_BYTES),
             followers: of(FOLLOWERS),
             log_followers: of(LOG_FOLLOWERS),
+            password_hashes: of(PASSWORD_HASHES),
         }
     }
 }

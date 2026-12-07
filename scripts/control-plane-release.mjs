@@ -3,10 +3,10 @@
 // redirects to its files.
 //
 //   notes      the release's body: the changelog entries of `apps/control-plane` and
-//              `apps/deploy-agent` (one release group) at the version, as `github-releases.mjs`
+//              `apps/agent` (one release group) at the version, as `github-releases.mjs`
 //              renders a release.
 //   redirect   moves `telo.sh/control-plane.sh` and `/compose.yaml` to the release's assets
-//              (`deploy-agent.sh` has none: a control plane serves its own): Cloudflare dynamic redirect rules, each found by its current
+//              (`docker.sh` has none: a control plane serves its own): Cloudflare dynamic redirect rules, each found by its current
 //              target (a GitHub release download of that file in this repository), so no rule id
 //              is stored. Only a final moves them, and only forward: never past a final
 //              `apps/control-plane@*` tag of a higher version. Both rules are resolved before any
@@ -23,30 +23,30 @@ import { pathToFileURL } from "node:url";
 import { renderBody } from "./github-releases.mjs";
 import { ROOT, compareVersions } from "./version-line.mjs";
 
-export const UNITS = ["apps/control-plane", "apps/deploy-agent"];
+export const UNITS = ["apps/control-plane", "apps/agent"];
 export const REDIRECTED = ["control-plane.sh", "compose.yaml"];
 const UNIT_TAG = "apps/control-plane@";
 
 export const tagOf = (version) => `${UNIT_TAG}${version}`;
 
-/** Whether the redirects may move to `version`: a final no final unit tag exceeds. */
-export function redirectMoves({ version, tags }) {
+/** Whether the redirects may move to `version`: a final no final tag of `prefix` (a unit's, `apps/control-plane@`) exceeds. */
+export function redirectMoves({ version, tags, prefix = UNIT_TAG }) {
   if (version.includes("-")) return false;
   return !tags
-    .filter((tag) => tag.startsWith(UNIT_TAG))
-    .map((tag) => tag.slice(UNIT_TAG.length))
+    .filter((tag) => tag.startsWith(prefix))
+    .map((tag) => tag.slice(prefix.length))
     .some((other) => /^\d+\.\d+\.\d+$/.test(other) && compareVersions(other, version) > 0);
 }
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * The rule changes moving each redirected file to `urls[file]`: `[{ file, id, body }]`.
+ * The rule changes moving each redirected file (`files`, this release's) to `urls[file]`: `[{ file, id, body }]`.
  * `ruleset` is the zone's dynamic redirect entrypoint as Cloudflare answers it.
  */
-export function redirectChanges({ ruleset, repository, urls }) {
+export function redirectChanges({ ruleset, repository, urls, files = REDIRECTED }) {
   const rules = ruleset.result?.rules ?? [];
-  return REDIRECTED.map((file) => {
+  return files.map((file) => {
     const pattern = new RegExp(`^https://github\\.com/${escape(repository)}/releases/download/[^?#]+/${escape(file)}$`);
     const matches = rules.filter(
       (rule) => rule.action === "redirect" && pattern.test(rule.action_parameters?.from_value?.target_url?.value ?? ""),
@@ -111,8 +111,16 @@ async function redirect(version) {
   }
 }
 
+/** What the release's notes say of the agent's programs, which ride beside the install files as assets. */
+const programs = (version) =>
+  [
+    "## Agent programs",
+    "",
+    `The native agent's programs are assets of this release, with no tag of their own: \`telo-agent-${version}-linux-amd64\` and \`telo-agent-${version}-linux-arm64\`, the pinned Caddy and lego archives for both architectures, and \`checksums.txt\` listing them. A control plane serves them at \`/agent/download/{file}\`.`,
+  ].join("\n");
+
 function notes(version) {
-  return renderBody({
+  return `${renderBody({
     units: UNITS.map((key) => ({ key, version })),
     repository: process.env.GITHUB_REPOSITORY,
     tag: tagOf(version),
@@ -120,7 +128,7 @@ function notes(version) {
       const file = join(ROOT, key, "CHANGELOG.md");
       return existsSync(file) ? readFileSync(file, "utf8") : undefined;
     },
-  });
+  })}\n\n${programs(version)}`;
 }
 
 async function main() {

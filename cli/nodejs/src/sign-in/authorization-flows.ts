@@ -3,7 +3,7 @@ import * as http from "node:http";
 import type { AddressInfo } from "node:net";
 
 import type { DpopKey } from "./dpop-key.js";
-import type { IssuerEndpoints } from "./issuer-metadata.js";
+import { endpointOf, type IssuerEndpoints } from "./issuer-metadata.js";
 import { failureCause } from "./request-failure.js";
 import { sameResource } from "./runner-identity.js";
 import { SignInError } from "./sign-in-error.js";
@@ -176,9 +176,15 @@ export async function deviceCodeSignIn(
     ["dpop_jkt", request.key.thumbprint()],
     ...request.resources.map((resource): [string, string] => ["resource", resource]),
   ]);
+  let deviceEndpoint: string;
+  try {
+    deviceEndpoint = endpointOf(request.endpoints, "deviceAuthorizationEndpoint");
+  } catch (error) {
+    throw new SignInError("ERR_SIGN_IN_FAILED", `no device code can be asked for: ${(error as Error).message}`);
+  }
   let document: Record<string, unknown>;
   try {
-    const response = await options.fetch(request.endpoints.deviceAuthorizationEndpoint, {
+    const response = await options.fetch(deviceEndpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: form.toString(),
@@ -194,7 +200,7 @@ export async function deviceCodeSignIn(
   } catch (error) {
     options.signal.throwIfAborted();
     if (error instanceof SignInError) throw error;
-    throw new SignInError(undefined, `could not reach ${request.endpoints.deviceAuthorizationEndpoint}: ${failureCause(error)}`);
+    throw new SignInError(undefined, `could not reach ${deviceEndpoint}: ${failureCause(error)}`);
   }
   const { device_code: deviceCode, user_code: userCode, verification_uri: verificationUri, expires_in: expiresIn } = document;
   if (typeof deviceCode !== "string" || typeof userCode !== "string" || typeof verificationUri !== "string" || typeof expiresIn !== "number") {

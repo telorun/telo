@@ -20,7 +20,6 @@ use url::Url;
 use crate::cloud_authorization::{AuthorizationRequest, CLIENT_ID, SCOPE};
 use crate::cloud_error::CloudError;
 use crate::cloud_token_store::{lock_refresh, TokenStore};
-use crate::runner_identity::RunnerIdentityState;
 
 const DEFAULT_API_URL: &str = "https://console.telo.cloud/api";
 const DEFAULT_ACCOUNTS_URL: &str = "https://accounts.telo.run";
@@ -351,8 +350,7 @@ impl Cloud {
         Ok(tokens)
     }
 
-    /// Whether Studio holds a sign-in. Only read: a runner's token never
-    /// comes from the sign-in's grant.
+    /// Whether Studio holds a sign-in. Only read.
     pub(crate) async fn signed_in(&self) -> Result<bool, CloudError> {
         Ok(self.store.load().await?.is_some())
     }
@@ -600,17 +598,13 @@ pub async fn cloud_session(
     state.cloud()?.session(&app).await
 }
 
-/// A new sign-in may be another user: no runner's grant outlives the one
-/// before.
 #[tauri::command]
 pub async fn cloud_sign_in(
     app: AppHandle,
     state: State<'_, CloudState>,
-    runners: State<'_, RunnerIdentityState>,
 ) -> Result<CloudSession, CloudError> {
     let cloud = state.cloud()?;
     cloud.authorize(&app).await?;
-    runners.forget_all().await?;
     cloud.session(&app).await
 }
 
@@ -620,11 +614,9 @@ pub async fn cloud_sign_in(
 pub async fn cloud_switch_organization(
     app: AppHandle,
     state: State<'_, CloudState>,
-    runners: State<'_, RunnerIdentityState>,
 ) -> Result<CloudSession, CloudError> {
     let cloud = state.cloud()?;
     cloud.authorize(&app).await?;
-    runners.forget_all().await?;
     cloud.session(&app).await
 }
 
@@ -632,10 +624,8 @@ pub async fn cloud_switch_organization(
 pub async fn cloud_sign_out(
     app: AppHandle,
     state: State<'_, CloudState>,
-    runners: State<'_, RunnerIdentityState>,
 ) -> Result<(), CloudError> {
-    state.cloud()?.sign_out(&app).await?;
-    runners.forget_all().await
+    state.cloud()?.sign_out(&app).await
 }
 
 #[cfg(test)]

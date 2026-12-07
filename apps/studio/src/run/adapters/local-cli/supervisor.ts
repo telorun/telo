@@ -1,7 +1,8 @@
 /**
- * Typed bridge to the Rust host-runner supervisor, which runs the bundled
- * `telo-host-runner` as a child process. Only `startLocalCliRunner` has side
- * effects; probing and status reads never start anything.
+ * Typed bridge to the Rust supervisor of the local stack, which runs the bundled
+ * `telo-studio-server` as a child process and reports the address of the control
+ * plane it announces. Only `startLocalCliRunner` has side effects; probing and
+ * status reads never start anything.
  */
 
 import { invoke } from "@tauri-apps/api/core";
@@ -15,7 +16,7 @@ export interface LocalCliRunnerStatus {
   executable?: string;
 }
 
-/** Whether a `telo` executable can be resolved at all. Says nothing about
+/** Whether a `telo-studio-server` executable can be resolved at all. Says nothing about
  *  whether the runner is up. */
 export function probeCli(executable: string): Promise<AvailabilityReport> {
   return invoke<AvailabilityReport>("cli_runner_probe", { executable: executable || null });
@@ -30,12 +31,6 @@ export async function startLocalCliRunner(executable: string): Promise<string> {
   const status = await invoke<LocalCliRunnerStatus>("cli_runner_ensure", {
     executable: executable || null,
   });
-  if (!status.baseUrl) throw new Error("The local runner started without a base URL.");
+  if (!status.baseUrl) throw new Error("The local server started without an address.");
   return status.baseUrl;
-}
-
-/** Stop the runner. It stops every live session on its way down, so nothing it
- *  started outlives this call. */
-export function stopLocalCliRunner(): Promise<void> {
-  return invoke("cli_runner_teardown");
 }

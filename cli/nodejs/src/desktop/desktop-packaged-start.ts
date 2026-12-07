@@ -1,7 +1,7 @@
 import { STATE_DIR_HOST_VALUE } from "@telorun/analyzer";
 import * as fs from "node:fs";
 
-import { stateDirectory, userAppDirectory } from "./desktop-app-directory.js";
+import { desktopAppDirectory, stateDirectory } from "./desktop-app-directory.js";
 import { DesktopHostUnavailable } from "./desktop-host-unavailable.js";
 
 /**
@@ -29,7 +29,7 @@ export interface PackagedDesktopStartOptions {
 }
 
 export function enterPackagedDesktopStart(options: PackagedDesktopStartOptions): { appDirectory: string; stateDirectory: string } {
-  const appDirectory = userAppDirectory(options.identifier, { env: options.env, platform: options.platform });
+  const appDirectory = desktopAppDirectory(options.identifier, { env: options.env, platform: options.platform });
   if (!appDirectory) {
     throw new DesktopHostUnavailable("there is no per-user directory for the application (HOME or LOCALAPPDATA is not set)");
   }

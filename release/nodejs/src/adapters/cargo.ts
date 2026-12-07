@@ -140,7 +140,7 @@ export const cargoAdapter: EcosystemAdapter = {
 
 const DEPENDENCY_TABLES = new Set(["dependencies", "dev-dependencies", "build-dependencies"]);
 /** A requirement a release may move: an optional operator and a version, whole or partial. */
-const PLAIN_REQUIREMENT = /^(\^|~|>=|=)?(\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?)$/;
+export const PLAIN_REQUIREMENT = /^(\^|~|>=|=)?(\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?)$/;
 
 /** A dotted TOML key split into its segments, quotes removed. */
 export function dottedKey(key: string): string[] {
@@ -162,7 +162,7 @@ export function dottedKey(key: string): string[] {
 }
 
 /** `path/..` segments resolved, `/`-separated and relative to the workspace. */
-function normalizedPath(dir: string, relative: string): string {
+export function normalizedPath(dir: string, relative: string): string {
   const out: string[] = dir === "" ? [] : dir.split("/");
   for (const segment of relative.split("/")) {
     if (segment === "" || segment === ".") continue;

@@ -132,18 +132,20 @@ sibling's status.
 
 ## Running on a runner
 
-The docker and Kubernetes runners serve each session a container engine of its
-own when their operator turns it on (docker: `RUNNER_SESSION_CONTAINERS`; Kubernetes: the chart's
-`session.containers.enabled`). Every session then gets
-`TELO_HOST_CONTAINER_ENGINE_URL` (`<runner>/v1/sessions/<id>/engine`) and
+The Telo agent on the docker and Kubernetes drivers serves each session a
+container engine of its own, unless its configuration's `sessions.containers.max`
+is 0. Every session then gets `TELO_HOST_CONTAINER_ENGINE_URL` and
 `TELO_HOST_CONTAINER_ENGINE_TOKEN` (a token minted for that session), so the
-test above runs in a session unchanged. The engine:
+test above runs in a session unchanged. The URL is `unix:///runtime/container-engine/engine.sock`
+on docker, a socket of the session's own, and `tcp://<address>:<port>` on
+Kubernetes, the agent's relay, which tells sessions apart by the pod a request
+comes from. The engine:
 
 - answers exactly the requests `Docker.Engine` sends (`docs/engine-api.md` in the
   `docker` module) and refuses every other one; a create carrying any other
   field is a 400 naming it (`HostConfig.Privileged`, a fixed `HostPort`);
 - refuses a request without the session's token (401) or with another one (403);
-- holds at most `RUNNER_SESSION_CONTAINERS_MAX` containers per session (4 by
+- holds at most `sessions.containers.max` containers per session (4 by
   default) and answers a create beyond that with 429;
 - scopes every container to the session that created it — another session's id
   is a 404, and a list shows only the session's own;
@@ -155,6 +157,9 @@ test above runs in a session unchanged. The engine:
   previous process when it boots.
 
 On Kubernetes each container is a pod under the session namespace's `restricted`
-Pod Security standard, so `user` must be a numeric non-root `uid[:gid]` — a root
-or named user is refused, naming `User`. The node pulls the image when the pod
-starts, so the start is where an image that cannot be pulled fails.
+Pod Security standard: it runs with every capability dropped, so `user` must be a
+numeric non-root `uid[:gid]` — a root or named user is refused, naming `User`,
+and an image that runs only as root does not run there; left out, the container
+runs as the session's user (1000 unless the agent says otherwise). The node pulls
+the image when the pod starts, so the start is where an image that cannot be
+pulled fails, naming why.

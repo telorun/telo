@@ -51,7 +51,7 @@ const FAQ: { question: string; answer: ReactNode }[] = [
     question: "Can we sell something built on Telo?",
     answer: (
       <>
-        Yes. What needs a commercial licence is offering Telo's hosted platform — the runners,
+        Yes. What needs a commercial licence is offering Telo's hosted platform — the deploy stack,
         Studio and the authoring agent — to others as a managed service. See{" "}
         <Link to="/learn/licensing">Licensing</Link>.
       </>
@@ -59,7 +59,12 @@ const FAQ: { question: string; answer: ReactNode }[] = [
   },
   {
     question: "Is there a hosted Telo?",
-    answer: <>Not yet. Telo Cloud is planned; today you run Telo yourself.</>,
+    answer: (
+      <>
+        Not yet: you run Telo yourself, on your own computer with one command or on machines and
+        clusters of your own. See <Link to="/deploy">Deploy</Link>.
+      </>
+    ),
   },
 ];
 
@@ -118,7 +123,7 @@ export default function BusinessFirst() {
           body: (
             <>
               Your application files are plain YAML in your own repository. The Telo runtime, the
-              modules you build with and the code you write are MIT-licensed. Telo's runners and
+              modules you build with and the code you write are MIT-licensed. Telo's deploy stack and
               Studio are <em>fair-code</em>: their source is public and free to use commercially,
               with one restriction, that you may not resell them as a hosted service. See{" "}
               <Link to="/learn/licensing">Licensing</Link>.
@@ -128,7 +133,7 @@ export default function BusinessFirst() {
         {
           icon: "🏠",
           title: "Self-hostable",
-          body: "Run Telo on your own terms - on-premise or in your own cloud account - so your data and runtime stay where you need them, with no dependency on a hosted service.",
+          body: "Run Telo on your own terms - on your own computer with one command, on-premise or in your own cloud account, with Studio, deploys and editor sessions on a server of your own - so your data and runtime stay where you need them, with no dependency on a hosted service.",
         },
         {
           icon: "📊",

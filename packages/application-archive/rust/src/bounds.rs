@@ -36,3 +36,4 @@ pub(crate) fn bounds_for(links: bool, given: Option<ArchiveBounds>) -> ArchiveBo
 pub const APPLICATION_ARCHIVE_MEDIA_TYPE: &str =
     "application/vnd.telo.application-archive.v1.tar+gzip";
 pub const CLOSURE_ARCHIVE_MEDIA_TYPE: &str = "application/vnd.telo.closure.v1.tar+gzip";
+pub const SOURCE_ARCHIVE_MEDIA_TYPE: &str = "application/vnd.telo.source-archive.v1.tar+gzip";

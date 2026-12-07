@@ -1,0 +1,9 @@
+units:
+  kernel: Added
+body: "Every runtime resolves `localhost` and every name beneath it (`api.localhost`) to
+  127.0.0.1 and ::1 itself, never asking the operating system's resolver, as RFC 6761
+  prescribes: the Node runtime for every connection in its process — HTTP, `fetch`, TCP
+  and database clients, WebSockets — and the Rust runtime for its registry, mirror and
+  `sources:` downloads and its egress check. An app's `*.localhost` address now works
+  server-side on every OS. Specified in `kernel/specs/localhost-names.md`, pinned by one
+  vector set both kernels run."

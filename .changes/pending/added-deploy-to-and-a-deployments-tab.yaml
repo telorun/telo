@@ -1,0 +1,9 @@
+units:
+  apps/studio: Added
+body: "Deploy to… and a Deployments tab for a signed-in control plane: pick an
+  environment of telo-workspace.yaml or name a control plane and stage (a first deploy
+  writes the deploy: block), then see each environment's address, history, logs,
+  variables, rollback and Resume. A deployment records the commit it was packed from (a
+  desktop folder refuses a dirty one, and a repository git refuses to read is an error
+  showing git's words rather than a deploy with no check) and the digest of its source
+  archive."

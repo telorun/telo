@@ -119,6 +119,6 @@ async fn forget(store: &Store, asked: &[Other]) -> Result<(), Failure> {
 pub fn command_for(purge: bool) -> String {
     let purge = if purge { " --purge" } else { "" };
     format!(
-        "sudo docker start telo-deploy-agent && sudo docker exec telo-deploy-agent /telo-deploy-agent teardown --yes{purge}"
+        "sudo docker start telo-agent && sudo docker exec telo-agent /telo-agent teardown --yes{purge}"
     )
 }

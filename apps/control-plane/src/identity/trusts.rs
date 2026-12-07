@@ -314,3 +314,31 @@ pub async fn issue_workload_token(
     audit(tx, entry, origin).await?;
     Ok(Some((secret.token, expires_at)))
 }
+
+/// The `oidc` trust of `issuer` that claims an identity provider gave at a sign-in meet, the strongest role first
+/// and then the oldest; `None` for none. Read again at every sign-in, refresh and request of the account.
+pub async fn matching_trust(
+    tx: &Tx<'_>,
+    issuer: &str,
+    claims: &serde_json::Map<String, serde_json::Value>,
+) -> Result<Option<TrustRow>, Failure> {
+    let of = "WHERE issuer = ? AND kind = ? ORDER BY created_at, id";
+    let mut trusts = select::<TrustRow>(tx, of, values![issuer, TrustType::Oidc.as_str()]).await?;
+    trusts.sort_by_key(|trust| std::cmp::Reverse(role_of(&trust.role).ok()));
+    for trust in trusts {
+        let named: Claims = serde_json::from_str(&trust.claims_json)?;
+        if verify_named(claims, named.iter()).is_ok() {
+            return Ok(Some(trust));
+        }
+    }
+    Ok(None)
+}
+
+/// What a trust gives.
+pub fn trust_grant(trust: &TrustRow) -> Result<Grant, Failure> {
+    Ok(Grant {
+        role: role_of(&trust.role)?,
+        projects: ids_of(trust.project_ids_json.as_deref())?,
+        stages: ids_of(trust.stage_ids_json.as_deref())?,
+    })
+}

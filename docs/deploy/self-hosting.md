@@ -8,12 +8,12 @@ description: Install a Telo control plane on a Linux machine with Docker, sign i
 
 One command on a Linux machine with Docker installs a **control plane**: the server
 `telo deploy` talks to. It keeps your projects, stages, apps, their values and their
-history, and decides what each machine runs. On every machine a **deploy agent** runs
+history, and decides what each machine runs. On every machine an **agent** runs
 what it is told and keeps it running, with the control plane or without it, and the
 official [Caddy](https://caddyserver.com) image answers the machine's public
 addresses. The control plane runs no application code itself.
 
-![telo deploy, run on a laptop or in CI, sends the application to the control plane on your own infrastructure; the control plane tells the deploy agent on each machine — prod-1, prod-2, staging — what to run, and users reach the applications over HTTPS](./self-hosting.svg)
+![telo deploy, run on a laptop or in CI, sends the application to the control plane on your own infrastructure; the control plane tells the agent on each machine — prod-1, prod-2, staging — what to run, and users reach the applications over HTTPS](./self-hosting.svg)
 
 ```sh
 # on the machine
@@ -33,7 +33,14 @@ The commands after it — logs, variables, rollbacks, domains — are in the
 
 ## Installing the control plane
 
-It needs Linux with cgroup v2 and nf_tables with NAT, Docker 26 or newer (Engine API
+On a Kubernetes cluster the whole stack is one `helm install` of the `telo-control-plane`
+chart instead: see [The whole stack in one cluster](/deploy/kubernetes#the-whole-stack-in-one-cluster).
+A control plane there with `studio.enabled=false` is the one Studio desktop connects to with
+**Add server…** under **Run on**; on a machine, `TELO_CONTROL_PLANE_STUDIO_ENABLED=false` in its
+`.env` does the same, and `TELO_CONTROL_PLANE_STUDIO_URL=https://studio.example.com` serves
+Studio at a host of its own, which your proxy leads to the same machine.
+
+On a machine it needs Linux with cgroup v2 and nf_tables with NAT, Docker 26 or newer (Engine API
 1.45) with its Compose plugin, and root. The one argument is the address the machine is
 reached at.
 
@@ -80,6 +87,72 @@ sign-in` on the machine prints another. `telo auth login` keeps a deploy token f
 that control plane, with the fingerprint of the authority its address is verified by,
 and `telo auth status` lists every control plane you are signed in to. A token is sent
 to its own address and nowhere else, whatever a workspace marker names.
+
+### Accounts for people
+
+Each person can have an account of their own on the control plane, with a role limited
+to projects or stages. Make one on the machine, and send the person the link it prints:
+
+```sh
+$ sudo telo-control-plane users add ana@example.com --role deployer --project shop
+Set-password link for ana@example.com, single use, valid 15 minutes:
+  https://telo.apps.example.com/sign-in?invite=tin_eyJhZGRyZXNzIjoiaHR0cHM6Ly90ZWxvLmFwcHMuZXhhbXBsZS5jb20iLCJzZWNyZXQiOiJSazdXcTJadDlMYzRYbjFCdjhNc1FwM1R5NlVhMEllNU9qMktoN0dmNERkIn0
+$ sudo telo-control-plane users list
+owner             admin      all projects     sign-in code
+ana@example.com   deployer   projects: shop   password set
+bo@example.com    viewer     all projects     invited, link expired
+$ sudo telo-control-plane users reset bo@example.com
+$ sudo telo-control-plane users remove bo@example.com
+Removed bo@example.com; their sessions are deleted and their tokens revoked.
+```
+
+A person signs in with their email and password at `https://<address>/sign-in`, which is
+where `telo auth login https://<address>` sends the browser, or a device code shows the way
+on a machine with no browser. A sign-in is bound to a key that never leaves the browser or
+the CLI, ends after 14 days unused or 90 days in any case, and ends at once when its
+account is removed. After three wrong passwords in a row an account waits a second
+before the next try, doubled each time up to 15 minutes. The account a `tsc_` sign-in
+code signs in as is the owner, an admin of everything.
+
+### Signing in through your identity provider
+
+To let people sign in with your organization's OpenID Connect provider, register a
+client there with the redirect URI the command prints, then:
+
+```sh
+$ sudo telo-control-plane identity-provider set --issuer https://login.example.com --client-id telo --client-secret-file /root/telo-oidc-secret
+Sign-in through https://login.example.com is on. Redirect URI to register there: https://telo.apps.example.com/oauth/callback
+Nobody from it has an account until a trust matches: telo deploy trusts add oidc --issuer https://login.example.com --claim <name>=<value> --role <role>
+
+# on your computer
+$ telo deploy trusts add oidc --issuer https://login.example.com --claim groups=telo-editors --role deployer --all-projects
+```
+
+Only users whose ID token carries the claims of a trust get an account, with that
+trust's role and limits; their claims are matched again at every sign-in and refresh,
+so deleting the trust ends their sign-ins. A trust with no `--claim` admits every user
+of the provider, and `--no-projects` gives them no project. Someone you added with
+`users add` signs in through the provider by the same verified email and keeps the role
+you gave them. `identity-provider show` prints the settings; `identity-provider unset`
+turns it off, and the accounts it made then sign in with a link from `users reset`.
+
+### Studio hosted elsewhere
+
+A page of another origin may sign in to the control plane and call it only once its
+origin is listed; a sign-in that would send a token anywhere else is refused. Studio desktop's webview origins (`tauri://localhost`, `http://tauri.localhost` and `https://tauri.localhost`) are always admitted, so a desktop user needs no `origins add`, and `origins add` refuses them.
+
+```sh
+$ sudo telo-control-plane origins add https://studio.example.org
+https://studio.example.org may now sign in.
+$ sudo telo-control-plane origins list
+https://telo.apps.example.com   (this control plane)
+tauri://localhost               (Studio desktop)
+http://tauri.localhost          (Studio desktop)
+https://tauri.localhost         (Studio desktop)
+https://studio.example.org
+$ sudo telo-control-plane origins remove https://studio.example.org
+https://studio.example.org may no longer sign in; its tokens are revoked.
+```
 
 The first deploy writes the control plane's address and the project's id into
 `telo-workspace.yaml` — the [`deploy:` block](/learn/workspaces#deploying-telo-and-deploy)
@@ -141,11 +214,11 @@ server {
 ```
 
 The same rule for
-[nginx](../../apps/deploy-agent/tests/front-proxies/nginx.conf),
-[Caddy](../../apps/deploy-agent/tests/front-proxies/Caddyfile),
-[Traefik](../../apps/deploy-agent/tests/front-proxies/traefik.yaml) (with
-[its rule](../../apps/deploy-agent/tests/front-proxies/traefik-rule.yaml)) and
-[HAProxy](../../apps/deploy-agent/tests/front-proxies/haproxy.cfg).
+[nginx](../../apps/agent/tests/front-proxies/nginx.conf),
+[Caddy](../../apps/agent/tests/front-proxies/Caddyfile),
+[Traefik](../../apps/agent/tests/front-proxies/traefik.yaml) (with
+[its rule](../../apps/agent/tests/front-proxies/traefik-rule.yaml)) and
+[HAProxy](../../apps/agent/tests/front-proxies/haproxy.cfg).
 
 Where no public authority vouches for the domain, pass `--ca <file>` with your proxy's
 authority, so every token names the certificate clients will see.
@@ -161,11 +234,11 @@ authority, so every token names the certificate clients will see.
 - `/usr/local/bin/telo-control-plane`, a link to the current release's host command.
 - `/var/lib/telo-control-plane`: the control plane's store, blobs, keys, its own
   certificate authority and backups.
-- `/var/lib/telo-deploy-agent`: the agent's records and your applications' volumes
+- `/var/lib/telo-agent`: the agent's records and your applications' volumes
   (`volumes/<id>`).
 
 The Compose project `telo-control-plane` has two services, `control-plane` and
-`deploy-agent`. The proxy and every application are the agent's own containers, so
+`agent`. The proxy and every application are the agent's own containers, so
 stopping the project stops no traffic. Stopping the agent leaves every application
 running. A machine started with the agent stopped serves no application until the agent
 starts; its proxy answers meanwhile and holds requests for up to 30 seconds. The install
@@ -180,6 +253,9 @@ agent enrolls by itself.
 | --- | --- |
 | `sudo telo-control-plane sign-in` | Prints a single-use `telo auth login` line, good for 15 minutes. |
 | `sudo telo-control-plane tokens create --name <name> --role <viewer\|deployer\|admin> [--project <id>]… [--stage <id>]… [--expires <instant\|30d>]` | Makes a deploy token, shown once; `tokens list` and `tokens revoke <id>` beside it. A token stops working at its end, after 90 days unused, or when revoked. |
+| `sudo telo-control-plane users add <email> --role <viewer\|deployer\|admin> [--project <id\|slug>]… [--stage <id\|slug>]…` | Makes an account and prints its set-password link, single use, for 15 minutes; `users list`, `users reset <email>` (another link) and `users remove <email>` beside it. |
+| `sudo telo-control-plane identity-provider set --issuer <url> --client-id <id> --client-secret-file <file>` \| `show` \| `unset` | Federates sign-in to an OpenID Connect provider; a trust decides who of it has an account. |
+| `sudo telo-control-plane origins add <origin>` \| `remove <origin>` \| `list` | The page origins besides the control plane's own and Studio desktop's that may sign in; removing one ends its sign-ins. |
 | `sudo telo-control-plane ca set --input <file>` \| `show` \| `unset` | The authority the control plane's address is verified by, as PEM certificates; `show` prints them and the SHA-256 new tokens name, which a pipeline pins. |
 | `sudo telo-control-plane backup --output <file>` | A backup of the store, taken while it serves. |
 | `sudo telo-control-plane restore --input <file>` | Brings a backup back; the control plane stops meanwhile. |
@@ -193,6 +269,13 @@ release current and starts the control plane, then the agent. A release that doe
 start is put back, with the backup restored if its store had moved on. Agents on other
 machines move themselves to the control plane's release (below).
 
+There is nothing to do for an upgrade of an agent. Applications keep running as they
+were. An application that writes a volume the old agent gave to user 1000 gets one
+handover at its first rollout after the upgrade: its instances drain and end, the volume
+is given to the application's own user, and the new version starts, with requests waiting
+at the proxy as when a version that writes alone is replaced, instead of the usual
+overlap of old and new.
+
 **`uninstall`** asks first unless `--yes` is given, and refuses without a terminal and
 without it; its question names every other machine enrolled here. It first asks each
 other machine's agent to remove everything this control plane put there — its
@@ -202,7 +285,7 @@ It prints a line per machine, `eu-1: removed everything`, or for one that did no
 the command to run on it once it is on:
 
 ```sh
-sudo docker start telo-deploy-agent && sudo docker exec telo-deploy-agent /telo-deploy-agent teardown --yes
+sudo docker start telo-agent && sudo docker exec telo-agent /telo-agent teardown --yes
 ```
 
 Then it removes this machine's applications and proxy, both services and their images,
@@ -211,8 +294,8 @@ every machine's volumes and identity, printing both paths: installing again for 
 address brings everything back, and running the install line again on each other machine
 brings that machine back, with no token. `--purge` also deletes the volumes and the
 identity of every machine (its command gains `--purge`), each machine's
-`/var/lib/telo-deploy-agent`, and `/var/lib/telo-control-plane` with its backups; a
-`/var/lib/telo-deploy-agent` holding what is not the agent's stays, and `uninstall` names
+`/var/lib/telo-agent`, and `/var/lib/telo-control-plane` with its backups; a
+`/var/lib/telo-agent` holding what is not the agent's stays, and `uninstall` names
 it and what is in it and exits 1. A control plane that cannot be asked leaves the other machines as they
 are, and `uninstall` says to run that command on each.
 
@@ -222,18 +305,29 @@ Enroll a machine from your computer, then run the line it prints on that machine
 
 ```sh
 telo deploy targets enroll eu-1 --base-domain eu.example.com
-# on eu-1, the line it printed:
-curl -fsSL https://telo.apps.example.com/agent/v1/deploy-agent.sh -o deploy-agent.sh && echo '<sha256>  deploy-agent.sh' | sha256sum -c - && sudo sh deploy-agent.sh
+# it prints one line for each way to run the agent; on eu-1, with Docker:
+curl -fsSL https://telo.apps.example.com/agent/docker.sh -o docker.sh && echo '<sha256>  docker.sh' | sha256sum -c - && sudo sh docker.sh
+# or, on a Linux machine with systemd and no Docker:
+curl -fsSL https://telo.apps.example.com/agent/install.sh -o install.sh && echo '<sha256>  install.sh' | sha256sum -c - && sudo sh install.sh
 ```
 
+The `docker` line runs the agent as a container, the `systemd` line installs it as the
+service `telo-agent.service` (fetching `telo-agent`, Caddy and lego from the control plane and
+holding each to a checksum, then asking which driver and, last, for the enrollment token), and the `kubernetes` line installs the agent's chart into a
+cluster. A machine is enrolled with one driver: another is a new target, after
+`telo-agent teardown`, and `telo-agent enroll --replace` enrolls the machine as another target
+with the same driver. `sudo sh install.sh --uninstall --purge` removes what `install.sh`
+installed, the agent's state and configuration included.
+
 The line fetches the script from the control plane and checks it against the hash the
-control plane's release signed before it runs; where the control plane's address is
+control plane's release signed before it runs (for `install.sh`, the hash of the bytes this control
+plane serves of it, with its own address written in); where the control plane's address is
 vouched for by its own authority rather than a public one, it fetches with `curl -k`,
 since the hash is what the script is held to. The script asks for the enrollment token
 at the terminal, hidden, so no process list or shell history shows it; a token is
 single-use and lasts 15 minutes. It then trusts only the authority the token names. It
 takes `--behind-proxy[=<address:port>|off]` and `--trusted-proxies <CIDR,…>` after
-`deploy-agent.sh`, as the control plane's install does. The machine reaches the control
+`docker.sh`, as the control plane's install does. The machine reaches the control
 plane outward only; nothing connects to it. It needs no other internet access: the
 agent, its images and Telo releases come from the control plane, and Docker's own
 configuration and logins are never touched. The control plane's registries are read as
@@ -241,7 +335,17 @@ its machine's network reaches them: anything a registry it reaches serves withou
 credential can be read into a closure by whoever may deploy, so give the control plane
 no network reach its targets lack, or limit its egress. A machine of another architecture than the
 control plane's joins an air-gapped control plane once that architecture's bundle is
-brought in (below); until then the script says which bundle. A stage runs there once you
+brought in (below); until then the script says which bundle.
+
+The agent moves itself to each release of the control plane it is enrolled with, fetching the new
+agent from the control plane's `/agent/download/…`, which no generation of the agent protocol
+changes: an agent too old to speak the control plane's generation still finds its way there,
+unless it is set to `update: manual`, in which case it waits and its logs say to run the install
+line again. A machine whose agent was installed before it was called the agent (the container
+`telo-deploy-agent`, `/var/lib/telo-deploy-agent`) moves in place too and keeps its identity and
+everything it runs; running the install line there again changes nothing. The commands below that
+name the container `telo-agent` and `/telo-agent` name `telo-deploy-agent` and `/telo-deploy-agent`
+on such a machine. A stage runs there once you
 place it there:
 
 ```sh
@@ -256,7 +360,7 @@ see [Draining a machine](#draining-a-machine); to take a machine away, see
 
 ### The agent's configuration
 
-`/etc/telo-deploy-agent/config.yaml` is optional, and every member of it is. Its
+`/etc/telo-agent/config.yaml` is optional, and every member of it is. Its
 `limits` cap what the control plane may give the target, each at the path of the
 setting it caps; a setting written above one is refused there.
 
@@ -274,7 +378,7 @@ proxy:
     email: ops@example.com
   certificates:
     - hosts: ["*.apps.example.com"]
-      dns: { provider: cloudflare, environment: { CF_DNS_API_TOKEN_FILE: /etc/telo-deploy-agent/cloudflare } }
+      dns: { provider: cloudflare, environment: { CF_DNS_API_TOKEN_FILE: /etc/telo-agent/cloudflare } }
 update: automatic                # or manual
 ```
 
@@ -395,8 +499,9 @@ finish, and what moved stays on eu-2, as do the stages pointed at it.
 telo deploy targets delete eu-1
 ```
 
-A target is deleted once nothing is on it: no environment, even a deleted one that can
-still be restored, no stage naming it and no volume; otherwise it is refused, naming the
+A target is deleted once no environment is on it, even a deleted one that can
+still be restored, no stage names it and no volume is on it — its editor sessions are
+[deleted with it](#editor-sessions); otherwise it is refused, naming the
 environments and [`telo deploy targets drain eu-1`](#draining-a-machine), which moves
 them. Base domains it still has go to the machine running applications under them. The control plane's own machine is never deleted this way: `uninstall`
 removes it. A deleted target takes nothing more and is offered as no placement, and
@@ -420,7 +525,7 @@ or, for a machine that is off:
 
 ```text
 eu-1's machine has not answered; it removes everything when it next connects. To do it now, run on it:
-  sudo docker start telo-deploy-agent && sudo docker exec telo-deploy-agent /telo-deploy-agent teardown --yes --purge
+  sudo docker start telo-agent && sudo docker exec telo-agent /telo-agent teardown --yes --purge
 If the machine is gone for good: telo deploy targets revoke eu-1
 ```
 
@@ -430,20 +535,142 @@ eu-1` removes a deleted target at once, and one whose machine never answers is r
 and goes on running what it ran until the command above is run on it. `--no-wait`
 returns as soon as the target is deleted.
 
-On the machine itself, `sudo docker exec telo-deploy-agent /telo-deploy-agent teardown
+On the machine itself, `sudo docker exec telo-agent /telo-agent teardown
 --yes [--purge]` does the same without the control plane: the running agent removes
 everything, prints the result, and removes its own container once the command has
-ended. Without `--purge` exactly four entries stay in `/var/lib/telo-deploy-agent`:
+ended. Without `--purge` exactly four entries stay in `/var/lib/telo-agent`:
 `identity.json` (who the machine is), `ca/` (its own authority), `release-keys.dsse.json`
 (the release keys it trusts) and `volumes/` (your applications' data), so the install
 line run again brings the machine back as itself. With it the directory
-goes too, removed by a short-lived container, `telo-deploy-agent-teardown`, once the
+goes too, removed by a short-lived container, `telo-agent-teardown`, once the
 agent's own is gone; a file there that is not the agent's is left, with the directory
-and that container, whose output (`sudo docker logs telo-deploy-agent-teardown`) names
+and that container, whose output (`sudo docker logs telo-agent-teardown`) names
 what is left. Either is safe to run again: where nothing of the agent's is left it locks
 nothing, makes nothing, removes with `--purge` a lock or socket left behind, prints
-``Nothing of the agent's is in `/var/lib/telo-deploy-agent`: there is nothing to remove.``
+``Nothing of the agent's is in `/var/lib/telo-agent`: there is nothing to remove.``
 and exits 0.
+
+## Editor sessions
+
+The control plane also serves Studio's editor: its discovery names the runner protocol's
+address (`"runner": "https://telo.apps.example.com/runner/v1/"`), so Studio needs one
+address for editing and deploying, and every account of the control plane, viewers
+included, may hold sessions. A session is one workspace of one account, placed on a
+target and kept there for life, since its storage is there. Its apps' ports are
+`https://<port>-<session id>.<base domain>` and Studio reaches the session at
+`https://<session id>.<base domain>`, both under the target's default base domain, so the
+target's one wildcard certificate covers environments and sessions alike. Terminal, file
+and debug traffic goes from the browser to the target's edge and on to the session; it
+never passes the control plane.
+
+On a Docker or systemd target the edge routes every session host by one route,
+`*.<base domain>`, placed after every application's route and leading to the target's
+session router: session churn changes nothing at the edge, so it reloads for no session
+and cuts no application's connection. The router is the container `telo-router` (Docker,
+started again by the engine whenever it ends) or the unit `telo-router-<sha256>.service`
+(systemd), outlives the agent, and answers a host it does not route `404 host_unrouted`.
+
+On a Docker target a session is a network of its own, isolated as an application's is, and
+containers on it, each as the session's user with no capability and a read-only root:
+
+- `telo-<machine>-session-<session id>`, the workspace container, whose one process is the
+  session's front;
+- `telo-<machine>-session-<session id>-app-<app>`, one per app, in the image of the telo
+  release the app runs on, where its runs run;
+- `telo-<machine>-session-<session id>-agent`, the session agent's, where there is one.
+
+They share what `sessions.resources` gives one session: the front takes a quarter of its
+memory and processor at most, and no more than 128 MiB and 250 millicores, and the app and
+agent containers share the rest alike, resized as apps come and go. They run as
+`sessions.user` where `/etc/telo-agent/config.yaml` names one, and otherwise as a uid of the
+session's own, the session's files being that user's. A restarted agent finds them by
+their labels and touches no run. An app container that ends by itself is made anew, and
+the run it held is reported ended.
+
+Every target starts taking no sessions, the control plane's own machine included. An
+admin turns them on per target:
+
+```sh
+$ telo deploy targets update eu-1 --max-sessions 4
+Any account of this control plane, viewers included, may now run code on eu-1, isolated from its environments.
+eu-1  systemd  isolated  sessions 0 of 4  available: behind a proxy of yours
+$ telo deploy targets show eu-1
+eu-1  tgt_…  systemd  ready  agent connected 0.144.0  eu.example.com
+  sessions 1 of 4  available: behind a proxy of yours
+  desktopHost  unavailable: desktop_host_unavailable — Only This computer runs desktop apps.
+```
+
+A target takes sessions only while its capability `sessions` is available: it has a
+default base domain, and every host below it is served without a certificate per host —
+a wildcard certificate for it (`proxy.certificates` in `/etc/telo-agent/config.yaml`, by
+DNS-01 or from files), certificates held by a proxy of yours, or the machine's own
+authority — where the control plane's address has an authority of its own, an intermediate
+of it the control plane signed for that domain (below). A target with no base domain, or one that gets certificates per host, is
+`sessions_unavailable`: a certificate per session would spend the weekly budget your
+production addresses need. A new session goes to the ready, undrained target that takes
+sessions with the most free slots and room for one more session's resources (what
+`sessions.resources` in the agent's configuration gives each), ties broken by id. With
+none, creating one is refused naming every target and why:
+
+```text
+No target takes sessions: local (sessions_unavailable: no base domain), lab-2 (max 0). An admin gives a target a wildcard certificate, or runs `telo deploy targets update <target> --max-sessions <n>`.
+```
+
+- Each account has one session per workspace.
+- A session with no editor attached for five minutes is suspended, and so is one that has
+  run six hours; resuming rebuilds it where it is, its storage kept. One suspended or
+  failed for 30 days is deleted.
+- Lowering `--max-sessions` stops nothing. Resuming while the target runs as many as it
+  takes is refused `overloaded`, to be tried again shortly; on a target that no longer
+  takes sessions it is refused `session_target_unavailable`, and the workspace's session
+  is started anew, its app data and agent conversation lost.
+- A drained target takes no new session; the ones on it keep running and resume there.
+- `TELO_CONTROL_PLANE_MAX_SESSIONS_PER_OWNER` caps the sessions one account runs across
+  every target; past it a session is refused `too_many_sessions`. Unset, there is no cap.
+- Deleting a target deletes its sessions with it, after `telo deploy targets delete` names
+  each one's owner and workspace (`--yes` asks nothing); `users remove` deletes the
+  account's sessions.
+
+```sh
+$ telo deploy targets delete eu-1
+eu-1 holds 2 sessions, deleted with it:
+  ana@example.com  shop     running
+  bo@example.com   billing  suspended
+Delete eu-1 and these sessions? [y/N] y
+```
+
+### The session agent
+
+Every session can be offered one co-resident agent, a Telo application run beside its
+apps from a module reference, on every kind of machine. Describe it in a file and name the
+file in `/opt/telo-control-plane/.env`; each secret it lists is read from its own variable,
+so no secret sits in the file:
+
+```yaml
+# /etc/telo-control-plane/session-agent.yaml
+name: assistant
+title: Telo assistant
+description: Edits this workspace's manifests from a chat.
+port: 8790
+portEnv: PORT
+tokenEnv: ASSISTANT_TOKEN
+source: oci://ghcr.io/telorun/authoring-agent:0.12.0
+env: { MODEL: claude-sonnet-5-5 }
+secrets: [ANTHROPIC_API_KEY]
+```
+
+```sh
+TELO_CONTROL_PLANE_SESSION_AGENT_FILE=/etc/telo-control-plane/session-agent.yaml
+TELO_CONTROL_PLANE_SESSION_AGENT_SECRET_ANTHROPIC_API_KEY=sk-ant-api03-…
+```
+
+`port` is the number the router leads the agent's host to, and `portEnv` the variable the
+agent is given it through, so it listens where it is routed. `portEnv`, `tokenEnv` and
+the names under `env` and `secrets` are all different variables. The control plane
+refuses to start on a file with a key it does not know, without `portEnv`, with a
+variable named twice or a secret whose variable is unset. Each time a session's workload is made the agent gets a new
+token, through `tokenEnv`, which Studio is given with the agent's address. An app that
+declares the agent's port runs without the agent, and the session says so on its stream.
 
 ## Air-gapped installs
 
@@ -467,6 +694,29 @@ them, and restarts nothing. Whatever the mirror fetched once is served again whe
 registry cannot be reached. A release it holds and has verified is served by its
 version without asking its registry at all, so a release brought in by a bundle is used
 even where the registry is reachable and has none, or has something else.
+
+### Packages a source build fetches
+
+A workspace deployed as it is edited (a version of type `source`, what Studio sends) is
+built on one of your machines by the deployment's telo, which fetches each package the
+workspace's `package-lock.json`, `npm-shrinkwrap.json` or `pnpm-lock.yaml` fixes and
+holds its bytes to the lockfile's `integrity`. Those fetches go through the control
+plane, which keeps every package it fetched by its URL and serves it again when the
+registry cannot be reached: an install that built a workspace once builds it again
+offline. A package that does not match its lockfile fails the build, so nothing the
+control plane keeps is trusted.
+
+Where your machines reach no public registry, name your own npm mirror; a package of
+`https://registry.npmjs.org/` is then asked there at the same path, as npm's
+`replace-registry-host` does, over the control plane machine's network:
+
+```sh
+# /opt/telo-control-plane/.env
+TELO_CONTROL_PLANE_PACKAGE_UPSTREAM=https://npm.acme.example/repository/npm-proxy/
+```
+
+A source is built once per project and telo release: deploying the same workspace to
+another stage, redeploying or promoting it uses the archive built the first time.
 
 ## Addresses and certificates
 
@@ -497,6 +747,21 @@ official lego image with that credential alone) or provided as files (`files: {
 certificate, key }`, replaceable at any time with no command). Where no public
 authority vouches for a host, it is the machine's own, served at
 `/.well-known/telo-ca.pem`.
+
+**Private domains.** Where the control plane's address is verified by its own authority
+(a domain such as `deploy.internal`), Studio, `telo` and every agent trust that one
+authority alone, so a machine's hosts below its target's base domains are issued from an
+intermediate of it rather than from the machine's own authority. The agent makes the
+intermediate's key on its machine, where it stays, and the control plane signs it for the
+target's base domains alone — never an address, nor the control plane's own name — for 7
+days, again 5 days before it ends and whenever the target's base domains change. Each host
+gets a certificate of its own at its first visit, never a wildcard, and a session's hosts
+only while the session runs there. An address and any other name keep the machine's own
+authority. No target but the control plane's own may have the control plane's own name as
+a base domain. An authority you named with `ca set` signs none, since the control plane
+holds no key of it: such a machine's hosts under a private domain are not verified by
+clients, and its target takes no sessions until `ca unset` or a wildcard certificate of
+yours for the base domain.
 
 ## What a deploy does to connections
 

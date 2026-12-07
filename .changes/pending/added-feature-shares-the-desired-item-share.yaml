@@ -1,0 +1,9 @@
+units:
+  packages/agent-protocol: Added
+body: "Feature shares: the desired item share ({ state, shareId, generation, hosts,
+  upstream }, removal kind share), each share host's router state in observed shares ({
+  shareId, generation, routes }), capability shares judged as the certificate half of
+  sessions and unavailable on a loopback base domain, and the bounds SHARE_HOSTS and
+  SHARE_UPSTREAM_CHARACTERS; sessionBaseDomain is sent to an agent speaking either
+  sessions or shares. The fake agent holds shares and reports their hosts by its
+  script's share_routes."

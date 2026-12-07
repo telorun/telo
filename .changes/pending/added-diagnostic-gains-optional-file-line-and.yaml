@@ -1,0 +1,5 @@
+units:
+  packages/deploy-protocol: Added
+body: Diagnostic gains optional file, line and column (all three or none, file relative
+  to the version's tree); a runtime's binary artifacts cover every operating system of
+  the signed release, libc for linux only.

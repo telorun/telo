@@ -1,0 +1,7 @@
+units:
+  packages/deploy-protocol: Added
+body: "Version type `source` (`{ type: \"source\", digest }`): a workspace uploaded as a
+  source archive through the archive routes under its own media type, built by the
+  deployment's telo through deploy contract generation 2 and answered with `archive`,
+  the application archive built from it; a promotion deploys that archive. A release
+  without generation 2 is `telo_version_unsupported`, now also an outcome."

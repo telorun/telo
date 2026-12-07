@@ -46,7 +46,7 @@ let outputs = 0;
 function build(manifest: string, rest: Partial<BuildArchiveOptions> = {}): Promise<DeployBuildDocument> {
   const output = path.join(dir, `out-${outputs++}`);
   fs.mkdirSync(output);
-  return buildArchive({ manifest, output, log: createLogger(false), report: () => {}, ...rest });
+  return buildArchive({ manifest, output, contract: 1, log: createLogger(false), report: () => {}, ...rest });
 }
 
 async function entriesOf(document: DeployBuildDocument): Promise<Map<string, { content: Buffer; executable: boolean }>> {

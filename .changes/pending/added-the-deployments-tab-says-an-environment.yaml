@@ -1,0 +1,3 @@
+units:
+  apps/studio: Added
+body: The Deployments tab says an environment its user closed was closed by the user.

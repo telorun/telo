@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { RunProvider, useRun, type WorkspaceBinding } from "../context";
-import { FakeRunner, emptyBridge, memoryResumeSecretStore, settle } from "./fake-runner";
+import { FakeRunner, emptyBridge, settle } from "./fake-runner";
 
 const APP_A = "/workspace/a/telo.yaml";
 const APP_B = "/workspace/b/telo.yaml";
@@ -18,12 +18,10 @@ async function bound(run: () => ReturnType<typeof useRun>) {
   const runner = new FakeRunner();
   const binding: WorkspaceBinding = {
     workspaceKey: "/workspace",
-    entry: { mode: "manual", workspace: "device:1" },
+    entry: { mode: "manual", workspace: "device:1", controlPlane: { address: runner.address } },
     mode: "manual",
-    runner: { id: "r1", name: "Fake", adapter: runner.adapter, config: {} },
+    controlPlane: runner.controlPlane(),
     termsAccepted: () => true,
-    secrets: memoryResumeSecretStore(),
-    identity: null,
     saveEntry: () => undefined,
     bridge: emptyBridge,
     prepareRun: async () => ({ env: {}, io: "tty" }),
@@ -226,6 +224,66 @@ describe("an Application that no longer exists", () => {
     });
 
     expect(result.current.liveRunForApp(APP_A)).toBeNull();
-    expect(result.current.runsForApp(APP_A)[0]?.status).toEqual({ kind: "ended", reason: "the runner no longer runs it" });
+    expect(result.current.runsForApp(APP_A)[0]?.status).toEqual({ kind: "ended", reason: "the session no longer runs it" });
   });
 });
+
+describe("the workspace's control plane", () => {
+  beforeEach(() => localStorage.clear());
+
+  function binding(runner: FakeRunner, workspaceKey: string, controlPlane = runner.controlPlane()): WorkspaceBinding {
+    return {
+      workspaceKey,
+      entry: { mode: "manual", workspace: `device:${workspaceKey}`, controlPlane: { address: runner.address } },
+      mode: "manual",
+      controlPlane,
+      termsAccepted: () => true,
+      saveEntry: () => undefined,
+      bridge: emptyBridge,
+      prepareRun: async () => ({ env: {}, io: "tty" }),
+    };
+  }
+
+  function desire(run: () => ReturnType<typeof useRun>) {
+    run().setDesiredApps({
+      settled: true,
+      versioned: false,
+      apps: [{ appPath: APP_A, spec: { name: "a", entryRelativePath: "a/telo.yaml" } }],
+    });
+  }
+
+  it("suspends the session on the one the workspace leaves when it switches to another", async () => {
+    const { result } = renderHook(() => useRun(), { wrapper });
+    const { runner, fake } = await bound(() => result.current);
+    await settle();
+    expect(fake.status.kind).toBe("running");
+
+    const other = new FakeRunner("https://cp.other.test", "o");
+    act(() => result.current.bindWorkspace(binding(other, "/workspace")));
+    await waitFor(() => expect(other.sessions.get("o1")).toBeDefined());
+
+    expect(fake.status.kind).toBe("suspended");
+    expect(runner.creates).toHaveLength(1);
+    expect(result.current.session?.controlPlaneKey).toBe("https://cp.other.test");
+  });
+
+  it("creates each workspace's sessions only on the control plane that workspace is bound to", async () => {
+    const { result } = renderHook(() => useRun(), { wrapper });
+    const cloud = new FakeRunner("https://cp.cloud.test", "c");
+    const acme = new FakeRunner("https://cp.acme.test", "a");
+    act(() => {
+      desire(() => result.current);
+      result.current.bindWorkspace(binding(cloud, "/one"));
+    });
+    await waitFor(() => expect(cloud.sessions.size).toBe(1));
+
+    act(() => result.current.bindWorkspace(binding(acme, "/two")));
+    await waitFor(() => expect(acme.sessions.size).toBe(1));
+
+    expect(cloud.creates.map((c) => c.workspace)).toEqual(["device:/one"]);
+    expect(acme.creates.map((c) => c.workspace)).toEqual(["device:/two"]);
+    expect(cloud.connects).toBe(1);
+    expect(acme.connects).toBe(1);
+  });
+});
+

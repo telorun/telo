@@ -1,0 +1,5 @@
+units:
+  apps/studio: Added
+body: "A session whose agent fails to start or stops keeps running its apps: the agent
+  panel and the Agent toggle under Run on say why, with a Retry and a restart count, and
+  a message sent meanwhile fails at once with the reason."

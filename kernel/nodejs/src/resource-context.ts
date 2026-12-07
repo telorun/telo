@@ -1639,7 +1639,10 @@ export class ResourceContextImpl implements ResourceContext {
   /** Resolve a native file by name against the module that declared this
    *  resource's kind — never the module that declared the resource. */
   resolveNativeFile(name: string): Promise<string> {
-    return this.kernel.resolveNativeFile(this.#resolvedKind, name);
+    return this.kernel.resolveNativeFile(this.#resolvedKind, name, {
+      owner: this.owningContext,
+      resource: (this.metadata?.name as string) ?? "",
+    });
   }
 
   /** Resolve a browser entry against the module that declared this resource. */

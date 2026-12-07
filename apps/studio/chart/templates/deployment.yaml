@@ -42,6 +42,8 @@ spec:
           env:
             - name: ACCOUNTS_URL
               value: {{ include "studio-web.accountsUrl" . | quote }}
+            - name: CONTROL_PLANE_URL
+              value: {{ include "studio-web.controlPlaneUrl" . | quote }}
           ports:
             - name: http
               containerPort: 8080
@@ -63,7 +65,7 @@ spec:
             - name: tmp
               mountPath: /tmp
             # The entrypoint renders the server config from its template here
-            # at start (`ACCOUNTS_URL` → /config.json).
+            # at start (`CONTROL_PLANE_URL`, `ACCOUNTS_URL` → /config.json).
             - name: conf
               mountPath: /etc/nginx/conf.d
       volumes:

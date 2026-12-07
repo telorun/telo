@@ -1,0 +1,3 @@
+units:
+  packages/release-signature: Added
+body: The README names the agent's state directory /var/lib/telo-agent.

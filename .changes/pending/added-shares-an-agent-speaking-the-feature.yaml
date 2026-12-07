@@ -1,0 +1,8 @@
+units:
+  apps/agent: Added
+body: "Shares: an agent speaking the feature shares holds the control plane's share
+  items and leads every share host through the session router to the share relay its
+  item names, beside the session hosts (the router's line keeps whole sessions and whole
+  shares in id order), reports each host's router state, and reports capability shares,
+  judged as the certificate half of sessions and unavailable on a loopback base domain,
+  so This computer serves none."

@@ -15,6 +15,7 @@ mod async_oci_client;
 mod content_digest;
 mod docker_credentials;
 mod egress_guard;
+mod localhost_names;
 #[cfg(feature = "blocking")]
 mod oci_client;
 mod oci_endpoint;
@@ -28,6 +29,9 @@ pub use async_oci_client::{egress_policy, AsyncOciBlob, AsyncOciClient, SharedRe
 pub use content_digest::blob_digest;
 pub use docker_credentials::{docker_credentials, DockerCredential, RegistryCredentials};
 pub use egress_guard::{assert_public_egress, is_private_address, EgressError};
+pub use localhost_names::localhost_addresses;
+#[cfg(feature = "blocking")]
+pub use localhost_names::{localhost_agent, LocalhostResolver};
 #[cfg(feature = "blocking")]
 pub use oci_client::OciClient;
 pub use oci_endpoint::{percent_encode, OciEndpoint};

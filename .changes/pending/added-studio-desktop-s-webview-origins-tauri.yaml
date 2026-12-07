@@ -1,0 +1,6 @@
+units:
+  apps/control-plane: Added
+body: Studio desktop's webview origins (`tauri://localhost`, `http://tauri.localhost`
+  and `https://tauri.localhost`) are admitted by every control plane and every session
+  front with no `origins add`. `origins list` shows them as `(Studio desktop)`; `origins
+  add` refuses them as always admitted and `origins remove` says they cannot be removed.

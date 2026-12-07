@@ -5,18 +5,19 @@ use std::io::Read;
 
 use aws_lc_rs::digest::{digest, SHA256};
 use flate2::read::GzDecoder;
-use telo_deploy_agent_protocol::{
+use telo_agent_protocol::{
     closure_key, ArchiveVersion as PreparedArchive, ClosureIdentity, ClosurePlatform, OciVersion as PreparedOci,
     PreparedVersion,
 };
 use telorun_deploy_protocol::shapes::{
-    BinaryArtifact, DeploymentError, ImageArtifact, OciVersion, Runtime, RuntimeArtifact, TargetPlatform, Version,
+    BinaryArtifact, DeploymentError, ImageArtifact, OciVersion, Runtime, RuntimeArtifact, SourceVersion,
+    TargetPlatform, Version,
 };
 use telorun_deploy_protocol::OutcomeCode;
 use telorun_release_signature::{ImageRole, ReleasePayload};
 
 use super::steps::Claim;
-use crate::bounds::{DEPLOY_CONTRACT, MODULE_MANIFEST_LAYER_BYTES, MODULE_MANIFEST_UNPACKED_BYTES};
+use crate::bounds::{DEPLOY_CONTRACT, MODULE_MANIFEST_LAYER_BYTES, MODULE_MANIFEST_UNPACKED_BYTES, SOURCE_CONTRACT};
 use crate::error::Failure;
 use crate::host::Host;
 use crate::in_read;
@@ -24,6 +25,7 @@ use crate::mirror::registry::{manifest, small_blob, Named};
 use crate::mirror::releases::{release, ReleaseFailure};
 use crate::mirror::unreleased::{self, is_unreleased, pinned_image};
 use crate::mirror::MirrorFailure;
+use crate::model::builds::{built, Build};
 use crate::model::deployments::{outcome, parsed};
 use crate::model::placements::{facts_of, target_by_id};
 use crate::random::hex;
@@ -33,7 +35,10 @@ pub struct Resolved {
     pub runtime: Runtime,
     pub version: Version,
     pub platform: ClosurePlatform,
-    pub closure_key: String,
+    /// `None` for a source not built yet: its archive's closure is named once it is.
+    pub closure_key: Option<String>,
+    /// The digest of the runtime's artifact for the platform.
+    pub runtime_digest: String,
 }
 
 const MODULE_MANIFEST: &str = "application/vnd.telo.module.manifest.v1+tar";
@@ -94,7 +99,27 @@ async fn resolved(host: &Host, claim: &Claim) -> Result<Result<Resolved, Deploym
     let (version, prepared) = match version {
         Version::Archive(version) => {
             let prepared = PreparedVersion::Archive(PreparedArchive { digest: version.digest.clone() });
-            (Version::Archive(version), prepared)
+            (Version::Archive(version), Some(prepared))
+        }
+        Version::Source(source) => {
+            // Judged before anything is built or prepared.
+            if !speaks.contains(&SOURCE_CONTRACT) {
+                let detail = format!(
+                    "telo {} answers no deploy contract that builds a source (generation {SOURCE_CONTRACT})",
+                    row.telo
+                );
+                return Ok(Err(outcome(OutcomeCode::TeloVersionUnsupported, detail)));
+            }
+            let archive = match source.archive.clone() {
+                Some(archive) => Some(archive),
+                None => {
+                    let build =
+                        Build { project: &row.project_id, source: &source.digest, telo: &row.telo, kernel: &row.kernel };
+                    in_read!(&host.store, tx => built(&tx, &build).await)?
+                }
+            };
+            let prepared = archive.clone().map(|digest| PreparedVersion::Archive(PreparedArchive { digest }));
+            (Version::Source(SourceVersion { archive, ..source }), prepared)
         }
         Version::Oci(version) => match pinned(host, version).await? {
             Ok(version) => {
@@ -103,20 +128,21 @@ async fn resolved(host: &Host, claim: &Claim) -> Result<Result<Resolved, Deploym
                     digest: version.digest.clone().unwrap_or_default(),
                     pin: version.integrity.clone().unwrap_or_default(),
                 });
-                (Version::Oci(version), prepared)
+                (Version::Oci(version), Some(prepared))
             }
             Err(error) => return Ok(Err(error)),
         },
         Version::Other(_) => return Err(Failure::internal("a deployment's version is of a type nobody asked for")),
     };
-    let identity = ClosureIdentity {
-        version: &prepared,
-        runtime: &runtime_digest,
-        platform: &platform,
-        contract: u64::try_from(DEPLOY_CONTRACT).unwrap_or(1),
-    };
-    let closure_key = closure_key(&identity);
-    Ok(Ok(Resolved { runtime, version, platform, closure_key }))
+    let closure_key = prepared.map(|prepared| {
+        closure_key(&ClosureIdentity {
+            version: &prepared,
+            runtime: &runtime_digest,
+            platform: &platform,
+            contract: u64::try_from(DEPLOY_CONTRACT).unwrap_or(1),
+        })
+    });
+    Ok(Ok(Resolved { runtime, version, platform, closure_key, runtime_digest }))
 }
 
 /// What a closure for a target is prepared for, and the digest of the runtime it is prepared by.
@@ -134,23 +160,20 @@ fn closure_platform(release: &ReleasePayload, target: &TargetPlatform) -> Option
 }
 
 /// Every form the runtime is had in, as the signed release lists them.
-fn runtime_of(release: &ReleasePayload, kernel: &str) -> Runtime {
+pub(crate) fn runtime_of(release: &ReleasePayload, kernel: &str) -> Runtime {
     let images = release.images.iter().filter(|image| image.role == ImageRole::Runtime).map(|image| {
         RuntimeArtifact::Image(ImageArtifact {
             reference: format!("{}:{}", image.repository, image.tag),
             digest: image.digest.clone(),
         })
     });
-    let binaries = release.files.iter().filter(|file| file.role == "cli" && file.os.as_deref() == Some("linux"));
+    let binaries = release.files.iter().filter(|file| file.role == "cli");
     let binaries = binaries.filter_map(|file| {
         Some(RuntimeArtifact::Binary(BinaryArtifact {
             file: file.name.clone(),
-            os: "linux".to_owned(),
-            arch: match file.arch.as_deref()? {
-                "x64" => "amd64".to_owned(),
-                arch => arch.to_owned(),
-            },
-            libc: Some(if file.name.contains("-musl") { "musl" } else { "gnu" }.to_owned()),
+            os: file.os.clone()?,
+            arch: file.arch.clone()?,
+            libc: file.libc.clone().flatten(),
             sha256: file.sha256.clone(),
         }))
     });
@@ -241,7 +264,74 @@ fn text(field: &[u8]) -> Option<&str> {
 mod tests {
     use std::io::Write;
 
+    use telorun_release_signature::validate_release_payload;
+
     use super::*;
+
+    fn release(generation: u8, files: serde_json::Value) -> ReleasePayload {
+        let payload = serde_json::json!({
+            "release": generation,
+            "product": "telo",
+            "version": "0.150.0",
+            "publishedAt": "2026-12-01T00:00:00Z",
+            "images": [],
+            "files": files,
+            "contracts": { "deploy": [1] },
+        });
+        validate_release_payload(&payload).unwrap()
+    }
+
+    fn file(name: &str, os: &str, arch: &str, libc: Option<Option<&str>>) -> serde_json::Value {
+        let mut file = serde_json::json!({ "name": name, "role": "cli", "os": os, "arch": arch, "bytes": 1, "sha256": "ab".repeat(32) });
+        if let Some(libc) = libc {
+            file["libc"] = libc.into();
+        }
+        file
+    }
+
+    fn binaries(release: &ReleasePayload) -> Vec<(String, String, String, Option<String>)> {
+        runtime_of(release, "node")
+            .artifacts
+            .into_iter()
+            .filter_map(|artifact| match artifact {
+                RuntimeArtifact::Binary(binary) => Some((binary.file, binary.os, binary.arch, binary.libc)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_generation_one_and_a_generation_two_release_resolve_to_the_same_artifacts() {
+        let v1 = release(
+            1,
+            serde_json::json!([
+                file("telo-0.150.0-linux-x64.tar.gz", "linux", "x64", None),
+                file("telo-0.150.0-linux-arm64-musl.tar.gz", "linux", "arm64", None),
+                file("telo-0.150.0-darwin-arm64.tar.gz", "darwin", "arm64", None),
+                file("telo-0.150.0-windows-amd64.zip", "windows", "amd64", None),
+            ]),
+        );
+        let v2 = release(
+            2,
+            serde_json::json!([
+                file("telo-0.150.0-linux-x64.tar.gz", "linux", "amd64", Some(Some("gnu"))),
+                file("telo-0.150.0-linux-arm64-musl.tar.gz", "linux", "arm64", Some(Some("musl"))),
+                file("telo-0.150.0-darwin-arm64.tar.gz", "darwin", "arm64", Some(None)),
+                file("telo-0.150.0-windows-amd64.zip", "windows", "amd64", Some(None)),
+            ]),
+        );
+        let row = |file: &str, os: &str, arch: &str, libc: Option<&str>| {
+            (file.to_owned(), os.to_owned(), arch.to_owned(), libc.map(str::to_owned))
+        };
+        let expected = vec![
+            row("telo-0.150.0-linux-x64.tar.gz", "linux", "amd64", Some("gnu")),
+            row("telo-0.150.0-linux-arm64-musl.tar.gz", "linux", "arm64", Some("musl")),
+            row("telo-0.150.0-darwin-arm64.tar.gz", "darwin", "arm64", None),
+            row("telo-0.150.0-windows-amd64.zip", "windows", "amd64", None),
+        ];
+        assert_eq!(binaries(&v1), expected);
+        assert_eq!(runtime_of(&v1, "node").artifacts, runtime_of(&v2, "node").artifacts);
+    }
 
     fn entry(name: &str, content: &[u8]) -> Vec<u8> {
         let mut header = vec![0; 512];

@@ -6,3 +6,9 @@ declare module "virtual:telo-bundled-engine" {
   const engineFile: string;
   export default engineFile;
 }
+
+interface ImportMetaEnv {
+  /** Under `vite dev`, the control plane the page edits on when neither
+   *  `/config.json` nor the serving origin names one. */
+  readonly VITE_TELO_CONTROL_PLANE_URL?: string;
+}

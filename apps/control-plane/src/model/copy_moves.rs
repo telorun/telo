@@ -17,7 +17,7 @@
 //! environment again, with the deployment it served before the move, waiting on its volumes' final round to
 //! receive and holding requests meanwhile, and its forward goes; it starts once it verified the round.
 
-use telo_deploy_agent_protocol::{ObservedEnvironment, ObservedVolume, RoutingState};
+use telo_agent_protocol::{ObservedEnvironment, ObservedVolume, RoutingState};
 use telorun_deploy_protocol::shapes::{DeploymentStatus, Trigger};
 use telorun_deploy_protocol::OutcomeCode;
 
@@ -185,7 +185,7 @@ async fn no_room(tx: &Tx<'_>, destination: &str, copies: &[CopyRow]) -> Result<O
     let others: Vec<CopyRow> =
         select(tx, "WHERE receiver_target_id = ? AND ended_at IS NULL ORDER BY id", values![destination]).await?;
     let on_their_way: i64 = others.iter().filter(|copy| !ours.contains(&copy.id.as_str())).map(still_needed).sum();
-    let spare = disk.total_mib * telo_deploy_agent_protocol::bounds::VOLUME_COPY_DISK_SPARE_PERCENT as i64 / 100;
+    let spare = disk.total_mib * telo_agent_protocol::bounds::VOLUME_COPY_DISK_SPARE_PERCENT as i64 / 100;
     if disk.free_mib - on_their_way - spare >= wanted {
         return Ok(None);
     }
@@ -200,7 +200,7 @@ async fn no_room(tx: &Tx<'_>, destination: &str, copies: &[CopyRow]) -> Result<O
         }
         grouped
     };
-    let percent = telo_deploy_agent_protocol::bounds::VOLUME_COPY_DISK_SPARE_PERCENT;
+    let percent = telo_agent_protocol::bounds::VOLUME_COPY_DISK_SPARE_PERCENT;
     Ok(Some(format!(
         "{} has {} MiB free; this app's volumes need {} MiB more there, copies already on their way to it need {} \
          MiB, and it keeps {percent} % ({} MiB) free.",

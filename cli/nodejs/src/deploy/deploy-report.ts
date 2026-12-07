@@ -1,4 +1,4 @@
-import { InvalidAddressError, isFinished, type Deployment, type DeploymentEvent, type Diagnostic } from "@telorun/deploy-protocol";
+import { InvalidAddressError, isFinished, type Deployment, type DeploymentEvent, type Diagnostic, type Version } from "@telorun/deploy-protocol";
 import { EXIT_REFUSED } from "../exit-status.js";
 import type { JsonDiagnostic } from "../logger.js";
 import { output } from "../output.js";
@@ -141,9 +141,17 @@ export function printScope(app: { slug: string }, stage: { slug: string }, extra
   output().errLine(output().stderr.dim(`${app.slug} · ${stage.slug}${extra ? ` · ${extra}` : ""}`));
 }
 
+/** What a version names: an archive's digest, a source's (`source …`), or a published application's reference; `short` cuts a digest. */
+export function versionText(version: Version, short = false): string {
+  const cut = (digest: string): string => (short ? digest.slice(0, 19) : digest);
+  if (version.type === "archive") return cut(version.digest);
+  if (version.type === "source") return `source ${cut(version.digest)}`;
+  return `${version.ref}@${version.version}`;
+}
+
 /** A deployment in one line: id, status, what it deployed and on which telo. */
 export function deploymentLine(deployment: Pick<Deployment, "id" | "status" | "version" | "runtime" | "provenance" | "trigger" | "createdAt">): string {
-  const version = deployment.version.type === "archive" ? deployment.version.digest.slice(0, 19) : `${deployment.version.ref}@${deployment.version.version}`;
+  const version = versionText(deployment.version, true);
   const commit = deployment.provenance?.commit ? `${deployment.provenance.commit.slice(0, 7)}${deployment.provenance.dirty ? " (dirty)" : ""}` : version;
   const telo = deployment.runtime ? `telo ${deployment.runtime.telo}` : "";
   return [deployment.id, deployment.status, deployment.trigger, commit, telo, deployment.createdAt].filter(Boolean).join("  ");

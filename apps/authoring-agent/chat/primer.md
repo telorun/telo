@@ -3856,7 +3856,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   put secrets only in the sensitive file. At a terminal, `telo run` asks for
   each input nothing supplies (no env var, argument or `default:`) and offers
   to save the answers to those files; with `--no-input`, without a terminal
-  and in a runner it refuses naming them instead — so a required input is
+  and in a Studio session it refuses naming them instead — so a required input is
   still declared required, never given a made-up `default:` to avoid the
   question. Studio runs read the same files,
   and its Variables tab edits them; a sensitive file is never synced into
@@ -3865,7 +3865,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   the env var, which wins over `default:`; an array type collects a repeated
   flag (`--include a --include b`, each token read by `items.type`). Only
   scalars and arrays of scalars can be bound. A variable bound by `arg:`
-  alone needs a `default:` (runners and the studio only set env vars). NEVER put `arg:` on a secret
+  alone needs a `default:` (Studio sessions and deployments only set env vars). NEVER put `arg:` on a secret
   (`ARG_BINDING_ON_SECRET` — a command line is visible to other processes) or
   in a Library (`LIBRARY_ARG_KEY_REJECTED`).
 - `ports:` (Application only) — NAME-KEYED MAP. Each entry binds an `env:` var
@@ -3875,7 +3875,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   `dns`, or your own token; never `tcp` / `udp`, which a legacy entry is
   rewritten from with `DEPRECATED_PORT_TRANSPORT_PROTOCOL`). `transport:`
   (`tcp` default | `udp`) picks the brand of `ports.X`; `exposure:` (`network`
-  default | `local`) — a `local` port is never exposed by a runner or `--share`.
+  default | `local`) — a `local` port is never exposed by a target or `--share`.
   The value `0` (a `default:`, the env var, an `arg:`, an `App.Instance`
   `ports:` value) asks the kernel for a free port on 127.0.0.1, which it holds
   and hands to the server; `ports.X` then reads the assigned number, never `0`.
@@ -3887,7 +3887,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   top-level `port:` / `host:` spelling is refused (`HTTP_SERVER_LISTEN_MOVED`)
   and `baseUrl:` does not exist (`SCHEMA_VIOLATION`). Set NO `listen.address`
   on an application's server — the default `0.0.0.0` is what a container, a
-  runner session and the studio reach it through. A loopback `address` on a
+  Studio session and a deployment reach it through. A loopback `address` on a
   `network` port is `PORT_LOOPBACK_BIND` (and a non-loopback one on a `local`
   port `PORT_LOCAL_BIND_EXPOSED`); a local-only app (an MCP server, an admin UI)
   declares `exposure: local` on the port with `address: 127.0.0.1`. A server on
@@ -3923,21 +3923,28 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   `telo check` warns `TARGET_DUPLICATE`, so never list what a target already
   starts.
 - **Readiness needs no route.** A host that must know when the app has started
-  (a deploy agent, an orchestrator) sets `TELO_HOST_HEALTH_LISTEN=<host>:<port>`,
+  (an agent, an orchestrator) sets `TELO_HOST_HEALTH_LISTEN=<host>:<port>`,
   and the kernel itself answers `GET /readyz` there: `503` while starting or
   stopping, `200` once every `targets:` entry has run (a Service when it is
   serving, a Runnable when it completed). So never add a server, a port or a
   `/health` route only to be probed — a portless worker is ready too — and
-  remember that a server bound to `127.0.0.1` never becomes ready behind a
-  deploy agent.
+  remember that a server bound to `127.0.0.1` never becomes ready behind an
+  agent.
 - **Deploying is `telo deploy`, not a manifest change.** `telo deploy
   ./apps/<slug>` checks, packs and rolls the application out to a control plane
-  (one the user installs on a machine with Docker, or another host of the deploy
-  protocol); the control plane supplies its public addresses, durable
+  (the one `telo-studio-server` runs on the user's own computer, one the user
+  installs on a Linux machine or with the `telo-control-plane` Helm chart on a
+  cluster, or another host of the deploy protocol), whose
+  targets are machines or clusters each running one `telo-agent` (Docker,
+  systemd, a Helm chart or, on the user's computer, "This computer"); the
+  control plane supplies its public addresses, durable
   directories and generated keys, and the user sets variables with `telo deploy
   variables set`. Nothing in the manifest names a host, a domain or a stage, so
-  the same application runs under `telo run`, a runner and a deployment
-  unchanged. The workspace marker `telo-workspace.yaml` gains two blocks the
+  the same application runs under `telo run`, a Studio session and a deployment
+  unchanged. A desktop app (`Telo.DesktopHost`) deploys only to "This computer"
+  (`telo-studio-server`'s target): one instance, and closing its last window
+  suspends the deployment until Resume; any other target refuses it
+  (`desktop_host_unavailable`). The workspace marker `telo-workspace.yaml` gains two blocks the
   first deploy writes — `deploy: { controlPlane, project, stages? }` (where to
   deploy; the project's id, never its name) and `telo: <exact version>` or
   `{ version?, overrides? }` (the telo the apps are deployed on, `overrides`
@@ -3948,7 +3955,7 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   another scheme is `URL_INVALID`, a computed one `ERR_INPUT_INVALID`) and
   output `null`. Every call logs `telo.url.open_requested` with `url.full`;
   `telo run` at a terminal also opens it in the browser, at most once per URL
-  per session; under a runner (Studio) the runner forwards the request and
+  per session; in a Studio session the control plane forwards the request and
   Studio asks the user to open it at the address they can reach; every other
   host (`--no-input`, CI) only logs. It
   never fails the app and never blocks the targets after it. Declare it as a
@@ -4894,7 +4901,9 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   `!cel "..."` (`!cel "variables.port"`). Text with values embedded in it is
   `!interpolate`: literal text with `${{ ... }}` holes, each hole a CEL
   expression, always producing a string
-  (`!interpolate "http://localhost:${{ ports.http }}"`). Each hole converts
+  (`!interpolate "http://localhost:${{ ports.http }}"`; every Telo runtime
+  resolves `localhost` and `*.localhost` to loopback itself, so
+  `http://api.localhost:…` reaches a local app on every OS). Each hole converts
   exactly as CEL's `string()` does — a timestamp as RFC 3339 in UTC with the
   fraction trimmed (`2026-01-15T07:30:00Z`), a duration as `5400s`, bytes as
   UTF-8; a list or map hole is `INTERPOLATION_HOLE_NOT_CONVERTIBLE`,
@@ -5873,7 +5882,7 @@ A desktop app is a **wrapper `Telo.Application`**; the web app (HTTP server, `ui
 - **Windows come back as the user left them** (size, position, maximized — across hide/show and restart; `size` is only the first start's), so an app needs one `Desktop.Window` per real window; a settings page is a route of the web app, not a second window.
 - **Kinds.** `Desktop.Window` (`host: !ref desktopHost`, `path`, `title`, `size`, `minSize`, `resizable`, `visible`, `onClose: close | hide`), `Desktop.TrayIcon` (`icon: !module-path tray.png` — a PNG, optional: omitted, the app's own icon (the need's `icon`), else the Telo icon —, `monochrome`, `tooltip`, `menu` of items and separators, each item `action: { invoke, inputs? }`), `Desktop.ShowWindow` (`window: !ref …`) and `Desktop.Quit` (`host: !ref desktopHost`) as menu actions or any step. List the web app instance and every window and tray in `targets:` — the kernel starts only what `targets:` names.
 - **Tray apps.** A window with `onClose: hide` plus a tray icon keeps running when the user closes it; a `visible: false` window opens only from a tray item. Without a tray the host shows every window, so no window is unreachable.
-- **Run and ship.** `telo run <wrapper>` is the host (no environment variables to set); `telo package <wrapper>` writes a `.app`, a GUI `.exe` or an ELF. One instance runs per `identifier`.
+- **Run and ship.** `telo run <wrapper>` is the host (no environment variables to set); `telo package <wrapper>` writes a `.app`, a GUI `.exe` or an ELF. One instance runs per `identifier` — per `TELO_HOST_DESKTOP_STATE_DIR` when a host supplies one, which stands for the per-user `<identifier>` directory as a whole: the desktop host keeps its lock, port, webview store, window state and seed in `desktop-host/` beneath it, and the kernel's state in `state/` beneath it unless `TELO_HOST_STATE_DIR` names another.
 - **External sign-in.** Nothing changes in the web app. Declare `callbackPaths: [/auth/callback]`, register `http://127.0.0.1:<port>/auth/callback` with the provider, and the system browser's return lands in the window. A provider that matches the redirect address exactly needs the root port's `default:`. A `form_post` return needs the web app to parse urlencoded bodies, and reaches it from the host's own loopback origin (another port), so an `Origin` allowlist on the callback must accept it. Popups relying on `window.opener` are unsupported.
 
 ## Guides — the `guide_…` tools

@@ -2,7 +2,8 @@
 //! `../../nodejs/src/egress-guard.ts`:
 //! - unset / `open` — no restriction (the default; a developer machine);
 //! - `public-only` — refuse any host that is, or resolves to, a private,
-//!   loopback, link-local, or carrier-grade-NAT address.
+//!   loopback, link-local, or carrier-grade-NAT address. A localhost name is
+//!   loopback without a resolver call (`localhost_names.rs`).
 //!
 //! A guardrail, not isolation: the check-then-fetch gap is open to DNS
 //! rebinding, and network-level egress policy is the actual boundary. One
@@ -10,6 +11,8 @@
 //! redirect hop too, where Node checks only the URL a fetch starts at.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+
+use crate::localhost_names::localhost_addresses;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EgressError {
@@ -79,7 +82,10 @@ pub fn assert_public_egress(host_or_url: &str) -> Result<(), EgressError> {
     if !policy_active() {
         return Ok(());
     }
-    let host = host_of(host_or_url);
+    refuse_non_public(host_of(host_or_url))
+}
+
+fn refuse_non_public(host: &str) -> Result<(), EgressError> {
     if let Ok(address) = host.parse::<IpAddr>() {
         return match is_private_address(address) {
             true => Err(EgressError::Denied {
@@ -89,15 +95,22 @@ pub fn assert_public_egress(host_or_url: &str) -> Result<(), EgressError> {
             false => Ok(()),
         };
     }
-    let addresses = (host, 443).to_socket_addrs().map_err(|err| EgressError::Unresolvable {
-        host: host.to_string(),
-        detail: err.to_string(),
-    })?;
-    for socket in addresses {
-        if is_private_address(socket.ip()) {
+    let addresses: Vec<IpAddr> = match localhost_addresses(host) {
+        Some(loopback) => loopback.to_vec(),
+        None => (host, 443)
+            .to_socket_addrs()
+            .map_err(|err| EgressError::Unresolvable {
+                host: host.to_string(),
+                detail: err.to_string(),
+            })?
+            .map(|socket| socket.ip())
+            .collect(),
+    };
+    for address in addresses {
+        if is_private_address(address) {
             return Err(EgressError::Denied {
                 host: host.to_string(),
-                address: socket.ip(),
+                address,
             });
         }
     }
@@ -123,5 +136,13 @@ mod tests {
         assert_eq!(host_of("http://127.0.0.1:5000/v2/x"), "127.0.0.1");
         assert_eq!(host_of("https://[::1]:443/token?scope=a"), "::1");
         assert_eq!(host_of("ghcr.io"), "ghcr.io");
+    }
+
+    #[test]
+    fn judges_a_localhost_name_as_loopback_without_resolving_it() {
+        let Err(EgressError::Denied { address, .. }) = refuse_non_public("Registry.localhost.") else {
+            panic!("a localhost name is loopback");
+        };
+        assert_eq!(address, IpAddr::V4(Ipv4Addr::LOCALHOST));
     }
 }

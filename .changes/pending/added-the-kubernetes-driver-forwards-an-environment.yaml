@@ -1,0 +1,14 @@
+units:
+  apps/agent: Added
+body: "The kubernetes driver forwards: an environment moved to another target keeps
+  answering at its hosts here, the routing layer leading each one to a proxy the agent
+  runs (the pinned Caddy as Deployment and Service proxy in <prefix>-edge, under
+  restricted, reached only from the data plane), which verifies the other edge by its
+  authority and tells it the client address the routing layer appended to
+  X-Forwarded-For. A move back while the other target still forwards is answered here,
+  never sent back, and the forward's route goes only once the environment's own route
+  object is programmed. A cluster is also forwarded to: it routes edgeHost to that
+  proxy, which answers /.well-known/telo-peer-address there, and reports facts.edge
+  https://<edgeHost> (ca the certificates.internalIssuer authority on Ingress, else
+  null) once that route is in force and answers through it; with routing.mode none, or
+  no edgeHost, facts.edge is null. The operator sets nothing."

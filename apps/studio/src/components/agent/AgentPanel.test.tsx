@@ -18,6 +18,8 @@ import {
   stubAgent,
   type Answer,
 } from "@/agent/__tests__/agent-harness";
+import type { SessionAgentState } from "@/agent/types";
+import { AGENT_PANEL_DEFAULT_WIDTH, saveAgentSettings } from "@/agent/storage";
 import { AgentPanel } from "./AgentPanel";
 
 // jsdom has no layout: the transcript's stick-to-bottom observer has nothing to observe.
@@ -502,5 +504,50 @@ describe("attachments in the panel", () => {
     const composer = screen.getByRole("textbox", { name: "Message the agent" });
     fireEvent.dragEnter(composer, { dataTransfer: { types: ["Files"], files: [notes()] } });
     expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
+describe("the notice for an agent the session cannot run", () => {
+  const SENTENCE = "The agent stopped: it exited. It is started again automatically. Your apps keep running without it.";
+
+  beforeEach(() => {
+    saveAgentSettings({ overrideUrl: "", panelOpen: true, panelWidth: AGENT_PANEL_DEFAULT_WIDTH, questionCards: true });
+  });
+
+  function renderUnavailable(state: Extract<SessionAgentState, { kind: "unavailable" }>) {
+    function Unavailable() {
+      const { registerWorkspace, setConversation, setSessionAgent } = useAgent();
+      useEffect(() => {
+        registerWorkspace(fakeWorkspaceBridge);
+        setConversation("ws");
+        setSessionAgent(state);
+      }, [registerWorkspace, setConversation, setSessionAgent]);
+      return <AgentPanel />;
+    }
+    return render(
+      <AgentProvider>
+        <Unavailable />
+      </AgentProvider>,
+    );
+  }
+
+  it("shows the sentence, how often it restarted, and a Retry that asks for a fresh start", async () => {
+    stubAgent({ turns: [], next: null }, { "GET /capabilities": capabilities() });
+    const retry = vi.fn(async () => undefined);
+    renderUnavailable({ kind: "unavailable", reason: SENTENCE, restarts: 3, retry });
+
+    expect(await screen.findByText(SENTENCE)).toBeTruthy();
+    expect(screen.getByText("Restarted 3 times")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no Retry and no restart count when a retry cannot help", async () => {
+    stubAgent({ turns: [], next: null }, { "GET /capabilities": capabilities() });
+    renderUnavailable({ kind: "unavailable", reason: SENTENCE, restarts: 0, retry: null });
+
+    expect(await screen.findByText(SENTENCE)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByText(/Restarted/)).toBeNull();
   });
 });

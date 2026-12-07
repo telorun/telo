@@ -20,7 +20,7 @@ import { displaySourcePath, resolveLocationParts, type Logger } from "../logger.
 import { applicationReference, localPathOf, type ApplicationClosure } from "../package/application-closure.js";
 import { instantiatedKinds } from "../package/portability.js";
 import { checkApplication, type CheckedApplication } from "./deploy-application.js";
-import { DeployFindings, type DeployClosure, type DeployPrepareDocument } from "./deploy-contract.js";
+import { DeployFindings, withinTree, type DeployClosure, type DeployPrepareDocument } from "./deploy-contract.js";
 
 /** Names of a prepared tree, below its root. */
 export const CLOSURE_CACHE = "cache";
@@ -33,6 +33,8 @@ export interface PrepareClosureOptions {
   readonly platform: PlatformTarget & { os: string; arch: string; abi: string };
   /** The tree's root, at the path it will be mounted at to run. */
   readonly output: string;
+  /** The generation asked for. */
+  readonly contract: number;
   readonly log: Logger;
   readonly report: (message: string) => void;
 }
@@ -47,10 +49,10 @@ export async function prepareClosure(options: PrepareClosureOptions): Promise<De
   const { entry, output, log, report } = options;
   const findings = new DeployFindings();
   const document = (): DeployPrepareDocument => ({
-    contract: 1,
+    contract: options.contract,
     telo: TELO_RUNTIME_VERSION,
     ok: findings.ok,
-    diagnostics: findings.diagnostics,
+    diagnostics: withinTree(findings.diagnostics, path.join(output, CLOSURE_APP)),
     refusals: findings.refusals,
   });
   const cacheRoot = path.join(output, CLOSURE_CACHE);

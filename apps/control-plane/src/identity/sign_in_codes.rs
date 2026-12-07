@@ -4,6 +4,7 @@ use serde_json::json;
 use telorun_deploy_protocol::shapes::Role;
 use telorun_deploy_protocol::TokenKind;
 
+use super::accounts::{owner, AccountRow};
 use super::audit::{audit, Audited};
 use super::caller::{system, Origin};
 use super::tokens::{create_token, issue_secret, Grant, NewToken, TokenHost};
@@ -39,6 +40,11 @@ pub async fn create_sign_in_code(store: &Store, host: &TokenHost) -> Result<Sign
     })
 }
 
+/// Whether a code could be redeemed now: made, unused and not over.
+pub async fn live_code_exists(tx: &Tx<'_>) -> Result<bool, Failure> {
+    tx.exists("SELECT 1 FROM sign_in_codes WHERE used_at IS NULL AND expires_at > ?", values![tx.now]).await
+}
+
 /// The token a code is worth; `None` for one that is used, old or unknown.
 pub async fn exchange_sign_in_code(
     tx: &Tx<'_>,
@@ -71,4 +77,13 @@ pub async fn exchange_sign_in_code(
     };
     audit(tx, entry, origin).await?;
     Ok(Some(secret.token))
+}
+
+/// The owner a code signs in as at the sign-in page, the code used; `None` for one that is used, old or unknown.
+pub async fn redeem_for_owner(tx: &Tx<'_>, secret_hash: &str) -> Result<Option<AccountRow>, Failure> {
+    let sql = "UPDATE sign_in_codes SET used_at = ? WHERE secret_hash = ? AND used_at IS NULL AND expires_at > ?";
+    if tx.run(sql, values![tx.now, secret_hash, tx.now]).await? == 0 {
+        return Ok(None);
+    }
+    Ok(Some(owner(tx).await?))
 }

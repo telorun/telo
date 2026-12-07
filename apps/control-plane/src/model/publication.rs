@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use telo_deploy_agent_protocol::bounds::{DESIRED_ITEM_BYTES, REPLICAS};
-use telo_deploy_agent_protocol::{
+use telo_agent_protocol::bounds::{DESIRED_ITEM_BYTES, REPLICAS};
+use telo_agent_protocol::{
     seal_inputs, AbsentEnvironment, AbsentVolume, ClosureReference, Deployment as DeployedVersion, EnvironmentNames,
     Input, Inputs as SealedValues, PresentEnvironment, PresentVolume, RetainedVersion, SealedFor, SealedInputs,
     SealingKey, VariableSource, VolumeAccess,
@@ -92,7 +92,7 @@ pub async fn publish_environment(tx: &Tx<'_>, keys: &DataKeys, id: &str) -> Resu
         let put = match moving.as_ref().filter(|row| &row.target_id == target) {
             Some(row) => {
                 let present = present_on(tx, keys, &environment, target, Some(row), Vec::new()).await?;
-                let content = telo_deploy_agent_protocol::DesiredEnvironment::Present(present);
+                let content = telo_agent_protocol::DesiredEnvironment::Present(present);
                 put_item(tx, &item, true, &content, generation).await?
             }
             None => {
@@ -103,7 +103,7 @@ pub async fn publish_environment(tx: &Tx<'_>, keys: &DataKeys, id: &str) -> Resu
                     purge: false,
                     moved_to_target_id: Some(environment.target_id.clone()),
                 };
-                let content = telo_deploy_agent_protocol::DesiredEnvironment::Absent(absent);
+                let content = telo_agent_protocol::DesiredEnvironment::Absent(absent);
                 put_item(tx, &item, false, &content, generation).await?
             }
         };
@@ -124,7 +124,7 @@ async fn publish_bound(tx: &Tx<'_>, keys: &DataKeys, environment: &EnvironmentRo
         }
         let absent =
             AbsentEnvironment { environment_id: id.to_owned(), generation: 1, purge: false, moved_to_target_id: None };
-        let content = telo_deploy_agent_protocol::DesiredEnvironment::Absent(absent);
+        let content = telo_agent_protocol::DesiredEnvironment::Absent(absent);
         return put_item(tx, &item, false, &content, environment.desired_generation).await;
     }
     // A move's source stops it for the final round of its volumes; a copy back holds it present and waiting.
@@ -135,7 +135,7 @@ async fn publish_bound(tx: &Tx<'_>, keys: &DataKeys, environment: &EnvironmentRo
             purge: false,
             moved_to_target_id: Some(moving_to),
         };
-        let content = telo_deploy_agent_protocol::DesiredEnvironment::Absent(absent);
+        let content = telo_agent_protocol::DesiredEnvironment::Absent(absent);
         return put_item(tx, &item, false, &content, environment.desired_generation).await;
     }
     let wanted = wanted_deployment(tx, environment).await?;
@@ -160,7 +160,7 @@ async fn publish_bound(tx: &Tx<'_>, keys: &DataKeys, environment: &EnvironmentRo
         }
     }
     let present = present_on(tx, keys, environment, &environment.target_id, wanted.as_ref(), retained).await?;
-    let content = telo_deploy_agent_protocol::DesiredEnvironment::Present(present);
+    let content = telo_agent_protocol::DesiredEnvironment::Present(present);
     put_item(tx, &item, true, &content, environment.desired_generation).await
 }
 
@@ -220,17 +220,17 @@ async fn routes_on_target(
     environment: &EnvironmentRow,
     target: &TargetRow,
     addresses: &[GivenAddress],
-) -> Result<Vec<telo_deploy_agent_protocol::Route>, Failure> {
+) -> Result<Vec<telo_agent_protocol::Route>, Failure> {
     let mut routes = routes_of(tx, environment, target, addresses).await?;
     let believed: Vec<String> = super::forwards::believed(tx, &environment.id, &target.id)
         .await?
         .into_iter()
-        .take(telo_deploy_agent_protocol::bounds::ROUTING_ADDRESSES)
+        .take(telo_agent_protocol::bounds::ROUTING_ADDRESSES)
         .collect();
     let attempts = super::forwards::attempts(tx, &environment.id).await?;
     for route in &mut routes {
         route.forwarded_from.clone_from(&believed);
-        if let telo_deploy_agent_protocol::RouteAddress::Host(at) = &route.at {
+        if let telo_agent_protocol::RouteAddress::Host(at) = &route.at {
             route.certificate_attempt = attempts.get(&at.host).copied().unwrap_or(0);
         }
     }
@@ -432,7 +432,7 @@ pub async fn publish_volume(tx: &Tx<'_>, row: &VolumeRow, present: bool) -> Resu
     if row.unheld_at.is_some() {
         let item = Item { target: &row.target_id, kind: ItemKind::Volume, id: &row.id };
         let absent = AbsentVolume { volume_id: row.id.clone(), generation: 1 };
-        let content = telo_deploy_agent_protocol::DesiredVolume::Absent(absent);
+        let content = telo_agent_protocol::DesiredVolume::Absent(absent);
         let generation = put_item(tx, &item, false, &content, row.generation).await?.max(row.generation);
         tx.run("UPDATE volumes SET generation = ? WHERE id = ?", values![generation, &row.id]).await?;
         return Ok(());
@@ -459,7 +459,7 @@ pub async fn publish_volume(tx: &Tx<'_>, row: &VolumeRow, present: bool) -> Resu
         let item = Item { target: &target, kind: ItemKind::Volume, id: &row.id };
         let content = if present {
             let side = copy.as_ref().filter(|copy| super::copies::takes_part(copy, &target));
-            telo_deploy_agent_protocol::DesiredVolume::Present(PresentVolume {
+            telo_agent_protocol::DesiredVolume::Present(PresentVolume {
                 volume_id: row.id.clone(),
                 generation: 1,
                 environment_id: row.environment_id.clone(),
@@ -470,7 +470,7 @@ pub async fn publish_volume(tx: &Tx<'_>, row: &VolumeRow, present: bool) -> Resu
                 copy: side.map(|copy| super::copies::copy_member(copy, &target)),
             })
         } else {
-            telo_deploy_agent_protocol::DesiredVolume::Absent(AbsentVolume { volume_id: row.id.clone(), generation: 1 })
+            telo_agent_protocol::DesiredVolume::Absent(AbsentVolume { volume_id: row.id.clone(), generation: 1 })
         };
         generation = generation.max(put_item(tx, &item, present, &content, row.generation).await?);
     }

@@ -3,6 +3,7 @@ import * as net from "node:net";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { lockEndpoint } from "../src/desktop/single-instance-lock.js";
 import {
   debugLogs,
   FakeWebview,
@@ -85,6 +86,7 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
     const init = ofType(session.log, "Helper.Init")[0].payload;
     expect(argv).toEqual(["--identifier", init.identifier, "--product-name", init.productName]);
     expect(init.windowStateFile).toBe(path.join(session.dataRoot, "run.telo.tests.desktophost", "desktop-host", "window-state.json"));
+    expect(init.dataStoreName).toBeUndefined();
     expect(Object.values(env).some((value) => value.includes(secret))).toBe(false);
     expect(Object.keys(env).filter((name) => name.startsWith("TELO_NEED_"))).toEqual([]);
 
@@ -96,6 +98,31 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
       "secret-seed",
       "webview",
     ]);
+  }, 120_000);
+
+  it("keeps its lock, port, webview store, window state and seed in a supplied TELO_HOST_DESKTOP_STATE_DIR", async () => {
+    const session = scratch();
+    const supplied = path.join(session.dir, "desktop-state");
+    const run = telo(APP, { ...session.env, TELO_HOST_DESKTOP_STATE_DIR: supplied });
+    const main = await opened(session.log, "mainWindow");
+    const init = ofType(session.log, "Helper.Init")[0];
+    // Started: a stop asked while starting waits for the start.
+    await loadWindow(new FakeWebview(), main, originsOf(init).app);
+    const hostDirectory = path.join(supplied, "desktop-host");
+    expect([init.payload.webviewDirectory, init.payload.windowStateFile, init.payload.dataStoreName]).toEqual([
+      path.join(hostDirectory, "webview"),
+      path.join(hostDirectory, "window-state.json"),
+      hostDirectory,
+    ]);
+    expect(fs.readFileSync(path.join(hostDirectory, "port"), "utf8")).toBe(`${portOf(originsOf(init).app)}\n`);
+    // In the directory where its path fits a socket's, else where `lockEndpoint` puts it.
+    const identifier = init.payload.identifier as string;
+    expect(fs.existsSync(lockEndpoint(identifier, hostDirectory, process.platform, { ...process.env, ...session.env }))).toBe(true);
+    expect(fs.existsSync(path.join(session.dataRoot, "run.telo.tests.desktophost", "desktop-host"))).toBe(false);
+
+    run.child.kill("SIGTERM");
+    expect(await run.exited).toBe(0);
+    expect(fs.readdirSync(hostDirectory).sort()).toEqual(["port", "secret-seed", "webview"]);
   }, 120_000);
 
   it("stops gracefully with 0 on the module's Host.Quit", async () => {

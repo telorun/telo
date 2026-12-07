@@ -4,9 +4,12 @@ import type { Argv } from "yargs";
 import { createLogger } from "../logger.js";
 import { outErrLine, outLine, output } from "../output.js";
 import { defaultCliServices, type CliServices } from "../share/cli-services.js";
-import { deleteShare, listShares, readSharesFeature, type RunnerClientOptions } from "../share/runner-client.js";
+import { loginAtTerminal } from "../share/control-plane-login.js";
+import { deleteShare, listShares, type ShareClientOptions } from "../share/runner-client.js";
+import { reachControlPlane } from "../share/share-control-plane.js";
+import { refuseRemovedRunnerEnv, selectShareControlPlane } from "../share/share-control-plane-address.js";
 import { refusalOfSignIn, ShareRefusal } from "../share/share-refusal.js";
-import { resolveRunnerUrl } from "../share/share-runner-url.js";
+import { accountAddressesIn } from "../share/share-session.js";
 import { SignInError } from "../sign-in/sign-in-error.js";
 import { offeringSignIn, terminalSignInOffer } from "../sign-in/sign-in-offer.js";
 import type { PromptInput } from "../application-input-prompt.js";
@@ -18,7 +21,7 @@ function refuse(refusal: ShareRefusal): void {
   outErrLine(head);
   for (const line of rest) outErrLine(line);
   output().emit({ ok: false, code: refusal.refusalCode ?? null, message: refusal.message });
-  process.exitCode = 1;
+  process.exitCode = refusal.exitStatus;
 }
 
 /** What decides whether a person is at the terminal to be offered a sign-in. */
@@ -28,19 +31,26 @@ export interface SharesTerminal {
 }
 
 interface SharesArgv {
-  runner?: string;
+  /** `--control-plane`. */
+  controlPlane?: string;
   /** `--no-input`. */
   input?: boolean;
 }
 
-async function clientFor(argv: SharesArgv, services: CliServices, terminal: SharesTerminal): Promise<RunnerClientOptions> {
-  const client = {
-    runnerUrl: resolveRunnerUrl(argv.runner, process.env),
-    issuer: services.signIn.issuer,
-    credentials: offeringSignIn(services.credentials, services.signIn, terminalSignInOffer({ input: argv.input, stdin: terminal.stdin, stderr: terminal.stderr })),
+async function clientFor(argv: SharesArgv, services: CliServices, terminal: SharesTerminal): Promise<ShareClientOptions> {
+  refuseRemovedRunnerEnv(process.env, "--control-plane");
+  const chosen = selectShareControlPlane({
+    flag: argv.controlPlane,
+    flagName: "--control-plane",
+    env: process.env,
+    accountAddresses: await accountAddressesIn(services.access),
+  });
+  const controlPlane = await reachControlPlane(chosen.address, services.access);
+  const offer = terminalSignInOffer({ input: argv.input, stdin: terminal.stdin, stderr: terminal.stderr });
+  return {
+    controlPlane,
+    credentials: offeringSignIn(services.credentialsFor(controlPlane), controlPlane.address, () => loginAtTerminal(controlPlane.address, services.access), offer),
   };
-  await readSharesFeature(client);
-  return client;
 }
 
 /** `telo shares list`: the signed-in user's shares, newest activity first. */
@@ -81,28 +91,33 @@ function sharesTable(shares: readonly ShareSummary[]): string[] {
 }
 
 export function sharesCommand(services: CliServices = defaultCliServices()): (yargs: Argv) => Argv {
-  const runner = {
-    runner: {
+  const common = {
+    "control-plane": {
       type: "string",
       requiresArg: true,
-      describe: "The runner to ask: --runner, else TELO_RUNNER_URL, else https://runner.telo.run.",
+      describe: "The control plane to ask: --control-plane, else TELO_SHARE_CONTROL_PLANE, else the only non-loopback one this machine is signed in to, else https://cp.telo.run.",
     },
+    runner: { type: "string", hidden: true, describe: "Removed: use --control-plane <address>." },
     input: {
       type: "boolean",
       default: true,
-      describe: "At a terminal, offer to sign in when no sign-in covers the runner. Use --no-input to refuse instead.",
+      describe: "At a terminal, offer to sign in when no sign-in covers the control plane. Use --no-input to refuse instead.",
     },
   } as const;
+  const removed = (argv: { runner?: unknown }): boolean => {
+    if (argv.runner !== undefined) throw new Error("--runner was removed: use --control-plane <address>");
+    return true;
+  };
   return (yargs) =>
     yargs.command(
       "shares <subcommand>",
-      "List or delete the shares `telo run --share` took on a runner",
+      "List or delete the shares `telo run --share` took on a control plane",
       (y) =>
         y
           .command(
             "list",
-            "List your shares on a runner, newest activity first",
-            (yy) => yy.options(runner),
+            "List your shares on a control plane, newest activity first",
+            (yy) => yy.options(common).check(removed),
             async (argv) => {
               await runSharesList(argv as SharesArgv, services);
             },
@@ -110,7 +125,7 @@ export function sharesCommand(services: CliServices = defaultCliServices()): (ya
           .command(
             "delete <id>",
             "Delete a share; a run holding it ends",
-            (yy) => yy.options(runner).positional("id", { describe: "The share's id", type: "string", demandOption: true }),
+            (yy) => yy.options(common).check(removed).positional("id", { describe: "The share's id", type: "string", demandOption: true }),
             async (argv) => {
               await runSharesDelete(argv as unknown as SharesArgv & { id: string }, services);
             },

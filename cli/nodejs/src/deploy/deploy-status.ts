@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { output } from "../output.js";
 import { buildWithRelease, thisTelo, type BuildWithReleaseOptions, type ReleaseBuild, type RunningTelo } from "./build-with-release.js";
 import { ControlPlaneRefusal } from "./deploy-error.js";
-import { sourceLine } from "./deploy-report.js";
+import { sourceLine, versionText } from "./deploy-report.js";
 import { operandKind, type DeploySession, type Located } from "./deploy-session.js";
 import { applicationManifest, surroundingApplication, workspaceTelo } from "./deploy-settings.js";
 import { markerTelo } from "./deploy-telo.js";
@@ -58,6 +58,8 @@ export interface StageStatus {
   } | null;
   readonly telo: { readonly from: string; readonly to: string } | null;
   readonly values: ConfigurationChange | null;
+  /** Why the environment runs nothing, or null while it runs. */
+  readonly suspended: { readonly reason: string; readonly text: string } | null;
   readonly hint: string | null;
 }
 
@@ -105,7 +107,7 @@ export async function status(operand: string | undefined, options: StatusOptions
   out.line();
   const rows = statuses.map((entry) => [
     `${entry.stage.slug}${entry.stage.isDefault ? " (default)" : ""}${entry.stage.elsewhere ? " (elsewhere)" : ""}`,
-    entry.runs ? `${sourceLine({ repository: null, commit: entry.runs.commit, path: null, dirty: entry.runs.dirty, gitIgnoredFiles: entry.runs.gitIgnoredFiles }, entry.runs.version.type === "archive" ? entry.runs.version.digest.slice(0, 19) : entry.runs.version.version)}${entry.runs.telo ? `, telo ${entry.runs.telo}` : ""}` : "nothing",
+    entry.runs ? `${sourceLine({ repository: null, commit: entry.runs.commit, path: null, dirty: entry.runs.dirty, gitIgnoredFiles: entry.runs.gitIgnoredFiles }, entry.runs.version.type === "oci" ? entry.runs.version.version : versionText(entry.runs.version, true))}${entry.runs.telo ? `, telo ${entry.runs.telo}` : ""}` : "nothing",
     entry.state,
   ]);
   const widths = [0, 1].map((column) => Math.max(column === 0 ? 5 : 4, ...rows.map((row) => row[column]!.length)) + 2);
@@ -118,6 +120,7 @@ export async function status(operand: string | undefined, options: StatusOptions
     if (code !== null) out.line(`${indent}code   ${code}`);
     if (entry.telo) out.line(`${indent}telo   ${entry.telo.from} -> ${entry.telo.to}`);
     if (entry.values) out.line(`${indent}values ${describeValues(entry.values)}`);
+    if (entry.suspended) out.line(`${indent}state  ${entry.suspended.text}`);
   });
   const hints = statuses.filter((entry) => entry.hint !== null);
   if (hints.length > 0) out.line();
@@ -226,7 +229,7 @@ function checkoutDigest(basis: Basis, deps: StatusDependencies): (telo: string) 
 async function compare(session: DeploySession, stage: Stage, elsewhere: boolean, located: Located | null, deployment: Deployment | null, basis: Basis, digest: (telo: string) => Promise<string | { problem: string }>): Promise<StageStatus> {
   const identity = { id: stage.id, slug: stage.slug, isDefault: stage.isDefault, elsewhere };
   if (!located || !deployment) {
-    return { stage: identity, runs: null, state: "unknown", code: null, telo: null, values: null, hint: located ? "nothing serves here yet" : "the app is not in this stage" };
+    return { stage: identity, runs: null, state: "unknown", code: null, telo: null, values: null, suspended: located ? suspensionOf(located.environment) : null, hint: located ? "nothing serves here yet" : "the app is not in this stage" };
   }
   const runs = {
     deploymentId: deployment.id,
@@ -249,7 +252,7 @@ async function compare(session: DeploySession, stage: Stage, elsewhere: boolean,
     else if (await isAncestor(basis.directory!, runs.commit, basis.commit)) code = { state: "behind", basis: "commit", commits: Number((await git(basis.directory!, ["rev-list", "--count", `${runs.commit}..${basis.commit}`])).trim()) };
     else if (await isAncestor(basis.directory!, basis.commit, runs.commit)) code = { state: "ahead", basis: "commit", commits: Number((await git(basis.directory!, ["rev-list", "--count", `${basis.commit}..${runs.commit}`])).trim()) };
     else code = { state: "different", basis: "commit" };
-  } else if (deployment.version.type === "archive") {
+  } else if (deployment.version.type === "archive" || (deployment.version.type === "source" && deployment.version.archive !== null)) {
     // A commit this clone lacks, or one deployed with changes, says nothing of the content: the archives do.
     const reason = runs.dirty ? "dirty" : "commitMissing";
     const short = runs.commit?.slice(0, 7);
@@ -257,7 +260,9 @@ async function compare(session: DeploySession, stage: Stage, elsewhere: boolean,
       ? short ? `deployed with changes not in ${short}` : "deployed with changes, and no commit recorded"
       : short === undefined ? "no commit recorded" : basis.commit === undefined ? "this checkout has no commit" : `${short} is not in this clone`;
     const built = await digest(runs.telo ?? basis.telo ?? "");
-    code = typeof built === "string" ? { state: built === deployment.version.digest ? "same" : "different", basis: "digest", reason, note } : { state: "unknown", note: built.problem };
+    // A source is compared by the archive built from it.
+    const deployed = deployment.version.type === "source" ? deployment.version.archive : deployment.version.digest;
+    code = typeof built === "string" ? { state: built === deployed ? "same" : "different", basis: "digest", reason, note } : { state: "unknown", note: built.problem };
   } else {
     code = { state: "unknown", note: "nothing to compare" };
   }
@@ -277,7 +282,15 @@ async function compare(session: DeploySession, stage: Stage, elsewhere: boolean,
   let hint: string | null = null;
   if (code?.state === "behind" || telo) hint = basis.kind === "checkout" && !stage.isDefault ? `telo deploy promote ${app} ${stage.slug}` : session.nextCommand("<path>", stage);
   else if (values) hint = `${session.nextCommand(`redeploy ${app}`, stage)}    applies the saved value${(values.variables.length + values.needs.length) === 1 ? "" : "s"}`;
-  return { stage: identity, runs, state, code, telo, values, hint };
+  return { stage: identity, runs, state, code, telo, values, suspended: suspensionOf(located.environment), hint };
+}
+
+/** Why an environment runs nothing, in words: one its user closed says so. */
+function suspensionOf(environment: Located["environment"]): StageStatus["suspended"] {
+  if (!environment.suspended) return null;
+  const reason = environment.suspendedReason ?? "requested";
+  const text = reason === "finished" ? "closed by the user" : reason === "restored" ? "suspended after a restore" : "suspended";
+  return { reason, text };
 }
 
 /** The code line of a stage, or null where the code is the same by its commit. */

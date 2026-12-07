@@ -94,7 +94,7 @@ Three separate questions, three separate mechanisms:
   binary each move a digest, whichever paths a pull request touched.
 - **At what level**: the fragments, then the dependency edges. A dependent bumps
   at its dependency's level — a package whose `package.json` says `workspace:*`,
-  a crate with a path dependency, a Python project whose requirement is sourced
+  a crate with a path dependency, a chart with a `file://` dependency on a sibling chart, a Python project whose requirement is sourced
   from a sibling's directory, a module importing a sibling by relative path,
   an image whose build context holds another unit's version file. Edges are read
   from the files, never declared.
@@ -122,7 +122,8 @@ apps/worker  0.9.0 → 0.9.1   patch — payload changed, unattributed
 
 - **declared** — a fragment names the unit.
 - **imports X** — a dependency of the unit is bumping, so it bumps at the same level.
-  `imports` covers an npm `workspace:` range, a crate's path dependency, a Python
+  `imports` covers an npm `workspace:` range, a crate's path dependency, a chart's `file://`
+  dependency, a Python
   path dependency and a module's relative import alike.
 - **holds the version of X** — the unit ships another unit's version file. An
   image whose build context contains `core`'s `package.json` changes when `core`

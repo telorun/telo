@@ -64,6 +64,7 @@ export {
   describeStagingFailure,
   ensureStagedEntry,
   extractMember,
+  fetchSourceBytes,
   type ArchiveReader,
   type EnsuredEntryState,
   type StagingOptions,
@@ -100,6 +101,8 @@ export {
   lastBuildInputs,
   type SiblingLibrary,
 } from "./controller-loaders/source-bundle-builder.js";
+export { type PackageSupply } from "./controller-loaders/package-supply.js";
+export { processSourceMirror, type SourceMirror } from "./bundle/source-mirror.js";
 export {
   BROWSER_SIBLINGS_SUFFIX,
   buildBrowserEntries,
@@ -227,4 +230,9 @@ export {
   toolRequirement,
 } from "./controller-loaders/controller-tool-requirements.js";
 export type { ToolRequirement } from "./controller-loaders/controller-tool-requirements.js";
-export { DESKTOP_HELPER_HOST_VALUE, KERNEL_HOST_VALUES, withoutHostValues } from "./host-values.js";
+export {
+  DESKTOP_HELPER_HOST_VALUE,
+  DESKTOP_STATE_DIR_HOST_VALUE,
+  KERNEL_HOST_VALUES,
+  withoutHostValues,
+} from "./host-values.js";

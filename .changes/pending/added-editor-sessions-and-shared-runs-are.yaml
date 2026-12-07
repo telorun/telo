@@ -1,0 +1,11 @@
+units:
+  apps/agent: Added
+body: "Editor sessions and shared runs are routed on a Kubernetes cluster: while the
+  target takes sessions or shares, the agent runs the session router as Deployment
+  `router` in `<prefix>-edge` (two pods, from the agent image its build was recorded
+  with, which now carries `/telo-router`), with Service and Secret `router`, and one
+  Ingress or HTTPRoute `router` leading `*.<default base domain>` to it under one
+  certificate. It hands every router pod the whole host table and reports a host routed
+  once every pod applied it; sessions coming and going write no route object, Service or
+  certificate. The route objects the proxy of `<prefix>-edge` is reached by are now
+  named `proxy-…`."

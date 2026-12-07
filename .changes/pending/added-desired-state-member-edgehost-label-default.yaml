@@ -1,0 +1,6 @@
+units:
+  packages/agent-protocol: Added
+body: "Desired-state member `edgeHost`: `<label>.<default base domain>`, the host at
+  which a target whose edge is a routing layer answers another machine's edge, left out
+  where the target has no default base domain; a cluster's `facts.edge` is
+  `https://<edgeHost>`. The fake agent keeps it from the last answer."

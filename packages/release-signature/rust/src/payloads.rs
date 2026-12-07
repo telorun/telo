@@ -59,8 +59,12 @@ pub struct ReleaseImage {
 pub struct ReleaseFile {
     pub name: String,
     pub role: String,
+    /// OCI / GOOS vocabulary.
     pub os: Option<String>,
     pub arch: Option<String>,
+    /// `Some` exactly with `os`; the inner `None` is a file that runs on any C library
+    /// (static, macOS, Windows), `Some(Some("gnu" | "musl"))` one that needs it.
+    pub libc: Option<Option<String>>,
     pub bytes: u64,
     /// Lowercase hex.
     pub sha256: String,
@@ -71,7 +75,7 @@ pub struct ReleaseContracts {
     pub deploy: Vec<u64>,
 }
 
-/// The payload of `release.dsse.json`, generation 1.
+/// The payload of `release.dsse.json`, a generation 1 payload normalised into this model.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleasePayload {
     pub product: ReleaseProduct,
@@ -187,10 +191,13 @@ fn generations(value: Option<&Value>, place: &str) -> Checked<Vec<u64>> {
 
 pub fn validate_release_payload(value: &Value) -> Checked<ReleasePayload> {
     let payload = object(Some(value), "The release payload")?;
-    if safe_integer(payload.get("release")) != Some(1) {
-        let given = payload.get("release").map_or("undefined".to_owned(), Value::to_string);
-        return Err(invalid(format!("The release payload's generation {given} is not 1.")));
-    }
+    let generation = match safe_integer(payload.get("release")) {
+        Some(generation @ (1 | 2)) => generation,
+        _ => {
+            let given = payload.get("release").map_or("undefined".to_owned(), Value::to_string);
+            return Err(invalid(format!("The release payload's generation {given} is not 1 or 2.")));
+        }
+    };
     let product = match string(payload.get("product"), "product")? {
         "telo" => ReleaseProduct::Telo,
         "control-plane" => ReleaseProduct::ControlPlane,
@@ -205,7 +212,7 @@ pub fn validate_release_payload(value: &Value) -> Checked<ReleasePayload> {
         return Err(invalid("publishedAt is not an RFC 3339 timestamp."));
     }
     let images = each(payload.get("images"), "images", image)?;
-    let files = each(payload.get("files"), "files", file)?;
+    let files = each(payload.get("files"), "files", |raw, place| file(raw, place, generation, &version))?;
     let mut names = HashSet::new();
     if let Some(file) = files.iter().find(|file| !names.insert(file.name.as_str())) {
         return Err(invalid(format!("files lists {} twice.", quoted(&file.name))));
@@ -260,7 +267,31 @@ fn platform(raw: &Value, place: &str) -> Checked<ReleaseImagePlatform> {
     })
 }
 
-fn file(raw: &Value, place: &str) -> Checked<ReleaseFile> {
+const FILE_OS: &[&str] = &[
+    "aix", "android", "darwin", "dragonfly", "freebsd", "illumos", "ios", "js", "linux", "netbsd", "openbsd", "plan9", "solaris", "wasip1",
+    "windows",
+];
+const FILE_ARCH: &[&str] = &[
+    "386", "amd64", "arm", "arm64", "loong64", "mips", "mips64", "mips64le", "mipsle", "ppc64", "ppc64le", "riscv64", "s390x", "wasm",
+];
+
+/// The frozen reading of a generation 1 file: its `libc` follows from the documented asset grammar
+/// `telo-<version>-<os>-<arch>[-<libc>].(tar.gz|zip)`, matched exactly and only for a role `cli` linux
+/// file (no suffix is `gnu`); every other file with an `os` has none (`null`). `x64` is `amd64`.
+fn generation_one_libc(name: &str, role: &str, os: &str, arch: Option<&str>, version: &str) -> Option<String> {
+    if role != "cli" || os != "linux" {
+        return None;
+    }
+    let rest = name.strip_prefix("telo-")?.strip_prefix(version)?.strip_prefix("-linux-")?.strip_prefix(arch?)?;
+    let rest = rest.strip_suffix(".tar.gz").or_else(|| rest.strip_suffix(".zip"))?;
+    match rest {
+        "" | "-gnu" => Some("gnu".to_owned()),
+        "-musl" => Some("musl".to_owned()),
+        _ => None,
+    }
+}
+
+fn file(raw: &Value, place: &str, generation: u64, version: &str) -> Checked<ReleaseFile> {
     let file = object(Some(raw), place)?;
     let sha256 = owned(file.get("sha256"), &format!("{place}.sha256"))?;
     if !lowercase_hex(&sha256) {
@@ -272,14 +303,33 @@ fn file(raw: &Value, place: &str) -> Checked<ReleaseFile> {
     if name.contains(['/', '\\']) || name == "." || name == ".." {
         return Err(invalid(format!("{place}.name must be a plain file name.")));
     }
-    Ok(ReleaseFile {
-        name,
-        os: optional_string(file.get("os"), &format!("{place}.os"))?,
-        arch: optional_string(file.get("arch"), &format!("{place}.arch"))?,
-        role: owned(file.get("role"), &format!("{place}.role"))?,
-        bytes,
-        sha256,
-    })
+    let os = optional_string(file.get("os"), &format!("{place}.os"))?;
+    let mut arch = optional_string(file.get("arch"), &format!("{place}.arch"))?;
+    let role = owned(file.get("role"), &format!("{place}.role"))?;
+    let libc = if generation == 1 {
+        let libc = os.as_deref().map(|os| generation_one_libc(&name, &role, os, arch.as_deref(), version));
+        if arch.as_deref() == Some("x64") {
+            arch = Some("amd64".to_owned());
+        }
+        libc
+    } else {
+        if let Some(os) = os.as_deref().filter(|os| !FILE_OS.contains(os)) {
+            return Err(invalid(format!("{place}.os {} is not an OCI / GOOS operating system.", quoted(os))));
+        }
+        if let Some(arch) = arch.as_deref().filter(|arch| !FILE_ARCH.contains(arch)) {
+            return Err(invalid(format!("{place}.arch {} is not an OCI / GOOS architecture.", quoted(arch))));
+        }
+        if os.is_some() != file.contains_key("libc") {
+            return Err(invalid(format!("{place}.libc must be present exactly when os is.")));
+        }
+        match file.get("libc") {
+            None => None,
+            Some(Value::Null) => Some(None),
+            Some(Value::String(libc)) if matches!(libc.as_str(), "gnu" | "musl") => Some(Some(libc.clone())),
+            Some(_) => return Err(invalid(format!("{place}.libc must be gnu, musl or null."))),
+        }
+    };
+    Ok(ReleaseFile { name, os, arch, libc, role, bytes, sha256 })
 }
 
 /// `<date>T<time>[.<fraction>](Z|±hh:mm)` whose every field is in range: what Node's check and its

@@ -1,4 +1,4 @@
-# The control plane and this machine's deploy agent, release @TELO_CONTROL_PLANE_VERSION@. Laid down in
+# The control plane, its share relay and this machine's agent, release @TELO_CONTROL_PLANE_VERSION@. Laid down in
 # /opt/telo-control-plane/releases/<version>/ and run by `telo-control-plane` with the project directory
 # /opt/telo-control-plane, whose .env holds what the install was asked for. The machine's proxy and every
 # application are the agent's own containers, so stopping this project stops no traffic.
@@ -15,24 +15,59 @@ services:
     environment:
       TELO_CONTROL_PLANE_PUBLIC_URL: ${TELO_CONTROL_PLANE_PUBLIC_URL:?the install's .env names the address}
       TELO_CONTROL_PLANE_TRUSTED_PROXIES: ${TELO_CONTROL_PLANE_TRUSTED_PROXIES:-}
+      TELO_CONTROL_PLANE_NAME: ${TELO_CONTROL_PLANE_NAME:-}
+      TELO_CONTROL_PLANE_MAX_CONNECTED_SHARES_PER_OWNER: ${TELO_CONTROL_PLANE_MAX_CONNECTED_SHARES_PER_OWNER:-}
+      TELO_CONTROL_PLANE_MAX_SHARE_BYTES_PER_SECOND: ${TELO_CONTROL_PLANE_MAX_SHARE_BYTES_PER_SECOND:-}
+      TELO_CONTROL_PLANE_MAX_SESSIONS_PER_OWNER: ${TELO_CONTROL_PLANE_MAX_SESSIONS_PER_OWNER:-}
+      TELO_CONTROL_PLANE_PACKAGE_UPSTREAM: ${TELO_CONTROL_PLANE_PACKAGE_UPSTREAM:-}
+      TELO_CONTROL_PLANE_STUDIO_ENABLED: ${TELO_CONTROL_PLANE_STUDIO_ENABLED:-}
+      TELO_CONTROL_PLANE_STUDIO_URL: ${TELO_CONTROL_PLANE_STUDIO_URL:-}
+      # This machine's target, made at the first start.
+      TELO_CONTROL_PLANE_LOCAL_TARGET: ${TELO_CONTROL_PLANE_LOCAL_TARGET:-}
+      TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN: ${TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN:-}
+      # The session agent's file, which .env names by its path on the machine, is mounted here; unset, nothing is.
+      TELO_CONTROL_PLANE_SESSION_AGENT_FILE: ${TELO_CONTROL_PLANE_SESSION_AGENT_FILE:+/etc/telo-control-plane/session-agent}
+    # Its secrets, TELO_CONTROL_PLANE_SESSION_AGENT_SECRET_<NAME>, are the operator's own file; none is no secret.
+    env_file:
+      - path: /opt/telo-control-plane/session-agent.env
+        required: false
+    volumes:
+      - /var/lib/telo-control-plane:/var/lib/telo-control-plane
+      - ${TELO_CONTROL_PLANE_SESSION_AGENT_FILE:-/dev/null}:/etc/telo-control-plane/session-agent:ro
+
+  # The share relay of `telo run --share`, on the same store. It listens on loopback, where the agent's router
+  # (host network) leads every share host, and visitor traffic never passes the control plane.
+  relay:
+    image: ${TELO_CONTROL_PLANE_IMAGE:-@TELO_CONTROL_PLANE_IMAGE@}
+    restart: unless-stopped
+    read_only: true
+    network_mode: host
+    depends_on: [control-plane]
+    command: [relay]
+    environment:
+      TELO_CONTROL_PLANE_PUBLIC_URL: ${TELO_CONTROL_PLANE_PUBLIC_URL:?the install's .env names the address}
+      TELO_CONTROL_PLANE_MAX_CONNECTED_SHARES_PER_OWNER: ${TELO_CONTROL_PLANE_MAX_CONNECTED_SHARES_PER_OWNER:-}
+      TELO_CONTROL_PLANE_MAX_SHARE_BYTES_PER_SECOND: ${TELO_CONTROL_PLANE_MAX_SHARE_BYTES_PER_SECOND:-}
     volumes:
       - /var/lib/telo-control-plane:/var/lib/telo-control-plane
 
-  deploy-agent:
-    image: ${TELO_DEPLOY_AGENT_IMAGE:-@TELO_DEPLOY_AGENT_IMAGE@}
-    container_name: telo-deploy-agent
+  agent:
+    image: ${TELO_AGENT_IMAGE:-@TELO_AGENT_IMAGE@}
+    container_name: telo-agent
     restart: unless-stopped
     read_only: true
     network_mode: host
     cap_add: [NET_ADMIN]
     depends_on: [control-plane]
     environment:
-      TELO_DEPLOY_AGENT_TOKEN_FILE: /var/lib/telo-control-plane/run/enrollment-token
+      TELO_AGENT_DRIVER: docker
+      TELO_AGENT_TOKEN_FILE: /var/lib/telo-control-plane/run/enrollment-token
       # It names the control plane's socket and `update: manual`: this project owns the container.
-      TELO_DEPLOY_AGENT_CONFIG: ${TELO_DEPLOY_AGENT_CONFIG:?the install's .env holds the agent's configuration}
+      TELO_AGENT_CONFIG: ${TELO_AGENT_CONFIG:?the install's .env holds the agent's configuration}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /var/lib/telo-deploy-agent:/var/lib/telo-deploy-agent
+      # Where an install made before the agent was called so keeps it: the agent finds it there.
+      - ${TELO_AGENT_STATE:-/var/lib/telo-agent}:${TELO_AGENT_STATE:-/var/lib/telo-agent}
       - /var/lib/telo-control-plane/run:/var/lib/telo-control-plane/run
       - /var/lib/telo-control-plane/ca:/var/lib/telo-control-plane/ca:ro
 

@@ -9,7 +9,7 @@ import {
 } from "./starters";
 
 function settings(over?: Partial<AppSettings>): AppSettings {
-  return { runners: [], activeRunnerId: "x", ...over } as AppSettings;
+  return { ...over } as AppSettings;
 }
 
 function stubFetch(impl: (url: string) => Partial<Response>): void {

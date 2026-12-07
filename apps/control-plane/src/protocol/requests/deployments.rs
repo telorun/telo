@@ -2,7 +2,7 @@
 
 use serde_json::{json, Value};
 use telorun_deploy_protocol::shapes::{
-    ArchiveVersion, CreateDeployment, DeploymentPage, OciVersion, Trigger, Version, VersionChoice,
+    ArchiveVersion, CreateDeployment, DeploymentPage, OciVersion, SourceVersion, Trigger, Version, VersionChoice,
 };
 use telorun_deploy_protocol::ProblemCode;
 
@@ -10,10 +10,12 @@ use crate::error::Failure;
 use crate::host::Host;
 use crate::mirror::unreleased::{is_unreleased, runs_unreleased, RUNS_NONE};
 use crate::model::apps::{check_source_path, mismatch};
-use crate::model::archives::archive_of;
+use crate::bounds::SOURCE_CONTRACT;
+use crate::mirror::releases::held_contracts;
+use crate::model::archives::{archive_of, source_archive_of};
 use crate::model::deployments::{
-    deployment_views, deployment_with_spec, environment_suspended, implied_runtime, origin_of, provenance_of,
-    record_deployment, NewDeployment, ValuesOf,
+    deployment_views, deployment_with_spec, implied_runtime, origin_of, provenance_of,
+    record_deployment, takes_deployments, NewDeployment, ValuesOf,
 };
 use crate::model::rows::{AppRow, DeploymentRow};
 use crate::model::telo_releases::{is_below, minimum_telo};
@@ -47,6 +49,19 @@ async fn version_of(tx: &Tx<'_>, app: &AppRow, choice: VersionChoice, path: Opti
             check_source(app, Some(&archive.application_name), path)?;
             Ok(Version::Archive(ArchiveVersion { digest: choice.digest }))
         }
+        VersionChoice::Source(choice) => {
+            if source_archive_of(tx, &app.project_id, &choice.digest).await?.is_none() {
+                if archive_of(tx, &app.project_id, &choice.digest).await?.is_some() {
+                    let detail = "The project holds an application archive of that digest, not a source archive.";
+                    return Err(Refusal::new(ProblemCode::VersionUnavailable).detail(detail).into());
+                }
+                let refusal = Refusal::new(ProblemCode::ArchiveMissing);
+                let refusal = refusal.detail("Upload the source archive and send the request again.");
+                return Err(refusal.with("digest", choice.digest).into());
+            }
+            check_source(app, None, path)?;
+            Ok(Version::Source(SourceVersion { digest: choice.digest, archive: None }))
+        }
         VersionChoice::Oci(choice) => {
             let needed =
                 || Refusal::unprocessable("/body/version/ref", "is needed: the app names no repository of its own");
@@ -61,9 +76,7 @@ async fn version_of(tx: &Tx<'_>, app: &AppRow, choice: VersionChoice, path: Opti
 pub async fn create(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     let (app, environment) = (call.scope.app()?, call.scope.environment()?);
     let body: CreateDeployment = call.body()?;
-    if environment.suspended {
-        return Err(environment_suspended().into());
-    }
+    takes_deployments(environment)?;
     let path = body.provenance.as_ref().and_then(|provenance| provenance.path.clone());
     if let Some(path) = &path {
         check_source_path(path, "/body/provenance/path")?;
@@ -76,6 +89,9 @@ pub async fn create(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     let required = || Refusal::new(ProblemCode::TeloVersionRequired).detail("Name the telo to deploy on.");
     let (telo, kernel) = runtime.ok_or_else(required)?;
     check_runtime(tx, &call.host, &telo, &kernel).await?;
+    if matches!(version, Version::Source(_)) {
+        check_builds(tx, &telo).await?;
+    }
     let metadata = json!({
         "environmentId": environment.id,
         "trigger": Trigger::Deploy.as_str(),
@@ -124,6 +140,17 @@ pub async fn check_runtime(
         return Err(refusal.with("minimum", minimum).into());
     }
     Ok(())
+}
+
+/// Refuses a source on a release known to answer no generation that builds one; one not known yet is judged
+/// while the deployment is resolved, before anything is built.
+pub async fn check_builds(tx: &Tx<'_>, telo: &str) -> Result<(), Failure> {
+    let Some(contracts) = held_contracts(tx, telo).await? else { return Ok(()) };
+    if contracts.contains(&SOURCE_CONTRACT) {
+        return Ok(());
+    }
+    let detail = format!("telo {telo} answers no deploy contract that builds a source (generation {SOURCE_CONTRACT}).");
+    Err(Refusal::new(ProblemCode::TeloVersionUnsupported).detail(detail).with("minimum", Value::Null).into())
 }
 
 pub async fn answer(tx: &Tx<'_>, call: &Call<'_>, row: &DeploymentRow) -> Result<Answer, Failure> {

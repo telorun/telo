@@ -2,7 +2,7 @@ import type { Authorization } from "@telorun/deploy-protocol";
 import { openBrowser } from "../open-browser.js";
 import { deviceCodeSignIn, LOOPBACK_WAIT_MS, loopbackSignIn, type BrowserOpener, type SignInEvent } from "../sign-in/authorization-flows.js";
 import { DpopKey } from "../sign-in/dpop-key.js";
-import { readIssuerEndpoints, type IssuerEndpoints } from "../sign-in/issuer-metadata.js";
+import { endpointOf, readIssuerEndpoints, type IssuerEndpoints } from "../sign-in/issuer-metadata.js";
 import { failureCause } from "../sign-in/request-failure.js";
 import { accountFromIdToken, prefersDeviceCode, type RunnerSignIn } from "../sign-in/runner-sign-in.js";
 import { sameResource } from "../sign-in/runner-identity.js";
@@ -38,53 +38,79 @@ export interface OAuthDependencies {
   readonly credentials: DeployCredentialsFile | null;
   readonly env: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
+  /** Opens an authorization page; the system browser (`BROWSER`, else the platform's opener) when absent. */
+  readonly openBrowser?: BrowserOpener;
 }
 
-/** A token this long from its end is refreshed first. */
+/** A token this long from its end is refreshed first, unless the caller names a lifetime it needs. */
 const MIN_LIFETIME_MS = 60_000;
 
-/** The credential a stored grant gives for the host; `undefined` when none here covers it. */
-export async function storedOAuthCredential(host: DiscoveredHost, oauth: OAuthAuthorization, deps: OAuthDependencies, signal: AbortSignal): Promise<ControlPlaneCredential | undefined> {
-  const kept = await deps.signIn.grantCredential({ issuer: oauth.issuer, clientId: oauth.clientId, resource: oauth.resource, minLifetimeMs: MIN_LIFETIME_MS, signal }).catch((error: unknown) => {
+/** An access token a stored grant gives for a control plane, with the proofs that go with it. */
+export interface OAuthToken {
+  readonly accessToken: string;
+  readonly expiresAt: Date;
+  /** `DPoP` or `Bearer`, as the authorization server bound it. */
+  readonly tokenType: string;
+  /** A DPoP proof for one request; undefined for a token that is no DPoP one. */
+  proof(request: { htm: string; htu: string; nonce?: string }): string | undefined;
+}
+
+/** The token a stored grant gives for the host; `undefined` when none here covers it. */
+export async function storedOAuthToken(
+  host: DiscoveredHost,
+  oauth: OAuthAuthorization,
+  deps: OAuthDependencies,
+  signal: AbortSignal,
+  minLifetimeMs: number = MIN_LIFETIME_MS,
+): Promise<OAuthToken | undefined> {
+  const kept = await deps.signIn.grantCredential({ issuer: oauth.issuer, clientId: oauth.clientId, resource: oauth.resource, minLifetimeMs, signal }).catch((error: unknown) => {
     if (error instanceof SignInError) return { kind: "problem" as const, message: error.message };
     throw error;
   });
   if (kept?.kind === "credential") {
-    return {
-      source: `the sign-in at ${oauth.issuer}`,
-      fromEnvironment: false,
-      headers: (method, url, nonce) => ({ authorization: `DPoP ${kept.accessToken}`, dpop: kept.proof({ htm: method, htu: url, ...(nonce === undefined ? {} : { nonce }) }) }),
-    };
+    return { accessToken: kept.accessToken, expiresAt: kept.expiresAt, tokenType: "DPoP", proof: (request) => kept.proof(request) };
   }
   if (kept?.kind === "problem") {
-    throw new DeployError("ERR_DEPLOY_NOT_SIGNED_IN", `The sign-in at ${oauth.issuer} gave no token for ${host.address}: ${kept.message}. Run \`telo auth login ${host.address}\`.`, { address: host.address });
+    throw new DeployError(
+      "ERR_DEPLOY_NOT_SIGNED_IN",
+      `The sign-in at ${oauth.issuer} gave no token for ${host.address}: ${kept.message}. Run \`telo auth login ${host.address}\`.`,
+      { address: host.address, ...("unavailable" in kept && kept.unavailable ? { unavailable: true } : {}) },
+    );
   }
   if (!deps.credentials) return undefined;
   const key = grantKey(oauth.issuer, oauth.clientId);
   const grant = (await deps.credentials.read()).grants[key];
   if (!grant || !sameResource(grant.resources[host.address] ?? "", oauth.resource)) return undefined;
-  const token = await freshToken(grant, oauth, deps, signal, host.address);
-  return grantCredential(grant, token, oauth.issuer);
+  const token = await freshToken(grant, oauth, deps, signal, host.address, minLifetimeMs);
+  const dpop = token.tokenType.toLowerCase() === "dpop";
+  const dpopKey = dpop ? DpopKey.fromJwk(grant.dpopKey) : undefined;
+  return {
+    accessToken: token.token,
+    expiresAt: new Date(token.expiresAt),
+    tokenType: token.tokenType,
+    proof: (request) => dpopKey?.proof({ ...request, accessToken: token.token }),
+  };
 }
 
-function grantCredential(grant: DeployGrant, token: GrantAccessToken, issuer: string): ControlPlaneCredential {
-  const dpop = token.tokenType.toLowerCase() === "dpop";
-  const key = dpop ? DpopKey.fromJwk(grant.dpopKey) : undefined;
+/** The credential a stored grant gives for the host; `undefined` when none here covers it. */
+export async function storedOAuthCredential(host: DiscoveredHost, oauth: OAuthAuthorization, deps: OAuthDependencies, signal: AbortSignal): Promise<ControlPlaneCredential | undefined> {
+  const token = await storedOAuthToken(host, oauth, deps, signal);
+  if (!token) return undefined;
   return {
-    source: `the sign-in at ${issuer}`,
+    source: `the sign-in at ${oauth.issuer}`,
     fromEnvironment: false,
-    headers: (method, url, nonce): Record<string, string> =>
-      key
-        ? { authorization: `DPoP ${token.token}`, dpop: key.proof({ htm: method, htu: url, accessToken: token.token, ...(nonce === undefined ? {} : { nonce }) }) }
-        : { authorization: `Bearer ${token.token}` },
+    headers: (method, url, nonce): Record<string, string> => {
+      const proof = token.proof({ htm: method, htu: url, ...(nonce === undefined ? {} : { nonce }) });
+      return proof === undefined ? { authorization: `Bearer ${token.accessToken}` } : { authorization: `DPoP ${token.accessToken}`, dpop: proof };
+    },
   };
 }
 
 /** The grant's token for the resource, refreshed under the file's lock when it is about to end. */
-async function freshToken(grant: DeployGrant, oauth: OAuthAuthorization, deps: OAuthDependencies, signal: AbortSignal, address: string): Promise<GrantAccessToken> {
+async function freshToken(grant: DeployGrant, oauth: OAuthAuthorization, deps: OAuthDependencies, signal: AbortSignal, address: string, minLifetimeMs: number): Promise<GrantAccessToken> {
   const usable = (held: DeployGrant): GrantAccessToken | undefined => {
     const token = held.accessTokens[oauth.resource];
-    return token && Date.parse(token.expiresAt) - Date.now() > MIN_LIFETIME_MS ? token : undefined;
+    return token && Date.parse(token.expiresAt) - Date.now() > minLifetimeMs ? token : undefined;
   };
   const now = usable(grant);
   if (now) return now;
@@ -106,7 +132,7 @@ async function freshToken(grant: DeployGrant, oauth: OAuthAuthorization, deps: O
       { signal, timeoutMs: TOKEN_REQUEST_TIMEOUT_MS },
     );
     if (answer.kind === "unreachable") {
-      return { document, result: new DeployError("ERR_DEPLOY_NOT_SIGNED_IN", `${oauth.issuer} could not be reached to refresh the sign-in for ${address}: ${answer.cause}.`, { address }) };
+      return { document, result: new DeployError("ERR_DEPLOY_NOT_SIGNED_IN", `${oauth.issuer} could not be reached to refresh the sign-in for ${address}: ${answer.cause}.`, { address, unavailable: true }) };
     }
     if (answer.kind === "refused") {
       if (answer.error !== "invalid_grant") return { document, result: signedOut(`was refused a refresh: ${refusalText(answer)}`) };
@@ -169,7 +195,7 @@ export async function authorizeOAuth(
     granted = await loopbackSignIn(request, tokens, {
       signal,
       onEvent: options.onEvent,
-      openBrowser: options.openBrowser ?? ((url, onFailure) => openBrowser(url, { env: deps.env, onFailure })),
+      openBrowser: options.openBrowser ?? deps.openBrowser ?? ((url, onFailure) => openBrowser(url, { env: deps.env, onFailure })),
       waitMs: LOOPBACK_WAIT_MS,
     });
   }
@@ -239,13 +265,14 @@ export async function forgetGrantsOf(address: string, deps: OAuthDependencies): 
 /** RFC 7009; the reason it failed, which the caller says, else `undefined`. */
 async function revokeRefreshToken(endpoints: IssuerEndpoints, clientId: string, refreshToken: string, fetchImpl: typeof fetch): Promise<string | undefined> {
   try {
-    const response = await fetchImpl(endpoints.revocationEndpoint, {
+    const revocationEndpoint = endpointOf(endpoints, "revocationEndpoint");
+    const response = await fetchImpl(revocationEndpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ token: refreshToken, token_type_hint: "refresh_token", client_id: clientId }).toString(),
       signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
     });
-    return response.ok ? undefined : `${endpoints.revocationEndpoint} answered ${response.status}`;
+    return response.ok ? undefined : `${revocationEndpoint} answered ${response.status}`;
   } catch (error) {
     return failureCause(error);
   }

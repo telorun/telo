@@ -1,0 +1,12 @@
+units:
+  apps/agent: Added
+body: "The agent carries the session router and runs it on systemd machines: every
+  session host is routed through one edge route, `*.<base domain>`, to the router's
+  socket `/var/lib/telo-agent/router/edge.sock`, so sessions starting, stopping or
+  changing ports never reload the edge or cut another application's connection. The
+  router is the unit `telo-router-<sha256>.service`, restarted whenever it ends and
+  outliving the agent; a new router build takes over the listener without refusing a
+  connection. A session host is reported routed once the router has applied it.
+  `install.sh --uninstall` and `teardown` remove the router units and
+  `/var/lib/telo-agent/router`. A router restarted after the one it took over from has
+  ended now listens itself instead of exiting."

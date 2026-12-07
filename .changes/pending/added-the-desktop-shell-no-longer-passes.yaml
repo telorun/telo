@@ -1,0 +1,5 @@
+units:
+  apps/studio: Added
+body: The desktop shell no longer passes its webview's origins in `--allow-origin` to
+  the local server, which admits them itself; only the dev server's origin is passed, in
+  a development build.

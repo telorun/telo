@@ -7,7 +7,6 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { appsRoot } from "../package/app-home.js";
-import { nodeDirectory } from "../standalone/node-directory.js";
 
 /**
  * Where this distribution carries the browser entries the telo release ships
@@ -83,10 +82,9 @@ function unpack(fileName: string, bytes: Buffer, root: string): string {
   }
 }
 
-/** The package's own directory — `dist/browser-entries/` is two levels below it — or the
- *  `-node` archive's, which holds `browser-entries/` beside its bundle. */
+/** The package's own directory — `dist/browser-entries/` is two levels below it. */
 function packageDirectory(): string {
-  return nodeDirectory() ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 }
 
 /** The provider a distribution registers: the embedded entries of `sea` when it is

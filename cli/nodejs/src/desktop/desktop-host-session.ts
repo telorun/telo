@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { DesktopAdmission, type AdmissionRequest, type HostAnswer } from "./desktop-admission.js";
-import { userAppDirectory } from "./desktop-app-directory.js";
+import { desktopAppDirectory, suppliedDesktopStateDirectory } from "./desktop-app-directory.js";
 import { assertDesktopAvailable } from "./desktop-availability.js";
 import {
   ControlRefusal,
@@ -117,7 +117,7 @@ interface HeldTray {
 export async function startDesktopHost(options: DesktopHostOptions): Promise<DesktopHostStart> {
   await assertDesktopAvailable({ env: options.env });
   const { need } = options;
-  const appDirectory = userAppDirectory(need.identifier, { env: options.env });
+  const appDirectory = desktopAppDirectory(need.identifier, { env: options.env });
   if (!appDirectory) {
     throw new DesktopHostUnavailable(
       process.platform === "win32"
@@ -402,6 +402,8 @@ export class DesktopHostSession implements ControlHandler {
         origin: this.origin.origin,
         hostOrigin: this.hostOrigin.origin,
         webviewDirectory,
+        // A supplied directory is a store of its own on macOS too, apart from the installed app's.
+        ...(suppliedDesktopStateDirectory(this.options.env) ? { dataStoreName: lock.directory } : {}),
         showInDock: need.showInDock,
         ...(need.icon ? { icon: need.icon } : {}),
         windowStateFile: path.join(lock.directory, "window-state.json"),

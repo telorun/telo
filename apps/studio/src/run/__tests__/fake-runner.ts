@@ -1,11 +1,13 @@
+import type { DebugFrame } from "@telorun/debug-wire";
 import type { WorkspaceBridge } from "../../agent/types";
-import type { ResumeSecretScope, ResumeSecretStore, RunnerCredentials } from "../runner-credentials";
+import type { RunnerCredentials } from "../runner-credentials";
+import type { SessionControlPlane } from "../session-control-plane";
+import type { WorkspaceIdentity } from "../workspace-session";
 import {
   RunnerRefusal,
   SessionGoneError,
   type CreateSessionRequest,
   type CreatedSession,
-  type RunAdapter,
   type RunAppRequest,
   type RunEvent,
   type RunnerCapabilities,
@@ -72,8 +74,24 @@ export class FakeSession implements RunnerSession {
       })),
     };
   }
+  /** Set to refuse the next resumes as the runner would. */
+  resumeRefusal: Error | null = null;
+  deleted = false;
+  /** Each app's open debug stream: call it to deliver a frame. */
+  readonly debugStreams = new Map<string, (frame: DebugFrame) => void>();
+
   async resume() {
+    if (this.resumeRefusal) throw this.resumeRefusal;
     this.emit({ type: "status", status: { kind: "starting" } });
+  }
+  async delete() {
+    this.deleted = true;
+  }
+  debug(app: string, onFrame: (frame: DebugFrame) => void): () => void {
+    this.debugStreams.set(app, onFrame);
+    return () => {
+      if (this.debugStreams.get(app) === onFrame) this.debugStreams.delete(app);
+    };
   }
   async suspend() {
     this.emit({ type: "status", status: { kind: "suspended" } });
@@ -132,54 +150,70 @@ export class FakeSession implements RunnerSession {
   }
 }
 
-/** A runner holding sessions in memory, answering as the `/v1` contract does:
- *  a create with no identity mints a resume secret, an identity's create (its
- *  credentials send `Authorization: DPoP …`) is owned by the identity, and a
- *  session is reached only by its owner. */
+/** An account's sign-in: its credentials send `Authorization: DPoP <account>`. */
+export function fakeIdentity(account: string, issuer: string): WorkspaceIdentity {
+  return {
+    issuer,
+    credentials: () => ({ headers: async () => ({ authorization: `DPoP ${account}`, dpop: "proof" }) }),
+  };
+}
+
+/** A control plane's runner protocol holding sessions in memory, answering as
+ *  the `/v1` contract does: every session is the account's that created it,
+ *  and is reached only by that account. */
 export class FakeRunner {
   readonly creates: CreateSessionRequest[] = [];
   readonly sessions = new Map<string, FakeSession>();
-  /** Each session's owner: `identity`, or the resume secret. */
+  /** Each session's account. */
   readonly owners = new Map<string, string>();
   private minted = 0;
-  capabilities: RunnerCapabilities = {
-    displayName: "Fake",
-    description: "",
-    config: { schema: {} },
-    features: { io: ["tty", "streams"], ports: true, agents: ["authoring-agent"] },
-  };
+  capabilities: RunnerCapabilities;
 
-  readonly connection: RunnerConnection = {
-    baseUrl: "http://runner.test",
+
+  readonly connection: RunnerConnection;
+
+  constructor(
+    readonly address = "https://cp.test",
+    private readonly prefix = "s",
+  ) {
+    this.capabilities = {
+      displayName: "Fake",
+      description: "",
+      config: { schema: {} },
+      features: { io: ["tty", "streams"], ports: true, agents: ["authoring-agent"] },
+      identity: {
+        resource: address,
+        authorization_servers: [address],
+        dpop_bound_access_tokens_required: true,
+        dpop_signing_alg_values_supported: ["ES256"],
+      },
+    };
+    this.connection = this.connect();
+  }
+
+  private connect(): RunnerConnection {
+    return {
+    baseUrl: `${this.address}/runner`,
+    audience: this.address,
+    capabilities: async () => this.capabilities,
     createSession: async (request, options): Promise<CreatedSession> => {
       this.creates.push(request);
-      const id = `s${++this.minted}`;
+      const id = `${this.prefix}${++this.minted}`;
       this.sessions.set(id, new FakeSession(id, request.apps, request.agent ?? null));
-      if (options.credentials && (await this.callerOf(options.credentials)) === "identity") {
-        this.owners.set(id, "identity");
-        return { kind: "created", sessionId: id };
-      }
-      const secret = `secret-${id}`;
-      this.owners.set(id, `Bearer ${secret}`);
-      return { kind: "created", sessionId: id, resumeSecret: secret };
+      this.owners.set(id, await this.callerOf(options.credentials));
+      return { kind: "created", sessionId: id };
     },
     listSessions: async (workspace, credentials) => {
-      if ((await this.callerOf(credentials)) !== "identity") throw new RunnerRefusal(403, "identity_required", "identity only");
+      const caller = await this.callerOf(credentials);
       return [...this.sessions.keys()]
-        .filter((id) => this.owners.get(id) === "identity")
+        .filter((id) => this.owners.get(id) === caller)
         .map((id) => ({ sessionId: id, workspace, status: this.sessions.get(id)!.status.kind, lastActiveAt: "" }));
-    },
-    adoptSession: async (sessionId, resumeSecret, credentials) => {
-      if ((await this.callerOf(credentials)) !== "identity") throw new RunnerRefusal(403, "identity_required", "identity only");
-      if (this.owners.get(sessionId) !== `Bearer ${resumeSecret}`) return { kind: "gone" };
-      this.owners.set(sessionId, "identity");
-      return { kind: "adopted", sessionId };
     },
     session: (sessionId, credentials) => {
       const held = this.sessions.get(sessionId);
       const runner = this;
-      // Every route asks the credentials, as the http adapter does, and a
-      // session another owner holds answers like one that does not exist.
+      // Every route asks the credentials, as the http client does, and a
+      // session another account holds answers like one that does not exist.
       const guard = async <T>(work: (session: FakeSession) => Promise<T>): Promise<T> => {
         if (!held || (await runner.callerOf(credentials)) !== runner.owners.get(sessionId)) throw new SessionGoneError();
         return work(held);
@@ -199,26 +233,40 @@ export class FakeRunner {
         applyWorkspace: () => guard((s) => s.applyWorkspace()),
         subscribe: (onEvent) => (held ? held.subscribe(onEvent) : () => undefined),
         io: () => held!.io(),
+        delete: () =>
+          guard(async (s) => {
+            await s.delete();
+            runner.sessions.delete(sessionId);
+          }),
+        debug: (app, onFrame) => (held ? held.debug(app, onFrame) : () => undefined),
       };
     },
-  };
+    };
+  }
 
-  readonly adapter: RunAdapter<unknown> = {
-    id: "fake",
-    displayName: "Fake runner",
-    description: "",
-    configSchema: {},
-    defaultConfig: {},
-    validateConfig: () => [],
-    isAvailable: async () => ({ status: "ready" }),
-    fetchCapabilities: async () => this.capabilities,
-    connect: async () => this.connection,
-  };
+  /** How many times a session reached this control plane. */
+  connects = 0;
 
-  /** Who a request with these credentials is: `identity`, or its bearer. */
+  /** This control plane as a workspace's session reaches it, signed in as
+   *  `account`; with null, signed out. */
+  controlPlane(account: string | null = "ada", name = "Acme"): SessionControlPlane {
+    return {
+      key: this.address,
+      name,
+      connect:
+        account === null
+          ? null
+          : async () => {
+              this.connects++;
+              return { connection: this.connection, identity: fakeIdentity(account, this.address) };
+            },
+    };
+  }
+
+  /** Which account a request with these credentials is. */
   async callerOf(credentials: RunnerCredentials): Promise<string> {
-    const { authorization = "" } = await credentials.headers({ method: "GET", url: "http://runner.test/v1/sessions" });
-    return authorization.startsWith("DPoP ") ? "identity" : authorization;
+    const { authorization = "" } = await credentials.headers({ method: "GET", url: `${this.address}/runner/v1/sessions` });
+    return authorization.replace(/^DPoP /, "");
   }
 
   /** Forget a session, as retention does. */
@@ -239,24 +287,11 @@ export const emptyBridge: WorkspaceBridge = {
 };
 
 export function app(name: string, ports: number[] = []): SessionAppSpec {
-  return { name, entryRelativePath: `${name}/telo.yaml`, ports: ports.map((port) => ({ port, protocol: "http", transport: "tcp", exposure: "network" })) };
+  return { name, entryRelativePath: `${name}/telo.yaml`, ports: ports.map((port) => ({ port, env: "PORT", protocol: "http", transport: "tcp", exposure: "network" })) };
 }
 
 /** Let queued promise work settle. */
 export async function settle(): Promise<void> {
   for (let i = 0; i < 10; i++) await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-/** Resume secrets held in memory, as a host's store holds them. */
-export function memoryResumeSecretStore(): ResumeSecretStore {
-  const held = new Map<string, string>();
-  const key = (scope: ResumeSecretScope) => JSON.stringify([scope.runner, scope.workspaceKey]);
-  return {
-    read: async (scope) => held.get(key(scope)) ?? null,
-    write: async (scope, secret) => {
-      if (secret === null) held.delete(key(scope));
-      else held.set(key(scope), secret);
-    },
-  };
 }

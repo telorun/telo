@@ -56,6 +56,35 @@
       }
     },
     {
+      "name": "validation-failed-422-2",
+      "request": "createTarget",
+      "body": {
+        "name": "eu-1",
+        "baseDomains": [
+          "telo.lab.internal"
+        ]
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "errors": [
+            {
+              "pointer": "/body/baseDomains/0",
+              "code": "invalid",
+              "message": "is the control plane's own host (telo.lab.internal), which only the target of the machine it runs on may hold while its authority signs the certificates of other machines"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "idempotency-key-required",
       "request": "restart",
       "parameters": {
@@ -88,6 +117,25 @@
           "title": "unauthorized",
           "status": 401,
           "code": "unauthorized"
+        }
+      }
+    },
+    {
+      "name": "origin-not-allowed",
+      "request": "getAccess",
+      "headers": {
+        "Origin": "https://studio.attacker.example"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "origin not allowed",
+          "status": 403,
+          "code": "origin_not_allowed"
         }
       }
     },
@@ -280,7 +328,7 @@
       }
     },
     {
-      "name": "placement-required-422-11",
+      "name": "placement-required-422-13",
       "request": "drainTarget",
       "parameters": {
         "target": "tgt_1111111111111111111111"
@@ -702,6 +750,35 @@
       }
     },
     {
+      "name": "archive-missing-409-30",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "source",
+          "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "archive missing",
+          "status": 409,
+          "code": "archive_missing",
+          "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+        }
+      }
+    },
+    {
       "name": "archive-digest-mismatch",
       "request": "putArchive",
       "parameters": {
@@ -862,7 +939,7 @@
       }
     },
     {
-      "name": "telo-version-unsupported-422-34",
+      "name": "telo-version-unsupported-422-37",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -877,6 +954,38 @@
         },
         "runtime": {
           "telo": "0.150.0+unreleased"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "telo version unsupported",
+          "status": 422,
+          "code": "telo_version_unsupported",
+          "minimum": null
+        }
+      }
+    },
+    {
+      "name": "telo-version-unsupported-422-38",
+      "request": "createDeployment",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "headers": {
+        "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+      },
+      "body": {
+        "version": {
+          "type": "source",
+          "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+        },
+        "runtime": {
+          "telo": "0.150.0"
         }
       },
       "response": {
@@ -1107,7 +1216,7 @@
       }
     },
     {
-      "name": "internal-error-503-44",
+      "name": "internal-error-503-48",
       "request": "getAccess",
       "response": {
         "status": 503,
@@ -1165,6 +1274,18 @@
         }
       },
       "pointer": "/version/type"
+    },
+    {
+      "name": "source-with-its-archive",
+      "definition": "CreateDeployment",
+      "value": {
+        "version": {
+          "type": "source",
+          "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "archive": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "pointer": "/version/archive"
     },
     {
       "name": "telo-range",
@@ -1340,18 +1461,6 @@
         "domain": "*.example.com"
       },
       "pointer": "/domain"
-    },
-    {
-      "name": "trust-without-claims",
-      "definition": "CreateTrust",
-      "value": {
-        "type": "oidc",
-        "name": "ci",
-        "issuer": "https://ci.example.com",
-        "claims": {},
-        "role": "deployer"
-      },
-      "pointer": "/claims"
     },
     {
       "name": "trust-of-a-github-claim-map",

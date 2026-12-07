@@ -1,0 +1,5 @@
+units:
+  cli: Fixed
+body: telo deploy --create --project <name> creates the project it names when the
+  control plane has none of that name, as its own refusal advises, instead of refusing
+  it as unknown; a name that is no slug (an id) is still refused.

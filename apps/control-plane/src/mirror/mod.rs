@@ -38,6 +38,8 @@ pub struct Mirror {
     pub(crate) plain_sources: bool,
     /// Registries a test stands in for: each one's name, and the origin asked in its place.
     stand_ins: Vec<(String, String)>,
+    /// Where a package of npm's default registry is asked in its place, ending in `/`.
+    package_upstream: Option<url::Url>,
 }
 
 /// Why something is not to be had.
@@ -93,6 +95,7 @@ impl Mirror {
         sources: HttpClient,
         plain_sources: bool,
         stand_ins: Vec<(String, String)>,
+        package_upstream: Option<url::Url>,
     ) -> Self {
         Self {
             registries,
@@ -101,6 +104,7 @@ impl Mirror {
             unreachable: Mutex::default(),
             plain_sources,
             stand_ins,
+            package_upstream,
         }
     }
 

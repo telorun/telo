@@ -1,0 +1,6 @@
+units:
+  apps/authoring-agent: Added
+body: "The primer says every Telo runtime resolves *.localhost to loopback itself, and
+  that a supplied TELO_HOST_DESKTOP_STATE_DIR stands for a desktop app per-user
+  directory as a whole: its own lock and host files in desktop-host/ and state in
+  state/."

@@ -1,0 +1,8 @@
+units:
+  cli: Added
+body: The musl telo executables run on a bare musl system such as Alpine with nothing
+  installed (no libstdc++ or libgcc_s) and still load native controllers. The release
+  carries a standalone executable for arm64 musl,
+  telo-<version>-linux-arm64-musl.tar.gz, which install.sh installs and telo package
+  --platform linux/arm64/musl packages into; telo-<version>-linux-arm64-musl-node.tar.gz
+  is no longer published.

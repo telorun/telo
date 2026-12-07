@@ -97,7 +97,7 @@ source: ./child/telo.yaml
 }
 
 const prepare = (entry: string): Promise<DeployPrepareDocument> =>
-  prepareClosure({ entry, platform: PLATFORM, output: dir, log: createLogger(false), report: () => {} });
+  prepareClosure({ entry, platform: PLATFORM, output: dir, contract: 1, log: createLogger(false), report: () => {} });
 
 const listing = (): string[] =>
   fs
@@ -160,6 +160,14 @@ describe("a prepared closure", () => {
     expect(fs.existsSync(path.join(dir, "closure.json"))).toBe(false);
   });
 
+  it("places a nested entry's diagnostics against app, whatever marker lies below it", async () => {
+    unpackedArchive();
+    write("app/apps/telo-workspace.yaml", "telo: 0.143.0\n");
+    const document = await prepare(write("app/apps/x/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\ntargets: [!ref nothing]\n"));
+    expect(document.diagnostics.length).toBeGreaterThan(0);
+    expect(document.diagnostics.map((d) => d.file)).toEqual(Array(document.diagnostics.length).fill("apps/x/telo.yaml"));
+  });
+
   it("is refused for a kind only a crate build delivers, and for a bundle the archive lacks", async () => {
     const crate = await prepare(unpackedArchive('["pkg:cargo/acme-task?local_path=./rust#Task"]'));
     expect(crate.refusals.map((refusal) => refusal.code)).toEqual(["ERR_DEPLOY_CONTROLLER_NOT_PORTABLE"]);
@@ -196,15 +204,32 @@ describe("the machine contract", () => {
     expect(refused).toMatchObject({ status: 1, document: { ok: false, archive: null, application: null } });
   });
 
+  it("places a generation 2 build's diagnostics against --root, whatever marker lies below it", async () => {
+    const broken = "kind: Telo.Application\nmetadata: { name: App }\ntargets: [!ref missing]\n";
+    for (const [tree, marker] of [["bare", undefined], ["marked", "src/apps/telo-workspace.yaml"]] as const) {
+      const manifest = write(`${tree}/src/apps/x/telo.yaml`, broken);
+      if (marker) write(`${tree}/${marker}`, "telo: 0.143.0\n");
+      const built = await invoke("build", manifest, "--contract", "2", "--root", path.join(dir, tree, "src"), "--output", path.join(dir, `${tree}-out`));
+      expect(built.status, tree).toBe(1);
+      expect(built.document.diagnostics.map((diagnostic: { file: string }) => diagnostic.file), tree).toEqual(
+        Array(built.document.diagnostics.length).fill("apps/x/telo.yaml"),
+      );
+      expect(built.document.diagnostics.length, tree).toBeGreaterThan(0);
+    }
+  });
+
   it("refuses with 2 and no document an unknown generation or an invocation outside the contract", async () => {
     const manifest = write("ok/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\n");
     const target = ["--platform", "linux/amd64", "--abi", "node-137"];
     write("full/file", "x");
     for (const args of [
-      ["build", manifest, "--contract", "2", "--output", path.join(dir, "a")],
+      ["build", manifest, "--contract", "3", "--output", path.join(dir, "a")],
       ["build", "ok/telo.yaml", "--contract", "1", "--output", path.join(dir, "b")],
       ["build", manifest, "--contract", "1", "--output", path.join(dir, "full")],
       ["build", manifest, "--contract", "1", "--output", path.join(dir, "c"), "--verbose"],
+      ["build", manifest, "--contract", "2", "--output", path.join(dir, "g")],
+      ["build", manifest, "--contract", "2", "--root", path.join(dir, "elsewhere"), "--output", path.join(dir, "h")],
+      ["build", manifest, "--contract", "1", "--root", dir, "--output", path.join(dir, "i")],
       ["prepare", "--contract", "1", "--entry", "oci://ghcr.io/acme/app@1.0.0", "--output", path.join(dir, "d"), ...target],
       ["prepare", "--contract", "1", "--entry", "../app/telo.yaml", "--output", path.join(dir, "e"), ...target],
       ["prepare", "--contract", "1", "--entry", "app/telo.yaml", "--output", path.join(dir, "f"), ...target],

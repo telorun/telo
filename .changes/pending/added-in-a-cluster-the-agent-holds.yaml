@@ -1,0 +1,15 @@
+units:
+  apps/agent: Added
+body: "In a cluster the agent holds rights inside a namespace only in the namespaces it
+  makes: it binds the ClusterRole `kubernetes.namespaceRole` to its own ServiceAccount
+  by a RoleBinding `agent` in each, made under `restricted` before anything in it is
+  watched, and puts the binding back where it is refused. Nothing namespaced is watched
+  across the cluster, and `cluster_rights` asks the per-namespace rights in
+  `<prefix>-state`, names each right it lacks or holds beyond the chart's, and proves
+  confinement by a dry run of the binding in `kube-system`. A preparation's archive read
+  and result carry its own token (Secret `prepare-<hash>`), refused without it. The
+  agent updates itself by moving its own Deployment to the release's signed image index,
+  rolled back if the new pod is not ready in time, and answers readiness at `GET
+  /readyz` on port 8090. Breaking: `kubernetes.image.reference` is gone — the agent's
+  own image is its pod's annotation `deploy.telo.run/image`, given as `TELO_AGENT_IMAGE`
+  — and `kubernetes.namespaceRole` is required."

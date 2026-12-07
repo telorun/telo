@@ -8,7 +8,7 @@ const line = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\
 
 const tunnel = startShareTunnel({
   tunnelUrl: tunnelUrl!,
-  runnerUrl: "https://runner.test",
+  resource: "https://runner.test",
   credentials: new TestCredentialProvider(),
   ports: [{ name: "http", port: Number(port) }],
   onEvent: line,

@@ -1,7 +1,7 @@
 import { violations, type Deployment } from "@telorun/deploy-protocol";
 import { output } from "../output.js";
 import { ControlPlaneRefusal, notFound } from "./deploy-error.js";
-import { deploymentLine, followDeployment, printOutcome, printScope, succeeded } from "./deploy-report.js";
+import { deploymentLine, followDeployment, printOutcome, printScope, succeeded, versionText } from "./deploy-report.js";
 import type { DeploySession, Located } from "./deploy-session.js";
 
 /**
@@ -123,7 +123,8 @@ export async function showDeployment(session: DeploySession, operand: string, id
     if (commit) out.line(`  commit      ${commit}${gitIgnoredFiles ? ` + ${gitIgnoredFiles} git-ignored files` : ""}${dirty ? " (dirty)" : ""}`);
     if (path) out.line(`  path        ${path}`);
   }
-  out.line(`  version     ${deployment.version.type === "archive" ? deployment.version.digest : `${deployment.version.ref}@${deployment.version.version}`}`);
+  out.line(`  version     ${versionText(deployment.version)}`);
+  if (deployment.version.type === "source" && deployment.version.archive) out.line(`  built       ${deployment.version.archive}`);
   if (deployment.origin) out.line(`  origin      ${deployment.origin.address} ${deployment.origin.deploymentId}${deployment.origin.stage ? ` (${deployment.origin.stage})` : ""}`);
   if (deployment.sourceDeploymentId) out.line(`  repeats     ${deployment.sourceDeploymentId}`);
   out.line(`  created     ${deployment.createdAt} by ${deployment.createdBy.name ?? deployment.createdBy.id}`);

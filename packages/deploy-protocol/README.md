@@ -29,7 +29,8 @@ A control plane has one **address**: `https://host[:port][/path]`, `http` only w
 
 - `address` must equal the address asked. A client that finds another refuses the host and sends it nothing (`ERR_DEPLOY_CONTROL_PLANE_MISMATCH` in the CLI).
 - `generations[].url` must be of the address's origin, else the host is refused (`ERR_DEPLOY_CONTROL_PLANE_UNRECOGNIZED`), as is an answer that is no `Discovery`. Every path below is relative to it. A client uses the highest generation both know; with none it refuses (`ERR_DEPLOY_PROTOCOL_UNSUPPORTED`).
-- `features` and `versionTypes` say what the host serves (§4). `archives` is advertised exactly when `versionTypes` holds `archive`.
+- `features` and `versionTypes` say what the host serves (§4). `archives` is advertised exactly when `versionTypes` holds `archive`; `source` is advertised only with `archives`, whose routes carry source archives too.
+- `runner`, present exactly when `features` holds `sessions`, is where the host serves the runner protocol (`@telorun/runner-protocol`): editor sessions, under the same accounts, so a client needs one address for deploying and editing. It is of the address's origin and ends in `/`. A target takes sessions while its capability `sessions` is available and `Target.sessions.max` is above its running ones; every target starts at `max` 0, so an administrator turns sessions on per target with `updateTarget`'s `sessions`, and lowering `max` stops none.
 - A redirect is never followed, by discovery or by any request.
 
 ## 3. Credentials
@@ -43,7 +44,7 @@ A control plane has one **address**: `https://host[:port][/path]`, `http` only w
 | `token` | none | the client holds a deploy token |
 | `sign-in-code` | `url` | `POST { code }` (`SignInCodeExchange`) → 200 `IssuedToken`. A code is made on the host, works once, for 15 minutes; one that is used, old or unknown is 401 `unauthorized`. |
 | `id-token` | `url` | `POST { token }` (`IdTokenExchange`), an OpenID Connect identity token, one of whose `aud` values is the host's address (compared after §2's normalization) → 200 `IssuedToken`, short-lived. No trust that matches is 401 `unauthorized`. |
-| `oauth` | `issuer`, `clientId`, `resource`, `scopes` | authorization code with PKCE, or a device code, at `issuer` for `resource`; the access token is sent as the server bound it (`Bearer`, or `DPoP` with a proof per request, RFC 9449) |
+| `oauth` | `issuer`, `clientId`, `resource`, `scopes` | authorization code with PKCE, or a device code, at `issuer` for `resource`; the access token is sent as the server bound it (`Bearer`, or `DPoP` with a proof per request, RFC 9449). A host that is its own `issuer` is §3.4's authorization server. |
 
 Both `url`s are of the address's origin. The exchanges take no credential and no `Idempotency-Key`: they answer a secret once. **A client sends an identity token only to a host whose address one of its `aud` values names**, as it sends a deploy token only to its own address (§3.2).
 
@@ -55,12 +56,14 @@ Both `url`s are of the address's origin. The exchanges take no credential and no
 | --- | --- | --- |
 | `tdt_` | deploy token | every request below |
 | `tet_` | enrollment token | an agent enrolling at a target; single-use, 15 minutes |
-| `tsc_` | sign-in code | the exchange of §3.1 |
+| `tsc_` | sign-in code | the exchange of §3.1, and the host's sign-in page (§3.4) |
+| `tin_` | set-password invite | the host's sign-in page alone, as `/sign-in?invite=`; single-use, 15 minutes |
+| `trt_` | refresh token | the host's token and revocation endpoints alone (§3.4), never as `Authorization`: `Bearer trt_…` is 401 `unauthorized` |
 
 - `address` is the one host the token is for, normalized. `ca` is the lowercase hex SHA-256 of that host's CA certificate (DER), for a host no public CA vouches for: a client pins it for that host, and trusts it for nothing else. `secret` is 32 random bytes, unpadded base64url.
 - **A client holding a `ca` makes a root of it before it sends anything.** It fetches `GET /.well-known/telo-ca.pem` at the address's origin, verifying nothing and sending no credential: a PEM file of at most 64 KiB. It takes the one certificate in it whose SHA-256 (DER) is `ca` as its only root, and only then connects with the credential, the host's name and the certificate's times verified as ever. A file that holds no such certificate, or cannot be had, is a host that cannot be verified, and it is sent nothing. A host whose tokens carry no `ca` answers 404.
 - A reader refuses anything else: padding, another alphabet, text that is cut short, an address that is not normalized, a wrong length. Members it does not know are ignored. No message quotes a token.
-- A deploy token is sent whole, as `Authorization: Bearer <token>`. **A token whose `address` is not the host's is never sent to it**, whatever a file or a flag says. A host keeps only a SHA-256 of `secret`.
+- A deploy token is sent whole, as `Authorization: Bearer <token>`. **A token whose `address` is not the host's is never sent to it**, whatever a file or a flag says — a refresh token whose `address` is not its issuer's included. A host keeps only a SHA-256 of `secret`.
 - A deploy token stops working at its end, after 90 days unused, or when it is revoked, whichever comes first. Every other kind as a credential is 401 `unauthorized`.
 - A variable may hold several tokens, separated by whitespace, one per kind and address; each is sent only to its own.
 
@@ -81,6 +84,18 @@ Both `url`s are of the address's origin. The exchanges take no credential and no
 - `getAccess` says what the credential may do. Where roles differ by project its `role` is null and `Project.role` gives each.
 - What the caller may not see does not exist: 404, never 403.
 
+### 3.4 A host that is its own authorization server
+
+A control plane that lists `{ "type": "oauth", "issuer": <its address>, "clientId": "studio", "resource": <its address>, "scopes": [] }` is an OAuth 2.1 authorization server for its own accounts, its metadata at `GET /.well-known/oauth-authorization-server` (RFC 8414, the segment inserted before the address's path), its endpoints below the address: `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` (RFC 7009), `/oauth/device/code` (RFC 8628), `/oauth/jwks` and `/sign-in`.
+
+- **PKCE with `S256` only**; `plain` and a request without a challenge are refused. Grants: `authorization_code`, `refresh_token`, `urn:ietf:params:oauth:grant-type:device_code`.
+- **Every token is DPoP-bound** (RFC 9449, `ES256`): each token request carries a proof, and an access token is sent as `Authorization: DPoP <token>` with a proof naming `htm`, `htu` (no query or fragment), `iat` and `ath`. A proof without the host's current nonce is answered `use_dpop_nonce` with `DPoP-Nonce`. A DPoP-bound token sent as `Bearer` is refused.
+- **An audience only by resource indicator** (RFC 8707): every token request names one `resource`, the host's address or another origin the host vouches for; an access token is a JWT (`at+jwt`) for that one audience, valid 300 seconds, its keys at `/oauth/jwks` (the signing key in use and the one before).
+- **A refresh token is never rotated.** It ends 14 days after its last use, 90 days after its sign-in, when it is revoked, and when its account goes or no longer has a grant; an access token stops with it.
+- **Redirects** are the host's own origin, the origins it lists, and an RFC 8252 loopback (`http://127.0.0.1:<port>`, `http://[::1]:<port>`); a request redirecting anywhere else is answered with a page, never a redirect. A request from a page whose `Origin` the host does not admit is 403 `origin_not_allowed` at the token, revocation and device endpoints and below the generation's `url`.
+- `/sign-in` takes `request` (an authorization or verification in progress), `code` (a `tsc_` sign-in code, or a device's user code), `user_code` (RFC 8628's `verification_uri_complete`) and `invite` (`tin_`). Neither the page nor any endpoint sets a cookie.
+- An account's role and limits are §3.3's, read again at every request.
+
 ## 4. Features
 
 A request of no feature is **required**. A minimal host implements ten: discovery and the nine of *Required* in §15. Everything else is advertised, whole: a host that lists a feature serves every request of it, and answers 404 `feature_unsupported` to the others. **A client never sends what is not advertised**: it refuses first, naming the feature (`ERR_DEPLOY_FEATURE_UNSUPPORTED`). The set is open; a client ignores features it does not know. A host that advertises `restore` or `domains` also advertises what they lead to: `suspend`, and `addresses`.
@@ -94,7 +109,7 @@ A request of no feature is **required**. A minimal host implements ten: discover
 | `stages.order` | reordering stages | `setStageOrder` |
 | `stages.protected` | protected stages | `/body/protected` of `createStage`, `updateStage` |
 | `apps.create` | creating, changing and deleting apps, and adding one to a stage or taking it out | `createApp`, `getApp`, `updateApp`, `deleteApp`, `listEnvironments`, `createEnvironment`, `deleteEnvironment` |
-| `archives` | versions of type `archive`: uploading, asking for and reading archives | `headArchive`, `putArchive`, `getArchive`, `/body/version` (`type` `archive`) of `createDeployment` |
+| `archives` | versions of type `archive`, and of type `source` where `versionTypes` holds it: uploading, asking for and reading archives | `headArchive`, `putArchive`, `getArchive`, `/body/version` (`type` `archive`) of `createDeployment`, `/body/version` (`type` `source`) of `createDeployment` |
 | `teloVersions` | listing telo releases, and the registry mirror holding them | `listTeloVersions` |
 | `variables` | variables | `listVariables`, `writeVariables` |
 | `variables.erase` | erasing recorded values | `/body/eraseRecorded` of `writeVariables` |
@@ -118,6 +133,7 @@ A request of no feature is **required**. A minimal host implements ten: discover
 | `baseDomains` | base domains | `listBaseDomains`, `createBaseDomain`, `getBaseDomain`, `deleteBaseDomain`, `verifyBaseDomain` |
 | `targets` | targets and their agents | `listTargets`, `createTarget`, `getTarget`, `updateTarget`, `deleteTarget`, `testTarget`, `createEnrollment`, `revokeAgent` |
 | `targets.drain` | draining a target: moving everything that runs there to another | `drainTarget`, `undrainTarget`, `listTargetEnvironments`, `listForwards` |
+| `sessions` | editor sessions: the runner protocol at `Discovery.runner`, how many each target takes, and those placed on it | `listTargetSessions`, `/body/sessions` of `updateTarget` |
 | `tokens` | deploy tokens | `listTokens`, `createToken`, `revokeToken` |
 | `trusts` | identity token trusts | `listTrusts`, `createTrust`, `deleteTrust` |
 | `defaultPlacement` | the default placement | `getDefaultPlacement`, `setDefaultPlacement`, `clearDefaultPlacement` |
@@ -155,13 +171,14 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | `idempotency_key_required` | 400 | The request creates a deployment and carries no `Idempotency-Key`, or one that is not 1 to 255 printable ASCII characters. | none | no |
 | `unauthorized` | 401 | No credential, or one that is not valid here: unknown, expired, revoked, used. `WWW-Authenticate` says which schemes are. | none | no |
 | `insufficient_role` | 403 | The credential may see this and may not do it. | `requiredRole`: the role that may; `stageId`: the protected or excluded stage, null otherwise | no |
+| `origin_not_allowed` | 403 | The request came from a page whose `Origin` the host does not admit. | none | no |
 | `not_found` | 404 | There is no such thing, or the caller may not see it. | none | no |
 | `feature_unsupported` | 404 | The host does not serve the request, or the member, query parameter or variant it carries. | `feature`: the feature that would advertise it, null when none would | no |
 | `stage_required` | 422 | No stage was named and the project has no default. | `stages`: `[{ id, name, slug }]`, every stage of the project the caller may see | no |
 | `slug_taken` | 409 | Another live one of the same parent has the name. | none | no |
 | `app_source_mismatch` | 409 | The source named is not the one recorded: it looks like another app, moved or renamed. | `apps`: `[{ id, name, slug, source }]`, the apps it may be | no |
 | `placement_required` | 422 | No placement was named and the host cannot choose, or the one named cannot take it. | none | no |
-| `environment_suspended` | 409 | The environment is suspended and takes no deployment. | none | no |
+| `environment_suspended` | 409 | The environment was suspended by `suspend` or a restore and takes no deployment; one the user closed (`finished`) takes it and opens. | none | no |
 | `environment_exists` | 409 | The app is in that stage already; or an environment, or a stage naming a target, stands in the way of a removal. | `environmentIds`: the environments, as far as the caller may see them | no |
 | `target_hosts_control_plane` | 409 | The target is the machine the host runs on, which is removed with the host alone. | none | no |
 | `current_deployment_missing` | 409 | Nothing serves yet. | none | no |
@@ -176,13 +193,13 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | `base_domain_in_use` | 409 | The base domain is another's, overlaps one, or still has addresses or a target. | none | no |
 | `domain_not_assignable` | 422 | A domain cannot be that need's. `errors` gives each one's reason: `domain_not_found`, `domain_unverified`, `domain_type_mismatch`, `custom_domains_not_declared`, `assigned_to_other_need`. | none | no |
 | `volume_attached` | 409 | The volume is attached to a need, or the need named has one. | `need`: the need | no |
-| `archive_missing` | 409 | The project does not hold the archive: upload it and send the request again. | `digest`: the archive | no |
+| `archive_missing` | 409 | The project does not hold the archive, or the source archive, a version names: upload it and send the request again. | `digest`: the archive | no |
 | `archive_digest_mismatch` | 422 | The bytes are not the archive named, or no archive at all. | `actualDigest`: what they are, null when no archive | no |
 | `archive_too_large` | 413 | The archive exceeds a bound: 100 MiB compressed, 512 MiB unpacked, 20 000 entries. | none | no |
 | `version_unavailable` | 422 | The version cannot be found or read, or, where it must be prepared again, is no longer kept. | none | no |
 | `version_type_unsupported` | 422 | The host does not deploy versions of this type. | `versionTypes`: the types it does | no |
 | `telo_version_required` | 422 | No telo was named and no earlier deployment has one. | none | no |
-| `telo_version_unsupported` | 422 | The host cannot run this telo. | `minimum`: the lowest it can, null when that is not the reason | no |
+| `telo_version_unsupported` | 422 | The host cannot run this telo, or the version is a source and the telo answers no deploy contract that builds one. | `minimum`: the lowest it can, null when that is not the reason | no |
 | `release_signature_invalid` | 422 | The telo release named does not verify against Telo's release keys. | none | no |
 | `release_older` | 409 | The release is older than what is installed. | none | no |
 | `version_mismatch` | 412 | The resource is not at the version `If-Match` names: read it again. | `currentVersion`: where it is, null when it has none | no |
@@ -218,11 +235,14 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | restart | the current | as recorded there | `restart` | the current |
 | a changed address | the current | as recorded there | `addresses` | the current |
 | resume, when nothing is left to start | the current | now | `resume` | the current |
+| resume of an environment its target reports `finished` (§9) | the current | as recorded there | `resume` | the current |
 | a drain moving it to another target | the current | as recorded there | `drain` | the current |
 
 Values are the variables, need values, CPU, memory and timeouts. Addresses, volumes and the instance count are the environment's own, as they are when a deployment is applied, and no operation brings earlier ones back. Writing a value deploys nothing, except that a domain which becomes a need's address is a rollout. `provenance` of the version goes with it.
 
-**Version** is `{ type: "archive", digest }`, an archive the project holds (else `archive_missing`), or `{ type: "oci", version, ref?, integrity? }`, a published application: `version` a tag or a manifest digest, `ref` the app's own when left out, and `integrity` refuses anything else. A type that is not in `versionTypes` is `version_type_unsupported`. Responses carry what a tag resolved to.
+**Version** is `{ type: "archive", digest }`, an archive the project holds (else `archive_missing`), `{ type: "source", digest }`, a source archive the project holds (else `archive_missing`; one held as the other kind is `version_unavailable`), or `{ type: "oci", version, ref?, integrity? }`, a published application: `version` a tag or a manifest digest, `ref` the app's own when left out, and `integrity` refuses anything else. A type that is not in `versionTypes` is `version_type_unsupported`. Responses carry what a tag resolved to.
+
+**A source version** is the workspace as it is edited (`@telorun/application-archive`'s source archive), built into an application archive by the deployment's telo through Telo's deploy contract generation 2, then prepared as an archive is. A telo that answers no generation 2 is `telo_version_unsupported` (`minimum` null): refused where the host knows the release's contracts at the request, otherwise the deployment's outcome while it is resolving, before anything is built or prepared. The response's `archive` is the application archive built from it, null until it is built; the host keeps it as an archive of the project, so `getArchive` reads it. One source on one telo and kernel is built once per project: another environment, a redeploy, a rollback or a drain of it takes the archive built before. `provenance.path` is held to the app's `source.path` (§8.2); a source names no application, so its name is not.
 
 **Runtime.** A request sends `{ telo, kernel? }`, an exact release or a build's unreleased identity `X+unreleased`; a response carries `{ telo, kernel, artifacts }`, resolved by the host from the signed release, or for `X+unreleased` from the unreleased image the host runs, and fixed for that deployment. A host that runs no unreleased image refuses `X+unreleased` as `telo_version_unsupported` with `minimum` null, and never lists it among `teloVersions`. `kernel` is an open string, `node` when left out and today's only value; `artifacts` is open by `type`, and whoever runs it takes the first it can. Left out of a deploy, the runtime is the environment's latest deployment's, else the app's latest; with neither, `telo_version_required`. A redeploy, a rollback and a restart repeat the runtime of the deployment they name.
 
@@ -270,6 +290,7 @@ An archive whose `telo-archive.json` names an application other than the app's `
 | `preparation_failed` | app | The version could not be prepared: an error of its check (`diagnostics`), or of fetching and building what it needs. | The version could not be prepared. |
 | `import_unreachable` | app | A module or file the version needs cannot be fetched from where it is prepared. | Something the app imports could not be fetched. |
 | `telo_release_unavailable` | placement | The telo release cannot be obtained. | The telo version of this deployment could not be obtained. |
+| `telo_version_unsupported` | app | The version is a source, and its telo answers no deploy contract that builds one (generation 2). Told before anything is prepared. | The telo of this deployment cannot build the app from its source. |
 | `target_unreachable` | placement | Where it runs does not answer. | The place this environment runs on could not be reached. |
 | `agent_unsupported` | placement | The agent there is of a generation the host no longer works with, or cannot do what is asked. | The place this environment runs on needs an update. |
 | `apply_failed` | placement | It could not be put in place. | The release could not be put in place. |
@@ -281,6 +302,9 @@ An archive whose `telo-archive.json` names an application other than the app's `
 | `rollout_timeout` | app | No instance became healthy in time. | The app's instances did not become ready in time. |
 | `instance_start_failed` | placement | An instance could not be started at all. | An instance of the app could not be started. |
 | `routing_unavailable` | placement | A public address cannot be routed there. | The app declares a public address, and it cannot be routed where this environment runs. |
+| `sessions_unavailable` | placement | The target takes no editor sessions: it has no base domain, or no certificate that covers every host below it. | This target cannot take editor sessions. |
+| `shares_unavailable` | placement | The target serves no shares: it has no base domain, no certificate that covers every host below it, or runs no share relay. | This target cannot serve shared runs. |
+| `desktop_host_unavailable` | placement | The app opens windows, and the target runs no desktop apps. | This app opens windows, and the place it would run shows none. |
 | `public_url_unreachable` | placement | The address is routed and does not answer from outside: DNS or a certificate. | The app runs, and its public address does not answer. |
 
 <!-- end outcomes -->
@@ -293,7 +317,8 @@ An archive whose `telo-archive.json` names an application other than the app's `
 
 - `configurationChanged` names what is saved and not deployed: variables, need paths, resources, volumes. It is null when the current deployment holds everything, and without one. All lists empty means the host knows that something changed and not what.
 - `replicas` changes in place (`scale`): no deployment, no restart. `scaleStatus` follows it.
-- **Suspended**, an environment runs nothing, keeps everything and takes no deployment (`environment_suspended`). Its queued deployment is canceled; a running one finishes first.
+- **Suspended**, an environment runs nothing, keeps everything and takes no deployment (`environment_suspended`). Its queued deployment is canceled; a running one finishes first. `suspendedReason` says why: `requested` (`suspend`), `restored` (a restore) or `finished`, and is null exactly when `suspended` is false.
+- **Finished.** An app that opens windows on a desktop target and ends by itself with status 0 — its user closed it — is reported `finished` by that target. The host then suspends the environment with reason `finished` and raises its desired state to agree with what runs; it does not raise `environment_suspended` for it and tells the agent nothing to undo. It stays closed through a restart of the host and any unrelated change. Deploy, promote, rollback, redeploy and restart are accepted into it and clear the suspension, so the new version opens; `resume`, where the target still reports it `finished`, makes a deployment of the current version (§8.1, trigger `resume`) together with clearing the suspension, since the same deployment would not open the app again; `suspend` on it sets the reason to `requested`, after which deployments are refused again.
 - **Deleting** an environment or an app stops it and releases its addresses and domains at once. Data, values and history are restorable for 30 days (`deletedAt`, `restorableUntil`), then destroyed; `purge=true` destroys them now and leaves `restorableUntil` null. Deleted ones are listed with `deleted=true`. One made again is new: it inherits no data, secret or address, and while it exists the deleted one cannot be restored (`environment_exists`). A restored environment is suspended.
 - **Kept versions.** Never collected: what serves, what an unfinished deployment needs, and each environment's previous healthy version. Any other may be, and naming it is then `version_unavailable`.
 - Each environment has a label of its own, fixed for its life and never given to another; its addresses are made of it.
@@ -325,18 +350,18 @@ A client asks a person whether it is the same app — then it sends `updateApp` 
 
 ## 11. Promoting
 
-Within a host, `promote` deploys exactly what the source environment runs, telo included. Any other environment of the same app may be the source, whatever the order of the stages (`promotion_source_invalid` otherwise). It is prepared once: where the destination's platform is the source's, the closure is the one that ran there (`spec.closure`). With `runtime` the version is prepared and checked again for that telo.
+Within a host, `promote` deploys exactly what the source environment runs, telo included; a source version is promoted as the archive built from it, `{ type: "archive", digest }` of its `archive`. Any other environment of the same app may be the source, whatever the order of the stages (`promotion_source_invalid` otherwise). It is prepared once: where the destination's platform is the source's, the closure is the one that ran there (`spec.closure`). With `runtime` the version is prepared and checked again for that telo.
 
 **Between hosts the client copies.** It reads the source's current deployment there, and then at the destination:
 
-1. the archive, when the version is one: `headArchive`, and unless it is held, `getArchive` from the source streamed into `putArchive`, which verifies the digest;
-2. `createDeployment` with the same version, the same telo, the same `provenance`, and `origin: { address, deploymentId, stage }` of the source.
+1. the archive, when the version is one, or the archive built from a source version (its `archive`; one not built yet is not copied): `headArchive`, and unless it is held, `getArchive` from the source streamed into `putArchive`, which verifies the digest;
+2. `createDeployment` with the same version — a source version's as `{ type: "archive", digest }` of its built archive — the same telo, the same `provenance`, and `origin: { address, deploymentId, stage }` of the source.
 
 Reading an archive takes `deployer` at the source. An `oci` version is only named, with its `integrity` and its manifest digest as `version`. **No value, variable, need or credential crosses**, and no request to the destination carries a credential of the source. Killed anywhere and repeated with the same key, it yields one deployment and no partial archive. A source version that is no longer kept, or that the destination does not deploy, is the client's refusal (`ERR_DEPLOY_PROMOTION_SOURCE_UNAVAILABLE`).
 
 ## 12. Archives and telo releases
 
-An archive is stored per project under the digest of its content listing, which `@telorun/application-archive` defines; a digest reveals nothing across projects. Media type `application/vnd.telo.application-archive.v1.tar+gzip`.
+An archive is stored per project under the digest of its content listing, which `@telorun/application-archive` defines; a digest reveals nothing across projects. Media type `application/vnd.telo.application-archive.v1.tar+gzip`; a source archive is sent to the same routes as `application/vnd.telo.source-archive.v1.tar+gzip`, to a host whose `versionTypes` holds `source`, and is verified by that profile's reader. Any other media type is read as an application archive. `getArchive` answers each with the media type it was stored as.
 
 - `headArchive` is 200 or 404, with no body either way. `putArchive` sends the bytes: 201 when new, 200 when held already. The bytes are verified as they arrive, whatever `Content-Length` says: another digest, or bytes that are no archive, are `archive_digest_mismatch`; a bound exceeded is `archive_too_large`; no room is `storage_full`. Nothing is kept of a refused or cut-off upload. The digest is the key, so it takes no `Idempotency-Key`.
 - `getArchive` answers the bytes and honours one `Range` (206 with `Content-Range`).
@@ -360,7 +385,7 @@ An archive is stored per project under the digest of its content listing, which 
 
 ## 14. Administration
 
-**Targets.** `createTarget` registers one; `createEnrollment` answers a single-use token and the finished commands for the machine, and the driver is then the enrolled agent's. `driver`, `settings` and `credentials` are sent at creation for a driver the host connects to itself. `drivers`, on the first page of `listTargets`, says what each driver is, the JSON Schema of its settings and credentials, and what it requires. `settings` are validated by that schema (422 `validation_failed`); `facts` are what the driver reports. `grants: ["prepare"]` lets its agent prepare versions. `update` says whether its agent moves itself to the host's release. `testTarget` starts a test, over when `checkedAt` passes `requestedAt`. A target an environment is bound to — a deleted one that can still be restored included — a stage names or a volume is on is not deleted (`environment_exists`), nor is the machine the host runs on (`target_hosts_control_plane`). Deleting one whose agent enrolled cleans its machine: the target answers with `deletedAt` set, takes nothing more, is offered as no placement, and its work in hand (preparations) goes to another agent; its agent removes everything the host put there, its volumes, its identity and itself included, and the target is gone (404) in the transaction that learns it did. A target with no agent is gone at once. While it waits, `getTarget`, `listTargets`, `deleteTarget` (answered as it is) and `revokeAgent` (which removes it at once) alone reach it; a host may remove one whose agent has not answered for a long time. Naming a base domain in `baseDomains` that the host does not have adds it, where the host asks for no proof, and is 422 `validation_failed` where it does. A target holds at most 16 base domains (422 `validation_failed`).
+**Targets.** `createTarget` registers one; `createEnrollment` answers a single-use token and the finished commands for the machine, and the driver is then the enrolled agent's. `driver`, `settings` and `credentials` are sent at creation for a driver the host connects to itself. `drivers`, on the first page of `listTargets`, says what each driver is, the JSON Schema of its settings and credentials, and what it requires. `settings` are validated by that schema (422 `validation_failed`); `facts` are what the driver reports. `grants: ["prepare"]` lets its agent prepare versions. `update` says whether its agent moves itself to the host's release. `testTarget` starts a test, over when `checkedAt` passes `requestedAt`. A target an environment is bound to — a deleted one that can still be restored included — a stage names or a volume is on is not deleted (`environment_exists`), nor is the machine the host runs on (`target_hosts_control_plane`). Deleting one whose agent enrolled cleans its machine: the target answers with `deletedAt` set, takes nothing more, is offered as no placement, and its work in hand (preparations) goes to another agent; its agent removes everything the host put there, its volumes, its identity and itself included, and the target is gone (404) in the transaction that learns it did. A target with no agent is gone at once. While it waits, `getTarget`, `listTargets`, `deleteTarget` (answered as it is) and `revokeAgent` (which removes it at once) alone reach it; a host may remove one whose agent has not answered for a long time. Naming a base domain in `baseDomains` that the host does not have adds it, where the host asks for no proof, and is 422 `validation_failed` where it does. A target holds at most 16 base domains (422 `validation_failed`). Where the host's tokens name an authority of its own, no target but the one of the machine the host runs on may hold a base domain equal to the host's own name: 422 `validation_failed` at `/body/baseDomains/<i>` or `/body/defaultBaseDomain` of `createTarget` and `updateTarget`, and at `/body/toTargetId` of `drainTarget` where the drain would hand such a base domain to that target, the message naming the host.
 
 **Base domains** are what default addresses are under: `https://<label>.<base domain>` for the main public need and `https://<label>--<need>.<base domain>` for every other, a host being free to spell the second its own way. They are verified where the host asks for proof (`challenge` is null where it does not).
 
@@ -370,7 +395,7 @@ An archive is stored per project under the digest of its content listing, which 
 
 **Tokens.** `createToken` answers the secret once. The role and limits are fixed; change them by making another. Only an admin, or a command on the host's machine, makes one.
 
-**Trusts** let a job deploy without a secret. `github` holds a GitHub Actions token to `repository`, compared without regard to case, and to `ref` or `environment` when named; at its first use it is bound to that repository and its owner — `repository_id` and `repository_owner_id`, and `repository` as the token spells it, join its `claims` — so a token of another id, from a repository made again under the name or handed to another owner, is refused from then on. `oidc` holds any issuer's to exact claims, with its keys (`jwks`) for an issuer the host cannot reach. Every other claim named must be present and equal one of its values; a token is also held to its issuer, to an `aud` naming the host's address, to its time and to its signature. What is obtained is a deploy token with the trust's role and limits.
+**Trusts** let a job deploy without a secret. `github` holds a GitHub Actions token to `repository`, compared without regard to case, and to `ref` or `environment` when named; at its first use it is bound to that repository and its owner — `repository_id` and `repository_owner_id`, and `repository` as the token spells it, join its `claims` — so a token of another id, from a repository made again under the name or handed to another owner, is refused from then on. `oidc` holds any issuer's to exact claims — none names every token of the issuer — with its keys (`jwks`) for an issuer the host cannot reach; on a host federating sign-in to that issuer, it also gives that issuer's users an account at sign-in (§3.4), with its role and limits. `projects: []` reaches no project. Every other claim named must be present and equal one of its values; a token is also held to its issuer, to an `aud` naming the host's address, to its time and to its signature. What is obtained is a deploy token with the trust's role and limits.
 
 **Audit** records who did what: every change, every sign-in and every opening of a log stream. `action` is `<resource>.<verb>`, an open set; `metadata` never holds a value or a secret.
 
@@ -434,8 +459,8 @@ An archive is stored per project under the digest of its content listing, which 
 | `POST` `environments/{environment}/rollback` | `rollback` | `rollback` | `deployer` † | `Rollback`; `Idempotency-Key` required | 202 `Deployment` | `rollback_candidate_missing`, `recorded_value_erased`, `environment_suspended` | Deploys an earlier healthy deployment again, values as recorded there. |
 | `POST` `environments/{environment}/redeploy` | `redeploy` | `redeploy` | `deployer` † | `Redeploy`; `Idempotency-Key` required | 202 `Deployment` | `current_deployment_missing`, `version_unavailable`, `environment_suspended` | Deploys a deployment's version and runtime with the values as they are now. |
 | `POST` `environments/{environment}/restart` | `restart` | `restart` | `deployer` † | `Empty`; `Idempotency-Key` required | 202 `Deployment` | `current_deployment_missing`, `recorded_value_erased`, `environment_suspended` | Replaces every instance of the current deployment, values as recorded there. |
-| `POST` `environments/{environment}/suspend` | `suspend` | `suspend` | `deployer` † | `Empty` | 200 `Environment` | none | Runs no instance until resumed; a queued deployment is canceled. A suspended environment stays so. |
-| `POST` `environments/{environment}/resume` | `resume` | `suspend` | `deployer` † | `Empty` | 200 `Environment` | none | Runs the current deployment again; where nothing is left to start, a deployment of it is made (trigger `resume`). One that is not suspended stays so. |
+| `POST` `environments/{environment}/suspend` | `suspend` | `suspend` | `deployer` † | `Empty` | 200 `Environment` | none | Runs no instance until resumed; a queued deployment is canceled. A suspended environment stays so; one suspended as `finished` becomes `requested`. |
+| `POST` `environments/{environment}/resume` | `resume` | `suspend` | `deployer` † | `Empty` | 200 `Environment` | `recorded_value_erased` | Runs the current deployment again; where nothing is left to start, or the target reports the app finished, a deployment of it is made (trigger `resume`). One that is not suspended stays so. |
 | `POST` `environments/{environment}/scale` | `scale` | `scale` | `deployer` † | `Scale` | 200 `Environment` | none | Changes the instance count in place; no deployment is made. Follow `scaleStatus`. The last write wins. |
 | `POST` `deployments/{deployment}/cancel` | `cancelDeployment` | `cancel` | `deployer` † | `Empty` | 200 `Deployment` | `deployment_not_cancelable` | Cancels a deployment that is `queued`, `resolving` or `preparing`. |
 | `GET` `deployments/{deployment}/events` | `streamDeploymentEvents` | `events` | `viewer` | nothing | 200 events of `DeploymentEvent`; 204 no body | none | The deployment's events, and each new one until it is over. 204 when it is over and nothing follows `Last-Event-ID`. |
@@ -469,9 +494,9 @@ An archive is stored per project under the digest of its content listing, which 
 
 | Request | Id | Feature | Role | Sends | Answers | Refuses | Meaning |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `HEAD` `projects/{project}/archives/{digest}` | `headArchive` | `archives` | `deployer` | nothing | 200 no body | none | Whether the project holds the archive; 404 when not. |
-| `PUT` `projects/{project}/archives/{digest}` | `putArchive` | `archives` | `deployer` | bytes | 200 no body; 201 no body | `archive_digest_mismatch`, `archive_too_large`, `storage_full` | Stores an archive under its digest; 201 when new, 200 when the project holds it. Nothing is kept of a refused or cut-off upload. |
-| `GET` `projects/{project}/archives/{digest}` | `getArchive` | `archives` | `deployer` | nothing | 200 bytes; 206 bytes | none | The archive's bytes; `Range` is honoured. |
+| `HEAD` `projects/{project}/archives/{digest}` | `headArchive` | `archives` | `deployer` | nothing | 200 no body | none | Whether the project holds the archive, an application or a source one; 404 when not. |
+| `PUT` `projects/{project}/archives/{digest}` | `putArchive` | `archives` | `deployer` | bytes | 200 no body; 201 no body | `archive_digest_mismatch`, `archive_too_large`, `storage_full` | Stores an archive under its digest, read as its media type says: an application archive, or a source archive (`source`, where `versionTypes` holds it); 201 when new, 200 when the project holds it. Nothing is kept of a refused or cut-off upload. |
+| `GET` `projects/{project}/archives/{digest}` | `getArchive` | `archives` | `deployer` | nothing | 200 bytes; 206 bytes | none | The archive's bytes, as the media type it was stored as; `Range` is honoured. |
 | `GET` `telo-versions` | `listTeloVersions` | `teloVersions` | `viewer` | `cursor`, `limit` | 200 `TeloReleasePage` | none | The telo releases the host can run. |
 
 #### Administration
@@ -490,6 +515,7 @@ An archive is stored per project under the digest of its content listing, which 
 | `DELETE` `targets/{target}/drain` | `undrainTarget` | `targets.drain` | `admin` of the host | nothing | 200 `Target` | none | Stops the drain: the target takes new environments again, moves not yet being put in place are canceled, and what moved stays where it is. |
 | `GET` `targets/{target}/environments` | `listTargetEnvironments` | `targets.drain` | `admin` of the host | `cursor`, `limit`, `deleted` | 200 `TargetEnvironmentPage` | none | The environments bound to the target, by id, and while it is drained those its drain moved away, each with its move. |
 | `GET` `targets/{target}/forwards` | `listForwards` | `targets.drain` | `admin` of the host | `cursor`, `limit` | 200 `ForwardPage` | none | The addresses the target answers for environments that run elsewhere now, each handed to the edge of the target it runs on, with the DNS record that leads it there and whether it still does. |
+| `GET` `targets/{target}/sessions` | `listTargetSessions` | `sessions` | `admin` of the host | `cursor`, `limit` | 200 `TargetSessionPage` | none | The editor sessions placed on the target, oldest first, each with its owner: what deleting the target deletes with it. |
 | `GET` `base-domains` | `listBaseDomains` | `baseDomains` | `admin` of the host | `cursor`, `limit` | 200 `BaseDomainPage` | none | Base domains. |
 | `POST` `base-domains` | `createBaseDomain` | `baseDomains` | `admin` of the host | `CreateBaseDomain`; `Idempotency-Key` honoured | 201 `BaseDomain` | `base_domain_in_use`, `address_in_use` | Adds one. |
 | `GET` `base-domains/{baseDomain}` | `getBaseDomain` | `baseDomains` | `admin` of the host | nothing | 200 `BaseDomain` | none | A base domain. |
@@ -514,8 +540,8 @@ An archive is stored per project under the digest of its content listing, which 
 | `project` | `lookup` | An id or a slug. Required. |
 | `stage` | `lookup` | An id or a slug; the project's default stage when left out. |
 | `app` | `lookup` | An id or a slug. |
-| `cursor` | 21 collections | The cursor of an earlier page. |
-| `limit` | 21 collections | At most this many; 50 when left out. (1 to 100) |
+| `cursor` | 22 collections | The cursor of an earlier page. |
+| `limit` | 22 collections | At most this many; 50 when left out. (1 to 100) |
 | `deleted` | `listApps` | The deleted apps that can still be restored instead; needs `admin` and the feature `restore`. |
 | `purge` | `deleteApp`, `deleteEnvironment` | Destroys its data, values and history now. Needs the feature `purge`. |
 | `deleted` | `listEnvironments` | The deleted environments that can still be restored instead; needs `admin` and the feature `restore`. |
@@ -657,10 +683,11 @@ What a host answers at its well-known address.
 | `protocol` | `"telo-deploy"` |  |
 | `address` | string | The host's address, normalized; it equals the one asked. |
 | `generations` | list of object: `generation` integer, `url` string | Every generation served. |
+| `runner?` | string | Where the host serves the runner protocol (editor sessions), of the address's origin and ending in `/`; with the feature `sessions`. |
 | `name` | string | What to call the host. |
 | `version` | string | The host's own version; for display only. |
 | `features` | list of string | The optional parts the host serves. |
-| `versionTypes` | list of string, known: `archive`, `oci` | The types of version a deployment may name. |
+| `versionTypes` | list of string, known: `archive`, `oci`, `source` | The types of version a deployment may name. |
 | `authorization` | list of `Authorization` | How to obtain a credential, in the host's order of preference; a client takes the first type it can use and skips types it does not know. |
 
 ##### Authorization
@@ -1123,6 +1150,7 @@ One app in one stage.
 | `memoryMiB` | integer |  |
 | `timeouts` | `Timeouts` or null | Null where the host fixes them. |
 | `suspended` | boolean |  |
+| `suspendedReason` | string, known: `requested`, `restored`, `finished` or null | Why it is suspended: `requested` by `suspend`, `restored` by a restore, `finished` because its app ended by itself on a desktop and the user closed it. Null exactly when `suspended` is false. |
 | `health` | string, known: `unknown`, `healthy`, `degraded`, `missing` |  |
 | `healthCheckedAt` | `Timestamp` or null |  |
 | `scaleStatus` | string, known: `applied`, `pending`, `failing` | Whether what runs has the instances asked for. |
@@ -1229,6 +1257,14 @@ What is deployed.
 | `digest` | `Digest` or null | The manifest digest it resolved to. |
 | `integrity` | string or null | The pin it was held to, `sha256-…` of the published `telo.yaml`. |
 
+**SourceVersion** A source archive of the project, built by the deployment's telo.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `type` | `"source"` |  |
+| `digest` | `Digest` |  |
+| `archive` | `Digest` or null | The application archive built from it, null until it is built. |
+
 ##### VersionChoice
 
 A version, as a request names it. Request, closed.
@@ -1248,6 +1284,13 @@ A version, as a request names it. Request, closed.
 | `version` | string (`^([A-Za-z0-9_][A-Za-z0-9._-]{0,127}\|sha256:[0-9a-f]{64})$`) | A tag, or a manifest digest. |
 | `ref?` | `OciRepository` | The app's own when left out. |
 | `integrity?` | string (`^sha256-[0-9a-f]{64}$`) | Refuses anything else. |
+
+**SourceVersionChoice** 
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `type` | `"source"` |  |
+| `digest` | `Digest` |  |
 
 ##### RuntimeChoice
 
@@ -1270,7 +1313,7 @@ One form the runtime is had in.
 | `reference` | string |  |
 | `digest` | `Digest` |  |
 
-**BinaryArtifact** An executable of the signed release.
+**BinaryArtifact** The `cli` file of the signed release for one operating system, one per file it lists.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
@@ -1278,7 +1321,7 @@ One form the runtime is had in.
 | `file` | string |  |
 | `os` | string |  |
 | `arch` | string |  |
-| `libc` | string or null |  |
+| `libc` | string or null | `gnu` or `musl` for linux, null for any other operating system. |
 | `sha256` | string (`^[0-9a-f]{64}$`) | 64 lowercase hex digits. |
 
 ##### Runtime
@@ -1355,6 +1398,9 @@ A diagnostic, as `telo check -o json` prints it.
 | `severity?` | string |  |
 | `code?` | string |  |
 | `message` | string |  |
+| `file?` | string (1 to 1024 characters) | Where it is: a `/`-separated path relative to the version's tree as the build was given it, never absolute and never holding `..`. With `line` and `column`, or none of them. |
+| `line?` | integer (at least 1) | 1-based. |
+| `column?` | integer (at least 1) | 1-based. |
 
 ##### DeploymentError
 
@@ -1900,6 +1946,7 @@ Somewhere environments run.
 | `id` | `Id` |  |
 | `name` | `DisplayName` |  |
 | `driver` | string or null | Null until an agent enrolled or one was named. |
+| `isolated` | boolean or null | Whether its driver keeps each environment and session apart from every other and from the machine; null until an agent said. |
 | `settings` | object | Validated by the driver's `settingsSchema`. |
 | `facts` | object | What the driver reports of the machine or cluster. |
 | `credentialsSetAt` | `Timestamp` or null |  |
@@ -1909,7 +1956,7 @@ Somewhere environments run.
 | `status` | string, known: `unverified`, `ready`, `failing` |  |
 | `checkedAt` | `Timestamp` or null |  |
 | `checks` | list of `TargetCheck` or null |  |
-| `capabilities` | map to `TargetCapability` | By name: `logs`, `routing`, `storage`. |
+| `capabilities` | map to `TargetCapability` | By name: `logs`, `routing`, `storage`, `sessions` (whether it takes editor sessions; `sessions_unavailable`), `shares` (whether it routes the hosts of shared runs to a share relay; `shares_unavailable`), `desktopHost` (whether it runs desktop apps; `desktop_host_unavailable`), `machinePorts` (whether a need with no base domain is given a port of the machine; unavailable where only hosts are answered, its message saying what to configure). |
 | `platform` | object: `os` string, `arch` string, `libc` string or null or null | What it runs. |
 | `allowedProjectIds` | list of `Id` or null | Null for every project. |
 | `allowedNamespaces` | list of string or null |  |
@@ -1924,6 +1971,7 @@ Somewhere environments run.
 | `deletedAt` | `Timestamp` or null | When it was deleted, while its machine has not yet answered that it removed everything; null otherwise. |
 | `drain` | `TargetDrain` or null | Set while it is drained: it takes no new environment, and what runs there is moved to `toTargetId`; null otherwise. |
 | `forwarding` | integer | Addresses it still forwards, what `listForwards` lists: each until it has led elsewhere for longer than the longest time an answer for it may be kept, plus 30 seconds, and a port of the machine until the target is deleted. |
+| `sessions?` | `TargetSessions` | With the feature `sessions`. |
 
 ##### TargetPage
 
@@ -1963,6 +2011,7 @@ Request, closed.
 | `allowedProjectIds?` | list of `Id` or null (at most 1000) |  |
 | `grants?` | list of `"prepare"` |  |
 | `update?` | `"automatic"` or `"manual"` |  |
+| `sessions?` | `SetTargetSessions` | Needs the feature `sessions`. |
 
 ##### TargetTest
 
@@ -2112,11 +2161,11 @@ A trust, as a request names it. Request, closed.
 | `type` | `"oidc"` |  |
 | `name` | `DisplayName` |  |
 | `issuer` | string (0 to 2048 characters, `^https://`) | Exactly the token's `iss`. |
-| `claims` | map to list of string (at most 16) | Each claim and the values it may have, exactly. |
+| `claims` | map to list of string (at most 16) | Each claim and the values it may have, exactly; with none, every token of the issuer. |
 | `jwks?` | object | The issuer's keys (RFC 7517), for one the host cannot reach; its discovery document when left out. |
 | `ca?` | string (0 to 65536 characters) | PEM certificates the issuer's must chain to. |
 | `role` | `Role` |  |
-| `projects?` | list of `Id` (at most 100) | Every project when left out. |
+| `projects?` | list of `Id` (at most 100) | Every project when left out; none when empty. |
 | `stages?` | list of `Id` (at most 100) | Every stage when left out; naming a protected one admits it. |
 
 ##### AuditEntry
@@ -2219,6 +2268,45 @@ Addresses a target forwards.
 | Member | Type | Meaning |
 | --- | --- | --- |
 | `items` | list of `Forward` |  |
+| `nextCursor` | string or null | The cursor of the next page, null on the last. |
+
+##### TargetSessions
+
+How many editor sessions a target takes.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `max` | integer (at least 0) | The most that run there at once; 0 takes none. Lowering it stops none. |
+| `running` | integer (at least 0) | Those running there now. |
+
+##### SetTargetSessions
+
+Closed.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `max` | integer (0 to 1000) | The most that run there at once; 0 takes none, and lowering it stops none. |
+
+##### TargetSession
+
+An editor session placed on a target.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `id` | string | The session's id, the first label of its hosts. |
+| `workspace` | string |  |
+| `owner` | `Principal` | The account that holds it. |
+| `status` | string, known: `starting`, `running`, `suspended`, `failed` |  |
+| `createdAt` | `Timestamp` |  |
+| `lastActiveAt` | `Timestamp` |  |
+
+##### TargetSessionPage
+
+Sessions on a target.
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `items` | list of `TargetSession` |  |
 | `nextCursor` | string or null | The cursor of the next page, null on the last. |
 
 <!-- end shapes -->

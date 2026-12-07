@@ -130,6 +130,19 @@ describe("telo deploy status", () => {
     expect(other.code).toBe(`code   deployed with changes not in ${head.slice(0, 7)}`);
   });
 
+  it("says a stage its user closed was closed by the user", async () => {
+    const project = [...block.host.projects.values()][0]!;
+    const app = block.host.appsOf(project.id).find((one) => one.slug === "orders")!;
+    const environment = block.host.environmentOf(app.id, block.host.stagesOf(project.id).find((one) => one.slug === "staging")!.id)!;
+    Object.assign(environment, { suspended: true, suspendedReason: "finished" });
+    try {
+      const closed = await stageStatus("staging", DIGEST);
+      expect(closed.json.suspended).toEqual({ reason: "finished", text: "closed by the user" });
+    } finally {
+      Object.assign(environment, { suspended: false, suspendedReason: null });
+    }
+  });
+
   it("with --all-stages reads a stage the marker sends to another control plane there, marked elsewhere, and not the block's stage of that name", async () => {
     await status("./apps/orders", { allStages: true, exitCode: false }, { session: new DeploySession({}, access, repository), build: builtAs(DIGEST) });
     const stages = JSON.parse(stdout.join("")).stages as { stage: { slug: string; elsewhere: boolean }; state: string }[];

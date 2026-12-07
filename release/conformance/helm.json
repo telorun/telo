@@ -1,0 +1,167 @@
+{
+  "dependencies": [
+    {
+      "name": "sibling file dependency",
+      "dir": "apps/app/chart",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: 0.1.0\n    repository: file://../../agent/chart\n    alias: agent\n",
+      "expected": {
+        "dependencies": [
+          {
+            "index": 0,
+            "dir": "apps/agent/chart"
+          }
+        ]
+      }
+    },
+    {
+      "name": "dot-relative dependency, a remote one and an absolute file one",
+      "dir": "deploy",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: sub\n    version: 1.0.0\n    repository: file://./sub\n  - name: redis\n    version: 19.0.0\n    repository: oci://registry.example.com/charts\n  - name: abs\n    version: 1.0.0\n    repository: file:///opt/charts/abs\n  - name: local\n    version: 1.0.0\n    repository: file://../other\n",
+      "expected": {
+        "dependencies": [
+          {
+            "index": 0,
+            "dir": "deploy/sub"
+          },
+          {
+            "index": 3,
+            "dir": "other"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a chart at the workspace root",
+      "dir": "",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: dep\n    version: 0.1.0\n    repository: file://charts/dep\n",
+      "expected": {
+        "dependencies": [
+          {
+            "index": 0,
+            "dir": "charts/dep"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a chart without dependencies",
+      "dir": "chart",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\n",
+      "expected": {
+        "dependencies": []
+      }
+    }
+  ],
+  "stamps": [
+    {
+      "name": "a double-quoted plain version",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.2.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"0.1.0\"\n    repository: file://../agent\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"0.2.0\"\n    repository: file://../agent\n"
+      }
+    },
+    {
+      "name": "an unquoted plain version stays unquoted",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.2.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: 0.1.0\n    repository: file://../agent\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: 0.2.0\n    repository: file://../agent\n"
+      }
+    },
+    {
+      "name": "a single-quoted version keeps its quotes",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.2.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: '0.1.0'\n    repository: file://../agent\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: '0.2.0'\n    repository: file://../agent\n"
+      }
+    },
+    {
+      "name": "the operators ^ ~ >= = are kept",
+      "dir": "app",
+      "target": "agent",
+      "version": "1.4.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"^0.1.0\"\n    repository: file://../agent\n  - name: agent\n    version: \"~0.1\"\n    repository: file://../agent\n  - name: agent\n    version: \">=0.1.0\"\n    repository: file://../agent\n  - name: agent\n    version: \"=0.1.0\"\n    repository: file://../agent\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"^1.4.0\"\n    repository: file://../agent\n  - name: agent\n    version: \"~1.4.0\"\n    repository: file://../agent\n  - name: agent\n    version: \">=1.4.0\"\n    repository: file://../agent\n  - name: agent\n    version: \"=1.4.0\"\n    repository: file://../agent\n"
+      }
+    },
+    {
+      "name": "a candidate version",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.2.0-rc.1",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"^0.1.0\"\n    repository: file://../agent\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"^0.2.0-rc.1\"\n    repository: file://../agent\n"
+      }
+    },
+    {
+      "name": "a compound range and a wildcard are left as written",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.2.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \">=0.1.0 <1.0.0\"\n    repository: file://../agent\n  - name: agent\n    version: \"0.1.x\"\n    repository: file://../agent\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \">=0.1.0 <1.0.0\"\n    repository: file://../agent\n  - name: agent\n    version: \"0.1.x\"\n    repository: file://../agent\n"
+      }
+    },
+    {
+      "name": "only dependencies leading to the target move",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.2.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"0.1.0\"\n    repository: file://../other\n  - name: agent\n    version: \"0.1.0\"\n    repository: oci://registry.example.com/agent\n  - name: agent\n    version: \"0.1.0\"\n    repository: file://../agent\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"0.1.0\"\n    repository: file://../other\n  - name: agent\n    version: \"0.1.0\"\n    repository: oci://registry.example.com/agent\n  - name: agent\n    version: \"0.2.0\"\n    repository: file://../agent\n"
+      }
+    },
+    {
+      "name": "a dependency with no version is left as written",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.2.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    repository: file://../agent\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    repository: file://../agent\n"
+      }
+    },
+    {
+      "name": "two dependencies on the target both move",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.3.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"0.1.0\"\n    repository: file://../agent\n    alias: first\n  - name: agent\n    version: \"^0.1.0\"\n    repository: file://../agent\n    alias: second\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"0.3.0\"\n    repository: file://../agent\n    alias: first\n  - name: agent\n    version: \"^0.3.0\"\n    repository: file://../agent\n    alias: second\n"
+      }
+    },
+    {
+      "name": "a version already current is unchanged",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.1.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"0.1.0\"\n    repository: file://../agent\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\ndependencies:\n  - name: agent\n    version: \"0.1.0\"\n    repository: file://../agent\n"
+      }
+    },
+    {
+      "name": "a chart with no dependencies",
+      "dir": "app",
+      "target": "agent",
+      "version": "0.2.0",
+      "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\n",
+      "expected": {
+        "text": "apiVersion: v2\nname: acme-app\nversion: 0.1.0\n"
+      }
+    }
+  ]
+}

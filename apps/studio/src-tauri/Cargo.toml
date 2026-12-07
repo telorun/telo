@@ -44,16 +44,16 @@ base64 = "0.22"
 getrandom = "0.4"
 url = "2.5"
 futures-util = "0.3"
-
-# One call: SIGTERM to the local runner, so it stops its own sessions before it
-# goes. `kill()` is SIGKILL, which skips that and orphans every `telo run
-# --watch` the runner started, still holding the user's ports.
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
+# The byte channel of a control plane pinned to a private CA: its WebSocket
+# runs over an upgrade of the pinned reqwest client, so only the handshake.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 
 [dev-dependencies]
 # The matcher Tauri's fs scope uses, so the scope test matches as the shell does.
 glob = "0.3"
+# Two private CAs and a TLS server, for the byte transport's pin test.
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 
 
 [features]

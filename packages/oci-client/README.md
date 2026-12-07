@@ -62,4 +62,6 @@ A program that wants the asynchronous one alone takes it with `default-features 
 
 A blob of 1 GiB takes under 1 MiB of heap through either; a test holds both to it.
 
-The crate differs from Node in three stated ways: a loopback registry is spoken to over plain HTTP, the egress policy is checked at every redirect hop rather than the first, and a redirect may lead to plain HTTP only on a loopback host or from a mirror named over plain HTTP.
+**Localhost names.** `localhost` and every name beneath it (`registry.localhost`) resolve to `127.0.0.1` and `::1` without a resolver call, as `kernel/specs/localhost-names.md` states: in the egress guard, in `OciClient`'s requests, and through `localhost_agent(config)` — a ureq agent resolving by `LocalhostResolver` — in any other blocking client a caller builds. `localhost_addresses(host)` is the rule itself; `AsyncOciClient` gets it from `telorun-http-transport`. The Node package needs none of its own: the Node runtime answers these names in the process's lookup.
+
+The crate differs from Node in three stated ways: a loopback registry (`localhost`, `*.localhost`, `127.0.0.0/8` and `::1`, a trailing dot and case ignored) is spoken to over plain HTTP, the egress policy is checked at every redirect hop rather than the first, and a redirect may lead to plain HTTP only on a loopback host or from a mirror named over plain HTTP.

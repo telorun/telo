@@ -1,0 +1,12 @@
+units:
+  apps/agent: Added
+body: "In a cluster installed by image tag (the chart's default), a failed self-update
+  restores the Deployment's image by the digest the agent's own pod runs, which the
+  confinement policy admits; an agent whose container runtime names no digest of its
+  image refuses to update itself, naming `image.digest` to set. The telo-agent Helm
+  chart, oci://ghcr.io/telorun/charts/telo-agent: install the agent in a Kubernetes
+  cluster with helm install --set enrollment.existingSecret=<secret>. Values choose
+  routing (Ingress, Gateway API or both), certificates, storage, closure storage,
+  instance placement, limits and sessions; update: manual leaves the agent's Deployment
+  to a GitOps controller. The chart's ClusterRole for namespaces the agent makes is
+  never bound, and an admission policy confines the agent's account."

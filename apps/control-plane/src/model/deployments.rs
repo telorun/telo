@@ -3,11 +3,11 @@
 use telorun_deploy_protocol::shapes::{
     Deployment, DeploymentError, DeploymentEvent, DeploymentSpec, DeploymentSpecNeed, DeploymentSpecVariable,
     DeploymentStatus, DeploymentSummary, Origin, OriginChoice, Placement, Principal, Provenance, ProvenanceChoice,
-    Trigger, Version,
+    Trigger, Version, ArchiveVersion,
 };
 use telorun_deploy_protocol::{without_credentials, IdKind, OutcomeCode, ProblemCode};
 
-use super::environments::environment_by_id;
+use super::environments::{closed_by_user, environment_by_id};
 use super::placements::placement_of;
 use super::rows::{DeploymentRow, EnvironmentRow};
 use super::stages::targets_by_id;
@@ -70,6 +70,35 @@ impl<'a> NewDeployment<'a> {
     }
 }
 
+impl NewDeployment<'_> {
+    /// A source version as the archive built from it, which a promotion deploys; any other as it is.
+    pub fn as_built(mut self) -> Self {
+        if let Version::Source(source) = &self.version {
+            if let Some(digest) = &source.archive {
+                self.version = Version::Archive(ArchiveVersion { digest: digest.clone() });
+            }
+        }
+        self
+    }
+}
+
+/// The application archive a version runs, where it is known: an archive's, or the one a source was built into.
+pub fn archive_digest_of(version: &Version) -> Option<String> {
+    match version {
+        Version::Archive(version) => Some(version.digest.clone()),
+        Version::Source(version) => version.archive.clone(),
+        _ => None,
+    }
+}
+
+/// The source archive a version is built from.
+pub fn source_digest_of(version: &Version) -> Option<String> {
+    match version {
+        Version::Source(version) => Some(version.digest.clone()),
+        _ => None,
+    }
+}
+
 /// Whether it repeats a deployment on its runtime while the closure that one ran is stored: nothing is
 /// prepared again, so no archive is needed.
 async fn repeats_stored_closure(tx: &Tx<'_>, deployment: &NewDeployment<'_>) -> Result<bool, Failure> {
@@ -88,17 +117,26 @@ pub async fn record_deployment(
     environment: &EnvironmentRow,
     deployment: NewDeployment<'_>,
 ) -> Result<DeploymentRow, Failure> {
-    if environment.suspended {
-        return Err(environment_suspended().into());
+    takes_deployments(environment)?;
+    if closed_by_user(environment) {
+        // The new version opens the app, which the same deployment would not: the suspension ends with it.
+        let sql = "UPDATE environments SET suspended = 0, suspended_reason = NULL, version = version + 1, \
+                   updated_at = ? WHERE id = ?";
+        tx.run(sql, values![tx.now, &environment.id]).await?;
+        super::publication::publish_environment(tx, keys, &environment.id).await?;
     }
     if let Some(detail) = super::volumes::unheld_refusal(tx, environment).await? {
         return Err(Refusal::outcome(OutcomeCode::StorageUnavailable).detail(detail).into());
     }
     finish_queued(tx, &environment.id, DeploymentStatus::Superseded, "A newer deployment took its place.").await?;
-    let archive_digest = match &deployment.version {
-        Version::Archive(version) => Some(version.digest.clone()),
-        _ => None,
-    };
+    let archive_digest = archive_digest_of(&deployment.version);
+    // A source not built yet is built from what the project holds; one built is deployed as its archive.
+    if let (Some(digest), None) = (source_digest_of(&deployment.version), &archive_digest) {
+        let named = values![&environment.project_id, &digest];
+        if !tx.exists("SELECT 1 AS found FROM source_archives WHERE project_id = ? AND digest = ?", named).await? {
+            return Err(version_unavailable("The source archive is no longer kept.").into());
+        }
+    }
     if let Some(digest) = &archive_digest {
         // Wanted from now on, whatever the collector is about to find.
         let named = values![&environment.project_id, digest];
@@ -162,6 +200,8 @@ async fn insert_deployment(
         runtime_json: deployment.runtime_json,
         provenance_json: deployment.provenance.as_ref().map(serde_json::to_string).transpose()?,
         origin_json: deployment.origin.as_ref().map(serde_json::to_string).transpose()?,
+        source_digest: source_digest_of(&deployment.version),
+        runtime_digest: None,
         source_deployment_id: deployment.source_deployment_id,
         resolved_at: None,
         application_json: None,
@@ -214,6 +254,14 @@ async fn insert_deployment(
 
 pub fn environment_suspended() -> Refusal {
     Refusal::new(ProblemCode::EnvironmentSuspended).detail("The environment is suspended.")
+}
+
+/// A suspended environment takes no deployment, unless its user closed it.
+pub fn takes_deployments(environment: &EnvironmentRow) -> Result<(), Refusal> {
+    if environment.suspended && !closed_by_user(environment) {
+        return Err(environment_suspended());
+    }
+    Ok(())
 }
 
 pub fn version_unavailable(detail: &str) -> Refusal {

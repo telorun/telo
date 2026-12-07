@@ -107,6 +107,58 @@ pub async fn open_running_store(settings: &StoreSettings) -> Result<Store, Start
     Ok(store)
 }
 
+/// The store for another role of the program beside `serve` (the share relay), which never migrates: while the
+/// store is missing or behind this build's schema it waits, up to `wait`, for `serve` to bring it there, looking
+/// again every `look`; a newer schema, or the wait run out, refuses naming both.
+pub async fn open_store_at_schema(
+    settings: &StoreSettings,
+    wait: std::time::Duration,
+    look: std::time::Duration,
+) -> Result<Store, StartRefusal> {
+    let until = tokio::time::Instant::now() + wait;
+    loop {
+        let file = sqlite_file(&settings.state_dir);
+        let store = match &settings.database_url {
+            Some(url) => Some(postgres(settings, url, false)?),
+            None if file.exists() => {
+                let store = Store::sqlite(SqliteStore::open(&file)?, settings.clock.clone());
+                live(installation_of(&store).await?.as_ref(), &settings.state_dir)?;
+                Some(store)
+            }
+            None => None,
+        };
+        let found = match &store {
+            Some(store) => schema_version(store).await?,
+            None => None,
+        };
+        let shown = found.map_or_else(|| "none".to_owned(), |version| version.to_string());
+        match (store, found) {
+            (Some(store), Some(version)) if version == SCHEMA_VERSION => return Ok(store),
+            (Some(store), Some(version)) if version > SCHEMA_VERSION => {
+                store.close().await;
+                return Err(StartRefusal::other(format!(
+                    "the store is of schema {version}, newer than this build's {SCHEMA_VERSION}: run the release that \
+                     serves it"
+                )));
+            }
+            (store, _) => {
+                if let Some(store) = store {
+                    store.close().await;
+                }
+                if tokio::time::Instant::now() + look > until {
+                    return Err(StartRefusal::other(format!(
+                        "the store is of schema {shown} and this build's is {SCHEMA_VERSION}; `serve` of this release \
+                         did not bring it there within {} seconds",
+                        wait.as_secs()
+                    )));
+                }
+                tracing::info!(schema = shown, expected = SCHEMA_VERSION, "waiting for `serve` to bring the store to this build's schema");
+                tokio::time::sleep(look).await;
+            }
+        }
+    }
+}
+
 pub fn postgres(settings: &StoreSettings, url: &str, listen: bool) -> Result<Store, StartRefusal> {
     private_directory(&settings.state_dir)
         .map_err(|error| StartRefusal::other(format!("{} cannot be made: {error}", settings.state_dir.display())))?;

@@ -65,7 +65,7 @@ describe("a portable bundle", () => {
     }
     expect(second).toEqual(first);
     expect(first.join("\n")).not.toContain("../");
-    expect(first[0]).toContain('"node_modules/dep/lib/dep.js"');
+    expect(first[0]).toContain('"dep@1.0.0/lib/dep.js"');
 
     const file = path.join(dir, "bundle.mjs");
     fs.writeFileSync(file, first[0]!);

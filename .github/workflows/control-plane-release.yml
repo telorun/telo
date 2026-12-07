@@ -1,19 +1,21 @@
 name: Release the control plane
 
 # The control plane's release, `apps/control-plane@<version>` (the release group
-# `control-plane`: `apps/control-plane` and `apps/deploy-agent`), called by the branch's
+# `control-plane`: `apps/control-plane` and `apps/agent`), called by the branch's
 # Publish workflow when the release moved it, once the artifact check passed, from the
 # publication tag. In order:
 #
-#   1. `docker.io/telorun/control-plane` and `docker.io/telorun/deploy-agent`, each built
+#   1. `docker.io/telorun/control-plane` and `docker.io/telorun/telo-agent`, each built
 #      natively on an amd64 and an arm64 runner with TELO_REQUIRE_RELEASE_ROOTS=1 (an
 #      executable trusting the committed test root keys does not compile), scanned, and
 #      pushed by digest; then one index per image under the tags `image-tags.mjs` names
 #      (`latest` only forward, a candidate under its `-rc.<k>` alone). The pinned Caddy and
 #      lego images are scanned beside them.
 #   2. The release's files (`control-plane-files.mjs`): `control-plane.sh`, `compose.yaml`,
-#      `deploy-agent.sh` and `telo-control-plane` with the version and both image digests in
-#      place, and `THIRD_PARTY_NOTICES`.
+#      `docker.sh`, `install.sh` and `telo-control-plane` with the version and both image
+#      digests in place, `THIRD_PARTY_NOTICES`, and the native agent's programs
+#      (`agent-release-files.mjs`): `telo-agent-<version>-linux-{amd64,arm64}`, the pinned
+#      Caddy and lego archives unmodified, and the `checksums.txt` listing them.
 #   3. The signature (`release-signing.mjs`, environment `release-signing`) and the OCI
 #      artifact `ghcr.io/telorun/releases/control-plane:<version>`.
 #   4. The air-gapped bundles `telo-control-plane-<version>-linux-<arch>.tar`: both images,
@@ -108,7 +110,7 @@ jobs:
       candidate: ${{ steps.release.outputs.candidate }}
       telo: ${{ steps.telo.outputs.version }}
       control-plane-tags: ${{ steps.control-plane.outputs.tags }}
-      deploy-agent-tags: ${{ steps.deploy-agent.outputs.tags }}
+      agent-tags: ${{ steps.agent.outputs.tags }}
       upstream: ${{ steps.upstream.outputs.images }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -152,8 +154,8 @@ jobs:
         run: |
           version=$(jq -r '[.[] | select(.key == "apps/control-plane" and .ecosystem == "docker")][0].version // ""' <<<"$UNITS")
           [ -n "$version" ] || { echo "::error::the release did not move apps/control-plane."; exit 1; }
-          agent=$(jq -r '[.[] | select(.key == "apps/deploy-agent" and .ecosystem == "docker")][0].version // ""' <<<"$UNITS")
-          [ "$agent" = "$version" ] || { echo "::error::apps/deploy-agent is $agent and apps/control-plane $version; the release group moves them together."; exit 1; }
+          agent=$(jq -r '[.[] | select(.key == "apps/agent" and .ecosystem == "docker")][0].version // ""' <<<"$UNITS")
+          [ "$agent" = "$version" ] || { echo "::error::apps/agent is $agent and apps/control-plane $version; the release group moves them together."; exit 1; }
           case "$version" in *-*) candidate=true ;; *) candidate=false ;; esac
           {
             echo "version=$version"
@@ -181,16 +183,16 @@ jobs:
           MOVED_UNITS: ${{ steps.units.outputs.units }}
         run: node scripts/image-tags.mjs --key apps/control-plane --sha "$(git rev-parse --short HEAD)"
 
-      - name: Compute the deploy agent's image tags
-        id: deploy-agent
+      - name: Compute the agent's image tags
+        id: agent
         env:
           MOVED_UNITS: ${{ steps.units.outputs.units }}
-        run: node scripts/image-tags.mjs --key apps/deploy-agent --sha "$(git rev-parse --short HEAD)"
+        run: node scripts/image-tags.mjs --key apps/agent --sha "$(git rev-parse --short HEAD)"
 
       - name: Read the pinned upstream images
         id: upstream
         run: |
-          images=$(jq -c '[.images[] | {repository: (.repository | sub("^docker\\.io/"; "")), reference: (.repository + "@" + .digest)}]' apps/deploy-agent/upstream-releases.json)
+          images=$(jq -c '[.images[] | {repository: (.repository | sub("^docker\\.io/"; "")), reference: (.repository + "@" + .digest)}]' apps/agent/upstream-releases.json)
           echo "images=$images" >> "$GITHUB_OUTPUT"
 
   # The images Telo runs unmodified are held to the scan its own images pass.
@@ -231,7 +233,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [control-plane, deploy-agent]
+        image: [control-plane, agent]
         arch: [amd64, arm64]
         include:
           - { arch: amd64, runner: ubuntu-24.04 }
@@ -257,9 +259,9 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           build-args: |
             TELO_REQUIRE_RELEASE_ROOTS=1
-          repository: telorun/${{ matrix.image }}
+          repository: telorun/${{ matrix.image == 'agent' && 'telo-agent' || matrix.image }}
           push-by-digest: "true"
-          name: docker.io/telorun/${{ matrix.image }}
+          name: docker.io/telorun/${{ matrix.image == 'agent' && 'telo-agent' || matrix.image }}
 
       - name: Keep the digest
         env:
@@ -282,7 +284,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       control-plane: ${{ steps.index.outputs.control-plane }}
-      deploy-agent: ${{ steps.index.outputs.deploy-agent }}
+      agent: ${{ steps.index.outputs.agent }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -299,27 +301,73 @@ jobs:
         id: index
         env:
           CONTROL_PLANE_TAGS: ${{ needs.context.outputs.control-plane-tags }}
-          DEPLOY_AGENT_TAGS: ${{ needs.context.outputs.deploy-agent-tags }}
+          AGENT_TAGS: ${{ needs.context.outputs.agent-tags }}
           VERSION: ${{ needs.context.outputs.version }}
         run: |
           set -euo pipefail
-          for image in control-plane deploy-agent; do
-            case "$image" in control-plane) tags="$CONTROL_PLANE_TAGS" ;; *) tags="$DEPLOY_AGENT_TAGS" ;; esac
-            [ -n "$tags" ] || { echo "::error::the release names no tag of telorun/$image."; exit 1; }
+          for image in control-plane agent; do
+            # The directory of the unit and the repository of its image.
+            repository=$image
+            [ "$image" != agent ] || repository=telo-agent
+            case "$image" in control-plane) tags="$CONTROL_PLANE_TAGS" ;; *) tags="$AGENT_TAGS" ;; esac
+            [ -n "$tags" ] || { echo "::error::the release names no tag of telorun/$repository."; exit 1; }
             args=()
             IFS=',' read -ra named <<< "$tags"
             for tag in "${named[@]}"; do args+=(--tag "$tag"); done
-            for arch in amd64 arm64; do args+=("docker.io/telorun/$image@$(cat "$RUNNER_TEMP/digests/$image-$arch")"); done
+            for arch in amd64 arm64; do args+=("docker.io/telorun/$repository@$(cat "$RUNNER_TEMP/digests/$image-$arch")"); done
             docker buildx imagetools create "${args[@]}"
-            digest=$(docker buildx imagetools inspect "docker.io/telorun/$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
-            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::telorun/$image:$VERSION answers no index digest."; exit 1; }
-            echo "$image=docker.io/telorun/$image@$digest" >> "$GITHUB_OUTPUT"
+            digest=$(docker buildx imagetools inspect "docker.io/telorun/$repository:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::telorun/$repository:$VERSION answers no index digest."; exit 1; }
+            echo "$image=docker.io/telorun/$repository@$digest" >> "$GITHUB_OUTPUT"
           done
 
-  # The release's files, rendered from the tree with both image digests in place.
+  # The native agent's executable, `telo-agent-<version>-linux-<arch>`: dynamic (glibc), built on Debian 12 so
+  # that its floor is glibc 2.36, with the same release roots as the image's.
+  agent-executable:
+    name: Agent executable (linux/${{ matrix.arch }})
+    needs: [context, admit]
+    runs-on: ${{ matrix.runner }}
+    container: rust:1-bookworm
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.admit.outputs.commit || inputs.ref }}
+          persist-credentials: false
+      - name: Build
+        env:
+          TELO_REQUIRE_RELEASE_ROOTS: "1"
+          VERSION: ${{ needs.context.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          apt-get update && apt-get install -y --no-install-recommends cmake clang
+          # The session router the agent carries: static, for this machine, by its reproducible build.
+          triple="$(uname -m)-unknown-linux-musl"
+          rustup target add "$triple"
+          apps/router/scripts/build.sh "$triple" "$RUNNER_TEMP/telo-router"
+          TELO_AGENT_ROUTER="$RUNNER_TEMP/telo-router" cargo build --profile release-program --locked -p telo-agent
+          mkdir -p out
+          install -m 0755 target/release-program/telo-agent "out/telo-agent-$VERSION-linux-$ARCH"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agent-executable-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+
+  # The release's files, rendered from the tree with both image digests in place, beside the native
+  # agent's programs: its executables and the pinned proxy and certificate-client archives, one
+  # `checksums.txt` listing all.
   files:
     name: Render the release files
-    needs: [context, index, admit]
+    needs: [context, index, admit, agent-executable]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -329,15 +377,23 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: agent-executable-*
+          path: ${{ runner.temp }}/executables
+          merge-multiple: true
       - name: Render
         env:
           VERSION: ${{ needs.context.outputs.version }}
           CONTROL_PLANE_IMAGE: ${{ needs.index.outputs.control-plane }}
-          DEPLOY_AGENT_IMAGE: ${{ needs.index.outputs.deploy-agent }}
-        run: >-
-          node scripts/control-plane-files.mjs --version "$VERSION"
-          --control-plane-image "$CONTROL_PLANE_IMAGE" --deploy-agent-image "$DEPLOY_AGENT_IMAGE"
-          --out "$RUNNER_TEMP/files"
+          AGENT_IMAGE: ${{ needs.index.outputs.agent }}
+        run: |
+          set -euo pipefail
+          node scripts/agent-release-files.mjs --version "$VERSION" \
+            --executables "$RUNNER_TEMP/executables" --out "$RUNNER_TEMP/agent-files"
+          node scripts/control-plane-files.mjs --version "$VERSION" \
+            --control-plane-image "$CONTROL_PLANE_IMAGE" --agent-image "$AGENT_IMAGE" \
+            --agent-files "$RUNNER_TEMP/agent-files" --out "$RUNNER_TEMP/files"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: control-plane-files
@@ -379,15 +435,15 @@ jobs:
         env:
           VERSION: ${{ needs.context.outputs.version }}
           CONTROL_PLANE_IMAGE: ${{ needs.index.outputs.control-plane }}
-          DEPLOY_AGENT_IMAGE: ${{ needs.index.outputs.deploy-agent }}
+          AGENT_IMAGE: ${{ needs.index.outputs.agent }}
         run: |
           set -euo pipefail
-          jq -n --arg version "$VERSION" --arg cp "$CONTROL_PLANE_IMAGE" --arg agent "$DEPLOY_AGENT_IMAGE" '[
+          jq -n --arg version "$VERSION" --arg cp "$CONTROL_PLANE_IMAGE" --arg agent "$AGENT_IMAGE" '[
             { role: "control-plane", reference: ($cp | sub("@"; ":" + $version + "@")), libc: "musl" },
             { role: "deploy-agent", reference: ($agent | sub("@"; ":" + $version + "@")), libc: "musl" }
           ]' > "$RUNNER_TEMP/images.json"
           node scripts/release-signing.mjs payload --product control-plane --version "$VERSION" \
-            --images "$RUNNER_TEMP/images.json" --upstream apps/deploy-agent/upstream-releases.json \
+            --images "$RUNNER_TEMP/images.json" --upstream apps/agent/upstream-releases.json \
             --files "$RUNNER_TEMP/release" --out "$RUNNER_TEMP/payload.json"
 
       - name: Sign
@@ -515,7 +571,7 @@ jobs:
           gh release edit "$TAG" --draft=false --latest=false "${prerelease[@]}"
 
   # `telo.sh/control-plane.sh` and `/compose.yaml` move to this release's files: a final only,
-  # and only forward. `deploy-agent.sh` is served by each control plane.
+  # and only forward. `docker.sh` is served by each control plane.
   redirect:
     name: Point telo.sh at this release's files
     needs: [context, release, admit]

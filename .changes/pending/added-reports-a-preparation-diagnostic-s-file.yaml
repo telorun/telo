@@ -1,0 +1,4 @@
+units:
+  apps/agent: Added
+body: Reports a preparation diagnostic's file, line and column once the control plane
+  answers diagnosticLocations, and drops the location of one whose file leaves the tree.

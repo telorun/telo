@@ -171,7 +171,7 @@ impl<H: Sha256Hasher> ArchiveBuilder<H> {
         }
         let index_bytes = index.as_ref().map(serialize_archive_index);
         if let Some(bytes) = &index_bytes {
-            assert_index_size(bytes.len() as u64)?;
+            assert_index_size(bytes.len() as u64, INDEX_PATH)?;
             unpacked += bytes.len() as u64;
         }
         if unpacked > bounds.max_unpacked_bytes {

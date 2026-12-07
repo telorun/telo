@@ -29,6 +29,7 @@ import {
 import type { TeloLanguage } from "../hooks/useLanguageSession";
 import { TeloVersionControl } from "./TeloVersionControl";
 import { CloudAccountControl } from "./cloud/CloudAccountControl";
+import { ControlPlaneAccountControl, type ControlPlaneAccountProps } from "./ControlPlaneAccountControl";
 import { TopBarProductSwitcher } from "./ProductSwitcher";
 import { WorkspaceSwitcher, type WorkspaceSwitcherProps } from "./WorkspaceSwitcher";
 import studioMark from "./telo-studio-mark.svg";
@@ -40,6 +41,8 @@ interface TopBarProps {
   workspace: Workspace | null;
   activeManifest: ParsedManifest | null;
   workspaceSwitcher: WorkspaceSwitcherProps;
+  /** The account of the workspace's control plane. */
+  account: ControlPlaneAccountProps;
   /** Opens the sidebar drawer; the button exists at phone width only. */
   onOpenNav?: () => void;
   onOpenSettings: () => void;
@@ -47,8 +50,8 @@ interface TopBarProps {
   onRedo?: () => void;
   canUndo?: boolean;
   canRedo?: boolean;
-  /** The workspace's runner session, shown whatever its state; absent where the
-   *  workspace has none ("Only on this device", or no workspace). */
+  /** The workspace's session, shown whatever its state; absent where the
+   *  workspace has none (Edit only, or no workspace). */
   session?: WorkspaceSessionState | null;
   /** The run bar beside Run says the session's state right now, so the
    *  workspace header leaves it out; it stays wherever the run bar does not. */
@@ -70,6 +73,7 @@ export function TopBar({
   workspace,
   activeManifest,
   workspaceSwitcher,
+  account,
   onOpenNav,
   onOpenSettings,
   onUndo,
@@ -195,6 +199,7 @@ export function TopBar({
           <Settings />
         </Button>
         <TopBarProductSwitcher />
+        <ControlPlaneAccountControl {...account} />
         <CloudAccountControl />
       </div>
     </div>

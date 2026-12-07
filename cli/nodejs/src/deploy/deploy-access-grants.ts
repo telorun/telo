@@ -51,7 +51,8 @@ async function hostControlPlane(session: DeploySession): Promise<ControlPlane> {
 }
 
 function limitText(limit: { projects: readonly string[] | null; stages: readonly string[] | null }): string {
-  return `${limit.projects === null ? "every project" : `projects ${limit.projects.join(",")}`}${limit.stages === null ? "" : `, stages ${limit.stages.join(",")}`}`;
+  const projects = limit.projects === null ? "every project" : limit.projects.length === 0 ? "no project" : `projects ${limit.projects.join(",")}`;
+  return `${projects}${limit.stages === null ? "" : `, stages ${limit.stages.join(",")}`}`;
 }
 
 function tokenLine(token: Token): string {
@@ -140,6 +141,8 @@ export interface GitHubTrustOptions extends AccessLimits {
 }
 
 export interface OidcTrustOptions extends AccessLimits {
+  /** A grant of no project (`projects: []`): the account it provisions may hold sessions and reach nothing. */
+  readonly noProjects?: boolean;
   readonly issuer: string;
   readonly claims: readonly string[];
   readonly jwks?: string;
@@ -151,7 +154,9 @@ export interface OidcTrustOptions extends AccessLimits {
 async function addTrust(controlPlane: ControlPlane, body: CreateTrust, shown: string, signal?: AbortSignal): Promise<void> {
   const { body: trust } = await controlPlane.call("createTrust", { body, idempotencyKey: randomUUID(), ...(signal ? { signal } : {}) });
   output().line(trustLine(trust));
-  output().errLine(`  a token of ${trust.issuer} carrying these claims now deploys as ${trust.role} of ${shown}`);
+  const carrying = Object.keys(trust.claims).length === 0 ? "every token of" : "a token carrying these claims of";
+  output().errLine(`  ${carrying} ${trust.issuer} now deploys as ${trust.role} of ${shown}`);
+  if (trust.type === "oidc") output().errLine(`  where ${trust.issuer} is the control plane's identity provider, its users who match sign in with that grant`);
   output().emit({ ok: true, controlPlane: controlPlane.address, trust });
 }
 
@@ -207,7 +212,7 @@ export async function addOidcTrust(session: DeploySession, options: OidcTrustOpt
     }
   }
   const ca = options.ca === undefined ? undefined : readFlagFile("--ca", options.ca, session.cwd);
-  const limits = await limitsOf(session, controlPlane, options);
+  const limits = options.noProjects ? { projects: [], shown: "no project" } : await limitsOf(session, controlPlane, options);
   const body: CreateTrust = {
     type: "oidc",
     name: options.name ?? options.issuer.replace(/^https?:\/\//, "").slice(0, 100),
@@ -217,7 +222,7 @@ export async function addOidcTrust(session: DeploySession, options: OidcTrustOpt
     ...(jwks !== undefined ? { jwks } : {}),
     ...(ca !== undefined ? { ca } : {}),
     ...(limits.projects ? { projects: limits.projects } : {}),
-    ...(limits.stages ? { stages: limits.stages } : {}),
+    ...("stages" in limits && limits.stages ? { stages: limits.stages } : {}),
   };
   await addTrust(controlPlane, body, limits.shown, signal);
 }
@@ -340,12 +345,22 @@ export const trustsCommand: DeployCommandRegistration = (yargs, context) =>
           )
           .command(
             "oidc",
-            "Trust an OpenID Connect issuer's tokens that carry exactly the claims named",
+            "Trust an OpenID Connect issuer's tokens that carry exactly the claims named, every token of it with none",
             (yyy) =>
               withLimits(
                 yyy
                   .option("issuer", { type: "string", demandOption: true, requiresArg: true, describe: "Exactly the tokens' iss" })
-                  .option("claim", { type: "string", array: true, demandOption: true, requiresArg: true, describe: "A claim a token must carry, <name>=<value>; a name repeated takes either value" })
+                  .option("claim", { type: "string", array: true, requiresArg: true, describe: "A claim a token must carry, <name>=<value>; a name repeated takes either value; none matches every token" })
+                  .option("no-projects", { type: "boolean", describe: "A grant of no project: who matches may sign in and reach nothing" })
+                  // What yargs reads `--no-projects` into; declared so strict parsing knows it.
+                  .option("projects", { type: "boolean", hidden: true })
+                  .check((argv) => {
+                    if (argv.projects === true) throw new Error("There is no --projects; --no-projects grants no project.");
+                    if (argv.projects === false && (argv.allProjects || argv.allowStage !== undefined)) {
+                      throw new Error("--no-projects grants no project; it does not go with --all-projects or --allow-stage.");
+                    }
+                    return true;
+                  })
                   .option("jwks", { type: "string", requiresArg: true, describe: "A file of the issuer's keys (RFC 7517), for an issuer the control plane cannot reach" })
                   .option("ca", { type: "string", requiresArg: true, describe: "A file of PEM certificates the issuer's must chain to" })
                   .option("role", { ...ROLE, demandOption: true })
@@ -355,8 +370,9 @@ export const trustsCommand: DeployCommandRegistration = (yargs, context) =>
               context.run(() =>
                 addOidcTrust(sessionOf(context, argv), {
                   ...limitsFrom(argv),
+                  ...(argv.projects === false ? { noProjects: true } : {}),
                   issuer: argv.issuer as string,
-                  claims: (argv.claim as unknown[]).map(String),
+                  claims: ((argv.claim as unknown[] | undefined) ?? []).map(String),
                   role: argv.role as Role,
                   ...(argv.jwks !== undefined ? { jwks: argv.jwks as string } : {}),
                   ...(argv.ca !== undefined ? { ca: argv.ca as string } : {}),

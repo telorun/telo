@@ -1,0 +1,6 @@
+units:
+  packages/agent-protocol: Added
+body: "An observed session carries `agent: { code, reason }`
+  (`agent_runtime_unavailable` or `agent_start_failed`, read closed, the reason at most
+  1024 bytes) while the agent does not give the session's agent to its front; its host
+  is no longer reported `unprogrammed` for that."

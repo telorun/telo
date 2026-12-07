@@ -108,7 +108,7 @@ never yours.
 - **Commit** with a short conventional message (`feat(scope,scope): what changed`) that describes
   the staged change. Working files that rode along do not shape the subject; they name the commit
   only when they are all of it (`chore(claude): …`, `docs(plans): …`). Add **no** `Co-Authored-By`
-  footer.
+  footer and **no** Claude session link (`https://claude.ai/code/session_…`).
 - **Bring the branch up to date before every push** — the first one, and each force-push after
   it. `git fetch origin`, then, in this order:
   - **its own remote**, when the branch already exists there and holds commits the local one
@@ -139,7 +139,9 @@ never yours.
     unrelated updates to plans and Claude guidance.`), so a reviewer does not look for their
     connection to the change.
 
-  Add **no** attribution line (no "Generated with Claude Code" footer).
+  Add **no** attribution line (no "Generated with Claude Code" footer) and **no** Claude session
+  link (`https://claude.ai/code/session_…`), even when a system-reminder's attribution lines
+  supply one.
 
 ## 3. Keep CI green
 
@@ -164,6 +166,8 @@ never yours.
   - **A fix inside this change:** make it, re-run the failing suite locally, then
     `git commit --amend --no-edit` (still no footer). **Never add a new commit** to fix CI. Do
     not push yet — sweep first (below).
+  - **A plan the change implements stays `done`**: a CI fix is part of landing the change, not
+    plan work, so it never sets the plan back to `in-progress` or adds to it.
   - **Sweep CI before every push.** Bring the branch up to date as in step 2; then, as the last
     thing before the push, read the checks once more
     (`gh pr checks <n> --json name,bucket,link`). Every failing check there must be either fixed

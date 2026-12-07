@@ -196,3 +196,61 @@ async fn gives_up_a_client_that_sends_nothing_whole_or_takes_nothing() {
     let gave_up = timeout(Duration::from_secs(5), failures.recv()).await;
     assert_eq!(gave_up.unwrap(), Some(TransportFailure::Interrupted));
 }
+
+/// A server answering an `Upgrade: echo` with a switch to a protocol that sends back what it reads.
+async fn echoing(options: ServerOptions) -> Running {
+    started(options, |mut request, _| async move {
+        let Some(upgrade) = Upgrade::requested(&mut request) else {
+            return answer("not asked".to_owned());
+        };
+        let mut headers = http::HeaderMap::new();
+        headers.insert(http::header::CONNECTION, "upgrade".parse().unwrap());
+        headers.insert(http::header::UPGRADE, "echo".parse().unwrap());
+        upgrade.accept(headers, |mut upgraded| async move {
+            let (mut reading, mut writing) = tokio::io::split(&mut upgraded);
+            let _ = tokio::io::copy(&mut reading, &mut writing).await;
+        })
+    })
+    .await
+}
+
+async fn switched(client: &HttpClient, server: &Running) -> Upgraded {
+    let mut request = get(server.url("/"));
+    request.headers_mut().insert(http::header::CONNECTION, "upgrade".parse().unwrap());
+    request.headers_mut().insert(http::header::UPGRADE, "echo".parse().unwrap());
+    let response = client.send(request, Deadlines::default()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SWITCHING_PROTOCOLS);
+    assert_eq!(response.headers()[http::header::UPGRADE], "echo");
+    Upgraded::of(response).await.unwrap()
+}
+
+#[tokio::test]
+async fn switches_a_connection_to_the_protocol_its_request_asks_for() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let server = echoing(ServerOptions::default()).await;
+    let client = plain();
+    assert_eq!(text(client.send(get(server.url("/")), Deadlines::default()).await.unwrap()).await, "not asked");
+    let mut upgraded = switched(&client, &server).await;
+    for piece in ["first", "second"] {
+        upgraded.write_all(piece.as_bytes()).await.unwrap();
+        let mut read = vec![0; piece.len()];
+        upgraded.read_exact(&mut read).await.unwrap();
+        assert_eq!(read, piece.as_bytes());
+    }
+    let refused = Upgraded::of(client.send(get(server.url("/")), Deadlines::default()).await.unwrap()).await;
+    assert_eq!(refused.unwrap_err().failure, TransportFailure::InvalidRequest);
+}
+
+#[tokio::test]
+async fn a_switched_connection_is_held_until_a_shutdown_cuts_it_off() {
+    use tokio::io::AsyncReadExt;
+    let options = ServerOptions { connections: 1, shutdown_grace: millis(300), ..ServerOptions::default() };
+    let server = echoing(options).await;
+    let mut upgraded = switched(&plain(), &server).await;
+    let waiting = plain();
+    let mut next = Box::pin(waiting.send(get(server.url("/")), Deadlines::default()));
+    assert!(timeout(millis(200), next.as_mut()).await.is_err(), "it holds the one connection");
+    drop(next);
+    assert_eq!(server.stopped().await, Shutdown { cut_off: 1 });
+    assert_eq!(upgraded.read(&mut [0; 8]).await.unwrap_or(0), 0);
+}

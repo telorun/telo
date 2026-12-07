@@ -128,4 +128,18 @@ describe("a workspace opened while its session's agent is coming up", () => {
     expect(chatBody(fetchMock)).toEqual({ conversationId: "n1", message: "hello" });
     expect(result.current.error).toBeNull();
   });
+
+  it("a send while the agent is unavailable fails at once with the notice", async () => {
+    const fetchMock = stubAgent({ turns: [], next: null }, { ...serving });
+    const view = open();
+    const { result } = view;
+    const reason = "The agent stopped: it exited. It is started again automatically. Your apps keep running without it.";
+    act(() => result.current.setSessionAgent({ kind: "unavailable", reason, restarts: 1, retry: null }));
+
+    act(() => result.current.send("hello"));
+
+    await waitFor(() => expect(result.current.error).toContain(reason));
+    expect(result.current.status).not.toBe("launching");
+    expect(requestsMade(fetchMock)).not.toContain("POST /chat");
+  });
 });

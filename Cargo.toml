@@ -2,7 +2,9 @@
 resolver = "2"
 members = [
     "apps/control-plane",
-    "apps/deploy-agent",
+    "apps/agent",
+    "apps/router",
+    "apps/studio-server",
     "kernel/nodejs/tests/napi-echo",
     "kernel/nodejs/tests/napi-controller-errors",
     "kernel/nodejs/tests/napi-controller-meter",
@@ -14,7 +16,7 @@ members = [
     "release/rust",
     "packages/glob/rust",
     "packages/application-archive/rust",
-    "packages/deploy-agent-protocol",
+    "packages/agent-protocol",
     "packages/deploy-protocol/rust",
     "packages/http-transport",
     "packages/oci-client/rust",
@@ -31,10 +33,11 @@ members = [
     "cli/rust/desktop-host",
     "modules/console/rust",
     "examples/local-modules/pow-rust/rust",
-    "packages/runner-core/supervisor",
+    "packages/sessions",
+    "packages/process-containment",
 ]
 
-# The control plane's and the deploy agent's release executables, in their images and published alone.
+# The control plane's and the agent's release executables, in their images and published alone.
 [profile.release-program]
 inherits = "release"
 lto = "fat"

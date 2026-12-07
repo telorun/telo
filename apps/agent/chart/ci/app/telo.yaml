@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata: { name: Probe, version: 1.0.0 }
+imports: { Http: ../../../../../modules/http-server }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+targets:
+  - !ref server
+---
+kind: Telo.Value
+metadata: { name: answer }
+value: { answer: probe }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /probe, method: GET }
+    handler: !ref answer
+    returns:
+      - status: 200
+        content:
+          application/json:
+            schema: { type: object, properties: { answer: { type: string } }, required: [answer] }
+            body: { answer: !cel "result.answer" }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { address: "::", port: !cel "ports.http" }
+mounts:
+  - { path: /, mount: !ref api }

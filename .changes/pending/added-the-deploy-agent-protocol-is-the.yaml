@@ -1,0 +1,10 @@
+units:
+  packages/agent-protocol: Added
+body: "The deploy agent protocol is the agent protocol (crate telo-agent-protocol). A
+  control plane serves one generation: the promise of serving the generation before for
+  180 days is gone, and what an agent needs to move itself sits outside every generation
+  at /agent/install.sh, /agent/docker.sh and /agent/download/{file}, pinned by
+  conformance/frozen-routes.json. A request at a generation not served is 404
+  feature_unsupported carrying the control plane's own release. The wire words
+  telo-deploy-agent (protocol), the sealing associated data and the deploy-agent image
+  role keep their spelling."

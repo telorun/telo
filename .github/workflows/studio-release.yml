@@ -96,18 +96,26 @@ jobs:
           - os: macos-latest
             target: aarch64-apple-darwin
             triple: aarch64-apple-darwin
+            server_os: darwin
+            server_arch: arm64
             label: macos-arm64
           - os: macos-latest
             target: x86_64-apple-darwin
             triple: x86_64-apple-darwin
+            server_os: darwin
+            server_arch: amd64
             label: macos-x64
           - os: ubuntu-22.04
             target: ''
             triple: x86_64-unknown-linux-gnu
+            server_os: linux
+            server_arch: amd64
             label: linux-x64
           - os: windows-latest
             target: ''
             triple: x86_64-pc-windows-msvc
+            server_os: windows
+            server_arch: amd64
             label: windows-x64
     runs-on: ${{ matrix.os }}
     steps:
@@ -139,11 +147,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
 
-      # 24, the same version the standalone release pins. This job stages the
-      # host runner sidecar, and that build generates the SEA blob with the Node that
-      # RUNS it before injecting it into the pinned runtime — so a different
-      # major here is a blob and a runtime that were never meant to meet, in the
-      # one artifact the editor needs in order to run anything.
+      # 24, the same version the standalone release pins.
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -165,16 +169,43 @@ jobs:
       - name: Build workspace dependencies
         run: pnpm --filter "@telorun/studio^..." build
 
-      # Studio runs applications through the host runner, so it ships the runner
-      # (and the telo it bundles) it runs them with — built from THIS commit rather than downloaded from a
-      # release, which is what makes the bundled runtime derivable instead of
-      # asserted and unties this build from the CLI's release schedule. Tauri
-      # names a sidecar by the Rust target triple; the script translates that to
-      # the CLI build's own platform tokens. A failure here fails the release:
-      # an editor that cannot run anything is the outcome the sidecar exists to
-      # prevent.
-      - name: Stage the host runner sidecar
-        run: node apps/studio/scripts/stage-runner-sidecar.mjs --triple ${{ matrix.triple }}
+      # Studio runs applications through the `telo-studio-server` it ships. That executable is the
+      # released one, not a build made here: the server's own release (studio-server-release.yml)
+      # prepares what it embeds (the signed telo release, Caddy, the session router, Studio's web
+      # build) with release root keys, and repeating that preparation here would be a second copy of
+      # it. Its version is the one `apps/studio-server` holds at this tag. Publish starts the two
+      # releases together, so the step waits for the server's release to be published (a draft is
+      # not), then holds the download to the release's `checksums.txt`. A failure fails the release:
+      # an editor that cannot run anything is the outcome the sidecar exists to prevent.
+      - name: Stage the telo-studio-server sidecar
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SERVER_OS: ${{ matrix.server_os }}
+          SERVER_ARCH: ${{ matrix.server_arch }}
+          TRIPLE: ${{ matrix.triple }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' apps/studio-server/Cargo.toml | head -n 1)
+          tag="apps/studio-server@$version"
+          exe=""
+          [ "$SERVER_OS" = windows ] && exe=".exe"
+          # The Linux desktop build is a glibc one (Ubuntu 22.04, glibc 2.35), so it takes the server's gnu build.
+          libc=""
+          [ "$SERVER_OS" = linux ] && libc="-gnu"
+          name="telo-studio-server-$version-$SERVER_OS-$SERVER_ARCH$libc$exe"
+          for attempt in $(seq 1 60); do
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || echo true)" = false ]; then break; fi
+            echo "waiting for the release $tag ($attempt/60)"
+            sleep 60
+          done
+          mkdir -p "$RUNNER_TEMP/server"
+          gh release download "$tag" --dir "$RUNNER_TEMP/server" --pattern "$name" --pattern checksums.txt
+          sum="sha256sum"
+          command -v sha256sum >/dev/null || sum="shasum -a 256"
+          (cd "$RUNNER_TEMP/server" && grep -F " $name" checksums.txt | $sum -c -)
+          node apps/studio/scripts/stage-runner-sidecar.mjs --triple "$TRIPLE" --from "$RUNNER_TEMP/server/$name"
 
       - name: Build Tauri bundles
         id: tauri

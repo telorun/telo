@@ -16,9 +16,11 @@ mod connection_pool;
 mod connector;
 mod egress_policy;
 mod incoming_body;
+mod localhost_names;
 mod server;
 mod tls;
 mod transport_error;
+mod upgrade;
 
 pub use body::{Body, BodyError, BodySender};
 pub use client::{Deadlines, HttpClient};
@@ -27,6 +29,7 @@ pub use incoming_body::IncomingBody;
 pub use server::{serve, Listener, Peer, ServerOptions, Shutdown};
 pub use tls::{ClientTls, Roots};
 pub use transport_error::{Deadline, TransportError, TransportFailure};
+pub use upgrade::{Upgrade, Upgraded};
 
 pub use bytes::Bytes;
 pub use hyper::http;

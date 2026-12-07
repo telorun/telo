@@ -1,4 +1,5 @@
 import { outErrLine, output } from "../output.js";
+import type { SignInEvent } from "./authorization-flows.js";
 import type { SignInAccount } from "./credentials-file.js";
 import { SignInError } from "./sign-in-error.js";
 import type { RunnerSignIn, SignInStatus } from "./runner-sign-in.js";
@@ -20,14 +21,13 @@ export function signInErrorLines(label: string, code: string | undefined, messag
  *  or `ERR_SIGN_IN_FAILED` for any other way the login did not complete. */
 export async function signInAtTerminal(
   signIn: RunnerSignIn,
-  options: { runnerUrl: string; deviceCode?: boolean },
+  options: { deviceCode?: boolean } = {},
 ): Promise<SignInStatus> {
   const controller = new AbortController();
   const onInterrupt = (): void => controller.abort(new SignInError("ERR_SIGN_IN_FAILED", "sign-in cancelled"));
   process.once("SIGINT", onInterrupt);
   try {
     const status = await signIn.login({
-      runnerUrl: options.runnerUrl,
       ...(options.deviceCode ? { deviceCode: true } : {}),
       signal: controller.signal,
       onEvent: (event) => {
@@ -61,4 +61,11 @@ export async function signInAtTerminal(
   } finally {
     process.removeListener("SIGINT", onInterrupt);
   }
+}
+
+/** What a sign-in at an authorization server shows the person, on stderr. */
+export function showSignInEvent(event: SignInEvent): void {
+  if (event.type === "browser") outErrLine(`Approve the sign-in in your browser: ${event.url}`);
+  else if (event.type === "browser-failed") outErrLine(`The browser could not be opened (${event.reason}); a code instead.`);
+  else outErrLine(`Enter the code ${event.userCode} at ${event.verificationUriComplete ?? event.verificationUri}`);
 }

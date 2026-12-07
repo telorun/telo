@@ -33,8 +33,10 @@ pub struct Dns {
 
 /// A name as a message spells it.
 fn encoded(name: &str) -> Vec<u8> {
-    let mut bytes: Vec<u8> =
-        name.split('.').flat_map(|label| [&[label.len() as u8][..], label.as_bytes()].concat()).collect();
+    let mut bytes: Vec<u8> = name
+        .split('.')
+        .flat_map(|label| [&[label.len() as u8][..], label.as_bytes()].concat())
+        .collect();
     bytes.push(0);
     bytes
 }
@@ -52,7 +54,9 @@ impl Dns {
                 let (mut at, mut labels) = (12, Vec::new());
                 while message[at] != 0 {
                     let length = usize::from(message[at]);
-                    labels.push(String::from_utf8(message[at + 1..at + 1 + length].to_vec()).unwrap());
+                    labels.push(
+                        String::from_utf8(message[at + 1..at + 1 + length].to_vec()).unwrap(),
+                    );
                     at += length + 1;
                 }
                 assert!(at < read);
@@ -61,7 +65,8 @@ impl Dns {
                 let soa = kind == 6;
                 if kind == 1 || kind == 28 {
                     let found = known.lock().unwrap().addresses.get(&name).cloned();
-                    let (silent, (addresses, ttl)) = (known.lock().unwrap().silent, found.unwrap_or_default());
+                    let (silent, (addresses, ttl)) =
+                        (known.lock().unwrap().silent, found.unwrap_or_default());
                     if silent {
                         continue;
                     }
@@ -95,7 +100,12 @@ impl Dns {
                         .filter(|apex| name == **apex || name.ends_with(&format!(".{apex}")))
                         .max_by_key(|apex| apex.len())
                         .cloned();
-                    (zones.silent, zones.records.get(&name).cloned(), apex, zones.proving.clone())
+                    (
+                        zones.silent,
+                        zones.records.get(&name).cloned(),
+                        apex,
+                        zones.proving.clone(),
+                    )
                 };
                 if silent {
                     continue;
@@ -121,7 +131,21 @@ impl Dns {
                         reply.extend([0, 6, 0, 1, 0, 0, 0, 60, 0, 2, 0, 0]);
                     }
                     (false, Some(text), _) => {
-                        reply.extend([0xc0, 12, 0, 16, 0, 1, 0, 0, 0, 60, 0, text.len() as u8 + 1, text.len() as u8]);
+                        reply.extend([
+                            0xc0,
+                            12,
+                            0,
+                            16,
+                            0,
+                            1,
+                            0,
+                            0,
+                            0,
+                            60,
+                            0,
+                            text.len() as u8 + 1,
+                            text.len() as u8,
+                        ]);
                         reply.extend(text.as_bytes());
                     }
                     _ => {}
@@ -129,7 +153,11 @@ impl Dns {
                 socket.send_to(&reply, from).await.unwrap();
             }
         });
-        Self { zones, resolver, task }
+        Self {
+            zones,
+            resolver,
+            task,
+        }
     }
 
     pub fn change(&self, change: impl FnOnce(&mut Zones)) {
@@ -138,7 +166,13 @@ impl Dns {
 
     pub fn prove(&self, domain: &Value) {
         let challenge = &domain["challenge"];
-        self.change(|zones| drop(zones.records.insert(text(challenge, "name"), text(challenge, "value"))));
+        self.change(|zones| {
+            drop(
+                zones
+                    .records
+                    .insert(text(challenge, "name"), text(challenge, "value")),
+            )
+        });
     }
 }
 

@@ -1,6 +1,5 @@
 //! Where the Telo Cloud refresh token lives — and every other credential the
-//! shell keeps (a runner's refresh token, a session's resume secret), each
-//! under an account of its own: the OS credential store, or — when the machine
+//! shell keeps (a control plane's sign-in), each under an account of its own: the OS credential store, or — when the machine
 //! has none (a headless Linux session with no Secret Service) — this process's
 //! memory until Studio quits. Never a file, never the webview.
 //!
@@ -8,6 +7,9 @@
 //! every reader asks the store, so a token another Studio process rotated is
 //! the one this process presents next. `lock_refresh` is the cross-process
 //! half of that — the lock file itself holds nothing.
+//!
+//! Every account written is listed in the credential index
+//! (`credential_index`), so `delete_every_credential` reaches them all.
 
 use std::fs::{File, OpenOptions};
 use std::path::PathBuf;
@@ -16,6 +18,9 @@ use std::sync::Mutex;
 use keyring::{Entry, Error as KeyringError};
 
 use crate::cloud_error::CloudError;
+use crate::credential_index::{
+    index_with, index_without, purge_runner_accounts, read_index, AccountStore, INDEX_ACCOUNT,
+};
 
 const SERVICE: &str = "com.telo.studio";
 const LOCK_FILE: &str = "cloud-refresh.lock";
@@ -61,8 +66,9 @@ impl TokenStore {
     pub async fn save(&self, token: &str) -> Result<(), CloudError> {
         let secret = token.to_string();
         let outcome = self.with_entry("write", move |entry| entry.set_password(&secret)).await?;
-        if let Outcome::NoStore = outcome {
-            *self.memory.lock().unwrap() = Some(token.to_string());
+        match outcome {
+            Outcome::NoStore => *self.memory.lock().unwrap() = Some(token.to_string()),
+            Outcome::Done(()) => change_index(self.account.clone(), true).await?,
         }
         Ok(())
     }
@@ -74,8 +80,9 @@ impl TokenStore {
                 Err(error) => Err(error),
             })
             .await?;
-        if let Outcome::NoStore = outcome {
-            *self.memory.lock().unwrap() = None;
+        match outcome {
+            Outcome::NoStore => *self.memory.lock().unwrap() = None,
+            Outcome::Done(()) => change_index(self.account.clone(), false).await?,
         }
         Ok(())
     }
@@ -108,6 +115,137 @@ impl TokenStore {
             ))
         })
     }
+}
+
+/// Serializes this process's changes of the index.
+static INDEX_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Lists or unlists `account` in the credential index.
+async fn change_index(account: String, listed: bool) -> Result<(), CloudError> {
+    let _held = INDEX_LOCK.lock().await;
+    blocking("keep the list of Studio's credentials", move || {
+        let index = Entry::new(SERVICE, INDEX_ACCOUNT)?;
+        let known = match index.get_password() {
+            Ok(text) => Some(text),
+            Err(KeyringError::NoEntry) => None,
+            Err(error) => return Err(error),
+        };
+        let known = read_index(known.as_deref()).map_err(|reason| KeyringError::Invalid("index".into(), reason))?;
+        let next = if listed { index_with(&known, &account) } else { index_without(&known, &account) };
+        match next {
+            Some(text) => index.set_password(&text),
+            None => Ok(()),
+        }
+    })
+    .await
+}
+
+/// Deletes every credential the index lists, then `known` (accounts written
+/// before the index existed), then the index itself. Every account is tried;
+/// the failures are reported together.
+pub async fn delete_every_credential(known: Vec<String>) -> Result<(), CloudError> {
+    let _held = INDEX_LOCK.lock().await;
+    blocking("delete Studio's credentials", move || {
+        let index = match Entry::new(SERVICE, INDEX_ACCOUNT) {
+            Ok(index) => index,
+            Err(KeyringError::NoDefaultStore) => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let listed = match index.get_password() {
+            Ok(text) => read_index(Some(&text)).map_err(|reason| KeyringError::Invalid("index".into(), reason))?,
+            Err(KeyringError::NoEntry) => Vec::new(),
+            Err(error) => return Err(error),
+        };
+        let mut failures = Vec::new();
+        let mut accounts = listed;
+        for account in known {
+            if !accounts.contains(&account) {
+                accounts.push(account);
+            }
+        }
+        accounts.push(INDEX_ACCOUNT.to_string());
+        for account in &accounts {
+            let deleted = Entry::new(SERVICE, account).and_then(|entry| match entry.delete_credential() {
+                Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+                Err(error) => Err(error),
+            });
+            if let Err(error) = deleted {
+                failures.push(describe(&error));
+            }
+        }
+        if failures.is_empty() {
+            Ok(())
+        } else {
+            Err(KeyringError::Invalid("credentials".into(), failures.join("; ")))
+        }
+    })
+    .await
+}
+
+struct KeyringStore;
+
+impl AccountStore for KeyringStore {
+    fn read(&mut self, account: &str) -> Result<Option<String>, String> {
+        match Entry::new(SERVICE, account).and_then(|entry| entry.get_password()) {
+            Ok(text) => Ok(Some(text)),
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(error) => Err(describe(&error)),
+        }
+    }
+
+    fn write(&mut self, account: &str, text: &str) -> Result<(), String> {
+        Entry::new(SERVICE, account).and_then(|entry| entry.set_password(text)).map_err(|error| describe(&error))
+    }
+
+    fn delete(&mut self, account: &str) -> Result<(), String> {
+        match Entry::new(SERVICE, account).and_then(|entry| entry.delete_credential()) {
+            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+            Err(error) => Err(describe(&error)),
+        }
+    }
+}
+
+/// Deletes the runner grants and resume secrets earlier versions kept. A
+/// machine with no credential store has none.
+pub async fn delete_runner_credentials() -> Result<(), CloudError> {
+    let _held = INDEX_LOCK.lock().await;
+    blocking("delete the credentials of the runners Studio no longer keeps", || {
+        if let Err(KeyringError::NoDefaultStore) = Entry::new(SERVICE, INDEX_ACCOUNT) {
+            return Ok(());
+        }
+        match purge_runner_accounts(&mut KeyringStore) {
+            Ok(()) => Ok(()),
+            Err(reason) => Err(KeyringError::Invalid("credentials".into(), reason)),
+        }
+    })
+    .await
+}
+
+/// Deletes one account an earlier version kept outside the index (absent is
+/// success). A machine with no credential store has none.
+pub async fn delete_unindexed_account(account: String) -> Result<(), CloudError> {
+    blocking("delete a credential earlier versions kept", move || {
+        if let Err(KeyringError::NoDefaultStore) = Entry::new(SERVICE, &account) {
+            return Ok(());
+        }
+        KeyringStore.delete(&account).map_err(|reason| KeyringError::Invalid("credentials".into(), reason))
+    })
+    .await
+}
+
+async fn blocking<F>(action: &'static str, operation: F) -> Result<(), CloudError>
+where
+    F: FnOnce() -> Result<(), KeyringError> + Send + 'static,
+{
+    let result = tokio::task::spawn_blocking(move || match operation() {
+        Err(KeyringError::NoDefaultStore) => Ok(()),
+        other => other,
+    })
+    .await
+    .map_err(|error| CloudError::credential_store(format!("The credential store task failed: {error}")))?;
+    result.map_err(|error| {
+        CloudError::credential_store(format!("Could not {action} in the system credential store: {}", describe(&error)))
+    })
 }
 
 /// Two variants carry the stored bytes; their text must not reach a message.

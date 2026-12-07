@@ -1,5 +1,5 @@
-//! The one error shape every Telo Cloud command rejects with. The webview
-//! branches on `code`; `message` is for the user.
+//! The one error shape every Telo Cloud, runner and control plane command
+//! rejects with. The webview branches on `code`; `message` is for the user.
 
 use serde::Serialize;
 
@@ -49,5 +49,33 @@ impl CloudError {
 
     pub fn credential_store(message: impl Into<String>) -> Self {
         Self::new("credential_store", message)
+    }
+
+    pub fn control_plane_unreachable(message: impl Into<String>) -> Self {
+        Self::new("control_plane_unreachable", message)
+    }
+
+    /// The address answers, but not as a control plane Studio signs in to.
+    pub fn not_a_control_plane(message: impl Into<String>) -> Self {
+        Self::new("not_a_control_plane", message)
+    }
+
+    /// No usable sign-in is held for the control plane.
+    pub fn sign_in_required(message: impl Into<String>) -> Self {
+        Self::new("sign_in_required", message)
+    }
+
+    /// The proof was signed with another key than the sign-in is bound to.
+    pub fn key_mismatch(message: impl Into<String>) -> Self {
+        Self::new("key_mismatch", message)
+    }
+
+    pub fn local_data(message: impl Into<String>) -> Self {
+        Self::new("local_data", message)
+    }
+
+    /// The editor gave the request up: aborted, or its body cancelled.
+    pub fn aborted(message: impl Into<String>) -> Self {
+        Self::new("aborted", message)
     }
 }

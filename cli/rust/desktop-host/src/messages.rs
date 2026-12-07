@@ -41,10 +41,19 @@ pub struct Init {
     /// `origin` (the application's) and `hostOrigin` (the host's own pages).
     pub origins: Origins,
     pub webview_directory: PathBuf,
+    /// What the macOS data store's identifier is derived from in place of `identifier`.
+    pub data_store_name: Option<String>,
     pub show_in_dock: bool,
     pub icon: Option<PathBuf>,
     /// Where the windows' geometry is kept between runs; absent keeps none.
     pub window_state_file: Option<PathBuf>,
+}
+
+impl Init {
+    /// The name the macOS data store's identifier is derived from: `dataStoreName`, else `identifier`.
+    pub fn data_store_name(&self) -> &str {
+        self.data_store_name.as_deref().unwrap_or(&self.identifier)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -140,6 +149,7 @@ impl Request {
                 )
                 .map_err(|e| violation(format!("'hostOrigin': {e}")))?,
                 webview_directory: absolute_path(&f.string("webviewDirectory")?, "webviewDirectory")?,
+                data_store_name: f.opt_string("dataStoreName")?.map(|name| non_empty(name, "dataStoreName")).transpose()?,
                 show_in_dock: f.boolean("showInDock")?,
                 icon: f.opt_string("icon")?.map(|p| absolute_path(&p, "icon")).transpose()?,
                 window_state_file: f.opt_string("windowStateFile")?.map(|p| absolute_path(&p, "windowStateFile")).transpose()?,
@@ -204,6 +214,13 @@ fn on_close(text: &str) -> Result<OnClose, ProtocolError> {
 
 fn read_size(f: &mut Fields<'_>) -> Result<Size, ProtocolError> {
     Ok(Size { width: f.extent("width")?, height: f.extent("height")? })
+}
+
+fn non_empty(text: String, member: &str) -> Result<String, ProtocolError> {
+    if text.is_empty() {
+        return Err(violation(format!("'{member}' is empty")));
+    }
+    Ok(text)
 }
 
 fn absolute_path(text: &str, member: &str) -> Result<PathBuf, ProtocolError> {
@@ -309,18 +326,21 @@ mod tests {
     fn reads_init_with_and_without_an_icon() {
         let Request::Init(init) = Request::parse("Helper.Init", &init_payload()).unwrap() else { panic!() };
         assert_eq!((init.origins.app.text(), init.origins.host.text()), ("http://127.0.0.1:53817".into(), "http://127.0.0.1:53900".into()));
-        assert_eq!((init.icon, init.window_state_file), (None, None));
+        assert_eq!((init.icon.clone(), init.window_state_file.clone()), (None, None));
+        assert_eq!(init.data_store_name(), "run.telo.examples.hello");
         let mut with_icon = init_payload();
         with_icon["icon"] = json!(abs("/app/icon.png"));
         with_icon["windowStateFile"] = json!(abs("/data/window-state.json"));
+        with_icon["dataStoreName"] = json!(abs("/sessions/s1/desktop"));
         let Request::Init(init) = Request::parse("Helper.Init", &with_icon).unwrap() else { panic!() };
+        assert_eq!(init.data_store_name(), abs("/sessions/s1/desktop"));
         assert_eq!(init.icon, Some(PathBuf::from(abs("/app/icon.png"))));
         assert_eq!(init.window_state_file, Some(PathBuf::from(abs("/data/window-state.json"))));
     }
 
     #[test]
     fn init_refuses_a_bad_origin_a_relative_path_and_an_unlisted_member() {
-        for (key, value) in [("origin", json!("http://127.0.0.1:1/x")), ("hostOrigin", json!("http://127.0.0.1:1/x")), ("hostOrigin", json!("http://127.0.0.1:53817")), ("webviewDirectory", json!("relative")), ("extra", json!(1)), ("showInDock", json!("no")), ("icon", json!("icon.png")), ("windowStateFile", json!("state.json"))] {
+        for (key, value) in [("origin", json!("http://127.0.0.1:1/x")), ("hostOrigin", json!("http://127.0.0.1:1/x")), ("hostOrigin", json!("http://127.0.0.1:53817")), ("webviewDirectory", json!("relative")), ("extra", json!(1)), ("showInDock", json!("no")), ("icon", json!("icon.png")), ("windowStateFile", json!("state.json")), ("dataStoreName", json!("")), ("dataStoreName", json!(1))] {
             let mut payload = init_payload();
             payload[key] = value;
             assert!(Request::parse("Helper.Init", &payload).is_err(), "{key}");

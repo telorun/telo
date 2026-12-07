@@ -107,7 +107,7 @@ metadata: { name: drain }
 
   it("is refused before anything runs when the value is invalid or the address is taken", async () => {
     const appPath = await writeApp("");
-    for (const bad of ["8080", ":8080", "0.0.0.0:0", "0.0.0.0:70000", "::1:8080", "[::1]", "a b:80"]) {
+    for (const bad of ["8080", ":0", ":70000", ":", "0.0.0.0:0", "0.0.0.0:70000", "::1:8080", "[::1]", "a b:80"]) {
       const kernel = new Kernel({ sources: [new LocalFileSource()], env: { TELO_HOST_HEALTH_LISTEN: bad } });
       await expect(kernel.load(appPath)).rejects.toMatchObject({
         code: "ERR_HEALTH_LISTEN_INVALID",
@@ -129,7 +129,20 @@ metadata: { name: drain }
     expect(parseHealthAddress("0.0.0.0:8080")).toEqual({ host: "0.0.0.0", port: 8080 });
     expect(parseHealthAddress("localhost:1")).toEqual({ host: "localhost", port: 1 });
     expect(parseHealthAddress("[::1]:8080")).toEqual({ host: "::1", port: 8080 });
+    expect(parseHealthAddress(":8080")).toEqual({ port: 8080 });
   });
+
+  it("answers on a host-less :<port>", async () => {
+    const appPath = await writeApp("");
+    const port = await freePort();
+    const kernel = new Kernel({ sources: [new LocalFileSource()], env: { TELO_HOST_HEALTH_LISTEN: `:${port}` } });
+    await kernel.load(appPath);
+    expect(await status(port)).toBe(503);
+    await kernel.boot();
+    await kernel.runTargets();
+    expect(await status(port)).toBe(200);
+    await kernel.teardown();
+  }, 30_000);
 
   it("is hidden from controllers and never handed to a child application", () => {
     expect(KERNEL_HOST_VALUES).toContain("TELO_HOST_HEALTH_LISTEN");

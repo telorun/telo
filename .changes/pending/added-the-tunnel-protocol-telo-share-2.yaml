@@ -1,0 +1,8 @@
+units:
+  packages/share-tunnel: Added
+body: The tunnel protocol `telo-share-2` gains one relay-to-client control message,
+  `nonce`, sent right after the relay's `hello` and whenever its DPoP nonce window
+  turns. The engine keeps the newest nonce from a `401` or a `nonce` message and carries
+  it in every `auth` and every reconnect's upgrade proof, so a share is held across any
+  number of nonce windows. `readRelayControlMessage` reads it; the specification and
+  vectors cover it.

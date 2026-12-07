@@ -56,6 +56,22 @@ function requireAbsolute(option: string, value: string): void {
   if (!path.isAbsolute(value)) throw new InvocationRefused(`${option} must be an absolute path, not '${value}'.`);
 }
 
+/** `--root`, which generation 2 requires and 1 does not know; the manifest lies inside it. */
+function rootOf(argv: MachineArgv & { manifest: string; root?: string }): string | undefined {
+  if (argv.contract < 2) {
+    if (argv.root !== undefined) throw new InvocationRefused(`--root is a generation 2 option, and this is generation ${argv.contract}.`);
+    return undefined;
+  }
+  if (argv.root === undefined) throw new InvocationRefused("generation 2 needs --root, the absolute root of the source tree.");
+  requireAbsolute("--root", argv.root);
+  const root = path.resolve(argv.root);
+  const inside = path.relative(root, path.resolve(argv.manifest));
+  if (inside === ".." || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)) {
+    throw new InvocationRefused(`the manifest '${argv.manifest}' is not inside --root '${argv.root}'.`);
+  }
+  return root;
+}
+
 /** The entries of a directory, created when there is none. */
 function entriesOf(directory: string): string[] {
   try {
@@ -66,12 +82,13 @@ function entriesOf(directory: string): string[] {
   }
 }
 
-async function build(argv: MachineArgv & { manifest: string }): Promise<void> {
+async function build(argv: MachineArgv & { manifest: string; root?: string }): Promise<void> {
   await machine<DeployBuildDocument>(argv, async (io) => {
     requireAbsolute("the manifest", argv.manifest);
     requireAbsolute("--output", argv.output);
+    const root = rootOf(argv);
     if (entriesOf(argv.output).length > 0) throw new InvocationRefused(`--output '${argv.output}' is not empty.`);
-    return buildArchive({ manifest: argv.manifest, output: argv.output, ...io });
+    return buildArchive({ manifest: argv.manifest, output: argv.output, contract: argv.contract, ...(root === undefined ? {} : { root }), ...io });
   });
 }
 
@@ -92,7 +109,7 @@ async function prepare(argv: MachineArgv & { entry: string; platform: string; ab
     }
     // Every reader of a cache root in this process reads the closure's.
     process.env.TELO_CACHE_DIR = cache;
-    return prepareClosure({ entry, platform, output, ...io });
+    return prepareClosure({ entry, platform, output, contract: argv.contract, ...io });
   });
 }
 
@@ -144,8 +161,12 @@ export function deployMachine(args: readonly string[]): void {
           .command(
             "build <manifest>",
             false,
-            (yy) => yy.positional("manifest", { type: "string", demandOption: true }).options(MACHINE_OPTIONS),
-            async (argv) => build(argv as unknown as MachineArgv & { manifest: string }),
+            (yy) =>
+              yy
+                .positional("manifest", { type: "string", demandOption: true })
+                .options(MACHINE_OPTIONS)
+                .option("root", { type: "string", requiresArg: true }),
+            async (argv) => build(argv as unknown as MachineArgv & { manifest: string; root?: string }),
           )
           .command(
             "prepare",

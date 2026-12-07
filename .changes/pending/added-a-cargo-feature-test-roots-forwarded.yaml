@@ -1,0 +1,7 @@
+units:
+  apps/agent: Added
+  apps/control-plane: Added
+body: A cargo feature test-roots, forwarded to telorun-release-signature, lets a
+  development or CI image trust the committed test roots (the agent's Dockerfile takes a
+  CARGO_FEATURES build argument as the control plane's does); the build refuses it
+  beside TELO_REQUIRE_RELEASE_ROOTS=1.

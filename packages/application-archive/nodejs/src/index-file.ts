@@ -25,8 +25,8 @@ export interface ArchiveIndex {
   modules: ArchiveModule[];
 }
 
-export function assertIndexSize(bytes: number): void {
-  if (bytes > MAX_INDEX_BYTES) throw malformed("index-invalid", `${INDEX_PATH} is larger than ${MAX_INDEX_BYTES} bytes.`);
+export function assertIndexSize(bytes: number, path: string = INDEX_PATH): void {
+  if (bytes > MAX_INDEX_BYTES) throw malformed("index-invalid", `${path} is larger than ${MAX_INDEX_BYTES} bytes.`);
 }
 
 function refuse(reason: string, message: string): never {
@@ -94,7 +94,7 @@ export function serializeArchiveIndex(index: ArchiveIndex): Uint8Array {
 }
 
 /** Whether a string of `json`, which is well-formed, escapes half of a surrogate pair, its members' names included. */
-function holdsLoneSurrogateEscape(json: string): boolean {
+export function holdsLoneSurrogateEscape(json: string): boolean {
   let high = -1;
   for (const { 0: escape, 1: hex, index } of json.matchAll(/\\(?:u([0-9a-fA-F]{4})|[^u])/g)) {
     if (high !== -1 && high !== index) return true;

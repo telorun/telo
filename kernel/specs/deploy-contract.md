@@ -10,14 +10,18 @@ versioned machine contract. The Node reference is the CLI's `src/deploy/` and
 `src/commands/deploy.ts`. The archive is `@telorun/application-archive`'s, the release signature
 `@telorun/release-signature`'s; each README is the specification of its half.
 
-`cli/rust` implements neither command, obtains no release, and owes both.
+`cli/rust` implements neither command, obtains no release, and owes both — generation 2's fetch of
+the packages a lockfile fixes included.
 
 ## 1. Generations
 
-1. The contract's generation is an integer, today `1`. A change a reader of the documents below
-   could not ignore is a new generation; anything else is an added member.
-2. A release lists the generations it answers in its signed payload, `contracts: { deploy: [1] }`.
-   The asking telo uses the highest one both know.
+1. The contract's generation is an integer, today `1` and `2`. A change a reader of the documents
+   below could not ignore is a new generation; anything else is an added member. Generation 2 is
+   generation 1 with `build` taking a source tree (§2.1).
+2. A release lists the generations it answers in its signed payload, `contracts: { deploy: [1, 2] }`.
+   The asking telo uses the highest one both know. Deploying a source archive (the workspace as
+   Studio sends it, `@telorun/application-archive`'s README) needs generation 2: a release without it
+   is refused `telo_version_unsupported` before any preparation.
 3. With none in common it refuses as `telo_version_unsupported`: telling to upgrade the asking telo
    when every generation offered is newer, naming the lowest supported version when they are older.
    A release with no `release.dsse.json` is refused the same way; there is no unsigned path.
@@ -33,23 +37,48 @@ versioned machine contract. The Node reference is the CLI's `src/deploy/` and
    contract.
 4. Documents are open: a reader ignores members it does not know.
 
-### 2.1 `telo deploy build <manifest> --contract 1 --output <dir>`
+### 2.1 `telo deploy build <manifest> --contract <1 | 2> [--root <dir>] --output <dir>`
 
 `<manifest>` is absolute — a manifest, or a directory holding `telo.yaml` — and `<dir>` an absolute
-path of an empty directory, created when absent. The command checks the application and writes its
+path of an empty directory, created when absent. `--root` is the absolute root of the tree the
+command is given and is required exactly under generation 2; `<manifest>` lies inside it. A missing
+`--root` under 2, one under 1, and a manifest outside it are invocations outside the contract (exit `2`). The command checks the application and writes its
 archive. The document:
 
 | Member | Meaning |
 |---|---|
 | `contract`, `telo` | the generation, and the release answering |
 | `ok` | false when any error diagnostic or refusal exists; `archive` is then null |
-| `diagnostics` | as `telo check -o json` reports them, warnings included |
+| `diagnostics` | as `telo check -o json` reports them, warnings included; `file` is a `/`-separated path relative to `--root` (generation 2), or to the workspace root, else the manifest's directory (generation 1), never absolute and never holding `..` — a place outside the tree is reported at the manifest — with `line` and `column` 1-based |
 | `refusals` | `{ code, message, details? }`, `code` one of §3 |
 | `archive` | `{ file, digest, bytes, unpackedBytes, files }` — `file` absolute, in `<dir>`; `files` counts the archive's entries, its index included |
 | `application` | `{ name, version?, description? }`, null when the manifest is no application that loads |
 | `inputs` | `{ variables, secrets, ports }`, each entry as `telo module manifest --json` reports an application's; null unless checked clean. A port entry is `{ name, description, required, requiredWhen?, env, default?, arg, protocol, transport, exposure }`: `protocol` the application protocol (`http`, `mqtt`, …), `transport` `tcp` \| `udp`, `exposure` `network` \| `local` — a `local` port is never exposed beyond the machine |
 | `needs` | the `telo needs report` document; null unless checked clean |
-| `sources` | the absolute path of every file read to make the archive, each one there: the inputs of each build included, with the `package.json` and the `tsconfig.json` (its `extends` chain too) that govern those that are the author's and no installed package's; a file reached through a link as the link and what it leads to |
+| `sources` | the absolute path of every file read to make the archive, each one there: the inputs of each build included, with the `package.json` and the `tsconfig.json` (its `extends` chain too) that govern those that are the author's and no installed package's; a file reached through a link as the link and what it leads to; a package fetched by its lockfile entry (generation 2) as that lockfile, never as where it was laid out |
+
+Under generation 2 `<manifest>` may lie in a source tree: a workspace as a source archive unpacks
+(`src/…`), with no `node_modules`. A package a build imports is read where it is installed, else
+fetched by the nearest committed lockfile at or above the importing file, up to the workspace's
+`telo-workspace.yaml` and never above `--root`:
+
+1. The lockfiles read are `package-lock.json` and `npm-shrinkwrap.json` of `lockfileVersion` 2 or 3,
+   and `pnpm-lock.yaml` of `lockfileVersion` 9. A package resolves as the installer would place it:
+   by the install paths of an npm lockfile, by the importers and snapshots of a pnpm one, a workspace
+   link to its directory in the tree.
+2. A package is fetched from its entry's `resolved` URL (a pnpm entry without `resolution.tarball`:
+   `https://registry.npmjs.org/<name>/-/<unscoped name>-<version>.tgz`), through `TELO_SOURCE_MIRROR`
+   when it is set — then the URL itself is never asked (`registry-mirrors.md` §4) — and held to the
+   entry's `integrity` (Subresource Integrity, the strongest algorithm listed deciding).
+3. Fetching is extraction of the tarball, its leading directory stripped and its links left out, as
+   npm installs it. No lifecycle script runs and nothing the package holds is executed.
+4. An import no installed package and no lockfile entry supplies, a lockfile that cannot be read
+   (`yarn.lock`, `bun.lock`, `bun.lockb`, `deno.lock`, another `lockfileVersion`), two readable
+   lockfiles fixing one directory, an entry with no `http(s)` URL or no integrity, a fetch that fails
+   and bytes off their integrity are each an error diagnostic at the manifest of the module whose
+   build imports it, naming the file.
+
+Generation 1 fetches nothing: an absent package fails the build.
 
 The asking telo alone uses git, credentials and the network to the host deployed to. It starts the
 release with an environment without `TELO_DEPLOY_*`, `TELO_HOST_*` and `TELO_NEED_*`.
@@ -60,10 +89,12 @@ Turns an unpacked archive, or a published application, into a closure (§5) at `
 platform that need not be the one it runs on.
 
 1. `<path>` lies in `<dir>/app`, absolute or relative to `<dir>`; an `oci://` reference carries a pin.
+   A diagnostic's `file` is relative to `<dir>/app`; one reported outside it (a cached module, a
+   pinned reference) names no `file`, `line` or `column`.
    `<dir>` is absolute and holds nothing beside `app` and an empty `cache`.
 2. `libc` is `gnu` or `musl`; `glibc` reads as `gnu`, which is how the closure records it.
 3. It reads `TELO_CACHE_DIR`, which when set is `<dir>/cache`, `TELO_OCI_MIRRORS` and
-   `TELO_SOURCE_MIRROR` (`registry-mirrors.md`), and no other setting.
+   `TELO_SOURCE_MIRROR` (`registry-mirrors.md`), and no other setting. Generation 2 prepares as 1 does.
 4. It runs no module code: modules are fetched and verified, their expressions compiled, and no
    controller is imported.
 5. The document is `{ contract, telo, ok, diagnostics, refusals }`, and the closure is complete
@@ -97,7 +128,10 @@ refusals:
    or back to a directory holding it is refused.
 5. The executable bit is the owner's; where files have none, the mode git records.
 6. One source gives one digest: a build's text names nothing of where it was built, so the checkout's
-   path, the working directory, file times and other mode bits do not enter it.
+   path, the working directory, file times and other mode bits do not enter it. A dependency's file
+   is named `<package>@<version>/<path inside the package>`, the version its own `package.json`
+   states, so a hoisted install, a nested one, a virtual store and packages fetched by their lockfile
+   entries give one digest.
 
 ## 5. A closure
 
@@ -117,8 +151,6 @@ announced once, at `INFO`, and read as it is.
 ## 6. Obtaining a release
 
 1. A release runs as its own signed executable, `telo-<version>-<target>.tar.gz` (`.zip` on Windows).
-   For `linux-arm64-musl`, which has none, it is `telo-<version>-linux-arm64-musl-node.tar.gz`: one
-   directory of that name, its program `telo.mjs`, started by the Node the asking telo runs on.
 2. It is looked for in the cache; at the control plane, when it has a mirror, as the OCI artifact
    `ghcr.io/telorun/releases/telo:<version>` read through `/v2` with `ns=ghcr.io`; and in the GitHub
    release `v<version>`. The artifact's first two layers are the two envelopes; a listed file is the

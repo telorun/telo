@@ -1,10 +1,10 @@
-// The numbers of tunnel protocol generation 1 (`specs/tunnel-protocol.md`).
+// The numbers of tunnel protocol generation 2 (`specs/tunnel-protocol.md`).
 // A change to any of them is a new generation.
 
-export const TUNNEL_GENERATION = 1;
+export const TUNNEL_GENERATION = 2;
 
-/** The WebSocket subprotocol naming generation 1. */
-export const TUNNEL_SUBPROTOCOL = "telo-share-1";
+/** The WebSocket subprotocol naming generation 2. */
+export const TUNNEL_SUBPROTOCOL = "telo-share-2";
 
 /** Every generation this client offers, most preferred first. */
 export const TUNNEL_SUBPROTOCOLS_OFFERED: readonly string[] = [TUNNEL_SUBPROTOCOL];
@@ -33,6 +33,9 @@ export const TUNNEL_HELLO_TIMEOUT_MS = 10_000;
 
 /** The relay pings this often. */
 export const TUNNEL_PING_INTERVAL_MS = 20_000;
+
+/** The most hosts one share has: its tunnel's, one per port, and every secondary host announced. */
+export const SHARE_HOSTS_MAX = 64;
 
 /** A side that has received nothing for this long closes `4408`. */
 export const TUNNEL_SILENCE_MS = 45_000;

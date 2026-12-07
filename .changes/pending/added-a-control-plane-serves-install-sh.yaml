@@ -1,0 +1,10 @@
+units:
+  apps/control-plane: Added
+body: A control plane serves install.sh at /agent/install.sh rendered for itself, with
+  its own address and, for a private authority, its CA fingerprint written in, and at
+  /agent/download/{file} with no credential the native agent executable
+  telo-agent-<version>-linux-{amd64,arm64}, checksums.txt and the Caddy and lego
+  archives its release lists. An enrollment answers a command for systemd and for
+  kubernetes beside docker, the systemd one holding the sha256 of exactly the bytes
+  served, and telo deploy targets enroll prints them one to a line. The agent programs
+  ship on the control-plane release; there is no apps/agent tag.

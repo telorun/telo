@@ -6,7 +6,7 @@ import { useColorMode } from "../../theme/color-mode";
 import { isRunLive, useRun } from "../context";
 import type { RunBlocker, RunRecord } from "../context";
 import type { TerminalBuffer } from "../terminal-buffer";
-import { AdapterUnavailable } from "./AdapterUnavailable";
+import { RunUnavailable } from "./RunUnavailable";
 import { EnvFilesNotice } from "./EnvFilesNotice";
 import { MissingConfigNotice } from "./MissingConfigNotice";
 import { OutsideWorkspaceNotice } from "./OutsideWorkspaceNotice";
@@ -132,8 +132,8 @@ function RunBlockerBody({
       );
     case "unavailable":
       return (
-        <AdapterUnavailable
-          adapterDisplayName={blocker.adapterDisplayName}
+        <RunUnavailable
+          title={blocker.title}
           message={blocker.message}
           remediation={blocker.remediation}
           action={blocker.action}

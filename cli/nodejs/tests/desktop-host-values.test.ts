@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { desktopAppDirectory } from "../src/desktop/desktop-app-directory.js";
 import { applyDesktopHostValues } from "../src/desktop/desktop-host-values.js";
 
 describe("what the desktop host gives the kernel", () => {
@@ -21,6 +22,15 @@ describe("what the desktop host gives the kernel", () => {
     const second: NodeJS.ProcessEnv = {};
     applyDesktopHostValues(dir, second);
     expect(second.TELO_HOST_SECRET_SEED).toBe(first.TELO_HOST_SECRET_SEED);
+  });
+
+  it("with only TELO_HOST_DESKTOP_STATE_DIR supplied, keeps the state under <dir>/state and the seed under <dir>/desktop-host", () => {
+    const supplied = path.join(dir, "session");
+    const env: NodeJS.ProcessEnv = { TELO_HOST_DESKTOP_STATE_DIR: supplied };
+    applyDesktopHostValues(desktopAppDirectory("run.telo.test", { platform: "linux", env, home: path.join(dir, "home") })!, env);
+    expect(env.TELO_HOST_STATE_DIR).toBe(path.join(supplied, "state"));
+    expect(fs.readFileSync(path.join(supplied, "desktop-host", "secret-seed"), "utf8").trim()).toBe(env.TELO_HOST_SECRET_SEED);
+    expect(fs.existsSync(path.join(dir, "home"))).toBe(false);
   });
 
   it("reads nothing where the environment names a seed, and writes no file", () => {

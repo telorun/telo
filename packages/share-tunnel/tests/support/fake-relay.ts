@@ -16,16 +16,20 @@ export type RelayMessage =
   | { kind: "close"; code: number; reason: string };
 
 export interface FakeRelayOptions {
-  /** The subprotocol the upgrade selects; `null` selects none. Default `telo-share-1`. */
+  /** The subprotocol the upgrade selects; `null` selects none. Default `telo-share-2`. */
   subprotocol?: string | null;
   /** Answer every upgrade with this HTTP status instead. */
   status?: number;
+  /** Answer the first upgrade `401`, asking for a proof carrying this DPoP nonce. */
+  dpopNonce?: string;
 }
 
 export class FakeRelay {
   readonly connections: RelayConnection[] = [];
   /** Upgrade requests received, answered or not. */
   attempts = 0;
+  /** The DPoP proof of each upgrade request, in order. */
+  readonly proofs: string[] = [];
   private readonly waiting: Array<(connection: RelayConnection) => void> = [];
 
   private constructor(
@@ -48,6 +52,14 @@ export class FakeRelay {
     const relay = new FakeRelay(server, wss, `ws://127.0.0.1:${port}/v1/shares/k3xqz2m7ahc4/tunnel`);
     server.on("upgrade", (request, socket, head) => {
       relay.attempts++;
+      relay.proofs.push(String(request.headers.dpop ?? ""));
+      if (options.dpopNonce !== undefined && relay.attempts === 1) {
+        socket.end(
+          `HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: DPoP algs="ES256", error="use_dpop_nonce"\r\n` +
+            `DPoP-Nonce: ${options.dpopNonce}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`,
+        );
+        return;
+      }
       if (options.status !== undefined) {
         socket.end(`HTTP/1.1 ${options.status} Refused\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`);
         return;

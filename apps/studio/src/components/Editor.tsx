@@ -7,8 +7,6 @@ import { parseRefValue } from "./resource-schema-form/ref-candidates";
 import { ReferencesBlockedDialog } from "./views/topology/ReferencesBlockedDialog";
 import { File as FileIcon, Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast as sonnerToast } from "sonner";
-import { accountsOriginForThisPage } from "../products/page-products";
 import { isModuleRootKind, moduleRootResource } from "../application-adapter";
 import { HistoryManager } from "../history/manager";
 import { LocalStorageHistoryStore } from "../history/store";
@@ -68,20 +66,14 @@ import {
   AGENT_APP_NAME,
   desiredAppSet,
   workspaceApplications,
-  adoptDeviceSessions,
-  desktopResumeSecretStore,
-  entryResumeSecretStore,
-  forgetIdentitySessions,
-  listWorkspaceSessionEntries,
+  forgetSessionsOn,
   loadWorkspaceSessionEntry,
-  pageDpopKeyStore,
-  pageWorkspaceIdentity,
   referenceOutsideWorkspace,
-  registry as runRegistry,
   runBarShowsSession,
   runVersionFor,
   saveWorkspaceSessionEntry,
   useRun,
+  type ControlPlaneBinding,
   type DesiredAppSet,
   type RunAppRequest,
   type RunnerTerms,
@@ -91,6 +83,9 @@ import {
 import { buildProgress, isFocusComposerShortcut, useAgent } from "../agent";
 import { isTauri } from "@tauri-apps/api/core";
 import { useCloud } from "../cloud/context";
+import { usePageControlPlane } from "../control-plane/context";
+import { useWorkspaceControlPlanes } from "../control-plane/workspace-control-planes";
+import { connectRunnerAt } from "../run/adapters/http-runner/factory";
 import {
   clearProjectLinkParams,
   decideProjectLink,
@@ -101,7 +96,7 @@ import {
   type ProjectLink,
 } from "../cloud/project-link";
 import { cloudProjectIdOf, cloudWorkspaceRoot } from "../cloud/working-copy-adapter";
-import { useWorkspaceMode } from "../hooks/useWorkspaceMode";
+import { bindingKnown, useWorkspaceBinding } from "../hooks/useWorkspaceBinding";
 import { findWorkingCopy } from "../cloud/working-copy-index";
 import { CloudProjectBar } from "./cloud/CloudProjectBar";
 import type { OpenWorkspaceKind } from "./WorkspaceSwitcher";
@@ -159,7 +154,6 @@ import { ImportLookupNotice } from "./sidebar/ImportLookupNotice";
 import { OpenUrlDialog } from "./OpenUrlDialog";
 import { termsGateToShow } from "../run/terms-gate";
 import { TermsGateDialog } from "./TermsGateDialog";
-import { WorkspaceModeDialog } from "./WorkspaceModeDialog";
 import { TopBar } from "./TopBar";
 import { acceptTermsFor, isTermsAcceptedFor } from "../storage";
 import { ViewContainer } from "./views/ViewContainer";
@@ -197,7 +191,8 @@ function activateModuleState(s: EditorState, filePath: string): EditorState {
   const moduleChanged = s.activeModulePath !== filePath;
   const nextModule = s.workspace?.modules.get(filePath);
   const activeView: ViewId =
-    (s.activeView === "run" || s.activeView === "cloud") && nextModule?.kind !== "Application"
+    (s.activeView === "run" || s.activeView === "cloud" || s.activeView === "deployments") &&
+    nextModule?.kind !== "Application"
       ? "topology"
       : s.activeView;
   return {
@@ -274,12 +269,12 @@ export function Editor() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // The sidebar as a drawer; read at phone width only.
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
-  // The pending terms gate: the runner's terms, the runner they belong to, and
-  // what to resume once accepted — the run that was blocked, or the session
-  // waiting to be created. Null when no gate is shown.
+  // The pending terms gate: a control plane's terms, the control plane they
+  // belong to, and what to resume once accepted — the run that was blocked, or
+  // the session waiting to be created. Null when no gate is shown.
   const [termsGate, setTermsGate] = useState<{
     terms: RunnerTerms;
-    runnerId: string;
+    controlPlaneKey: string;
     resume: { kind: "run"; filePath: string } | { kind: "session" };
   } | null>(null);
   const [createResourceOpen, setCreateResourceOpen] = useState(false);
@@ -361,137 +356,88 @@ export function Editor() {
   }, [setAgentConversation, agentRootDir]);
 
   // ---------------------------------------------------------------------------
-  // The workspace's mode and its runner session
+  // The workspace's mode, its control plane and its session
   // ---------------------------------------------------------------------------
 
-  // How the open workspace is used, chosen the first time it opens and
-  // remembered per workspace; null while the choice is still to be made.
-  const { workspaceMode, chooseWorkspaceMode, openingModeRef, resumeOnLoad, chooseResumeOnLoad } =
-    useWorkspaceMode(agentRootDir);
-
-  // The resume secret's home: the web build keeps it in the workspace's entry;
-  // the desktop build in the OS credential store, through the shell.
-  const resumeSecrets = useMemo(() => (isTauri() ? desktopResumeSecretStore() : entryResumeSecretStore()), []);
-
-  const activeRunner = settings.runners.find((r) => r.id === settings.activeRunnerId) ?? null;
-  const activeRunnerAdapter = activeRunner ? runRegistry.get(activeRunner.adapterId) : undefined;
   const { bindWorkspace } = runContext;
-
-  // The signed-in identity as runner sessions use it — one per sign-in, so a
-  // session is rebound exactly when who is signed in changes. Nothing is bound
-  // until Studio knows whether anyone is signed in and who its identity
-  // provider is: a session created with a resume secret a moment before the
-  // answer would only be adopted at once.
-  const signedInUser = cloud.session.status === "signedIn" ? cloud.session.identity.user.id : null;
-  const [issuer, setIssuer] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    void accountsOriginForThisPage().then((origin) => {
-      if (live) setIssuer(origin);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-  const identityKnown = cloud.session.status !== "loading" && issuer !== null;
-  const workspaceIdentity = useMemo(
-    () => (signedInUser !== null && issuer !== null ? pageWorkspaceIdentity(issuer, signedInUser) : null),
-    [signedInUser, issuer],
+  const pageControlPlane = usePageControlPlane();
+  const desktopPlanes = pageControlPlane.desktop;
+  const pageState = pageControlPlane.state;
+  const pageAddress = pageState.status === "ready" ? pageState.controlPlane.address : null;
+  // Where a workspace runs the first time it opens: This computer on the
+  // desktop; on the web the page's control plane, Edit only where it has none.
+  const desktopBuild = desktopPlanes !== null;
+  const defaultBinding = useMemo<ControlPlaneBinding | null>(
+    () => (desktopBuild ? { local: true } : pageAddress ? { address: pageAddress } : null),
+    [desktopBuild, pageAddress],
   );
-  // A DPoP key belongs to the sign-in its runner grants were issued to: signed
-  // out, every key goes; signed in, every other subject's.
-  const keySubject =
-    cloud.session.status === "signedIn" ? signedInUser : cloud.session.status === "anonymous" ? null : undefined;
+  const {
+    entry: workspaceEntry,
+    chooseMode: chooseWorkspaceMode,
+    chooseControlPlane,
+    openingModeRef,
+    chooseResumeOnLoad,
+  } = useWorkspaceBinding(agentRootDir, {
+    ready: bindingKnown(desktopBuild, pageState.status),
+    desktop: desktopBuild,
+    defaultBinding,
+    pageAddress,
+  });
+  const workspaceMode = workspaceEntry?.mode;
+  const workspaceBinding = workspaceEntry && workspaceEntry.mode !== "device" ? workspaceEntry.controlPlane : null;
+  const resumeOnLoad = workspaceEntry && workspaceEntry.mode !== "device" ? workspaceEntry.resume !== "manual" : undefined;
+
+  // The open workspace's control plane as the editor knows it: its name, its
+  // sign-in, and the session's way there. Before a workspace is open, the
+  // build's default stands in (the closed screen asks it about an agent).
+  const { options: runOnOptions, bound: boundControlPlane } = useWorkspaceControlPlanes(
+    pageControlPlane,
+    workspaceBinding ?? (agentRootDir ? null : defaultBinding),
+  );
+
+  // Signing out of a control plane leaves its sessions with the account, and
+  // this device forgets which each workspace bound to it holds. Before the
+  // binding below, so a rebind never reads such an id.
+  const signedInKeys = runOnOptions
+    .filter((option) => option.signedIn === true)
+    .map((option) => option.key)
+    .join("\n");
+  const previousSignedInRef = useRef<string[]>([]);
   useEffect(() => {
-    if (keySubject === undefined) return;
-    pageDpopKeyStore()
-      .forgetAllBut(keySubject)
-      .catch((err: unknown) => {
-        sonnerToast.error("A runner sign-in key of an earlier sign-in could not be deleted", {
-          description: err instanceof Error ? err.message : String(err),
-          duration: 10_000,
-        });
-      });
-  }, [keySubject]);
-  // Signing out (or in as someone else) leaves the identity's sessions with
-  // it on their runners, and this device forgets them. Before the binding
-  // below, so a rebind never reads an id the identity owns.
-  const previousUserRef = useRef<string | null>(null);
-  useEffect(() => {
-    const previous = previousUserRef.current;
-    previousUserRef.current = signedInUser;
-    if (previous !== null && previous !== signedInUser) forgetIdentitySessions();
-  }, [signedInUser]);
-  // Signing in adopts every other workspace's resume-secret session on a
-  // runner that accepts the identity; the open one is adopted as it rebinds.
-  const adoptionScopeRef = useRef({ openWorkspace: agentRootDir, runners: settings.runners });
-  adoptionScopeRef.current = { openWorkspace: agentRootDir, runners: settings.runners };
-  useEffect(() => {
-    if (!workspaceIdentity) return;
-    const { openWorkspace, runners } = adoptionScopeRef.current;
-    const targets = listWorkspaceSessionEntries().flatMap(({ workspaceKey, entry }) => {
-      if (workspaceKey === openWorkspace) return [];
-      const runner = runners.find((r) => r.id === entry.runner);
-      const adapter = runner ? runRegistry.get(runner.adapterId) : undefined;
-      if (!runner || !adapter) return [];
-      return [{ workspaceKey, entry, runner: { id: runner.id, adapter, config: runner.config ?? adapter.defaultConfig } }];
-    });
-    if (targets.length === 0) return;
-    void adoptDeviceSessions({
-      targets,
-      secrets: resumeSecrets,
-      identity: workspaceIdentity,
-      saveEntry: saveWorkspaceSessionEntry,
-    }).then((outcomes) => {
-      for (const outcome of outcomes) {
-        if (outcome.kind !== "failed") continue;
-        sonnerToast.error("A workspace's session could not be moved to your sign-in", {
-          description: `${outcome.workspaceKey}: ${outcome.error.message}`,
-          duration: 10_000,
-        });
-      }
-    });
-  }, [workspaceIdentity, resumeSecrets]);
-  // Agent or Manual binds the workspace to its session on the active runner;
-  // Only on this device, an undecided mode, or no runner binds nothing — and
-  // so contacts no runner at all.
+    const now = signedInKeys === "" ? [] : signedInKeys.split("\n");
+    const before = previousSignedInRef.current;
+    previousSignedInRef.current = now;
+    for (const key of before) {
+      if (!now.includes(key)) forgetSessionsOn(key === "local" ? { local: true } : { address: key }, desktopBuild);
+    }
+  }, [signedInKeys, desktopBuild]);
+
+  // Agent or Manual binds the workspace to its session on its control plane;
+  // Edit only, or an entry not read yet, binds nothing — and so contacts no
+  // control plane at all. A control plane whose sign-in is still being found
+  // is waited for.
   const sessionMode = workspaceMode === "agent" || workspaceMode === "manual" ? workspaceMode : null;
+  const sessionControlPlane = boundControlPlane?.session ?? null;
   const prepareRunRef = useRef<(appPath: string) => Promise<RunAppRequest | null>>(async () => null);
   useEffect(() => {
-    if (!agentRootDir || !sessionMode || !activeRunner || !activeRunnerAdapter || !workspaceBridge || !identityKnown) {
+    if (!agentRootDir || !sessionMode || !sessionControlPlane || !workspaceBridge) {
       bindWorkspace(null);
       return;
     }
-    const entry = loadWorkspaceSessionEntry(agentRootDir);
-    if (!entry) return;
+    const entry = loadWorkspaceSessionEntry(agentRootDir, desktopBuild);
+    if (!entry || entry.mode === "device") return;
+    const key = sessionControlPlane.key;
     bindWorkspace({
       workspaceKey: agentRootDir,
       entry,
       mode: sessionMode,
-      runner: {
-        id: activeRunner.id,
-        name: activeRunner.name,
-        adapter: activeRunnerAdapter,
-        config: activeRunner.config ?? activeRunnerAdapter.defaultConfig,
-      },
-      termsAccepted: (terms) => isTermsAcceptedFor(activeRunner.id, terms.version),
-      secrets: resumeSecrets,
-      identity: workspaceIdentity,
+      controlPlane: sessionControlPlane,
+      termsAccepted: (terms) => isTermsAcceptedFor(key, terms.version),
       saveEntry: (next) => saveWorkspaceSessionEntry(agentRootDir, next),
       bridge: workspaceBridge,
       prepareRun: (appPath) => prepareRunRef.current(appPath),
     });
-  }, [
-    agentRootDir,
-    sessionMode,
-    activeRunner,
-    activeRunnerAdapter,
-    workspaceBridge,
-    bindWorkspace,
-    resumeSecrets,
-    identityKnown,
-    workspaceIdentity,
-  ]);
+  }, [agentRootDir, sessionMode, sessionControlPlane, workspaceBridge, bindWorkspace, desktopBuild]);
 
   // The ports each Application declares, resolved against its env files —
   // read again when a manifest or an env file changes.
@@ -524,54 +470,60 @@ export function Editor() {
     setTurnActive(agentLocked);
   }, [agentLocked, setTurnActive]);
 
-  // The runner's terms gate a session's create: shown here, accepted per
-  // runner and version.
-  const activeRunnerId = activeRunner?.id ?? null;
-  // The runner whose terms were declined: not asked again until the user acts.
-  const [declinedTermsRunnerId, setDeclinedTermsRunnerId] = useState<string | null>(null);
+  // A control plane's terms gate a session's create: shown here, accepted per
+  // control plane and version.
+  const controlPlaneKey = workspaceBinding && boundControlPlane ? boundControlPlane.key : null;
+  // The control plane whose terms were declined: not asked again until the user acts.
+  const [declinedTermsKey, setDeclinedTermsKey] = useState<string | null>(null);
   useEffect(() => {
-    // Selecting another runner is the user acting on the declined one's terms.
-    if (declinedTermsRunnerId !== null && declinedTermsRunnerId !== activeRunnerId) setDeclinedTermsRunnerId(null);
-  }, [activeRunnerId, declinedTermsRunnerId]);
+    // Choosing another control plane is the user acting on the declined one's terms.
+    if (declinedTermsKey !== null && declinedTermsKey !== controlPlaneKey) setDeclinedTermsKey(null);
+  }, [controlPlaneKey, declinedTermsKey]);
   const sessionTerms = termsGateToShow({
     session: runContext.session,
-    activeRunnerId,
-    declinedRunnerId: declinedTermsRunnerId,
+    controlPlaneKey,
+    declinedKey: declinedTermsKey,
   });
   useEffect(() => {
-    // A pending gate of a runner that is no longer active is dropped.
-    setTermsGate((gate) => (gate && gate.runnerId !== activeRunnerId ? null : gate));
-    if (!sessionTerms || !activeRunnerId) return;
-    setTermsGate({ terms: sessionTerms, runnerId: activeRunnerId, resume: { kind: "session" } });
-  }, [sessionTerms, activeRunnerId]);
+    // A pending gate of a control plane the workspace is no longer on is dropped.
+    setTermsGate((gate) => (gate && gate.controlPlaneKey !== controlPlaneKey ? null : gate));
+    if (!sessionTerms || !controlPlaneKey) return;
+    setTermsGate({ terms: sessionTerms, controlPlaneKey, resume: { kind: "session" } });
+  }, [sessionTerms, controlPlaneKey]);
 
   // With no workspace open, the closed-workspace screen takes a request when
-  // the active runner offers the agent: asked of the runner only then.
+  // the build's default control plane offers the agent: asked only then, and
+  // of This computer only while it is up — the screen starts nothing.
   const [closedScreenAgent, setClosedScreenAgent] = useState(false);
+  const closedScreenAddress = agentRootDir
+    ? null
+    : desktopBuild
+      ? (desktopPlanes?.localAddress ?? null)
+      : pageAddress;
   useEffect(() => {
     setClosedScreenAgent(false);
-    if (agentRootDir || !activeRunner || !activeRunnerAdapter?.fetchCapabilities) return;
+    if (!closedScreenAddress) return;
     let cancelled = false;
-    activeRunnerAdapter
-      .fetchCapabilities(activeRunner.config as never)
+    connectRunnerAt(closedScreenAddress)
+      .then((connection) => connection.capabilities())
       .then((caps) => {
         if (!cancelled) setClosedScreenAgent(caps?.features?.agents?.includes(AGENT_APP_NAME) === true);
       })
       .catch((err: unknown) => {
         // Unreachable or malformed: no request is offered, and the run UI
-        // reports the runner's fault when a workspace opens.
+        // reports the fault when a workspace opens.
         if (!cancelled) {
           setClosedScreenAgent(false);
-          console.warn("Couldn't read the runner's capabilities:", err);
+          console.warn(`Couldn't ask ${closedScreenAddress} what it runs:`, err);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [agentRootDir, activeRunner, activeRunnerAdapter]);
+  }, [closedScreenAddress]);
 
-  // Agent mode offers the agent — unless the runner turns out to offer none and
-  // no agent URL is set; Manual and Only on this device hide it, as does a
+  // Agent mode offers the agent — unless the control plane turns out to offer
+  // none and no agent URL is set; Manual and Edit only hide it, as does a
   // viewer of a Telo Cloud project, who cannot change it. The user-set agent
   // URL applies in Agent mode, and keeps the closed-workspace screen's request
   // offered.
@@ -682,8 +634,7 @@ export function Editor() {
   // context, so nothing about it is mirrored into editor state.
   const activeAppPath =
     activeManifest?.kind === "Application" ? activeManifest.filePath : null;
-  const activeRunnerName =
-    settings.runners.find((r) => r.id === settings.activeRunnerId)?.name ?? null;
+  const controlPlaneName = workspaceBinding && boundControlPlane ? boundControlPlane.name : null;
 
   // ---------------------------------------------------------------------------
   // Module creation + deletion
@@ -748,7 +699,7 @@ export function Editor() {
     const workspace = state.workspace;
     const workspaceAdapter = workspaceAdapterRef.current;
     if (!workspace || !workspaceAdapter) return null;
-    const runnerLabel = activeRunner?.name ?? "Runner";
+    const label = controlPlaneName ?? "";
 
     // A session holds the opened folder's tree and nothing above it.
     const outside = referenceOutsideWorkspace(workspace, filePath);
@@ -771,8 +722,7 @@ export function Editor() {
     if (version && "refusal" in version) {
       runContext.showBlocker(filePath, {
         kind: "unavailable",
-        adapterId: activeRunner?.adapterId ?? "",
-        adapterDisplayName: runnerLabel,
+        title: label,
         message: version.refusal,
         remediation: "Resolve the telo version shown in the top bar, then run again.",
       });
@@ -833,80 +783,59 @@ export function Editor() {
     if (!state.workspace) return;
     if (!sessionMode) return;
 
-    const runner = activeRunner;
-    if (!runner) {
-      setError("No runner selected. Add or select a runner in Settings.");
-      setSettingsOpen(true);
-      return;
-    }
-    const adapter = activeRunnerAdapter;
-    if (!adapter) {
-      setError(`Runner "${runner.name}" uses an unavailable adapter "${runner.adapterId}".`);
-      setSettingsOpen(true);
-      return;
-    }
-    const config = runner.config ?? adapter.defaultConfig;
-    if (adapter.validateConfig(config).length > 0) {
-      setSettingsOpen(true);
-      return;
-    }
+    const bound = boundControlPlane;
+    if (!bound) return;
 
     const session = runContext.session;
+    if (session?.phase === "signed-out") {
+      runContext.showBlocker(filePath, {
+        kind: "unavailable",
+        title: bound.name,
+        message: session.problem ?? `Sign in to ${bound.name} to run this workspace.`,
+        ...(bound.signIn
+          ? {
+              action: {
+                label: "Sign In",
+                description: `Your applications run on ${bound.name} under your account.`,
+                run: async () => bound.signIn?.(),
+              },
+            }
+          : {}),
+      });
+      return;
+    }
     if (session?.phase === "failed") {
       runContext.showBlocker(filePath, {
         kind: "unavailable",
-        adapterId: adapter.id,
-        adapterDisplayName: runner.name,
+        title: bound.name,
         message: session.problem ?? "The workspace's session could not be opened.",
+        ...(session.targetUnavailable
+          ? {
+              action: {
+                label: "Start a new session",
+                description:
+                  "The session's app data and agent conversation are lost with it; the workspace's files are the editor's and are kept.",
+                run: () => runContext.startSessionAnew(),
+              },
+            }
+          : {}),
         recheck: async () => {
           runContext.clearBlocker(filePath);
-          runContext.retrySession();
+          if (!session.targetUnavailable) runContext.retrySession();
         },
       });
       return;
     }
-    if (session?.phase === "terms" && session.terms && session.runnerId === runner.id) {
-      setDeclinedTermsRunnerId(null);
-      setTermsGate({ terms: session.terms, runnerId: runner.id, resume: { kind: "session" } });
-      return;
-    }
-
-    let availability;
-    try {
-      availability = await adapter.isAvailable(config);
-    } catch (err) {
-      setError(`Failed to probe ${adapter.displayName}: ${err instanceof Error ? err.message : String(err)}`);
-      return;
-    }
-    if (availability.status === "needs-setup") {
-      setSettingsOpen(true);
-      return;
-    }
-    if (availability.status === "unavailable") {
-      runContext.showBlocker(filePath, {
-        kind: "unavailable",
-        adapterId: adapter.id,
-        adapterDisplayName: adapter.displayName,
-        message: availability.message,
-        remediation: availability.remediation,
-        action: availability.action,
-        recheck: async () => {
-          const again = await adapter.isAvailable(config);
-          if (again.status === "ready") {
-            runContext.clearBlocker(filePath);
-            runContext.retrySession();
-            void handleRunModuleRef.current(filePath);
-          }
-        },
-      });
+    if (session?.phase === "terms" && session.terms && session.controlPlaneKey === bound.key) {
+      setDeclinedTermsKey(null);
+      setTermsGate({ terms: session.terms, controlPlaneKey: bound.key, resume: { kind: "session" } });
       return;
     }
 
     if (runContext.appNameOf(filePath) === null) {
       runContext.showBlocker(filePath, {
         kind: "unavailable",
-        adapterId: adapter.id,
-        adapterDisplayName: runner.name,
+        title: bound.name,
         message: "This application is not part of the workspace's session yet.",
         remediation: "Its telo version is still being resolved — run again in a moment.",
       });
@@ -2525,9 +2454,30 @@ export function Editor() {
             void switchWorkspace(openRoot(cloudWorkspaceRoot(projectId))),
           onOpenFolder: openMode === "chooser" ? handleOpen : undefined,
           onClose: closeWorkspace,
-          mode: workspaceMode ? { current: workspaceMode, onChange: chooseWorkspaceMode } : undefined,
+          runOn: workspaceEntry
+            ? {
+                current: workspaceBinding && boundControlPlane ? boundControlPlane.key : null,
+                options:
+                  boundControlPlane && workspaceBinding && !runOnOptions.includes(boundControlPlane)
+                    ? [...runOnOptions, boundControlPlane]
+                    : runOnOptions,
+                onChoose: chooseControlPlane,
+                ...(desktopPlanes ? { onAddServer: () => desktopPlanes.add() } : {}),
+                agent: {
+                  on: workspaceMode === "agent",
+                  onChange: (on) => chooseWorkspaceMode(on ? "agent" : "manual"),
+                  ...(runContext.sessionAgent.kind === "unavailable"
+                    ? { warning: runContext.sessionAgent.reason }
+                    : {}),
+                },
+              }
+            : undefined,
           resume:
             resumeOnLoad === undefined ? undefined : { auto: resumeOnLoad, onChange: chooseResumeOnLoad },
+        }}
+        account={{
+          controlPlane: boundControlPlane && !boundControlPlane.local ? boundControlPlane : null,
+          problem: pageState.status === "failed" ? pageState.message : null,
         }}
         onOpenNav={state.workspace ? () => setNavDrawerOpen(true) : undefined}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -2737,6 +2687,26 @@ export function Editor() {
                       cloud: cloud.active
                         ? { modulePath: cloudActiveModule?.modulePath ?? null }
                         : null,
+                      deploy:
+                        activeManifest?.kind === "Application" && state.workspace && openWorkspaceKind
+                          ? {
+                              application: {
+                                name: activeManifest.metadata.name,
+                                ...(activeManifest.metadata.version !== undefined
+                                  ? { version: activeManifest.metadata.version }
+                                  : {}),
+                                manifestPath: activeManifest.filePath,
+                              },
+                              workspace: state.workspace,
+                              rootDir: state.workspace.rootDir,
+                              storage: openWorkspaceKind.kind,
+                              adapter: () => workspaceAdapterRef.current,
+                              editedTelo:
+                                teloLanguage?.kind === "running"
+                                  ? teloLanguage.statusOf(activeManifest.filePath).version
+                                  : undefined,
+                            }
+                          : null,
                       environment: viewEnvironment,
                       run: {
                         // A workspace used only on this device runs nothing.
@@ -2748,8 +2718,7 @@ export function Editor() {
                         onRun: () => {
                           if (activeAppPath) void handleRunModule(activeAppPath);
                         },
-                        runnerName: activeRunnerName,
-                        onOpenSettings: () => setSettingsOpen(true),
+                        controlPlaneName,
                       },
                       revealRequest: state.sourceRevealRequest,
                       topology: {
@@ -2845,27 +2814,23 @@ export function Editor() {
         })}
         onCreate={createNewModule}
       />
-      <WorkspaceModeDialog
-        open={agentRootDir !== null && workspaceMode === null}
-        onChoose={chooseWorkspaceMode}
-      />
       <OpenUrlDialog />
       <TermsGateDialog
         terms={termsGate?.terms ?? null}
         onAccept={() => {
           if (!termsGate) return;
-          acceptTermsFor(termsGate.runnerId, termsGate.terms.version);
+          acceptTermsFor(termsGate.controlPlaneKey, termsGate.terms.version);
           const { resume } = termsGate;
           setTermsGate(null);
           // The session waiting on the agreement carries on opening; a Run the
           // gate interrupted is pressed again.
-          if (termsGate.runnerId === settings.activeRunnerId) {
+          if (termsGate.controlPlaneKey === controlPlaneKey) {
             runContext.acceptSessionTerms(termsGate.terms.version);
           }
           if (resume.kind === "run") void handleRunModuleRef.current(resume.filePath);
         }}
         onDecline={() => {
-          if (termsGate) setDeclinedTermsRunnerId(termsGate.runnerId);
+          if (termsGate) setDeclinedTermsKey(termsGate.controlPlaneKey);
           setTermsGate(null);
         }}
       />

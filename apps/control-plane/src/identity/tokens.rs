@@ -6,7 +6,7 @@ use telorun_deploy_protocol::{
     decode_base64url, decode_token, encode_base64url, encode_token, IdKind, TokenContent, TokenKind,
 };
 
-use super::caller::Caller;
+use super::caller::{Caller, Credential};
 use crate::bounds::{TOKEN_UNUSED, TOKEN_USE_PRECISION};
 use crate::certificate_authority::token_ca;
 use crate::error::Failure;
@@ -143,6 +143,7 @@ pub async fn caller_of(tx: &Tx<'_>, secret_hash: &str) -> Result<Option<(Caller,
     let record_use = row.last_used_at.is_none_or(|at| tx.now - at >= TOKEN_USE_PRECISION);
     let caller = Caller {
         token_id: row.id,
+        credential: Credential::Token,
         principal: serde_json::from_str(&row.principal_json)?,
         role: role_of(&row.role)?,
         projects: ids_of(row.project_ids_json.as_deref())?,

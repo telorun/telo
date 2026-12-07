@@ -2,10 +2,9 @@
 //! with where no public authority vouches for a host, and the one its address is verified by where an
 //! operator named one. No Node twin.
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{self, Write};
 use std::net::IpAddr;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use aws_lc_rs::digest::{digest, SHA256};
@@ -24,8 +23,10 @@ use crate::der::certificate_facts;
 use crate::error::{Failure, StartRefusal};
 use crate::identity::audit::{audit, Audited};
 use crate::identity::caller::{system, Origin};
+use crate::identity::tokens::TokenHost;
 use crate::random::{hex, random_hex};
 use crate::sealing::data_keys::{DataKeys, SealedField};
+use crate::platform;
 use crate::store::{private_directory, Store, Tx};
 use crate::{in_read, in_write, values};
 
@@ -63,14 +64,7 @@ pub async fn ensure_installation_authority(store: &Store, keys: &DataKeys) -> Re
 
 /// The copy in `directory` the machine's proxy reads, written again where it is not what the store holds.
 pub async fn copy_installation_authority(store: &Store, keys: &DataKeys, directory: &Path) -> Result<(), StartRefusal> {
-    let (certificate, key) = in_read!(store, tx => {
-        let sql = "SELECT certificate, sealed_key FROM certificate_authority WHERE id = 1";
-        let row = tx.get(sql, values![]).await?;
-        let mut row = row.ok_or_else(|| Failure::internal("the store holds no certificate authority"))?;
-        let sealed: Vec<u8> = row.take("sealed_key")?;
-        let key = keys.system(&tx).await?.unseal(&sealed, &key_field())?;
-        Ok((row.take::<String>("certificate")?, key))
-    })?;
+    let (certificate, key) = in_read!(store, tx => installation_authority(&tx, keys).await)?;
     let copied = || -> io::Result<()> {
         private_directory(directory)?;
         for (name, content, mode) in [(KEY_FILE, &key, 0o600), (CERTIFICATE_FILE, &certificate, 0o644)] {
@@ -86,6 +80,21 @@ pub async fn copy_installation_authority(store: &Store, keys: &DataKeys, directo
     copied().map_err(|error| {
         StartRefusal::other(format!("the certificate authority cannot be copied to {}: {error}", directory.display()))
     })
+}
+
+/// The installation's own authority, its certificate and its key (PEM).
+pub(crate) async fn installation_authority(tx: &Tx<'_>, keys: &DataKeys) -> Result<(String, String), Failure> {
+    let sql = "SELECT certificate, sealed_key FROM certificate_authority WHERE id = 1";
+    let mut row = tx.get(sql, values![]).await?.ok_or_else(|| Failure::internal("the store holds no certificate authority"))?;
+    let sealed: Vec<u8> = row.take("sealed_key")?;
+    let key = keys.system(tx).await?.unseal(&sealed, &key_field())?;
+    Ok((row.take::<String>("certificate")?, key))
+}
+
+/// Whether what new tokens name is the installation's own authority, whose key the store holds: not where public
+/// authorities vouch for the address, nor where an operator named another (`ca set`).
+pub(crate) async fn tokens_name_installation_authority(tx: &Tx<'_>, vouched: bool) -> Result<bool, Failure> {
+    Ok(!vouched && !tx.exists("SELECT 1 AS found FROM address_certificates", values![]).await?)
 }
 
 /// A root of its own key, that may sign the proxy's intermediates and nothing is above.
@@ -108,18 +117,18 @@ fn make() -> Result<(String, String), rcgen::Error> {
 pub(crate) fn write(file: &Path, content: &[u8], mode: u32) -> io::Result<()> {
     let suffix = random_hex().map_err(|error| io::Error::other(error.to_string()))?;
     let temporary = file.with_extension(suffix);
-    let mut made = OpenOptions::new().write(true).create_new(true).mode(mode).open(&temporary)?;
+    let mut made = platform::create_new(&temporary, mode)?;
     made.write_all(content)?;
     made.sync_all()?;
     fs::rename(&temporary, file)
 }
 
 /// SHA-256 of a certificate (DER), lowercase hex: what a token names.
-fn fingerprint(der: &[u8]) -> String {
+pub(crate) fn fingerprint(der: &[u8]) -> String {
     hex(digest(&SHA256, der).as_ref())
 }
 
-fn der_of(pem: &str) -> Result<Vec<u8>, Failure> {
+pub(crate) fn der_of(pem: &str) -> Result<Vec<u8>, Failure> {
     let first = read_certificates(pem).and_then(|certificates| certificates.into_iter().next());
     first.ok_or_else(|| Failure::internal("a stored certificate does not read"))
 }
@@ -206,7 +215,17 @@ pub async fn set_address_certificates(store: &Store, file: &str) -> Result<(), S
     Ok(replaced?)
 }
 
-pub async fn unset_address_certificates(store: &Store) -> Result<(), StartRefusal> {
+/// Goes back to the installation's own authority; refused while a target of another machine holds the control
+/// plane's host or its Studio's as a base domain, which no intermediate of it may sign for.
+pub async fn unset_address_certificates(
+    store: &Store,
+    tokens: &TokenHost,
+    studio: Option<&str>,
+) -> Result<(), StartRefusal> {
+    let held = in_read!(store, tx => crate::edge_intermediates::control_plane_host_held(&tx, tokens, studio).await)?;
+    if let (Some(host), false) = (held, tokens.vouched) {
+        return Err(StartRefusal::other(crate::edge_intermediates::host_held_message(&host)));
+    }
     let unset: Result<(), Failure> = in_write!(store, tx => {
         match tx.run("DELETE FROM address_certificates", values![]).await? {
             0 => Ok(()),

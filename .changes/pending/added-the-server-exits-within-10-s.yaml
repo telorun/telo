@@ -1,0 +1,8 @@
+units:
+  apps/studio-server: Added
+body: "The server exits within 10 s of being asked to quit, whichever way (Ctrl-C,
+  SIGTERM, console close, logoff, shutdown, or the end of standard input under
+  --quit-on-stdin-close): the whole quit runs against one deadline passed to the agent's
+  quit and the control plane's stop, each instance and session front gets the smaller of
+  its own grace and the time left, and what still lives at the deadline is killed
+  through containment."

@@ -1,0 +1,8 @@
+units:
+  apps/control-plane: Added
+body: The telo-control-plane chart refuses a sessionAgent.definition key the control
+  plane does not read, admits the share relay's port from the session routers of the
+  agent's edge namespace alone, pulls the enrollment container's image with the agent
+  image's pull policy and secrets, gives the share relay neither the session agent's
+  secrets nor the blob location, and says in its notes that baseDomain seeds the target
+  local once (telo deploy targets update local --base-domain changes it later).

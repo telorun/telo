@@ -6,6 +6,7 @@ export const GENERATION = 1 as const;
 export const MEDIA_TYPES = {
   "problem": "application/problem+json",
   "archive": "application/vnd.telo.application-archive.v1.tar+gzip",
+  "source": "application/vnd.telo.source-archive.v1.tar+gzip",
   "events": "text/event-stream"
 } as const;
 
@@ -16,7 +17,7 @@ export const FEATURES = {
   "stages.order": "reordering stages",
   "stages.protected": "protected stages",
   "apps.create": "creating, changing and deleting apps, and adding one to a stage or taking it out",
-  "archives": "versions of type `archive`: uploading, asking for and reading archives",
+  "archives": "versions of type `archive`, and of type `source` where `versionTypes` holds it: uploading, asking for and reading archives",
   "teloVersions": "listing telo releases, and the registry mirror holding them",
   "variables": "variables",
   "variables.erase": "erasing recorded values",
@@ -40,6 +41,7 @@ export const FEATURES = {
   "baseDomains": "base domains",
   "targets": "targets and their agents",
   "targets.drain": "draining a target: moving everything that runs there to another",
+  "sessions": "editor sessions: the runner protocol at `Discovery.runner`, how many each target takes, and those placed on it",
   "tokens": "deploy tokens",
   "trusts": "identity token trusts",
   "defaultPlacement": "the default placement",
@@ -84,6 +86,14 @@ export const PROBLEMS = {
       "requiredRole": "the role that may",
       "stageId": "the protected or excluded stage, null otherwise"
     },
+    "retry": "no"
+  },
+  "origin_not_allowed": {
+    "status": [
+      403
+    ],
+    "meaning": "The request came from a page whose `Origin` the host does not admit.",
+    "extensions": {},
     "retry": "no"
   },
   "not_found": {
@@ -144,7 +154,7 @@ export const PROBLEMS = {
     "status": [
       409
     ],
-    "meaning": "The environment is suspended and takes no deployment.",
+    "meaning": "The environment was suspended by `suspend` or a restore and takes no deployment; one the user closed (`finished`) takes it and opens.",
     "extensions": {},
     "retry": "no"
   },
@@ -275,7 +285,7 @@ export const PROBLEMS = {
     "status": [
       409
     ],
-    "meaning": "The project does not hold the archive: upload it and send the request again.",
+    "meaning": "The project does not hold the archive, or the source archive, a version names: upload it and send the request again.",
     "extensions": {
       "digest": "the archive"
     },
@@ -329,7 +339,7 @@ export const PROBLEMS = {
     "status": [
       422
     ],
-    "meaning": "The host cannot run this telo.",
+    "meaning": "The host cannot run this telo, or the version is a source and the telo answers no deploy contract that builds one.",
     "extensions": {
       "minimum": "the lowest it can, null when that is not the reason"
     },
@@ -446,6 +456,11 @@ export const OUTCOMES = {
     "meaning": "The telo release cannot be obtained.",
     "example": "The telo version of this deployment could not be obtained."
   },
+  "telo_version_unsupported": {
+    "side": "app",
+    "meaning": "The version is a source, and its telo answers no deploy contract that builds one (generation 2). Told before anything is prepared.",
+    "example": "The telo of this deployment cannot build the app from its source."
+  },
   "target_unreachable": {
     "side": "placement",
     "meaning": "Where it runs does not answer.",
@@ -501,6 +516,21 @@ export const OUTCOMES = {
     "meaning": "A public address cannot be routed there.",
     "example": "The app declares a public address, and it cannot be routed where this environment runs."
   },
+  "sessions_unavailable": {
+    "side": "placement",
+    "meaning": "The target takes no editor sessions: it has no base domain, or no certificate that covers every host below it.",
+    "example": "This target cannot take editor sessions."
+  },
+  "shares_unavailable": {
+    "side": "placement",
+    "meaning": "The target serves no shares: it has no base domain, no certificate that covers every host below it, or runs no share relay.",
+    "example": "This target cannot serve shared runs."
+  },
+  "desktop_host_unavailable": {
+    "side": "placement",
+    "meaning": "The app opens windows, and the target runs no desktop apps.",
+    "example": "This app opens windows, and the place it would run shows none."
+  },
   "public_url_unreachable": {
     "side": "placement",
     "meaning": "The address is routed and does not answer from outside: DNS or a certificate.",
@@ -539,7 +569,8 @@ export const DEPLOYMENT_STATUSES = [
 
 export const VERSION_TYPES = [
   "archive",
-  "oci"
+  "oci",
+  "source"
 ] as const;
 
 export const AUTHORIZATION_TYPES = [

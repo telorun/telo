@@ -1,6 +1,7 @@
 import { ArchiveBounds, boundsFor } from "./bounds.js";
 import { ArchiveError, malformed, tooLarge } from "./errors.js";
 import { ArchiveIndex, APP_ROOT, assertIndexSize, INDEX_PATH, parseArchiveIndex } from "./index-file.js";
+import { excludedSourceName, parseSourceIndex, SourceIndex, SOURCE_INDEX_PATH, SOURCE_ROOT } from "./source-index.js";
 import { LinkTargets } from "./links.js";
 import { ListingDigest, ListingMode } from "./listing.js";
 import { assertPath, compareUtf8, linkTargetViolation, PathRegistry } from "./paths.js";
@@ -49,6 +50,61 @@ export interface UnpackResult {
   compressedBytes: number;
 }
 
+export interface UnpackSourceOptions {
+  /** The gzipped tar. */
+  source: ByteStream;
+  sink: ArchiveSink;
+  /** `sha256:<hex>`: what the listing must hash to before the sink commits. */
+  expectedDigest: string;
+  bounds?: Partial<ArchiveBounds>;
+  createHasher?: CreateSha256;
+}
+
+export interface UnpackSourceResult {
+  digest: string;
+  index: SourceIndex;
+  entries: number;
+  unpackedBytes: number;
+  compressedBytes: number;
+}
+
+/** What one kind of archive holds besides its entries, as a reader holds it to that. */
+interface ReadProfile<I> {
+  readonly links: boolean;
+  readonly bounds: ArchiveBounds;
+  readonly index?: {
+    readonly path: string;
+    /** The index of the other indexed kind, which this reader refuses by name. */
+    readonly other: { readonly path: string; readonly kind: string };
+    readonly kind: string;
+    readonly parse: (bytes: Uint8Array) => { index: I; files: readonly string[] };
+    readonly missing: (file: string) => string;
+  };
+  readonly root?: { readonly dir: string; readonly outside: string; readonly excluded: boolean };
+}
+
+const APPLICATION_INDEX = {
+  path: INDEX_PATH,
+  kind: "an application",
+  other: { path: SOURCE_INDEX_PATH, kind: "a source" },
+  parse: (bytes: Uint8Array) => {
+    const index = parseArchiveIndex(bytes);
+    return { index, files: index.modules.map((module) => module.path) };
+  },
+  missing: (file: string) => `${INDEX_PATH}: the module ${JSON.stringify(file)} is not a file of the archive.`,
+};
+
+const SOURCE_INDEX = {
+  path: SOURCE_INDEX_PATH,
+  kind: "a source",
+  other: { path: INDEX_PATH, kind: "an application" },
+  parse: (bytes: Uint8Array) => {
+    const index = parseSourceIndex(bytes);
+    return { index, files: [index.entry] };
+  },
+  missing: (file: string) => `${SOURCE_INDEX_PATH}: the entry ${JSON.stringify(file)} is not a file of the archive.`,
+};
+
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function decodeText(bytes: Uint8Array, what: string): string {
@@ -66,10 +122,38 @@ function decodeText(bytes: Uint8Array, what: string): string {
  */
 export async function unpackArchive(options: UnpackOptions): Promise<UnpackResult> {
   const links = options.links === true;
-  const create = options.createHasher ?? createJsSha256;
   const bounds = boundsFor(links, options.bounds);
+  if (links && options.sink.createLink === undefined) throw new TypeError("A sink unpacking with `links: true` must implement createLink.");
+  const profile: ReadProfile<ArchiveIndex> = links
+    ? { links, bounds }
+    : { links, bounds, index: APPLICATION_INDEX, root: { dir: APP_ROOT, outside: "path-outside-app", excluded: false } };
+  const read = await unpackWith(options, profile);
+  return { digest: read.digest, ...(read.index === undefined ? {} : { index: read.index }), entries: read.entries, unpackedBytes: read.unpackedBytes, compressedBytes: read.compressedBytes };
+}
+
+/**
+ * Reads a source archive with the application archive's reader and bounds: `telo-source.json` first,
+ * every other entry a regular file below `src/`, none in `node_modules`, `.telo` or `.git`. An
+ * application archive is refused as `archive-kind-mismatch`, as the application reader refuses this.
+ */
+export async function unpackSource(options: UnpackSourceOptions): Promise<UnpackSourceResult> {
+  const profile: ReadProfile<SourceIndex> = {
+    links: false,
+    bounds: boundsFor(false, options.bounds),
+    index: SOURCE_INDEX,
+    root: { dir: SOURCE_ROOT, outside: "path-outside-source", excluded: true },
+  };
+  const read = await unpackWith(options, profile);
+  return { digest: read.digest, index: read.index!, entries: read.entries, unpackedBytes: read.unpackedBytes, compressedBytes: read.compressedBytes };
+}
+
+async function unpackWith<I>(
+  options: { source: ByteStream; sink: ArchiveSink; expectedDigest: string; createHasher?: CreateSha256 },
+  profile: ReadProfile<I>,
+): Promise<{ digest: string; index?: I; entries: number; unpackedBytes: number; compressedBytes: number }> {
+  const { links, bounds } = profile;
+  const create = options.createHasher ?? createJsSha256;
   const { sink } = options;
-  if (links && sink.createLink === undefined) throw new TypeError("A sink unpacking with `links: true` must implement createLink.");
 
   let compressed = 0;
   let sourceFailure: { error: unknown } | null = null;
@@ -123,12 +207,15 @@ export async function unpackArchive(options: UnpackOptions): Promise<UnpackResul
     throw error;
   }
 
-  async function readTree(): Promise<UnpackResult> {
+  async function readTree(): Promise<{ digest: string; index?: I; entries: number; unpackedBytes: number; compressedBytes: number }> {
     const registry = new PathRegistry(bounds);
     const listing = new ListingDigest(create);
     const linkTargets = new LinkTargets(bounds);
     const filePaths = new Set<string>();
-    let index: ArchiveIndex | undefined;
+    let index: I | undefined;
+    let named: readonly string[] = [];
+    const indexed = profile.index;
+    const root = profile.root;
     let entries = 0;
     let unpacked = 0;
     let previous: string | null = null;
@@ -156,7 +243,7 @@ export async function unpackArchive(options: UnpackOptions): Promise<UnpackResul
       if (header.type !== "0" && header.type !== "2") {
         throw malformed("entry-type-refused", `A tar entry of type ${JSON.stringify(header.type)} is not read.`);
       }
-      if (header.type === "2" && !links) throw malformed("link-not-allowed", "An application archive holds regular files only.");
+      if (header.type === "2" && !links) throw malformed("link-not-allowed", `${profile.index?.kind === "a source" ? "A source" : "An application"} archive holds regular files only.`);
 
       entries++;
       if (entries > bounds.maxEntries) throw tooLarge("too-many-entries", `The archive holds more than ${bounds.maxEntries} entries.`);
@@ -166,12 +253,24 @@ export async function unpackArchive(options: UnpackOptions): Promise<UnpackResul
       pax = null;
       const path = decodeText(rawPath, "path");
       assertPath(path);
-      const isIndex = !links && entries === 1;
-      if (!links && entries === 1 && path !== INDEX_PATH) {
-        throw malformed("index-not-first", `The first entry must be ${INDEX_PATH}.`);
+      const isIndex = indexed !== undefined && entries === 1;
+      if (indexed !== undefined && entries === 1 && path !== indexed.path) {
+        if (path === indexed.other.path) {
+          throw malformed(
+            "archive-kind-mismatch",
+            `The archive is ${indexed.other.kind} archive (its first entry is ${indexed.other.path}), not ${indexed.kind} archive.`,
+          );
+        }
+        throw malformed("index-not-first", `The first entry must be ${indexed.path}.`);
       }
       if (!isIndex) {
-        if (!links && !path.startsWith(`${APP_ROOT}/`)) throw malformed("path-outside-app", `The path ${JSON.stringify(path)} is not below ${APP_ROOT}/.`);
+        if (root !== undefined) {
+          if (!path.startsWith(`${root.dir}/`)) throw malformed(root.outside, `The path ${JSON.stringify(path)} is not below ${root.dir}/.`);
+          const excluded = root.excluded ? excludedSourceName(path) : undefined;
+          if (excluded !== undefined) {
+            throw malformed("path-excluded", `The path ${JSON.stringify(path)} lies in ${excluded}, which a source archive never holds.`);
+          }
+        }
         if (previous !== null && compareUtf8(previous, path) >= 0) {
           throw malformed("order-invalid", `The path ${JSON.stringify(path)} is not after ${JSON.stringify(previous)} in path order.`);
         }
@@ -198,7 +297,7 @@ export async function unpackArchive(options: UnpackOptions): Promise<UnpackResul
       if (header.size > bounds.maxUnpackedBytes - unpacked) {
         throw tooLarge("too-much-content", `The archive holds more than ${bounds.maxUnpackedBytes} bytes of content.`);
       }
-      if (isIndex) assertIndexSize(header.size);
+      if (isIndex) assertIndexSize(header.size, indexed!.path);
       unpacked += header.size;
       filePaths.add(path);
       const mode: ListingMode = header.executable ? "755" : "644";
@@ -230,18 +329,18 @@ export async function unpackArchive(options: UnpackOptions): Promise<UnpackResul
           bytes.set(piece, at);
           at += piece.length;
         }
-        index = parseArchiveIndex(bytes);
+        const parsed = indexed!.parse(bytes);
+        index = parsed.index;
+        named = parsed.files;
         listing.hold(path, mode, header.size, sha);
       } else {
         listing.add(path, mode, header.size, sha);
       }
     }
 
-    if (!links && index === undefined) throw malformed("index-missing", `The archive holds no ${INDEX_PATH}.`);
-    if (index !== undefined) {
-      for (const module of index.modules) {
-        if (!filePaths.has(module.path)) throw malformed("index-invalid", `${INDEX_PATH}: the module ${JSON.stringify(module.path)} is not a file of the archive.`);
-      }
+    if (indexed !== undefined && index === undefined) throw malformed("index-missing", `The archive holds no ${indexed.path}.`);
+    for (const file of named) {
+      if (!filePaths.has(file)) throw malformed("index-invalid", indexed!.missing(file));
     }
     linkTargets.checkConfinement();
     return { digest: listing.finish(), index, entries, unpackedBytes: unpacked, compressedBytes: compressed };

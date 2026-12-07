@@ -26,10 +26,15 @@ function delay(ms: number): Promise<void> {
  * `init`, so a POST /chat whose first attempt did land is recognised by its
  * `Idempotency-Key` rather than starting a second turn.
  */
-async function fetchRetrying(url: string, init?: RequestInit, retries = 6): Promise<Response> {
+async function fetchRetrying(
+  fetchImpl: typeof fetch,
+  url: string,
+  init?: RequestInit,
+  retries = 6,
+): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await fetch(url, init);
+      const res = await fetchImpl(url, init);
       if (res.status === 503 && attempt < retries) {
         await delay(Math.min(400 * (attempt + 1), 2500));
         continue;
@@ -221,10 +226,15 @@ export function withToken(token: string | undefined, headers?: Record<string, st
 /** Thin client for the authoring-agent's HTTP contract. `baseUrl` is the running
  *  agent service; `token`, when known, rides every request as a bearer token —
  *  the runner-minted one from the agent's endpoint, or the one a user entered. */
+/** Native fetch, read at each call so a stubbed global is the one used. */
+const nativeFetch: typeof fetch = (input, init) => globalThis.fetch(input, init);
+
 export class AgentClient {
   constructor(
     private readonly baseUrl: string,
     private readonly token?: string,
+    /** The fetch its requests go through: a control plane's transport, else native. */
+    private readonly fetchImpl: typeof fetch = nativeFetch,
   ) {}
 
   private url(path: string): string {
@@ -240,7 +250,7 @@ export class AgentClient {
   /** GET /capabilities → who the agent is. Fetched once per agent instance by
    *  the caller. An agent without the route (404) has no identity to show. */
   async capabilities(): Promise<AgentIdentityState> {
-    const res = await fetchRetrying(this.url("/capabilities"), this.init());
+    const res = await fetchRetrying(this.fetchImpl, this.url("/capabilities"), this.init());
     if (res.status === 404) return { state: "unavailable" };
     if (res.status === 401) return { state: "unauthorized" };
     if (!res.ok) throw failure(res, "GET /capabilities");
@@ -267,7 +277,7 @@ export class AgentClient {
   /** POST /conversations, no body → 201, the new (empty) conversation. */
   async createConversation(): Promise<Conversation> {
     const what = "POST /conversations";
-    const res = await fetchRetrying(this.url("/conversations"), this.init({ method: "POST" }));
+    const res = await fetchRetrying(this.fetchImpl, this.url("/conversations"), this.init({ method: "POST" }));
     if (res.status !== 201) throw await requestError(res, what);
     return readConversationBody(await readBody(res, what), what);
   }
@@ -276,7 +286,7 @@ export class AgentClient {
    *  `ERR_CONVERSATION_REMOVED` as an `AgentRequestError`. */
   async conversation(id: string): Promise<Conversation> {
     const what = `GET /conversations/${id}`;
-    const res = await fetchRetrying(this.url(`/conversations/${encodeURIComponent(id)}`), this.init());
+    const res = await fetchRetrying(this.fetchImpl, this.url(`/conversations/${encodeURIComponent(id)}`), this.init());
     if (!res.ok) throw await requestError(res, what);
     return readConversationBody(await readBody(res, what), what);
   }
@@ -297,7 +307,7 @@ export class AgentClient {
       url.searchParams.set("before", query.cursor.before);
       url.searchParams.set("beforeId", query.cursor.beforeId);
     }
-    const res = await fetchRetrying(url.toString(), this.init());
+    const res = await fetchRetrying(this.fetchImpl, url.toString(), this.init());
     if (!res.ok) throw await requestError(res, what);
     const body = await readBody(res, what);
     const next = body.next as { before?: unknown; beforeId?: unknown } | null | undefined;
@@ -315,7 +325,7 @@ export class AgentClient {
   /** PATCH /conversations/{id} `{ title?, archived? }` → 200, the conversation. */
   async updateConversation(id: string, change: { title?: string; archived?: boolean }): Promise<Conversation> {
     const what = `PATCH /conversations/${id}`;
-    const res = await fetchRetrying(
+    const res = await fetchRetrying(this.fetchImpl, 
       this.url(`/conversations/${encodeURIComponent(id)}`),
       this.init({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(change) }),
     );
@@ -326,7 +336,7 @@ export class AgentClient {
   /** DELETE /conversations/{id} → 204; refused 409 `ERR_TURN_IN_PROGRESS`
    *  (with `activeTurnId`) while its latest turn runs. */
   async deleteConversation(id: string): Promise<void> {
-    const res = await fetchRetrying(
+    const res = await fetchRetrying(this.fetchImpl, 
       this.url(`/conversations/${encodeURIComponent(id)}`),
       this.init({ method: "DELETE" }),
     );
@@ -345,7 +355,7 @@ export class AgentClient {
     const url = new URL(this.url(`/conversations/${encodeURIComponent(id)}/turns`), window.location.href);
     url.searchParams.set("from", fromTurnId);
     url.searchParams.set("revision", String(revision));
-    const res = await fetchRetrying(url.toString(), this.init({ method: "DELETE" }));
+    const res = await fetchRetrying(this.fetchImpl, url.toString(), this.init({ method: "DELETE" }));
     if (!res.ok) throw await requestError(res, what);
     const body = await readBody(res, what);
     return {
@@ -358,7 +368,7 @@ export class AgentClient {
    *  conversation holding a copy of every turn through that one. */
   async branchConversation(id: string, throughTurnId: string): Promise<Conversation> {
     const what = `POST /conversations/${id}/branch`;
-    const res = await fetchRetrying(
+    const res = await fetchRetrying(this.fetchImpl, 
       this.url(`/conversations/${encodeURIComponent(id)}/branch`),
       this.init({
         method: "POST",
@@ -386,7 +396,7 @@ export class AgentClient {
       body: JSON.stringify({ conversationId, message, ...(attachments.length > 0 ? { attachments } : {}) }),
     });
     for (let attempt = 0; ; attempt++) {
-      const res = await fetchRetrying(this.url("/chat"), init);
+      const res = await fetchRetrying(this.fetchImpl, this.url("/chat"), init);
       const body = await readBody(res, "POST /chat");
       if (res.status === 200) {
         if (typeof body.turnId !== "string" && typeof body.turnId !== "number") {
@@ -409,7 +419,7 @@ export class AgentClient {
     const what = `POST /conversations/${conversationId}/attachments`;
     const body = new FormData();
     body.append("file", new File([file], name, { type: mediaType }));
-    const res = await fetchRetrying(
+    const res = await fetchRetrying(this.fetchImpl, 
       this.url(`/conversations/${encodeURIComponent(conversationId)}/attachments`),
       this.init({ method: "POST", body }),
     );
@@ -428,7 +438,7 @@ export class AgentClient {
    *  answers `application/octet-stream` whatever the file is; the caller knows
    *  its type from the record. */
   async attachmentBytes(conversationId: string, attachmentId: string): Promise<Blob> {
-    const res = await fetchRetrying(
+    const res = await fetchRetrying(this.fetchImpl, 
       this.url(`/conversations/${encodeURIComponent(conversationId)}/attachments/${encodeURIComponent(attachmentId)}`),
       this.init(),
     );
@@ -441,7 +451,7 @@ export class AgentClient {
    *  other answer (404 unknown, 410 removed, …) throws with its code. */
   async abortTurn(turnId: string): Promise<{ cancelled: boolean }> {
     const what = `POST /chat/${turnId}/abort`;
-    const res = await fetchRetrying(this.url(`/chat/${encodeURIComponent(turnId)}/abort`), this.init({ method: "POST" }));
+    const res = await fetchRetrying(this.fetchImpl, this.url(`/chat/${encodeURIComponent(turnId)}/abort`), this.init({ method: "POST" }));
     const body = await readBody(res, what);
     if (!res.ok) {
       const refused = refusal(res, body, what);
@@ -454,7 +464,7 @@ export class AgentClient {
    *  turn, inside the same turn, or a coded refusal. */
   async continueTurn(turnId: string): Promise<ContinueTurnOutcome> {
     const what = `POST /chat/${turnId}/continue`;
-    const res = await fetchRetrying(this.url(`/chat/${encodeURIComponent(turnId)}/continue`), this.init({ method: "POST" }));
+    const res = await fetchRetrying(this.fetchImpl, this.url(`/chat/${encodeURIComponent(turnId)}/continue`), this.init({ method: "POST" }));
     const body = await readBody(res, what);
     if (res.status !== 200) return refusal(res, body, what);
     if (typeof body.fromId !== "number") throw new Error(`${what} succeeded but returned no fromId.`);
@@ -467,7 +477,7 @@ export class AgentClient {
    *  conversation is. */
   async turnChanges(turnId: string): Promise<TurnChanges> {
     const what = `GET /chat/${turnId}/changes`;
-    const res = await fetchRetrying(this.url(`/chat/${encodeURIComponent(turnId)}/changes`), this.init());
+    const res = await fetchRetrying(this.fetchImpl, this.url(`/chat/${encodeURIComponent(turnId)}/changes`), this.init());
     if (!res.ok) throw await requestError(res, what);
     const body = await readBody(res, what);
     return {
@@ -483,7 +493,7 @@ export class AgentClient {
    *  resends are spent. */
   async revertTurn(turnId: string): Promise<{ revert: TurnRevert; revision?: number }> {
     const what = `POST /chat/${turnId}/revert`;
-    const res = await fetchRetrying(this.url(`/chat/${encodeURIComponent(turnId)}/revert`), this.init({ method: "POST" }));
+    const res = await fetchRetrying(this.fetchImpl, this.url(`/chat/${encodeURIComponent(turnId)}/revert`), this.init({ method: "POST" }));
     if (!res.ok) throw await requestError(res, what);
     const body = await readBody(res, what);
     const revert = readRevert(body.revert);
@@ -495,7 +505,7 @@ export class AgentClient {
    *  file list is a failed read, never an empty tree: an empty tree is what
    *  licenses deleting the editor's copies of a reverted turn's files. */
   async workspaceTree(): Promise<TreeFile[]> {
-    const res = await fetchRetrying(this.url("/workspace"), this.init());
+    const res = await fetchRetrying(this.fetchImpl, this.url("/workspace"), this.init());
     if (!res.ok) throw failure(res, "GET /workspace");
     const body = await res.json();
     if (!Array.isArray(body?.files)) throw new Error("GET /workspace returned no file list.");
@@ -504,7 +514,7 @@ export class AgentClient {
 
   /** POST /workspace — apply an explicit write/delete change set (Fs.TreeSync). */
   async syncWorkspace(write: Array<{ path: string; content: string; encoding?: "utf8" | "base64" }>, del: string[]): Promise<void> {
-    const res = await fetchRetrying(
+    const res = await fetchRetrying(this.fetchImpl, 
       this.url("/workspace"),
       this.init({
         method: "POST",
@@ -517,7 +527,7 @@ export class AgentClient {
 
   /** GET /workspace/file?path= → one file's contents. */
   async readWorkspaceFile(path: string): Promise<string> {
-    const res = await fetchRetrying(this.url(`/workspace/file?path=${encodeURIComponent(path)}`), this.init());
+    const res = await fetchRetrying(this.fetchImpl, this.url(`/workspace/file?path=${encodeURIComponent(path)}`), this.init());
     if (!res.ok) throw failure(res, "GET /workspace/file");
     const body = await res.json();
     return typeof body.content === "string" ? body.content : "";
@@ -534,7 +544,7 @@ export class AgentClient {
       url.searchParams.set("fromTurn", cursor.fromTurn);
       url.searchParams.set("fromId", String(cursor.fromId));
     }
-    const res = await fetchRetrying(url.toString(), this.init());
+    const res = await fetchRetrying(this.fetchImpl, url.toString(), this.init());
     if (!res.ok) throw await requestError(res, `GET /conversations/${conversationId}/records`);
     const body = (await res.json()) as Partial<RecordsPage>;
     return { turns: Array.isArray(body.turns) ? body.turns : [], next: body.next ?? null };

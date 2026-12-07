@@ -1,0 +1,6 @@
+units:
+  packages/oci-client: Added
+body: The Rust crate resolves `localhost` and every name beneath it to 127.0.0.1 and ::1
+  without a resolver call (RFC 6761), in the egress guard and in `OciClient`'s requests;
+  `localhost_agent(config)` builds any other blocking ureq agent on the same rule, and
+  `localhost_addresses(host)` is the rule itself.

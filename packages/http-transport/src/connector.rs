@@ -13,6 +13,7 @@ use tokio_rustls::TlsConnector;
 
 use crate::bounds::CONNECT_ADDRESSES;
 use crate::egress_policy::EgressPolicy;
+use crate::localhost_names::localhost_addresses;
 use crate::tls::ClientTls;
 use crate::transport_error::{Deadline, TransportError, TransportFailure};
 
@@ -29,6 +30,8 @@ pub(crate) struct Destination {
 
 pub(crate) enum Connector {
     Tcp { tls: Option<ClientTls>, egress: EgressPolicy },
+    /// Plain HTTP over TCP to one host and port, whatever a URL names.
+    Plain { host: String, port: u16 },
     #[cfg(unix)]
     Unix(PathBuf),
 }
@@ -56,6 +59,11 @@ impl Connector {
                 };
                 secured(to, tls, stream).await
             }
+            Self::Plain { host, port } => {
+                let to = Destination { https: false, host: host.clone(), port: *port };
+                let stream = open(&to, &EgressPolicy::open(), until).await?;
+                Ok(Connected { stream: Box::new(stream), http2: false })
+            }
             #[cfg(unix)]
             Self::Unix(path) => {
                 let stream = tokio::net::UnixStream::connect(path).await.map_err(|err| {
@@ -72,9 +80,10 @@ impl Connector {
 
 async fn open(to: &Destination, egress: &EgressPolicy, until: Instant) -> Result<TcpStream, TransportError> {
     let host = &to.host;
-    let addresses: Vec<SocketAddr> = match host.parse::<IpAddr>() {
-        Ok(address) => vec![SocketAddr::new(address, to.port)],
-        Err(_) => tokio::net::lookup_host((host.as_str(), to.port))
+    let addresses: Vec<SocketAddr> = match (host.parse::<IpAddr>(), localhost_addresses(host)) {
+        (Ok(address), _) => vec![SocketAddr::new(address, to.port)],
+        (Err(_), Some(loopback)) => loopback.into_iter().map(|address| SocketAddr::new(address, to.port)).collect(),
+        (Err(_), None) => tokio::net::lookup_host((host.as_str(), to.port))
             .await
             .map_err(|err| {
                 TransportError::new(TransportFailure::Unresolved, format!("Resolving {host} failed: {err}."))

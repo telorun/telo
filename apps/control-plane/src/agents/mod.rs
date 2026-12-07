@@ -1,4 +1,5 @@
-//! `/agent/v1`: what a target's agent asks and reports. No Node twin.
+//! `/agent/v1`: what a target's agent asks and reports, one generation at a time; and, outside every generation,
+//! `/agent/docker.sh`, `/agent/install.sh` and `/agent/download/{file}`. No Node twin.
 
 pub mod adoption;
 pub mod copies;
@@ -12,8 +13,9 @@ pub mod transfers;
 use std::sync::Arc;
 
 use aws_lc_rs::digest::{digest, SHA256};
-use telo_deploy_agent_protocol::{
-    match_agent_request, parse_agent_authorization, AgentCredential, AgentRequestId, ShapeError,
+use telo_agent_protocol::{
+    match_agent_request, match_frozen_request, parse_agent_authorization, AgentCredential, AgentRequestId,
+    FrozenRequestId, ShapeError, Successor, SUCCESSOR_MEMBER,
 };
 use telorun_deploy_protocol::{decode_base64url, ProblemCode};
 
@@ -26,10 +28,15 @@ use crate::protocol::refusal::Refusal;
 use crate::random::hex;
 use crate::store::records::select_one;
 use crate::store::Tx;
-use crate::{in_read, in_write, record, values};
+use crate::{in_read, in_write, record, values, VERSION};
 
 pub const AGENTS_PATH: &str = "/agent/";
+/// The one generation of the agent protocol this control plane serves.
 const GENERATION: &str = "v1";
+/// Where a release of this control plane is published, as an agent reads it.
+pub const RELEASES: &str = "oci://ghcr.io/telorun/releases/control-plane";
+/// The first segments of the routes outside every generation.
+const FROZEN_ROOTS: [&str; 3] = ["docker.sh", "install.sh", "download"];
 
 record! {
     pub struct AgentRow of "agents" {
@@ -113,36 +120,51 @@ pub async fn body_of(
 /// Answers a request below `/agent/`, `path` beginning after it.
 pub async fn serve(host: &Arc<Host>, incoming: Incoming, path: &str) -> Result<Outgoing, Failure> {
     let (generation, rest) = path.split_once('/').map_or((path, ""), |(generation, rest)| (generation, rest));
-    if generation != GENERATION {
-        // Another generation's path says so; it is how an agent learns it is too old, or too new.
-        return Err(Refusal::new(ProblemCode::FeatureUnsupported).with("feature", serde_json::Value::Null).into());
-    }
     let not_found = || Failure::from(Refusal::new(ProblemCode::NotFound));
     let method = incoming.head.method.as_str().to_owned();
+    if FROZEN_ROOTS.contains(&generation) {
+        // Outside every generation: whatever an agent of any generation, or none yet, may read.
+        let (request, parameters) = match_frozen_request(&method, &format!("/{path}")).ok_or_else(not_found)?;
+        return match request.id {
+            FrozenRequestId::DockerScript => Box::pin(install::script(host, install::DOCKER_SCRIPT)).await,
+            FrozenRequestId::InstallScript => Box::pin(install::script(host, install::INSTALL_SCRIPT)).await,
+            FrozenRequestId::Download => {
+                let file = parameters.get("file").cloned().ok_or_else(not_found)?;
+                Box::pin(install::download(host, incoming, &file)).await
+            }
+        };
+    }
+    if generation != GENERATION {
+        // Another generation's path says so, and names the release that serves the one it asked for: an
+        // agent too old, or too new, learns where its successor is from it.
+        let release = Successor { version: VERSION.to_owned(), reference: format!("{RELEASES}:{VERSION}") };
+        let release = serde_json::to_value(release).map_err(|error| Failure::internal(error.to_string()))?;
+        let refusal = Refusal::new(ProblemCode::FeatureUnsupported).with("feature", serde_json::Value::Null);
+        return Err(refusal.with(SUCCESSOR_MEMBER, release).into());
+    }
     let (request, parameters) = match_agent_request(&method, &format!("/{rest}")).ok_or_else(not_found)?;
     let authorization = header(&incoming.head.headers, "authorization").map(str::to_owned);
     match request.credential {
         AgentCredential::EnrollmentToken => {
             return Box::pin(enroll::enroll(host, incoming, authorization.as_deref())).await;
         }
-        // Each judges its own credential.
-        AgentCredential::Anonymous | AgentCredential::EnrollmentTokenOrAgent => match request.id {
-            AgentRequestId::InstallScript => return Box::pin(install::script(host)).await,
-            AgentRequestId::AgentImage => return Box::pin(install::image(host, incoming)).await,
-            _ => return Err(not_found()),
-        },
+        // The routes outside the generation judge their own.
+        AgentCredential::Anonymous | AgentCredential::EnrollmentTokenOrAgent => return Err(not_found()),
         AgentCredential::Agent => {}
     }
     let agent = authenticated(host, authorization.as_deref()).await?.ok_or_else(unauthorized)?;
     let parameter = |name: &str| parameters.get(name).cloned().ok_or_else(not_found);
     match request.id {
-        AgentRequestId::Enroll | AgentRequestId::InstallScript | AgentRequestId::AgentImage => Err(not_found()),
+        AgentRequestId::Enroll => Err(not_found()),
         AgentRequestId::Desired => Box::pin(desired::poll(host, incoming, agent)).await,
         AgentRequestId::Observed => Box::pin(observed::observe(host, incoming, agent)).await,
         AgentRequestId::LogBatches => Box::pin(log_batches::take(host, incoming, agent)).await,
         AgentRequestId::GetArchive => Box::pin(transfers::archive(host, incoming, agent, &parameter("digest")?)).await,
         AgentRequestId::GetClosure => Box::pin(transfers::closure(host, incoming, agent, &parameter("key")?)).await,
         AgentRequestId::PutClosure => Box::pin(transfers::store(host, incoming, agent, &parameter("key")?)).await,
+        AgentRequestId::PutBuild => {
+            Box::pin(transfers::store_build(host, incoming, agent, &parameter("key")?)).await
+        }
         AgentRequestId::PutVolumeCopyChunk => {
             Box::pin(copies::put(host, incoming, agent, &parameter("copy")?, &parameter("n")?)).await
         }

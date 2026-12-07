@@ -1,0 +1,12 @@
+units:
+  apps/agent: Added
+body: "The Kubernetes chart's confinement policy holds the routes of the release
+  namespace to the control plane: an Ingress or HTTPRoute there is named
+  control-plane-…, leads to the Service controlPlane.upstream names alone and names no
+  TLS Secret but routing.ingressTlsSecret and its own tls-… ones, and an Ingress the
+  agent writes carries no annotation that configures the controller; cluster_rights
+  proves it with a dry run of an Ingress x. The policy refuses deleting any namespace
+  not named under the agent's prefix or not labelled `deploy.telo.run/machine`, and
+  `cluster_rights` proves that too with a server-side dry run deleting the agent's own
+  namespace. The agent's pod runs as user 65532 with a read-only root filesystem, and
+  the chart no longer packages its CI application."

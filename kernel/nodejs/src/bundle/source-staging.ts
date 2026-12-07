@@ -151,6 +151,35 @@ export function createArchiveReader(
   return Object.assign(reader, { sourceMirror });
 }
 
+/**
+ * The bytes at `url`, fetched as a `sources:` archive is: through the source
+ * mirror when one is set and from `url` itself only when none is, under the
+ * egress policy, bounded in time and size and retried on a transient failure.
+ * Verifying them is the caller's. Throws {@link ArchiveFetchError}.
+ */
+export async function fetchSourceBytes(
+  url: string,
+  options: {
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+    maxBytes?: number;
+    retryDelaysMs?: readonly number[];
+    /** The process's `TELO_SOURCE_MIRROR` unless given. */
+    sourceMirror?: () => SourceMirror | undefined;
+  } = {},
+): Promise<Buffer> {
+  const refusal = sourceUrlProblem(url);
+  if (refusal) throw new ArchiveFetchError(refusal.detail);
+  return fetchArchive(
+    url,
+    (options.sourceMirror ?? processSourceMirror)(),
+    options.fetchImpl ?? fetch,
+    options.timeoutMs ?? FETCH_TIMEOUT_MS,
+    options.maxBytes ?? MAX_ARCHIVE_BYTES,
+    options.retryDelaysMs ?? RETRY_DELAYS_MS,
+  );
+}
+
 /** Whether a failed attempt is worth another: a network error, a 5xx or a 429. */
 class TransientFetchFailure extends ArchiveFetchError {}
 

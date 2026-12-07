@@ -3,7 +3,6 @@ import * as fs from "fs";
 import { createRequire } from "module";
 import * as path from "path";
 import { bakedVersion } from "../distribution-versions.js";
-import { nodeDirectory } from "./node-directory.js";
 
 /**
  * What the standalone binary has to arrange that an installed CLI gets for
@@ -46,21 +45,13 @@ function seaModule(): { isSea(): boolean; getRawAsset(key: string): ArrayBuffer 
 }
 
 /**
- * Register what a single-file executable, or the `-node` archive, has to supply. A no-op in
- * every other distribution, so the ordinary entry point calls it unconditionally.
+ * Register what a single-file executable has to supply. A no-op in every other
+ * distribution, so the ordinary entry point calls it unconditionally.
  */
 export function installStandaloneRuntime(): void {
   const sea = seaModule();
-  if (sea) {
-    setEsbuildExecutableProvider(async () => unpackEsbuild(sea));
-    return;
-  }
-  // The `-node` archive carries esbuild's executable as a file beside the bundle.
-  const directory = nodeDirectory();
-  if (directory) {
-    const executable = path.join(directory, "esbuild");
-    setEsbuildExecutableProvider(async () => (fs.existsSync(executable) ? executable : undefined));
-  }
+  if (!sea) return;
+  setEsbuildExecutableProvider(async () => unpackEsbuild(sea));
 }
 
 /**

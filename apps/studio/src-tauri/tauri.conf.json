@@ -24,7 +24,7 @@
     "active": true,
     "targets": "all",
     "externalBin": [
-      "binaries/telo-host-runner"
+      "binaries/telo-studio-server"
     ],
     "icon": [
       "icons/32x32.png",

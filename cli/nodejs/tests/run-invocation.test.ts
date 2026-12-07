@@ -88,9 +88,10 @@ describe("splitRunInvocation — the application's arguments start after the pat
 describe("valuedOptionSpellings — which CLI options consume the next token", () => {
   it("classifies every valued option the CLI registers, aliases included", () => {
     const rules = valuedOptionSpellings(CLI);
-    expect([...rules.keys()].sort()).toEqual(["--inspect", "--output", "--share", "--share-runner", "--startup-profile", "-o"]);
+    expect([...rules.keys()].sort()).toEqual(["--inspect", "--output", "--share", "--share-control-plane", "--share-runner", "--startup-profile", "-o"]);
     expect(rules.get("--output")).toBe("always");
     expect(rules.get("--share-runner")).toBe("always");
+    expect(rules.get("--share-control-plane")).toBe("always");
     expect(rules.get("--startup-profile")).toBe("always");
     expect(rules.get("--inspect")).toMatchObject({ name: "inspect" });
   });

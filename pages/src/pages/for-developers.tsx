@@ -71,8 +71,13 @@ export default function DeveloperFirst() {
         },
         {
           icon: "🚀",
-          title: "Self-hosted deployments",
-          body: "One command installs a control plane on a machine with Docker; telo deploy then checks your app, uploads it and rolls it out behind HTTPS — no Dockerfile or proxy configuration. Stages, promote, rollback and logs come with it.",
+          title: "Your own deployment server",
+          body: "One command installs a control plane, with the editor, on a machine or a cluster of your own; telo deploy then checks your app, uploads it and rolls it out behind HTTPS — no Dockerfile or proxy configuration. Stages, promote, rollback and logs come with it.",
+        },
+        {
+          icon: "💻",
+          title: "Edit, run and deploy on your computer",
+          body: "One command starts Studio, a place to run and deploy apps and everything behind them on Windows, macOS or Linux — no Docker, nothing outside one directory you can delete. Desktop apps open on your own screen.",
         },
       ]}
       more={{ to: "/learn/what-you-get", label: "See everything you get for free →" }}

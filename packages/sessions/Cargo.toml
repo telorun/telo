@@ -1,0 +1,67 @@
+[package]
+# The Rust session model. This part holds the session supervisor: the front of
+# each session (one per session, inside its workload) and the app-container slot
+# it and the container runners drive. No Node twin: the supervisor runs inside
+# workloads with no runtime in them. Versioned by nothing of its own: it ships
+# inside the build that carries it, and what two halves agree on is a protocol
+# generation (`specs/supervisor-protocol.md`).
+name = "telo-sessions"
+version = "0.0.0"
+license-file = "../../LICENSE"
+edition = "2021"
+publish = false
+description = "Telo sessions — the session supervisor: a session's front (workspace, byte channels, debug streams, its processes) and the app-container slot."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "supervisor"
+path = "src/main.rs"
+
+[features]
+# `FakeAgent` and `TestIssuer`: the front protocol and access tokens from the agent's and Studio's side, for tests.
+test-support = []
+
+# One static executable whose only C is aws-lc, the workspace's one crypto
+# library: it verifies ES256 and does every SHA-256. No RustCrypto signature
+# crate joins it (`pnpm run check:native-dependencies`). The musl targets build
+# aws-lc with a C compiler for the target, as the agent's image does.
+[dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["alloc", "aws-lc-sys"] }
+base64 = "0.22"
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+getrandom = "0.2"
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["server", "http1"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# A host-less `:port` clears IPV6_V6ONLY before it binds.
+socket2 = "0.6"
+# Every run the supervisor starts ends with it, however it ends (`platform/process_*.rs`).
+telo-process-containment = { path = "../process-containment" }
+time = { version = "0.3", default-features = false, features = ["formatting", "parsing", "std"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time", "sync", "signal", "macros", "io-util"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+telo-sessions = { path = ".", features = ["test-support"] }
+tempfile = "3"
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }

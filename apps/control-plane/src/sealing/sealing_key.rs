@@ -1,7 +1,7 @@
 //! The control plane's own sealing key, which agents seal the inputs they hold to when they report a
 //! deployment the store does not know. No Node twin.
 
-use telo_deploy_agent_protocol::{KeyCurve, KeyType, SealingKey, SealingKeyPair};
+use telo_agent_protocol::{KeyCurve, KeyType, SealingKey, SealingKeyPair};
 
 use super::data_keys::{DataKeys, SealedField};
 use crate::error::{Failure, StartRefusal};

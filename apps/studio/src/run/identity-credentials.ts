@@ -11,6 +11,8 @@ export interface IdentityCredentialsOptions {
   tokens: { token(resource: string): Promise<RunnerAccessToken> };
   key: () => Promise<DpopKey>;
   now?: () => number;
+  /** The same sign-in's credentials at another origin (a session's front). */
+  at?: (origin: string) => RunnerCredentials;
 }
 
 /**
@@ -18,11 +20,14 @@ export interface IdentityCredentialsOptions {
  * and a proof signed for every request (fresh `jti` and `iat`, so a retry is
  * never a replay). The access token is held in memory only, renewed 60 s
  * before it expires, and once more when the runner answers `invalid_token`.
+ * A server nonce (`DPoP-Nonce`) is signed into every later proof, and a
+ * `use_dpop_nonce` refusal is tried once more with the nonce it handed out.
  */
 export function identityCredentials(options: IdentityCredentialsOptions): RunnerCredentials {
   const now = options.now ?? Date.now;
   let held: RunnerAccessToken | null = null;
   let renewing: Promise<RunnerAccessToken> | null = null;
+  let nonce: string | undefined;
 
   const current = async (): Promise<string> => {
     if (held && held.expiresAt - RUNNER_TOKEN_RENEWAL_MS > now()) return held.accessToken;
@@ -37,14 +42,25 @@ export function identityCredentials(options: IdentityCredentialsOptions): Runner
   return {
     async headers({ method, url }) {
       const accessToken = await current();
-      const proof = await signDpopProof(await options.key(), { method, url, accessToken }, now());
+      const proof = await signDpopProof(
+        await options.key(),
+        { method, url, accessToken, ...(nonce !== undefined ? { nonce } : {}) },
+        now(),
+      );
       return { authorization: `DPoP ${accessToken}`, dpop: proof };
     },
     async retry(response) {
-      if (response.status !== 401 || (await refusalCode(response)) !== "invalid_token") return false;
+      const handedOut = response.headers.get("dpop-nonce") ?? undefined;
+      const signedWith = nonce;
+      if (handedOut !== undefined) nonce = handedOut;
+      if (response.status !== 401) return false;
+      const code = await refusalCode(response);
+      if (code === "use_dpop_nonce") return handedOut !== undefined && handedOut !== signedWith;
+      if (code !== "invalid_token") return false;
       held = null;
       return true;
     },
+    ...(options.at ? { at: options.at } : {}),
   };
 }
 

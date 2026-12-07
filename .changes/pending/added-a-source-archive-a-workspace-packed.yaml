@@ -1,0 +1,7 @@
+units:
+  packages/application-archive: Added
+body: "A source archive: a workspace packed below src/ with telo-source.json first, in
+  the application archive's container, bounds and listing digest — packSource and
+  unpackSource in Node, ArchiveReader::new_source and unpack_source in Rust. Its paths
+  never lie in node_modules, .telo or .git, and an application archive reader and a
+  source archive reader each refuse the other's archive as archive-kind-mismatch."

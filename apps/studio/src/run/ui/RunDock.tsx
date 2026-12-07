@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
-  KeyRound,
   Maximize2,
   Minimize2,
   RotateCw,
@@ -135,7 +134,7 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
         }
       : null;
 
-  const headline = blocker ? blockerHeadline(blocker) : (run?.runnerName ?? "");
+  const headline = blocker ? blockerHeadline(blocker) : (run?.controlPlaneName ?? "");
   const wait = run?.status.kind === "queued" && session ? session.waiting.get(run.app) : undefined;
   const inspectUrl = run?.status.kind === "running" ? session?.inspectUrl : null;
 
@@ -202,7 +201,6 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
           </span>
         )}
         {session && sessionApp !== null && <AppSetNote session={session} />}
-        {session && <CredentialNote session={session} />}
         {run && <RunGenerations runs={run.runs} lost={run.status.kind === "ended"} />}
         {run && <RunTeloVersions run={run} />}
         {run && <StaleRunVersion run={run} editedTelo={editedTelo} />}
@@ -250,7 +248,7 @@ function blockerHeadline(blocker: RunBlocker): string {
     case "outside-workspace":
       return "A file outside the workspace";
     case "unavailable":
-      return blocker.adapterDisplayName;
+      return blocker.title;
   }
 }
 
@@ -270,22 +268,6 @@ function RunWaitNote({ wait, session }: { wait: RunWait; session: WorkspaceSessi
     <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400" title={text}>
       <Clock size={12} className="shrink-0" aria-hidden />
       <span className="truncate">{text}</span>
-    </span>
-  );
-}
-
-/** Why a signed-in user's session on this runner is reached with a resume
- *  secret rather than their sign-in. */
-function CredentialNote({ session }: { session: WorkspaceSessionState }) {
-  const credential = session.credential;
-  if (credential?.kind !== "secret" || !credential.reason) return null;
-  return (
-    <span
-      className="inline-flex min-w-0 items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400"
-      title={credential.reason}
-    >
-      <KeyRound size={12} className="shrink-0" aria-hidden />
-      <span className="truncate">Not using your sign-in: {credential.reason}</span>
     </span>
   );
 }

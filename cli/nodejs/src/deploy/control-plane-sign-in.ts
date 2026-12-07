@@ -27,6 +27,8 @@ export interface ControlPlaneLoginOptions {
   readonly access: DeployAccess;
   readonly prompts: DeployPrompts | null;
   readonly deviceCode?: boolean;
+  /** Use only the host's `oauth` way: no deploy token or sign-in code is asked for. */
+  readonly oauthOnly?: boolean;
   readonly onEvent: (event: SignInEvent) => void;
   readonly signal: AbortSignal;
 }
@@ -43,7 +45,7 @@ export async function loginToControlPlane(argument: string, options: ControlPlan
   const address = normalizeAddress(argument);
   const host = await discoverWithTrust(address, undefined, access.env, signal);
   for (const entry of host.discovery.authorization) {
-    if ((entry.type === "token" || entry.type === "sign-in-code") && prompts) {
+    if ((entry.type === "token" || entry.type === "sign-in-code") && prompts && options.oauthOnly !== true) {
       const answer = (await prompts.ask(entry.type === "token" ? `Deploy token for ${address}` : `Sign-in code for ${address} (telo-control-plane sign-in prints one)`, true))?.trim();
       if (!answer) throw new DeployError("ERR_DEPLOY_NOT_SIGNED_IN", `No ${entry.type === "token" ? "token" : "sign-in code"} was given; nothing changed.`, { address });
       if (entry.type === "sign-in-code") return keepIssued(await exchangeCode(answer, access, signal, address), access, signal);
@@ -63,7 +65,7 @@ export async function loginToControlPlane(argument: string, options: ControlPlan
     }
   }
   const error = notSignedIn(host);
-  throw new DeployError(error.code, `${error.message} None of its ways can be used here${prompts ? "" : " without a terminal"}.`, error.details);
+  throw new DeployError(error.code, `${error.message} None of its ways can be used here${options.oauthOnly === true ? " by an account sign-in" : prompts ? "" : " without a terminal"}.`, error.details);
 }
 
 /** A sign-in code read for the address it names, and exchanged there. */
@@ -78,7 +80,11 @@ async function exchangeCode(code: string, access: DeployAccess, signal: AbortSig
   if (content.kind !== "sign-in-code") {
     throw new DeployError(
       "ERR_DEPLOY_SIGN_IN_CODE_INVALID",
-      content.kind === "deploy" ? "That is a deploy token, not a sign-in code; set it as TELO_DEPLOY_TOKEN." : "That is an agent's enrollment token, not a sign-in code.",
+      content.kind === "deploy"
+        ? "That is a deploy token, not a sign-in code; set it as TELO_DEPLOY_TOKEN."
+        : content.kind === "enrollment"
+          ? "That is an agent's enrollment token, not a sign-in code."
+          : "That is not a sign-in code: `telo-control-plane sign-in` on the control plane's machine prints one.",
     );
   }
   if (expected !== undefined && content.address !== expected) {

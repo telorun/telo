@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accessTokenHash, base64Url, createDpopKey, signDpopProof } from "../dpop-proof";
+import { accessTokenHash, base64Url, createDpopKey, jwkThumbprint, signDpopProof } from "../dpop-proof";
 
 function decode(part: string): Record<string, unknown> {
   const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
@@ -52,5 +52,15 @@ describe("a DPoP proof", () => {
     expect(first.jti).not.toBe(second.jti);
     expect(first).not.toHaveProperty("ath");
     expect(first).not.toHaveProperty("nonce");
+  });
+
+  it("binds an authorization to the key by its RFC 7638 thumbprint", async () => {
+    // RFC 7638 §3.1's members, in the canonical order, hashed.
+    const jwk = { kty: "EC" as const, crv: "P-256" as const, x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0" };
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(`{"crv":"P-256","kty":"EC","x":"${jwk.x}","y":"${jwk.y}"}`),
+    );
+    expect(await jwkThumbprint(jwk)).toBe(base64Url(new Uint8Array(digest)));
   });
 });

@@ -26,8 +26,9 @@ const stage = (over = {}) => ({ id: ids.production, projectId: ids.project, name
 const staging = stage({ id: ids.staging, name: "Staging", slug: "staging", position: 1, isDefault: true, protected: false });
 const app = { id: ids.app, projectId: ids.project, name: "Shop", slug: "shop", source: { type: "workspace", path: "apps/shop", name: "Shop" }, deletedAt: null, restorableUntil: null, ...born };
 const deleted = { deletedAt: later, restorableUntil: "2026-12-31T10:01:00.000Z" };
-const environment = { id: ids.environment, projectId: ids.project, appId: ids.app, stageId: ids.production, protected: true, placement, limits, storage, label: "shop-production-k3x9q2", url: "https://shop-production-k3x9q2.apps.example.com", replicas: 1, readyReplicas: 1, cpuMillicores: 1000, memoryMiB: 512, timeouts: { startSeconds: 300, drainSeconds: 10, stopSeconds: 60 }, suspended: false, health: "healthy", healthCheckedAt: later, scaleStatus: "applied", scaleErrorCode: null, currentDeploymentId: ids.deployment, latestDeploymentId: ids.deployment, configurationChanged: { variables: ["STRIPE_KEY"], needs: [], resources: [], volumes: [] }, deletedAt: null, restorableUntil: null, ...born };
+const environment = { id: ids.environment, projectId: ids.project, appId: ids.app, stageId: ids.production, protected: true, placement, limits, storage, label: "shop-production-k3x9q2", url: "https://shop-production-k3x9q2.apps.example.com", replicas: 1, readyReplicas: 1, cpuMillicores: 1000, memoryMiB: 512, timeouts: { startSeconds: 300, drainSeconds: 10, stopSeconds: 60 }, suspended: false, suspendedReason: null, health: "healthy", healthCheckedAt: later, scaleStatus: "applied", scaleErrorCode: null, currentDeploymentId: ids.deployment, latestDeploymentId: ids.deployment, configurationChanged: { variables: ["STRIPE_KEY"], needs: [], resources: [], volumes: [] }, deletedAt: null, restorableUntil: null, ...born };
 const archive = { type: "archive", digest };
+const source = { type: "source", digest: `sha256:${"5".repeat(64)}` };
 const oci = { type: "oci", ref: "registry.example.com/acme/shop", version: "1.4.0", digest, integrity: `sha256-${"b".repeat(64)}` };
 const runtime = { telo: "0.150.0", kernel: "node", artifacts: [{ type: "image", reference: "docker.io/telorun/node:0.150.0-slim", digest }, { type: "binary", file: "telo-0.150.0-linux-x64-gnu.tar.gz", os: "linux", arch: "amd64", libc: "gnu", sha256: "c".repeat(64) }] };
 const provenance = { repository: "https://github.com/acme/shop", commit: "4f2c9a1".padEnd(40, "0"), path: "apps/shop", dirty: false, gitIgnoredFiles: 214 };
@@ -42,10 +43,10 @@ const need = { need: "databaseAccess", fields: ["url"], updatedAt: at, updatedBy
 const publicAddress = { need: "site", type: "Telo.PublicUrl", port: "http", primary: true, customDomains: true, value: environment.url, wanted: { value: "https://shop.example.com", error: null }, domains: [{ domain: "shop.example.com", use: "address", routing: "routed", tls: "ready", error: null }], routing: "routed", tls: "ready", error: null, dnsRecord: null, observedAt: later };
 const challenge = { type: "TXT", name: "_telo.shop.example.com", value: "telo-verify=9k2" };
 const domain = { id: ids.domain, environmentId: ids.environment, domain: "shop.example.com", verified: false, verifiedAt: null, challenge, assignment: { need: "site", use: "address" }, lastCheck: { at: later, code: "record_missing" }, recordMissingSince: null, detachedAt: null, expiresAt: "2026-12-08T10:00:00.000Z", createdAt: at };
-const volume = { id: ids.volume, environmentId: ids.environment, appId: ids.app, need: "data", access: "single-writer", sizeGib: 1, capacityGib: 1, offering, directory: "/var/lib/telo-deploy-agent/volumes/shop/data", state: "ready", detachedAt: null, detachedFrom: null, deletesAt: null, environmentDeletedAt: null, createdAt: at, updatedAt: at };
+const volume = { id: ids.volume, environmentId: ids.environment, appId: ids.app, need: "data", access: "single-writer", sizeGib: 1, capacityGib: 1, offering, directory: "/var/lib/telo-agent/volumes/shop/data", state: "ready", detachedAt: null, detachedFrom: null, deletesAt: null, environmentDeletedAt: null, createdAt: at, updatedAt: at };
 const detached = { ...volume, need: null, detachedAt: later, detachedFrom: "data", deletesAt: "2026-12-31T10:01:00.000Z" };
 const driver = { name: "docker", label: "Docker", connection: "agent", settingsSchema: { type: "object" }, credentialsSchema: null, requirements: ["Docker Engine 1.45 or newer on Linux."], setup: null };
-const target = { id: ids.target, name: "eu-1", driver: "docker", settings: { memoryBudgetMiB: 8192 }, facts: { engine: "28.3" }, credentialsSetAt: null, grants: ["prepare"], update: "automatic", agent: { state: "connected", version: "0.3.0", generation: 1, supported: true, enrolledAt: at, lastSeenAt: later, enrollmentExpiresAt: null }, status: "ready", checkedAt: later, checks: [{ code: "agent_connected", status: "pass", message: "The agent is connected." }], capabilities: { logs: { status: "available", code: null, message: "Output is read." } }, platform: { os: "linux", arch: "amd64", libc: null }, allowedProjectIds: null, allowedNamespaces: null, baseDomains: ["apps.example.com"], defaultBaseDomain: "apps.example.com", routingAddresses: ["203.0.113.7"], storageOfferings: [offering], capacity: { cpuMillicores: 4000, memoryMiB: 8192 }, ...born, deletedAt: null, drain: null, forwarding: 0 };
+const target = { id: ids.target, name: "eu-1", driver: "docker", isolated: true, settings: { memoryBudgetMiB: 8192 }, facts: { engine: "28.3" }, credentialsSetAt: null, grants: ["prepare"], update: "automatic", agent: { state: "connected", version: "0.3.0", generation: 1, supported: true, enrolledAt: at, lastSeenAt: later, enrollmentExpiresAt: null }, status: "ready", checkedAt: later, checks: [{ code: "agent_connected", status: "pass", message: "The agent is connected." }], capabilities: { logs: { status: "available", code: null, message: "Output is read." }, sessions: { status: "available", code: null, message: "wildcard *.apps.example.com" }, shares: { status: "available", code: null, message: "wildcard *.apps.example.com" }, desktopHost: { status: "unavailable", code: "desktop_host_unavailable", message: "Only This computer runs desktop apps." } }, platform: { os: "linux", arch: "amd64", libc: null }, allowedProjectIds: null, allowedNamespaces: null, baseDomains: ["apps.example.com"], defaultBaseDomain: "apps.example.com", routingAddresses: ["203.0.113.7"], storageOfferings: [offering], capacity: { cpuMillicores: 4000, memoryMiB: 8192 }, ...born, deletedAt: null, drain: null, forwarding: 0, sessions: { max: 4, running: 1 } };
 const baseDomain = { id: ids.baseDomain, domain: "eu.example.com", verified: true, verifiedAt: at, challenge: null, lastCheck: null, targetIds: [ids.target], createdAt: at };
 const token = { id: ids.token, name: "ci", role: "deployer", projects: [ids.project], stages: [ids.staging], createdBy: principal, createdAt: at, lastUsedAt: null, expiresAt: null };
 const trust = { id: ids.trust, name: "main", type: "github", issuer: "https://token.actions.githubusercontent.com", claims: { repository: ["acme/shop"], ref: ["refs/heads/main"] }, role: "deployer", projects: [ids.project], stages: null, createdBy: principal, createdAt: at, lastUsedAt: null };
@@ -58,7 +59,7 @@ const ca = "d".repeat(64);
 const deployToken = tokenOf("tdt_", { address, ca, secret });
 const enrollmentToken = tokenOf("tet_", { address, ca, secret });
 
-const discovery = { protocol: "telo-deploy", address, generations: [{ generation: 1, url: `${address}/deploy/v1` }], name: "Acme control plane", version: "0.3.0", features: ["apps.create", "archives", "variables"], versionTypes: ["archive", "oci"], authorization: [{ type: "token" }, { type: "sign-in-code", url: `${address}/deploy/sign-in-code` }, { type: "id-token", url: `${address}/deploy/id-token` }, { type: "oauth", issuer: "https://accounts.example.com", clientId: "telo-cli", resource: "https://console.example.com/acme", scopes: ["deploy"] }, { type: "carrier-pigeon" }] };
+const discovery = { protocol: "telo-deploy", address, generations: [{ generation: 1, url: `${address}/deploy/v1` }], runner: `${address}/runner/v1/`, name: "Acme control plane", version: "0.3.0", features: ["sessions", "apps.create", "archives", "variables"], versionTypes: ["archive", "source", "oci"], authorization: [{ type: "token" }, { type: "sign-in-code", url: `${address}/deploy/sign-in-code` }, { type: "id-token", url: `${address}/deploy/id-token` }, { type: "oauth", issuer: "https://accounts.example.com", clientId: "telo-cli", resource: "https://console.example.com/acme", scopes: ["deploy"] }, { type: "carrier-pigeon" }] };
 
 const page = (item, more = {}) => ({ items: [item], nextCursor: null, ...more });
 const vectors = [];
@@ -86,11 +87,13 @@ v("list-deployments", "listDeployments", { parameters: E }, 200, page({ ...healt
 v("deploy-archive", "createDeployment", { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.150.0", kernel: "node" }, provenance } }, 202, deployment({ runtime: null }));
 v("deploy-oci", "createDeployment", { parameters: E, headers: key, body: { version: { type: "oci", version: "1.4.0" } } }, 202, deployment({ version: { ...oci, digest: null, integrity: null }, provenance: null }));
 v("deploy-oci-pinned", "createDeployment", { parameters: E, headers: key, body: { version: { type: "oci", version: digest, ref: oci.ref, integrity: oci.integrity }, runtime: { telo: "0.150.0-rc.2" } } }, 202, deployment({ version: oci }));
+v("deploy-source", "createDeployment", { parameters: E, headers: key, body: { version: source, runtime: { telo: "0.150.0" }, provenance: { path: "apps/shop" } } }, 202, deployment({ version: { ...source, archive: null }, runtime: null, provenance: { repository: null, commit: null, path: "apps/shop", dirty: false, gitIgnoredFiles: null } }));
+v("source-built", "getDeployment", { parameters: D }, 200, deployment({ status: "healthy", version: { ...source, archive: digest } }));
 v("deploy-content-without-git", "createDeployment", { parameters: E, headers: key, body: { version: archive, provenance: { path: "apps/shop" } } }, 202, deployment({ provenance: { repository: null, commit: null, path: "apps/shop", dirty: false, gitIgnoredFiles: null } }));
 v("deploy-dirty", "createDeployment", { parameters: E, headers: key, body: { version: archive, provenance: { ...provenance, dirty: true, gitIgnoredFiles: 0 } } }, 202, deployment({ provenance: { ...provenance, dirty: true, gitIgnoredFiles: 0 } }));
 v("deploy-copied-between-control-planes", "createDeployment", { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.150.0" }, provenance, origin: { address: "https://telo.other.example.com", deploymentId: ids.source, stage: "staging" } } }, 202, deployment({ origin: { address: "https://telo.other.example.com", deploymentId: ids.source, stage: "staging" } }));
 v("get-deployment", "getDeployment", { parameters: D }, 200, healthy);
-v("get-deployment-failed", "getDeployment", { parameters: D }, 200, deployment({ status: "failed", startedAt: at, finishedAt: later, error: { code: "preparation_failed", message: "The version could not be prepared.", detail: "telo check found 1 error.", diagnostics: [{ severity: "error", code: "UNDEFINED_KIND", message: "No kind Http.Serverr." }] } }));
+v("get-deployment-failed", "getDeployment", { parameters: D }, 200, deployment({ status: "failed", startedAt: at, finishedAt: later, error: { code: "preparation_failed", message: "The version could not be prepared.", detail: "telo check found 1 error.", diagnostics: [{ severity: "error", code: "UNDEFINED_KIND", message: "No kind Http.Serverr.", file: "app/telo.yaml", line: 12, column: 3 }] } }));
 v("get-deployment-unknown-status", "getDeployment", { parameters: D }, 200, deployment({ status: "warming", startedAt: at }));
 
 v("create-project", "createProject", { headers: key, body: { name: "Acme" } }, 201, { ...project, defaultStageId: ids.production }, { headers: etag });
@@ -121,7 +124,7 @@ v("list-environments-deleted", "listEnvironments", { parameters: A, query: { del
 v("create-environment", "createEnvironment", { parameters: A, headers: key, body: { stageId: ids.production, replicas: 2, cpuMillicores: 500, memoryMiB: 256 } }, 201, { ...environment, replicas: 2, readyReplicas: null, cpuMillicores: 500, memoryMiB: 256, currentDeploymentId: null, latestDeploymentId: null, configurationChanged: null, url: null, health: "unknown", healthCheckedAt: null }, { headers: etag });
 v("update-environment", "updateEnvironment", { parameters: E, headers: match, body: { memoryMiB: 1024, timeouts: { startSeconds: 600 } } }, 200, { ...environment, memoryMiB: 1024, version: 2 }, { headers: { ETag: '"2"' } });
 v("delete-environment", "deleteEnvironment", { parameters: E }, 202, { ...environment, ...deleted });
-v("restore-environment", "restoreEnvironment", { parameters: E }, 200, { ...environment, suspended: true });
+v("restore-environment", "restoreEnvironment", { parameters: E }, 200, { ...environment, suspended: true, suspendedReason: "restored" });
 v("get-deployment-state", "getDeploymentState", { parameters: P }, 200, page({ app, environments: [{ environment, currentDeployment: summary, latestDeployment: { ...summary, id: ids.previous, status: "failed", errorCode: "rollout_failed" } }] }));
 v("get-default-placement", "getDefaultPlacement", {}, 200, defaultPlacement);
 v("set-default-placement", "setDefaultPlacement", { body: { placement: { kind: "target", targetId: ids.target } } }, 200, defaultPlacement);
@@ -133,7 +136,7 @@ v("rollback", "rollback", { parameters: E, headers: key, body: {} }, 202, deploy
 v("rollback-named", "rollback", { parameters: E, headers: key, body: { deploymentId: ids.previous } }, 202, deployment({ trigger: "rollback", sourceDeploymentId: ids.previous }));
 v("redeploy", "redeploy", { parameters: E, headers: key, body: {} }, 202, deployment({ trigger: "redeploy", sourceDeploymentId: ids.previous }));
 v("restart", "restart", { parameters: E, headers: key }, 202, deployment({ trigger: "restart", sourceDeploymentId: ids.previous }));
-v("suspend", "suspend", { parameters: E }, 200, { ...environment, suspended: true, scaleStatus: "pending" });
+v("suspend", "suspend", { parameters: E }, 200, { ...environment, suspended: true, suspendedReason: "requested", scaleStatus: "pending" });
 v("resume", "resume", { parameters: E }, 200, { ...environment, scaleStatus: "pending" });
 v("scale", "scale", { parameters: E, body: { replicas: 3 } }, 200, { ...environment, replicas: 3, scaleStatus: "pending" });
 v("cancel-deployment", "cancelDeployment", { parameters: D }, 200, deployment({ status: "canceled", finishedAt: later }));
@@ -177,19 +180,23 @@ v("list-project-volumes", "listProjectVolumes", { parameters: P, query: { app: i
 v("head-archive", "headArchive", { parameters: { ...P, digest } }, 200);
 v("put-archive", "putArchive", { parameters: { ...P, digest }, headers: { "Content-Type": "application/vnd.telo.application-archive.v1.tar+gzip" } }, 201);
 v("put-archive-held", "putArchive", { parameters: { ...P, digest }, headers: { "Content-Type": "application/vnd.telo.application-archive.v1.tar+gzip" } }, 200);
+v("put-source-archive", "putArchive", { parameters: { ...P, digest: source.digest }, headers: { "Content-Type": "application/vnd.telo.source-archive.v1.tar+gzip" } }, 201);
+v("get-source-archive", "getArchive", { parameters: { ...P, digest: source.digest } }, 200, undefined, { headers: { "Content-Type": "application/vnd.telo.source-archive.v1.tar+gzip" } });
 v("get-archive", "getArchive", { parameters: { ...P, digest } }, 200, undefined, { headers: { "Content-Type": "application/vnd.telo.application-archive.v1.tar+gzip" } });
 v("get-archive-resumed", "getArchive", { parameters: { ...P, digest }, headers: { Range: "bytes=1048576-" } }, 206, undefined, { headers: { "Content-Type": "application/vnd.telo.application-archive.v1.tar+gzip", "Content-Range": "bytes 1048576-2097151/2097152" } });
 v("list-telo-versions", "listTeloVersions", {}, 200, { items: [{ version: "0.150.0", kernels: ["node"], stored: true }], nextCursor: null, minimum: "0.150.0" });
 
 v("list-targets", "listTargets", {}, 200, page(target, { drivers: [driver, { ...driver, name: "k8s-direct", label: "Kubernetes", connection: "direct", credentialsSchema: { type: "object" }, setup: { manifest: "apiVersion: v1\n", serviceAccount: { name: "telo", namespace: "telo" } } }] }));
 v("list-targets-drivers", "listTargets", { query: { limit: "1" } }, 200, { items: [], nextCursor: null, drivers: [driver] });
-v("create-target", "createTarget", { headers: key, body: { name: "eu-1", baseDomains: ["eu.example.com"] } }, 201, { ...target, driver: null, settings: {}, facts: {}, agent: { state: "awaiting", version: null, generation: null, supported: false, enrolledAt: null, lastSeenAt: null, enrollmentExpiresAt: null }, status: "unverified", checkedAt: null, checks: null, capabilities: {}, platform: null }, { headers: etag });
+v("create-target", "createTarget", { headers: key, body: { name: "eu-1", baseDomains: ["eu.example.com"] } }, 201, { ...target, driver: null, isolated: null, sessions: { max: 0, running: 0 }, settings: {}, facts: {}, agent: { state: "awaiting", version: null, generation: null, supported: false, enrolledAt: null, lastSeenAt: null, enrollmentExpiresAt: null }, status: "unverified", checkedAt: null, checks: null, capabilities: {}, platform: null }, { headers: etag });
 v("create-target-direct", "createTarget", { body: { name: "cluster", driver: "k8s-direct", settings: { server: "https://k8s.example.com" }, credentials: { token: "secret" }, allowedProjectIds: [ids.project] } }, 201, { ...target, name: "cluster", driver: "k8s-direct", agent: null, credentialsSetAt: at, allowedProjectIds: [ids.project], allowedNamespaces: ["shop-*"] }, { headers: etag });
 v("get-target", "getTarget", { parameters: T }, 200, target, { headers: etag });
 v("update-target", "updateTarget", { parameters: T, headers: match, body: { settings: { memoryBudgetMiB: 4096 }, defaultBaseDomain: "apps.example.com", update: "manual", grants: ["prepare"], allowedProjectIds: null } }, 200, { ...target, update: "manual", version: 2 }, { headers: { ETag: '"2"' } });
+v("update-target-sessions", "updateTarget", { parameters: T, headers: match, body: { sessions: { max: 4 } } }, 200, { ...target, version: 2 }, { headers: { ETag: '"2"' } });
+v("list-target-sessions", "listTargetSessions", { parameters: T }, 200, page({ id: "k3x9q2", workspace: "shop", owner: { type: "user", id: "acc_1", name: "ana@example.com" }, status: "running", createdAt: at, lastActiveAt: later }));
 v("delete-target", "deleteTarget", { parameters: T }, 202, { ...target, deletedAt: later });
 v("test-target", "testTarget", { parameters: T }, 202, { requestedAt: at });
-v("create-enrollment", "createEnrollment", { parameters: T }, 201, { token: enrollmentToken, expiresAt: later, commands: [{ driver: "docker", command: "curl -fsSL https://telo.example.com/agent/v1/deploy-agent.sh -o deploy-agent.sh && sudo sh deploy-agent.sh" }] });
+v("create-enrollment", "createEnrollment", { parameters: T }, 201, { token: enrollmentToken, expiresAt: later, commands: [{ driver: "docker", command: "curl -fsSL https://telo.example.com/agent/docker.sh -o docker.sh && sudo sh docker.sh" }] });
 v("revoke-agent", "revokeAgent", { parameters: T }, 204);
 const drain = { toTargetId: id("tgt", "2"), startedAt: later, startedBy: principal, remaining: 2, moving: 1, blocked: 0 };
 v("drain-target", "drainTarget", { parameters: T, body: { toTargetId: id("tgt", "2") } }, 200, { ...target, drain });
@@ -218,8 +225,10 @@ const refusals = [];
 const r = (code, request, status, send = {}, extensions = {}, errors) => refusals.push({ name: `${code.replaceAll("_", "-")}${refusals.some((one) => one.response.body.code === code) ? `-${status}-${refusals.length}` : ""}`, request, ...send, response: { status, headers: { "Content-Type": "application/problem+json", ...(status === 401 ? { "WWW-Authenticate": 'Bearer realm="telo-deploy"' } : {}), ...(status === 429 || status === 503 ? { "Retry-After": "5" } : {}) }, body: { type: "about:blank", title: code.replaceAll("_", " "), status, code, ...extensions, ...(errors ? { errors } : {}) } } });
 r("validation_failed", "listProjects", 400, { query: { limit: "0" } }, {}, [{ pointer: "/query/limit", code: "out_of_range", message: "is less than 1" }]);
 r("validation_failed", "setDefaultStage", 422, { parameters: P, body: { stageId: ids.production } }, {}, [{ pointer: "/body/stageId", code: "invalid_value", message: "A protected stage cannot be the default." }]);
+r("validation_failed", "createTarget", 422, { body: { name: "eu-1", baseDomains: ["telo.lab.internal"] } }, {}, [{ pointer: "/body/baseDomains/0", code: "invalid", message: "is the control plane's own host (telo.lab.internal), which only the target of the machine it runs on may hold while its authority signs the certificates of other machines" }]);
 r("idempotency_key_required", "restart", 400, { parameters: E });
 r("unauthorized", "getAccess", 401);
+r("origin_not_allowed", "getAccess", 403, { headers: { Origin: "https://studio.attacker.example" } });
 r("insufficient_role", "createDeployment", 403, { parameters: E, headers: key, body: { version: archive } }, { requiredRole: "admin", stageId: ids.production });
 r("not_found", "getEnvironment", 404, { parameters: E });
 r("feature_unsupported", "promote", 404, { parameters: E, headers: key }, { feature: "promote" });
@@ -244,6 +253,7 @@ r("base_domain_in_use", "deleteBaseDomain", 409, { parameters: { baseDomain: ids
 r("domain_not_assignable", "setAddress", 422, { parameters: { ...E, need: "site" }, body: { domain: "shop.example.com", extraDomains: [] } }, {}, [{ pointer: "/body/domain", code: "domain_unverified", message: "The domain is not verified." }]);
 r("volume_attached", "deleteVolume", 409, { parameters: { ...E, volume: ids.volume } }, { need: "data" });
 r("archive_missing", "createDeployment", 409, { parameters: E, headers: key, body: { version: archive } }, { digest });
+r("archive_missing", "createDeployment", 409, { parameters: E, headers: key, body: { version: source } }, { digest: source.digest });
 r("archive_digest_mismatch", "putArchive", 422, { parameters: { ...P, digest } }, { actualDigest: `sha256:${"e".repeat(64)}` });
 r("archive_too_large", "putArchive", 413, { parameters: { ...P, digest } });
 r("version_unavailable", "createDeployment", 422, { parameters: E, headers: key, body: { version: { type: "oci", version: "9.9.9" } } });
@@ -251,6 +261,7 @@ r("version_type_unsupported", "createDeployment", 422, { parameters: E, headers:
 r("telo_version_required", "createDeployment", 422, { parameters: E, headers: key, body: { version: archive } });
 r("telo_version_unsupported", "createDeployment", 422, { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.1.0" } } }, { minimum: "0.150.0" });
 r("telo_version_unsupported", "createDeployment", 422, { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.150.0+unreleased" } } }, { minimum: null });
+r("telo_version_unsupported", "createDeployment", 422, { parameters: E, headers: key, body: { version: source, runtime: { telo: "0.150.0" } } }, { minimum: null });
 r("release_signature_invalid", "createDeployment", 422, { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.150.0" } } });
 r("release_older", "createDeployment", 409, { parameters: E, headers: key, body: { version: archive, runtime: { telo: "0.149.0" } } });
 r("version_mismatch", "updateApp", 412, { parameters: A, headers: match, body: { name: "Store" } }, { currentVersion: 4 });
@@ -268,6 +279,7 @@ b("unknown-member", "CreateDeployment", { version: archive, force: true }, "/for
 b("no-version", "CreateDeployment", {}, "/version");
 b("archive-with-a-tag", "CreateDeployment", { version: { ...archive, version: "1.0.0" } }, "/version/version");
 b("version-of-no-type", "CreateDeployment", { version: { type: "tarball", digest } }, "/version/type");
+b("source-with-its-archive", "CreateDeployment", { version: { ...source, archive: digest } }, "/version/archive");
 b("telo-range", "CreateDeployment", { version: archive, runtime: { telo: ">=0.150.0" } }, "/runtime/telo");
 b("telo-of-other-build-metadata", "CreateDeployment", { version: archive, runtime: { telo: "0.150.0+build.1" } }, "/runtime/telo");
 b("runtime-artifacts", "CreateDeployment", { version: archive, runtime }, "/runtime/artifacts");
@@ -282,7 +294,6 @@ b("value-not-text", "WriteVariables", { set: { REGION: { value: 1 } } }, "/set/R
 b("no-instances", "Scale", { replicas: 0 }, "/replicas");
 b("id-of-another-shape", "SetDefaultStage", { stageId: "production" }, "/stageId");
 b("wildcard-base-domain", "CreateBaseDomain", { domain: "*.example.com" }, "/domain");
-b("trust-without-claims", "CreateTrust", { type: "oidc", name: "ci", issuer: "https://ci.example.com", claims: {}, role: "deployer" }, "/claims");
 b("trust-of-a-github-claim-map", "CreateTrust", { type: "github", name: "ci", repository: "acme/shop", claims: { sub: ["x"] }, role: "deployer" }, "/claims");
 b("role-nobody-has", "CreateToken", { name: "ci", role: "owner" }, "/role");
 b("name-ending-in-a-no-break-space", "CreateProject", { name: "Acme\u00a0" }, "/name");
@@ -302,6 +313,8 @@ write("tokens.json", {
     { name: "deploy-with-a-path", text: tokenOf("tdt_", { address: "https://console.telo.cloud/acme", secret }), content: { kind: "deploy", address: "https://console.telo.cloud/acme", secret } },
     { name: "enrollment", text: enrollmentToken, content: { kind: "enrollment", address, ca, secret } },
     { name: "sign-in-code", text: tokenOf("tsc_", { address, ca, secret }), content: { kind: "sign-in-code", address, ca, secret } },
+    { name: "invite", text: tokenOf("tin_", { address, secret }), content: { kind: "invite", address, secret } },
+    { name: "refresh", text: tokenOf("trt_", { address, ca, secret }), content: { kind: "refresh", address, ca, secret } },
     { name: "loopback", text: tokenOf("tdt_", { address: "http://127.0.0.1:8080", secret }), content: { kind: "deploy", address: "http://127.0.0.1:8080", secret } },
     { name: "unknown-member-ignored", text: tokenOf("tdt_", { address, hint: "x", secret }), content: { kind: "deploy", address, secret }, reencodes: false },
   ],
@@ -311,6 +324,10 @@ write("tokens.json", {
     { name: "unknown-prefix", text: `txx_${deployToken.slice(4)}` },
     { name: "cut-short", text: deployToken.slice(0, -5) },
     { name: "padded", text: `${tokenOf("tdt_", { address, secret })}=` },
+    { name: "invite-padded", text: `${tokenOf("tin_", { address, secret })}=` },
+    { name: "invite-cut-short", text: tokenOf("tin_", { address, secret }).slice(0, -5) },
+    { name: "refresh-padded", text: `${tokenOf("trt_", { address, secret })}=` },
+    { name: "refresh-cut-short", text: tokenOf("trt_", { address, secret }).slice(0, -5) },
     { name: "standard-base64-alphabet", text: "tdt_+/+/" },
     { name: "spaces", text: `${deployToken} ` },
     { name: "not-json", text: tokenOf("tdt_", "not json") },

@@ -1,0 +1,5 @@
+units:
+  cli: Added
+body: "`telo deploy` shows a deployment of a source version, compares it by the archive
+  built from it, and promotes it across control planes as that archive; one not built
+  yet is refused `ERR_DEPLOY_PROMOTION_SOURCE_UNAVAILABLE`."

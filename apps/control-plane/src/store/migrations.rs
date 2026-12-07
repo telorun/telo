@@ -13,7 +13,17 @@ struct Migration {
     sql: &'static str,
 }
 
-const MIGRATIONS: &[Migration] = &[Migration { version: 1, sql: include_str!("migrations/0001_initial.sql") }];
+const MIGRATIONS: &[Migration] = &[
+    Migration { version: 1, sql: include_str!("migrations/0001_initial.sql") },
+    Migration { version: 2, sql: include_str!("migrations/0002_accounts.sql") },
+    Migration { version: 3, sql: include_str!("migrations/0003_sessions.sql") },
+    Migration { version: 4, sql: include_str!("migrations/0004_sources.sql") },
+    Migration { version: 5, sql: include_str!("migrations/0005_suspended_reason.sql") },
+    Migration { version: 6, sql: include_str!("migrations/0006_edge_intermediates.sql") },
+    Migration { version: 7, sql: include_str!("migrations/0007_shares.sql") },
+    Migration { version: 8, sql: include_str!("migrations/0008_edge_hosts.sql") },
+    Migration { version: 9, sql: include_str!("migrations/0009_session_agent_state.sql") },
+];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].version;
 
@@ -152,7 +162,8 @@ mod tests {
 
     #[test]
     fn every_text_column_compares_by_its_bytes() {
-        for statement in statements(MIGRATIONS[0].sql).filter(|statement| statement.starts_with("CREATE TABLE")) {
+        let all = MIGRATIONS.iter().flat_map(|migration| statements(migration.sql));
+        for statement in all.filter(|statement| statement.starts_with("CREATE TABLE")) {
             for line in compared_by_bytes(&statement).lines().filter(|line| line.contains(" text")) {
                 assert!(line.contains("text COLLATE \"C\""), "{line}");
             }
@@ -162,7 +173,8 @@ mod tests {
     #[test]
     fn a_table_comes_after_what_it_references() {
         let tables = tables();
-        for statement in statements(MIGRATIONS[0].sql).filter(|statement| statement.starts_with("CREATE TABLE")) {
+        let all = MIGRATIONS.iter().flat_map(|migration| statements(migration.sql));
+        for statement in all.filter(|statement| statement.starts_with("CREATE TABLE")) {
             let of = statement["CREATE TABLE ".len()..].split([' ', '(']).next().unwrap();
             let at = tables.iter().position(|table| table == of).unwrap();
             for referenced in statement.split("REFERENCES ").skip(1) {

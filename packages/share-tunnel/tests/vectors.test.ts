@@ -1,5 +1,5 @@
 // Replays the client's rows of the protocol vectors (`specs/vectors/`) against
-// the engine; the relay's rows are runner-core's to replay.
+// the engine; the relay's rows are the control plane's relay's to replay.
 
 import { readFileSync } from "node:fs";
 
@@ -13,7 +13,7 @@ import {
   type SharePort,
 } from "../src/index.js";
 import { FakeRelay, type RelayConnection } from "./support/fake-relay.js";
-import { TestCredentialProvider } from "./support/test-credential-provider.js";
+import { readProof, TestCredentialProvider } from "./support/test-credential-provider.js";
 
 const vectors = (file: string) => JSON.parse(readFileSync(new URL(`../specs/vectors/${file}`, import.meta.url), "utf8"));
 
@@ -32,21 +32,25 @@ type Step =
   | { expectOpen: true }
   | { expectClose: number }
   | { close: number }
-  | { reconnect: true };
+  | { reconnect: true | { nonce: string } }
+  | { expectAuth: { nonce: string } };
 interface Exchange {
   name: string;
   judge: "client" | "relay";
   ports?: SharePort[];
+  /** The credential is short-lived, so the engine renews it (`auth`) within the row. */
+  renewal?: true;
   steps: Step[];
 }
 const channel = vectors("channel.json") as { exchanges: Exchange[] };
 
 interface UpgradeRow {
   name: string;
-  answer: { subprotocol?: string | null; status?: number };
+  answer: { subprotocol?: string | null; status?: number; dpopNonce?: string };
   outcome: string;
   cause?: string;
   warning?: string;
+  nonce?: string;
 }
 interface CloseRow {
   name: string;
@@ -67,15 +71,15 @@ afterEach(async () => {
   for (const step of cleanup.splice(0).reverse()) await step();
 });
 
-async function tunnelTo(relay: FakeRelay, ports?: SharePort[]) {
+async function tunnelTo(relay: FakeRelay, ports?: SharePort[], renewal = false) {
   const events: ShareTunnelEvent[] = [];
   const tunnel = startShareTunnel({
     tunnelUrl: relay.tunnelUrl,
-    runnerUrl: RUNNER_URL,
-    credentials: new TestCredentialProvider(),
+    resource: RUNNER_URL,
+    credentials: new TestCredentialProvider(renewal ? 1_500 : undefined),
     ports,
     onEvent: (event) => events.push(event),
-    timings: TIMINGS,
+    timings: renewal ? { ...TIMINGS, reauthLeadMs: 600, credentialMinLifetimeMs: 900 } : TIMINGS,
   });
   cleanup.push(() => tunnel.close());
   return { tunnel, events };
@@ -109,12 +113,16 @@ describe("channel.json", () => {
   for (const row of channel.exchanges.filter((exchange) => exchange.judge === "client")) {
     it(row.name, async () => {
       const relay = await relayFor();
-      const { tunnel } = await tunnelTo(relay, row.ports);
+      const { tunnel } = await tunnelTo(relay, row.ports, row.renewal === true);
       let connection = await relay.nextConnection();
       let closedWith: number | undefined;
       for (const step of row.steps) {
-        if ("reconnect" in step) connection = await relay.nextConnection();
-        else closedWith = (await play(connection, step)) ?? closedWith;
+        if ("reconnect" in step) {
+          connection = await relay.nextConnection();
+          if (step.reconnect !== true) {
+            expect(readProof(String(connection.request.headers.dpop)).payload.nonce).toBe(step.reconnect.nonce);
+          }
+        } else closedWith = (await play(connection, step)) ?? closedWith;
       }
       if (closedWith === 4400) {
         await expect(tunnel.ended).resolves.toMatchObject({ outcome: "runner-unsupported", cause: "protocol-error" });
@@ -146,6 +154,16 @@ async function play(connection: RelayConnection, step: Step): Promise<number | u
     connection.takeBinaries();
     expect(connection.ws.readyState).toBe(connection.ws.OPEN);
     expect(connection.queued()).toEqual([]);
+  } else if ("expectAuth" in step) {
+    for (;;) {
+      const message = await connection.next();
+      if (message.kind === "binary") continue;
+      expect(message.kind).toBe("text");
+      const auth = JSON.parse((message as { text: string }).text) as { type: string; proof: string };
+      expect(auth.type).toBe("auth");
+      expect(readProof(auth.proof).payload.nonce).toBe(step.expectAuth.nonce);
+      break;
+    }
   } else if ("expectClose" in step) {
     for (;;) {
       const message = await connection.next();
@@ -164,8 +182,16 @@ function settle(): Promise<void> {
 describe("closes.json", () => {
   for (const row of closes.upgrades) {
     it(row.name, async () => {
-      const relay = await relayFor(row.answer);
+      const relay = await relayFor(row.answer.dpopNonce !== undefined ? { dpopNonce: row.answer.dpopNonce } : row.answer);
       const { tunnel, events } = await tunnelTo(relay);
+      if (row.outcome === "retry-with-nonce") {
+        await relay.nextConnection();
+        expect(relay.attempts).toBe(2);
+        expect(readProof(relay.proofs[0]!).payload.nonce).toBeUndefined();
+        expect(readProof(relay.proofs[1]!).payload.nonce).toBe(row.nonce);
+        expect(events.filter((event) => event.type === "warning")).toEqual([]);
+        return;
+      }
       if (row.outcome === "retry") {
         await waitFor(() => relay.attempts >= 3);
         expect(warnings(events, row.warning!)).toHaveLength(1);

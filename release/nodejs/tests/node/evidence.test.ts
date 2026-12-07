@@ -260,6 +260,30 @@ describe.skipIf(!has("helm", ["version", "--short"]))("helm evidence", () => {
   }, 60_000);
 });
 
+describe.skipIf(!has("helm", ["version", "--short"]))("helm evidence with file:// dependencies", () => {
+  const files = (dependencyValue: string, extra: Record<string, string> = {}) => ({
+    "telo-workspace.yaml":
+      "release:\n  ecosystems: { helm: { registry: oci://registry.example/charts } }\n  units:\n    - { path: dep, ecosystem: { helm: chart } }\n    - { path: app, ecosystem: { helm: chart } }\n",
+    "dep/chart/Chart.yaml": "apiVersion: v2\nname: dep\nversion: 1.0.0\nappVersion: 1.0.0\n",
+    "dep/chart/values.yaml": `a: ${dependencyValue}\n`,
+    "app/chart/Chart.yaml":
+      "apiVersion: v2\nname: app\nversion: 1.0.0\nappVersion: 1.0.0\ndependencies:\n  - { name: dep, version: 1.0.0, repository: file://../../dep/chart }\n",
+    ...extra,
+  });
+
+  it("vendors the dependency, ignoring a stale local Chart.lock and charts/, and digests deterministically", async () => {
+    const clean = await collect(repo(files("1")), helmEvidence, "app");
+    expect(clean.found.files).toContain("app/chart/charts/dep/values.yaml");
+    expect(clean.found.files).not.toContain("app/chart/Chart.lock");
+    const again = await collect(repo(files("1")), helmEvidence, "app");
+    expect(again.found.layer).toBe(clean.found.layer);
+    const stale = await collect(repo(files("1", { "app/chart/Chart.lock": "dependencies: []\ndigest: stale\ngenerated: \"2000-01-01T00:00:00Z\"\n", "app/chart/charts/old.tgz": "x" })), helmEvidence, "app");
+    expect(stale.found.layer).toBe(clean.found.layer);
+    const changed = await collect(repo(files("2")), helmEvidence, "app");
+    expect(changed.found.layer).not.toBe(clean.found.layer);
+  }, 120_000);
+});
+
 describe("npm evidence", () => {
   it("digests a packed manifest with its dependency maps in name order", async () => {
     const { canonicalManifest } = await import("../../src/node/adapters/npm-evidence.js");

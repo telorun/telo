@@ -112,8 +112,8 @@ describe("applicationInputsOf", () => {
     );
     expect(read.inputs.sensitive).toEqual([{ env: "API_KEY", source: "secret", name: "apiKey" }]);
     expect(resolveDeclaredPorts(read.inputs.ports, {})).toEqual([
-      { port: 8080, protocol: "http", transport: "tcp", exposure: "network" },
-      { port: 5353, protocol: "dns", transport: "udp", exposure: "local" },
+      { port: 8080, env: "WEB_PORT", protocol: "http", transport: "tcp", exposure: "network" },
+      { port: 5353, env: "DNS_PORT", protocol: "dns", transport: "udp", exposure: "local" },
     ]);
   });
 
@@ -126,7 +126,7 @@ describe("applicationInputsOf", () => {
     });
   });
 
-  it("falls back to the file for an engine without the member, sending no transport", async () => {
+  it("falls back to the file for an engine without the member, sending the mapping its old protocol stood for", async () => {
     const { model } = await engineOf(APP);
     const { applicationContract: _contract, ...older } = model;
     const manifest = await manifestOf();
@@ -134,8 +134,8 @@ describe("applicationInputsOf", () => {
       const read = applicationInputsOf(status, manifest);
       if (read.state !== "read") throw new Error(read.state);
       expect(resolveDeclaredPorts(read.inputs.ports, {})).toEqual([
-        { port: 8080, protocol: "tcp" },
-        { port: 5353, protocol: "tcp" },
+        { port: 8080, env: "WEB_PORT", protocol: "http", transport: "tcp", exposure: "network" },
+        { port: 5353, env: "DNS_PORT", protocol: "http", transport: "tcp", exposure: "network" },
       ]);
       expect(read.inputs.env.filter((e) => e.required).map((e) => e.name)).toEqual(["region", "apiKey"]);
     }

@@ -81,6 +81,14 @@ export async function signDpopProof(key: DpopKey, request: DpopProofRequest, now
   return `${signingInput}.${base64Url(signature)}`;
 }
 
+/** The key's RFC 7638 thumbprint — `dpop_jkt` on an authorization request,
+ *  which binds the code to this key. */
+export async function jwkThumbprint(jwk: DpopPublicJwk): Promise<string> {
+  const canonical = JSON.stringify({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return base64Url(new Uint8Array(digest));
+}
+
 /** `ath`: the base64url SHA-256 of the access token's ASCII. */
 export async function accessTokenHash(accessToken: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(accessToken));

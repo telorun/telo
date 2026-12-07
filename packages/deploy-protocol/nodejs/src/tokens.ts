@@ -2,7 +2,7 @@ import { normalizeAddress } from "./address.js";
 import { decodeBase64url, encodeBase64url } from "./base64url.js";
 
 /** The prefixes of what a control plane issues, by what each is for. */
-export const TOKEN_PREFIXES = { deploy: "tdt_", enrollment: "tet_", "sign-in-code": "tsc_" } as const;
+export const TOKEN_PREFIXES = { deploy: "tdt_", enrollment: "tet_", "sign-in-code": "tsc_", invite: "tin_", refresh: "trt_" } as const;
 
 export type TokenKind = keyof typeof TOKEN_PREFIXES;
 

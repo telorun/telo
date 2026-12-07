@@ -33,6 +33,7 @@ record! {
         drain_started_at: Option<i64>,
         drain_started_by_json: Option<String>,
         drain_attempt_at: Option<i64>,
+        sessions_max: i64,
         version: i64,
         created_at: i64,
         updated_at: i64,
@@ -106,6 +107,7 @@ record! {
         drain_seconds: i64,
         stop_seconds: i64,
         suspended: bool,
+        suspended_reason: Option<String>,
         values_revision: i64,
         deployment_sequence: i64,
         current_deployment_id: Option<String>,
@@ -143,6 +145,19 @@ record! {
         application_version: Option<String>,
         entry: String,
         built_by: String,
+        stored_at: i64,
+    }
+}
+
+record! {
+    pub struct SourceArchiveRow of "source_archives" {
+        project_id: String,
+        digest: String,
+        blob_key: String,
+        bytes: i64,
+        unpacked_bytes: i64,
+        entries: i64,
+        entry: String,
         stored_at: i64,
     }
 }
@@ -195,6 +210,8 @@ record! {
         created_at: i64,
         started_at: Option<i64>,
         finished_at: Option<i64>,
+        source_digest: Option<String>,
+        runtime_digest: Option<String>,
     }
 }
 

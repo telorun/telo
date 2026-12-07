@@ -17,9 +17,10 @@ const SETTINGS_KEY = LOCAL_KEYS.settings;
 
 const TERMS_KEY = LOCAL_KEYS.acceptedTerms;
 
-/** Accepted terms versions, keyed by runner id. Each runner advertises its own
- *  terms + version; acceptance is recorded per runner so switching runners (or
- *  the operator bumping the version) re-prompts. */
+/** Accepted terms versions, keyed by control plane binding (`local`, or the
+ *  address). Each control plane advertises its own terms and version, so
+ *  binding a workspace to another one (or its operator bumping the version)
+ *  asks again. */
 type AcceptedTermsMap = Record<string, string>;
 
 function loadAcceptedTerms(): AcceptedTermsMap {
@@ -35,17 +36,17 @@ function loadAcceptedTerms(): AcceptedTermsMap {
   }
 }
 
-/** Whether `version` of `runnerId`'s terms has been accepted. Read synchronously
- *  so the run flow can gate without a flash. */
-export function isTermsAcceptedFor(runnerId: string, version: string): boolean {
-  return loadAcceptedTerms()[runnerId] === version;
+/** Whether `version` of the terms of the control plane `bindingKey` names has
+ *  been accepted. Read synchronously so the run flow can gate without a flash. */
+export function isTermsAcceptedFor(bindingKey: string, version: string): boolean {
+  return loadAcceptedTerms()[bindingKey] === version;
 }
 
-export function acceptTermsFor(runnerId: string, version: string): void {
+export function acceptTermsFor(bindingKey: string, version: string): void {
   if (typeof window === "undefined") return;
   try {
     const map = loadAcceptedTerms();
-    map[runnerId] = version;
+    map[bindingKey] = version;
     window.localStorage.setItem(TERMS_KEY, JSON.stringify(map));
   } catch {
     /* localStorage unavailable — the gate will simply show again next time */

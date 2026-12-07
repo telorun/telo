@@ -1,0 +1,8 @@
+units:
+  apps/control-plane: Added
+body: "The share relay takes its address and port as two flags, 'telo-control-plane
+  relay [--address <ip>] [--port <port>] [--target <target>]', defaulting to 127.0.0.1
+  and 8095, so a pod of an IPv6-only cluster names its own address. An unspecified
+  address is still refused, now naming '--address'. The break: '--listen' is removed
+  from the relay; the chart's relay container is started with '--address $(POD_IP)' and
+  the Compose install's relay service takes the defaults."

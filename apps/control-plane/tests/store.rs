@@ -269,3 +269,27 @@ async fn a_transaction_given_up_leaves_nothing() {
     assert!(!found.unwrap());
     assert!(sqlite_file(&running.state).exists());
 }
+
+#[tokio::test]
+async fn a_write_by_another_process_on_the_sqlite_file_wakes_this_ones_waiters() {
+    let running = Running::sqlite().await;
+    // Another process's store on the same file, as the share relay opens it.
+    let other = Store::sqlite(SqliteStore::open(&sqlite_file(&running.state)).unwrap(), None);
+    let mut waiter = running.host.store.wake().listen();
+    let begun = std::time::Instant::now();
+    let written = tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let done: Result<(), Failure> = in_write!(&other, tx => {
+            tx.run("INSERT INTO labels (label, created_at) VALUES ('woken', 0)", values![]).await?;
+            tx.wake("target:tgt_elsewhere");
+            Ok(())
+        });
+        done.unwrap();
+        other.close().await;
+    });
+    waiter.wait("target:tgt_elsewhere", std::time::Duration::from_secs(20)).await;
+    let waited = begun.elapsed();
+    written.await.unwrap();
+    assert!(waited < std::time::Duration::from_secs(5), "woken after {waited:?}");
+    assert!(waited >= std::time::Duration::from_millis(300), "woken before the write, after {waited:?}");
+}

@@ -10,7 +10,7 @@ message queue, a cache server — and only that service can answer.
 Such a test **starts the service itself**, as a disposable container, and
 removes it when it ends. Nothing has to be running beforehand except a
 container engine, so the same file runs alone under `telo run`, inside a test
-suite, and in a runner session, unchanged. The worked example is PostgreSQL;
+suite, and in a Studio session, unchanged. The worked example is PostgreSQL;
 every other service is the same pattern with another image.
 
 The exact schema of every kind named here — `Container.Instance`,
@@ -78,8 +78,8 @@ which would run itself, and writing `exclude` replaces its default, so
 ## The engine
 
 `Docker.Engine` reaches a Docker-API engine — a local Docker or Podman daemon,
-or the engine a runner serves its session. Bind it to the two environment
-variables a runner sets, with local defaults:
+or the engine a Studio session is given. Bind it to the two environment
+variables a session sets, with local defaults:
 
 ```yaml
 variables:
@@ -96,10 +96,11 @@ endpoint: !cel "variables.engineUrl"
 token: !cel "secrets.engineToken"
 ```
 
-Locally nothing is set and the developer's daemon is used. In a runner
-session both variables point at an engine of that session's own, with a token
-minted for it, so the same file runs there unchanged. Never hard-code a socket
-path or a host.
+Locally nothing is set and the developer's daemon is used. In a Studio
+session both variables point at an engine of that session's own (a `unix://`
+socket on one host, a `tcp://` address on another), with a token minted for
+it, so the same file runs there unchanged. Never hard-code a socket path or a
+host.
 
 ## The container and its address
 
@@ -129,8 +130,10 @@ port: 5432
   when its start fails part-way.
 - `ports` publishes container ports on the engine's loopback interface, each
   on a port the engine chooses. Never pick a host port yourself.
-- `user` is a numeric `uid:gid`: an engine that refuses root (a Kubernetes
-  runner session does) still runs it. Use the image's own unprivileged user.
+- `user` is a numeric `uid:gid`: an engine that refuses root still runs it.
+  A session on a Kubernetes target refuses a user that is a name or 0 and runs
+  every container with no capabilities, so an image that runs only as root does
+  not start there. Use the image's own unprivileged user.
 - `readiness` decides when the service is up. `Container.LogReady` waits for
   `text` to appear `times` times in the container's output — PostgreSQL
   prints its line once for the initialization pass and once more when it
@@ -147,7 +150,7 @@ port: 5432
 `Container.Port` reports where one published port is reached, as observed
 state: `resources.endpoint.status.host` and `resources.endpoint.status.port`
 (a TCP port). It is the binding the engine reports — `127.0.0.1` and the
-chosen port locally, the session's address for the container in a runner.
+chosen port locally, the session's address for the container in a Studio session.
 Never assume `localhost` or the container port. A `port` the container does
 not list under `ports` is refused by `telo check`
 (`CONTAINER_PORT_NOT_EXPOSED`).
@@ -432,7 +435,7 @@ variable reads that value instead. Write the time in manifests as `clock.now`.
 | Code | Meaning | Usual fix |
 | --- | --- | --- |
 | `CONTAINER_PORT_NOT_EXPOSED` | a `Container.Port` names a port the container does not publish (`telo check`; `ERR_…` at creation) | add it to `ports` |
-| `ERR_CONTAINER_ENGINE_UNREACHABLE` | the engine at `engineUrl` did not answer | start a daemon, or check the variables a runner set |
+| `ERR_CONTAINER_ENGINE_UNREACHABLE` | the engine at `engineUrl` did not answer | start a daemon, or check the variables the session set |
 | `ERR_CONTAINER_START_FAILED` | the engine refused a pull, create or start, or reported no usable binding | the message carries the engine's reason: an image name, a refused field |
 | `ERR_CONTAINER_NOT_READY` | `startupTimeout` passed before readiness | raise `startupTimeout` for a slow pull; check the readiness `text` |
 | `ERR_CONTAINER_EXITED` | the container stopped before it was ready; carries its exit code and last output lines | read the output: a missing env var, a wrong `user` |
@@ -444,4 +447,4 @@ After any of these the container is gone; nothing needs cleaning up by hand.
 Run one test with `telo run tests/integration/orders-in-postgres.yaml`, or
 the whole set through its suite manifest. Run the default suite without an
 engine and the integration suite where one is available — a CI job that
-provides a container engine, or a runner session, which provides its own.
+provides a container engine, or a Studio session, which provides its own.

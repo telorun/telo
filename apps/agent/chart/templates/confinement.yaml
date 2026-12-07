@@ -1,0 +1,156 @@
+{{- $release := .Release.Name }}
+{{- $namespace := .Release.Namespace }}
+{{- $account := printf "system:serviceaccount:%s:%s" $namespace $release }}
+{{- $repository := .Values.image.repository }}
+{{- $imagePrefix := printf "%s@sha256:" $repository }}
+{{- $specFields := list "replicas" "selector" "strategy" "minReadySeconds" "revisionHistoryLimit" "progressDeadlineSeconds" "paused" }}
+{{- $podFields := list "activeDeadlineSeconds" "affinity" "automountServiceAccountToken" "dnsConfig" "dnsPolicy" "enableServiceLinks" "ephemeralContainers" "hostAliases" "hostIPC" "hostNetwork" "hostPID" "hostUsers" "hostname" "imagePullSecrets" "initContainers" "nodeName" "nodeSelector" "os" "overhead" "preemptionPolicy" "priority" "priorityClassName" "readinessGates" "resourceClaims" "resources" "restartPolicy" "runtimeClassName" "schedulerName" "schedulingGates" "securityContext" "serviceAccount" "serviceAccountName" "setHostnameAsFQDN" "shareProcessNamespace" "subdomain" "terminationGracePeriodSeconds" "tolerations" "topologySpreadConstraints" "volumes" }}
+{{- $containerFields := list "args" "command" "env" "envFrom" "imagePullPolicy" "lifecycle" "livenessProbe" "ports" "readinessProbe" "resizePolicy" "resources" "restartPolicy" "securityContext" "startupProbe" "stdin" "stdinOnce" "terminationMessagePath" "terminationMessagePolicy" "tty" "volumeDevices" "volumeMounts" "workingDir" }}
+{{- $metadataFields := list "labels" "annotations" }}
+{{- $service := "" }}
+{{- with .Values.controlPlane.upstream }}{{- $service = regexFind "[^.:/]+" (trimPrefix "http://" (tpl . $)) }}{{- end }}
+{{- $ownTls := "" }}
+{{- with .Values.routing.ingressTlsSecret }}{{- $ownTls = printf "entry.secretName == '%s' || " . }}{{- end }}
+{{- $newPod := "object.spec.template.spec" }}
+{{- $oldPod := "oldObject.spec.template.spec" }}
+# Refuses what the agent's account may not make, whatever its roles allow: the
+# RoleBinding that gives it rights anywhere but in a namespace of its own, a
+# namespace outside `restricted`, the deletion of a namespace it did not make, a claim
+# that binds another's volume, a Service that takes an external address, any
+# change of its own Deployment but its image, an Ingress annotation that configures the
+# controller, and — in the release namespace, where the Role gives it routes — a route
+# not named control-plane-…, or leading anywhere but to the control plane's Service.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $release }}-confinement
+  labels:
+    {{- include "telo-agent.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [rbac.authorization.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [rolebindings]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [namespaces]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [persistentvolumeclaims, services]
+      - apiGroups: [apps]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [deployments]
+        resourceNames: [{{ $release }}]
+      - apiGroups: [networking.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [ingresses]
+      - apiGroups: [gateway.networking.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [httproutes]
+  variables:
+    # On a delete there is no `object`: the route is judged as it was.
+    - name: routed
+      expression: "request.operation == 'DELETE' ? oldObject : object"
+  matchConditions:
+    - name: from-the-agent
+      expression: request.userInfo.username == '{{ $account }}'
+    - name: own-deployment
+      expression: request.kind.kind != 'Deployment' || request.namespace == '{{ $namespace }}'
+  validations:
+    - message: "a RoleBinding is named agent, in a namespace the agent makes, binds {{ $release }}-namespace and nothing else, to the agent's account alone"
+      expression: >-
+        request.kind.kind != 'RoleBinding' || (
+        object.metadata.name == 'agent'
+        && {{ include "telo-agent.allowedNamespace" (dict "root" . "var" "object.metadata.namespace") }}
+        && object.metadata.namespace != '{{ $namespace }}'
+        && object.roleRef.apiGroup == 'rbac.authorization.k8s.io'
+        && object.roleRef.kind == 'ClusterRole'
+        && object.roleRef.name == '{{ $release }}-namespace'
+        && has(object.subjects) && size(object.subjects) == 1
+        && object.subjects[0].kind == 'ServiceAccount'
+        && object.subjects[0].name == '{{ $release }}'
+        && has(object.subjects[0].namespace) && object.subjects[0].namespace == '{{ $namespace }}')
+    - message: "a namespace the agent makes carries pod-security.kubernetes.io/enforce: restricted and is named under the agent's prefix"
+      expression: >-
+        request.kind.kind != 'Namespace' || request.operation == 'DELETE' || (
+        {{ include "telo-agent.allowedNamespace" (dict "root" . "var" "object.metadata.name") }}
+        && has(object.metadata.labels)
+        && 'pod-security.kubernetes.io/enforce' in object.metadata.labels
+        && object.metadata.labels['pod-security.kubernetes.io/enforce'] == 'restricted')
+    # On a delete there is no `object`: the namespace is judged as it was.
+    - message: "the agent deletes only a namespace it made: named under the agent's prefix and labelled deploy.telo.run/machine"
+      expression: >-
+        request.kind.kind != 'Namespace' || request.operation != 'DELETE' || (
+        {{ include "telo-agent.allowedNamespace" (dict "root" . "var" "oldObject.metadata.name") }}
+        && has(oldObject.metadata.labels)
+        && 'deploy.telo.run/machine' in oldObject.metadata.labels)
+    - message: "a claim binds no volume of its own naming and takes no data source of another namespace"
+      expression: >-
+        request.kind.kind != 'PersistentVolumeClaim' || (
+        (request.operation == 'CREATE'
+          ? (!has(object.spec.volumeName) || object.spec.volumeName == '')
+          : ((has(object.spec.volumeName) ? object.spec.volumeName : '') == (has(oldObject.spec.volumeName) ? oldObject.spec.volumeName : '')))
+        && (!has(object.spec.dataSourceRef) || !has(object.spec.dataSourceRef.namespace)
+          || object.spec.dataSourceRef.namespace == object.metadata.namespace))
+    - message: "a Service takes no external address"
+      expression: >-
+        request.kind.kind != 'Service' || !has(object.spec.externalIPs) || size(object.spec.externalIPs) == 0
+    - message: "an Ingress the agent writes carries the annotations deploy.telo.run/… and the two its routes name, and adds or changes no other"
+      expression: >-
+        request.kind.kind != 'Ingress' || request.operation == 'DELETE' || !has(object.metadata.annotations)
+        || object.metadata.annotations.all(key, key.startsWith('deploy.telo.run/')
+        || key in ['cert-manager.io/cluster-issuer', 'nginx.ingress.kubernetes.io/backend-protocol']
+        || (request.operation == 'UPDATE' && has(oldObject.metadata.annotations) && key in oldObject.metadata.annotations
+            && oldObject.metadata.annotations[key] == object.metadata.annotations[key]))
+    - message: "in the release namespace a route is named control-plane-…, leads to the Service {{ $service | default "controlPlane.upstream names (none is set)" }} alone, and names no Secret but routing.ingressTlsSecret and the tls-… of its own certificates"
+      expression: >-
+        !(request.kind.kind in ['Ingress', 'HTTPRoute']) || request.namespace != '{{ $namespace }}' || (
+        variables.routed.metadata.name.startsWith('control-plane-')
+        && (request.operation == 'DELETE' || (request.kind.kind == 'Ingress'
+          ? (!has(object.spec.defaultBackend)
+            && (has(object.spec.rules) ? object.spec.rules : []).all(rule, !has(rule.http)
+              || rule.http.paths.all(path, has(path.backend.service) && path.backend.service.name == '{{ $service }}'))
+            && (has(object.spec.tls) ? object.spec.tls : []).all(entry, !has(entry.secretName)
+              || {{ $ownTls }}entry.secretName.matches('^tls-[0-9a-f]{12}$')))
+          : (has(object.spec.rules) ? object.spec.rules : []).all(rule, !has(rule.filters)
+            && (has(rule.backendRefs) ? rule.backendRefs : []).all(ref, ref.name == '{{ $service }}'
+              && !has(ref.namespace) && (!has(ref.kind) || ref.kind == 'Service') && (!has(ref.group) || ref.group == '')))
+          )))
+    - message: "the agent changes nothing of its own Deployment but its container's image and the pod template's annotations deploy.telo.run/image and deploy.telo.run/release"
+      expression: >-
+        request.kind.kind != 'Deployment' || (
+        size({{ $newPod }}.containers) == 1 && size({{ $oldPod }}.containers) == 1
+        && {{ $newPod }}.containers[0].name == 'agent' && {{ $oldPod }}.containers[0].name == 'agent'
+        && {{ $newPod }}.containers[0].image.startsWith('{{ $imagePrefix }}')
+        && size({{ $newPod }}.containers[0].image) == {{ add (len $imagePrefix) 64 }}
+        && {{ $newPod }}.containers[0].image.substring({{ len $imagePrefix }}).matches('^[0-9a-f]{64}$')
+        && {{ include "telo-agent.sameAll" (dict "new" "object.spec" "old" "oldObject.spec" "fields" $specFields) }}
+        && {{ include "telo-agent.sameAll" (dict "new" "object.metadata" "old" "oldObject.metadata" "fields" $metadataFields) }}
+        && {{ include "telo-agent.same" (dict "new" "object.spec.template.metadata" "old" "oldObject.spec.template.metadata" "field" "labels") }}
+        && {{ include "telo-agent.sameAll" (dict "new" $newPod "old" $oldPod "fields" $podFields) }}
+        && {{ include "telo-agent.sameAll" (dict "new" (print $newPod ".containers[0]") "old" (print $oldPod ".containers[0]") "fields" $containerFields) }}
+        && (has(object.spec.template.metadata.annotations) ? object.spec.template.metadata.annotations : {{ "{}" }}).all(key,
+             key in ['deploy.telo.run/image', 'deploy.telo.run/release']
+             || ((has(oldObject.spec.template.metadata.annotations) ? oldObject.spec.template.metadata.annotations : {{ "{}" }}).exists(oldKey, oldKey == key)
+                 && object.spec.template.metadata.annotations[key] == oldObject.spec.template.metadata.annotations[key]))
+        && (has(oldObject.spec.template.metadata.annotations) ? oldObject.spec.template.metadata.annotations : {{ "{}" }}).all(key,
+             key in ['deploy.telo.run/image', 'deploy.telo.run/release']
+             || (has(object.spec.template.metadata.annotations) && object.spec.template.metadata.annotations.exists(newKey, newKey == key))))
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $release }}-confinement
+  labels:
+    {{- include "telo-agent.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $release }}-confinement
+  validationActions: [Deny]

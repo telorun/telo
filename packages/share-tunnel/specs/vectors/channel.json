@@ -1,6 +1,6 @@
 {
-  "generation": 1,
-  "subprotocol": "telo-share-1",
+  "generation": 2,
+  "subprotocol": "telo-share-2",
   "exchanges": [
     {
       "name": "a first connect is answered with the share's next epoch, then HTTP/2",
@@ -9,8 +9,9 @@
       "steps": [
         { "send": { "type": "hello", "epoch": null } },
         { "expect": { "type": "hello", "epoch": 5 } },
+        { "expectNonce": true },
         { "expectBinary": true },
-        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080 }] } },
+        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": [] }] } },
         { "expectOpen": true }
       ]
     },
@@ -18,12 +19,7 @@
       "name": "a reconnect presenting the stored epoch is answered with it",
       "judge": "relay",
       "share": { "epoch": 5 },
-      "steps": [
-        { "send": { "type": "hello", "epoch": 5 } },
-        { "expect": { "type": "hello", "epoch": 5 } },
-        { "expectBinary": true },
-        { "expectOpen": true }
-      ]
+      "steps": [{ "send": { "type": "hello", "epoch": 5 } }, { "expect": { "type": "hello", "epoch": 5 } }, { "expectNonce": true }, { "expectBinary": true }, { "expectOpen": true }]
     },
     {
       "name": "a reconnect presenting an earlier epoch is superseded",
@@ -49,12 +45,7 @@
       "share": { "epoch": 0 },
       "steps": [{ "send": { "type": "auth", "accessToken": "t", "proof": "p" } }, { "expectClose": 4400 }]
     },
-    {
-      "name": "a binary message before hello closes 4400",
-      "judge": "relay",
-      "share": { "epoch": 0 },
-      "steps": [{ "sendBinary": 24 }, { "expectClose": 4400 }]
-    },
+    { "name": "a binary message before hello closes 4400", "judge": "relay", "share": { "epoch": 0 }, "steps": [{ "sendBinary": 24 }, { "expectClose": 4400 }] },
     {
       "name": "a first message that is not JSON closes 4400",
       "judge": "relay",
@@ -80,6 +71,7 @@
       "steps": [
         { "send": { "type": "hello", "epoch": null } },
         { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
         { "expectBinary": true },
         { "send": { "type": "bye" } },
         { "expectClose": 4400 }
@@ -92,8 +84,9 @@
       "steps": [
         { "send": { "type": "hello", "epoch": null } },
         { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
         { "expectBinary": true },
-        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "protocol": "tcp" }] } },
+        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "protocol": "tcp", "hosts": [] }] } },
         { "expectClose": 4400 }
       ]
     },
@@ -104,6 +97,7 @@
       "steps": [
         { "send": { "type": "hello", "epoch": null } },
         { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
         { "expectBinary": true },
         { "send": { "type": "hello", "epoch": 1 } },
         { "expectClose": 4400 }
@@ -116,9 +110,10 @@
       "steps": [
         { "send": { "type": "hello", "epoch": null } },
         { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
         { "expectBinary": true },
-        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080 }] } },
-        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080 }, { "name": "admin", "port": 9090 }] } },
+        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": [] }] } },
+        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": [] }, { "name": "admin", "port": 9090, "hosts": [] }] } },
         { "send": { "type": "ports", "ports": [] } },
         { "expectOpen": true }
       ]
@@ -130,6 +125,7 @@
       "steps": [
         { "send": { "type": "hello", "epoch": null } },
         { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
         { "expectBinary": true },
         { "sendText": "{\"type\":\"ports\",\"ports\":[]}", "padTo": 65536 },
         { "expectOpen": true }
@@ -142,6 +138,7 @@
       "steps": [
         { "send": { "type": "hello", "epoch": null } },
         { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
         { "expectBinary": true },
         { "sendText": "{\"type\":\"ports\",\"ports\":[]}", "padTo": 65537 },
         { "expectClose": 4400 }
@@ -154,19 +151,344 @@
       "steps": [
         { "send": { "type": "hello", "epoch": null } },
         { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
         { "expectBinary": true },
         { "sendBinary": 1048577 },
         { "expectClose": 4400 }
       ]
     },
     {
-      "name": "the client's first connect presents no epoch and announces its ports",
+      "name": "an upgrade whose proof carries no DPoP nonce is answered 401 with one, and its retry connects",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "nonce": false,
+      "steps": [
+        { "expectRefusal": { "status": 401, "error": "use_dpop_nonce" } },
+        { "retryWithNonce": true },
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "expectOpen": true }
+      ]
+    },
+    {
+      "name": "a tunnel whose host names another share than its path closes 4404",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "host": "another-share",
+      "steps": [{ "expectClose": 4404 }]
+    },
+    {
+      "name": "a ports message announcing a secondary host of its port is accepted",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": ["admin--8080-{share}.{base}"] }] } },
+        { "expectOpen": true }
+      ]
+    },
+    {
+      "name": "a secondary host of another share closes 4400",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": ["admin--8080-k3xqz2m7ahc4.{base}"] }] } },
+        { "expectClose": 4400 }
+      ]
+    },
+    {
+      "name": "a secondary host of another port closes 4400",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": ["admin--9090-{share}.{base}"] }] } },
+        { "expectClose": 4400 }
+      ]
+    },
+    {
+      "name": "a secondary host under another base domain closes 4400",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "send": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": ["admin--8080-{share}.example.invalid"] }] } },
+        { "expectClose": 4400 }
+      ]
+    },
+    {
+      "name": "a share's 64 hosts are accepted: its tunnel's, its port's and 62 announced",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        {
+          "send": {
+            "type": "ports",
+            "ports": [
+              {
+                "name": "http",
+                "port": 8080,
+                "hosts": [
+                  "l0--8080-{share}.{base}",
+                  "l1--8080-{share}.{base}",
+                  "l2--8080-{share}.{base}",
+                  "l3--8080-{share}.{base}",
+                  "l4--8080-{share}.{base}",
+                  "l5--8080-{share}.{base}",
+                  "l6--8080-{share}.{base}",
+                  "l7--8080-{share}.{base}",
+                  "l8--8080-{share}.{base}",
+                  "l9--8080-{share}.{base}",
+                  "l10--8080-{share}.{base}",
+                  "l11--8080-{share}.{base}",
+                  "l12--8080-{share}.{base}",
+                  "l13--8080-{share}.{base}",
+                  "l14--8080-{share}.{base}",
+                  "l15--8080-{share}.{base}",
+                  "l16--8080-{share}.{base}",
+                  "l17--8080-{share}.{base}",
+                  "l18--8080-{share}.{base}",
+                  "l19--8080-{share}.{base}",
+                  "l20--8080-{share}.{base}",
+                  "l21--8080-{share}.{base}",
+                  "l22--8080-{share}.{base}",
+                  "l23--8080-{share}.{base}",
+                  "l24--8080-{share}.{base}",
+                  "l25--8080-{share}.{base}",
+                  "l26--8080-{share}.{base}",
+                  "l27--8080-{share}.{base}",
+                  "l28--8080-{share}.{base}",
+                  "l29--8080-{share}.{base}",
+                  "l30--8080-{share}.{base}",
+                  "l31--8080-{share}.{base}",
+                  "l32--8080-{share}.{base}",
+                  "l33--8080-{share}.{base}",
+                  "l34--8080-{share}.{base}",
+                  "l35--8080-{share}.{base}",
+                  "l36--8080-{share}.{base}",
+                  "l37--8080-{share}.{base}",
+                  "l38--8080-{share}.{base}",
+                  "l39--8080-{share}.{base}",
+                  "l40--8080-{share}.{base}",
+                  "l41--8080-{share}.{base}",
+                  "l42--8080-{share}.{base}",
+                  "l43--8080-{share}.{base}",
+                  "l44--8080-{share}.{base}",
+                  "l45--8080-{share}.{base}",
+                  "l46--8080-{share}.{base}",
+                  "l47--8080-{share}.{base}",
+                  "l48--8080-{share}.{base}",
+                  "l49--8080-{share}.{base}",
+                  "l50--8080-{share}.{base}",
+                  "l51--8080-{share}.{base}",
+                  "l52--8080-{share}.{base}",
+                  "l53--8080-{share}.{base}",
+                  "l54--8080-{share}.{base}",
+                  "l55--8080-{share}.{base}",
+                  "l56--8080-{share}.{base}",
+                  "l57--8080-{share}.{base}",
+                  "l58--8080-{share}.{base}",
+                  "l59--8080-{share}.{base}",
+                  "l60--8080-{share}.{base}",
+                  "l61--8080-{share}.{base}"
+                ]
+              }
+            ]
+          }
+        },
+        { "expectOpen": true }
+      ]
+    },
+    {
+      "name": "a 65th host closes 4400",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        {
+          "send": {
+            "type": "ports",
+            "ports": [
+              {
+                "name": "http",
+                "port": 8080,
+                "hosts": [
+                  "l0--8080-{share}.{base}",
+                  "l1--8080-{share}.{base}",
+                  "l2--8080-{share}.{base}",
+                  "l3--8080-{share}.{base}",
+                  "l4--8080-{share}.{base}",
+                  "l5--8080-{share}.{base}",
+                  "l6--8080-{share}.{base}",
+                  "l7--8080-{share}.{base}",
+                  "l8--8080-{share}.{base}",
+                  "l9--8080-{share}.{base}",
+                  "l10--8080-{share}.{base}",
+                  "l11--8080-{share}.{base}",
+                  "l12--8080-{share}.{base}",
+                  "l13--8080-{share}.{base}",
+                  "l14--8080-{share}.{base}",
+                  "l15--8080-{share}.{base}",
+                  "l16--8080-{share}.{base}",
+                  "l17--8080-{share}.{base}",
+                  "l18--8080-{share}.{base}",
+                  "l19--8080-{share}.{base}",
+                  "l20--8080-{share}.{base}",
+                  "l21--8080-{share}.{base}",
+                  "l22--8080-{share}.{base}",
+                  "l23--8080-{share}.{base}",
+                  "l24--8080-{share}.{base}",
+                  "l25--8080-{share}.{base}",
+                  "l26--8080-{share}.{base}",
+                  "l27--8080-{share}.{base}",
+                  "l28--8080-{share}.{base}",
+                  "l29--8080-{share}.{base}",
+                  "l30--8080-{share}.{base}",
+                  "l31--8080-{share}.{base}",
+                  "l32--8080-{share}.{base}",
+                  "l33--8080-{share}.{base}",
+                  "l34--8080-{share}.{base}",
+                  "l35--8080-{share}.{base}",
+                  "l36--8080-{share}.{base}",
+                  "l37--8080-{share}.{base}",
+                  "l38--8080-{share}.{base}",
+                  "l39--8080-{share}.{base}",
+                  "l40--8080-{share}.{base}",
+                  "l41--8080-{share}.{base}",
+                  "l42--8080-{share}.{base}",
+                  "l43--8080-{share}.{base}",
+                  "l44--8080-{share}.{base}",
+                  "l45--8080-{share}.{base}",
+                  "l46--8080-{share}.{base}",
+                  "l47--8080-{share}.{base}",
+                  "l48--8080-{share}.{base}",
+                  "l49--8080-{share}.{base}",
+                  "l50--8080-{share}.{base}",
+                  "l51--8080-{share}.{base}",
+                  "l52--8080-{share}.{base}",
+                  "l53--8080-{share}.{base}",
+                  "l54--8080-{share}.{base}",
+                  "l55--8080-{share}.{base}",
+                  "l56--8080-{share}.{base}",
+                  "l57--8080-{share}.{base}",
+                  "l58--8080-{share}.{base}",
+                  "l59--8080-{share}.{base}",
+                  "l60--8080-{share}.{base}",
+                  "l61--8080-{share}.{base}",
+                  "l62--8080-{share}.{base}"
+                ]
+              }
+            ]
+          }
+        },
+        { "expectClose": 4400 }
+      ]
+    },
+    {
+      "name": "the nonce a relay sends after its hello is the one a renewed credential's proof may carry",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "sendAuth": { "nonce": "newest" } },
+        { "expectOpen": true }
+      ]
+    },
+    {
+      "name": "the nonce before the newest still holds when the relay's nonce window turns",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "rotateNonce": true },
+        { "expectNonce": true },
+        { "sendAuth": { "nonce": "previous" } },
+        { "expectOpen": true }
+      ]
+    },
+    {
+      "name": "after two nonce windows the newest nonce holds",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "rotateNonce": true },
+        { "expectNonce": true },
+        { "rotateNonce": true },
+        { "expectNonce": true },
+        { "sendAuth": { "nonce": "newest" } },
+        { "expectOpen": true }
+      ]
+    },
+    {
+      "name": "after two nonce windows the nonce the upgrade was given no longer holds: auth closes 4401",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "rotateNonce": true },
+        { "expectNonce": true },
+        { "rotateNonce": true },
+        { "expectNonce": true },
+        { "sendAuth": { "nonce": "upgrade" } },
+        { "expectClose": 4401 }
+      ]
+    },
+    {
+      "name": "a nonce sent by the client is an unknown type and closes 4400",
+      "judge": "relay",
+      "share": { "epoch": 0 },
+      "steps": [
+        { "send": { "type": "hello", "epoch": null } },
+        { "expect": { "type": "hello", "epoch": 1 } },
+        { "expectNonce": true },
+        { "expectBinary": true },
+        { "send": { "type": "nonce", "nonce": "n" } },
+        { "expectClose": 4400 }
+      ]
+    },
+    {
+      "name": "the client's first connect presents no epoch and announces its ports with their secondary hosts",
       "judge": "client",
-      "ports": [{ "name": "http", "port": 8080 }],
+      "ports": [{ "name": "http", "port": 8080, "hosts": ["admin--8080-k3xqz2m7ahc4.share.example.com"] }],
       "steps": [
         { "expect": { "type": "hello", "epoch": null } },
         { "send": { "type": "hello", "epoch": 1 } },
-        { "expect": { "type": "ports", "ports": [{ "name": "http", "port": 8080 }] } },
+        { "expect": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": ["admin--8080-k3xqz2m7ahc4.share.example.com"] }] } },
         { "expectBinary": true },
         { "expectOpen": true }
       ]
@@ -174,12 +496,7 @@
     {
       "name": "a client holding no ports yet announces none",
       "judge": "client",
-      "steps": [
-        { "expect": { "type": "hello", "epoch": null } },
-        { "send": { "type": "hello", "epoch": 1 } },
-        { "expectBinary": true },
-        { "expectOpen": true }
-      ]
+      "steps": [{ "expect": { "type": "hello", "epoch": null } }, { "send": { "type": "hello", "epoch": 1 } }, { "expectBinary": true }, { "expectOpen": true }]
     },
     {
       "name": "a reconnect presents the epoch the relay last answered",
@@ -188,13 +505,13 @@
       "steps": [
         { "expect": { "type": "hello", "epoch": null } },
         { "send": { "type": "hello", "epoch": 7 } },
-        { "expect": { "type": "ports", "ports": [{ "name": "http", "port": 8080 }] } },
+        { "expect": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": [] }] } },
         { "expectBinary": true },
         { "close": 1001 },
         { "reconnect": true },
         { "expect": { "type": "hello", "epoch": 7 } },
         { "send": { "type": "hello", "epoch": 7 } },
-        { "expect": { "type": "ports", "ports": [{ "name": "http", "port": 8080 }] } },
+        { "expect": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": [] }] } },
         { "expectBinary": true },
         { "expectOpen": true }
       ]
@@ -207,29 +524,17 @@
     {
       "name": "a message the relay does not send closes 4400",
       "judge": "client",
-      "steps": [
-        { "expect": { "type": "hello", "epoch": null } },
-        { "send": { "type": "ports", "ports": [] } },
-        { "expectClose": 4400 }
-      ]
+      "steps": [{ "expect": { "type": "hello", "epoch": null } }, { "send": { "type": "ports", "ports": [] } }, { "expectClose": 4400 }]
     },
     {
       "name": "a relay hello with an unknown field closes 4400",
       "judge": "client",
-      "steps": [
-        { "expect": { "type": "hello", "epoch": null } },
-        { "send": { "type": "hello", "epoch": 1, "generation": 1 } },
-        { "expectClose": 4400 }
-      ]
+      "steps": [{ "expect": { "type": "hello", "epoch": null } }, { "send": { "type": "hello", "epoch": 1, "generation": 1 } }, { "expectClose": 4400 }]
     },
     {
       "name": "a relay hello with a null epoch closes 4400",
       "judge": "client",
-      "steps": [
-        { "expect": { "type": "hello", "epoch": null } },
-        { "send": { "type": "hello", "epoch": null } },
-        { "expectClose": 4400 }
-      ]
+      "steps": [{ "expect": { "type": "hello", "epoch": null } }, { "send": { "type": "hello", "epoch": null } }, { "expectClose": 4400 }]
     },
     {
       "name": "a relay message that is not JSON closes 4400",
@@ -274,11 +579,7 @@
     {
       "name": "a relay text message over 64 KiB closes 4400, judged before its content",
       "judge": "client",
-      "steps": [
-        { "expect": { "type": "hello", "epoch": null } },
-        { "sendText": "{\"type\":\"hello\",\"epoch\":1}", "padTo": 65537 },
-        { "expectClose": 4400 }
-      ]
+      "steps": [{ "expect": { "type": "hello", "epoch": null } }, { "sendText": "{\"type\":\"hello\",\"epoch\":1}", "padTo": 65537 }, { "expectClose": 4400 }]
     },
     {
       "name": "a relay binary message over 1 MiB closes 4400",
@@ -289,6 +590,36 @@
         { "expectBinary": true },
         { "sendBinary": 1048577 },
         { "expectClose": 4400 }
+      ]
+    },
+    {
+      "name": "a client keeps the newest nonce the relay sent and carries it in its renewed credential's proof",
+      "judge": "client",
+      "renewal": true,
+      "steps": [
+        { "expect": { "type": "hello", "epoch": null } },
+        { "send": { "type": "hello", "epoch": 1 } },
+        { "send": { "type": "nonce", "nonce": "n0nce-2" } },
+        { "send": { "type": "nonce", "nonce": "n0nce-3" } },
+        { "expectAuth": { "nonce": "n0nce-3" } }
+      ]
+    },
+    {
+      "name": "a nonce before the relay's hello closes 4400",
+      "judge": "client",
+      "steps": [{ "expect": { "type": "hello", "epoch": null } }, { "send": { "type": "nonce", "nonce": "n0nce-2" } }, { "expectClose": 4400 }]
+    },
+    {
+      "name": "a reconnect's upgrade proof carries the newest nonce the relay sent",
+      "judge": "client",
+      "steps": [
+        { "expect": { "type": "hello", "epoch": null } },
+        { "send": { "type": "hello", "epoch": 1 } },
+        { "send": { "type": "nonce", "nonce": "n0nce-4" } },
+        { "expectBinary": true },
+        { "close": 1001 },
+        { "reconnect": { "nonce": "n0nce-4" } },
+        { "expect": { "type": "hello", "epoch": 1 } }
       ]
     }
   ]

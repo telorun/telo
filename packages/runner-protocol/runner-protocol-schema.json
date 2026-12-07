@@ -4,16 +4,55 @@
   "title": "Telo runner protocol /v1",
   "description": "Every request, response, event and error shape of a runner's client-facing /v1 contract. Responses and events are closed (additionalProperties: false); the route table in x-telo-routes names each route's request and answers.",
   "$defs": {
-    "RunnerError": {
+    "Problem": {
       "type": "object",
-      "required": ["error", "message"],
-      "properties": { "error": { "type": "string" }, "message": { "type": "string" } }
+      "description": "A refusal (RFC 9457 application/problem+json), the deploy protocol's Problem. Read `code`, never `type` or `title`. A code may add extension members, which a client ignores when it does not know the code.",
+      "required": ["type", "title", "status", "code"],
+      "properties": {
+        "type": { "type": "string", "description": "`about:blank`, or a URL describing the code." },
+        "title": { "type": "string", "description": "A short phrase." },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599, "description": "The HTTP status." },
+        "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "The machine code of the refusal." },
+        "detail": { "type": "string", "description": "A sentence for a person." },
+        "errors": {
+          "type": "array",
+          "description": "What is wrong, member by member.",
+          "items": {
+            "type": "object",
+            "required": ["pointer", "code", "message"],
+            "properties": {
+              "pointer": { "type": "string", "pattern": "^/(body|query/[^/]+|path/[^/]+)(/.*)?$", "description": "A JSON Pointer beginning `/body`, `/query/<name>` or `/path/<parameter>`." },
+              "code": { "type": "string", "description": "A word for a program." },
+              "message": { "type": "string", "description": "A sentence for a person." }
+            }
+          }
+        }
+      }
     },
-    "TermsRequiredBody": {
-      "type": "object",
-      "required": ["error", "terms"],
-      "additionalProperties": false,
-      "properties": { "error": { "const": "terms_required" }, "terms": { "$ref": "#/$defs/RunnerTerms" } }
+    "SessionExistsProblem": {
+      "description": "`409 session_exists`: the owner's session of that workspace.",
+      "allOf": [
+        { "$ref": "#/$defs/Problem" },
+        { "type": "object", "required": ["sessionId"], "properties": { "code": { "const": "session_exists" }, "sessionId": { "type": "string" } } }
+      ]
+    },
+    "TeloVersionUnavailableProblem": {
+      "description": "`telo_version_unavailable`: the named telo version cannot be had.",
+      "allOf": [
+        { "$ref": "#/$defs/Problem" },
+        {
+          "type": "object",
+          "required": ["app", "version", "reason"],
+          "properties": { "code": { "const": "telo_version_unavailable" }, "app": { "type": "string" }, "version": { "type": "string" }, "reason": { "type": "string" } }
+        }
+      ]
+    },
+    "TermsRequiredProblem": {
+      "description": "`428 terms_required`: the runner's current terms, to accept and retry.",
+      "allOf": [
+        { "$ref": "#/$defs/Problem" },
+        { "type": "object", "required": ["terms"], "properties": { "code": { "const": "terms_required" }, "terms": { "$ref": "#/$defs/RunnerTerms" } } }
+      ]
     },
     "RunnerTerms": {
       "type": "object",
@@ -130,13 +169,16 @@
         }
       ]
     },
+    "EnvName": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "maxLength": 255 },
+    "SessionFeature": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
     "PortExposure": { "enum": ["network", "local"] },
     "PortMapping": {
       "type": "object",
-      "required": ["port", "protocol", "transport", "exposure"],
+      "required": ["port", "protocol", "transport", "exposure", "env"],
       "additionalProperties": false,
       "properties": {
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "env": { "$ref": "#/$defs/EnvName" },
         "protocol": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
         "transport": { "$ref": "#/$defs/PortProtocol" },
         "exposure": { "$ref": "#/$defs/PortExposure" },
@@ -172,8 +214,7 @@
       "properties": {
         "sessionId": { "type": "string" },
         "streamUrl": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "resumeSecret": { "type": "string" }
+        "createdAt": { "type": "string", "format": "date-time" }
       }
     },
     "SessionStatusKind": { "enum": ["starting", "running", "suspended", "failed", "stopped"] },
@@ -193,12 +234,6 @@
       "required": ["sessions"],
       "additionalProperties": false,
       "properties": { "sessions": { "type": "array", "items": { "$ref": "#/$defs/SessionSummary" } } }
-    },
-    "AdoptSessionRequest": {
-      "type": "object",
-      "required": ["resumeSecret"],
-      "additionalProperties": false,
-      "properties": { "resumeSecret": { "type": "string", "minLength": 1 } }
     },
     "SessionIdResponse": {
       "type": "object",
@@ -368,6 +403,31 @@
         "token": { "type": "string" }
       }
     },
+    "AgentStatusCode": {
+      "description": "Why the session's agent is unavailable. A closed set; a client reads a code it does not know as agent_start_failed.",
+      "enum": ["agent_port_conflict", "agent_runtime_unavailable", "agent_start_failed", "agent_exited", "agent_unanswered"]
+    },
+    "AgentStatus": {
+      "description": "What is observed of the agent a session names; code and reason exactly while unavailable.",
+      "type": "object",
+      "required": ["state", "restarts"],
+      "additionalProperties": false,
+      "properties": {
+        "state": { "enum": ["starting", "available", "unavailable"] },
+        "restarts": { "type": "integer", "minimum": 0 },
+        "code": { "$ref": "#/$defs/AgentStatusCode" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "ended": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "code": { "type": "integer" }, "signal": { "type": "string", "minLength": 1 } },
+          "oneOf": [{ "required": ["code"] }, { "required": ["signal"] }]
+        }
+      },
+      "if": { "properties": { "state": { "const": "unavailable" } } },
+      "then": { "required": ["code", "reason"] },
+      "else": { "not": { "anyOf": [{ "required": ["code"] }, { "required": ["reason"] }] } }
+    },
     "RunStatus": {
       "oneOf": [
         {
@@ -382,10 +442,16 @@
           "additionalProperties": false,
           "properties": {
             "kind": { "const": "running" },
+            "sessionUrl": { "type": "string", "format": "uri" },
+            "sessionFeatures": { "type": "array", "items": { "$ref": "#/$defs/SessionFeature" }, "uniqueItems": true },
             "endpoints": { "type": "array", "items": { "$ref": "#/$defs/RunnerEndpoint" } },
             "inspectUrl": { "type": "string" },
+            "agentStatus": { "$ref": "#/$defs/AgentStatus" },
             "agent": { "$ref": "#/$defs/RunnerEndpoint" }
-          }
+          },
+          "if": { "required": ["agentStatus"], "properties": { "agentStatus": { "properties": { "state": { "const": "available" } } } } },
+          "then": { "required": ["agent"] },
+          "else": { "not": { "required": ["agent"] } }
         },
         {
           "type": "object",
@@ -442,16 +508,6 @@
             "phase": { "enum": ["build", "provision", "boot"] },
             "message": { "type": "string" },
             "done": { "type": "boolean" }
-          }
-        },
-        {
-          "type": "object",
-          "required": ["type", "app", "frame"],
-          "additionalProperties": false,
-          "properties": {
-            "type": { "const": "debug" },
-            "app": { "type": "string" },
-            "frame": { "$ref": "#/$defs/DebugFrame" }
           }
         },
         {
@@ -577,7 +633,7 @@
       "required": ["id", "name", "application", "publicUrlTemplate", "publicUrlSecondaryTemplate", "tunnelUrl"],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "pattern": "^[a-z0-9]{12}$" },
         "name": { "type": "string" },
         "application": { "type": "string" },
         "publicUrlTemplate": { "type": "string" },
@@ -590,7 +646,7 @@
       "required": ["id", "name", "application", "connected", "lastActiveAt"],
       "additionalProperties": false,
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "pattern": "^[a-z0-9]{12}$" },
         "name": { "type": "string" },
         "application": { "type": "string" },
         "connected": { "type": "boolean" },
@@ -611,54 +667,65 @@
     "POST /v1/probe": { "request": "ProbeRequest", "responses": { "200": "AvailabilityReport" } },
     "POST /v1/sessions": {
       "request": "CreateSessionRequest",
-      "responses": { "201": "CreateSessionResponse", "428": "TermsRequiredBody", "4xx": "RunnerError" }
+      "responses": { "201": "CreateSessionResponse", "409": "SessionExistsProblem", "428": "TermsRequiredProblem", "4xx": "Problem" }
     },
-    "GET /v1/sessions": { "responses": { "200": "SessionList", "4xx": "RunnerError" } },
-    "POST /v1/sessions/{id}/owner": {
-      "request": "AdoptSessionRequest",
-      "responses": { "200": "SessionIdResponse", "4xx": "RunnerError" }
-    },
-    "GET /v1/sessions/{id}": { "responses": { "200": "SessionDocument", "4xx": "RunnerError" } },
-    "DELETE /v1/sessions/{id}": { "responses": { "204": null, "4xx": "RunnerError" } },
+    "GET /v1/sessions": { "responses": { "200": "SessionList", "4xx": "Problem" } },
+    "GET /v1/sessions/{id}": { "responses": { "200": "SessionDocument", "4xx": "Problem" } },
+    "DELETE /v1/sessions/{id}": { "responses": { "204": null, "4xx": "Problem" } },
     "GET /v1/sessions/{id}/events": {
       "description": "text/event-stream; each message's data is one RunEvent and its id the replay cursor.",
-      "responses": { "200": "RunEvent", "4xx": "RunnerError" }
+      "responses": { "200": "RunEvent", "4xx": "Problem" }
     },
     "PUT /v1/sessions/{id}/apps": {
       "request": "SetAppsRequest",
-      "responses": { "202": "SetAppsResponse", "4xx": "RunnerError" }
+      "responses": { "202": "SetAppsResponse", "4xx": "Problem" }
     },
     "PUT /v1/sessions/{id}/agent": {
       "request": "SetAgentRequest",
-      "responses": { "202": "SetAgentResponse", "4xx": "RunnerError" }
+      "responses": { "202": "SetAgentResponse", "4xx": "Problem" }
     },
     "POST /v1/sessions/{id}/apps/{app}/run": {
       "request": "RunAppRequest",
-      "responses": { "202": "RunAppResponse", "4xx": "RunnerError" }
+      "responses": { "202": "RunAppResponse", "4xx": "Problem" }
     },
-    "POST /v1/sessions/{id}/apps/{app}/stop": { "responses": { "202": "StopAppResponse", "4xx": "RunnerError" } },
-    "POST /v1/sessions/{id}/suspend": { "responses": { "202": "SessionIdResponse", "4xx": "RunnerError" } },
-    "POST /v1/sessions/{id}/resume": { "responses": { "202": "SessionIdResponse", "4xx": "RunnerError" } },
+    "POST /v1/sessions/{id}/apps/{app}/stop": { "responses": { "202": "StopAppResponse", "4xx": "Problem" } },
+    "POST /v1/sessions/{id}/suspend": { "responses": { "202": "SessionIdResponse", "4xx": "Problem" } },
+    "POST /v1/sessions/{id}/resume": { "responses": { "202": "SessionIdResponse", "4xx": "Problem" } },
     "POST /v1/sessions/{id}/io-tickets": {
+      "origin": "session",
       "request": "IoTicketRequest",
-      "responses": { "201": "IoTicket", "4xx": "RunnerError" }
+      "responses": { "201": "IoTicket", "4xx": "Problem" }
     },
-    "GET /v1/sessions/{id}/workspace": { "responses": { "200": "WorkspaceTree", "4xx": "RunnerError" } },
+    "GET /v1/sessions/{id}/apps/{app}/debug": {
+      "origin": "session",
+      "description": "text/event-stream; each message's data is one debug frame, relayed unjudged, and its id the replay cursor.",
+      "responses": { "200": "DebugFrame", "4xx": "Problem" }
+    },
+    "GET /v1/sessions/{id}/workspace": {
+      "origin": "session",
+      "responses": { "200": "WorkspaceTree", "4xx": "Problem" }
+    },
     "POST /v1/sessions/{id}/workspace": {
+      "origin": "session",
       "request": "WorkspaceChangeSet",
-      "responses": { "200": "WorkspaceApplyResult", "4xx": "RunnerError" }
+      "responses": { "200": "WorkspaceApplyResult", "4xx": "Problem" }
     },
-    "GET /v1/sessions/{id}/workspace/file": { "responses": { "200": "WorkspaceFileContent", "4xx": "RunnerError" } },
-    "POST /v1/sessions/{id}/reload": { "responses": { "202": "ReloadResponse", "4xx": "RunnerError" } },
+    "GET /v1/sessions/{id}/workspace/file": {
+      "origin": "session",
+      "responses": { "200": "WorkspaceFileContent", "4xx": "Problem" }
+    },
+    "POST /v1/sessions/{id}/reload": { "responses": { "202": "ReloadResponse", "4xx": "Problem" } },
     "POST /v1/shares": {
       "request": "CreateShareRequest",
-      "responses": { "200": "Share", "201": "Share", "403": "RunnerError", "429": "RunnerError" }
+      "responses": { "200": "Share", "201": "Share", "400": "Problem", "401": "Problem", "403": "Problem", "404": "Problem", "409": "Problem", "429": "Problem" }
     },
-    "GET /v1/shares": { "responses": { "200": "ShareList", "4xx": "RunnerError" } },
-    "DELETE /v1/shares/{id}": { "responses": { "204": null, "404": "RunnerError" } }
+    "GET /v1/shares": { "responses": { "200": "ShareList", "401": "Problem", "403": "Problem", "404": "Problem" } },
+    "DELETE /v1/shares/{id}": { "responses": { "204": null, "401": "Problem", "403": "Problem", "404": "Problem" } }
   },
+  "x-telo-workspace": { "excludedNames": ["node_modules", ".telo", ".git"], "vectors": "vectors/workspace.json" },
   "x-telo-byte-channel": {
     "route": "GET /v1/sessions/{id}/io",
+    "origin": "session",
     "closeCodes": { "ticketRequired": 4401, "forbidden": 4403, "notFound": 4404, "ended": 4410 }
   }
 }

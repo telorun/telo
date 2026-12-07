@@ -1,0 +1,7 @@
+units:
+  apps/agent: Added
+body: "The systemd driver prepares versions, as a private network namespace of a relay
+  and the preparation as its own user under systemd's sandboxing, and an agent run as
+  telo-agent.service moves itself to the control plane's release: its signed executable
+  is run as telo-agent-next.service and put at the service's executable once it holds
+  the ledger."

@@ -1,0 +1,13 @@
+units:
+  apps/agent: Added
+body: "The agent routes the hosts its control plane is answered at (the desired state's
+  `controlPlaneHosts`, feature `controlPlaneHosts`) to `controlPlane.upstream`: on a
+  machine through its edge, in a cluster by one route object per host in the agent's own
+  namespace, its health under `facts.details.controlPlaneRoutes`. Chart value
+  `controlPlane.upstream` (rendered as a template, as `enrollment.existingSecret` now
+  is), and the hidden step `enrollment-secret --file <path> --secret <name>` that a
+  control-plane pod runs to carry its local agent's token into a Secret. Breaking:
+  `config.yaml`'s `controlPlane` is `{ upstream }` alone — a Unix socket's path or
+  `http://<host>:<port>` — and `host` is refused; the chart's `agent.resources`,
+  `agent.nodeSelector` and `agent.tolerations` are now `resources`, `nodeSelector` and
+  `tolerations`, the old keys refused at render."

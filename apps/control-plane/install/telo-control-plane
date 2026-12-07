@@ -11,6 +11,7 @@ STATE=/var/lib/telo-control-plane
 BIN=/usr/local/bin/telo-control-plane
 OWNER=65532:0
 HEALTHY_WITHIN=120
+migrated=''
 
 usage() {
   cat <<'EOF'
@@ -21,9 +22,23 @@ Usage: telo-control-plane <command>
          [--expires <instant|30d>]
   tokens list
   tokens revoke <id>
+  users add <email> --role <viewer|deployer|admin> [--project <id|slug>]... [--stage <id|slug>]...
+                                   an account, and a single-use link where its person sets a password
+  users list
+  users reset <email>              another set-password link
+  users remove <email>             the account, its sessions and its sign-ins
+  identity-provider set --issuer <url> --client-id <id> --client-secret-file <file>
+                                   federates sign-in to an OpenID Connect provider
+  identity-provider show
+  identity-provider unset
+  origins add <origin>             a page origin that may sign in, as https://studio.example.org
+  origins remove <origin>
+  origins list
   ca set --input <file>            the authority the address is verified by, as PEM certificates
   ca show
   ca unset
+  labels reserve [<label>...] [--input <file>]
+                                   labels no host is ever made of, one per line of the file; safe to run again
   backup --output <file>           a backup of the store, taken while it serves
   restore --input <file>           brings a backup back; the control plane stops meanwhile
   upgrade [--bundle <file>]        moves to the newest release, verified by Telo's signature; a bundle's
@@ -77,12 +92,49 @@ named_images() {
   agent=''
   if [ -n "$2" ]; then
     control_plane="$(printf '%s\n' "$1" | sed -n 's/^image \(.*\/control-plane\)@.*/\1/p')$2"
-    agent="$(printf '%s\n' "$1" | sed -n 's/^image \(.*\/deploy-agent\)@.*/\1/p')$2"
+    agent="$(printf '%s\n' "$1" | sed -n 's/^image \(.*\/telo-agent\)@.*/\1/p')$2"
   fi
   sed -e "s|^TELO_CONTROL_PLANE_IMAGE=.*|TELO_CONTROL_PLANE_IMAGE='$control_plane'|" \
-    -e "s|^TELO_DEPLOY_AGENT_IMAGE=.*|TELO_DEPLOY_AGENT_IMAGE='$agent'|" "$ROOT$OPT/.env" > "$ROOT$OPT/.env.next"
+    -e "s|^TELO_AGENT_IMAGE=.*|TELO_AGENT_IMAGE='$agent'|" "$ROOT$OPT/.env" > "$ROOT$OPT/.env.next"
   chmod 0600 "$ROOT$OPT/.env.next"
   mv "$ROOT$OPT/.env.next" "$ROOT$OPT/.env"
+}
+
+# What an install made by an earlier release wrote in .env, as the release being moved to reads it: an install made
+# before the agent was called so has its variables under the old names and its state where it was (found at
+# TELO_AGENT_STATE).
+migrate_env() {
+  if grep -q '^TELO_DEPLOY_AGENT_' "$ROOT$OPT/.env"; then
+    sed -e 's/^TELO_DEPLOY_AGENT_/TELO_AGENT_/' "$ROOT$OPT/.env" > "$ROOT$OPT/.env.next"
+    printf "TELO_AGENT_STATE='/var/lib/telo-deploy-agent'\n" >> "$ROOT$OPT/.env.next"
+    chmod 0600 "$ROOT$OPT/.env.next"
+    mv "$ROOT$OPT/.env.next" "$ROOT$OPT/.env"
+    migrated=1
+  fi
+  # The agent reaches its control plane by `upstream` alone and is told the hosts to route; an install before named
+  # the host in its configuration too.
+  if grep -q '^TELO_AGENT_CONFIG=.*controlPlane: {host: ' "$ROOT$OPT/.env"; then
+    sed -e '/^TELO_AGENT_CONFIG=/s/controlPlane: {host: "[^"]*", upstream: /controlPlane: {upstream: /' \
+      -e '/^TELO_AGENT_CONFIG=/s/controlPlane: {host: [^,]*, upstream: /controlPlane: {upstream: /' \
+      "$ROOT$OPT/.env" > "$ROOT$OPT/.env.next"
+    chmod 0600 "$ROOT$OPT/.env.next"
+    mv "$ROOT$OPT/.env.next" "$ROOT$OPT/.env"
+  fi
+}
+
+# The agent of the install before is stopped, and left to the one that takes its place on its state.
+retire_legacy_agent() {
+  [ -n "$migrated" ] || return 0
+  if [ -n "$(docker ps --all --quiet --filter 'name=^telo-deploy-agent$')" ]; then
+    docker stop --time 30 telo-deploy-agent >/dev/null
+    docker rm telo-deploy-agent >/dev/null
+  fi
+}
+
+# Where this machine's agent keeps its state.
+agent_state() {
+  kept=$(sed -n "s/^TELO_AGENT_STATE='\(.*\)'\$/\1/p" "$ROOT$OPT/.env" 2>/dev/null || true)
+  printf '%s' "${kept:-/var/lib/telo-agent}"
 }
 
 # Puts .env as it was before an upgrade back, where an upgrade left it changed.
@@ -122,12 +174,12 @@ restore_from() {
   cp "$input" "$ROOT$STATE/$spooled"
   chmod 0600 "$ROOT$STATE/$spooled"
   [ -n "$ROOT" ] || chown "$OWNER" "$ROOT$STATE/$spooled"
-  compose stop control-plane
+  compose stop relay control-plane
   restored=0
   said=$(compose run --rm --no-deps control-plane restore --input "$STATE/$spooled" 2>&1) || restored=$?
   rm -f "$ROOT$STATE/$spooled"
   printf '%s\n' "$said" | sed "s|$STATE/$spooled|$input|" >&2
-  compose up --detach control-plane
+  compose up --detach control-plane relay
   [ "$restored" -eq 0 ] || fail 'the backup was not restored; the control plane serves the store it had'
 }
 
@@ -174,6 +226,7 @@ upgrade() {
   # before are put back. Docker keeps no digest of an image it loads, so one from a bundle is named by its tag.
   cp -p "$ROOT$OPT/.env" "$ROOT$OPT/.env.before"
   trap 'put_env_back' EXIT
+  migrate_env
   if [ -n "$bundle" ]; then
     named_images "$fetched" ":$next"
   else
@@ -184,7 +237,9 @@ upgrade() {
   if compose up --detach --quiet-pull control-plane && healthy; then
     rm -f "$ROOT$OPT/.env.before"
     trap - EXIT
-    compose up --detach --quiet-pull deploy-agent
+    retire_legacy_agent
+    compose up --detach --quiet-pull relay
+    compose up --detach --quiet-pull agent
     say "Release $next serves; the store as it was before is $STATE/backup-before-$next.sqlite."
     return 0
   fi
@@ -200,7 +255,8 @@ upgrade() {
     compose up --detach control-plane
     healthy || fail "release $before does not start either; \`docker compose --project-directory $OPT logs control-plane\` says why"
   fi
-  compose up --detach deploy-agent
+  compose up --detach relay
+  compose up --detach agent
   fail "release $next did not start, and $before serves again"
 }
 
@@ -249,7 +305,7 @@ uninstall() {
     [ "$answer" = uninstall ] || fail 'nothing was removed'
   fi
   # The other machines first, and this one last.
-  unanswered="The control plane cannot be asked to clean the other machines: on each machine enrolled here run: sudo docker start telo-deploy-agent && sudo docker exec telo-deploy-agent /telo-deploy-agent teardown --yes$flag"
+  unanswered="The control plane cannot be asked to clean the other machines: on each machine enrolled here run: sudo docker start telo-agent && sudo docker exec telo-agent /telo-agent teardown --yes$flag"
   if [ -z "$asked" ]; then
     say "$unanswered"
   elif [ -n "$others" ]; then
@@ -259,11 +315,12 @@ uninstall() {
   fi
   image=$(installed_image)
   images=$(compose config --images)
-  compose stop deploy-agent
+  agent_dir=$(agent_state)
+  compose stop agent
   if [ -n "$purge" ]; then
-    compose run --rm --no-deps deploy-agent teardown --purge --yes
+    compose run --rm --no-deps agent teardown --purge --yes
   else
-    compose run --rm --no-deps deploy-agent teardown --yes
+    compose run --rm --no-deps agent teardown --yes
   fi
   compose down
   if [ -n "$purge" ]; then
@@ -280,17 +337,17 @@ uninstall() {
   if [ -n "$purge" ]; then
     rmdir "$ROOT$STATE"
     # The agent forgot everything of its own there; anything else is somebody else's, and stays.
-    agent_state="$ROOT/var/lib/telo-deploy-agent"
-    if [ -e "$agent_state" ] && ! why=$(rmdir "$agent_state" 2>&1); then
-      say "The control plane, its store and every application are removed; /var/lib/telo-deploy-agent stays ($why)."
+    agent_path="$ROOT$agent_dir"
+    if [ -e "$agent_path" ] && ! why=$(rmdir "$agent_path" 2>&1); then
+      say "The control plane, its store and every application are removed; $agent_dir stays ($why)."
       say 'What is in it is not the agent'"'"'s:'
-      ls -A "$agent_state" | sed 's/^/  /' >&2
+      ls -A "$agent_path" | sed 's/^/  /' >&2
       exit 1
     fi
     say 'The control plane, its store and every application are removed.'
   else
     say "The control plane is removed. $STATE (the store and its backups) and the applications' volumes in"
-    say "/var/lib/telo-deploy-agent/volumes are kept: installing again for the same address brings them back."
+    say "$agent_dir/volumes are kept: installing again for the same address brings them back."
     [ -z "$others" ] || say "Then run the install line again on each other machine; it brings that machine back, needing no token."
   fi
 }
@@ -312,6 +369,48 @@ case "$command" in
       *) wrong ;;
     esac
     ;;
+  users)
+    needs_root
+    case "$#:${1:-}" in
+      1:list) program users list ;;
+      2:reset | 2:remove) program users "$@" ;;
+      [4-9]:add | [1-9][0-9]:add) program users "$@" ;;
+      *) wrong ;;
+    esac
+    ;;
+  identity-provider)
+    needs_root
+    case "$#:${1:-}" in
+      1:show | 1:unset) program identity-provider "$1" ;;
+      7:set)
+        shift
+        issuer=''
+        client_id=''
+        secret_file=''
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --issuer) issuer="$2" ;;
+            --client-id) client_id="$2" ;;
+            --client-secret-file) secret_file="$2" ;;
+            *) wrong ;;
+          esac
+          shift 2
+        done
+        [ -n "$issuer" ] && [ -n "$client_id" ] && [ -n "$secret_file" ] || wrong
+        [ -r "$secret_file" ] || fail "$secret_file cannot be read"
+        program identity-provider set --issuer "$issuer" --client-id "$client_id" --client-secret-file - < "$secret_file"
+        ;;
+      *) wrong ;;
+    esac
+    ;;
+  origins)
+    needs_root
+    case "$#:${1:-}" in
+      1:list) program origins list ;;
+      2:add | 2:remove) program origins "$@" ;;
+      *) wrong ;;
+    esac
+    ;;
   ca)
     needs_root
     case "$*" in
@@ -323,6 +422,32 @@ case "$command" in
         ;;
       *) wrong ;;
     esac
+    ;;
+  labels)
+    [ "${1:-}" = reserve ] || wrong
+    shift
+    input=''
+    left=$#
+    while [ "$left" -gt 0 ]; do
+      argument="$1"
+      shift
+      left=$((left - 1))
+      if [ "$argument" = --input ]; then
+        [ "$left" -gt 0 ] && [ -z "$input" ] || wrong
+        input="$1"
+        shift
+        left=$((left - 1))
+      else
+        set -- "$@" "$argument"
+      fi
+    done
+    needs_root
+    if [ -n "$input" ]; then
+      [ -r "$input" ] || fail "$input cannot be read"
+      program labels reserve "$@" --input - < "$input"
+    else
+      program labels reserve "$@"
+    fi
     ;;
   backup)
     [ $# -eq 2 ] && [ "$1" = --output ] || wrong

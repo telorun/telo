@@ -115,7 +115,7 @@ be bound is refused at start (`ERR_HEALTH_LISTEN_UNAVAILABLE`), as is a value
 that is not an address (`ERR_HEALTH_LISTEN_INVALID`). The Rust kernel refuses
 the variable.
 
-A [deploy agent](/deploy/self-hosting#what-a-deploy-does-to-connections) sets it
+An [agent](/deploy/self-hosting#what-a-deploy-does-to-connections) sets it
 for every instance it runs, and routes to a new version only once `/readyz` answers
 `200` and its main port accepts connections.
 
@@ -283,9 +283,19 @@ spec:
 which `runAsNonRoot` cannot verify; 1000 is its uid. A `Deployment` suits an application that keeps no
 state of its own; one with a durable directory needs the next section.
 
-This is the manifest for deploying *your application*. `apps/k8s-runner` and its
-chart are not a way to run it: they host sandboxed editor sessions (see the
-[Deploy overview](/deploy#pick-a-model)).
+This is the manifest for an application you run on Kubernetes yourself. To deploy
+through Telo instead, enroll the cluster as a target with the agent's chart, and
+`telo deploy` rolls applications out to it, and runs editor sessions on it, as on
+any machine:
+
+```sh
+helm install telo-agent oci://ghcr.io/telorun/charts/telo-agent \
+  --namespace telo-agent --set enrollment.existingSecret=telo-agent-enrollment
+```
+
+The Secret `telo-agent-enrollment` holds the token `telo deploy targets enroll`
+prints for the cluster. The chart's values, the routing and certificate choices and
+what the agent makes in the cluster are in [Kubernetes](/deploy/kubernetes).
 
 Notes specific to Telo:
 

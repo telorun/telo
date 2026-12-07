@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use aws_lc_rs::digest::{Context, SHA256};
-use telo_deploy_agent_protocol::bounds::{VOLUME_COPY_CHUNK_BYTES, VOLUME_COPY_HOLD, VOLUME_COPY_WINDOW};
-use telo_deploy_agent_protocol::{content_digest, parse_content_digest, VOLUME_COPY_MEDIA_TYPE};
+use telo_agent_protocol::bounds::{VOLUME_COPY_CHUNK_BYTES, VOLUME_COPY_HOLD, VOLUME_COPY_WINDOW};
+use telo_agent_protocol::{content_digest, parse_content_digest, VOLUME_COPY_MEDIA_TYPE};
 use telorun_deploy_protocol::ProblemCode;
 use telorun_http_transport::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use telorun_http_transport::http::HeaderName;

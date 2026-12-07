@@ -54,7 +54,7 @@ release:
     - { path: packages/application-archive, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/debug-ui, ecosystem: npm }
     - { path: packages/debug-wire, ecosystem: npm }
-    - { path: packages/deploy-agent-protocol, ecosystem: cargo }
+    - { path: packages/agent-protocol, ecosystem: cargo }
     - { path: packages/deploy-protocol, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/editor-protocol, ecosystem: npm }
     - { path: packages/glob, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
@@ -62,7 +62,6 @@ release:
     - { path: packages/oci-client, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/osv, ecosystem: npm }
     - { path: packages/language-host, ecosystem: npm }
-    - { path: packages/runner-core, ecosystem: npm }
     - { path: packages/runner-protocol, ecosystem: npm }
     - { path: packages/share-tunnel, ecosystem: npm }
     - { path: packages/secret-seed, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
@@ -72,21 +71,28 @@ release:
     - path: apps/studio
       ecosystem: { npm: ., docker: { ".": { context: ., registry: ghcr.io/telorun, name: studio-web } }, helm: chart }
       version: package.json
-    - path: apps/k8s-runner
-      ecosystem: { npm: ., docker: { ".": { context: . } }, helm: chart }
-      version: package.json
-    - { path: apps/docker-runner, ecosystem: { npm: ., docker: { ".": { context: . } } } }
-    - { path: apps/host-runner, ecosystem: npm }
-    # The program's crate and its image; the install's scripts and Compose file are released with it.
+    # The program's crate, its image and its chart, which carries the agent's chart of the same commit; the install's
+    # scripts and Compose file are released with it.
     - path: apps/control-plane
-      ecosystem: { cargo: ., docker: { ".": { context: . } } }
+      ecosystem: { cargo: ., docker: { ".": { context: . } }, helm: chart }
       version: Cargo.toml
-      payload: [install/**]
-    # The program's crate and its image; the install's scripts and Compose file are released with it.
-    - path: apps/deploy-agent
-      ecosystem: { cargo: ., docker: { ".": { context: . } } }
+      payload: { command: git ls-files --cached --others --exclude-standard -- install ../agent/chart }
+    # The program's crate, its image and its chart; the install's scripts and Compose file are released with it, and so
+    # is what it carries and builds from but is no unit: the session router (`apps/router`, its version fixed,
+    # so a release leaves its bytes alone), the session library (`packages/sessions`) and process containment
+    # (`packages/process-containment`).
+    - path: apps/agent
+      ecosystem: { cargo: ., docker: { ".": { context: ., name: telo-agent } }, helm: chart }
       version: Cargo.toml
-      payload: [install/**, upstream-licenses/**]
+      payload: { command: git ls-files --cached --others --exclude-standard -- install upstream-licenses ../router/Cargo.toml ../router/src ../router/scripts ../../packages/sessions/Cargo.toml ../../packages/sessions/src ../../packages/process-containment/Cargo.toml ../../packages/process-containment/src }
+    # The whole stack on one computer: its own crate and install scripts, and what it links and bundles from the
+    # checkout — the control plane's and the agent's libraries, the session router, the session library and process
+    # containment — and Studio's version file, so every Studio release releases it: the Studio web build it serves
+    # is made from its release commit. The telo release and Caddy it embeds are fetched at its release, pinned there.
+    - path: apps/studio-server
+      ecosystem: { cargo: . }
+      version: Cargo.toml
+      payload: { command: git ls-files --cached --others --exclude-standard -- . ../studio/package.json ../control-plane/Cargo.toml ../control-plane/build.rs ../control-plane/src ../agent/Cargo.toml ../agent/build.rs ../agent/src ../agent/upstream-licenses/deploy-proxy.txt ../router/Cargo.toml ../router/src ../router/scripts ../../packages/sessions/Cargo.toml ../../packages/sessions/src ../../packages/process-containment/Cargo.toml ../../packages/process-containment/src }
     - { path: apps/hub-web, ecosystem: { npm: ., docker: { ".": { context: . } } } }
     # The VS Code extension: a .vsix, whose files are what `stage-vsix.mjs` stages and vsce packs.
     - path: ide/vscode
@@ -95,4 +101,4 @@ release:
       metafile: dist/vsix.meta.json
   groups:
     telo: [kernel, templating, analyzer, message-format, cel, sdk, cli, packages/language-server, packages/ide-support]
-    control-plane: [apps/control-plane, apps/deploy-agent]
+    control-plane: [apps/control-plane, apps/agent]

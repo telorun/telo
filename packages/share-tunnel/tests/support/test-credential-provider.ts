@@ -26,7 +26,7 @@ export class TestCredentialProvider implements RunnerCredentialProvider {
   async credential(request: RunnerCredentialRequest): Promise<RunnerCredentialAnswer> {
     this.requests.push(request);
     if (this.mode === "sign-in-required") {
-      return { outcome: "sign-in-required", runnerUrl: request.runnerUrl, command: `telo auth login --runner ${request.runnerUrl}` };
+      return { outcome: "sign-in-required", resource: request.resource, command: `telo auth login ${request.resource}` };
     }
     if (this.mode === "unavailable") return { outcome: "unavailable", message: "the token endpoint answered 503" };
     if (this.current === undefined || this.current.expiresAt.getTime() - Date.now() < request.minLifetimeMs) {
@@ -58,7 +58,7 @@ export class TestCredentialProvider implements RunnerCredentialProvider {
 
 export interface ReadProof {
   header: { typ: string; alg: string; jwk: JsonWebKey };
-  payload: { jti: string; htm: string; htu: string; iat: number; ath: string };
+  payload: { jti: string; htm: string; htu: string; iat: number; ath: string; nonce?: string };
   signed: boolean;
 }
 

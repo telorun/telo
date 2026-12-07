@@ -114,8 +114,12 @@ function indexBytes(index) {
   return enc(`${JSON.stringify(doc, null, 2)}\n`);
 }
 
+function sourceIndexBytes(index) {
+  return enc(`${JSON.stringify({ format: index.format ?? 1, entry: index.entry }, null, 2)}\n`);
+}
+
 /** `files`: { path, text|base64, executable } or { path, link }. Returns tar bytes and the digest. */
-function build({ index, files }) {
+function build({ index, sourceIndex, files }) {
   const parts = [];
   const lines = [];
   const sorted = [...files].sort((a, b) => compareBytes(a.path, b.path));
@@ -124,6 +128,11 @@ function build({ index, files }) {
     const bytes = indexBytes(index);
     parts.push(entry("telo-archive.json", bytes));
     all.push({ path: "telo-archive.json", mode: "644", size: bytes.length, hash: sha(bytes) });
+  }
+  if (sourceIndex) {
+    const bytes = sourceIndexBytes(sourceIndex);
+    parts.push(entry("telo-source.json", bytes));
+    all.push({ path: "telo-source.json", mode: "644", size: bytes.length, hash: sha(bytes) });
   }
   for (const f of sorted) {
     if (f.link !== undefined) {
@@ -302,6 +311,8 @@ refuse("read-index-surrogates-in-the-wrong-order", idxWith((d) => (d.application
 refuse("read-index-lone-surrogate-in-a-member-not-read", idxWith((d) => (d.note = [{ "\udfff": 1 }])), malformed("index-invalid"));
 refuse("read-index-surrogate-pair-escaped", Buffer.concat([entry("telo-archive.json", enc(indexBytes(app()).toString().replace('"Hello"', '"\\ud83d\\ude00"'))), manifestEntry, end]), malformed("index-not-canonical"));
 
+refuse("read-source-archive", Buffer.concat([entry("telo-source.json", sourceIndexBytes({ entry: "src/telo.yaml" })), entry("src/telo.yaml", manifest), end]), malformed("archive-kind-mismatch"));
+
 // gzip.
 refuse("read-not-gzip", { raw: b64(Buffer.from("this is not gzip at all")) }, malformed("gzip-invalid"));
 refuse("read-truncated-gzip", { raw: b64(gz(baseTar.tar).subarray(0, gz(baseTar.tar).length - 20)) }, malformed("gzip-invalid"));
@@ -399,8 +410,87 @@ refuseBuild("build-link-escapes-tree", { links: true, files: [{ path: "a/l", lin
 refuseBuild("build-link-absolute", { links: true, files: [{ path: "l", link: "/etc" }] }, malformed("link-target-absolute"));
 refuseBuild("build-link-through-link", { links: true, files: [{ path: "d", link: "sub" }, { path: "x", link: "d/../../out" }] }, malformed("link-through-link"));
 
+// A source archive: the workspace below `src/`, `telo-source.json` first.
+const sourceValid = [];
+const sourceRefusals = [];
+const sourceBuildRefusals = [];
+const sourceIndex = (entryPath = "src/telo.yaml") => ({ format: 1, entry: entryPath });
+const sourceMinimal = { sourceIndex: sourceIndex(), files: [{ path: "src/telo.yaml", text: manifest }] };
+const sourceBase = build(sourceMinimal);
+function addSourceValid(name, spec) {
+  const { tar, digest } = build(spec);
+  sourceValid.push({ name, index: spec.sourceIndex, files: spec.files, digest, tarBytes: tar.length, archive: b64(gz(tar)) });
+}
+addSourceValid("minimal-source", sourceMinimal);
+addSourceValid("workspace-with-typescript-lockfile-and-marker", {
+  sourceIndex: sourceIndex("src/apps/hello/telo.yaml"),
+  files: [
+    { path: "src/telo-workspace.yaml", text: "release: {}\n" },
+    { path: "src/package.json", text: '{"private":true}\n' },
+    { path: "src/pnpm-lock.yaml", text: "lockfileVersion: '9.0'\n" },
+    { path: "src/apps/hello/telo.yaml", text: manifest },
+    { path: "src/apps/hello/nodejs/src/index.ts", text: "export const x = 1;\n" },
+    { path: "src/apps/hello/bin/run.sh", text: "#!/bin/sh\n", executable: true },
+    { path: "src/zażółć/日本語.txt", text: "x" },
+  ],
+});
+const rawSource = (parts, { withIndex = true, index = sourceIndexBytes(sourceIndex()) } = {}) =>
+  Buffer.concat([withIndex ? entry("telo-source.json", index) : Buffer.alloc(0), ...parts, end]);
+const sourceManifestEntry = entry("src/telo.yaml", manifest);
+function refuseSource(name, tar, expect, extra = {}) {
+  sourceRefusals.push({ name, expectedDigest: sourceBase.digest, ...extra, archive: b64(Buffer.isBuffer(tar) ? gz(tar) : tar.raw), expect });
+}
+refuseSource("read-application-archive", baseTar.tar, malformed("archive-kind-mismatch"));
+refuseSource("read-index-not-first", Buffer.concat([sourceManifestEntry, entry("telo-source.json", sourceIndexBytes(sourceIndex())), end]), malformed("index-not-first"));
+refuseSource("read-no-entry", rawSource([], { withIndex: false }), malformed("index-missing"));
+refuseSource("read-path-outside-source", rawSource([entry("app/x", "x"), sourceManifestEntry]), malformed("path-outside-source"));
+for (const name of ["node_modules", ".telo", ".git"]) {
+  refuseSource(`read-path-in-${name}`, rawSource([entry(`src/a/${name}/x`, "x"), sourceManifestEntry]), malformed("path-excluded"));
+}
+refuseSource("read-link", rawSource([sourceManifestEntry, entry("src/x", "", { type: "2", linkname: "telo.yaml" })]), malformed("link-not-allowed"));
+refuseSource("read-path-traversal", rawSource([entry("src/../x", "x"), sourceManifestEntry]), malformed("path-dotdot-segment"));
+const sourceIdxWith = (mutate) => {
+  const doc = { format: 1, entry: "src/telo.yaml" };
+  mutate(doc);
+  return rawSource([sourceManifestEntry], { index: enc(`${JSON.stringify(doc, null, 2)}\n`) });
+};
+refuseSource("read-index-unknown-format", sourceIdxWith((d) => (d.format = 2)), malformed("index-format-unsupported"));
+refuseSource("read-index-entry-missing", sourceIdxWith((d) => (d.entry = "src/other.yaml")), malformed("index-invalid"));
+refuseSource("read-index-entry-outside-source", sourceIdxWith((d) => (d.entry = "app/telo.yaml")), malformed("index-invalid"));
+refuseSource("read-index-extra-member", sourceIdxWith((d) => (d.builtBy = "0.150.0")), malformed("index-not-canonical"));
+refuseSource("read-index-compact-json", rawSource([sourceManifestEntry], { index: enc('{"format":1,"entry":"src/telo.yaml"}') }), malformed("index-not-canonical"));
+refuseSource("read-index-lone-surrogate", rawSource([sourceManifestEntry], { index: enc('{\n  "format": 1,\n  "entry": "src/telo.yaml",\n  "x": "\\ud800"\n}\n') }), malformed("index-invalid"));
+refuseSource("bound-entries", rawSource([sourceManifestEntry, entry("src/ua", "a")]), large("too-many-entries"), { bounds: { maxEntries: 2 } });
+refuseSource("digest-mismatch", sourceBase.tar, { code: "archive_digest_mismatch", reason: "digest-mismatch" }, { expectedDigest: `sha256:${"0".repeat(64)}` });
+
+function refuseSourceBuild(name, files, expect, extra = {}) {
+  sourceBuildRefusals.push({ name, index: sourceIndex(), files: [{ path: "src/telo.yaml", text: manifest }, ...files], ...extra, expect });
+}
+refuseSourceBuild("build-outside-source", [{ path: "app/x", text: "x" }], malformed("path-outside-source"));
+for (const name of ["node_modules", ".telo", ".git"]) {
+  refuseSourceBuild(`build-in-${name}`, [{ path: `src/${name}/x`, text: "x" }], malformed("path-excluded"));
+}
+refuseSourceBuild("build-link", [{ path: "src/l", link: "telo.yaml" }], malformed("link-not-allowed"));
+refuseSourceBuild("build-index-path-used-by-a-file", [{ path: "telo-source.json", text: "{}" }], malformed("path-duplicate"));
+refuseSourceBuild("build-entry-missing", [], malformed("index-invalid"), { index: sourceIndex("src/ghost.yaml") });
+refuseSourceBuild("build-entry-outside-source", [], malformed("index-invalid"), { index: sourceIndex("app/telo.yaml") });
+refuseSourceBuild("build-content-over-bound", [{ path: "src/a", text: "x".repeat(2000) }], large("too-much-content"), { bounds: { maxUnpackedBytes: 1000 } });
+
 writeFileSync(
   join(here, "vectors.json"),
-  `${JSON.stringify({ format: 1, valid, unpackRefusals: refusals, buildRefusals }, null, 1)}\n`,
+  `${JSON.stringify(
+    {
+      format: 1,
+      valid,
+      unpackRefusals: refusals,
+      buildRefusals,
+      source: { valid: sourceValid, unpackRefusals: sourceRefusals, buildRefusals: sourceBuildRefusals },
+    },
+    null,
+    1,
+  )}\n`,
 );
-console.log(`valid ${valid.length}, unpack refusals ${refusals.length}, build refusals ${buildRefusals.length}`);
+console.log(
+  `valid ${valid.length}, unpack refusals ${refusals.length}, build refusals ${buildRefusals.length}; ` +
+    `source: valid ${sourceValid.length}, unpack refusals ${sourceRefusals.length}, build refusals ${sourceBuildRefusals.length}`,
+);

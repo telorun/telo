@@ -1,0 +1,9 @@
+units:
+  apps/agent: Added
+body: "On This computer, desktop apps run in your graphical session: capability
+  desktopHost is available there, a desktop app runs one instance with a desktop state
+  directory of its own and its window port never routed, and closing its last window
+  leaves the environment finished until another deployment opens it. Quitting
+  telo-studio-server stops deployed instances within their grace and suspends sessions,
+  and the next start runs them again; its edge listens at both loopbacks, and a teardown
+  of it opens the driver through what the server bundles."

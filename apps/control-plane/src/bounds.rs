@@ -9,6 +9,9 @@ pub const DAY: i64 = 24 * HOUR;
 
 /// The port listened on where the public address names none of this machine's.
 pub const PORT: u16 = 8080;
+
+/// The longest name a control plane may be given for people to see.
+pub const NAME_CHARACTERS: usize = 100;
 /// Blocking threads (files, name resolution), their stacks, and how long an idle one is kept.
 pub const BLOCKING_THREADS: usize = 4;
 pub const THREAD_STACK_BYTES: usize = 256 * 1024;
@@ -59,6 +62,10 @@ pub const WRITE_RETRY_MS: u64 = 200;
 pub const LISTEN_RETRY: Duration = Duration::from_secs(5);
 /// Hints a waiter may be behind by before it is woken whatever they are.
 pub const WAKE_QUEUE: usize = 64;
+/// How often a process sharing a SQLite store looks for what another one wrote, and how long a hint is kept for
+/// it.
+pub const STORE_HINTS_EVERY: Duration = Duration::from_millis(250);
+pub const STORE_HINTS_KEPT: i64 = MINUTE;
 /// Rows copied at once when a store moves.
 pub const MOVE_ROWS: i64 = 200;
 
@@ -83,8 +90,59 @@ pub const LOCAL_ENROLLMENT_LEFT: i64 = 5 * MINUTE;
 pub const LOCAL_ENROLLMENT_EVERY: Duration = Duration::from_secs(60);
 pub const WORKLOAD_TOKEN_LIFE: i64 = HOUR;
 
+/// An access token's life, as `expires_in` says it.
+pub const ACCESS_TOKEN_LIFE: i64 = 300 * SECOND;
+/// A refresh token ends this long after its last use, and this long after its sign-in.
+pub const REFRESH_IDLE: i64 = 14 * DAY;
+pub const REFRESH_ABSOLUTE: i64 = 90 * DAY;
+/// How precisely a refresh token's last use is kept.
+pub const REFRESH_USE_PRECISION: i64 = HOUR;
+pub const INVITE_LIFE: i64 = 15 * MINUTE;
+/// An authorization in progress, an IdP's round trip and a user code's verification included.
+pub const AUTHORIZATION_LIFE: i64 = 15 * MINUTE;
+pub const AUTHORIZATION_CODE_LIFE: i64 = MINUTE;
+/// Authorizations in progress, of every kind, the store holds at once; past it a new one is `overloaded`.
+pub const AUTHORIZATIONS: i64 = 10_000;
+pub const DEVICE_CODE_LIFE: i64 = 15 * MINUTE;
+/// Seconds a device waits between two polls; one that polls sooner is told `slow_down`.
+pub const DEVICE_INTERVAL_SECONDS: i64 = 5;
+/// The signing key in use is replaced once it is this old.
+pub const SIGNING_KEY_LIFE: i64 = 30 * DAY;
+/// A DPoP proof's `iat` may be this far from the host's clock.
+pub const DPOP_PROOF_SKEW: i64 = 60 * SECOND;
+/// A DPoP nonce holds for its window and the next.
+pub const DPOP_NONCE_WINDOW: i64 = 5 * MINUTE;
+/// Hashes of passwords made at once; another is `overloaded`.
+pub const PASSWORD_HASHES: usize = 2;
+pub const PASSWORD_ITERATIONS: u32 = 600_000;
+pub const PASSWORD_CHARACTERS_LEAST: usize = 12;
+pub const PASSWORD_BYTES: usize = 1024;
+/// Failed sign-ins or user codes of one account let through before each waits: one second, doubled each time,
+/// up to the most.
+pub const FAILURES_FREE: i64 = 3;
+pub const FAILURE_WAIT_MOST: i64 = 15 * MINUTE;
+/// A form posted to the sign-in page or an OAuth endpoint.
+pub const FORM_BYTES: u64 = 16 * 1024;
+pub const EMAIL_BYTES: usize = 254;
+/// Page origins an operator may list.
+pub const ORIGINS: i64 = 32;
+/// Page origins a host that embeds the control plane may name (`Config::allowed_origins`).
+pub const ALLOWED_ORIGINS: usize = 20;
+/// Origins admitted with no list: the control plane's own, its Studio's and the three of Studio desktop.
+pub const BUILT_IN_ORIGINS: usize = 5;
+// A session item carries every origin admitted, so no combination of them may pass what the wire bounds.
+const _: () = assert!(
+    ORIGINS as usize + ALLOWED_ORIGINS + BUILT_IN_ORIGINS <= telo_agent_protocol::bounds::SESSION_ORIGINS
+);
+/// An identity provider's answers.
+pub const IDENTITY_PROVIDER_TIMEOUT: Duration = Duration::from_secs(10);
+pub const IDENTITY_PROVIDER_ANSWER_BYTES: u64 = 256 * 1024;
+
 /// Certificates an operator may name for the address: an old authority and a new one, and some to spare.
 pub const ADDRESS_CERTIFICATES: usize = 8;
+
+/// The labels `labels reserve` writes in one transaction, validated before it opens.
+pub const RESERVED_LABELS_PER_WRITE: usize = 1000;
 
 /// An agent reports every 30 seconds; one not heard from for longer is disconnected.
 pub const AGENT_CONNECTED: i64 = 90 * SECOND;
@@ -142,6 +200,8 @@ pub const ROLLOUT_SPARE_SECONDS: i64 = 600;
 pub const PREPARATION_SECONDS: i64 = 60 * 60;
 /// The deploy contract generation telo releases are asked by.
 pub const DEPLOY_CONTRACT: i64 = 1;
+/// The generation a source version is built by.
+pub const SOURCE_CONTRACT: u64 = 2;
 
 /// How long requests wait while a `single-writer` directory changes hands.
 pub const HOLD_SECONDS: u64 = 30;
@@ -152,6 +212,8 @@ pub const LOWEST_OWN_PORT: u16 = 1024;
 pub const FIRST_PORT: u16 = 8080;
 /// A label of a host name.
 pub const MAX_HOST_LABEL: usize = 63;
+/// The longest name the DNS holds, as text: an `edgeHost` past it is left out.
+pub const MAX_HOST: usize = 253;
 pub const GIB_MIB: i64 = 1024;
 
 /// The mirrors: fetches at once, what a request waits for one of them, and for a host to answer.
@@ -232,6 +294,12 @@ pub const FORWARD_CHECK_EVERY: i64 = 30 * SECOND;
 pub const FORWARD_SETTLE: i64 = 30 * SECOND;
 pub const FORWARD_CHECKS: i64 = 100;
 pub const FORWARD_LEASE: i64 = MINUTE;
+/// An edge's intermediate: how long one lives, within how long of its end another is signed, how far before now it
+/// begins, and the lease of whoever looks.
+pub const EDGE_INTERMEDIATE_LIFE: i64 = 7 * DAY;
+pub const EDGE_INTERMEDIATE_RENEWED_WITHIN: i64 = 5 * DAY;
+pub const EDGE_INTERMEDIATE_BACKDATED: i64 = HOUR;
+pub const EDGE_INTERMEDIATE_LEASE: i64 = MINUTE;
 pub const DNS_TIMEOUT: Duration = Duration::from_secs(5);
 pub const DNS_SERVERS: usize = 3;
 pub const DNS_ANSWER_BYTES: usize = 64 * 1024;
@@ -245,3 +313,58 @@ pub const BACKUPS_KEPT: i64 = 7;
 pub const BACKUP_LEASE: i64 = HOUR;
 /// Rows fetched at once while PostgreSQL is backed up.
 pub const BACKUP_ROWS: i64 = 200;
+
+/// Editor sessions. The session agent's file; the events a session's stream replays; a run's environment as JSON,
+/// which eight apps' runs and the agent's must leave inside one desired item.
+pub const SESSION_AGENT_FILE_BYTES: usize = 64 * 1024;
+pub const SESSION_EVENTS_KEPT: i64 = 1000;
+pub const RUN_ENV_BYTES: usize = 256 * 1024;
+/// A runner protocol body: a session's app set, a run.
+pub const RUNNER_BODY_BYTES: u64 = 512 * 1024;
+/// How often a session's event stream says it is still read, which keeps the session from idling.
+pub const SESSION_TOUCH_EVERY: i64 = 60 * SECOND;
+/// A deleted session's record is kept until its agent removed it, or this long.
+pub const STOPPED_SESSION_KEPT: i64 = 24 * 60 * 60 * SECOND;
+/// What a resume refused for a full target asks to wait.
+pub const SESSION_RETRY_SECONDS: u64 = 60;
+/// Sessions tended per round.
+pub const SESSIONS_TENDED: i64 = 500;
+/// A session agent's telo that could not be had is asked for again after this, doubling to the most.
+pub const AGENT_RUNTIME_FIRST: i64 = 15 * SECOND;
+pub const AGENT_RUNTIME_MOST: i64 = 300 * SECOND;
+/// The longest sentence of why a session's agent is unavailable: the runner protocol's.
+pub const AGENT_REASON_BYTES: usize = 1024;
+
+/// Shares (`telo run --share`). One account keeps at most so many (`too_many_shares`); one not connected is deleted
+/// this long after its last activity; a relay holds at most so many tunnels, and each tunnel so many visitor
+/// streams at once; a share's connection and a relay's own lease last so long and are renewed so often; a share has
+/// at most so many hosts, its tunnel's among them.
+pub const SHARES_PER_OWNER: u64 = 10;
+pub const SHARE_RETENTION_SECONDS: i64 = 604_800;
+pub const TUNNELS_PER_RELAY: i64 = 200;
+pub const VISITOR_STREAMS_PER_TUNNEL: u64 = 100;
+pub const SHARE_LEASE: i64 = 15 * SECOND;
+pub const SHARE_LEASE_RENEWED_EVERY: Duration = Duration::from_secs(5);
+pub const SHARE_HOSTS: usize = telo_agent_protocol::bounds::SHARE_HOSTS;
+/// A relay whose lease lapsed this long ago, with no share assigned to it, is forgotten.
+pub const SHARE_RELAY_KEPT: i64 = HOUR;
+/// Shares looked at per round of the shares' tend.
+pub const SHARES_TENDED: i64 = 500;
+
+/// The share relay's tunnels (`telo-share-2`, `packages/share-tunnel/specs/tunnel-protocol.md`): the largest text
+/// and binary message, judged from the frame header before the payload is read; no `hello` this long after the
+/// upgrade closes `4408`, nor anything received this long; the relay pings this often; a superseded tunnel is
+/// closed `4409` this long after its GOAWAY at the latest, and a closing one dropped this long after its close.
+pub const TUNNEL_TEXT_MESSAGE_BYTES: usize = 64 * 1024;
+pub const TUNNEL_BINARY_MESSAGE_BYTES: usize = 1024 * 1024;
+pub const TUNNEL_HELLO_WITHIN: Duration = Duration::from_secs(10);
+pub const TUNNEL_SILENCE: Duration = Duration::from_secs(45);
+pub const TUNNEL_PING_EVERY: Duration = Duration::from_secs(20);
+pub const TUNNEL_GOAWAY_GRACE: Duration = Duration::from_secs(10);
+pub const TUNNEL_CLOSE_GRACE: Duration = Duration::from_secs(2);
+/// A visitor request whose answer has not begun this long after it was sent is answered `504`.
+pub const VISITOR_ANSWER_WITHIN: Duration = Duration::from_secs(60);
+/// How long a relay waits for `serve` to bring the store to its schema before it gives up.
+pub const RELAY_SCHEMA_WAIT: Duration = Duration::from_secs(300);
+/// How often a waiting relay looks at the store's schema again.
+pub const RELAY_SCHEMA_LOOK: Duration = Duration::from_secs(1);

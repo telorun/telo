@@ -1,0 +1,5 @@
+units:
+  apps/agent: Added
+body: An instance on a pod or container network is given TELO_HOST_HEALTH_LISTEN as
+  :<port> when its runtime reads it (telo 0.144.0 and later, and any +unreleased build),
+  so an IPv6-only cluster answers readiness; an older runtime still gets 0.0.0.0:<port>.

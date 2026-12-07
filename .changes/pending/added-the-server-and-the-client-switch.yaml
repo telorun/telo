@@ -1,0 +1,8 @@
+units:
+  packages/http-transport: Added
+body: "The server and the client switch an HTTP/1.1 connection to another protocol:
+  Upgrade::requested takes what a request asks with Connection: upgrade and an Upgrade
+  header, upgrade.accept answers 101 Switching Protocols and hands the connection to the
+  handler as a byte stream on the connection's own task (counted among the connections
+  held and cut off by a shutdown after its grace), and Upgraded::of is the connection a
+  101 answer to the client hands over, which is never kept."

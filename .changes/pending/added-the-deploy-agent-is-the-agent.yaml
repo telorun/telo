@@ -1,0 +1,14 @@
+units:
+  apps/agent: Added
+body: "The deploy agent is the agent: the crate, program and image are telo-agent
+  (docker.io/telorun/telo-agent), its Docker script is /agent/docker.sh, its variables
+  are TELO_AGENT_CONFIG, TELO_AGENT_TOKEN and TELO_AGENT_TOKEN_FILE, and its
+  configuration is /etc/telo-agent/config.yaml. An agent installed before the rename
+  moves itself to this release in place: its container, mounts and environment stay, the
+  program reads the old variable names, state directory (/var/lib/telo-deploy-agent) and
+  configuration file where the new ones are not there, takes over the packet filter's
+  old table, and keeps its identity and everything it runs. The agent moves itself to a
+  release from the control plane's download route,
+  /agent/download/telo-agent-<version>-linux-<arch>.tar, holding it to the digest the
+  release signed, and does so too when a control plane answers 404 feature_unsupported
+  at the generation it speaks (with update manual it waits for its operator)."

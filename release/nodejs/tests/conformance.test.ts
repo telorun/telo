@@ -27,6 +27,8 @@ import {
   serializeFragment,
   serializeLedger,
   stampLockedCrateVersion,
+  readFileDependencies,
+  stampFileDependencyVersions,
   writeVersionAt,
   isGeneratedSdistMember,
   movePypiLockContentHash,
@@ -196,6 +198,14 @@ describe("release conformance vectors", () => {
   });
   it.each(files.lockfiles.map((row: { name: string }) => [row.name, row]))("lockfile %s", (_name, row) => {
     expect(attempt(() => ({ text: stampLockedCrateVersion(row.text, row.crate, row.version, "Cargo.lock") ?? null }))).toEqual(row.expected);
+  });
+
+  const helm = read("helm.json");
+  it.each(helm.dependencies.map((row: { name: string }) => [row.name, row]))("helm file dependencies %s", (_name, row) => {
+    expect(attempt(() => ({ dependencies: readFileDependencies(row.text, row.dir) }))).toEqual(row.expected);
+  });
+  it.each(helm.stamps.map((row: { name: string }) => [row.name, row]))("helm file dependency stamp %s", (_name, row) => {
+    expect(attempt(() => ({ text: stampFileDependencyVersions(row.text, row.dir, row.target, row.version, "Chart.yaml") }))).toEqual(row.expected);
   });
 
   const closures = read("cargo-closures.json");

@@ -13,11 +13,14 @@ import * as path from "node:path";
 import { loadNeedTable } from "../load-need-table.js";
 import type { Logger } from "../logger.js";
 import { outErrLine } from "../output.js";
-import { signInCommand, type CliServices, type StartShareTunnel } from "./cli-services.js";
-import { createShare, readSharesFeature, type RunnerClientOptions } from "./runner-client.js";
 import { offeringSignIn, type SignInOffer } from "../sign-in/sign-in-offer.js";
 import { SignInError } from "../sign-in/sign-in-error.js";
-import { resolveRunnerUrl } from "./share-runner-url.js";
+import type { CliServices, StartShareTunnel } from "./cli-services.js";
+import { loginAtTerminal } from "./control-plane-login.js";
+import { signInCommand, type SignInCredentialProvider } from "./control-plane-credentials.js";
+import { createShare, type ShareClientOptions } from "./runner-client.js";
+import { reachControlPlane } from "./share-control-plane.js";
+import { accountAddressesOf, refuseRemovedRunnerEnv, selectShareControlPlane } from "./share-control-plane-address.js";
 import { refusalOfSignIn, ShareRefusal } from "./share-refusal.js";
 import { shareNameFor } from "./share-names.js";
 import { shareOwnAddress, sharePageAddress } from "./share-page-address.js";
@@ -45,24 +48,25 @@ export interface ShareOptions {
   manifest: string;
   /** `--share`'s value: empty when it was given bare. */
   name: string;
-  /** `--share-runner`. */
-  runner: string | undefined;
+  /** `--share-control-plane`. */
+  controlPlane: string | undefined;
   env: NodeJS.ProcessEnv;
   services: CliServices;
   log: Logger;
-  /** Offers a sign-in when none covers the runner; absent when nobody is at the terminal. */
+  /** Offers a sign-in when none covers the control plane; absent when nobody is at the terminal. */
   offer?: SignInOffer;
 }
 
 /**
  * Everything `--share` does before the kernel is built: the refusals that need
- * no network, the runner's capabilities, a credential, the share itself, and the
+ * no network, the control plane's discovery and capabilities, a credential, the share itself, and the
  * tunnel, which connects in the background. `undefined` when loading the
  * manifest failed (its refusals are already printed and `process.exitCode` set).
  * Throws a {@link ShareRefusal} for every refusal of its own.
  */
 export async function prepareShare(options: ShareOptions): Promise<ShareSession | undefined> {
   const { env } = options;
+  refuseRemovedRunnerEnv(env, "--share-control-plane");
   for (const name of [PUBLIC_URL_TEMPLATE_ENV, PUBLIC_URL_SECONDARY_TEMPLATE_ENV]) {
     if (env[name] !== undefined && env[name] !== "") {
       throw new ShareRefusal(
@@ -89,13 +93,19 @@ export async function prepareShare(options: ShareOptions): Promise<ShareSession 
     throw new ShareRefusal("ERR_SHARE_APP_UNSUPPORTED", `${application} declares no tcp port`);
   }
 
-  const runnerUrl = resolveRunnerUrl(options.runner, env);
-  const client: RunnerClientOptions = {
-    runnerUrl,
-    issuer: options.services.signIn.issuer,
-    credentials: offeringSignIn(options.services.credentials, options.services.signIn, options.offer),
+  const { access } = options.services;
+  const accountAddresses = await accountAddressesIn(access);
+  const chosen = selectShareControlPlane({ flag: options.controlPlane, flagName: "--share-control-plane", env, accountAddresses });
+  const controlPlane = await reachControlPlane(chosen.address, access);
+  const client: ShareClientOptions = {
+    controlPlane,
+    credentials: offeringSignIn(
+      options.services.credentialsFor(controlPlane),
+      controlPlane.address,
+      () => loginAtTerminal(controlPlane.address, access),
+      options.offer,
+    ),
   };
-  const limits = await readSharesFeature(client);
   const name = options.name !== "" ? options.name : await shareNameFor(manifestKey(options.manifest), env);
   let share: Share;
   try {
@@ -104,7 +114,17 @@ export async function prepareShare(options: ShareOptions): Promise<ShareSession 
     throw error instanceof SignInError ? refusalOfSignIn(error) : error;
   }
   const startTunnel = await options.services.loadTunnel();
-  return new ShareSession(share, runnerUrl, limits, { credentials: options.services.credentials, startTunnel }, { ...env });
+  return new ShareSession(share, controlPlane.address, controlPlane.shares, { credentials: options.services.credentialsFor(controlPlane), startTunnel }, { ...env });
+}
+
+/** The control planes this machine holds an account sign-in to, read from `deploy-credentials.json`. */
+export async function accountAddressesIn(access: CliServices["access"]): Promise<string[]> {
+  if (!access.credentials) return [];
+  try {
+    return accountAddressesOf(await access.credentials.read());
+  } catch (error) {
+    throw new ShareRefusal(undefined, error instanceof Error ? error.message : String(error));
+  }
 }
 
 /** A manifest's identity for the name store: its real path, else what was given
@@ -137,22 +157,23 @@ export class ShareSession {
 
   constructor(
     readonly share: Share,
-    readonly runnerUrl: string,
+    /** The control plane's address, which is also the resource its credential is for. */
+    readonly address: string,
     private readonly limits: SharesFeature,
-    services: Pick<CliServices, "credentials"> & { startTunnel: StartShareTunnel },
+    services: { credentials: SignInCredentialProvider; startTunnel: StartShareTunnel },
     /** The environment as it was before the kernel hid the variables its needs bind. */
     private readonly env: NodeJS.ProcessEnv = {},
   ) {
     this.tunnel = services.startTunnel({
       tunnelUrl: share.tunnelUrl,
-      runnerUrl,
+      resource: address,
       credentials: services.credentials,
       onEvent: (event) => this.onEvent(event),
     });
     this.tunnel.ended.then(
       (ending) => this.ended(ending),
       (error: unknown) =>
-        this.fail(new ShareRefusal(undefined, `the runner credential provider failed: ${error instanceof Error ? error.message : String(error)}`)),
+        this.fail(new ShareRefusal(undefined, `the credential provider failed: ${error instanceof Error ? error.message : String(error)}`)),
     );
   }
 
@@ -183,10 +204,11 @@ export class ShareSession {
     const tcp = resolved.filter(isTunnelled);
     this.tcpPorts = new Set(tcp.map((port) => port.port));
     this.shareHosts = this.hostsOf(kernel, tcp);
-    this.tunnel.setPorts(tcp.map<SharePort>(({ name, port }) => ({ name, port })));
+    const envNameOf = this.envNamesOf(kernel);
+    this.tunnel.setPorts(tcp.map<SharePort>((port) => ({ name: port.name, port: port.port, hosts: this.secondaryHosts(port, envNameOf) })));
     if (!this.announced) {
       this.announced = true;
-      outErrLine(`Shared through ${this.runnerUrl} (share ${this.share.id}):`);
+      outErrLine(`Shared through ${this.address} (share ${this.share.id}):`);
       for (const line of this.table(kernel, resolved)) outErrLine(line);
       for (const port of tcp) this.shared.add(portKey(port));
       return;
@@ -231,6 +253,16 @@ export class ShareSession {
     const variable = envNameOf.get(need);
     const given = variable === undefined ? undefined : this.env[variable];
     return variable !== undefined && given !== undefined && given !== "" ? { variable, given } : undefined;
+  }
+
+  /** The hosts the kernel announced for the port beyond its own `<port>-<id>` one, those whose need the environment does not supply. */
+  private secondaryHosts(port: ReturnType<SharedKernel["getResolvedPorts"]>[number], envNameOf: ReadonlyMap<string, string>): string[] {
+    const own = new URL(this.share.publicUrlTemplate.replaceAll("{port}", String(port.port))).host;
+    const hosts = new Set<string>();
+    for (const need of port.publicUrls ?? []) {
+      if (need.host !== own && this.suppliedBy(envNameOf, need.need) === undefined) hosts.add(need.host);
+    }
+    return [...hosts];
   }
 
   private hostsOf(kernel: SharedKernel, tcp: ReturnType<SharedKernel["getResolvedPorts"]>): ReadonlySet<string> {
@@ -306,14 +338,14 @@ export class ShareSession {
   }
 
   private warning(event: Extract<ShareTunnelEvent, { type: "warning" }>): string[] {
-    const url = this.runnerUrl;
+    const url = this.address;
     const retry = "retrying (visitors get 503 meanwhile)";
     const relay = event.detail !== "" ? ` — relay says: ${event.detail}` : "";
     switch (event.reason) {
       case "credential-refused":
-        return [`warning: ${url} refused the share's credential; visitors get 503 until you run:`, `  ${signInCommand(url, this.env)}`];
+        return [`warning: ${url} refused the share's credential; visitors get 503 until you run:`, `  ${signInCommand(url)}`];
       case "sign-in-required":
-        return [`warning: ${url} needs a sign-in; visitors get 503 until you run:`, `  ${event.command ?? signInCommand(url, this.env)}`];
+        return [`warning: ${url} needs a sign-in; visitors get 503 until you run:`, `  ${event.command ?? signInCommand(url)}`];
       case "credential-unavailable":
         return [`warning: no credential for ${url}: ${event.detail}; ${retry}`];
       case "owner-limit":
@@ -339,8 +371,8 @@ export class ShareSession {
     if (ending.cause === "protocol-error") {
       this.fail(
         new ShareRefusal(
-          "ERR_SHARE_RUNNER_UNSUPPORTED",
-          `the tunnel to ${this.runnerUrl} ended on a protocol error`,
+          "ERR_SHARE_CONTROL_PLANE_UNSUPPORTED",
+          `the tunnel to ${this.address} ended on a protocol error`,
           ending.detail !== "" ? [ending.detail] : [],
         ),
       );
@@ -348,8 +380,8 @@ export class ShareSession {
     }
     this.fail(
       new ShareRefusal(
-        "ERR_SHARE_RUNNER_UNSUPPORTED",
-        `${this.runnerUrl} speaks no tunnel generation this telo offers (${ending.offered.join(", ")})`,
+        "ERR_SHARE_CONTROL_PLANE_UNSUPPORTED",
+        `${this.address} speaks no tunnel generation this telo offers (${ending.offered.join(", ")})`,
       ),
     );
   }

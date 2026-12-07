@@ -1,0 +1,11 @@
+units:
+  apps/agent: Added
+body: "Kubernetes: an editor session is the namespace <prefix>-session-<id>, holding the
+  claim storage (sessions.storageClass, sessions.size: the cluster's default class and
+  10Gi where left out), the pod front in the agent's image, and a pod per app and for
+  the session agent in their runtimes' images on the claim's node, each running the
+  supervisor of its front's image; a restarted agent adopts them without touching a run,
+  and a teardown removes session namespaces with their claims. The agent's sessions
+  settings gain storageClass and size, which the kubernetes driver alone honours (the
+  docker, systemd and host drivers refuse them), and the chart's sessions values take
+  both."

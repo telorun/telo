@@ -17,9 +17,10 @@ function connection(read: (id: string) => Promise<SessionDocument>) {
   const resumed: string[] = [];
   const conn: RunnerConnection = {
     baseUrl: "https://runner.test",
+    audience: "https://runner.test",
     createSession: async () => ({ kind: "exists", sessionId: "s-existing" }),
+    capabilities: async () => null,
     listSessions: async () => [],
-    adoptSession: async () => ({ kind: "gone" }),
     session: (id) =>
       ({
         id,
@@ -40,7 +41,7 @@ const input = {
 describe("resolving a workspace's session", () => {
   it("takes the existing session a create answers with, resuming it when suspended", async () => {
     const { conn, resumed } = connection(async (id) => document(id, { kind: "suspended" }));
-    const resolved = await resolveSession({ ...input, connection: conn, stored: null, identity });
+    const resolved = await resolveSession({ ...input, connection: conn, storedSessionId: null, credentials: identity });
     expect(resolved.session.id).toBe("s-existing");
     expect(resolved.created).toBe(false);
     expect(resumed).toEqual(["s-existing"]);
@@ -51,31 +52,16 @@ describe("resolving a workspace's session", () => {
       throw new RunnerRefusal(503, "identity_provider_unavailable", "the issuer cannot be reached");
     });
     await expect(
-      resolveSession({ ...input, connection: conn, stored: { sessionId: "s1", resumeSecret: "x" }, identity: null }),
+      resolveSession({ ...input, connection: conn, storedSessionId: "s1", credentials: identity }),
     ).rejects.toThrow("the issuer cannot be reached");
   });
 
-  it("with an identity and no stored session, finds the identity's session by listing before creating one", async () => {
+  it("with no stored session, finds the account's session by listing before creating one", async () => {
     const runner = new FakeRunner();
     const created = await runner.connection.createSession({ workspace: "w", apps: [app("api")] }, { credentials: identity });
-    const resolved = await resolveSession({ ...input, connection: runner.connection, stored: null, identity });
-    expect(resolved).toMatchObject({ created: false, owner: "identity", resumeSecret: null });
+    const resolved = await resolveSession({ ...input, connection: runner.connection, storedSessionId: null, credentials: identity });
+    expect(resolved.created).toBe(false);
     expect(resolved.session.id).toBe(created.sessionId);
     expect(runner.creates).toHaveLength(1);
-  });
-
-  it("with an identity, adopts the session this device holds a resume secret for, and keeps no secret", async () => {
-    const runner = new FakeRunner();
-    const anonymous = await runner.connection.createSession({ workspace: "w", apps: [] }, {});
-    const secret = anonymous.kind === "created" ? anonymous.resumeSecret! : "";
-    const resolved = await resolveSession({
-      ...input,
-      connection: runner.connection,
-      stored: { sessionId: anonymous.sessionId, resumeSecret: secret },
-      identity,
-    });
-    expect(resolved).toMatchObject({ created: false, owner: "identity", resumeSecret: null });
-    expect(resolved.session.id).toBe(anonymous.sessionId);
-    expect(runner.owners.get(anonymous.sessionId)).toBe("identity");
   });
 });

@@ -2,7 +2,7 @@
 //! for its environment's move. The store keeps a copy's chunks by number until its receiver asks past them, and
 //! never reads what they hold. No Node twin.
 
-use telo_deploy_agent_protocol::{CopyRole, VolumeCopy};
+use telo_agent_protocol::{CopyRole, VolumeCopy};
 
 use super::archives::discard_blob;
 use super::publication::publish_volume;

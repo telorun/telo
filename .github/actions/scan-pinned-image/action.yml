@@ -1,7 +1,7 @@
 name: Scan a pinned upstream image
 description: >-
   Scans one platform of an image Telo runs unmodified and pins by digest (the agent's Caddy and
-  lego, `apps/deploy-agent/upstream-releases.json`) as the images Telo builds are scanned: every
+  lego, `apps/agent/upstream-releases.json`) as the images Telo builds are scanned: every
   finding of linux/amd64 is recorded under `trivy/<repository>`, and a Critical or High finding
   that has a fix fails the step on either platform. The calling job holds
   `security-events: write` when it records.

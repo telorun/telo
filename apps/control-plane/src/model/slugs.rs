@@ -44,12 +44,17 @@ pub fn label_of(app_slug: &str, stage_slug: &str, random: &str) -> String {
 
 /// Six letters and digits, evenly.
 pub fn label_random() -> Result<String, Failure> {
+    random_label(RANDOM_LENGTH)
+}
+
+/// `length` letters and digits, evenly.
+pub fn random_label(length: usize) -> Result<String, Failure> {
     const ALPHABET: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
     const EVEN: u8 = 252;
-    let mut text = String::with_capacity(RANDOM_LENGTH);
-    while text.len() < RANDOM_LENGTH {
+    let mut text = String::with_capacity(length);
+    while text.len() < length {
         for byte in random::<16>()?.into_iter().filter(|byte| *byte < EVEN) {
-            if text.len() < RANDOM_LENGTH {
+            if text.len() < length {
                 text.push(char::from(ALPHABET[usize::from(byte) % ALPHABET.len()]));
             }
         }

@@ -34,3 +34,4 @@ export function boundsFor(links: boolean, given: Partial<ArchiveBounds> | undefi
 
 export const APPLICATION_ARCHIVE_MEDIA_TYPE = "application/vnd.telo.application-archive.v1.tar+gzip";
 export const CLOSURE_ARCHIVE_MEDIA_TYPE = "application/vnd.telo.closure.v1.tar+gzip";
+export const SOURCE_ARCHIVE_MEDIA_TYPE = "application/vnd.telo.source-archive.v1.tar+gzip";

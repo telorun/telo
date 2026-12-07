@@ -1,0 +1,36 @@
+[package]
+# The session router behind an edge's one wildcard route. Its version is fixed: no release writes it, so a
+# release of the programs that carry it leaves its bytes alone (`README.md`, "Building it").
+name = "telo-router"
+version = "0.0.0"
+license-file = "../../LICENSE"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+description = "Telo's session router: proxies HTTP/1.1 requests, upgraded connections and streamed bodies to the upstream its table names for each Host, the table pushed by one client over a control stream. Rust only."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "telo-router"
+path = "src/main.rs"
+
+# No C at all (`pnpm run check:native-dependencies`), so it builds static for musl with no C compiler.
+[dependencies]
+serde_json = "1"
+# A host-less `:port` clears IPV6_V6ONLY before it binds.
+socket2 = "0.6"
+telorun-http-transport = { path = "../../packages/http-transport" }
+thiserror = "1"
+# Current-thread runtimes, one per worker thread: `rt-multi-thread` is never enabled.
+tokio = { version = "1", default-features = false, features = ["io-std", "io-util", "macros", "net", "rt", "signal", "sync", "time"] }
+
+# Handing the listener to a successor: SCM_RIGHTS over a Unix socket.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["net", "std"] }
+
+[dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tempfile = "3"
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

@@ -1,0 +1,17 @@
+units:
+  apps/agent: Added
+body: "The agent's systemd driver: on a Linux machine with systemd 252 or newer, cgroup
+  v2 and glibc and no Docker, each instance runs as a transient unit
+  (telo-app-<instance>.service in telo-apps.slice). Each unit has its own user and
+  network namespace, a root of its own, ProtectSystem=strict, NoNewPrivileges, no
+  capabilities, @system-service, CPUQuota, MemoryMax and TasksMax=512. It is joined to
+  its application's bridge (telo-net@<environment>.service) and run by the telo
+  release's own native executable, fetched through the control plane. Its output goes to
+  the journal namespace telo-app-<environment>, 100 MiB for the whole application, with
+  standard output and standard error kept apart. On every driver, instances no longer
+  run as uid 1000: each application, and each preparation, runs as its own uid (with the
+  gid of the same number) from 1879048192 to 1879113727, its volumes re-owned to it, and
+  the check uid_range fails when none is left. Of the machine's own programs, only root
+  and the edge's user reach an application. What another machine sends to an application
+  is dropped. On systemd the agent switches net.ipv4.ip_forward on and puts back the
+  value it found when it is removed."

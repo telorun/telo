@@ -1,0 +1,9 @@
+units:
+  apps/control-plane: Added
+body: "Every target is given an edge label once, kept for good so no environment,
+  session or share host is ever it, and its agent is sent `edgeHost` (`<label>.<default
+  base domain>`) wherever the target has a default base domain: a cluster answers other
+  machines' edges there, so nothing is configured for forwards. Every forward to a
+  target is sent again whenever that target states another edge. A deployment that fails
+  `routing_unavailable` for a need a hosts-only target cannot address names both steps:
+  give the target a base domain, then deploy again."

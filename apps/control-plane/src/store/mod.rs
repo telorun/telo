@@ -4,6 +4,7 @@
 //! integer, text or bytes; a flag is 0 or 1, an instant milliseconds since the epoch. A write is
 //! serializable and **may run again**, so its body asks its transaction and nothing else.
 
+mod hints;
 pub mod host_state;
 pub mod leases;
 pub mod migrations;
@@ -94,7 +95,8 @@ enum Backend {
 
 impl Store {
     pub fn sqlite(store: SqliteStore, clock: Option<Clock>) -> Self {
-        Self { backend: Backend::Sqlite(store), clock, wake: Wake::new() }
+        let wake = store.wake();
+        Self { backend: Backend::Sqlite(store), clock, wake }
     }
 
     pub fn postgres(store: PostgresStore, clock: Option<Clock>) -> Self {
@@ -129,7 +131,7 @@ impl Store {
             }
         };
         let now = self.clock.as_ref().map_or(now, |clock| clock());
-        Ok(Tx { inner, now, store: self, topics: Mutex::default() })
+        Ok(Tx { inner, now, store: self, mode, topics: Mutex::default() })
     }
 
     /// Copies the whole store into a new SQLite file while it serves. `None` for a store that is not
@@ -160,6 +162,7 @@ pub struct Tx<'s> {
     /// The one instant everything in the transaction is said to happen at.
     pub now: i64,
     store: &'s Store,
+    mode: Mode,
     topics: Mutex<BTreeSet<String>>,
 }
 
@@ -198,7 +201,16 @@ impl Tx<'_> {
 
     /// Commits what came to a result, and rolls back what did not.
     pub async fn end<T>(self, result: Result<T, Failure>) -> Result<T, Failure> {
-        let topics = self.topics.into_inner().unwrap_or_else(PoisonError::into_inner);
+        let topics = std::mem::take(&mut *self.topics.lock().unwrap_or_else(PoisonError::into_inner));
+        // Another process sharing a SQLite file learns of them from the file.
+        if let (Ok(_), Mode::Write, Backend::Sqlite(store)) = (&result, self.mode, &self.store.backend) {
+            if !topics.is_empty() {
+                let topics: Vec<&String> = topics.iter().collect();
+                if let Err(failure) = hints::keep(&self, store.writer_id(), &topics).await {
+                    return self.end_failed(failure).await;
+                }
+            }
+        }
         if result.is_err() {
             match self.inner {
                 Inner::Sqlite(tx) => tx.rollback().await,
@@ -216,6 +228,16 @@ impl Tx<'_> {
             Inner::Postgres(tx) => tx.commit(&topics).await?,
         }
         result
+    }
+}
+
+impl Tx<'_> {
+    async fn end_failed<T>(self, failure: Failure) -> Result<T, Failure> {
+        match self.inner {
+            Inner::Sqlite(tx) => tx.rollback().await,
+            Inner::Postgres(tx) => tx.rollback().await,
+        }
+        Err(failure)
     }
 }
 

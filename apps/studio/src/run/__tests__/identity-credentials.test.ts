@@ -1,21 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createHttpRunnerAdapter } from "../adapters/http-runner/factory";
+import { connectRunnerAt } from "../adapters/http-runner/factory";
+import { forgetResolvedRunnerAddresses, rememberRunnerAddress } from "../adapters/http-runner/runner-address";
 import { accessTokenHash, createDpopKey } from "../dpop-proof";
 import { identityCredentials } from "../identity-credentials";
 import { RunnerRefusal } from "../types";
 
 const BASE = "https://runner.test";
-
-const adapter = createHttpRunnerAdapter<{ baseUrl: string }>({
-  id: "http-runner",
-  displayName: "HTTP runner",
-  description: "",
-  configSchema: {},
-  defaultConfig: { baseUrl: BASE },
-  startTimeoutMs: 1000,
-  buildRequestConfig: () => ({}),
-});
 
 /** A stand-in for the holder: a new token each time, valid `lifetimeMs`. */
 function tokenSource(now: () => number, lifetimeMs: number) {
@@ -43,9 +34,13 @@ function payloadOf(proof: string): Record<string, unknown> {
   return JSON.parse(atob(part + "=".repeat((4 - (part.length % 4)) % 4))) as Record<string, unknown>;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  forgetResolvedRunnerAddresses();
+});
 
 async function setUp(lifetimeMs: number, ...answers: Response[]) {
+  forgetResolvedRunnerAddresses();
   let clock = 1_000_000;
   const now = () => clock;
   const tokens = tokenSource(now, lifetimeMs);
@@ -54,7 +49,8 @@ async function setUp(lifetimeMs: number, ...answers: Response[]) {
   const fetchMock = vi.fn<typeof fetch>();
   for (const answer of answers) fetchMock.mockResolvedValueOnce(answer);
   vi.stubGlobal("fetch", fetchMock);
-  const session = (await adapter.connect({ baseUrl: BASE })).session("s1", credentials);
+  rememberRunnerAddress(BASE, { base: BASE, audience: BASE });
+  const session = (await connectRunnerAt(BASE)).session("s1", credentials);
   const sent = (index: number) => {
     const headers = fetchMock.mock.calls[index]![1]!.headers as Record<string, string>;
     return { authorization: headers.authorization, proof: payloadOf(headers.dpop!) };
@@ -95,5 +91,20 @@ describe("a session reached with the signed-in identity", () => {
     expect((error as RunnerRefusal).code).toBe("invalid_token");
     expect((error as RunnerRefusal).message).toContain("the token has expired");
     expect(refused.tokens.issued).toBe(2);
+  });
+
+  it("signs the proof again with the nonce a use_dpop_nonce refusal hands out, and keeps it", async () => {
+    const nonceRequired = new Response(
+      JSON.stringify({ type: "about:blank", title: "", status: 401, code: "use_dpop_nonce", detail: "nonce" }),
+      { status: 401, headers: { "www-authenticate": 'DPoP error="use_dpop_nonce"', "dpop-nonce": "n-1" } },
+    );
+    const ok = () => new Response(null, { status: 202 });
+    const { tokens, session, sent } = await setUp(120_000, nonceRequired, ok(), ok());
+    await session.reload("api");
+    await session.suspend();
+    expect(sent(0).proof).not.toHaveProperty("nonce");
+    expect(sent(1).proof).toMatchObject({ nonce: "n-1" });
+    expect(sent(2).proof).toMatchObject({ nonce: "n-1" });
+    expect(tokens.issued).toBe(1);
   });
 });

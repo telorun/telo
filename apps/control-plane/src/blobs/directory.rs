@@ -98,7 +98,10 @@ impl Partial {
         let path = directory.join(name);
         fs::create_dir_all(directory).await.map_err(|error| failed(&error))?;
         let mut options = fs::OpenOptions::new();
-        let file = options.read(true).write(true).create_new(true).mode(0o600).open(&path).await;
+        options.read(true).write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let file = options.open(&path).await;
         Ok(Self { file: file.map_err(|error| failed(&error))?, path, written: 0, kept: false })
     }
 

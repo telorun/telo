@@ -1,0 +1,5 @@
+units:
+  apps/control-plane: Added
+body: "The control plane library builds on Windows and macOS as well as Linux: Unix-only
+  operations (file modes, the state lock, replacing the current-release link) sit behind
+  a platform seam with portable forms. The program stays Unix-only."

@@ -1,0 +1,7 @@
+units:
+  packages/agent-protocol: Added
+body: 'Source preparations: a preparation version `{ type: "source", digest }` (contract
+  2), sent only to an agent announcing the feature `sources`, built into an application
+  archive and stored with `PUT /agent/v1/builds/{key}` (`Telo-Archive-Digest`,
+  `Telo-Fencing-Token`); the fake agent builds one. An agent must now answer the new
+  variant.'

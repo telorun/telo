@@ -1,0 +1,130 @@
+{
+  "description": "The running status of a session naming an agent, in each state of its agentStatus. Every `valid` status is held by RunStatus; every `invalid` one is refused, `why` naming the rule it breaks.",
+  "valid": [
+    {
+      "name": "starting",
+      "status": { "kind": "running", "sessionUrl": "https://k3x9q2.apps.example.com", "agentStatus": { "state": "starting", "restarts": 0 } }
+    },
+    {
+      "name": "available, with its endpoint",
+      "status": {
+        "kind": "running",
+        "sessionUrl": "https://k3x9q2.apps.example.com",
+        "agentStatus": { "state": "available", "restarts": 2, "ended": { "code": 1 } },
+        "agent": { "host": "8790-k3x9q2.apps.example.com", "port": 8790, "protocol": "tcp", "url": "https://8790-k3x9q2.apps.example.com", "token": "a2V5" }
+      }
+    },
+    {
+      "name": "unavailable: an app declares its port",
+      "status": {
+        "kind": "running",
+        "agentStatus": { "state": "unavailable", "restarts": 0, "code": "agent_port_conflict", "reason": "App 'shop' declares port 8787, which the agent listens on." }
+      }
+    },
+    {
+      "name": "unavailable: no release of its telo can be had",
+      "status": {
+        "kind": "running",
+        "agentStatus": { "state": "unavailable", "restarts": 0, "code": "agent_runtime_unavailable", "reason": "Telo 0.150.0, which the agent runs on, cannot be had: no such release." }
+      }
+    },
+    {
+      "name": "unavailable: it could not be started",
+      "status": {
+        "kind": "running",
+        "agentStatus": { "state": "unavailable", "restarts": 0, "code": "agent_start_failed", "reason": "Its secrets do not open here." }
+      }
+    },
+    {
+      "name": "unavailable: its process ended, a restart pending",
+      "status": {
+        "kind": "running",
+        "agentStatus": { "state": "unavailable", "restarts": 3, "code": "agent_exited", "reason": "Its process ended with status 1.", "ended": { "code": 1 } }
+      }
+    },
+    {
+      "name": "unavailable: killed by a signal",
+      "status": {
+        "kind": "running",
+        "agentStatus": { "state": "unavailable", "restarts": 0, "code": "agent_exited", "reason": "Its process was ended by SIGKILL.", "ended": { "signal": "SIGKILL" } }
+      }
+    },
+    {
+      "name": "unavailable: its port accepted no connection",
+      "status": {
+        "kind": "running",
+        "agentStatus": { "state": "unavailable", "restarts": 0, "code": "agent_unanswered", "reason": "Its port 8787 accepted no connection within 60 seconds." }
+      }
+    },
+    {
+      "name": "no agent named",
+      "status": { "kind": "running", "sessionUrl": "https://k3x9q2.apps.example.com" }
+    }
+  ],
+  "invalid": [
+    {
+      "why": "an endpoint while starting",
+      "status": {
+        "kind": "running",
+        "agentStatus": { "state": "starting", "restarts": 0 },
+        "agent": { "host": "8790-k3x9q2.apps.example.com", "port": 8790, "protocol": "tcp" }
+      }
+    },
+    {
+      "why": "an endpoint while unavailable",
+      "status": {
+        "kind": "running",
+        "agentStatus": { "state": "unavailable", "restarts": 0, "code": "agent_exited", "reason": "Its process ended with status 1." },
+        "agent": { "host": "8790-k3x9q2.apps.example.com", "port": 8790, "protocol": "tcp" }
+      }
+    },
+    {
+      "why": "available without its endpoint",
+      "status": { "kind": "running", "agentStatus": { "state": "available", "restarts": 0 } }
+    },
+    {
+      "why": "an endpoint with no agentStatus",
+      "status": { "kind": "running", "agent": { "host": "8790-k3x9q2.apps.example.com", "port": 8790, "protocol": "tcp" } }
+    },
+    {
+      "why": "unavailable without a code",
+      "status": { "kind": "running", "agentStatus": { "state": "unavailable", "restarts": 0, "reason": "Its process ended with status 1." } }
+    },
+    {
+      "why": "unavailable without a reason",
+      "status": { "kind": "running", "agentStatus": { "state": "unavailable", "restarts": 0, "code": "agent_exited" } }
+    },
+    {
+      "why": "a reason while starting",
+      "status": { "kind": "running", "agentStatus": { "state": "starting", "restarts": 0, "reason": "Its process ended with status 1." } }
+    },
+    {
+      "why": "a code outside the set",
+      "status": { "kind": "running", "agentStatus": { "state": "unavailable", "restarts": 0, "code": "agent_crashed", "reason": "It crashed." } }
+    },
+    {
+      "why": "no restarts",
+      "status": { "kind": "running", "agentStatus": { "state": "starting" } }
+    },
+    {
+      "why": "restarts below zero",
+      "status": { "kind": "running", "agentStatus": { "state": "starting", "restarts": -1 } }
+    },
+    {
+      "why": "an ending with both a code and a signal",
+      "status": { "kind": "running", "agentStatus": { "state": "starting", "restarts": 1, "ended": { "code": 1, "signal": "SIGKILL" } } }
+    },
+    {
+      "why": "an ending that says nothing",
+      "status": { "kind": "running", "agentStatus": { "state": "starting", "restarts": 1, "ended": {} } }
+    },
+    {
+      "why": "a state outside the set",
+      "status": { "kind": "running", "agentStatus": { "state": "running", "restarts": 0 } }
+    },
+    {
+      "why": "a member the shape does not list",
+      "status": { "kind": "running", "agentStatus": { "state": "starting", "restarts": 0, "output": "ANTHROPIC_API_KEY=sk-ant" } }
+    }
+  ]
+}

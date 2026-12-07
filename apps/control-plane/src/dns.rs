@@ -34,7 +34,8 @@ pub struct Resolver {
 }
 
 impl Resolver {
-    /// The servers of `/etc/resolv.conf`.
+    /// The servers of `/etc/resolv.conf`; none where a platform has no such file (Windows), so a host there
+    /// names its servers with `Resolver::of`.
     pub fn system() -> Self {
         let text = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
         Self::of(servers(&text))

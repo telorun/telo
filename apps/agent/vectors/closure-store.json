@@ -1,0 +1,50 @@
+{
+  "description": "Frozen across agent generations: the closure store's read route (GET <store>/closures/<digest>, Authorization: Bearer <token>, Range answered), the token (hex HMAC-SHA256 of the digest under the store's key) and what an instance's `closure` init container runs, which a newer agent writes for an older pinned image.",
+  "tokens": [
+    {
+      "key": "0707070707070707070707070707070707070707070707070707070707070707",
+      "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "token": "b87f64242050e3a29eb0dd8ff182fe763b0467645527689507a5e7e62c99196f",
+      "route": "/closures/sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "digest": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "token": "fc9178fe29c5ccbc09a85433462d9884d10603c13183eb8cdded19931b6f4722",
+      "route": "/closures/sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    }
+  ],
+  "initContainer": {
+    "image": "registry.example.com/telo-agent@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "store": "http://closure-store.telo-closures.svc:8080",
+    "digest": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "tokenSecret": "closure-9f86d081884c7d65",
+    "args": [
+      "closure",
+      "fetch",
+      "--store",
+      "http://closure-store.telo-closures.svc:8080",
+      "--digest",
+      "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "--into",
+      "/work/telo"
+    ],
+    "env": [
+      {
+        "name": "TELO_CLOSURE_TOKEN",
+        "valueFrom": {
+          "secretKeyRef": {
+            "name": "closure-9f86d081884c7d65",
+            "key": "token"
+          }
+        }
+      }
+    ],
+    "volumeMounts": [
+      {
+        "name": "closure",
+        "mountPath": "/work"
+      }
+    ]
+  }
+}

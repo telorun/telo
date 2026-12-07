@@ -1,4 +1,4 @@
-import { Cloud, CloudOff, LogIn } from "lucide-react";
+import { Cloud, CloudOff } from "lucide-react";
 import { useCloud } from "../../cloud/context";
 import { displayName } from "../../cloud/session";
 import {
@@ -21,8 +21,10 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 
-/** The top bar's Telo Cloud entry: nothing where Cloud is not available, a
- *  sign-in button for an anonymous user, the account menu for a signed-in one. */
+/** The top bar's Telo Cloud entry: nothing where Cloud is not available or no
+ *  one is signed in to it — Cloud's sign-in is offered at its entry points
+ *  (Open from Telo Cloud…, Publish, Commit), never beside the workspace's
+ *  Sign In — and the account menu for a signed-in user. */
 export function CloudAccountControl() {
   const cloud = useCloud();
   const { session } = cloud;
@@ -40,12 +42,6 @@ export function CloudAccountControl() {
         >
           <CloudOff />
           Cloud unreachable
-        </Button>
-      )}
-      {session.status === "anonymous" && (
-        <Button variant="ghost" size="sm" onClick={cloud.signIn}>
-          <LogIn />
-          Sign in
         </Button>
       )}
       {session.status === "signedIn" && (

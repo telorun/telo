@@ -3,13 +3,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use telo_deploy_agent_protocol::{
+use telo_agent_protocol::{
     check_deployment, ApplicationPort, ClosurePlatform, ClosureReference, DeployedApplication,
     Deployment as DeployedVersion, EnvironmentVariable, HostValues, PortProtocol, PortSource, Resources, Runtime,
     Timeouts, Trigger, ValueSource, VariableSource, VolumeMount,
 };
 use telorun_deploy_protocol::shapes::{
-    DeploymentError, DeploymentSpecPort, DeploymentSpecPortProtocol, DeploymentStatus,
+    DeploymentError, DeploymentSpecPort, DeploymentSpecPortProtocol, DeploymentStatus, TargetCapabilityStatus,
 };
 use telorun_deploy_protocol::OutcomeCode;
 
@@ -86,6 +86,13 @@ pub async fn apply(tx: &Tx<'_>, host: &Host, row: &DeploymentRow, closure: &Clos
     }
     if let Some(error) = capacity(&environment, row, &target)? {
         return Ok(Applied::Refused(error));
+    }
+    if application.is_desktop() {
+        let desktop = crate::model::sessions::desktop_capability(facts_of(&target)?.as_ref());
+        if desktop.status != TargetCapabilityStatus::Available {
+            let detail = format!("{}: {}", target.name, desktop.message);
+            return Ok(Applied::Refused(outcome(OutcomeCode::DesktopHostUnavailable, detail)));
+        }
     }
     let needs = application.public_needs();
     let mut addresses = Vec::with_capacity(needs.len());

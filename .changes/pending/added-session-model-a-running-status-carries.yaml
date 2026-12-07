@@ -1,0 +1,10 @@
+units:
+  packages/runner-protocol: Added
+body: "Session model: a running status carries sessionUrl and sessionFeatures, and the
+  workspace routes, io-tickets, the byte channel and GET
+  /v1/sessions/:id/apps/:app/debug are served at that origin; refusals
+  session_target_missing, session_target_unavailable and overloaded; a port mapping
+  requires env (a request without it is now refused); the debug event leaves the session
+  event stream; a control plane serves /v1 at /runner/v1 with account owners and
+  DPoP-only challenges; a workspace vector set (vectors/workspace.json) pins the tree,
+  change-set and read rules, with node_modules, .telo and .git excluded by contract."

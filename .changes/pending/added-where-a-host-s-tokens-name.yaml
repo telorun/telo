@@ -1,0 +1,7 @@
+units:
+  packages/deploy-protocol: Added
+body: Where a host's tokens name an authority of its own, `createTarget`, `updateTarget`
+  and `drainTarget` refuse `422 validation_failed` a base domain equal to the host's own
+  name for any target but the one of the machine the host runs on, at
+  `/body/baseDomains/<i>`, `/body/defaultBaseDomain` or `/body/toTargetId`; a refusal
+  vector pins it.

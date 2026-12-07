@@ -1,0 +1,10 @@
+units:
+  apps/agent: Added
+body: "The session router can listen on and be controlled over a TCP address: --listen
+  and --control accept ip:port or a host-less :port, which binds every address family
+  the machine has (IPv6 unspecified with IPV6_V6ONLY cleared, so dual-stack; IPv4 only
+  where the machine refuses IPv6 sockets), and TELO_FRONT_LISTEN,
+  TELO_FRONT_CONTROL_LISTEN and TELO_SUPERVISOR_LISTEN take the same two forms. Control
+  over TCP needs TELO_ROUTER_CONTROL_TOKEN, which a client sends as its first line; a
+  router started without --take-over listens only once it holds its first table. The
+  agent gains connect_tcp to control such a router."

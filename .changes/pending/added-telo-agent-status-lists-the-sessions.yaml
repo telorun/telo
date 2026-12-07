@@ -1,0 +1,5 @@
+units:
+  apps/agent: Added
+body: "telo-agent status lists the sessions the agent holds, from its records and
+  without asking a front: each session's state, origin, front address, and its apps with
+  their runs, in the text and in status --json."

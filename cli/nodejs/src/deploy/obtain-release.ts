@@ -16,7 +16,6 @@ import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
-import { readTarGz } from "@telorun/kernel";
 import { RELEASE_BINARY_TARGETS, binaryFromArchive, carriersRoot, hostReleaseTarget } from "../release-binary.js";
 import { userReleaseKeys, type AcceptedReleaseKeys } from "./accepted-release-keys.js";
 import { DEPLOY_CONTRACTS, lowestSupportedTelo } from "./deploy-contract.js";
@@ -56,8 +55,10 @@ const ENVELOPES = { release: "release.dsse.json", keys: "release-keys.dsse.json"
 
 /** Where a release's program is in the cache and how its archive is laid out. */
 interface TargetLayout {
-  /** The archive, as the release lists it. */
+  /** The archive this build unpacks; the release lists it as the `cli` file of `platform`. */
   readonly archive: string;
+  /** What the release's file model names, `libc` null where the target has none. */
+  readonly platform: { readonly os: string; readonly arch: string; readonly libc: string | null };
   /** Its program below `<root>/<version>/`. */
   readonly program: string;
   /** The archive's files, by their path below `<root>/<version>/`. */
@@ -65,43 +66,27 @@ interface TargetLayout {
   command(program: string): { command: string; args: string[] };
 }
 
-/** The `-node` archive: the CLI as one script with what it needs beside it, for the platform with
- *  no binary, where a CLI necessarily runs under an installed Node. */
-const NODE_TARGET = "linux-arm64-musl";
-const NODE_PROGRAM = "telo.mjs";
+/** The signed release's `cli` file for the layout's platform, by the model's `os`, `arch` and `libc`. */
+function listedArchive(files: readonly ReleaseFile[], layout: TargetLayout): ReleaseFile | undefined {
+  const { os, arch, libc } = layout.platform;
+  return files.find((file) => file.role === "cli" && file.os === os && file.arch === arch && (file.libc ?? null) === libc);
+}
 
 function layoutOf(target: string, version: string): TargetLayout | undefined {
   const binary = RELEASE_BINARY_TARGETS[target];
   if (binary) {
     const archive = `telo-${version}-${target}.${binary.archive}`;
     const program = `telo-${target}${binary.exe}`;
+    const [os, arch, libc] = target.split("-") as [string, string, string | undefined];
     return {
       archive,
+      platform: { os, arch, libc: libc ?? null },
       program,
       unpack: async (bytes) => [{ path: program, content: await binaryFromArchive(bytes, archive, target, version) }],
       command: (file) => ({ command: file, args: [] }),
     };
   }
-  if (target !== NODE_TARGET) return undefined;
-  const root = `telo-${version}-${NODE_TARGET}-node`;
-  const directory = `telo-${NODE_TARGET}-node`;
-  return {
-    archive: `${root}.tar.gz`,
-    program: `${directory}/${NODE_PROGRAM}`,
-    async unpack(bytes) {
-      const files: { path: string; content: Buffer }[] = [];
-      for (const entry of await readTarGz(bytes)) {
-        const relative = entry.name.startsWith(`${root}/`) ? entry.name.slice(root.length + 1) : "";
-        const segments = relative.split("/");
-        if ("link" in entry || segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
-          throw new DeployReleaseError("telo_release_unavailable", `${root}.tar.gz holds '${entry.name}', which is no file of it.`);
-        }
-        files.push({ path: `${directory}/${relative}`, content: Buffer.from(entry.content) });
-      }
-      return files;
-    },
-    command: (file) => ({ command: process.execPath, args: [file] }),
-  };
+  return undefined;
 }
 
 /**
@@ -165,7 +150,7 @@ export async function obtainRelease(options: ObtainReleaseOptions): Promise<Obta
       const envelopes = await place.envelopes(version);
       const verified = await verifiedFrom(place, () => verify(envelopes));
       const obtained = ready(verified.release);
-      const file = verified.release.files.find((candidate) => candidate.name === layout.archive);
+      const file = listedArchive(verified.release.files, layout);
       if (!file) throw new PlaceUnanswered(`the release lists no ${layout.archive}`);
       report(`fetching ${file.name} from ${place.name}`);
       const archive = await verifiedFile(place, version, file);
@@ -289,7 +274,7 @@ async function cachedRelease(
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw err;
   }
-  const listed = verified.release.files.find((file) => file.name === layout.archive);
+  const listed = listedArchive(verified.release.files, layout);
   if (!listed || kept.archive?.name !== listed.name || kept.archive.sha256 !== listed.sha256) return undefined;
   if (!Array.isArray(kept.files) || !kept.files.some((file) => file.path === layout.program)) return undefined;
   for (const file of kept.files) {

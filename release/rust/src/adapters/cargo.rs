@@ -226,7 +226,7 @@ pub(crate) fn dotted_key(key: &str) -> Vec<String> {
 }
 
 /// `path/..` segments resolved, `/`-separated and relative to the workspace.
-fn normalized_path(dir: &str, relative: &str) -> String {
+pub(crate) fn normalized_path(dir: &str, relative: &str) -> String {
     let mut out: Vec<&str> = if dir.is_empty() { Vec::new() } else { dir.split('/').collect() };
     for segment in relative.split('/') {
         match segment {
@@ -264,7 +264,7 @@ pub(crate) fn quoted_value(text: &str, key: &str) -> Option<(String, usize, usiz
 
 /// `^(\^|~|>=|=)?(\d+(\.\d+){0,2}(-[0-9A-Za-z.-]+)?)$`: the operator of a plain
 /// requirement, `None` for any other.
-fn plain_requirement(value: &str) -> Option<&str> {
+pub(crate) fn plain_requirement(value: &str) -> Option<&str> {
     let operator = ["^", "~", ">=", "="].into_iter().find(|op| value.starts_with(op)).unwrap_or("");
     let rest = &value[operator.len()..];
     let (core, pre) = match rest.split_once('-') {

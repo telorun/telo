@@ -1,0 +1,5 @@
+units:
+  packages/agent-protocol: Added
+body: "The environment state finished, and the feature word desktopHost: a desktop app
+  that ended by itself with status 0 is reported finished, which the control plane
+  answers by closing the environment."

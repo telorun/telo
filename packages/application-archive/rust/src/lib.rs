@@ -16,13 +16,14 @@ mod listing;
 mod pack;
 mod paths;
 mod sha256;
+mod source_index;
 mod streams;
 mod tar_format;
 mod unpack;
 
 pub use bounds::{
     ArchiveBounds, APPLICATION_ARCHIVE_MEDIA_TYPE, APPLICATION_BOUNDS, CLOSURE_ARCHIVE_MEDIA_TYPE,
-    CLOSURE_BOUNDS,
+    CLOSURE_BOUNDS, SOURCE_ARCHIVE_MEDIA_TYPE,
 };
 pub use errors::{ArchiveError, ArchiveErrorCode, TransferError};
 pub use index_file::{
@@ -36,8 +37,12 @@ pub use pack::{
 };
 pub use paths::{link_target_violation, path_violation};
 pub use sha256::{to_hex, Sha256Hasher, Sha2Sha256};
+pub use source_index::{
+    excluded_source_name, parse_source_index, serialize_source_index, validate_source_index, SourceIndex,
+    SOURCE_EXCLUDED_NAMES, SOURCE_INDEX_PATH, SOURCE_ROOT,
+};
 pub use streams::{Gunzip, Gzip};
 pub use unpack::{
-    unpack_archive, ArchiveEvent, ArchiveReader, ArchiveSink, UnpackFailure, UnpackOptions,
-    UnpackResult,
+    unpack_archive, unpack_source, ArchiveEvent, ArchiveReader, ArchiveSink, SourceUnpackOptions,
+    UnpackFailure, UnpackOptions, UnpackResult,
 };

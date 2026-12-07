@@ -1,6 +1,6 @@
 # SQL SQLite
 
-`SQLite.Connection` — a SQLite backend for the [`sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/sql/) module's `Sql.Connection` abstract. Opens a file-backed or in-memory database (`better-sqlite3` on Node, `bun:sqlite` on Bun) with transactional DDL; the `sql` core itself depends on no driver. better-sqlite3's addon ships prebuilt per platform inside the module — the Node hosts it covers are in [the Node implementation notes](./nodejs/docs/platforms.md).
+`SQLite.Connection` — a SQLite backend for the [`sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/sql/) module's `Sql.Connection` abstract. Opens a file-backed or in-memory database (`better-sqlite3` on Node, `bun:sqlite` on Bun) with transactional DDL; the `sql` core itself depends on no driver. better-sqlite3's addon ships prebuilt per platform inside the module (the musl ones built by Telo with the C++ runtime linked in, so they load on a bare Alpine) — the Node hosts it covers are in [the Node implementation notes](./nodejs/docs/platforms.md).
 
 Every `sql` operation (`Sql.Query`, `Sql.Command`, `Sql.Selection`, `Sql.Transaction`) and this module's own `Schema` kind references the connection driver-agnostically via `x-telo-ref: Sql.Connection`; this module satisfies that ref.
 

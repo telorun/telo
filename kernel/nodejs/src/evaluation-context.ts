@@ -910,6 +910,11 @@ export class EvaluationContext implements IEvaluationContext {
    *  kernel beside `getDefinition`; read on the failure path only. */
   failureGraph?: () => LoadedGraph | undefined;
 
+  /** A better account of a resource's creation or init failure, when the kernel has one
+   *  (a native file the dynamic linker could not open), given the context that owns the failing
+   *  resource and its name. Set by the kernel beside `failureGraph`. */
+  explainFailure?: (error: unknown, owner: IEvaluationContext, resource: string) => Error | undefined;
+
   /**
    * Per-kernel invocation tracer. Set by the kernel on the root context and
    * propagated through spawnChild(); gates invocation-id minting in runInvoke()
@@ -1382,6 +1387,7 @@ export class EvaluationContext implements IEvaluationContext {
       effectiveKind?: (kind: string) => EffectiveKind | undefined;
       errorDataValidator?: ErrorDataValidator;
       failureGraph?: () => LoadedGraph | undefined;
+      explainFailure?: (error: unknown, owner: IEvaluationContext, resource: string) => Error | undefined;
       meter?: KernelMeter;
     };
     if (this.effectiveKind && !inheriting.effectiveKind) {
@@ -1392,6 +1398,9 @@ export class EvaluationContext implements IEvaluationContext {
     }
     if (this.failureGraph && !inheriting.failureGraph) {
       inheriting.failureGraph = this.failureGraph;
+    }
+    if (this.explainFailure && !inheriting.explainFailure) {
+      inheriting.explainFailure = this.explainFailure;
     }
     if (this.meter && !inheriting.meter) inheriting.meter = this.meter;
     if (this.tracer && !child.tracer) {
@@ -1551,7 +1560,8 @@ export class EvaluationContext implements IEvaluationContext {
     // The failure each entry of `errors` was built from, and the resource's frame
     // it gained: the trace the aggregate raised below carries.
     const rawErrors = new Map<string, unknown>();
-    const failed = (name: string, error: unknown, declaration: ResourceManifest): void => {
+    const failed = (name: string, raised: unknown, declaration: ResourceManifest): void => {
+      const error = this.explainFailure?.(raised, this, name) ?? raised;
       errors.set(name, formatErrorForDiagnostic(error));
       if (isDeferral(error)) return;
       rawErrors.set(name, error);

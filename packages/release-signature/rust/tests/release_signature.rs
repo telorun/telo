@@ -35,6 +35,39 @@ fn the_ed25519_beneath_reproduces_rfc_8032() {
 }
 
 #[test]
+fn payload_generations() {
+    for row in rows("payloads") {
+        let name = text(&row, "name");
+        match validate_release_payload(&row["payload"]) {
+            Err(error) => assert_eq!(error.code.as_str(), text(&row["expected"], "code"), "{name}"),
+            Ok(payload) => {
+                assert!(row["expected"].get("code").is_none(), "{name}: accepted");
+                let files: Vec<Value> = payload
+                    .files
+                    .iter()
+                    .map(|file| {
+                        let mut out = serde_json::Map::new();
+                        out.insert("name".into(), file.name.clone().into());
+                        out.insert("role".into(), file.role.clone().into());
+                        if let (Some(os), Some(arch)) = (&file.os, &file.arch) {
+                            out.insert("os".into(), os.clone().into());
+                            out.insert("arch".into(), arch.clone().into());
+                        }
+                        if let Some(libc) = &file.libc {
+                            out.insert("libc".into(), libc.clone().map_or(Value::Null, Value::from));
+                        }
+                        out.insert("bytes".into(), file.bytes.into());
+                        out.insert("sha256".into(), file.sha256.clone().into());
+                        Value::Object(out)
+                    })
+                    .collect();
+                assert_eq!(Value::Array(files), row["expected"]["files"], "{name}");
+            }
+        }
+    }
+}
+
+#[test]
 fn the_pre_authentication_encoding() {
     for row in rows("pae") {
         assert_eq!(pae(text(&row, "payloadType"), text(&row, "payload").as_bytes()), text(&row, "pae").as_bytes());
@@ -105,6 +138,7 @@ fn a_fetched_file_is_held_to_its_signed_size_and_hash() {
         role: "x".into(),
         os: None,
         arch: None,
+        libc: None,
         bytes: 3,
         sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),
     };

@@ -10,26 +10,30 @@ http://hub.telo.localhost:8060 {
 	reverse_proxy hub-web:8050
 }
 
+# The studio dev server, told which control plane it belongs to (its /config.json).
 http://studio.telo.localhost:8060 {
-	reverse_proxy studio:5173
+	handle /config.json {
+		header Content-Type application/json
+		respond `{"controlPlaneUrl":"http://cp.telo.localhost:{$PROXY_PORT:8060}","accountsUrl":null}`
+	}
+	handle {
+		reverse_proxy studio:5173
+	}
+}
+
+# The control plane, which also serves its own built Studio at /.
+http://cp.telo.localhost:8060 {
+	reverse_proxy control-plane:{$PROXY_PORT:8060}
+}
+
+# Editor sessions and applications: <label>.apps.telo.localhost, led by the agent's listener at the
+# gateway of the compose network (docker-compose.yml). Host is kept.
+http://*.apps.telo.localhost:8060 {
+	reverse_proxy 10.213.0.1:8061
 }
 
 http://storage.telo.localhost:8060 {
 	reverse_proxy storage:9001
-}
-
-http://runner.telo.localhost:8060 {
-	reverse_proxy runner:8061
-}
-
-# Per-session app endpoints. The runner announces URLs of the form
-# http://<port>-<sessionId>.run.telo.localhost:8060 (RUNNER_PUBLIC_BASE_URL); a
-# single wildcard label carries both because `*.host` matches exactly one label.
-# Split it back out and proxy to the session container by name on the shared
-# network — no per-session config, docker DNS resolves `telo-run-<sessionId>`.
-http://*.run.telo.localhost:8060 {
-	@app header_regexp app Host ^(\d+)-(.+)\.run\.telo\.localhost(?::\d+)?$
-	reverse_proxy @app telo-run-{re.app.2}:{re.app.1}
 }
 
 http://pages.telo.localhost:8060 {

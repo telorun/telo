@@ -2,20 +2,23 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import yargs from "yargs";
 
 import { authCommand, loginCommand, logoutCommand, runAuthLogin, runAuthLogout, runAuthStatus } from "../src/commands/auth.js";
+import { main } from "../src/cli.js";
 import { runSharesList } from "../src/commands/shares.js";
 import { listen, TenRequestHost } from "@telorun/deploy-protocol/fixture-host";
-import { connectControlPlane } from "../src/deploy/control-plane-connection.js";
+import { connectControlPlane, defaultDeployAccess } from "../src/deploy/control-plane-connection.js";
 import { DeployCredentialsFile } from "../src/deploy/deploy-credentials-file.js";
 import { Output, installOutput } from "../src/output.js";
-import { defaultCliServices, signInCommand, type CliServices } from "../src/share/cli-services.js";
+import { defaultCliServices, type CliServices } from "../src/share/cli-services.js";
+import { controlPlaneCredentials } from "../src/share/control-plane-credentials.js";
+import type { BrowserOpener } from "../src/sign-in/authorization-flows.js";
 import { SignInError } from "../src/sign-in/sign-in-error.js";
 import { RunnerSignIn, type SignInStatus } from "../src/sign-in/runner-sign-in.js";
-import { FakeRunner, runnerIdentity } from "./__fixtures__/share/fake-runner.js";
+import { FakeRunner } from "./__fixtures__/share/fake-runner.js";
 import { FakeAccounts } from "./__fixtures__/sign-in/fake-accounts.js";
 
 const LIMITS = { maxPerOwner: 10, maxConnectedPerOwner: 3, retentionSeconds: 604800 };
@@ -43,11 +46,11 @@ beforeEach(async () => {
   accounts = await FakeAccounts.start();
   runner = await FakeRunner.start({
     shares: LIMITS,
-    identity: (url) => runnerIdentity(url, accounts.url),
+    issuer: accounts.url,
     respond: (request) => (request.method === "GET" && request.url === "/v1/shares" ? { status: 200, body: { shares: [] } } : undefined),
   });
   captureOutput("text");
-  for (const [name, value] of Object.entries({ TELO_ACCOUNTS_URL: accounts.url, TELO_CLOUD_API_URL: CLOUD, TELO_RUNNER_URL: runner.url })) {
+  for (const [name, value] of Object.entries({ TELO_ACCOUNTS_URL: accounts.url, TELO_CLOUD_API_URL: CLOUD })) {
     savedEnv.set(name, process.env[name]);
     process.env[name] = value;
   }
@@ -64,16 +67,17 @@ afterEach(async () => {
   process.exitCode = undefined;
 });
 
-/** Services over the test's store whose browser follows the authorization redirect. */
-function services(): CliServices {
+/** A browser that follows the authorization redirect, and one that cannot be opened. */
+function browsers(): { follows: BrowserOpener; fails: BrowserOpener } {
+  return { follows: (url) => void fetch(url).then((response) => response.text()), fails: (url, onFailure) => onFailure("exit status 3") };
+}
+
+/** Services over the test's store; the browser follows the authorization redirect unless `browser` says otherwise. */
+function services(options: { browser?: BrowserOpener; fetch?: typeof fetch } = {}): CliServices {
   const env = { TELO_ACCOUNTS_URL: accounts.url, TELO_CLOUD_API_URL: CLOUD, DISPLAY: ":0" };
-  const signIn = new RunnerSignIn({
-    env,
-    directory,
-    signInCommand: (url) => signInCommand(url, process.env),
-    openBrowser: (url) => void fetch(url).then((response) => response.text()),
-  });
-  return { ...defaultCliServices(env), signIn, credentials: signIn };
+  const signIn = new RunnerSignIn({ env, directory, openBrowser: browsers().follows });
+  const access = { ...defaultDeployAccess(env, signIn), openBrowser: options.browser ?? browsers().follows, ...(options.fetch ? { fetch: options.fetch } : {}) };
+  return { ...defaultCliServices(env), signIn, access, credentialsFor: (controlPlane) => controlPlaneCredentials(controlPlane, access) };
 }
 
 const stderrText = () => stderr.join("");
@@ -89,7 +93,7 @@ describe("telo auth", () => {
 
     captureOutput("text");
     await runAuthStatus(all);
-    expect(stderrText()).toBe(`Signed in to ${accounts.url} as alice\n  cloud ${CLOUD}\n  runner ${runner.url}\n`);
+    expect(stderrText()).toBe(`Signed in to ${accounts.url} as alice\n  cloud ${CLOUD}\n`);
     expect(process.exitCode).toBeUndefined();
   });
 
@@ -107,7 +111,7 @@ describe("telo auth", () => {
       signedIn: true,
       issuer: accounts.url,
       account: { sub: "usr_alice", username: "alice" },
-      resources: { cloud: CLOUD, runner: runner.url },
+      resources: { cloud: CLOUD },
       verified: true,
     });
     expect(process.exitCode).toBeUndefined();
@@ -148,9 +152,6 @@ describe("telo auth", () => {
     await accounts.close();
     accounts = await FakeAccounts.start({ account: { sub: "usr_bob" } });
     process.env.TELO_ACCOUNTS_URL = accounts.url;
-    await runner.close();
-    runner = await FakeRunner.start({ shares: LIMITS, identity: (url) => runnerIdentity(url, accounts.url) });
-    process.env.TELO_RUNNER_URL = runner.url;
     await runAuthLogin({}, services());
     expect(stderrText()).toContain(`Signed in to ${accounts.url} as usr_bob\n`);
   });
@@ -179,7 +180,7 @@ describe("telo auth", () => {
       problem: { code: "ERR_SIGN_IN_FAILED", message: "denied" },
     });
 
-    await all.signIn.login({ runnerUrl: runner.url, signal: new AbortController().signal, onEvent: () => {} });
+    await all.signIn.login({ signal: new AbortController().signal, onEvent: () => {} });
     captureOutput("json");
     await runAuthLogout({ ...all, signIn: Object.assign(Object.create(all.signIn), { logout: async () => { throw new SignInError(undefined, "store locked"); } }) });
     expect(JSON.parse(stdout.join(""))).toEqual({ ok: false, signedIn: true, issuer: accounts.url, problem: { code: null, message: "store locked" } });
@@ -245,8 +246,8 @@ describe("telo auth", () => {
     const calls: string[] = [];
     const signIn = {
       issuer: "https://accounts.acme.test",
-      login: async (options: { runnerUrl: string; deviceCode?: boolean }) => {
-        calls.push(`login ${options.runnerUrl} ${options.deviceCode ?? false}`);
+      login: async (options: { deviceCode?: boolean }) => {
+        calls.push(`login ${options.deviceCode ?? false}`);
         return { ok: true, signedIn: true, issuer: "https://accounts.acme.test", account: { sub: "s", username: null }, resources: null, verified: true };
       },
       logout: async () => {
@@ -255,13 +256,13 @@ describe("telo auth", () => {
       },
     } as unknown as RunnerSignIn;
     const fake = { ...defaultCliServices(), signIn } as CliServices;
-    for (const args of [["auth", "login", "--runner", "https://r.acme.test/", "--device-code"], ["login", "--runner", "https://r.acme.test/", "--device-code"], ["auth", "logout"], ["logout"]]) {
+    for (const args of [["auth", "login", "--device-code"], ["login", "--device-code"], ["auth", "logout"], ["logout"]]) {
       await authCommand(fake)(loginCommand(fake)(logoutCommand(fake)(yargs(args)))).parseAsync();
       calls.push("|");
     }
     expect(calls).toEqual([
-      "login https://r.acme.test true", "|",
-      "login https://r.acme.test true", "|",
+      "login true", "|",
+      "login true", "|",
       "logout", "|",
       "logout", "|",
     ]);
@@ -275,49 +276,61 @@ describe("the sign-in offered at a terminal", () => {
     return { stdin: stdin as unknown as NodeJS.ReadStream, stderr: { isTTY: tty } };
   };
 
-  it("signs in on Enter and carries the command on", async () => {
-    await runSharesList({ runner: runner.url }, services(), terminal("\n"));
-    expect(stderrText()).toContain("Sign in to Telo now? [Y/n] ");
-    expect(stderrText()).toContain(`Signed in to ${accounts.url} as alice\n`);
+  it("signs in to the control plane on Enter and carries the command on", async () => {
+    await runSharesList({ controlPlane: runner.url }, services(), terminal("\n"));
+    expect(stderrText()).toContain(`Sign in to ${runner.url} now? [Y/n] `);
+    expect(stderrText()).toContain(`Signed in to ${runner.url} as alice (admin)\n`);
     expect(runner.requests.some((request) => request.url === "/v1/shares" && request.headers.authorization?.startsWith("DPoP "))).toBe(true);
     expect(stdout.join("")).toContain("ID");
     expect(process.exitCode).toBeUndefined();
+    const grants = Object.values((await new DeployCredentialsFile(directory).read()).grants);
+    expect(grants.map((grant) => Object.keys(grant.resources))).toEqual([[runner.url]]);
   });
 
   it("refuses with the hint on no, without --no-input or without a terminal, and never starts a login", async () => {
-    const hint = `ERR_RUNNER_SIGN_IN_REQUIRED: sharing needs a sign-in to ${runner.url}\n  run: telo auth login\n`;
+    const hint = `ERR_SHARE_SIGN_IN_REQUIRED: sharing through ${runner.url} needs an account sign-in there\n  run: telo auth login ${runner.url}\n`;
 
-    await runSharesList({ runner: runner.url }, services(), terminal("n\n"));
-    expect(stderrText()).toContain("Sign in to Telo now? [Y/n] ");
+    await runSharesList({ controlPlane: runner.url }, services(), terminal("n\n"));
+    expect(stderrText()).toContain(`Sign in to ${runner.url} now? [Y/n] `);
     expect(stderrText()).toContain(hint);
     expect(process.exitCode).toBe(1);
 
     for (const [argv, streams] of [[{ input: false }, terminal("\n")], [{}, terminal("\n", false)]] as const) {
       captureOutput("text");
       process.exitCode = undefined;
-      await runSharesList({ runner: runner.url, ...argv }, services(), streams);
-      expect(stderrText()).not.toContain("Sign in to Telo now?");
+      await runSharesList({ controlPlane: runner.url, ...argv }, services(), streams);
+      expect(stderrText()).not.toContain("now? [Y/n]");
       expect(stderrText()).toContain(hint);
       expect(process.exitCode).toBe(1);
     }
     expect(accounts.authorizations).toEqual([]);
   });
 
-  it("exits 1 with ERR_SIGN_IN_FAILED when the login it was offered fails", async () => {
-    const all = services();
-    all.signIn = new RunnerSignIn({
-      env: { TELO_ACCOUNTS_URL: accounts.url, DISPLAY: ":0" },
-      directory,
-      signInCommand: () => "telo auth login",
-      openBrowser: (_url, onFailure) => onFailure("no browser"),
+  it("exits 1 with what telo auth login reports when the login it was offered fails", async () => {
+    const all = services({
+      browser: browsers().fails,
       fetch: async (input, init) => {
         if (String(input).endsWith("/oauth2/device/code")) return new Response(JSON.stringify({ error: "access_denied" }), { status: 400 });
         return fetch(input, init);
       },
     });
-    await runSharesList({ runner: runner.url }, all, terminal("y\n"));
+    await runSharesList({ controlPlane: runner.url }, all, terminal("y\n"));
     expect(stderrText()).toMatch(/error ERR_SIGN_IN_FAILED: /);
     expect(process.exitCode).toBe(1);
+  });
+});
+
+describe("the removed runner spelling of telo auth login", () => {
+  it("is refused as a usage error that says telo auth login <address> signs in to a control plane", () => {
+    const written: string[] = [];
+    const write = vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string) => written.push(chunk)) as never);
+    try {
+      main(["auth", "login", "--runner", "https://runner.acme.internal"]);
+    } finally {
+      write.mockRestore();
+    }
+    expect(process.exitCode).toBe(2);
+    expect(written.join("")).toMatch(/--runner was removed: `telo auth login <address>` signs in to a control plane\n$/);
   });
 });
 

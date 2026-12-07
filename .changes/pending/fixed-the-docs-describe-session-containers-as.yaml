@@ -1,0 +1,5 @@
+units:
+  modules/container: Fixed
+  modules/docker: Fixed
+body: The docs describe session containers as served by the Telo agent's docker driver,
+  not by the removed runners.

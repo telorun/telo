@@ -29,11 +29,14 @@
       "default": "./dist/index.js"
     },
     "./runner-protocol-schema.json": "./runner-protocol-schema.json",
+    "./vectors/workspace.json": "./vectors/workspace.json",
+    "./vectors/problems.json": "./vectors/problems.json",
     "./package.json": "./package.json"
   },
   "files": [
     "dist/**",
     "src/**",
+    "vectors/**",
     "runner-protocol-schema.json"
   ],
   "scripts": {

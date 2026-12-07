@@ -1,0 +1,18 @@
+units:
+  apps/control-plane: Added
+body: "Shares: the runner protocol's /runner/v1/shares gets or makes a share by name,
+  lists and deletes an account's shares, offered (features.shares, { maxPerOwner: 10,
+  maxConnectedPerOwner, retentionSeconds: 604800 }) only while a live share relay serves
+  a target whose capability shares is available; refusals are 400 validation_failed, 404
+  not_found (an unknown, deleted or another account's share), 404 feature_unsupported
+  saying why none is offered, 409 share_target_unavailable for an existing share whose
+  target serves shares no more, and 429 too_many_shares. A share is pinned to its
+  relay's target, its hosts under that target's default base domain, its id 12 letters
+  and digits never given again; its target's agent is sent one share item per share
+  leading its hosts to the least loaded live relay, moved off a relay whose lease
+  lapsed; one not connected is deleted 7 days after its last activity. New settings
+  TELO_CONTROL_PLANE_MAX_CONNECTED_SHARES_PER_OWNER and
+  TELO_CONTROL_PLANE_MAX_SHARE_BYTES_PER_SECOND. Breaking: no environment may claim
+  <port>-<id> or <name>--<port>-<id> of a session or share id under a base domain any
+  more (address_in_use), where only <id> was refused; and a write by another process on
+  the SQLite store now wakes this process's waiters."

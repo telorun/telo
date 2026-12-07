@@ -13,7 +13,7 @@
 // Usage: node scripts/check-links.mjs     (exit 1 when any link is refused)
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,6 +79,7 @@ export function refusalsFor({ root, files }) {
     const isMarkdown = /\.mdx?$/.test(file) && basename(file) !== "CHANGELOG.md";
     const isModuleManifest = file.startsWith("modules/") && basename(file) === "telo.yaml";
     if (!isMarkdown && !isModuleManifest) continue;
+    if (!existsSync(resolve(root, file))) continue; // tracked, deleted in the working tree
     const own = file.startsWith("modules/") ? innermost(roots, file) : null;
     const source = readFileSync(resolve(root, file), "utf8");
     const lines = isMarkdown ? proseLines(source) : source.split("\n").map((text, i) => ({ line: i + 1, text }));

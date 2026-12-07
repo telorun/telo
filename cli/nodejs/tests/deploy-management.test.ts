@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Target } from "@telorun/deploy-protocol";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { followDrain, followTeardown, moveLine, recordLines, stillLost, targetState, TEARDOWN_SILENCE_MS, TEARDOWN_WAIT_MS } from "../src/deploy/deploy-targets.js";
+import { followDrain, followTeardown, moveLine, recordLines, sessionLines, sessionsUpdateLine, stillLost, targetState, TEARDOWN_SILENCE_MS, TEARDOWN_WAIT_MS } from "../src/deploy/deploy-targets.js";
 
 // The deploy protocol's own host of every feature, in memory: what a full control plane answers.
 import { fullHost, fullHostWorld } from "../../../packages/deploy-protocol/nodejs/tests/full-host.js";
@@ -197,11 +197,47 @@ describe("apps, stages and projects", () => {
 });
 
 describe("targets, tokens and trusts", () => {
+  it("turns sessions on with --max-sessions, saying who may now run code there", async () => {
+    await telo(["targets", "enroll", "lab-1"]);
+    const target = json(await telo(["targets", "show", "lab-1", "-o", "json"])).target;
+    expect((await telo(["targets", "show", "lab-1"])).stdout).toContain("  sessions 0 of 0  unavailable: sessions_unavailable — no base domain\n  desktopHost  unavailable: desktop_host_unavailable — Only This computer runs desktop apps.\n");
+    fullHostWorld(host).sessions(target.id, [], { status: "available", code: null, message: "wildcard *.apps.example.com" });
+    const run = await telo(["targets", "update", "lab-1", "--max-sessions", "4"]);
+    expect(run.status).toBe(0);
+    expect(run.stderr).toContain("Any account of this control plane, viewers included, may now run code on lab-1, isolated from its environments.");
+    expect(run.stdout).toBe("lab-1  no driver yet  sessions 0 of 4  available: wildcard *.apps.example.com\n");
+    expect((await telo(["targets", "update", "lab-1", "--max-sessions", "-1"])).status).toBe(2);
+  });
+
+  it("names each session a deletion deletes, and asks for --yes where nobody can confirm", async () => {
+    await telo(["targets", "enroll", "lab-2"]);
+    const target = json(await telo(["targets", "show", "lab-2", "-o", "json"])).target;
+    const session = (id: string, name: string, workspace: string, status: "running" | "suspended") =>
+      ({ id, workspace, owner: { type: "user", id: `acc_${id}`, name }, status, createdAt: "2026-12-01T10:00:00.000Z", lastActiveAt: "2026-12-01T10:00:00.000Z" });
+    fullHostWorld(host).sessions(target.id, [session("k3x9q2", "ana@example.com", "shop", "running"), session("m7p2w4", "bo@example.com", "billing", "suspended")]);
+    const refused = await telo(["targets", "delete", "lab-2"]);
+    expect(refused.status).toBe(2);
+    expect(refused.stderr).toContain("lab-2 holds 2 sessions, deleted with it: confirm at a terminal, or pass --yes.");
+    expect((await telo(["targets", "delete", "lab-2", "--yes"])).status).toBe(0);
+  });
+
+  it("writes a target's sessions as the transcripts show them", () => {
+    const target = { name: "eu-1", driver: "systemd", isolated: true, sessions: { max: 4, running: 0 }, capabilities: { sessions: { status: "available", code: null, message: "behind a proxy of yours" } } } as unknown as Target;
+    expect(sessionsUpdateLine(target)).toBe("eu-1  systemd  isolated  sessions 0 of 4  available: behind a proxy of yours");
+    const session = (name: string, workspace: string, status: "running" | "suspended") =>
+      ({ id: "s", workspace, owner: { type: "user" as const, id: "a", name }, status, createdAt: "", lastActiveAt: "" });
+    expect(sessionLines(target, [session("ana@example.com", "shop", "running"), session("bo@example.com", "billing", "suspended")])).toEqual([
+      "eu-1 holds 2 sessions, deleted with it:",
+      "  ana@example.com  shop     running",
+      "  bo@example.com   billing  suspended",
+    ]);
+  });
+
   it("enrolls a new target: the install command and the single-use token, apart", async () => {
     const run = await telo(["targets", "enroll", "eu-1", "--base-domain", "eu.example.com"]);
     expect(run.status).toBe(0);
-    expect(run.stdout).toContain("curl -fsSL https://telo.example.com/agent/v1/deploy-agent.sh -o deploy-agent.sh && sudo sh deploy-agent.sh");
-    expect(run.stdout).toMatch(/^ {2}tet_\S+$/m);
+    expect(run.stdout).toContain("  docker  curl -fsSL https://telo.example.com/agent/docker.sh -o docker.sh && sudo sh docker.sh");
+    expect(run.stdout).toMatch(/^Enrollment token \(shown once\): tet_\S+$/m);
     expect(run.stderr).toContain("created target eu-1");
   });
 
@@ -265,6 +301,15 @@ describe("targets, tokens and trusts", () => {
     const run = await telo(["trusts", "add", "github", "acme/shop", "--allow-stage", "production", "-o", "json"]);
     expect(run.status).toBe(0);
     expect(json(run).trust).toMatchObject({ type: "github", role: "deployer", claims: { repository: ["acme/shop"] }, projects: [project().id], stages: [stage("production").id] });
+  });
+
+  it("trusts every token of an issuer with no claim, and grants no project with --no-projects", async () => {
+    const refused = await telo(["trusts", "add", "oidc", "--issuer", "https://accounts.example.com", "--role", "viewer", "--no-projects", "--all-projects"]);
+    expect(refused.status).toBe(2);
+    const run = await telo(["trusts", "add", "oidc", "--issuer", "https://accounts.example.com", "--role", "viewer", "--no-projects", "-o", "json"]);
+    expect(run.status, run.stderr).toBe(0);
+    expect(json(run).trust).toMatchObject({ type: "oidc", role: "viewer", claims: {}, projects: [], stages: null });
+    expect(run.stderr).toContain("every token of https://accounts.example.com now deploys as viewer of no project");
   });
 });
 

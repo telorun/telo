@@ -1,0 +1,14 @@
+units:
+  apps/control-plane: Added
+body: "The control plane serves editor sessions: the runner protocol at `/runner/v1/…`
+  (discovery `runner`, feature `sessions`) under its own accounts, each session placed
+  on a target that takes sessions (`telo deploy targets update <target> --max-sessions
+  <n>`, every target starting at 0) and kept there for life; suspension after 300 s idle
+  and 6 h running, 30 days' retention, `TELO_CONTROL_PLANE_MAX_SESSIONS_PER_OWNER`, the
+  session agent from `TELO_CONTROL_PLANE_SESSION_AGENT_FILE`; access tokens for a
+  session's origin go to its owner alone; deleting a target or `users remove` deletes
+  the sessions with it. Draining a target keeps its base domains while a live session or
+  share is on it, hands them over once the last of it ends, and refuses a change of its
+  base domains meanwhile (`validation_failed` at `/body/baseDomains`). A deployment of
+  an app declaring `Telo.DesktopHost` to a target whose capability `desktopHost` is
+  unavailable fails `desktop_host_unavailable` before anything rolls out."

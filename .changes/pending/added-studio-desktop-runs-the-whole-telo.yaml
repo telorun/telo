@@ -1,0 +1,9 @@
+units:
+  apps/studio: Added
+body: "Studio desktop runs the whole Telo stack on this computer through its bundled
+  telo-studio-server in place of the host runner: the shell holds the server's standard
+  input, reads its announcement, lists it as the control plane This computer and signs
+  in with the code it prints, tries again for up to 10 s where another Telo Studio
+  window holds the root, and quits it by closing its input (ending it only if it still
+  runs after 10 s). Remove local data… does the same before deleting the state
+  directory, control-planes.json and the credential store entries."

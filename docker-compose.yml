@@ -7,9 +7,11 @@ services:
       - "${PROXY_PORT:-8060}:8060"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile
-    # Network aliases so containers on the compose network (e.g. runner-spawned
-    # children) can resolve the same *.telo.localhost hostnames the browser
-    # uses. Browser → OS `.localhost` rule → 127.0.0.1:8060 → proxy container.
+    environment:
+      # The port the browser reaches the proxy at, which the control plane's address names.
+      PROXY_PORT: ${PROXY_PORT:-8060}
+    # Network aliases so containers on the compose network can resolve the same
+    # *.telo.localhost hostnames the browser uses. Browser → OS `.localhost` rule → 127.0.0.1:8060 → proxy container.
     # Container → docker DNS alias → proxy container:8060. Same URL works for
     # both, Caddy routes by Host header.
     networks:
@@ -19,8 +21,8 @@ services:
           - hub.telo.localhost
           - studio.telo.localhost
           - storage.telo.localhost
-          - runner.telo.localhost
           - pages.telo.localhost
+          - cp.telo.localhost
   hub:
     image: telorun/hub:${DOCKER_TAG:-latest}
     build:
@@ -113,15 +115,157 @@ services:
     volumes:
       - .:/telo
     working_dir: /telo
+
+  # The editor's backend: a control plane and the agent of this machine, built from this checkout, which run
+  # the sessions the studio edits in. The Docker socket is the agent's alone. See "The editor stack" in
+  # apps/studio/README.md, "The editor stack".
+  control-plane:
+    image: telo-dev/control-plane:local
+    build:
+      context: .
+      dockerfile: ./apps/control-plane/Dockerfile
+      target: production
+      args:
+        # Runs sessions on this checkout's telo (`X+unreleased`, what the dev studio's engine is), from the
+        # image the `runtime` service pushes. Never a release build, as in docker-compose.deploy.yml.
+        TELO_REQUIRE_RELEASE_ROOTS: "0"
+        CARGO_FEATURES: unreleased-runtime
+    read_only: true
+    stop_grace_period: 60s
+    # The state volume is created root-owned, and the image is `scratch`.
+    user: "0:0"
     environment:
-      # Value is embedded into the Vite client bundle served to the USER'S
-      # browser, which cannot resolve compose service names. The Caddy proxy
-      # routes `*.telo.localhost:8060` to the matching compose service, and
-      # any `*.localhost` hostname resolves to 127.0.0.1 in the browser.
-      VITE_TELO_RUNNER_URL: http://runner.telo.localhost:${PROXY_PORT:-8060}
+      TELO_CONTROL_PLANE_PUBLIC_URL: http://cp.telo.localhost:${PROXY_PORT:-8060}
+      # The dev proxy (this network) appends whom it heard from.
+      TELO_CONTROL_PLANE_TRUSTED_PROXIES: 10.213.0.0/24
+      # The machine's own target, made at the first start; the control plane then keeps run/enrollment-token for
+      # the agent. Its base domain is the one the proxy routes to the agent: sessions are at
+      # <label>.apps.telo.localhost. It takes no session until `--max-sessions` gives it room (apps/studio/README.md).
+      TELO_CONTROL_PLANE_LOCAL_TARGET: local
+      TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN: apps.telo.localhost
+      TELO_CONTROL_PLANE_UNRELEASED_IMAGES: registry:5000/telo/node:unreleased
+      # The registry's certificate is of an authority of this stack's own.
+      SSL_CERT_FILE: /etc/telo-runtime-tls/ca.crt
+    volumes:
+      - control-plane-state:/var/lib/telo-control-plane
+      - runtime-tls:/etc/telo-runtime-tls:ro
+    # The runtime image is read when a session starts, so the control plane does not wait for its build.
     depends_on:
-      runner:
+      runtime-tls:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/telo-control-plane", "tokens", "list"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  # An authority and the registry's certificate, for `registry` and `localhost`, made once.
+  runtime-tls:
+    image: alpine/openssl:3.5.4@sha256:42c7389ef077aed0eb4e96d0abbd094083d701bbaff1313073b061c0c9cd8278
+    entrypoint: ["sh", "-euc"]
+    command:
+      - |
+        cd /tls
+        [ -s ca.crt ] && [ -s registry.crt ] && exit 0
+        openssl req -x509 -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -days 3650 \
+          -keyout ca.key -out ca.crt -subj "/CN=telo runtime registry" \
+          -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+        openssl req -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+          -keyout registry.key -out registry.csr -subj "/CN=registry"
+        printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+          "extendedKeyUsage=serverAuth" "subjectAltName=DNS:registry,DNS:localhost,IP:127.0.0.1" > registry.ext
+        openssl x509 -req -days 825 -in registry.csr -CA ca.crt -CAkey ca.key -CAcreateserial \
+          -extfile registry.ext -out registry.crt
+        rm registry.csr registry.ext ca.key ca.srl
+        chmod 0644 ca.crt registry.crt
+        chmod 0600 registry.key
+    volumes:
+      - runtime-tls:/tls
+
+  # Where this checkout's runtime image is pushed: `registry:5000` here, 127.0.0.1:5000 on the machine, which
+  # Docker pushes to without asking for a trusted certificate.
+  registry:
+    image: registry:3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+    restart: unless-stopped
+    environment:
+      REGISTRY_HTTP_ADDR: 0.0.0.0:5000
+      REGISTRY_HTTP_TLS_CERTIFICATE: /certs/registry.crt
+      REGISTRY_HTTP_TLS_KEY: /certs/registry.key
+    ports:
+      - 127.0.0.1:5000:5000
+    volumes:
+      - runtime-tls:/certs:ro
+      - runtime-registry:/var/lib/registry
+    depends_on:
+      runtime-tls:
+        condition: service_completed_successfully
+
+  # This checkout's runtime image (`cli/nodejs/Dockerfile`, target lean-slim), built by the machine's engine and
+  # pushed; run again after a change: `docker compose up runtime`.
+  runtime:
+    image: docker:26-cli@sha256:f13cbf1ea352bdbdc825a9233fc56716bdf818e4f608f63280a1aa0b3dc1f2f7
+    working_dir: /src
+    entrypoint: ["sh", "-euc"]
+    command:
+      - |
+        docker build -f cli/nodejs/Dockerfile --target lean-slim -t localhost:5000/telo/node:unreleased .
+        docker push localhost:5000/telo/node:unreleased
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/src:ro
+    depends_on:
+      registry:
+        condition: service_started
+
+  # Lets the studio dev server's origin sign in (`studio.telo.localhost`, which the proxy gives the control
+  # plane's address in its /config.json).
+  studio-origin:
+    image: telo-dev/control-plane:local
+    user: "0:0"
+    read_only: true
+    command: ["origins", "add", "http://studio.telo.localhost:${PROXY_PORT:-8060}"]
+    environment:
+      TELO_CONTROL_PLANE_PUBLIC_URL: http://cp.telo.localhost:${PROXY_PORT:-8060}
+    volumes:
+      - control-plane-state:/var/lib/telo-control-plane
+    depends_on:
+      control-plane:
         condition: service_healthy
+
+  # The agent of this machine on the docker driver, on the host's network as an install runs it. Its listener
+  # is at the gateway of this stack's network, where the dev proxy leads every session and application host.
+  agent:
+    image: telo-dev/agent:local
+    build:
+      context: .
+      dockerfile: ./apps/agent/Dockerfile
+      target: production
+    container_name: telo-agent
+    read_only: true
+    network_mode: host
+    cap_add: [NET_ADMIN]
+    environment:
+      TELO_AGENT_DRIVER: docker
+      TELO_AGENT_TOKEN_FILE: /var/lib/telo-control-plane/run/enrollment-token
+      TELO_AGENT_CONFIG: >-
+        {update: manual, proxy: {behind: {listen: "10.213.0.1:8061", trustedProxies: ["10.213.0.0/24"],
+        publicListener: {scheme: http, port: ${PROXY_PORT:-8060}}}}}
+    # `.localhost` names resolve to loopback on the host, where the proxy publishes its port.
+    extra_hosts:
+      - "cp.telo.localhost:127.0.0.1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # A host path: the agent hands it to the containers it starts.
+      - /var/lib/telo-agent:/var/lib/telo-agent
+      - type: volume
+        source: control-plane-state
+        target: /var/lib/telo-control-plane/run
+        volume: { subpath: run }
+    depends_on:
+      control-plane:
+        condition: service_healthy
+      proxy:
+        condition: service_started
 
   hub-web:
     image: telorun/hub-web:${DOCKER_TAG:-latest}
@@ -173,10 +317,8 @@ services:
       - .:/telo
     working_dir: /telo
 
-  # The kernel image of THIS tree — what an application runs on when the editor
-  # asks for its own unreleased build (RUNNER_TELO_UNRELEASED_IMAGE on the
-  # runner). Build-only: it is an image session containers are started from, not
-  # a service of the stack, so it sits in a profile `up` does not start.
+  # The kernel image of THIS tree. Build-only, not a service of the stack, so it
+  # sits in a profile `up` does not start.
   kernel:
     image: telo-dev/node:local
     profiles: ["kernel"]
@@ -184,65 +326,6 @@ services:
       context: .
       dockerfile: ./cli/nodejs/Dockerfile
       target: lean-slim
-
-  # The development stage runs this checkout's sources and carries the session
-  # supervisor built from it at /opt/telo-runner/supervisor, which the runner
-  # writes onto the bundles volume at boot for every app container to mount.
-  # Rebuild after changing the supervisor:  docker compose build runner
-  runner:
-    image: telorun/docker-runner:${DOCKER_TAG:-latest}
-    build:
-      context: .
-      dockerfile: ./apps/docker-runner/Dockerfile
-      target: ${DOCKER_TARGET:-development}
-    volumes:
-      - .:/app
-      - /var/run/docker.sock:/var/run/docker.sock
-      - runner-bundles:/bundles
-      - runner-state:/var/lib/telo-runner
-    working_dir: /app
-    environment:
-      PORT: 8061
-      BUNDLE_ROOT: /bundles
-      BUNDLE_VOLUME: telo_runner-bundles
-      RUNNER_CHILD_NETWORK: telo_default
-      # Base URL of the Caddy proxy that fronts session containers. The runner
-      # announces per-port URLs (http://<port>-<sessionId>.run.telo.localhost:8060)
-      # so studio links to the reachable app, not the runner host. The proxy
-      # routes these to telo-run-<sessionId> on the shared network (see Caddyfile).
-      RUNNER_PUBLIC_BASE_URL: http://run.telo.localhost:${PROXY_PORT:-8060}
-      # The runner's own state: the SQLite session store.
-      RUNNER_STATE_DIR: /var/lib/telo-runner
-      # Short idle window locally. A dev machine is not paying for capacity, and
-      # a fast suspend/resume cycle is the part worth exercising by hand.
-      RUNNER_SESSION_IDLE_SECONDS: ${RUNNER_SESSION_IDLE_SECONDS:-600}
-      # Every session gets a container engine of its own, served by this runner
-      # at `/v1/sessions/<id>/engine` and reached over the compose network, so a
-      # test that starts its own database runs here unchanged. The containers
-      # are siblings on RUNNER_CHILD_NETWORK; no socket reaches a session.
-      RUNNER_SESSION_CONTAINERS: "true"
-      RUNNER_INTERNAL_URL: http://runner:8061
-      # The studio of this stack is built from the working tree, so its bundled
-      # engine is an unreleased build, and no registry holds a kernel image for
-      # that identity. The `kernel` service below builds one from this same
-      # tree; a run on the unreleased identity uses it, so what runs is what the
-      # editor checks against and the run dock's mismatch warning stays a real
-      # signal. Build it before the first run, and again after changing the
-      # runtime:  docker compose --profile kernel build kernel
-      RUNNER_TELO_UNRELEASED_IMAGE: ${RUNNER_TELO_UNRELEASED_IMAGE:-telo-dev/node:local}
-      # The co-resident agent is this checkout's authoring agent, run as
-      # `telo run` on the runner's kernel image. The daemon mounts the module, so
-      # the path is the HOST's: $PWD is the checkout as the shell sees it, and
-      # the agent must be started from the repository root.
-      AGENT_MODULE_REF: ${PWD}/apps/authoring-agent
-      AGENT_PORT: "8080"
-    # No published port — the runner is reached via the Caddy proxy at
-    # http://runner.telo.localhost:8060 (see Caddyfile).
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:8061/v1/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 10s
-      timeout: 2s
-      retries: 3
 
   db:
     # pgvector-enabled Postgres 18 (drop-in for `postgres:18`): the hub's vector
@@ -274,9 +357,20 @@ services:
       - storage-data:/data
 
 volumes:
+  control-plane-state:
+  runtime-tls:
+  runtime-registry:
   hub-cache:
   storage-data:
   db-data:
-  runner-bundles:
-  runner-state:
   embedder-cache:
+
+networks:
+  default:
+    # A fixed range: the agent's listener is at its gateway and the proxy is the only address trusted there.
+    ipam:
+      config:
+        - subnet: 10.213.0.0/24
+    # Applications are closed to every network carrying this label.
+    labels:
+      deploy.telo.run/role: control-plane

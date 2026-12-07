@@ -60,7 +60,7 @@ A unit ships through **anchors**: an ecosystem plus a directory inside the unit.
 `ecosystem: telo` is a module; `ecosystem: [telo, docker]` a module that also
 ships the image its `Dockerfile` builds; `{ npm: nodejs, cargo: rust }` a Node
 package and its Rust twin, which then carry **one version** and one changelog.
-`apps/k8s-runner` is one unit with an npm package, an image and a chart, so a
+`apps/studio` is one unit with an npm package, an image and a chart, so a
 Dockerfile-only or chart-only change releases it with a single changelog entry.
 A Dockerfile beside a module makes it an image only when the entry lists
 `docker`; nothing infers it. A module lists no anchors for its own npm and Cargo
@@ -89,7 +89,7 @@ Edges come from three places, and are never declared by hand:
   would otherwise bump the whole standard library on every SDK change. An inline
   edge only explains drift the digest already saw.
 - **Imports**: in-repo relative `imports:` for modules, `workspace:` ranges for
-  npm, path dependencies for cargo and for Python — and any version file of
+  npm, path dependencies for cargo and for Python, `file://` dependencies for Helm — and any version file of
   another unit that sits inside a unit's payload, such as an image whose build
   context holds a sibling package's `package.json`. A pinned remote ref is
   deliberately *not* an edge: pinning is the statement "I am not affected until I
@@ -125,7 +125,7 @@ range, which moves its own digest. Which mechanism covers a case:
    `apps/gateway`'s build context holds `apps/proxy/VERSION`, so it bumps when
    `apps/proxy` does.
 2. **A manifest declares the dependency.** The adapters read `workspace:` ranges
-   (npm), path dependencies (cargo), Python path dependencies (see below) and a
+   (npm), path dependencies (cargo), `file://` chart dependencies (Helm), Python path dependencies (see below) and a
    module's relative imports.
 3. **The two must ship together**, with nothing in the files to say so: put them
    in a group.

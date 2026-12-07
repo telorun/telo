@@ -10,6 +10,7 @@ import type {
   SourceRevealRequest,
   WorkspaceAdapter,
 } from "../../model";
+import type { DeployContext } from "../../deploy/use-deploy-dialog";
 import type { RefWrite } from "./topology/ref-write";
 import type { TopologyHostState } from "./topology/topology-view";
 import type { TemplateGraph } from "./topology/module-graph-view/template-graph";
@@ -174,6 +175,9 @@ export interface ViewProps {
    *  module the project does not hold. Null when no Cloud project is open —
    *  the Cloud view is then not offered. */
   cloud: { modulePath: string | null } | null;
+  /** What Deploy to… and the Deployments tab need of the open Application:
+   *  its workspace and where its files are read from. Null for a Library. */
+  deploy: DeployContext | null;
   /** Where the Variables tab reads and writes the Application's environment:
    *  the workspace's env files, through its adapter, re-read on `changes`. */
   environment: {
@@ -189,7 +193,7 @@ export interface ViewProps {
    *  runner chosen in settings) are passed through. */
   run: {
     /** The Application this pane can run — null for a Library, and in a
-     *  workspace used only on this device, which is what hides the run bar and
+     *  workspace in Edit only, which is what hides the run bar and
      *  the dock. */
     appPath: string | null;
     /** The telo version this Application's module is edited against right now;
@@ -197,9 +201,8 @@ export interface ViewProps {
      *  and the dock says so when the two have since parted. */
     editedTelo?: string;
     onRun: () => void;
-    /** Active runner from settings, or null when none is selected. */
-    runnerName: string | null;
-    onOpenSettings: () => void;
+    /** The name of the workspace's control plane; null in Edit only. */
+    controlPlaneName: string | null;
   };
   /** When set, SourceView opens the given tab and reveals the range. The
    *  nonce lets repeated clicks on the same diagnostic re-fire the reveal

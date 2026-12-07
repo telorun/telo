@@ -1,0 +1,127 @@
+{
+  "description": "Refusals of the runner protocol as RFC 9457 problems. Each entry is a complete answer body with its HTTP status and the schema definition it satisfies. A client reads `code`, never `type` or `title`; `errors[].pointer` begins /body, /query/<name> or /path/<parameter>.",
+  "problems": [
+    {
+      "name": "a member of the request body is missing",
+      "schema": "Problem",
+      "body": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "code": "validation_failed",
+        "detail": "/body/apps/0/ports/0/env: is required",
+        "errors": [
+          {
+            "pointer": "/body/apps/0/ports/0/env",
+            "code": "required",
+            "message": "is required"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a query parameter is missing",
+      "schema": "Problem",
+      "body": {
+        "type": "about:blank",
+        "title": "Bad Request",
+        "status": 400,
+        "code": "validation_failed",
+        "detail": "/query/path: names the file",
+        "errors": [
+          {
+            "pointer": "/query/path",
+            "code": "required",
+            "message": "names the file"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the owner already holds the workspace",
+      "schema": "SessionExistsProblem",
+      "body": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "code": "session_exists",
+        "detail": "A session of this workspace exists.",
+        "sessionId": "k3x9q2"
+      }
+    },
+    {
+      "name": "the named telo version cannot be had",
+      "schema": "TeloVersionUnavailableProblem",
+      "body": {
+        "type": "about:blank",
+        "title": "Service Unavailable",
+        "status": 503,
+        "code": "telo_version_unavailable",
+        "detail": "telo 0.9.0 is not available.",
+        "app": "shop",
+        "version": "0.9.0",
+        "reason": "not published"
+      }
+    },
+    {
+      "name": "the terms must be accepted",
+      "schema": "TermsRequiredProblem",
+      "body": {
+        "type": "about:blank",
+        "title": "Precondition Required",
+        "status": 428,
+        "code": "terms_required",
+        "detail": "Accept the terms and retry with x-telo-accepted-terms.",
+        "terms": {
+          "version": "2026-01",
+          "title": "Terms of use",
+          "body": "..."
+        }
+      }
+    },
+    {
+      "name": "a request body past the bound",
+      "schema": "Problem",
+      "body": {
+        "type": "about:blank",
+        "title": "Payload Too Large",
+        "status": 413,
+        "code": "payload_too_large",
+        "detail": "The body passes 67108864 bytes."
+      }
+    },
+    {
+      "name": "a write finding no room",
+      "schema": "Problem",
+      "body": {
+        "type": "about:blank",
+        "title": "Insufficient Storage",
+        "status": 507,
+        "code": "storage_full",
+        "detail": "The workspace has no room left."
+      }
+    },
+    {
+      "name": "the owner keeps as many shares as allowed",
+      "schema": "Problem",
+      "body": {
+        "type": "about:blank",
+        "title": "Too Many Requests",
+        "status": 429,
+        "code": "too_many_shares",
+        "detail": "You keep 10 shares, the most this control plane allows. Delete one with `telo shares delete <id>`."
+      }
+    },
+    {
+      "name": "an existing share's target serves shares no more",
+      "schema": "Problem",
+      "body": {
+        "type": "about:blank",
+        "title": "Conflict",
+        "status": 409,
+        "code": "share_target_unavailable",
+        "detail": "eu-1, the target this share is served by, serves shares no more. Delete it with `telo shares delete q7m2x9k4p1z8` and share again for new addresses."
+      }
+    }
+  ]
+}

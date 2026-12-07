@@ -28,6 +28,15 @@ describe("resolveAccountsOrigin", () => {
     expect(fetchMock).toHaveBeenCalledWith("/config.json", expect.anything());
   });
 
+  it("names no accounts where /config.json says accountsUrl is null", async () => {
+    const origin = await resolveAccountsOrigin({
+      desktop: false,
+      fetch: fetchAnswering(answer(200, '{"controlPlaneUrl":"https://telo.apps.example.com","accountsUrl":null}', "application/json")),
+      buildTimeAccountsUrl: "https://accounts.build.example",
+    });
+    expect(origin).toBeNull();
+  });
+
   it("falls back to the build setting where /config.json is the dev server's page", async () => {
     const origin = await resolveAccountsOrigin({
       desktop: false,

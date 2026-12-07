@@ -1,0 +1,7 @@
+units:
+  apps/control-plane: Added
+body: The share relay sends each tunnel its current DPoP nonce right after its hello and
+  whenever the nonce window turns, so a run holds a share across windows without a
+  credential refusal. A share's `tunnelUrl` is written by its target's public listener
+  (`ws` for an http listener, its port unless the scheme's own), and the relay judges a
+  tunnel's proof against that same URL.

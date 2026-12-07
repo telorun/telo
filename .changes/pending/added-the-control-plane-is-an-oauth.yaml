@@ -1,0 +1,15 @@
+units:
+  apps/control-plane: Added
+body: "The control plane is an OAuth 2.1 authorization server for its own accounts,
+  listed first in its discovery as `oauth` with itself as issuer:
+  `/.well-known/oauth-authorization-server`, `/oauth/authorize`, `/oauth/token`,
+  `/oauth/revoke`, `/oauth/device/code`, `/oauth/jwks`, `/oauth/callback` and the
+  `/sign-in` page, with PKCE (S256 only), DPoP-bound tokens, audiences by resource
+  indicator and no cookie. `telo-control-plane users add|list|reset|remove` makes
+  accounts with a single-use set-password link; `telo-control-plane identity-provider
+  set|show|unset` federates sign-in to an OpenID Connect provider, whose users get an
+  account only when an `oidc` trust matches their claims; `telo-control-plane origins
+  add|remove|list` lists the page origins that may sign in. The deploy protocol takes an
+  account's access token as `Authorization: DPoP`, its 401 now asks `Bearer` and `DPoP`,
+  and a request from a page of an origin the control plane does not admit is refused
+  `403 origin_not_allowed`."

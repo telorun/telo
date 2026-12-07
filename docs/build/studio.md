@@ -1,7 +1,7 @@
 ---
 sidebar_label: Telo Studio
 slug: /build/studio
-description: A web and desktop editor for authoring Telo manifests visually — topology canvas, resource inventory, raw YAML, and an integrated runner.
+description: A web and desktop editor for authoring Telo manifests visually — topology canvas, resource inventory, raw YAML, and running applications on a server.
 ---
 
 # Telo Studio
@@ -31,15 +31,19 @@ Module documentation (schema descriptions) is rendered inline next to each field
 
 ### Running a workspace
 
-The first time a workspace opens, Studio asks how you use it; the workspace menu changes the answer later.
+Nothing is asked when a workspace opens. The desktop build runs it on **This computer** with the agent; the web build runs it on the server that serves the page, or edits only where the page has none. The workspace menu's **Run on** changes the choice for that workspace, and Studio remembers it.
 
-| Mode | What it does |
+**Run on** lists:
+
+| Entry | What it does |
 | --- | --- |
-| **Agent** | Opens a session for the workspace on the selected runner, with the authoring agent beside your applications. Run and the agent panel are available. |
-| **Manual** | The same session without the agent. |
-| **Only on this device** | Contacts no runner: Run and the agent are hidden. Editing and checking work as in every mode. |
+| **This computer** | The server Studio runs on your machine (desktop only), below. |
+| A server, by its name | A server Studio lists. Its submenu holds **Run here**, **Sign In** or **Sign out**, and **Remove from Studio**. On the web the page's server is the only one. |
+| **Add server…** | Lists another server (desktop only), below. |
+| **Edit only** | Contacts no server: Run and the agent are hidden. Editing and checking work as in every other choice. |
+| **Agent** toggle | On, the authoring agent works beside your applications; off, the workspace runs without it (Manual). Disabled in Edit only. |
 
-A session is the workspace on the runner. Every Application in it has a place ready to run, and nothing runs until you press **Run**; **Stop** ends it. Closing the workspace suspends the session, and opening it again resumes it with its files, its module cache and the agent's conversations. Signed in to a runner that accepts your Telo account, a Telo Cloud project resumes the same session on any of your devices. A session left suspended past the runner's retention period (30 days by default) is removed, and the next open starts a new one from your files.
+A session is the workspace on the server. Every Application in it has a place ready to run, and nothing runs until you press **Run**; **Stop** ends it. Closing the workspace suspends the session, and opening it again resumes it with its files, its module cache and the agent's conversations. Signed in to a server that accepts your Telo account, a Telo Cloud project resumes the same session on any of your devices. A session left suspended past the server's retention period (30 days by default) is removed, and the next open starts a new one from your files.
 
 ## Telo Cloud projects
 
@@ -123,6 +127,20 @@ comes along. `.telo`, `node_modules`, `.git`, `dist`, `.probes` and
 Once the commit lands, Studio offers to remove the browser workspace — unless
 you have edited it since the copy, in which case it is kept without asking.
 
+## Run Studio on your computer
+
+One command installs, verifies and starts `telo-studio-server`, which holds Studio, deployment and an agent for **This computer** with no Docker, and opens your browser signed in:
+
+```sh
+curl -fsSL https://telo.sh/studio.sh | sh     # macOS, Linux
+```
+
+```powershell
+irm https://telo.sh/studio.ps1 | iex           # Windows
+```
+
+Everything lives in one per-user directory (`~/Library/Application Support/telo-studio-server` on macOS, `$XDG_DATA_HOME/telo-studio-server` or `~/.local/share/telo-studio-server` on Linux, `%LOCALAPPDATA%\telo-studio-server` on Windows); running the command again downloads only a newer release, then starts it. A Linux system gets the build of its C library, glibc or musl, and `--state-dir <directory>` after `sh -s --` (or after the PowerShell call) moves the directory. Removing it removes the server's files; your browser's site data for `http://127.0.0.1:7600` (the sign-in) stays until you clear it, and if you ran the printed `telo auth login` line, `telo auth logout http://127.0.0.1:7600` forgets that sign-in. A machine that cannot reach GitHub from the script downloads the asset for its system and `checksums.txt` from the release `apps/studio-server@<version>`, checks it with `sha256sum -c --ignore-missing checksums.txt`, and runs it.
+
 ## Hosting the web build
 
 Each Studio release publishes the web build as the image
@@ -144,13 +162,26 @@ not serve. To offer sign-in, route `/api` on the same host to the Telo Cloud
 API; the chart's route takes everything else. On a host with nothing behind
 `/api` Studio works as before, with the Telo Cloud controls hidden.
 
-`accountsUrl` (default `https://accounts.telo.run`) is the https origin of Telo
-accounts in your environment. The image serves it to Studio as `/config.json`
-(from the container's `ACCOUNTS_URL`), and Studio's products menu lists what
-`<accountsUrl>/v1/products` names. When that list cannot be read, the menu is
-not shown and everything else works. The image writes its server configuration
-to `/etc/nginx/conf.d` when it starts; with a read-only root filesystem, mount a
-writable volume there (the chart does).
+The image serves Studio's runtime configuration as `/config.json`:
+
+```json
+{ "controlPlaneUrl": "https://telo.apps.example.com", "accountsUrl": null }
+```
+
+- `controlPlaneUrl` (chart value, container `CONTROL_PLANE_URL`) is the address
+  of the control plane this Studio edits, runs and deploys on. Empty, it is
+  `null`, and Studio uses the origin that served it when that origin is a
+  control plane. The control plane must list Studio's origin:
+  `telo-control-plane origins add https://studio.example.org`.
+- `accountsUrl` (default `https://accounts.telo.run`, container `ACCOUNTS_URL`)
+  is the https origin of Telo accounts. Studio's products menu lists what
+  `<accountsUrl>/v1/products` names; when that list cannot be read, the menu is
+  not shown and everything else works. Empty, it is `null`: no products menu
+  and no Telo Cloud sign-in.
+
+The image writes its server configuration to `/etc/nginx/conf.d` when it
+starts; with a read-only root filesystem, mount a writable volume there (the
+chart does).
 
 ## Open a manifest by link
 
@@ -216,8 +247,188 @@ A ref that cannot be opened is refused with one of these messages:
 Any other failure — the cache unreachable, a server error — is shown as the
 loader reports it.
 
-## Running manifests from studio
+## Editing on a control plane
 
-The Deployment view runs your manifest in a Docker container and streams logs back into studio. The container can live on your machine or any reachable host, so the same setup that works locally also drives a remote staging box.
+The web build belongs to one control plane: the one that served it, or the
+`controlPlaneUrl` of its `/config.json`. Studio tells a control plane from
+Telo Cloud by what `GET /.well-known/telo-deploy` answers, and adds it as the
+server it runs on, named as the control plane names itself and dialled by its
+address: the same address deploys and runs. Telo Cloud is where you deploy; the
+public `Telo` server (`cp.telo.run`) is for trying things out.
 
-It is the same Docker loop you'd use in production — see [Deploy with Docker](/deploy/docker). Studio just packages and ships the manifest for you on every "Run".
+**Sign In** in the top bar signs in to the open workspace's server, through its own
+page (a password, its identity provider, or a sign-in code), and the account
+menu signs out. A sign-in code opened from a terminal
+(`http://127.0.0.1:7600/sign-in?code=tsc_…`) signs the page in with no further
+click. The page keeps a key that no script can read and the sign-in bound to
+it; clearing the site's data removes both. Every session belongs to your
+account on that control plane.
+
+### Control planes on the desktop
+
+The desktop build keeps a list of control planes instead, in
+`control-planes.json` in its local data directory:
+
+```json
+{
+  "controlPlanes": [
+    { "address": "http://127.0.0.1:7600", "title": "This computer", "ca": null },
+    { "address": "https://telo.apps.example.com", "title": "Acme", "ca": null },
+    { "address": "https://telo.lab.internal", "title": "Lab", "ca": "4eb996d72bb880dff819f546302b8596a3eaa73511bb6c8c5a2b750ac6f3008b" }
+  ]
+}
+```
+
+A first launch lists the public `Telo` server (`https://cp.telo.run`), which runs your
+apps while you try them; once you remove it, it stays removed. Each listed
+server appears under **Run on** in the workspace menu by its name, with **Run
+here**, **Sign In** or **Sign out**, and **Remove from Studio** in its submenu.
+The top bar's **Sign In** signs in to the open workspace's server.
+
+- **Add server…** (in **Run on**) opens a window of its own. Studio asks the
+  address nothing until you press **Continue**; then it shows the server's name,
+  which you may change, and **Sign in** opens the server's sign-in page
+  in your browser, which hands the sign-in back to Studio on this computer.
+- **A private CA.** When no public CA vouches for the control plane, the window
+  shows the SHA-256 fingerprint of the CA from its `/.well-known/telo-ca.pem`.
+  Compare it with the one the control plane's administrator gave you; once you
+  confirm, it is pinned as `ca`, and every request Studio makes there and to
+  its sessions is verified against that CA alone.
+- **A workspace naming a control plane Studio does not list.** **Deploy to…**
+  opens **Add server…** with the address of the workspace's `deploy:`
+  block filled in. Nothing is sent to it before you continue.
+- **This computer.** The local stack Studio runs is listed as **This computer**
+  and signed in to with no browser.
+
+Each sign-in's refresh token is kept in this computer's credential store (the
+macOS Keychain, the Windows Credential Manager, the Secret Service on Linux)
+under the service `com.telo.studio`. Studio's window holds a key no script can
+read, one per sign-in, signs every request itself and keeps its access tokens
+in memory only: a token copied out of the window does not work without that
+key, and the refresh token never reaches the window.
+
+**Remove local data…**, in Settings, stops the local stack (the window closes its input, waits up
+to 10 seconds and ends it only if it still runs), deletes its directory — its
+sessions and their files included — and `control-planes.json`, deletes every
+entry Studio keeps under `com.telo.studio` in the credential store, and quits.
+Run it before removing Studio from the computer.
+
+### This computer
+
+**This computer** is `telo-studio-server`: the control plane, the agent that runs
+apps and sessions as you, and the Caddy edge, session router and telo release it
+bundles, in one program that listens on loopback alone and needs no Docker. The
+desktop build starts it for you; from a terminal it starts with no options:
+
+```sh
+$ telo-studio-server
+Studio   http://127.0.0.1:7600/   (opening your browser, signed in)
+Apps     http://<label>.localhost:7700
+Deploy from a terminal:
+  telo auth login tsc_…
+Start it again with the same command, or offline:
+  "/home/ana/.local/share/telo-studio-server/bin/telo-studio-server"
+Quit with Ctrl-C.
+```
+
+- `--port` (default `7600`) is where Studio and the control plane answer; every
+  token and saved control plane names it, so keep the port you choose.
+  `--edge-port` (default `7700`) is where apps answer: a deployment at
+  `http://<label>.localhost:<port>`, a session's port at
+  `http://<port>-<session id>.localhost:<port>`. A port another program holds
+  is refused `port_in_use`.
+- `--allow-origin http://localhost:5173` lets another page sign in, such as a
+  Studio dev server; `--no-open` opens no browser; `-o json` prints one line,
+  `{"studio","edge","signIn","version"}`, once everything answers.
+- `telo-studio-server sign-in` prints another single-use sign-in code, good for
+  15 minutes. The first code redeemed makes the computer's owner account.
+- Its target is `local`: base domain `localhost`, up to 8 sessions, desktop apps
+  when it runs in your graphical session, and nothing isolated — everything runs
+  with your access.
+- An app, a session or a build runs the telo release its workspace or deployment
+  names: the one it bundles needs no network, and any other is downloaded once
+  through its control plane, checked against the signed release, and kept in its
+  directory until nothing names it. A release it never downloaded does not run
+  offline: the deployment fails naming the version.
+- Quitting — Ctrl-C, closing the console, logging off or shutting down, or Studio
+  closing — stops every app and session it started, and the next start brings
+  them back. Nothing it started outlives it, and it exits within 10 seconds: an
+  app is given the smaller of its `stopSeconds` and the time left, and what still
+  runs then is killed. This is where This computer differs from the other
+  machines, which give every app its full `stopSeconds`; a rollout, a stop or a
+  redeploy here waits for them in full too.
+
+Everything it writes is in one directory: `telo-studio-server` in your
+per-user application data (`$XDG_DATA_HOME`, else `~/.local/share`, on Linux;
+`~/Library/Application Support` on macOS; `%LOCALAPPDATA%` on Windows), or
+`--state-dir`. Starting it again from the same directory while it runs opens its
+Studio instead. Deleting the directory after quitting removes the server's files;
+the browser's site data for `http://127.0.0.1:7600` and, if `telo auth login` was
+run, its sign-in (`telo auth logout http://127.0.0.1:7600`) are yours to clear.
+
+### Sessions on a control plane
+
+Run, the terminal, the workspace's files and each application's debug
+stream reach the session directly at its own address, never through the
+control plane. When the machine a suspended session lives on no longer takes
+sessions, Run offers **Start a new session**: the session's app data and
+agent conversation are lost, and your files stay, because they are Studio's.
+
+### Deploying to a control plane
+
+With a control plane signed in, an Application has **Deploy to…** beside its tabs
+and a **Deployments** tab. Telo Cloud keeps its own Cloud tab; the two never mix.
+
+**Deploy to…** lists the environments of the workspace's `telo-workspace.yaml`:
+the default stage of its `deploy:` block and every stage it maps. **Another
+control plane or stage…** names a control plane you are signed in to and a stage
+(blank is the project's default). It shows what the deploy would create there —
+project, stage, app, the app's environment — and creates it behind the one
+button, as `telo deploy` does. Where the marker does not say yet, the deploy
+writes the lines that do:
+
+```yaml
+# telo-workspace.yaml
+deploy:
+  controlPlane: http://127.0.0.1:7600
+  project: prj_3Hs8Kd2q
+  stages:
+    production:
+      controlPlane: https://telo.apps.example.com
+      project: prj_7Qk2Ab3x
+```
+
+It deploys either **This workspace** — packed as a source archive, uploaded
+if the project does not hold it, built by the control plane, then followed to its end — or **What `<stage>`
+runs**, copied from another environment of the same control plane, as
+`telo deploy --from` does.
+
+| Where the workspace lives | What the deployment records |
+| --- | --- |
+| A folder on the desktop in a git repository | Its commit, when the folder has nothing changed. A folder with changed files is refused, naming them: commit or discard them first. |
+| A folder outside git | The source archive's content digest, with no commit. |
+| The browser workspace, or a Telo Cloud working copy | The source archive's content digest, shown as **not from git**. |
+
+Studio builds nothing. The source archive is the opened folder as it is edited,
+without `node_modules`, `.telo`, `.git` and every sensitive env file (the files
+your `telo-workspace.yaml` marks sensitive, and the local env file `.env` with the suffix `.local` where no marker
+governs), and the control plane builds the application from it, so controllers
+compiled from source, `native:` files and fetched `sources:` deploy from Studio
+as they do from `telo deploy`. A control plane that does not take source
+versions is refused before anything is sent, naming the upgrade. Which telo the
+deployment runs on, and builds with, is the marker's `telo:`, else the version
+the module is edited against.
+
+When the build fails, the deployment ends as `preparation_failed`: the dialog
+lists the diagnostics, and the **Deployments** history lists them under the
+failed deployment, each one that names a file of the workspace opening it at
+its line.
+
+The **Deployments** tab shows what runs in each environment of the marker:
+health, instances and address, **Resume** for a suspended one, **Roll back** to
+the previous healthy deployment, the history (commit, or not from git), the logs
+followed live, and the variables. A variable's value is typed to be set and is
+never shown; a change takes effect with the next deployment. Targets, tokens and
+removing an app stay in the CLI and on the host. Where an environment runs on a
+target that is not isolated (the host target), Studio says that sessions and
+deployments there run with your own access on that machine.

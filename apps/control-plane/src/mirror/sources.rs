@@ -1,4 +1,6 @@
-//! `/sources?url=`: the files modules are built from, public and over TLS alone. No Node twin.
+//! `/sources?url=`: the files modules are built from and the packages a lockfile fixes, public and over TLS
+//! alone, or through the operator's package upstream. Each is kept by its URL and served as it was fetched:
+//! whoever reads it holds it to its pin or its lockfile's integrity. No Node twin.
 
 use std::sync::Arc;
 
@@ -21,6 +23,24 @@ use crate::protocol::refusal::Refusal;
 
 pub const SOURCES_PATH: &str = "/sources";
 
+/// npm's default registry, whose packages an operator's upstream answers in its place, as npm's
+/// `replace-registry-host` does.
+const DEFAULT_REGISTRY: &str = "https://registry.npmjs.org/";
+
+/// Where a URL is asked: the operator's upstream, with the same path below it, for a package of npm's default
+/// registry; the URL itself otherwise. `None` for a package whose path would leave the upstream.
+fn asked_at(mirror: &Mirror, url: &Url) -> Option<(Url, bool)> {
+    let below = url.as_str().strip_prefix(DEFAULT_REGISTRY);
+    let (Some(upstream), Some(below)) = (mirror.package_upstream.as_ref(), below) else {
+        return Some((url.clone(), false));
+    };
+    if below.starts_with('/') {
+        return None;
+    }
+    let asked = upstream.join(below).ok()?;
+    (asked.origin() == upstream.origin() && asked.path().starts_with(upstream.path())).then_some((asked, true))
+}
+
 /// Answers a file by its URL, to an agent.
 pub async fn serve(host: &Arc<Host>, incoming: Incoming) -> Result<Outgoing, Failure> {
     let not_found = || Failure::from(Refusal::new(ProblemCode::NotFound));
@@ -42,6 +62,7 @@ pub async fn serve(host: &Arc<Host>, incoming: Incoming) -> Result<Outgoing, Fai
     }
     let found = held(host, &name).await?;
     let mirror = &host.mirror;
+    let (url, upstream) = asked_at(mirror, &url).ok_or_else(refused)?;
     let host_name = url.host_str().unwrap_or_default().to_owned();
     if found.is_some() && mirror.was_unreachable(&host_name) {
         if let Some(answer) = answer_held(host, found.as_ref(), head).await? {
@@ -50,7 +71,7 @@ pub async fn serve(host: &Arc<Host>, incoming: Incoming) -> Result<Outgoing, Fai
     }
     let turn = mirror.turn().await?;
     let etag = found.as_ref().and_then(|entry| entry.etag.clone());
-    let response = match fetched(mirror, url, etag.as_deref()).await {
+    let response = match fetched(mirror, url, etag.as_deref(), upstream).await {
         Ok(response) => response,
         Err(why) => {
             mirror.note(&host_name, false);
@@ -123,8 +144,16 @@ fn public(mirror: &Mirror, text: &str) -> Option<Url> {
     (secure && plain && url.host_str().is_some()).then_some(url)
 }
 
-/// Asks for a file, following its redirects, each held to the same rules.
-async fn fetched(mirror: &Mirror, mut url: Url, etag: Option<&str>) -> Result<Response<IncomingBody>, String> {
+/// Asks for a file, following its redirects, each held to the same rules: the operator's upstream on the operator's
+/// network and within its origin, any other on public addresses.
+async fn fetched(
+    mirror: &Mirror,
+    mut url: Url,
+    etag: Option<&str>,
+    upstream: bool,
+) -> Result<Response<IncomingBody>, String> {
+    let origin = url.origin();
+    let client = if upstream { &mirror.registries } else { &mirror.sources };
     for _ in 0..=SOURCE_REDIRECTS {
         let mut request = Request::get(url.as_str()).header("user-agent", "telo-control-plane");
         if let Some(etag) = etag {
@@ -132,12 +161,16 @@ async fn fetched(mirror: &Mirror, mut url: Url, etag: Option<&str>) -> Result<Re
         }
         let request = request.body(Body::empty()).map_err(|error| error.to_string())?;
         let deadlines = Deadlines { connect: CONNECT, idle: MIRROR_IDLE, overall: Some(SOURCE_FETCH) };
-        let response = mirror.sources.send(request, deadlines).await.map_err(|error| error.message)?;
+        let response = client.send(request, deadlines).await.map_err(|error| error.message)?;
         if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
             return Ok(response);
         }
         let location = header(response.headers(), LOCATION.as_str()).unwrap_or_default();
-        let next = url.join(location).ok().and_then(|next| public(mirror, next.as_str()));
+        let next = url.join(location).ok();
+        let next = match upstream {
+            true => next.filter(|next| next.origin() == origin),
+            false => next.and_then(|next| public(mirror, next.as_str())),
+        };
         url = next.ok_or("the source redirects to what may not be fetched")?;
     }
     Err("the source redirects too often".to_owned())

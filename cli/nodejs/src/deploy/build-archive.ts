@@ -20,7 +20,8 @@ import { resolveManifestInput } from "../manifest-input.js";
 import { localPathOf, type ApplicationClosure } from "../package/application-closure.js";
 import { ApplicationFilesError, collectApplicationFiles, type ApplicationFiles } from "../package/application-files.js";
 import { checkApplication } from "./deploy-application.js";
-import { DeployFindings, type DeployApplication, type DeployBuildDocument } from "./deploy-contract.js";
+import { LockedPackages } from "./locked-packages.js";
+import { DeployFindings, inTree, treeRootOf, type DeployApplication, type DeployBuildDocument } from "./deploy-contract.js";
 import { executableBit, type IsExecutable } from "./git-file-mode.js";
 
 /** The archive's name in the output directory. */
@@ -31,6 +32,11 @@ export interface BuildArchiveOptions {
   readonly manifest: string;
   /** An empty directory the archive is written to. */
   readonly output: string;
+  /** The absolute root of the tree the manifest lies in: what diagnostics are placed against and a lockfile search stops at.
+   *  Required from generation 2 on; generation 1 places them against the workspace root, else the manifest's directory. */
+  readonly root?: string;
+  /** The generation asked for: from 2 on, a package the tree's lockfile fixes and nothing installed is fetched. */
+  readonly contract: number;
   readonly log: Logger;
   readonly report: (message: string) => void;
   readonly bounds?: Partial<ArchiveBounds>;
@@ -45,11 +51,13 @@ export interface BuildArchiveOptions {
 export async function buildArchive(options: BuildArchiveOptions): Promise<DeployBuildDocument> {
   const { manifest, log, report } = options;
   const findings = new DeployFindings();
+  if (options.contract >= 2 && options.root === undefined) throw new Error("generation 2 builds against a root.");
+  const root = options.contract >= 2 ? path.resolve(options.root!) : treeRootOf(manifest);
   const document = (rest: Partial<DeployBuildDocument>): DeployBuildDocument => ({
-    contract: 1,
+    contract: options.contract,
     telo: TELO_RUNTIME_VERSION,
     ok: findings.ok,
-    diagnostics: findings.diagnostics,
+    diagnostics: inTree(findings.diagnostics, root, manifestFile(manifest)),
     refusals: findings.refusals,
     archive: null,
     application: null,
@@ -69,12 +77,14 @@ export async function buildArchive(options: BuildArchiveOptions): Promise<Deploy
   const read = { application: checked.application, inputs: checked.inputs, needs: checked.needs };
   if (!checked.closure || !checked.application || !findings.ok) return document(read);
 
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "telo-deploy-"));
+  // Real, as the bundler names every file it reads: a symlinked temp directory (macOS) would split the two.
+  const scratch = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "telo-deploy-")));
   try {
-    const collected = await collect(checked.closure, scratch, findings, report);
+    const packages = options.contract >= 2 ? new LockedPackages(path.join(scratch, "packages"), root) : undefined;
+    const collected = await collect(checked.closure, scratch, packages, findings, report);
     if (!collected) return document(read);
     const packed = await pack(checked.closure, checked.application, collected, options, findings);
-    return document({ ...read, archive: packed ?? null, sources: collected.sources });
+    return document({ ...read, archive: packed ?? null, sources: sourcesOf(collected, packages) });
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
@@ -88,9 +98,17 @@ function stagedFromPins(module: LoadedModule): string[] {
   );
 }
 
+/** What was read to make the archive: a fetched package is named by the lockfile fixing it, never by where it was laid out. */
+function sourcesOf(collected: ApplicationFiles, packages: LockedPackages | undefined): string[] {
+  if (!packages) return [...collected.sources];
+  const store = packages.store + path.sep;
+  return [...new Set([...collected.sources.filter((source) => !source.startsWith(store)), ...packages.read])].sort();
+}
+
 async function collect(
   closure: ApplicationClosure,
   scratch: string,
+  packages: LockedPackages | undefined,
   findings: DeployFindings,
   report: (message: string) => void,
 ): Promise<ApplicationFiles | undefined> {
@@ -105,6 +123,7 @@ async function collect(
       libraries,
       buildCache: scratch,
       archive: true,
+      ...(packages ? { packages } : {}),
       leftOut: ({ module }) => stagedFromPins(module),
       report,
     });
@@ -179,4 +198,9 @@ async function pack(
     }
     return undefined;
   }
+}
+
+/** The manifest the document is about: the one named, or the `telo.yaml` of the directory named. */
+function manifestFile(manifest: string): string {
+  return fs.existsSync(manifest) && fs.statSync(manifest).isDirectory() ? path.join(manifest, "telo.yaml") : manifest;
 }

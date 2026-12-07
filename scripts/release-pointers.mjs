@@ -9,7 +9,7 @@
 // version when no final tag names a higher one in the pointer's scope. Re-running
 // an old publish therefore moves nothing, and a candidate moves no pointer at all.
 //
-// An app image (hub, docker-runner, hub-web, k8s-runner, authoring-agent) has a
+// An app image (hub, hub-web, authoring-agent) has a
 // version of its own, so its `latest` is judged by that, not by the CLI's: it moves
 // when no release tag (`v*`, `modules-*`, `packages-*`) holds a higher version of
 // the image's own version file. The tags are the repo's record of what published,

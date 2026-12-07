@@ -55,7 +55,7 @@ async function start(options: Partial<ShareTunnelOptions> & { provider?: TestCre
   const events: ShareTunnelEvent[] = [];
   const tunnel = startShareTunnel({
     tunnelUrl: relay.tunnelUrl,
-    runnerUrl: RUNNER_URL,
+    resource: RUNNER_URL,
     credentials: provider,
     onEvent: (event) => events.push(event),
     ...options,
@@ -70,7 +70,7 @@ async function connected(ports: SharePort[], options: Partial<ShareTunnelOptions
   const started = await start({ ...options, ports });
   const connection = await started.relay.nextConnection();
   await connection.handshake(1);
-  expect(await connection.nextControl()).toEqual({ type: "ports", ports });
+  expect(await connection.nextControl()).toEqual({ type: "ports", ports: ports.map((port) => ({ hosts: [], ...port })) });
   return { ...started, connection };
 }
 
@@ -183,7 +183,7 @@ describe("forwarding", () => {
 
     tunnel.setPorts(ports);
 
-    expect(await connection.nextControl()).toEqual({ type: "ports", ports });
+    expect(await connection.nextControl()).toEqual({ type: "ports", ports: ports.map((port) => ({ ...port, hosts: [] })) });
     const response = await connection.fetch(visitor(added.port));
     expect(response.body.toString()).toBe("added");
     expect(relay.connections).toHaveLength(1);
@@ -287,7 +287,7 @@ describe("credentials", () => {
 
     expect(auth).toMatchObject({ type: "auth", accessToken: "token-2" });
     expect(warnings(events, "sign-in-required")).toEqual([
-      { type: "warning", reason: "sign-in-required", detail: "", command: `telo auth login --runner ${RUNNER_URL}` },
+      { type: "warning", reason: "sign-in-required", detail: "", command: `telo auth login ${RUNNER_URL}` },
     ]);
     expect(events.at(-1)).toEqual({ type: "renewed", afterWarning: true });
     expect(relay.connections).toHaveLength(1);
@@ -393,7 +393,7 @@ describe("under Bun", () => {
       { type: "connected", epoch: 7, reconnect: false, afterWarning: false },
       {
         outcome: "runner-unsupported",
-        offered: ["telo-share-1"],
+        offered: ["telo-share-2"],
         cause: "protocol-error",
         detail: `a text message over ${TUNNEL_TEXT_MESSAGE_MAX_BYTES} bytes`,
       },

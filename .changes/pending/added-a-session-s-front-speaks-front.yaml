@@ -1,0 +1,13 @@
+units:
+  apps/agent: Added
+body: "A session's front speaks front protocol generation 2 (the agent still speaks
+  generation 1 to fronts an earlier release built, and sends them no new member): an
+  app's desired entry may name an app container's slot supervisor (`slot: { address,
+  token }`), which the front drives over the slot protocol — runs, terminal size and
+  input, output resumed across reconnects, the app's debug stream through the
+  container's port forward — and `desired.agent` runs the session agent, `<command> run
+  --no-input --no-open <source>` on pipes, restarted by the front after 1 s doubling to
+  60 s, restarted at once on a changed member, stopped by `null` and with the session's
+  runs, its output in the front's log, and reported as `agent` events (`running`,
+  `ended`). A run sent in the same burst as the desired state that adds its app is now
+  reported started; it was lost before."

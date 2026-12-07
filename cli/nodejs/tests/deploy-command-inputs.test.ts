@@ -219,6 +219,6 @@ describe("against a host with one project", () => {
     const stderr = run.stderr.join("");
     expect(stderr).toContain("No install command is available yet");
     expect(stderr).toContain("sudo telo-control-plane upgrade --bundle <file>");
-    expect(stderr).not.toContain("Run on the machine for");
+    expect(stderr).not.toContain("awaits its agent");
   });
 });

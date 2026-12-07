@@ -1,5 +1,6 @@
 //! Stock registry clients against the mirror: `docker login`, and `ctr` with a containerd of the test's
 //! own standing in for `ghcr.io`. With `TELO_REQUIRE_DOCKER_TESTS=1` alone; nothing of an engine's is made.
+#![cfg(unix)]
 
 mod support;
 

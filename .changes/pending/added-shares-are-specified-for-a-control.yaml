@@ -1,0 +1,9 @@
+units:
+  packages/runner-protocol: Added
+body: "Shares are specified for a control plane: a share id is 12 of a-z and 0-9, the
+  templates and tunnel URL are under the share target's base domain, and the routes
+  refuse 400 validation_failed, 401, 403 origin_not_allowed, 404 not_found, 404
+  feature_unsupported, 409 share_target_unavailable (new) and 429 too_many_shares, each
+  detail saying what to do; the route table and vectors/problems.json carry them.
+  Breaking: an unknown, deleted or another owner's share answers 404 not_found, and
+  share_not_found is gone."

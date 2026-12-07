@@ -5,6 +5,11 @@ the built-in `bun:sqlite` on Bun. better-sqlite3 is a native addon built for one
 platform and one Node ABI, so the module ships a prebuilt copy per platform in
 its artifact's native layers; a host downloads only the one it runs.
 
+The `linux` `musl` addons are Telo's own build, with the C++ runtime linked in, so they load
+on a bare Alpine that has nothing but musl's libc; how they are made is in the module's
+[design notes](../../docs/design-notes.md#the-musl-addons-are-telos-own-build). The other
+platforms use better-sqlite3's own prebuilds.
+
 ## Supported Node hosts
 
 | OS | Architectures | libc |

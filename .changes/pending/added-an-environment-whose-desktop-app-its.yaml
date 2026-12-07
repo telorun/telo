@@ -1,0 +1,5 @@
+units:
+  apps/control-plane: Added
+body: An environment whose desktop app its user closed is suspended as finished, stays
+  closed through restarts, takes any deployment as a way to open again, and Resume makes
+  a deployment of the current version.

@@ -1,0 +1,4 @@
+units:
+  packages/oci-client: Added
+body: "The Rust crate speaks plain HTTP to every loopback registry: localhost,
+  *.localhost, 127.0.0.0/8 and ::1, a trailing dot and case ignored."

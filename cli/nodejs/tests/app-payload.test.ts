@@ -267,9 +267,7 @@ describe("the carrier's platform", () => {
   });
 
   it("refuses a platform no runtime is published for, before any download", () => {
-    expect(() => assertCarrierExists({ os: "linux", arch: "arm64", libc: "musl" })).toThrow(
-      /no musl runtime/,
-    );
+    expect(() => assertCarrierExists({ os: "linux", arch: "arm64", libc: "musl" })).not.toThrow();
     expect(() => assertCarrierExists({ os: "plan9", arch: "amd64" })).toThrow(/Published platforms/);
   });
 });

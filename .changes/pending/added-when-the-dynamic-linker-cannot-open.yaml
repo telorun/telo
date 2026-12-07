@@ -1,0 +1,6 @@
+units:
+  kernel: Added
+body: "When the dynamic linker cannot open a native file a controller was handed, the
+  failure is ERR_NATIVE_FILE_UNAVAILABLE naming the module, the native: entry's platform
+  and the library the linker reported missing, on glibc and musl alike: the file is the
+  one the failing resource was handed, not one found in the linker's message."

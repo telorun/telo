@@ -4,6 +4,7 @@ import { encodeEvent } from "../src/event-stream.js";
 import { FEATURES, MEDIA_TYPES } from "../src/generated/codes.js";
 import { problem } from "../src/problems.js";
 import type { RequestId } from "../src/requests.js";
+import type { TargetCapability, TargetSession } from "../src/generated/shapes.js";
 import { pageOf, Refusal, TenRequestHost, type Answer, type HandledRequest, type Handler, type HostDescription } from "../src/fixture-host/index.js";
 
 /** A public need of what an environment runs, as `declare` names it. */
@@ -30,6 +31,8 @@ export interface FullHostWorld {
   declare(environmentId: string, runs: { readonly addresses?: readonly DeclaredAddress[]; readonly volumes?: readonly DeclaredVolume[] }): void;
   /** A domain whose proof record the host's DNS checks find. */
   prove(domain: string): void;
+  /** The editor sessions placed on a target, and whether it takes them, replacing what was said before. */
+  sessions(targetId: string, placed: readonly TargetSession[], capability?: TargetCapability): void;
 }
 
 const worlds = new WeakMap<TenRequestHost, FullHostWorld>();
@@ -57,6 +60,7 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
   const addresses = new Map<string, Map<string, any>>();
   const volumes = new Map<string, any>();
   const proven = new Set<string>();
+  const placed = new Map<string, readonly TargetSession[]>();
   let defaultPlacement: any = null;
   const placement = { kind: "target", targetId: host.newId("target"), namespace: null, name: "eu-1", provider: null };
   const option = { placement, limits: { instances: { min: 1, max: 5 }, cpuMillicores: { min: 1, max: 1 }, memoryMiB: { min: 1, max: 1 } }, defaults: { replicas: 1, cpuMillicores: 1, memoryMiB: 1 }, storage: { offerings: [], sizeGib: null, totalGib: null }, allowedNamespaces: [], isDefault: true };
@@ -114,12 +118,12 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
   };
   const versionOf = host.versionOf.bind(host);
   host.versionOf = (choice, app) => {
-    if (choice.type !== "archive") return versionOf(choice, app);
+    if (choice.type !== "archive" && choice.type !== "source") return versionOf(choice, app);
     if (!archives.has(`${app.projectId} ${choice.digest}`)) throw new Refusal("archive_missing", undefined, { extensions: { digest: choice.digest } });
-    return { type: "archive", digest: choice.digest! };
+    return choice.type === "source" ? { type: "source", digest: choice.digest!, archive: null } : { type: "archive", digest: choice.digest! };
   };
   const remove = (environment: any): any => Object.assign(environment, { deletedAt: at(), restorableUntil: new Date(Date.now() + 30 * 86_400_000).toISOString() });
-  const restored = (environment: any): any => Object.assign(environment, { deletedAt: null, restorableUntil: null, suspended: true });
+  const restored = (environment: any): any => Object.assign(environment, { deletedAt: null, restorableUntil: null, suspended: true, suspendedReason: "restored" });
   const challenge = (domain: string) => ({ type: "TXT", name: `_telo.${domain}`, value: `telo-${domain}` });
   const sha = async (bytes: Uint8Array): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   const unzipped = async (bytes: Uint8Array): Promise<Uint8Array | null> => new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer().catch(() => new ArrayBuffer(0)));
@@ -175,7 +179,7 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
   const newVolume = (environment: any, need: string, access: string, sizeGib: number, state: string): any => {
     const made = {
       id: host.newId("volume"), environmentId: environment.id, appId: environment.appId, need, access, sizeGib, capacityGib: null, offering: null,
-      directory: `/var/lib/telo-deploy-agent/volumes/${environment.id}/${need}`, state, detachedAt: null, detachedFrom: null, deletesAt: null, environmentDeletedAt: null, createdAt: at(), updatedAt: at(),
+      directory: `/var/lib/telo-agent/volumes/${environment.id}/${need}`, state, detachedAt: null, detachedFrom: null, deletesAt: null, environmentDeletedAt: null, createdAt: at(), updatedAt: at(),
     };
     volumes.set(made.id, made);
     return made;
@@ -187,6 +191,14 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
     if (environment.currentDeploymentId !== null) environment.configurationChanged = { ...was, volumes: [...new Set([...was.volumes, ...part.volumes])] };
   };
   worlds.set(host, {
+    sessions(targetId, sessions, capability) {
+      const target = collections.targets.get(targetId);
+      if (!target) throw new TypeError(`no target ${targetId}`);
+      placed.set(targetId, sessions);
+      const running = sessions.filter((session) => session.status === "starting" || session.status === "running").length;
+      target.sessions = { max: target.sessions.max, running };
+      if (capability) target.capabilities = { ...target.capabilities, sessions: capability };
+    },
     declare(environmentId, runs) {
       const environment = host.environments.get(environmentId);
       if (!environment) throw new TypeError(`no environment ${environmentId}`);
@@ -370,8 +382,8 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
       const { version, runtime, id } = deployment;
       return deployed(host.deploy(env(request), request.caller, { trigger: "restart", version, runtime, sourceDeploymentId: id }));
     },
-    suspend: (request) => ({ status: 200, body: Object.assign(env(request), { suspended: true }) }),
-    resume: (request) => ({ status: 200, body: Object.assign(env(request), { suspended: false }) }),
+    suspend: (request) => ({ status: 200, body: Object.assign(env(request), { suspended: true, suspendedReason: "requested" }) }),
+    resume: (request) => ({ status: 200, body: Object.assign(env(request), { suspended: false, suspendedReason: null }) }),
     scale: (request) => ({ status: 200, body: Object.assign(env(request), { replicas: request.body.replicas }) }),
     cancelDeployment: ({ parameters }) => {
       const deployment = host.named(host.deployments, parameters.deployment);
@@ -546,18 +558,25 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
     listTeloVersions: (request) => page(request, [{ version: host.telo, kernels: ["node"], stored: true }], { minimum: host.telo }),
     listTargets: (request) => page(request, [...collections.targets.values()], { drivers: request.query.get("cursor") === null ? [] : null }),
     createTarget: ({ body }) => {
-      const made = { id: host.newId("target"), name: body.name, driver: null, settings: {}, facts: {}, credentialsSetAt: null, grants: [], update: "automatic", agent: null, status: "unverified", checkedAt: null, checks: null, capabilities: {}, platform: null, allowedProjectIds: null, allowedNamespaces: null, baseDomains: [], defaultBaseDomain: null, routingAddresses: null, storageOfferings: [], capacity: null, version: 1, createdAt: at(), updatedAt: at(), deletedAt: null, drain: null, forwarding: 0 };
+      const unavailable = (code: string, message: string) => ({ status: "unavailable", code, message });
+      const capabilities = { sessions: unavailable("sessions_unavailable", "no base domain"), desktopHost: unavailable("desktop_host_unavailable", "Only This computer runs desktop apps.") };
+      const made = { id: host.newId("target"), name: body.name, driver: null, isolated: null, settings: {}, facts: {}, credentialsSetAt: null, grants: [], update: "automatic", agent: null, status: "unverified", checkedAt: null, checks: null, capabilities, platform: null, allowedProjectIds: null, allowedNamespaces: null, baseDomains: [], defaultBaseDomain: null, routingAddresses: null, storageOfferings: [], capacity: null, version: 1, createdAt: at(), updatedAt: at(), deletedAt: null, drain: null, forwarding: 0, sessions: { max: 0, running: 0 } };
       collections.targets.set(made.id, made);
       return created(made);
     },
     getTarget: (request) => ({ status: 200, body: collection("targets", "target", request), version: collection("targets", "target", request).version }),
     updateTarget: (request) => {
-      at_(request, collection("targets", "target", request));
-      return changed(collection("targets", "target", request), request.body);
+      const target = collection("targets", "target", request);
+      at_(request, target);
+      const { sessions, ...rest } = request.body;
+      // Lowering the most stops none of those running.
+      if (sessions !== undefined) target.sessions = { max: sessions.max, running: target.sessions.running };
+      return changed(target, rest);
     },
     deleteTarget: (request) => {
       const gone = collection("targets", "target", request);
       collections.targets.delete(gone.id);
+      placed.delete(gone.id);
       // No agent enrolls here, so there is no machine to clean: gone at once.
       return { status: 202, body: { ...gone, deletedAt: at() } };
     },
@@ -571,7 +590,7 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
     createEnrollment: (request) => {
       collection("targets", "target", request);
       const token = enrolled();
-      return { status: 201, body: { token, expiresAt: at(), commands: [{ driver: "docker", command: "curl -fsSL https://telo.example.com/agent/v1/deploy-agent.sh -o deploy-agent.sh && sudo sh deploy-agent.sh" }] } };
+      return { status: 201, body: { token, expiresAt: at(), commands: [{ driver: "docker", command: "curl -fsSL https://telo.example.com/agent/docker.sh -o docker.sh && sudo sh docker.sh" }] } };
     },
     revokeAgent: (request) => (collection("targets", "target", request), { status: 204 }),
     drainTarget: (request) => {
@@ -589,6 +608,7 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
     },
     listTargetEnvironments: (request) => (collection("targets", "target", request), page(request, [])),
     listForwards: (request) => (collection("targets", "target", request), page(request, [])),
+    listTargetSessions: (request) => page(request, [...(placed.get(collection("targets", "target", request).id) ?? [])]),
     listBaseDomains: (request) => page(request, [...collections.baseDomains.values()]),
     createBaseDomain: ({ body: { domain } }) => {
       if ([...collections.baseDomains.values()].some((one) => one.domain === domain)) throw new Refusal("base_domain_in_use");
@@ -624,7 +644,7 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
   audit.push({ id: "aud_0000000000000000000000", at: at(), actor: principal, action: "project.created", target: null, projectId: null, clientAddress: null, userAgent: null, metadata: {} });
   return {
     features,
-    versionTypes: features.includes("archives") ? ["archive", "oci"] : ["oci"],
+    versionTypes: features.includes("archives") ? ["archive", "source", "oci"] : ["oci"],
     authorization: [{ type: "token" }, { type: "id-token", url: `${host.address}/deploy/id-token` }],
     handlers,
     outside: async (request, url) => (url.href === `${host.address}/deploy/id-token` ? new Response(JSON.stringify({ ...problem("unauthorized"), sent: request.method }), { status: 401, headers: { "content-type": MEDIA_TYPES.problem, "www-authenticate": "Bearer" } }) : null),

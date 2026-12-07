@@ -1,0 +1,183 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string", "minLength": 1, "pattern": "^[^@: ]+(:[0-9]+)?(/[^@: ]+)*$" },
+        "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^(sha256:[0-9a-f]{64})?$" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] },
+        "pullSecrets": { "$ref": "#/definitions/secretNames" }
+      }
+    },
+    "enrollment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "token": { "type": "string" },
+        "existingSecret": { "type": "string" },
+        "existingSecretKey": { "type": "string", "minLength": 1 }
+      }
+    },
+    "namespacePrefix": {
+      "type": "string",
+      "maxLength": 20,
+      "pattern": "^[a-z]([a-z0-9-]*[a-z0-9])?$"
+    },
+    "instances": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "architecture": { "enum": ["", "amd64", "arm64"] },
+        "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" } },
+        "tolerations": { "type": "array", "items": { "type": "object" } },
+        "runtimeClassName": { "type": "string" }
+      }
+    },
+    "runtimeImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "repository": { "type": "string" }, "pullSecrets": { "$ref": "#/definitions/secretNames" } }
+    },
+    "routing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["auto", "ingress", "gateway", "none"] },
+        "ingressClassName": { "type": "string" },
+        "ingressTlsSecret": { "type": "string" }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "namespace": { "type": "string" },
+        "create": { "type": "boolean" },
+        "className": { "type": "string" },
+        "dataPlaneNamespaces": { "type": "array", "maxItems": 16, "items": { "type": "string" } }
+      }
+    },
+    "certificates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "http01Issuer": { "type": "string" },
+        "dns01Issuer": { "type": "string" },
+        "internalIssuer": { "type": "string" },
+        "external": { "type": "boolean" }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "storageClass": { "type": "string" } }
+    },
+    "closures": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "storageClass": { "type": "string" },
+        "size": { "type": "string", "pattern": "^([0-9]+(Mi|Gi|Ti))?$" },
+        "accessMode": { "enum": ["", "ReadWriteMany", "ReadWriteOnce"] }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "egressExcept": { "type": "array", "maxItems": 64, "items": { "type": "string" } } }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "memoryMiB": { "type": "integer", "minimum": 1 },
+        "instance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "cpuMillicores": { "type": "integer", "minimum": 1 } }
+        },
+        "preparation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "timeoutSeconds": { "type": "integer", "minimum": 1 },
+            "memoryMiB": { "type": "integer", "minimum": 1 },
+            "cpuMillicores": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "grants": { "type": "array", "uniqueItems": true, "items": { "enum": ["prepare"] } }
+      }
+    },
+    "sessions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["uid", "gid"],
+          "properties": { "uid": { "type": "integer", "minimum": 1 }, "gid": { "type": "integer", "minimum": 0 } }
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["memoryMiB", "cpuMillicores"],
+          "properties": { "memoryMiB": { "type": "integer", "minimum": 1 }, "cpuMillicores": { "type": "integer", "minimum": 1 } }
+        },
+        "containers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max"],
+          "properties": { "max": { "type": "integer", "minimum": 0, "maximum": 18 } }
+        },
+        "storageClass": { "type": "string", "minLength": 1 },
+        "size": { "type": "string", "pattern": "^[0-9]+(Mi|Gi|Ti)$" }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "limits": { "type": "object" }, "requests": { "type": "object" } }
+    },
+    "nodeSelector": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "tolerations": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "controlPlane": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "upstream": { "type": "string", "pattern": "^(|http://[^/?#@]+:[0-9]+|\\{\\{.*\\}\\}.*)$" } }
+    },
+    "agent": {
+      "description": "Removed: `resources`, `nodeSelector` and `tolerations` are top-level values; any key here is refused at render.",
+      "type": "object"
+    },
+    "enabled": {
+      "description": "The condition of the chart where another carries it (`agent.enabled`); this chart reads nothing of it.",
+      "type": "boolean"
+    },
+    "global": {
+      "type": "object"
+    },
+    "update": {
+      "enum": ["automatic", "manual"]
+    }
+  },
+  "definitions": {
+    "secretNames": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "minLength": 1 }
+    }
+  }
+}

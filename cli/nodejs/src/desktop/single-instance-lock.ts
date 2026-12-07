@@ -17,15 +17,15 @@ import { desktopHostDirectory } from "./desktop-app-directory.js";
  * the lock. The wire is JSON lines: one request line `{"type":"show"}`, one
  * response line `{"pid":<n>,"source":"<text>"}`, then the connection closes.
  *
- * **Where the socket lives.** `<app directory>/desktop-host/instance.sock` on
- * Unix, unless that path would exceed the `sun_path` limit (103 bytes, the
+ * **Where the socket lives.** `instance.sock` in the desktop host's directory
+ * (`desktopHostDirectory`: `<app directory>/desktop-host`) on Unix, unless that path would exceed the `sun_path` limit (103 bytes, the
  * smallest of macOS and Linux); then a short deterministic path of the same
  * identifier under the first of `$XDG_RUNTIME_DIR` and the OS temp directory where it fits, in a
  * per-user `telo-desktop-<uid>` directory made `0700`. On Windows
- * `\\.\pipe\telo-desktop-<hash of the identifier and the app directory>`, so the name is per user.
+ * `\\.\pipe\telo-desktop-<hash of the identifier and that directory>`, so the name is per user and per directory.
  *
  * The port file and the webview data are the lock holder's alone: nothing in
- * `desktop-host/` is touched without a {@link HeldInstanceLock}.
+ * the desktop host's directory is touched without a {@link HeldInstanceLock}.
  */
 
 const SUN_PATH_LIMIT = 103;
@@ -33,7 +33,7 @@ const PROBE_TIMEOUT_MS = 5000;
 
 export interface InstanceLockOptions {
   identifier: string;
-  /** The per-user application directory (`userAppDirectory`). */
+  /** The application directory (`desktopAppDirectory`). */
   appDirectory: string;
   /** What this start runs — a manifest path or a packaged app's name — told to a second start. */
   source: string;
@@ -49,7 +49,7 @@ export interface InstanceLockOptions {
 
 export interface HeldInstanceLock {
   readonly acquired: true;
-  /** `<app directory>/desktop-host/`, created `0700`. */
+  /** The desktop host's directory (`desktopHostDirectory`), created `0700`. */
   readonly directory: string;
   /** Stops answering and removes the socket. Idempotent. */
   release(): Promise<void>;
@@ -63,9 +63,10 @@ export interface RunningInstance {
 
 export async function acquireInstanceLock(options: InstanceLockOptions): Promise<HeldInstanceLock | RunningInstance> {
   const platform = options.platform ?? process.platform;
+  const env = options.env ?? process.env;
   const directory = desktopHostDirectory(options.appDirectory);
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const endpoint = lockEndpoint(options.identifier, directory, platform, options.env ?? process.env);
+  const endpoint = lockEndpoint(options.identifier, directory, platform, env);
 
   // A stale socket is removed and listening retried once; a second contention
   // is another start winning the same race, which the probe then reports.

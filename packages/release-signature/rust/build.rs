@@ -14,8 +14,8 @@ fn main() {
     if env::var_os("CARGO_FEATURE_TEST_ROOTS").is_some() {
         eprintln!(
             "telorun-release-signature is built with its `test-roots` feature, which embeds test root keys anyone \
-             can derive, beside TELO_REQUIRE_RELEASE_ROOTS=1. The feature is for `cargo test` only, through a \
-             crate's [dev-dependencies]: build without it."
+             can derive, beside TELO_REQUIRE_RELEASE_ROOTS=1. The feature is for `cargo test` (a \
+             dev-dependency) and for development or CI builds that forward it: build without it."
         );
         process::exit(1);
     }

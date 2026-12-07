@@ -22,7 +22,8 @@ export const LOCAL_KEYS = {
   /** Cross-session UI focus: root dir, open tabs, active view. */
   uiState: "telo-studio:ui-state:v2",
   settings: "telo-studio:settings:v1",
-  /** Accepted runner terms, keyed by runner id. */
+  /** Accepted session terms, keyed by control plane binding (`local`, or the
+   *  address). */
   acceptedTerms: "telo-studio:accepted-terms",
   colorMode: "telo-studio:color-mode",
   previewNoticeDismissed: "telo-studio:preview-notice-dismissed:v1",
@@ -53,9 +54,12 @@ export const LOCAL_PREFIXES = {
   agentComposer: "telo-studio:agent:composer:v1:",
   /** The `telo.version` setting, one per workspace root. */
   teloVersion: "telo-studio:telo-version:v1:",
-  /** A workspace's mode and runner session — `{ mode, workspace, runner?,
-   *  sessionId?, resumeSecret? }` — one entry per workspace root. */
-  session: "telo-studio:session:v1:",
+  /** A workspace's mode, control plane and session — `{ mode, workspace,
+   *  controlPlane?, sessionId?, resume? }` — one entry per workspace root. */
+  session: "telo-studio:session:v2:",
+  /** The entries an earlier Studio kept per runner; rewritten as `session`
+   *  entries and deleted on load (`run/session-entry-migration.ts`). */
+  sessionV1: "telo-studio:session:v1:",
   /** "Always open this app" answers: the tail is `<workspace key>:<app name>`,
    *  both URI-encoded. */
   openApp: "telo-studio:open-app:v1:",
@@ -70,4 +74,11 @@ export const LOCAL_PREFIXES = {
 export const SESSION_PREFIXES = {
   runIoSeq: "telo-studio:run:io-seq:",
   runSseEventId: "telo-studio:run:sse-event-id:",
+} as const;
+
+/** `sessionStorage`, whole keys. */
+export const SESSION_KEYS = {
+  /** A control plane sign-in in progress in this tab — `{ address, state,
+   *  verifier, redirectUri }` — read back when the authorization returns. */
+  controlPlaneSignIn: "telo-studio:control-plane:sign-in:v1",
 } as const;

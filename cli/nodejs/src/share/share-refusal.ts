@@ -1,13 +1,14 @@
 import { SignInError } from "../sign-in/sign-in-error.js";
 
 /** A share command's refusal: printed as `error <code>: <message>` (just `error: <message>`
- *  when it has no code of its own) and ended with exit status 1. */
+ *  when it has no code of its own) and ended with exit status 1, or 2 when the invocation is refused. */
 export class ShareRefusal extends Error {
   constructor(
     readonly refusalCode: string | undefined,
     message: string,
     /** Further lines printed beneath it, indented. */
     readonly hints: readonly string[] = [],
+    readonly exitStatus: number = 1,
   ) {
     super(message);
   }

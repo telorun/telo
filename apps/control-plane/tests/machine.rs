@@ -1,5 +1,6 @@
 //! What an operator does on the machine: backups, the address's authority, tokens, and what becomes of a
 //! database that is away.
+#![cfg(unix)]
 
 mod support;
 
@@ -14,7 +15,7 @@ use telo_control_plane::bounds::{BACKUPS_KEPT, DAY};
 use telo_control_plane::certificate_authority::{
     set_address_certificates, unset_address_certificates, CERTIFICATE_FILE,
 };
-use telo_deploy_agent_protocol::fake_agent::{FakeAgent, FakeAgentOptions};
+use telo_agent_protocol::fake_agent::{FakeAgent, FakeAgentOptions};
 use telorun_deploy_protocol::{decode_token, read_certificates};
 use telorun_http_transport::http::Method;
 use telorun_http_transport::{Body, EgressPolicy, HttpClient, Request};
@@ -90,7 +91,7 @@ async fn every_replica_s_tokens_name_one_authority_wherever_the_store_is() {
     let other = fingerprint(&read_certificates(&theirs).unwrap()[0]);
     assert_eq!(ca(&right).await.unwrap(), other);
     assert_eq!(served(&replica.address).await, (200, theirs.into_bytes()));
-    unset_address_certificates(&replica.host.store).await.unwrap_or_else(|refusal| panic!("{refusal}"));
+    unset_address_certificates(&replica.host.store, &replica.host.tokens, replica.host.studio.url.as_deref()).await.unwrap_or_else(|refusal| panic!("{refusal}"));
     assert_eq!(ca(&left).await.unwrap(), one);
 }
 
@@ -135,7 +136,7 @@ async fn an_agent_learns_a_new_authority_before_the_old_one_goes() {
         assert_eq!(agent.desired().unwrap().control_plane_ca.as_ref(), Some(&named));
         agent.report().await.unwrap();
     }
-    unset_address_certificates(store).await.unwrap_or_else(|refusal| panic!("{refusal}"));
+    unset_address_certificates(store, &running.host.tokens, running.host.studio.url.as_deref()).await.unwrap_or_else(|refusal| panic!("{refusal}"));
     agent.poll().await.unwrap();
     assert_eq!(agent.desired().unwrap().control_plane_ca, None);
     for refused in
@@ -143,6 +144,152 @@ async fn an_agent_learns_a_new_authority_before_the_old_one_goes() {
     {
         assert!(set_address_certificates(store, refused).await.is_err(), "{refused}");
     }
+}
+
+/// A report of the agent of `target` on another machine, asking for an intermediate for `key`.
+fn asking(key: &rcgen::KeyPair) -> telo_agent_protocol::Observed {
+    let documents: Value =
+        serde_json::from_str(include_str!("../../../packages/agent-protocol/conformance/documents.json")).unwrap();
+    let mut observed = documents["documents"]["observed"].clone();
+    let request = rcgen::CertificateParams::default().serialize_request(key).unwrap().pem().unwrap();
+    observed["agent"]["features"] = json!([telo_agent_protocol::EDGE_INTERMEDIATE_FEATURE]);
+    observed["facts"]["edgeIntermediateCsr"] = json!(request);
+    telo_agent_protocol::read_observed(&serde_json::to_vec(&observed).unwrap()).unwrap()
+}
+
+#[tokio::test]
+async fn an_edge_on_another_machine_issues_from_an_intermediate_of_the_pinned_authority() {
+    use telo_control_plane::bounds::{EDGE_INTERMEDIATE_LIFE, EDGE_INTERMEDIATE_RENEWED_WITHIN};
+    use telo_control_plane::edge_intermediates::{of_target, take_request, tend};
+    use telo_control_plane::model::placements::any_target_by_id;
+    use telo_control_plane::{in_read, in_write};
+
+    let running = started(Options { public_url: Some(PRIVATE), ..Options::default() }).await;
+    let (admin, host, store) = (running.admin().await, &running.host, &running.host.store);
+    let root = String::from_utf8(served(&running.address).await.1).unwrap();
+    let made = |name: &'static str, domains: Value| {
+        let admin = &admin;
+        async move { text(&admin.post("targets", json!({ "name": name, "baseDomains": domains })).await.ok(), "id") }
+    };
+    let (remote, local) = (made("eu-1", json!(["lab.internal"])).await, made("local", json!(["home.internal"])).await);
+    let marked: Result<u64, telo_control_plane::error::Failure> =
+        in_write!(store, tx => tx.run("UPDATE targets SET local = 1 WHERE id = ?", telo_control_plane::values![&local]).await);
+    assert_eq!(marked.unwrap(), 1);
+    let key = rcgen::KeyPair::generate().unwrap();
+    let report = asking(&key);
+    let reported = |target: String| {
+        let report = &report;
+        async move {
+            let taken: Result<(), telo_control_plane::error::Failure> = in_write!(store, tx => {
+                let target = any_target_by_id(&tx, &target).await?.unwrap();
+                take_request(&tx, host, &target, report).await
+            });
+            taken.unwrap();
+        }
+    };
+    let head = |target: String| async move {
+        let read: Result<Option<Value>, telo_control_plane::error::Failure> =
+            in_read!(store, tx => of_target(&tx, host, &target).await);
+        read.unwrap()
+    };
+    let tended = || async { tend(host, "test").await.unwrap() };
+
+    // Asked for once, signed at once by the authority tokens name, for the target's base domains alone.
+    reported(remote.clone()).await;
+    let first = head(remote.clone()).await.expect("an intermediate");
+    assert_eq!((&first["issuer"], &first["domains"]), (&json!(root), &json!(["lab.internal"])));
+    let certificate = text(&first, "certificate");
+    // The control plane's own machine keeps the authority it has.
+    reported(local.clone()).await;
+    assert_eq!(head(local.clone()).await, None);
+
+    // Another base domain is another intermediate, for exactly those.
+    let path = format!("targets/{remote}");
+    let version = admin.get(&path).await.ok()["version"].to_string();
+    let headers = [("if-match", format!("\"{version}\""))];
+    let headers = headers.each_ref().map(|(name, value)| (*name, value.as_str()));
+    let domains = json!(["lab.internal", "shop.internal"]);
+    admin.json(Method::PATCH, &path, &headers, json!({ "baseDomains": domains })).await.ok();
+    eventually("the intermediate follows the base domains", || async {
+        tended().await;
+        head(remote.clone()).await.is_some_and(|now| now["domains"] == domains && text(&now, "certificate") != certificate)
+    })
+    .await;
+    let second = text(&head(remote.clone()).await.unwrap(), "certificate");
+
+    // Signed again before it ends, and only then.
+    running.forward(EDGE_INTERMEDIATE_LIFE - EDGE_INTERMEDIATE_RENEWED_WITHIN - DAY);
+    tended().await;
+    assert_eq!(text(&head(remote.clone()).await.unwrap(), "certificate"), second);
+    running.forward(2 * DAY);
+    eventually("the intermediate is signed again before it ends", || async {
+        tended().await;
+        head(remote.clone()).await.is_some_and(|now| text(&now, "certificate") != second)
+    })
+    .await;
+
+    // An authority whose key the store does not hold signs none, and the agent is told so.
+    let theirs = started(Options { public_url: Some(PRIVATE), ..Options::default() }).await;
+    let theirs = String::from_utf8(served(&theirs.address).await.1).unwrap();
+    set_address_certificates(store, &theirs).await.unwrap_or_else(|refusal| panic!("{refusal}"));
+    assert_eq!(head(remote.clone()).await, None);
+    eventually("the intermediate is withdrawn", || async {
+        tended().await;
+        let held: Result<bool, telo_control_plane::error::Failure> = in_read!(store, tx => {
+            tx.exists("SELECT 1 AS found FROM edge_intermediates WHERE certificate IS NOT NULL", telo_control_plane::values![]).await
+        });
+        !held.unwrap()
+    })
+    .await;
+    unset_address_certificates(store, &running.host.tokens, running.host.studio.url.as_deref()).await.unwrap_or_else(|refusal| panic!("{refusal}"));
+    eventually("it is signed again by the installation's own", || async {
+        tended().await;
+        head(remote.clone()).await.is_some()
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn no_target_of_another_machine_holds_the_control_plane_s_host_while_its_authority_signs() {
+    use telo_control_plane::{in_write, values};
+    let running = started(Options { public_url: Some(PRIVATE), ..Options::default() }).await;
+    let (admin, store) = (running.admin().await, &running.host.store);
+    let own = PRIVATE.strip_prefix("https://").unwrap();
+    let pointer = |answer: &support::Answered| (answer.refused().0, answer.body["errors"][0]["pointer"].clone());
+    let made = admin.post("targets", json!({ "name": "eu-0", "baseDomains": ["eu0.internal", own] })).await;
+    assert_eq!(pointer(&made), (422, json!("/body/baseDomains/1")));
+    assert!(made.body["errors"][0]["message"].as_str().unwrap().contains(own));
+    let patch = |target: String, body: Value| {
+        let admin = &admin;
+        async move {
+            let path = format!("targets/{target}");
+            let version = admin.get(&path).await.ok()["version"].to_string();
+            let headers = [("if-match", format!("\"{version}\""))];
+            let headers = headers.each_ref().map(|(name, value)| (*name, value.as_str()));
+            admin.json(Method::PATCH, &path, &headers, body).await
+        }
+    };
+    let remote = support::enrolled(store, &admin, "eu-1").await;
+    assert_eq!(pointer(&patch(remote.clone(), json!({ "baseDomains": [own] })).await), (422, json!("/body/baseDomains/0")));
+    // The control plane's own machine holds it, and gives it to no other by a drain.
+    let local = support::enrolled(store, &admin, "local").await;
+    let marked: Result<u64, telo_control_plane::error::Failure> =
+        in_write!(store, tx => tx.run("UPDATE targets SET local = 1 WHERE id = ?", values![&local]).await);
+    assert_eq!(marked.unwrap(), 1);
+    patch(local.clone(), json!({ "baseDomains": [own] })).await.ok();
+    let drained = admin.json(Method::PUT, &format!("targets/{local}/drain"), &[], json!({ "toTargetId": remote })).await;
+    assert_eq!(pointer(&drained), (422, json!("/body/toTargetId")));
+    assert!(drained.body["errors"][0]["message"].as_str().unwrap().contains(own), "{}", drained.body);
+    patch(local, json!({ "baseDomains": ["home.internal"] })).await.ok();
+    // Under an authority named by `ca set` it may; going back to the installation's own is refused while it does.
+    let theirs = started(Options { public_url: Some(PRIVATE), ..Options::default() }).await;
+    let theirs = String::from_utf8(served(&theirs.address).await.1).unwrap();
+    set_address_certificates(store, &theirs).await.unwrap_or_else(|refusal| panic!("{refusal}"));
+    patch(remote.clone(), json!({ "baseDomains": [own] })).await.ok();
+    let refused = unset_address_certificates(store, &running.host.tokens, running.host.studio.url.as_deref()).await.unwrap_err().to_string();
+    assert!(refused.contains(own), "{refused}");
+    patch(remote, json!({ "baseDomains": ["eu.internal"] })).await.ok();
+    unset_address_certificates(store, &running.host.tokens, running.host.studio.url.as_deref()).await.unwrap_or_else(|refusal| panic!("{refusal}"));
 }
 
 async fn program(variables: Vec<(&'static str, String)>) -> (Program, Client) {
@@ -178,6 +325,51 @@ async fn the_machine_makes_lists_and_ends_tokens() {
     }
     let (shown, output, said) = program.run(&["ca", "show"]);
     assert!(shown && output.is_empty() && said.contains("Public authorities"), "{said}");
+}
+
+#[tokio::test]
+async fn labels_are_reserved_beside_a_serving_control_plane_and_never_twice() {
+    let (mut program, _) = program(Vec::new()).await;
+    let uuid = "550e8400-e29b-41d4-a716-446655440000";
+    let file = format!("q7m2x9k4p1z8\n{uuid}\n\r\n");
+    let (done, output, said) = program.run_with_input(&["labels", "reserve", "--input", "-"], file.as_bytes());
+    assert!(done && output.is_empty(), "{said}");
+    assert_eq!(said.trim(), "Reserved 2 labels; 0 were held already.");
+    let (done, _, said) = program.run_with_input(&["labels", "reserve", "--input", "-"], file.as_bytes());
+    assert!(done, "{said}");
+    assert_eq!(said.trim(), "Reserved 0 labels; 2 were held already.");
+
+    let store = program.store().await;
+    let held: Result<i64, telo_control_plane::error::Failure> = telo_control_plane::in_read!(&store, tx => {
+        let sql = "SELECT CAST(count(*) AS bigint) AS found FROM labels WHERE label IN ('q7m2x9k4p1z8', ?)";
+        tx.get(sql, telo_control_plane::values![uuid]).await?.unwrap().take("found")
+    });
+    assert_eq!(held.unwrap(), 2);
+    let audited: Result<Vec<String>, telo_control_plane::error::Failure> = telo_control_plane::in_read!(&store, tx => {
+        let sql = "SELECT metadata_json FROM audit_entries WHERE action = 'label.reserved'";
+        let mut found = Vec::new();
+        for mut row in tx.all(sql, telo_control_plane::values![]).await? {
+            found.push(row.take::<String>("metadata_json")?);
+        }
+        Ok(found)
+    });
+    assert_eq!(audited.unwrap(), [json!({ "count": 2 }).to_string()]);
+    store.close().await;
+
+    // A line that is no label stops it, after the lines before it were reserved.
+    let (done, _, said) = program.run_with_input(&["labels", "reserve", "--input", "-"], b"aaa1\nbbb2\nBad_Id\nccc3\n");
+    assert!(!done);
+    assert!(said.contains("line 3: \"Bad_Id\" is no label"), "{said}");
+    assert!(said.contains("0 labels before it were reserved"), "{said}");
+    // A chunk is written whole or not at all: the lines of the chunks before the bad one are kept.
+    let many: String = (0..telo_control_plane::bounds::RESERVED_LABELS_PER_WRITE).map(|at| format!("n{at}\n")).collect();
+    let (done, _, said) = program.run_with_input(&["labels", "reserve", "--input", "-"], format!("{many}Bad_Id\n").as_bytes());
+    assert!(!done && said.contains("line 1001: \"Bad_Id\"") && said.contains("1000 labels before it"), "{said}");
+    let (done, _, said) = program.run_with_input(&["labels", "reserve", "a--b"], b"");
+    assert!(!done && said.contains("argument 1: \"a--b\" is no label"), "{said}");
+    let (done, _, said) = program.run(&["labels", "reserve", "ddd4", "eee5"]);
+    assert!(done && said.trim() == "Reserved 2 labels; 0 were held already.", "{said}");
+    program.stop();
 }
 
 #[tokio::test]
@@ -368,6 +560,46 @@ async fn the_machine_s_own_agent_enrolls_by_a_token_kept_in_a_file_until_it_work
     .await;
 }
 
+#[tokio::test]
+async fn a_control_plane_told_its_local_target_makes_it_at_start_and_tells_its_agent_where_it_is_answered() {
+    use telo_control_plane::local_target::enrollment_token_file;
+    let mut options = Options::on(None);
+    options.variables.extend([
+        ("TELO_CONTROL_PLANE_LOCAL_TARGET", "box".to_owned()),
+        ("TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN", "box.example.com".to_owned()),
+        ("TELO_CONTROL_PLANE_STUDIO_URL", "https://studio.example.org".to_owned()),
+    ]);
+    let running = started(options).await;
+    let admin = running.admin().await;
+    let targets = admin.get("targets").await.ok();
+    let target = &targets["items"][0];
+    assert_eq!((text(target, "name"), &target["baseDomains"]), ("box".to_owned(), &json!(["box.example.com"])));
+    let file = enrollment_token_file(&running.state);
+    eventually("serve keeps the local agent's token", || async { file.exists() }).await;
+    let token = std::fs::read_to_string(&file).unwrap();
+    let options = FakeAgentOptions { features: vec!["controlPlaneHosts".to_owned()], ..FakeAgentOptions::default() };
+    let mut agent = FakeAgent::enroll(HttpClient::tcp(None, EgressPolicy::open()), token.trim(), options).await.unwrap();
+    agent.poll().await.unwrap();
+    let hosts = agent.desired().unwrap().control_plane_hosts.clone();
+    assert_eq!(hosts, Some(vec!["localhost".to_owned(), "studio.example.org".to_owned()]));
+    // Another target's agent is told none.
+    let mut other = support::enrolled_agent(&admin, "eu-1", FakeAgentOptions { features: vec!["controlPlaneHosts".to_owned()], ..FakeAgentOptions::default() }).await;
+    other.poll().await.unwrap();
+    assert_eq!(other.desired().unwrap().control_plane_hosts, None);
+    // Started again with another name, it makes none: one target is local.
+    let state = running.state.clone();
+    let kept = running.killed().await;
+    let mut again = Options::on(None);
+    again.state = Some(state);
+    again.variables.push(("TELO_CONTROL_PLANE_LOCAL_TARGET", "other".to_owned()));
+    let running = started(again).await;
+    let listed = running.admin().await.get("targets").await.ok();
+    let mut names: Vec<String> = listed["items"].as_array().unwrap().iter().map(|item| text(item, "name")).collect();
+    names.sort();
+    assert_eq!(names, ["box", "eu-1"]);
+    drop(kept);
+}
+
 /// A plain ustar archive, as a bundle is.
 fn ustar(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
     let mut tar = Vec::new();
@@ -505,4 +737,106 @@ fn a_release_is_laid_down_only_as_its_signature_says_and_one_rename_makes_it_cur
     std::fs::create_dir_all(state.join("db")).unwrap();
     remove(&into, Some(&state)).unwrap();
     assert_eq!(std::fs::read_dir(&into).unwrap().count() + std::fs::read_dir(&state).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn no_target_of_another_machine_holds_the_studio_host_while_the_installation_authority_signs() {
+    let studio = "studio.apps.lab.internal";
+    let variables = vec![("TELO_CONTROL_PLANE_STUDIO_URL", format!("https://{studio}"))];
+    let running = started(Options { public_url: Some(PRIVATE), variables, ..Options::default() }).await;
+    let (admin, store) = (running.admin().await, &running.host.store);
+    let made = admin.post("targets", json!({ "name": "eu-0", "baseDomains": ["eu0.internal", studio] })).await;
+    assert_eq!(made.refused().0, 422);
+    assert_eq!(made.body["errors"][0]["pointer"], json!("/body/baseDomains/1"));
+    assert!(made.body["errors"][0]["message"].as_str().unwrap().contains(studio));
+    // Held under a named authority, going back to the installation's own is refused.
+    let remote = support::enrolled(store, &admin, "eu-1").await;
+    let theirs = started(Options { public_url: Some(PRIVATE), ..Options::default() }).await;
+    let theirs = String::from_utf8(served(&theirs.address).await.1).unwrap();
+    set_address_certificates(store, &theirs).await.unwrap_or_else(|refusal| panic!("{refusal}"));
+    let path = format!("targets/{remote}");
+    let version = admin.get(&path).await.ok()["version"].to_string();
+    let headers = [("if-match", format!("\"{version}\""))];
+    let headers = headers.each_ref().map(|(name, value)| (*name, value.as_str()));
+    admin.json(Method::PATCH, &path, &headers, json!({ "baseDomains": [studio] })).await.ok();
+    let refused = unset_address_certificates(store, &running.host.tokens, running.host.studio.url.as_deref()).await.unwrap_err();
+    assert!(refused.to_string().contains(studio), "{refused}");
+}
+
+fn restarted(state: &Path, studio: &str) -> Options {
+    let variables =
+        vec![("TELO_CONTROL_PLANE_ENCRYPTION_KEY", ENCRYPTION_KEY.to_owned()), ("TELO_CONTROL_PLANE_STUDIO_URL", studio.to_owned())];
+    Options { public_url: Some(PRIVATE), state: Some(state.to_owned()), variables, ..Options::default() }
+}
+
+fn with_key(state: &Path) -> Options {
+    let variables = vec![("TELO_CONTROL_PLANE_ENCRYPTION_KEY", ENCRYPTION_KEY.to_owned())];
+    Options { public_url: Some(PRIVATE), state: Some(state.to_owned()), variables, ..Options::default() }
+}
+
+#[tokio::test]
+async fn a_studio_url_named_after_a_target_holds_its_host_or_a_label_refuses_the_start() {
+    use telo_control_plane::{in_write, values};
+    let studio = "studio.apps.lab.internal";
+    let url = format!("https://{studio}");
+
+    // A target of another machine already holds the Studio's host as a base domain.
+    let directory = support::state_dir();
+    let running = started(with_key(directory.path())).await;
+    let admin = running.admin().await;
+    let made = admin.post("targets", json!({ "name": "eu-1", "baseDomains": [studio] })).await;
+    assert_eq!(made.status, 201, "{}", made.body);
+    stopped(running).await;
+    let refused = Running::start(restarted(directory.path(), &url)).await.err().expect("the start is refused");
+    assert!(refused.to_string().contains(studio), "{refused}");
+
+    // An environment, session, share or edge already holds the Studio host's first label.
+    let directory = support::state_dir();
+    let running = started(with_key(directory.path())).await;
+    let admin = running.admin().await;
+    let target = text(&admin.post("targets", json!({ "name": "eu-2" })).await.ok(), "id");
+    let kept: Result<u64, telo_control_plane::error::Failure> = in_write!(&running.host.store, tx => {
+        tx.run("INSERT INTO labels (label, created_at) VALUES ('studio', 1) ON CONFLICT (label) DO NOTHING", values![]).await?;
+        tx.run("DELETE FROM edge_labels WHERE target_id = ?", values![&target]).await?;
+        tx.run("INSERT INTO edge_labels (target_id, label, created_at) VALUES (?, 'studio', 1)", values![&target]).await
+    });
+    assert_eq!(kept.unwrap(), 1);
+    stopped(running).await;
+    let refused = Running::start(restarted(directory.path(), &url)).await.err().expect("the start is refused");
+    let refused = refused.to_string();
+    assert!(refused.contains("studio") && refused.contains("a target's edge"), "{refused}");
+}
+
+#[tokio::test]
+async fn an_intermediate_is_signed_again_when_the_studio_url_makes_it_exclude_another_host() {
+    use telo_control_plane::edge_intermediates::{of_target, take_request, tend};
+    use telo_control_plane::model::placements::any_target_by_id;
+    use telo_control_plane::{in_read, in_write};
+
+    let directory = support::state_dir();
+    let running = started(with_key(directory.path())).await;
+    let (admin, host) = (running.admin().await, &running.host);
+    let remote = text(&admin.post("targets", json!({ "name": "eu-1", "baseDomains": ["apps.lab.internal"] })).await.ok(), "id");
+    let report = asking(&rcgen::KeyPair::generate().unwrap());
+    let taken: Result<(), telo_control_plane::error::Failure> = in_write!(&host.store, tx => {
+        let target = any_target_by_id(&tx, &remote).await?.unwrap();
+        take_request(&tx, host, &target, &report).await
+    });
+    taken.unwrap();
+    let head = |running: &Running| {
+        let (host, remote) = (std::sync::Arc::clone(&running.host), remote.clone());
+        async move {
+            let read: Result<Option<Value>, telo_control_plane::error::Failure> =
+                in_read!(&host.store, tx => of_target(&tx, &host, &remote).await);
+            text(&read.unwrap().expect("an intermediate"), "certificate")
+        }
+    };
+    let before = head(&running).await;
+    stopped(running).await;
+
+    // Restarted with a Studio below the base domain: nothing is signed for it, the next tend signs again.
+    let running = started(restarted(directory.path(), &format!("https://studio.apps.lab.internal"))).await;
+    assert_eq!(head(&running).await, before);
+    tend(&running.host, "test").await.unwrap();
+    assert_ne!(head(&running).await, before);
 }

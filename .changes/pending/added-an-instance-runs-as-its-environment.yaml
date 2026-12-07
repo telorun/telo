@@ -1,0 +1,6 @@
+units:
+  apps/agent: Added
+body: An instance runs as its environment's uid once nothing else mounts its volumes,
+  which are given to it first, and as the volume's current owner while another instance
+  of the same version mounts them, so recreating an instance or scaling up never needs a
+  handover; the choice is recorded before the instance exists.

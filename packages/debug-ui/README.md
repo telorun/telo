@@ -25,7 +25,7 @@ package re-exports its types. A stream carries two frame kinds: `kind: "event"`
 (kernel events) and `kind: "log"` (stdout/stderr lines).
 
 This package is a **consumer**: it parses events, it never produces them. It has
-no Node-only dependency (no `fs`/`http`, not `@telorun/runner-core`) so it runs
+no Node-only dependency (no `fs`/`http`, not a runner package) so it runs
 in any browser and in the editor webview.
 
 ## Why it's shaped this way

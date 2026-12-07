@@ -68,6 +68,7 @@ open_words! {
     pub enum DiscoveryVersionType {
         Archive = "archive",
         Oci = "oci",
+        Source = "source",
     }
 }
 
@@ -80,6 +81,9 @@ pub struct Discovery {
     pub address: String,
     /// Every generation served.
     pub generations: Vec<DiscoveryGeneration>,
+    /// Where the host serves the runner protocol (editor sessions), of the address's origin and ending in `/`; with the feature `sessions`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner: Option<String>,
     /// What to call the host.
     pub name: String,
     /// The host's own version; for display only.
@@ -694,6 +698,14 @@ pub struct ConfigurationChange {
 }
 
 open_words! {
+    pub enum EnvironmentSuspendedReason {
+        Requested = "requested",
+        Restored = "restored",
+        Finished = "finished",
+    }
+}
+
+open_words! {
     pub enum EnvironmentHealth {
         Unknown = "unknown",
         Healthy = "healthy",
@@ -737,6 +749,8 @@ pub struct Environment {
     /// Null where the host fixes them.
     pub timeouts: Option<Timeouts>,
     pub suspended: bool,
+    /// Why it is suspended: `requested` by `suspend`, `restored` by a restore, `finished` because its app ended by itself on a desktop and the user closed it. Null exactly when `suspended` is false.
+    pub suspended_reason: Option<EnvironmentSuspendedReason>,
     pub health: EnvironmentHealth,
     pub health_checked_at: Option<Timestamp>,
     /// Whether what runs has the instances asked for.
@@ -891,11 +905,21 @@ pub struct OciVersion {
     pub integrity: Option<String>,
 }
 
+/// A source archive of the project, built by the deployment's telo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceVersion {
+    pub digest: Digest,
+    /// The application archive built from it, null until it is built.
+    pub archive: Option<Digest>,
+}
+
 open_union! {
     /// What is deployed.
     pub enum Version by "type" {
         Archive(ArchiveVersion) = "archive",
         Oci(OciVersion) = "oci",
+        Source(SourceVersion) = "source",
     }
 }
 
@@ -918,6 +942,12 @@ pub struct OciVersionChoice {
     pub integrity: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SourceVersionChoice {
+    pub digest: Digest,
+}
+
 /// A version, as a request names it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -926,6 +956,8 @@ pub enum VersionChoice {
     Archive(ArchiveVersionChoice),
     #[serde(rename = "oci")]
     Oci(OciVersionChoice),
+    #[serde(rename = "source")]
+    Source(SourceVersionChoice),
 }
 
 /// A runtime, as a request names it.
@@ -946,13 +978,14 @@ pub struct ImageArtifact {
     pub digest: Digest,
 }
 
-/// An executable of the signed release.
+/// The `cli` file of the signed release for one operating system, one per file it lists.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BinaryArtifact {
     pub file: String,
     pub os: String,
     pub arch: String,
+    /// `gnu` or `musl` for linux, null for any other operating system.
     pub libc: Option<String>,
     /// 64 lowercase hex digits.
     pub sha256: String,
@@ -1052,6 +1085,15 @@ pub struct Diagnostic {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     pub message: String,
+    /// Where it is: a `/`-separated path relative to the version's tree as the build was given it, never absolute and never holding `..`. With `line` and `column`, or none of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+    /// 1-based.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<i64>,
+    /// 1-based.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<i64>,
 }
 
 /// Why a deployment failed.
@@ -1898,6 +1940,8 @@ pub struct Target {
     pub name: DisplayName,
     /// Null until an agent enrolled or one was named.
     pub driver: Option<String>,
+    /// Whether its driver keeps each environment and session apart from every other and from the machine; null until an agent said.
+    pub isolated: Option<bool>,
     /// Validated by the driver's `settingsSchema`.
     pub settings: Map<String, Value>,
     /// What the driver reports of the machine or cluster.
@@ -1912,7 +1956,7 @@ pub struct Target {
     pub status: TargetStatus,
     pub checked_at: Option<Timestamp>,
     pub checks: Option<Vec<TargetCheck>>,
-    /// By name: `logs`, `routing`, `storage`.
+    /// By name: `logs`, `routing`, `storage`, `sessions` (whether it takes editor sessions; `sessions_unavailable`), `shares` (whether it routes the hosts of shared runs to a share relay; `shares_unavailable`), `desktopHost` (whether it runs desktop apps; `desktop_host_unavailable`), `machinePorts` (whether a need with no base domain is given a port of the machine; unavailable where only hosts are answered, its message saying what to configure).
     pub capabilities: BTreeMap<String, TargetCapability>,
     /// What it runs.
     pub platform: Option<TargetPlatform>,
@@ -1935,6 +1979,9 @@ pub struct Target {
     pub drain: Option<TargetDrain>,
     /// Addresses it still forwards, what `listForwards` lists: each until it has led elsewhere for longer than the longest time an answer for it may be kept, plus 30 seconds, and a port of the machine until the target is deleted.
     pub forwarding: i64,
+    /// With the feature `sessions`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessions: Option<TargetSessions>,
 }
 
 /// Targets.
@@ -2009,6 +2056,9 @@ pub struct UpdateTarget {
     pub grants: Option<Vec<UpdateTargetGrant>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update: Option<UpdateTargetUpdate>,
+    /// Needs the feature `sessions`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessions: Option<SetTargetSessions>,
 }
 
 /// A test that was asked for; the target's `checkedAt` passes `requestedAt` when it is over.
@@ -2185,7 +2235,7 @@ pub struct OidcTrust {
     pub name: DisplayName,
     /// Exactly the token's `iss`.
     pub issuer: String,
-    /// Each claim and the values it may have, exactly.
+    /// Each claim and the values it may have, exactly; with none, every token of the issuer.
     pub claims: BTreeMap<String, Vec<String>>,
     /// The issuer's keys (RFC 7517), for one the host cannot reach; its discovery document when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2194,7 +2244,7 @@ pub struct OidcTrust {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ca: Option<String>,
     pub role: Role,
-    /// Every project when left out.
+    /// Every project when left out; none when empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projects: Option<Vec<Id>>,
     /// Every stage when left out; naming a protected one admits it.
@@ -2339,6 +2389,55 @@ pub struct Forward {
 #[serde(rename_all = "camelCase")]
 pub struct ForwardPage {
     pub items: Vec<Forward>,
+    /// The cursor of the next page, null on the last.
+    pub next_cursor: Option<String>,
+}
+
+/// How many editor sessions a target takes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetSessions {
+    /// The most that run there at once; 0 takes none. Lowering it stops none.
+    pub max: i64,
+    /// Those running there now.
+    pub running: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetTargetSessions {
+    /// The most that run there at once; 0 takes none, and lowering it stops none.
+    pub max: i64,
+}
+
+open_words! {
+    pub enum TargetSessionStatus {
+        Starting = "starting",
+        Running = "running",
+        Suspended = "suspended",
+        Failed = "failed",
+    }
+}
+
+/// An editor session placed on a target.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetSession {
+    /// The session's id, the first label of its hosts.
+    pub id: String,
+    pub workspace: String,
+    /// The account that holds it.
+    pub owner: Principal,
+    pub status: TargetSessionStatus,
+    pub created_at: Timestamp,
+    pub last_active_at: Timestamp,
+}
+
+/// Sessions on a target.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetSessionPage {
+    pub items: Vec<TargetSession>,
     /// The cursor of the next page, null on the last.
     pub next_cursor: Option<String>,
 }
@@ -2715,6 +2814,18 @@ impl Shape for Forward {
 impl Shape for ForwardPage {
     const SCHEMA: &'static SchemaNode = &super::definitions::FORWARD_PAGE;
 }
+impl Shape for TargetSessions {
+    const SCHEMA: &'static SchemaNode = &super::definitions::TARGET_SESSIONS;
+}
+impl Shape for SetTargetSessions {
+    const SCHEMA: &'static SchemaNode = &super::definitions::SET_TARGET_SESSIONS;
+}
+impl Shape for TargetSession {
+    const SCHEMA: &'static SchemaNode = &super::definitions::TARGET_SESSION;
+}
+impl Shape for TargetSessionPage {
+    const SCHEMA: &'static SchemaNode = &super::definitions::TARGET_SESSION_PAGE;
+}
 
 /// A body read as the shape of its definition and written back.
 #[cfg(test)]
@@ -2847,6 +2958,10 @@ pub(crate) fn round_trip(name: &str, value: Value) -> Option<Result<Value, Vec<c
         "TargetEnvironmentPage" => of::<TargetEnvironmentPage>(value),
         "Forward" => of::<Forward>(value),
         "ForwardPage" => of::<ForwardPage>(value),
+        "TargetSessions" => of::<TargetSessions>(value),
+        "SetTargetSessions" => of::<SetTargetSessions>(value),
+        "TargetSession" => of::<TargetSession>(value),
+        "TargetSessionPage" => of::<TargetSessionPage>(value),
         _ => return None,
     })
 }

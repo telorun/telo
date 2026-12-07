@@ -1,0 +1,101 @@
+{{- $pin := include "telo-agent.pin" . | fromJson }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "telo-agent.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "telo-agent.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "telo-agent.labels" . | nindent 8 }}
+        deploy.telo.run/role: agent
+      annotations:
+        deploy.telo.run/image: {{ $pin.image | quote }}
+        deploy.telo.run/release: {{ $pin.release | quote }}
+        checksum/config: {{ include "telo-agent.config" . | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 60
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      nodeSelector:
+        kubernetes.io/os: linux
+        {{- with .Values.nodeSelector }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent
+          image: {{ $pin.image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: TELO_AGENT_DRIVER
+              value: kubernetes
+            - name: TELO_AGENT_IMAGE
+              valueFrom:
+                fieldRef:
+                  fieldPath: "metadata.annotations['deploy.telo.run/image']"
+            - name: TELO_AGENT_CONFIG
+              value: /etc/telo-agent/config/config.yaml
+            - name: TELO_AGENT_TOKEN_FILE
+              value: /etc/telo-agent/enrollment/{{ include "telo-agent.enrollmentKey" . }}
+          ports:
+            - { name: health, containerPort: {{ include "telo-agent.readinessPort" . }}, protocol: TCP }
+            - { name: relay, containerPort: {{ include "telo-agent.relayPort" . }}, protocol: TCP }
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: {{ include "telo-agent.readinessPort" . }}
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/telo-agent/config, readOnly: true }
+            - { name: enrollment, mountPath: /etc/telo-agent/enrollment, readOnly: true }
+            - { name: state, mountPath: /var/lib/telo-agent }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}
+        - name: enrollment
+          secret:
+            secretName: {{ include "telo-agent.enrollmentSecret" . }}
+        - name: state
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

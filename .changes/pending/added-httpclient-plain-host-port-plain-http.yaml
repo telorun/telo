@@ -1,0 +1,4 @@
+units:
+  packages/http-transport: Added
+body: "`HttpClient::plain(host, port)`: plain HTTP/1.1 over TCP to one host and port,
+  whatever a URL names."

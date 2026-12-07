@@ -1,0 +1,10 @@
+units:
+  cli: Added
+body: "'telo deploy build --contract 2' requires '--root <dir>', the absolute root of
+  the tree it is given: the manifest must lie inside it (else exit 2, as for a missing
+  --root), every diagnostic's file is relative to it and a lockfile search never climbs
+  above it. 'telo deploy' passes its own workspace root (else the manifest's directory).
+  'telo deploy prepare' places diagnostics relative to '<dir>/app' and gives one
+  reported outside it (a cached module, a pinned reference) no file, line or column.
+  Generation 1 keeps placing them against the workspace root, else the manifest's
+  directory."

@@ -13,7 +13,10 @@
 //
 // Usage:
 //   node scripts/release-signing.mjs payload --product <telo|control-plane> --version <v>
-//        --images <images.json> --files <dir> [--upstream <upstream-releases.json>] --out <payload.json>
+//        --images <images.json> --files <dir> [--upstream <upstream-releases.json>] [--release-generation <1|2>]
+//        --out <payload.json>
+//     --release-generation picks the payload generation written: 1 (the default) lists a file with no `libc`,
+//     2 lists `libc` on every file with an `os`. Flip it to 2 only once every reader of the release accepts 2.
 //     images.json: [{ "role": "runtime", "reference": "docker.io/telorun/node:<v>-slim[@sha256:…]",
 //                     "libc": "gnu" | null, "abi"?: "node-137" }]
 //   node scripts/release-signing.mjs sign --payload <payload.json> --out <dir>
@@ -32,25 +35,35 @@ const INDEX_TYPES = ["application/vnd.oci.image.index.v1+json", "application/vnd
 
 /**
  * What a file of product `telo` is to its payload, or null when the release lists it not:
- * a standalone CLI archive `telo-<v>-<os>-<arch>[-<libc>].tar.gz|zip` (role `cli`), or the
- * archive for the one platform with no binary, run by the host's Node (role `cli-node`).
+ * a standalone CLI archive `telo-<v>-<os>-<arch>[-<libc>].tar.gz|zip` (role `cli`).
  * Installers, checksums and the desktop host are assets of the GitHub release alone.
  */
 export function teloFile(name, version) {
-  if (name === `telo-${version}-linux-arm64-musl-node.tar.gz`) return { role: "cli-node", os: "linux", arch: "arm64" };
   const escaped = version.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
-  const match = new RegExp(`^telo-${escaped}-(linux|darwin|windows)-(amd64|arm64)(?:-(?:gnu|musl))?\\.(?:tar\\.gz|zip)$`).exec(name);
-  return match ? { role: "cli", os: match[1], arch: match[2] } : null;
+  const match = new RegExp(`^telo-${escaped}-(linux|darwin|windows)-(amd64|arm64)(?:-(gnu|musl))?\\.(?:tar\\.gz|zip)$`).exec(name);
+  return match ? { role: "cli", os: match[1], arch: match[2], libc: match[1] === "linux" ? (match[3] ?? "gnu") : null } : null;
 }
 
 /** The files of product `control-plane`, each with its role. */
 export const CONTROL_PLANE_FILES = {
   "control-plane.sh": "install",
   "compose.yaml": "compose",
-  "deploy-agent.sh": "agent-install",
+  "docker.sh": "agent-install",
+  "install.sh": "agent-install",
   "telo-control-plane": "host-command",
   THIRD_PARTY_NOTICES: "notices",
 };
+
+/** The native agent's programs a control-plane release carries, by name: the executable, its checksums, and the proxy's and the certificate client's archives. */
+export function agentFile(name, version) {
+  if (name === "checksums.txt") return { role: "agent-checksums" };
+  const escaped = version.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  const executable = new RegExp(`^telo-agent-${escaped}-linux-(amd64|arm64)$`).exec(name);
+  if (executable) return { role: "agent", os: "linux", arch: executable[1], libc: "gnu" };
+  const archive = /^(caddy_[0-9][0-9A-Za-z.-]*|lego_v[0-9][0-9A-Za-z.-]*)_linux_(amd64|arm64)\.tar\.gz$/.exec(name);
+  if (archive) return { role: archive[1].startsWith("caddy") ? "deploy-proxy" : "acme-client", os: "linux", arch: archive[2], libc: null };
+  return null;
+}
 
 /** A file as the payload lists it. */
 export function fileEntry(name, bytes, attributes) {
@@ -59,6 +72,7 @@ export function fileEntry(name, bytes, attributes) {
     role: attributes.role,
     ...(attributes.os ? { os: attributes.os } : {}),
     ...(attributes.arch ? { arch: attributes.arch } : {}),
+    ...(attributes.os ? { libc: attributes.libc ?? null } : {}),
     bytes: bytes.length,
     sha256: createHash("sha256").update(bytes).digest("hex"),
   };
@@ -70,7 +84,12 @@ export function productFiles({ product, version, directory }) {
   if (product === "control-plane") {
     const missing = Object.keys(CONTROL_PLANE_FILES).filter((name) => !names.includes(name));
     if (missing.length > 0) throw new Error(`${directory} holds no ${missing.join(", ")}, which every control-plane release lists.`);
-    return Object.entries(CONTROL_PLANE_FILES).map(([name, role]) => fileEntry(name, readFileSync(join(directory, name)), { role }));
+    const listed = Object.entries(CONTROL_PLANE_FILES).map(([name, role]) => fileEntry(name, readFileSync(join(directory, name)), { role }));
+    const programs = names.flatMap((name) => {
+      const attributes = agentFile(name, version);
+      return attributes ? [fileEntry(name, readFileSync(join(directory, name)), attributes)] : [];
+    });
+    return [...listed, ...programs];
   }
   const files = names.flatMap((name) => {
     const attributes = teloFile(name, version);
@@ -119,15 +138,15 @@ export async function releaseImages(wanted, options = {}) {
   return images;
 }
 
-/** The upstream images the agent runs, as `apps/deploy-agent/upstream-releases.json` pins them. */
+/** The upstream images the agent runs, as `apps/agent/upstream-releases.json` pins them. */
 export function upstreamImages(text) {
   return JSON.parse(text).images.map(({ role, repository, tag, digest, platforms }) => ({ role, repository, tag, digest, platforms }));
 }
 
 /** The generations of the agent protocol the control plane serves: the crate's own. */
 export function agentGenerations(read = (file) => readFileSync(join(ROOT, file), "utf8")) {
-  const found = /^pub const GENERATION: u64 = (\d+);$/m.exec(read("packages/deploy-agent-protocol/src/common.rs"));
-  if (!found) throw new Error("packages/deploy-agent-protocol/src/common.rs declares no GENERATION.");
+  const found = /^pub const GENERATION: u64 = (\d+);$/m.exec(read("packages/agent-protocol/src/common.rs"));
+  if (!found) throw new Error("packages/agent-protocol/src/common.rs declares no GENERATION.");
   return [Number(found[1])];
 }
 
@@ -138,17 +157,20 @@ export function deployContracts(read = (file) => readFileSync(join(ROOT, file), 
   return found[1].split(",").map((generation) => Number(generation.trim()));
 }
 
-/** The payload, validated as a verifier will read it. */
-export function releasePayload({ product, version, publishedAt, images, files, contracts, generations }) {
-  return signature.validateReleasePayload({
-    release: 1,
+/** The payload as written, validated as a verifier will read it; generation 1 omits each file's `libc`. */
+export function releasePayload({ product, version, publishedAt, images, files, contracts, generations, generation = 1 }) {
+  if (generation !== 1 && generation !== 2) throw new Error(`--release-generation is ${generation}; use 1 or 2.`);
+  const payload = {
+    release: generation,
     product,
     version,
     publishedAt,
     images,
-    files,
+    files: generation === 1 ? files.map(({ libc, ...file }) => file) : files,
     ...(product === "telo" ? { contracts: { deploy: contracts } } : { agentGenerations: generations }),
-  });
+  };
+  signature.validateReleasePayload(payload);
+  return payload;
 }
 
 /** `release.dsse.json` of `payload`, signed by the key whose seed is `seed`. */
@@ -179,6 +201,7 @@ async function main() {
       publishedAt: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
       images,
       files: productFiles({ product, version, directory: argument(args, "files") }),
+      generation: Number(argument(args, "release-generation", false) ?? 1),
       ...(product === "telo" ? { contracts: deployContracts() } : { generations: agentGenerations() }),
     });
     writeFileSync(argument(args, "out"), `${JSON.stringify(payload, null, 2)}\n`);

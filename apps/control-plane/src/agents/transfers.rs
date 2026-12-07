@@ -1,16 +1,16 @@
-//! Archives to prepare from, and closures: read by the agents they are for, stored by whoever was given the
-//! work first. No Node twin.
+//! Archives to prepare and sources to build from, closures and built archives: read by the agents they are for,
+//! stored by whoever was given the work first. No Node twin.
 
 use std::sync::Arc;
 
 use serde_json::Value;
-use telo_deploy_agent_protocol::{
-    parse_fencing_token, ClosurePlatform, ClosureStored, CLOSURE_DIGEST_HEADER, CLOSURE_MEDIA_TYPE,
-    FENCING_TOKEN_HEADER,
+use telo_agent_protocol::{
+    parse_fencing_token, BuildStored, ClosurePlatform, ClosureStored, PreparedVersion, Runtime, ARCHIVE_DIGEST_HEADER,
+    CLOSURE_DIGEST_HEADER, CLOSURE_MEDIA_TYPE, FENCING_TOKEN_HEADER,
 };
-use telorun_application_archive::{ArchiveEvent, ArchiveReader, UnpackOptions, CLOSURE_BOUNDS};
+use telorun_application_archive::{ArchiveEvent, ArchiveReader, UnpackOptions, APPLICATION_BOUNDS, CLOSURE_BOUNDS};
 use telorun_deploy_protocol::shapes::{Role, TargetGrant};
-use telorun_deploy_protocol::{ProblemCode, ARCHIVE_MEDIA_TYPE};
+use telorun_deploy_protocol::{ProblemCode, ARCHIVE_MEDIA_TYPE, SOURCE_MEDIA_TYPE};
 use telorun_http_transport::http::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE};
 use telorun_http_transport::IncomingBody;
 
@@ -21,7 +21,11 @@ use crate::engine::preparation::{complete, names_archive, warnings_of};
 use crate::error::Failure;
 use crate::host::Host;
 use crate::model::application::Application;
-use crate::model::archives::{archive_of, archive_refusal, blob_failure, cut_off, discard_blob, Hasher};
+use crate::model::archives::{
+    archive_of, archive_refusal, blob_failure, blob_key_of, cut_off, discard_blob, keep_until_named, record,
+    source_archive_of, verified as verified_archive, Hasher, Profile,
+};
+use crate::model::builds::{built, record_build, Build};
 use crate::model::placements::target_by_id;
 use crate::model::publication::{previous_healthy, publish_environment, wanted_deployment};
 use crate::model::rows::{ClosureRow, DeploymentRow, EnvironmentRow, PreparationRow};
@@ -68,10 +72,94 @@ pub async fn archive(host: &Arc<Host>, incoming: Incoming, agent: AgentRow, dige
     drop(incoming);
     let archive = in_read!(&host.store, tx => {
         let project = names_archive(&tx, &agent.target_id, digest).await?.ok_or_else(not_found)?;
-        archive_of(&tx, &project, digest).await
+        if let Some(archive) = archive_of(&tx, &project, digest).await? {
+            return Ok(Some((archive.blob_key, archive.bytes, ARCHIVE_MEDIA_TYPE)));
+        }
+        let source = source_archive_of(&tx, &project, digest).await?;
+        Ok(source.map(|source| (source.blob_key, source.bytes, SOURCE_MEDIA_TYPE)))
     })?;
-    let archive = archive.ok_or_else(not_found)?;
-    sent(host, range.as_deref(), &archive.blob_key, archive.bytes, ARCHIVE_MEDIA_TYPE).await
+    let (blob_key, bytes, media_type) = archive.ok_or_else(not_found)?;
+    sent(host, range.as_deref(), &blob_key, bytes, media_type).await
+}
+
+fn built_answer(key: &str, digest: &str, is_this: bool) -> Result<Outgoing, Failure> {
+    let answer = BuildStored { key: key.to_owned(), digest: digest.to_owned(), stored: is_this };
+    Outgoing::json(if is_this { 201 } else { 200 }, &answer)
+}
+
+/// What a build preparation builds, for whom and by what.
+struct Building {
+    project: String,
+    source: String,
+    telo: String,
+    kernel: String,
+}
+
+impl Building {
+    fn of(row: &PreparationRow) -> Result<Self, Failure> {
+        let not_a_build = || not_found().detail("The key names no build of a source.");
+        let PreparedVersion::Source(source) = serde_json::from_str(&row.version_json)? else {
+            return Err(not_a_build().into());
+        };
+        let runtime: Runtime = serde_json::from_str(&row.runtime_json)?;
+        let project = row.archive_project_id.clone().ok_or_else(not_a_build)?;
+        Ok(Self { project, source: source.digest, telo: runtime.telo, kernel: runtime.kernel })
+    }
+
+    fn build(&self) -> Build<'_> {
+        Build { project: &self.project, source: &self.source, telo: &self.telo, kernel: &self.kernel }
+    }
+}
+
+/// Stores the application archive a source was built into, by the agent the build was given to: the project
+/// keeps it as an archive, and every deployment of that source on that release takes it from then on.
+pub async fn store_build(host: &Arc<Host>, incoming: Incoming, agent: AgentRow, key: &str) -> Result<Outgoing, Failure> {
+    let _upload = Arc::clone(&host.limits.uploads).try_acquire_owned().map_err(|_| Refusal::busy())?;
+    let token = parse_fencing_token(incoming.header(FENCING_TOKEN_HEADER))
+        .and_then(|token| i64::try_from(token).ok())
+        .ok_or_else(|| Refusal::malformed("/header/telo-fencing-token", "is no fencing token"))?;
+    let digest = incoming.header(ARCHIVE_DIGEST_HEADER).map(str::to_owned).unwrap_or_default();
+    if !is_digest(&digest) {
+        let message = "is not sha256: and 64 lowercase hex digits";
+        return Err(Refusal::malformed("/header/telo-archive-digest", message).into());
+    }
+    let building = in_read!(&host.store, tx => {
+        let preparation = given(&tx, &agent, key, token).await?;
+        let building = Building::of(&preparation)?;
+        let held = built(&tx, &building.build()).await?;
+        Ok((building, held))
+    })?;
+    // One built already is the source's: this one is discarded.
+    let (building, held) = building;
+    if let Some(held) = held {
+        return built_answer(key, &held, false);
+    }
+    let source = incoming.body.limited(APPLICATION_BOUNDS.max_compressed_bytes);
+    let blob_key = blob_key_of(&building.project, &digest)?;
+    keep_until_named(&host.store, &blob_key).await?;
+    let mut writer = host.blobs.begin(&blob_key, source.size()).await.map_err(blob_failure)?;
+    let result = verified_archive(&digest, source, Some(&mut writer), Profile::Application).await?;
+    let bytes = writer.finish().await.map_err(blob_failure)?;
+    let (stored, is_this) = in_write!(&host.store, tx => {
+        if let Some(held) = built(&tx, &building.build()).await? {
+            discard_blob(&tx, &blob_key).await?;
+            return Ok((held, false));
+        }
+        drop(given(&tx, &agent, key, token).await?);
+        // The project may hold that archive already, uploaded or built by another release.
+        if !record(&tx, (&building.project, &digest), &blob_key, bytes, &result).await? {
+            discard_blob(&tx, &blob_key).await?;
+        }
+        record_build(&tx, &building.build(), &digest).await?;
+        complete(&tx, key).await?;
+        Ok((digest.clone(), true))
+    })?;
+    built_answer(key, &stored, is_this)
+}
+
+fn is_digest(text: &str) -> bool {
+    text.strip_prefix("sha256:")
+        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
 }
 
 /// Whether what a target is wanted to hold names a closure.
@@ -197,7 +285,14 @@ pub async fn store(host: &Arc<Host>, incoming: Incoming, agent: AgentRow, key: &
         return answer(&held, false);
     }
     let asked = in_read!(&host.store, tx => match token {
-        Some(token) => Ok(Asked::Preparation(token, Box::new(given(&tx, &agent, key, token).await?))),
+        Some(token) => {
+            let preparation = given(&tx, &agent, key, token).await?;
+            // A build stores an archive, at its own route.
+            if matches!(serde_json::from_str(&preparation.version_json)?, PreparedVersion::Source(_)) {
+                return Err(not_found().detail("The key names the build of a source, not a closure.").into());
+            }
+            Ok(Asked::Preparation(token, Box::new(preparation)))
+        }
         None => Ok(Asked::Missing(Box::new(missing(&tx, &agent, key, &digest).await?))),
     })?;
     let source = incoming.body.limited(CLOSURE_BOUNDS.max_compressed_bytes);

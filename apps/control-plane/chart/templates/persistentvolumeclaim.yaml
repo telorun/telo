@@ -1,0 +1,21 @@
+{{- if include "telo-control-plane.fileBacked" . }}
+# The state directory, while anything is kept in its files. Kept by `helm uninstall`: installing again brings the
+# store back.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "telo-control-plane.name" . }}-state
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "telo-control-plane.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size }}
+{{- end }}

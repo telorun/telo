@@ -1,0 +1,7 @@
+units:
+  apps/control-plane: Added
+body: "The control plane serves Studio's web build at its own origin: `/` and every path
+  none of its routes takes, with `/config.json` naming it as `controlPlaneUrl`
+  (`accountsUrl` null). The image carries the build of its release; a build from a
+  checkout embeds it with `TELO_CONTROL_PLANE_STUDIO` naming Studio's `dist`, and
+  otherwise answers those paths with a page saying so."

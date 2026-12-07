@@ -895,7 +895,9 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "responses": {
       "200": "Environment"
     },
-    "refusals": []
+    "refusals": [
+      "recorded_value_erased"
+    ]
   },
   {
     "id": "scale",
@@ -1726,6 +1728,28 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "refusals": []
   },
   {
+    "id": "listTargetSessions",
+    "area": "Administration",
+    "method": "GET",
+    "path": "targets/{target}/sessions",
+    "feature": "sessions",
+    "role": "admin",
+    "scope": "host",
+    "protectedStage": false,
+    "query": [
+      "cursor",
+      "limit"
+    ],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "200": "TargetSessionPage"
+    },
+    "refusals": []
+  },
+  {
     "id": "listBaseDomains",
     "area": "Administration",
     "method": "GET",
@@ -2013,6 +2037,16 @@ export const MEMBER_FEATURES: readonly { readonly requests: readonly (keyof Requ
   },
   {
     "requests": [
+      "createDeployment"
+    ],
+    "at": "/body/version",
+    "when": {
+      "type": "source"
+    },
+    "feature": "archives"
+  },
+  {
+    "requests": [
       "writeVariables"
     ],
     "at": "/body/eraseRecorded",
@@ -2033,5 +2067,12 @@ export const MEMBER_FEATURES: readonly { readonly requests: readonly (keyof Requ
     ],
     "at": "/query/purge",
     "feature": "purge"
+  },
+  {
+    "requests": [
+      "updateTarget"
+    ],
+    "at": "/body/sessions",
+    "feature": "sessions"
   }
 ];

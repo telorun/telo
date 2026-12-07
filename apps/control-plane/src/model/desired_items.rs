@@ -5,7 +5,7 @@
 
 use serde::Serialize;
 use serde_json::Value;
-use telo_deploy_agent_protocol::{check_desired_item, DesiredKind};
+use telo_agent_protocol::{check_desired_item, DesiredKind};
 
 use crate::bounds::REMOVALS_KEPT;
 use crate::error::Failure;
@@ -20,6 +20,10 @@ pub enum ItemKind {
     LogTail,
     Check,
     Forward,
+    /// Feature `sessions`.
+    Session,
+    /// Feature `shares`.
+    Share,
 }
 
 impl ItemKind {
@@ -31,6 +35,8 @@ impl ItemKind {
             Self::LogTail => "log_tail",
             Self::Check => "check",
             Self::Forward => "forward",
+            Self::Session => "session",
+            Self::Share => "share",
         }
     }
 }
@@ -62,11 +68,22 @@ impl ItemKind {
             Self::LogTail => DesiredKind::LogTail,
             Self::Check => DesiredKind::Check,
             Self::Forward => DesiredKind::Forward,
+            Self::Session => DesiredKind::Session,
+            Self::Share => DesiredKind::Share,
         }
     }
 
     pub fn from_str(kind: &str) -> Option<Self> {
-        [Self::Environment, Self::Volume, Self::Preparation, Self::LogTail, Self::Check, Self::Forward]
+        [
+            Self::Environment,
+            Self::Volume,
+            Self::Preparation,
+            Self::LogTail,
+            Self::Check,
+            Self::Forward,
+            Self::Session,
+            Self::Share,
+        ]
             .into_iter()
             .find(|known| known.as_str() == kind)
     }

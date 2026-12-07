@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use telo_deploy_agent_protocol::{
+use telo_agent_protocol::{
     EnvironmentState, HeldDeployment, HeldEnvironment, HeldFor, ObservedEnvironment, ObservedVolume, RouteAddress,
     RouteUse, VariableSource,
 };
-use telorun_deploy_protocol::shapes::{DeploymentSpecPort, DeploymentStatus, Version, VolumeState};
+use telorun_deploy_protocol::shapes::{DeploymentSpecPort, DeploymentStatus, VolumeState};
 
 use crate::engine::apply::spec_port;
 use crate::engine::steps::version_of_prepared;
@@ -23,7 +23,7 @@ use crate::model::application::Application;
 use crate::model::deployments::{finish, record_event};
 use crate::model::desired_items::{put_item, Item, ItemKind};
 use crate::model::drains::place_adopted;
-use crate::model::environments::{delete_environment, environment_by_id, seed_field};
+use crate::model::environments::{delete_environment, environment_by_id, seed_field, SUSPENDED_REQUESTED};
 use crate::model::publication::{need_variables, publish_environment, publish_volume, RecordedMount, SEED_VARIABLE};
 use crate::model::rows::{ClosureRow, DeploymentRow, EnvironmentRow, VolumeRow};
 use crate::model::values::{
@@ -143,10 +143,10 @@ async fn judge_volumes(
     target: &str,
     source: &str,
     environment: &EnvironmentRow,
-    held: &telo_deploy_agent_protocol::HeldEnvironment,
+    held: &telo_agent_protocol::HeldEnvironment,
     observed: &ObservedEnvironment,
 ) -> Result<Judged, Failure> {
-    use telo_deploy_agent_protocol::DeploymentProgress;
+    use telo_agent_protocol::DeploymentProgress;
     if held.volume_ids.is_empty() {
         return Ok(Judged::Moves(Vec::new()));
     }
@@ -182,14 +182,14 @@ async fn judge_volumes(
     let sql = "UPDATE environments SET moved_named_target_id = NULL WHERE id = ?";
     tx.run(sql, values![&environment.id]).await?;
     let generation = i64::try_from(observed.generation).unwrap_or(i64::MAX - 1);
-    let absent = telo_deploy_agent_protocol::AbsentEnvironment {
+    let absent = telo_agent_protocol::AbsentEnvironment {
         environment_id: environment.id.clone(),
         generation: 1,
         purge: false,
         moved_to_target_id: Some(source.to_owned()),
     };
     let item = Item { target, kind: ItemKind::Environment, id: &environment.id };
-    put_item(tx, &item, false, &telo_deploy_agent_protocol::DesiredEnvironment::Absent(absent), generation).await?;
+    put_item(tx, &item, false, &telo_agent_protocol::DesiredEnvironment::Absent(absent), generation).await?;
     let deployment = held.deployment.as_ref().map(|deployment| deployment.id.clone());
     if !incomplete && !copies.is_empty() {
         crate::model::copy_moves::copy_back_after_restore(tx, environment, deployment.as_deref(), target, &copies)
@@ -197,8 +197,8 @@ async fn judge_volumes(
     } else {
         for (volume, generation) in &volumes {
             let item = Item { target, kind: ItemKind::Volume, id: volume };
-            let absent = telo_deploy_agent_protocol::AbsentVolume { volume_id: volume.clone(), generation: 1 };
-            put_item(tx, &item, false, &telo_deploy_agent_protocol::DesiredVolume::Absent(absent), *generation).await?;
+            let absent = telo_agent_protocol::AbsentVolume { volume_id: volume.clone(), generation: 1 };
+            put_item(tx, &item, false, &telo_agent_protocol::DesiredVolume::Absent(absent), *generation).await?;
             forget_orphan(tx, target, "volume", volume).await?;
         }
     }
@@ -632,9 +632,15 @@ async fn take(
     adoption: Option<Adoption<'_>>,
 ) -> Result<(), Failure> {
     let environment = environment_by_id(tx, id).await?;
+    // A suspension the store knows keeps its reason; one only the agent knows is a requested one.
+    let reason = match (held.suspended, environment.suspended_reason.as_deref()) {
+        (true, Some(reason)) => Some(reason.to_owned()),
+        (true, None) => Some(SUSPENDED_REQUESTED.to_owned()),
+        (false, _) => None,
+    };
     tx.run(
-        "UPDATE environments SET replicas = ?, suspended = ?, updated_at = ? WHERE id = ?",
-        values![i64::from(held.replicas), held.suspended, tx.now, id],
+        "UPDATE environments SET replicas = ?, suspended = ?, suspended_reason = ?, updated_at = ? WHERE id = ?",
+        values![i64::from(held.replicas), held.suspended, reason, tx.now, id],
     )
     .await?;
     let running = match &runs {
@@ -708,10 +714,9 @@ async fn record(tx: &Tx<'_>, environment: &EnvironmentRow, adoption: &Adoption<'
         sequence: environment.deployment_sequence + 1,
         trigger_name: held.trigger.as_str().to_owned(),
         status: DeploymentStatus::Healthy.as_str().to_owned(),
-        archive_digest: match &version {
-            Version::Archive(version) => Some(version.digest.clone()),
-            _ => None,
-        },
+        archive_digest: crate::model::deployments::archive_digest_of(&version),
+        source_digest: crate::model::deployments::source_digest_of(&version),
+        runtime_digest: None,
         version_json: serde_json::to_string(&version)?,
         telo: held.runtime.telo.clone(),
         kernel: held.runtime.kernel.clone(),

@@ -1,0 +1,10 @@
+units:
+  apps/agent: Added
+  apps/studio-server: Added
+  packages/runner-protocol: Added
+body: "A session's front accepts each DPoP proof once: a proof it took before is 401
+  invalid_dpop_proof (\"the DPoP proof was used before\"). Each nonce remembers the
+  proofs it took while it is accepted and is rotated early once it took 4096, so a flood
+  of proofs keeps the front's memory bounded and costs a client in flight at most one
+  use_dpop_nonce retry; outside that window a proof is refused by its nonce. The control
+  plane's own proofs stay judged by nonce alone."

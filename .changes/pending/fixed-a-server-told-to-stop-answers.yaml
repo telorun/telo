@@ -1,0 +1,6 @@
+units:
+  packages/http-transport: Fixed
+  apps/agent: Fixed
+body: A server told to stop answers the first request of a connection it accepted as it
+  stopped, instead of closing it unanswered; the session router's handover no longer
+  cuts a client's request with a broken pipe.

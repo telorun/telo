@@ -1,0 +1,510 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Telo agent",
+  "description": "/etc/telo-agent/config.yaml. Every member is optional.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "controlPlane": {
+      "description": "The control plane of this machine's own target, which this agent reaches at `upstream` in place of its public address, and to which it leads the hosts the control plane says it is answered at.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "upstream"
+      ],
+      "properties": {
+        "upstream": {
+          "description": "Where it is reached in plain HTTP: the absolute path of the Unix socket it listens on (at most 107 bytes), or `http://<host>:<port>` with no path, as a cluster Service's address.",
+          "type": "string",
+          "pattern": "^(/|http://[^/?#@]+:[0-9]+$)",
+          "maxLength": 255
+        }
+      }
+    },
+    "limits": {
+      "description": "What the target's settings cannot exceed here, each limit at the path of the setting it caps; the lower of the two wins. What is left out is not limited.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "memoryMiB": {
+          "description": "Memory of all applications together.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "instance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cpuMillicores": {
+              "description": "CPU of one instance.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "preparation": {
+          "description": "What preparing one version may take.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "timeoutSeconds": {
+              "description": "How long it may take.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "memoryMiB": {
+              "description": "Its memory.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "cpuMillicores": {
+              "description": "Its CPU.",
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "grants": {
+          "description": "The grants of the target that are honoured here; all of them where it is left out.",
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "prepare"
+            ]
+          }
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pool": {
+          "description": "The IPv4 addresses applications are given, at least a /24. Ranges of it the machine routes elsewhere are left out.",
+          "type": "string",
+          "pattern": "^[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}/[0-9]{1,2}$"
+        }
+      }
+    },
+    "proxy": {
+      "description": "What answers the machine's public addresses: Caddy, on 80 and 443.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "behind": {
+          "description": "Behind a proxy of the operator's own: plain HTTP on one address, and no certificate.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "listen": {
+              "description": "The address and port; 127.0.0.1:8080 where it is left out. One that is not loopback takes trustedProxies.",
+              "type": "string",
+              "pattern": "^([0-9.]+|\\[[0-9A-Fa-f:.]+\\]):[0-9]{1,5}$"
+            },
+            "trustedProxies": {
+              "description": "Whose X-Forwarded-* is believed: addresses or CIDR ranges, none of them an application's. Loopback where it is left out.",
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9A-Fa-f:.]+(/[0-9]{1,3})?$"
+              }
+            },
+            "publicListener": {
+              "description": "Where the proxy in front answers the public, which every address of the target is written with: https on 443 where it is left out.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["scheme", "port"],
+              "properties": {
+                "scheme": {
+                  "enum": ["https", "http"]
+                },
+                "port": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535
+                }
+              }
+            }
+          }
+        },
+        "memoryMiB": {
+          "description": "The most memory it may use; 256 where it is left out.",
+          "type": "integer",
+          "minimum": 64
+        },
+        "acme": {
+          "description": "How certificates of a public authority are had, where not from Let's Encrypt with no address given.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "directory": {
+              "description": "The URL of another ACME directory.",
+              "type": "string",
+              "pattern": "^https?://",
+              "maxLength": 2048
+            },
+            "email": {
+              "description": "Whom the authority writes to. With it, and no other directory, ZeroSSL is tried where Let's Encrypt refuses.",
+              "type": "string",
+              "pattern": "^[^@ ]+@[^@ ]+$",
+              "maxLength": 254
+            },
+            "caFile": {
+              "description": "Certificates (PEM) the directory is verified by.",
+              "type": "string",
+              "pattern": "^/",
+              "maxLength": 4096
+            }
+          }
+        },
+        "certificates": {
+          "description": "Certificates of the operator's own. A host one of them covers always uses it.",
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "hosts"
+            ],
+            "properties": {
+              "hosts": {
+                "description": "The hosts it is for, each exact or `*.`.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^(\\*\\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$"
+                }
+              },
+              "files": {
+                "description": "Two files, which may be replaced at any time.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "certificate",
+                  "key"
+                ],
+                "properties": {
+                  "certificate": {
+                    "description": "The certificate and those it is signed by (PEM).",
+                    "type": "string",
+                    "pattern": "^/",
+                    "maxLength": 4096
+                  },
+                  "key": {
+                    "description": "Its private key (PEM).",
+                    "type": "string",
+                    "pattern": "^/",
+                    "maxLength": 4096
+                  }
+                }
+              },
+              "dns": {
+                "description": "Obtained and renewed here by the DNS-01 challenge.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "provider"
+                ],
+                "properties": {
+                  "provider": {
+                    "description": "The provider's name, as lego (https://go-acme.github.io/lego/dns/) spells it.",
+                    "type": "string",
+                    "pattern": "^[a-z0-9-]+$",
+                    "maxLength": 64
+                  },
+                  "environment": {
+                    "description": "The variables lego takes for the provider. A name ending in _FILE names a file that holds the value.",
+                    "type": "object",
+                    "maxProperties": 64,
+                    "propertyNames": {
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 8192
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sessions": {
+      "description": "What each editor session is given on this machine. A driver admits only what it honours: kubernetes all of them, docker user, resources and containers, systemd resources alone. Read again when the file changes.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user": {
+          "description": "The user a session's processes run as.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uid",
+            "gid"
+          ],
+          "properties": {
+            "uid": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295
+            },
+            "gid": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          }
+        },
+        "resources": {
+          "description": "Memory and CPU of one session, all its applications together; what the control plane charges the target's admission for one.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "memoryMiB",
+            "cpuMillicores"
+          ],
+          "properties": {
+            "memoryMiB": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "cpuMillicores": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "storageClass": {
+          "description": "The StorageClass of each session's claim in a cluster; the cluster's default class where it is left out.",
+          "type": "string",
+          "minLength": 1
+        },
+        "size": {
+          "description": "The size of each session's claim in a cluster; 10Gi where it is left out.",
+          "type": "string",
+          "pattern": "^[0-9]+(Mi|Gi|Ti)$"
+        },
+        "containers": {
+          "description": "The containers one session may start through its container engine, at most 18; 0 for none, and no engine is served.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max"
+          ],
+          "properties": {
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18
+            }
+          }
+        }
+      }
+    },
+    "update": {
+      "description": "Whether the agent moves itself to the control plane's release. The target's own setting may keep it from doing so as well.",
+      "enum": [
+        "automatic",
+        "manual"
+      ]
+    },
+    "kubernetes": {
+      "description": "What the kubernetes driver runs with, inside a cluster. The telo-agent chart renders it from its values.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespacePrefix": {
+          "description": "What every namespace the agent makes begins with: <prefix>-state, <prefix>-closures, <prefix>-edge, <prefix>-app-<release>, <prefix>-session-<id>, <prefix>-check-a|b|c. telo where it is left out.",
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[a-z]([a-z0-9-]*[a-z0-9])?$"
+        },
+        "image": {
+          "description": "What pulls the agent's own image, which the checks, the closure store and a preparation's own steps run. The image itself is the pod's: the agent reads it from its pod's annotation deploy.telo.run/image.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pullSecrets": {
+              "description": "Secrets of the agent's namespace that pull it, copied into every namespace that runs it.",
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+                "maxLength": 253
+              }
+            }
+          }
+        },
+        "relayService": {
+          "description": "The Service in the agent's own namespace that leads to the relay a preparation reaches the agent through: <helm release>-relay.",
+          "type": "string",
+          "pattern": "^[a-z]([a-z0-9-]*[a-z0-9])?$",
+          "maxLength": 63
+        },
+        "namespaceRole": {
+          "description": "The ClusterRole holding what the agent does inside each namespace it makes, which it binds to its own ServiceAccount there by the RoleBinding agent: <helm release>-namespace.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "confinementPolicy": {
+          "description": "The ValidatingAdmissionPolicy that confines what the agent's account may create.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "instances": {
+          "description": "Where instances are scheduled.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "architecture": {
+              "description": "The nodes' architecture (kubernetes.io/arch); that of the agent's own node where it is left out.",
+              "enum": ["amd64", "arm64"]
+            },
+            "nodeSelector": {
+              "description": "Labels a node must have.",
+              "type": "object",
+              "maxProperties": 32,
+              "additionalProperties": { "type": "string", "maxLength": 63 }
+            },
+            "tolerations": {
+              "description": "Taints instances tolerate.",
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "key": { "type": "string", "maxLength": 316 },
+                  "operator": { "enum": ["Exists", "Equal"] },
+                  "value": { "type": "string", "maxLength": 63 },
+                  "effect": { "enum": ["NoSchedule", "PreferNoSchedule", "NoExecute"] },
+                  "tolerationSeconds": { "type": "integer", "minimum": 0 }
+                }
+              }
+            },
+            "runtimeClassName": {
+              "description": "The RuntimeClass instances run under, gVisor's or Kata's for one.",
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+              "maxLength": 253
+            }
+          }
+        },
+        "runtimeImage": {
+          "description": "Where nodes pull a Telo release's runtime image from.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "description": "A mirror of the runtime images, pulled by digest; the release's own repository where it is left out.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[^@: ]+(:[0-9]+)?(/[^@: ]+)*$"
+            },
+            "pullSecrets": {
+              "description": "Secrets of the agent's namespace that pull it, copied into each application's namespace and into <prefix>-closures.",
+              "type": "array",
+              "maxItems": 8,
+              "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", "maxLength": 253 }
+            }
+          }
+        },
+        "routing": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "description": "auto resolves on what is configured (gateway.name, then ingressClassName) before what is installed.",
+              "enum": ["auto", "ingress", "gateway", "none"]
+            },
+            "ingressClassName": {
+              "description": "The IngressClass routes are given to.",
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+              "maxLength": 253
+            },
+            "ingressTlsSecret": {
+              "description": "A Secret of type kubernetes.io/tls in the agent's namespace, copied into each application's namespace and named by every Ingress.",
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+              "maxLength": 253
+            }
+          }
+        },
+        "gateway": {
+          "description": "The Gateway routes attach to.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", "maxLength": 253 },
+            "namespace": {
+              "description": "Its namespace; the agent's where it is left out.",
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+              "maxLength": 63
+            },
+            "dataPlaneNamespaces": {
+              "description": "Where its data plane runs: the only namespaces an application admits traffic from. Any namespace that is not one of the agent's where it is left out.",
+              "type": "array",
+              "maxItems": 16,
+              "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", "maxLength": 63 }
+            }
+          }
+        },
+        "certificates": {
+          "description": "cert-manager ClusterIssuers that give Ingress hosts their certificates, or none where certificates are held outside Telo.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "http01Issuer": { "type": "string", "minLength": 1, "maxLength": 253 },
+            "dns01Issuer": { "description": "Also what a wildcard host takes.", "type": "string", "minLength": 1, "maxLength": 253 },
+            "internalIssuer": { "description": "For hosts no public authority vouches for.", "type": "string", "minLength": 1, "maxLength": 253 },
+            "external": { "description": "Certificates are held outside Telo: no issuer is named.", "type": "boolean" }
+          }
+        },
+        "storage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "storageClass": { "description": "Volumes' StorageClass; the cluster's default where it is left out.", "type": "string", "minLength": 1, "maxLength": 253 }
+          }
+        },
+        "closures": {
+          "description": "The closure store, in <prefix>-closures.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "storageClass": { "type": "string", "minLength": 1, "maxLength": 253 },
+            "size": { "description": "20Gi where it is left out.", "type": "string", "pattern": "^[0-9]+(Mi|Gi|Ti)$" },
+            "accessMode": { "enum": ["ReadWriteMany", "ReadWriteOnce"] }
+          }
+        },
+        "network": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "egressExcept": {
+              "description": "CIDR ranges no instance reaches, beside link-local addresses: the cluster's own pod and service ranges belong here.",
+              "type": "array",
+              "maxItems": 64,
+              "items": { "type": "string", "pattern": "^[0-9A-Fa-f:.]+/[0-9]{1,3}$" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

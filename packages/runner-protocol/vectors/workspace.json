@@ -1,0 +1,644 @@
+{
+  "description": "Workspace vector set of the runner protocol: path normalization, the content-hash tree, change-set application and file reads over a session directory, the request-body bound and the refusal of a write finding no room, where node_modules, .telo and .git are outside the contract in every direction. Entries are materialised under an empty root; file content is utf8 unless encoding is base64.",
+  "excludedNames": [
+    "node_modules",
+    ".telo",
+    ".git"
+  ],
+  "limits": {
+    "maxBodyBytes": 67108864,
+    "bodyTooLarge": { "status": 413, "code": "payload_too_large" },
+    "noRoom": { "status": 507, "code": "storage_full" }
+  },
+  "paths": [
+    {
+      "input": "telo.yaml",
+      "normalized": "telo.yaml"
+    },
+    {
+      "input": "./a//b/../c.yaml",
+      "normalized": "a/c.yaml"
+    },
+    {
+      "input": "/abs/file.txt",
+      "normalized": "abs/file.txt"
+    },
+    {
+      "input": "a/b/",
+      "normalized": "a/b"
+    },
+    {
+      "input": "",
+      "error": "invalid_path"
+    },
+    {
+      "input": ".",
+      "error": "invalid_path"
+    },
+    {
+      "input": "/",
+      "error": "invalid_path"
+    },
+    {
+      "input": "..",
+      "error": "invalid_path"
+    },
+    {
+      "input": "../x",
+      "error": "invalid_path"
+    },
+    {
+      "input": "a/../../x",
+      "error": "invalid_path"
+    },
+    {
+      "input": "a\\b",
+      "error": "invalid_path"
+    },
+    {
+      "input": "a\u0000b",
+      "error": "invalid_path"
+    }
+  ],
+  "trees": [
+    {
+      "name": "empty root",
+      "entries": [],
+      "files": []
+    },
+    {
+      "name": "hashes the bytes, sorts by UTF-8 bytes, lists no directory",
+      "entries": [
+        {
+          "path": "b.txt",
+          "kind": "file",
+          "content": "b"
+        },
+        {
+          "path": "a/z.txt",
+          "kind": "file",
+          "content": "z"
+        },
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "a"
+        },
+        {
+          "path": "empty",
+          "kind": "dir"
+        },
+        {
+          "path": "bin.dat",
+          "kind": "file",
+          "content": "AP8B/g==",
+          "encoding": "base64"
+        }
+      ],
+      "files": [
+        {
+          "path": "a.txt",
+          "hash": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+        },
+        {
+          "path": "a/z.txt",
+          "hash": "594e519ae499312b29433b7dd8a97ff068defcba9755b6d5d00e84c524d67b06"
+        },
+        {
+          "path": "b.txt",
+          "hash": "3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d"
+        },
+        {
+          "path": "bin.dat",
+          "hash": "5d8d910591d272938aef5f966e0816e374beaf7b5adf02cca5f8f770596c2ce3"
+        }
+      ]
+    },
+    {
+      "name": "excluded names are skipped at any depth",
+      "entries": [
+        {
+          "path": "telo.yaml",
+          "kind": "file",
+          "content": "k"
+        },
+        {
+          "path": "node_modules/x/index.js",
+          "kind": "file",
+          "content": "1"
+        },
+        {
+          "path": "pkg/.git/config",
+          "kind": "file",
+          "content": "2"
+        },
+        {
+          "path": "pkg/.telo/cache",
+          "kind": "file",
+          "content": "3"
+        },
+        {
+          "path": ".git",
+          "kind": "file",
+          "content": "a file named like an excluded directory"
+        },
+        {
+          "path": "pkg/src.ts",
+          "kind": "file",
+          "content": "s"
+        }
+      ],
+      "files": [
+        {
+          "path": "pkg/src.ts",
+          "hash": "043a718774c572bd8a25adbeb1bfcd5c0256ae11cecf9f9c3f925d0e52beaf89"
+        },
+        {
+          "path": "telo.yaml",
+          "hash": "8254c329a92850f6d539dd376f4816ee2764517da5e0235514af433164480d7a"
+        }
+      ]
+    },
+    {
+      "name": "symlinks are neither followed nor listed",
+      "entries": [
+        {
+          "path": "real/a.txt",
+          "kind": "file",
+          "content": "a"
+        },
+        {
+          "path": "link-dir",
+          "kind": "symlink",
+          "target": "real"
+        },
+        {
+          "path": "link-file",
+          "kind": "symlink",
+          "target": "real/a.txt"
+        },
+        {
+          "path": "dangling",
+          "kind": "symlink",
+          "target": "nowhere"
+        }
+      ],
+      "files": [
+        {
+          "path": "real/a.txt",
+          "hash": "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+        }
+      ]
+    }
+  ],
+  "applies": [
+    {
+      "name": "writes create parents and overwrite; deletes of absent paths count",
+      "before": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "old"
+        }
+      ],
+      "changes": {
+        "write": [
+          {
+            "path": "a.txt",
+            "content": "new"
+          },
+          {
+            "path": "d/e/f.txt",
+            "content": "Ynl0ZXM=",
+            "encoding": "base64"
+          }
+        ],
+        "delete": [
+          "gone.txt",
+          "./x//y"
+        ]
+      },
+      "result": {
+        "written": 2,
+        "deleted": 2
+      },
+      "after": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "new"
+        },
+        {
+          "path": "d/e/f.txt",
+          "kind": "file",
+          "content": "bytes"
+        }
+      ]
+    },
+    {
+      "name": "a delete removes the file",
+      "before": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "a"
+        },
+        {
+          "path": "b.txt",
+          "kind": "file",
+          "content": "b"
+        }
+      ],
+      "changes": {
+        "delete": [
+          "a.txt"
+        ]
+      },
+      "result": {
+        "written": 0,
+        "deleted": 1
+      },
+      "after": [
+        {
+          "path": "b.txt",
+          "kind": "file",
+          "content": "b"
+        }
+      ]
+    },
+    {
+      "name": "an invalid path refuses the whole change set",
+      "before": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "a"
+        }
+      ],
+      "changes": {
+        "write": [
+          {
+            "path": "ok.txt",
+            "content": "x"
+          },
+          {
+            "path": "../escape.txt",
+            "content": "y"
+          }
+        ]
+      },
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      },
+      "after": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "a"
+        }
+      ]
+    },
+    {
+      "name": "a write through a symlinked directory is refused and nothing is applied",
+      "before": [
+        {
+          "path": "real/a.txt",
+          "kind": "file",
+          "content": "a"
+        },
+        {
+          "path": "link",
+          "kind": "symlink",
+          "target": "real"
+        }
+      ],
+      "changes": {
+        "write": [
+          {
+            "path": "first.txt",
+            "content": "x"
+          },
+          {
+            "path": "link/b.txt",
+            "content": "y"
+          }
+        ]
+      },
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      },
+      "after": [
+        {
+          "path": "real/a.txt",
+          "kind": "file",
+          "content": "a"
+        },
+        {
+          "path": "link",
+          "kind": "symlink",
+          "target": "real"
+        }
+      ]
+    },
+    {
+      "name": "a write onto a symlink is refused, never followed",
+      "before": [
+        {
+          "path": "real.txt",
+          "kind": "file",
+          "content": "r"
+        },
+        {
+          "path": "link.txt",
+          "kind": "symlink",
+          "target": "real.txt"
+        }
+      ],
+      "changes": {
+        "write": [
+          {
+            "path": "link.txt",
+            "content": "x"
+          }
+        ]
+      },
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      },
+      "after": [
+        {
+          "path": "real.txt",
+          "kind": "file",
+          "content": "r"
+        },
+        {
+          "path": "link.txt",
+          "kind": "symlink",
+          "target": "real.txt"
+        }
+      ]
+    },
+    {
+      "name": "a delete of a symlink removes the link and not its target",
+      "before": [
+        {
+          "path": "real.txt",
+          "kind": "file",
+          "content": "r"
+        },
+        {
+          "path": "link.txt",
+          "kind": "symlink",
+          "target": "real.txt"
+        }
+      ],
+      "changes": {
+        "delete": [
+          "link.txt"
+        ]
+      },
+      "result": {
+        "written": 0,
+        "deleted": 1
+      },
+      "after": [
+        {
+          "path": "real.txt",
+          "kind": "file",
+          "content": "r"
+        }
+      ]
+    },
+    {
+      "name": "a write under an excluded name at depth is refused",
+      "before": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "a"
+        }
+      ],
+      "changes": {
+        "write": [
+          {
+            "path": "pkg/node_modules/x/index.js",
+            "content": "x"
+          }
+        ]
+      },
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      },
+      "after": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "a"
+        }
+      ]
+    },
+    {
+      "name": "a delete under an excluded name is refused",
+      "before": [
+        {
+          "path": ".telo/cache",
+          "kind": "file",
+          "content": "c"
+        }
+      ],
+      "changes": {
+        "delete": [
+          ".telo/cache"
+        ]
+      },
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      },
+      "after": [
+        {
+          "path": ".telo/cache",
+          "kind": "file",
+          "content": "c"
+        }
+      ]
+    },
+    {
+      "name": "a change set holding one excluded path is refused whole",
+      "before": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "a"
+        }
+      ],
+      "changes": {
+        "write": [
+          {
+            "path": "ok.txt",
+            "content": "x"
+          },
+          {
+            "path": ".git/config",
+            "content": "y"
+          }
+        ],
+        "delete": [
+          "a.txt"
+        ]
+      },
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      },
+      "after": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "a"
+        }
+      ]
+    }
+  ],
+  "reads": [
+    {
+      "name": "utf8 by default",
+      "before": [
+        {
+          "path": "a.txt",
+          "kind": "file",
+          "content": "héllo"
+        }
+      ],
+      "path": "a.txt",
+      "result": {
+        "content": "héllo",
+        "size": 6
+      }
+    },
+    {
+      "name": "base64 on request",
+      "before": [
+        {
+          "path": "bin.dat",
+          "kind": "file",
+          "content": "AP8B/g==",
+          "encoding": "base64"
+        }
+      ],
+      "path": "bin.dat",
+      "encoding": "base64",
+      "result": {
+        "content": "AP8B/g==",
+        "size": 4
+      }
+    },
+    {
+      "name": "a normalised path",
+      "before": [
+        {
+          "path": "a/b.txt",
+          "kind": "file",
+          "content": "b"
+        }
+      ],
+      "path": "./a//b.txt",
+      "result": {
+        "content": "b",
+        "size": 1
+      }
+    },
+    {
+      "name": "an absent file",
+      "before": [],
+      "path": "nope.txt",
+      "error": {
+        "status": 404,
+        "code": "not_found"
+      }
+    },
+    {
+      "name": "a directory",
+      "before": [
+        {
+          "path": "d/a.txt",
+          "kind": "file",
+          "content": "a"
+        }
+      ],
+      "path": "d",
+      "error": {
+        "status": 404,
+        "code": "not_found"
+      }
+    },
+    {
+      "name": "a path leaving the workspace",
+      "before": [],
+      "path": "../etc/passwd",
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      }
+    },
+    {
+      "name": "a symlink to a file",
+      "before": [
+        {
+          "path": "real.txt",
+          "kind": "file",
+          "content": "r"
+        },
+        {
+          "path": "link.txt",
+          "kind": "symlink",
+          "target": "real.txt"
+        }
+      ],
+      "path": "link.txt",
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      }
+    },
+    {
+      "name": "through a symlinked directory",
+      "before": [
+        {
+          "path": "real/a.txt",
+          "kind": "file",
+          "content": "a"
+        },
+        {
+          "path": "link",
+          "kind": "symlink",
+          "target": "real"
+        }
+      ],
+      "path": "link/a.txt",
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      }
+    },
+    {
+      "name": "a read under an excluded name",
+      "before": [
+        {
+          "path": "pkg/.git/config",
+          "kind": "file",
+          "content": "g"
+        }
+      ],
+      "path": "pkg/.git/config",
+      "error": {
+        "status": 400,
+        "code": "invalid_path"
+      }
+    }
+  ]
+}

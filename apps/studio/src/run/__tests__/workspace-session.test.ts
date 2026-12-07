@@ -1,44 +1,40 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { WorkspaceBridge } from "../../agent/types";
-import type { RunnerCredentials } from "../runner-credentials";
-import { WorkspaceSession, type WorkspaceIdentity } from "../workspace-session";
-import type { WorkspaceSessionEntry } from "../workspace-session-entry";
-import { RunnerRefusal } from "../types";
-import { FakeRunner, app, emptyBridge, memoryResumeSecretStore, settle } from "./fake-runner";
-
-const SCOPE = { runner: "r1", workspaceKey: "/ws" };
+import type { SessionControlPlane } from "../session-control-plane";
+import { WorkspaceSession } from "../workspace-session";
+import type { BoundSessionEntry } from "../workspace-session-entry";
+import { RunnerRefusal, type RunEvent } from "../types";
+import { FakeRunner, app, emptyBridge, settle } from "./fake-runner";
 
 function open(
   runner: FakeRunner,
   mode: "agent" | "manual",
-  entry: WorkspaceSessionEntry = { mode, workspace: "device:1" },
-  identity: WorkspaceIdentity | null = null,
+  entry: BoundSessionEntry = { mode, workspace: "device:1", controlPlane: { address: runner.address } },
+  controlPlane: SessionControlPlane = runner.controlPlane(),
   bridge: WorkspaceBridge = emptyBridge,
 ) {
-  const secrets = memoryResumeSecretStore();
-  const saved: WorkspaceSessionEntry[] = [];
+  const saved: BoundSessionEntry[] = [];
   const reruns: string[] = [];
   const lost: string[] = [];
+  const events: RunEvent[] = [];
   const session = new WorkspaceSession({
     workspaceKey: "/ws",
     entry,
-    runner: { id: "r1", adapter: runner.adapter, config: {} },
+    controlPlane,
     mode,
     termsAccepted: () => true,
-    secrets,
-    identity,
     saveEntry: (next) => saved.push(next),
     bridge,
-    listener: { changed() {}, event() {}, runLost: (_app, runId) => lost.push(runId), rerun: (name) => reruns.push(name), syncFailed() {} },
+    listener: { changed() {}, event: (e) => events.push(e), runLost: (_app, runId) => lost.push(runId), rerun: (name) => reruns.push(name), syncFailed() {} },
   });
-  return { session, secrets, saved, reruns, lost };
+  return { session, saved, reruns, lost, events };
 }
 
 describe("a workspace's session", () => {
-  it("is created once its app set settles, with the agent in Agent mode, and its id and secret are kept", async () => {
+  it("is created once its app set settles, with the agent in Agent mode, for the signed-in account, and its id is kept", async () => {
     const runner = new FakeRunner();
-    const { session, secrets, saved } = open(runner, "agent");
+    const { session, saved } = open(runner, "agent");
     void session.open();
     await settle();
     expect(runner.creates).toEqual([]);
@@ -47,8 +43,8 @@ describe("a workspace's session", () => {
     await settle();
 
     expect(runner.creates).toEqual([{ workspace: "device:1", apps: [app("api", [3000])], agent: "authoring-agent" }]);
-    expect(saved.at(-1)).toEqual({ mode: "agent", workspace: "device:1", runner: "r1", sessionId: "s1" });
-    expect(await secrets.read(SCOPE)).toBe("secret-s1");
+    expect(saved.at(-1)).toEqual({ mode: "agent", workspace: "device:1", controlPlane: { address: "https://cp.test" }, sessionId: "s1" });
+    expect(runner.owners.get("s1")).toBe("ada");
     expect(session.state.phase).toBe("live");
   });
 
@@ -142,7 +138,6 @@ describe("a workspace's session", () => {
     runner.sessions.get("s1")!.status = { kind: "suspended" };
 
     const again = open(runner, "manual", stored);
-    await again.secrets.write(SCOPE, await first.secrets.read(SCOPE));
     again.session.setDesired([app("api")], true, false);
     await again.session.open();
     expect(runner.creates).toHaveLength(1);
@@ -150,11 +145,63 @@ describe("a workspace's session", () => {
 
     runner.drop("s1");
     const third = open(runner, "manual", stored);
-    await third.secrets.write(SCOPE, await first.secrets.read(SCOPE));
     third.session.setDesired([app("api")], true, false);
     await third.session.open();
     expect(runner.creates).toHaveLength(2);
     expect(third.saved.at(-1)?.sessionId).toBe("s2");
+  });
+
+  it("contacts nothing while no one is signed in to its control plane, and says so", async () => {
+    const runner = new FakeRunner();
+    const { session } = open(runner, "manual", undefined, runner.controlPlane(null, "Acme"));
+    session.setDesired([app("api")], true, false);
+    await session.open();
+    expect(runner.connects).toBe(0);
+    expect(session.state).toMatchObject({ phase: "signed-out", problem: "Sign in to Acme to run this workspace." });
+  });
+
+  it("offers to start anew when the session's target no longer takes sessions, deleting the stranded one", async () => {
+    const runner = new FakeRunner();
+    const first = open(runner, "manual");
+    first.session.setDesired([app("api")], true, false);
+    await first.session.open();
+    const stranded = runner.sessions.get("s1")!;
+    stranded.status = { kind: "suspended" };
+    stranded.resumeRefusal = new RunnerRefusal(409, "session_target_unavailable", "eu-1 no longer takes sessions.");
+
+    const again = open(runner, "manual", first.saved.at(-1)!);
+    again.session.setDesired([app("api")], true, false);
+    await again.session.open();
+    expect(again.session.state).toMatchObject({ phase: "failed", problem: "eu-1 no longer takes sessions.", targetUnavailable: true });
+
+    await again.session.startAnew();
+    expect(stranded.deleted).toBe(true);
+    expect(runner.creates).toHaveLength(2);
+    expect(again.session.state).toMatchObject({ phase: "live", sessionId: "s2", targetUnavailable: false });
+  });
+
+  it("reads each applied app's debug stream while the front serves it, and closes it when the session stops running", async () => {
+    const runner = new FakeRunner();
+    const { session, events } = open(runner, "manual");
+    session.setDesired([app("api")], true, false);
+    await session.open();
+    const fake = runner.sessions.get("s1")!;
+    fake.emit({ type: "status", status: { kind: "running", sessionUrl: "https://s1.apps.test", sessionFeatures: ["workspace"] } });
+    await settle();
+    expect(fake.debugStreams.size).toBe(0);
+
+    fake.emit({
+      type: "status",
+      status: { kind: "running", sessionUrl: "https://s1.apps.test", sessionFeatures: ["workspace", "io", "debug"] },
+    });
+    await settle();
+    const frame = { kind: "event", timestamp: "2026-12-06T10:15:02Z" } as never;
+    fake.debugStreams.get("api")!(frame);
+    expect(events.at(-1)).toEqual({ type: "debug", app: "api", frame });
+
+    fake.emit({ type: "status", status: { kind: "suspended" } });
+    await settle();
+    expect(fake.debugStreams.size).toBe(0);
   });
 
   it("leaves a suspended session suspended on open when resume is manual, and wakes it for a Run", async () => {
@@ -166,7 +213,6 @@ describe("a workspace's session", () => {
     runner.sessions.get("s1")!.status = { kind: "suspended" };
 
     const again = open(runner, "manual", { ...stored, resume: "manual" });
-    await again.secrets.write(SCOPE, await first.secrets.read(SCOPE));
     again.session.setDesired([app("api")], true, false);
     await again.session.open();
 
@@ -189,7 +235,7 @@ describe("a workspace's session", () => {
         return emptyBridge.snapshot();
       },
     };
-    const { session } = open(runner, "manual", undefined, null, counting);
+    const { session } = open(runner, "manual", undefined, undefined, counting);
     session.setDesired([app("api")], true, false);
     await session.open();
     const fake = runner.sessions.get("s1")!;
@@ -213,7 +259,7 @@ describe("a workspace's session", () => {
         throw new Error("disk gone");
       },
     };
-    const { session } = open(runner, "manual", undefined, null, failing);
+    const { session } = open(runner, "manual", undefined, undefined, failing);
     session.setDesired([app("api")], true, false);
     await session.open();
     runner.sessions.get("s1")!.up();
@@ -242,46 +288,33 @@ describe("a workspace's session", () => {
     expect(runner.sessions.get("s1")!.status.kind).toBe("suspended");
   });
 
-  it("is reached with the identity on a runner that accepts it at the address it is reached on, and says why not otherwise", async () => {
-    const identityCredentials: RunnerCredentials = { headers: async () => ({ authorization: "DPoP at", dpop: "proof" }) };
-    const identity: WorkspaceIdentity = { issuer: "https://issuer.test", credentials: () => identityCredentials };
+  it("is refused, saying why, where the sign-in may not be sent to the address it is reached on", async () => {
     const runner = new FakeRunner();
-    runner.connection.baseUrl = "https://runner.test";
     runner.capabilities = {
       ...runner.capabilities,
-      identity: { resource: "https://runner.test", authorization_servers: ["https://issuer.test"], dpop_bound_access_tokens_required: true, dpop_signing_alg_values_supported: ["ES256"] },
+      identity: { resource: "https://other.test", authorization_servers: ["https://cp.test"], dpop_bound_access_tokens_required: true, dpop_signing_alg_values_supported: ["ES256"] },
     };
-    const accepted = open(runner, "manual", undefined, identity);
-    accepted.session.setDesired([app("api")], true, false);
-    await accepted.session.open();
-    expect(accepted.session.state.credential).toEqual({ kind: "identity" });
-    expect(runner.owners.get("s1")).toBe("identity");
-    expect(accepted.saved.at(-1)).toEqual({ mode: "manual", workspace: "device:1", runner: "r1", sessionId: "s1", owner: "identity" });
-    expect(await accepted.secrets.read(SCOPE)).toBeNull();
-
-    runner.capabilities = {
-      ...runner.capabilities,
-      identity: { resource: "https://other-runner.test", authorization_servers: ["https://issuer.test"], dpop_bound_access_tokens_required: true, dpop_signing_alg_values_supported: ["ES256"] },
-    };
-    const mismatched = open(runner, "manual", { mode: "manual", workspace: "device:2" }, identity);
-    mismatched.session.setDesired([app("api")], true, false);
-    await mismatched.session.open();
-    expect(mismatched.session.state.credential).toEqual({
-      kind: "secret",
-      reason: expect.stringContaining("advertised address (https://other-runner.test) does not match"),
-    });
-    expect(runner.owners.get("s2")).toBe("Bearer secret-s2");
+    const { session } = open(runner, "manual");
+    session.setDesired([app("api")], true, false);
+    await session.open();
+    expect(session.state.phase).toBe("failed");
+    expect(session.state.problem).toContain("(https://other.test) does not match the address Studio connects to (https://cp.test)");
+    expect(runner.creates).toEqual([]);
   });
 
-  it("reads the runner's capabilities once connected, since a local runner says nothing before it is up", async () => {
+  it("reads the capabilities once connected, since the local stack says nothing before it is up", async () => {
     const runner = new FakeRunner();
     let up = false;
-    runner.adapter.fetchCapabilities = async () => (up ? runner.capabilities : null);
-    runner.adapter.connect = async () => {
-      up = true;
-      return runner.connection;
-    };
-    const { session } = open(runner, "agent");
+    const capabilities = runner.connection.capabilities;
+    runner.connection.capabilities = async () => (up ? capabilities() : null);
+    const reached = runner.controlPlane();
+    const { session } = open(runner, "agent", undefined, {
+      ...reached,
+      connect: async () => {
+        up = true;
+        return reached.connect!();
+      },
+    });
     session.setDesired([app("api")], true, false);
     await session.open();
 
@@ -383,15 +416,48 @@ describe("a workspace's session", () => {
     }
   });
 
-  it("says why a running session in Agent mode has no agent when the runner reports no address for it", async () => {
+  it("reads a session whose status carries no agentStatus by its agent address, as an older server sends it", async () => {
     const runner = new FakeRunner();
     const { session } = open(runner, "agent");
     session.setDesired([app("api")], true, false);
     await session.open();
-    runner.sessions.get("s1")!.up();
+    const fake = runner.sessions.get("s1")!;
+    fake.up();
+    await settle();
+    expect(session.state.agentView).toMatchObject({ state: "starting", notice: null });
+
+    fake.emit({ type: "status", status: { kind: "running", agent: { host: "h", port: 1, protocol: "tcp" } } });
+    await settle();
+    expect(session.state.agentView).toMatchObject({ state: "available" });
+  });
+
+  it("reports an unavailable agent while the session keeps running, and Retry starts it fresh under its current name", async () => {
+    const runner = new FakeRunner();
+    const { session } = open(runner, "agent");
+    session.setDesired([app("api")], true, false);
+    await session.open();
+    const fake = runner.sessions.get("s1")!;
+    fake.up();
+    fake.emit({
+      type: "status",
+      status: {
+        kind: "running",
+        agentStatus: { state: "unavailable", restarts: 2, code: "agent_exited", reason: "it exited." },
+      },
+    });
     await settle();
 
-    expect(session.state.agentUnavailable).toContain("reports no address");
+    expect(session.state.agentView).toEqual({
+      state: "unavailable",
+      restarts: 2,
+      notice: "The agent stopped: it exited. It is started again automatically. Your apps keep running without it.",
+      retryable: true,
+    });
+    expect(session.state.status?.kind).toBe("running");
+
+    await session.retryAgent();
+    expect(fake.agent).toBe("authoring-agent");
+    expect(session.state.agentView).toBeNull();
   });
 
   it("says why a running session in Agent mode has no agent when its change was refused", async () => {
@@ -401,15 +467,13 @@ describe("a workspace's session", () => {
     await session.open();
     const fake = runner.sessions.get("s1")!;
     fake.setAgent = async () => {
-      throw new RunnerRefusal(400, "agent_port_conflict", "an app declares the agent's port");
+      throw new RunnerRefusal(409, "agent_busy", "the session is changing");
     };
     fake.up();
     await settle();
 
     session.setMode("agent");
     await settle();
-    expect(session.state.agentUnavailable).toBe(
-      "The session's agent could not be changed: an app declares the agent's port",
-    );
+    expect(session.state.agentUnavailable).toBe("The session's agent could not be changed: the session is changing");
   });
 });

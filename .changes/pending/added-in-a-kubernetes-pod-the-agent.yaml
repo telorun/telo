@@ -1,0 +1,12 @@
+units:
+  apps/agent: Added
+body: "In a Kubernetes pod the agent keeps itself in the cluster: identity.json,
+  desired-cursor, settings.json, release-keys.dsse.json and update.json become Secrets
+  of <prefix>-state beside the ledger, chosen by where the program runs before any
+  driver opens, and /var/lib/telo-agent holds only teardown.sock. One agent holds the
+  cluster by the Lease agent there, renewed every 2 seconds on a thread of its own: a
+  holder that cannot renew it for 10 seconds stops all work and exits, another takes it
+  only once it watched it go 15 seconds unrenewed, and an agent that ends lets go of it
+  so the next takes it at once. The chart installed again with the spent enrollment
+  Secret is the same target. A teardown in a cluster keeps identity.json and
+  release-keys.dsse.json without --purge, and with it removes <prefix>-state last."

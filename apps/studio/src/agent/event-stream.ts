@@ -35,6 +35,8 @@ export function openAgentStream(opts: {
   turnId: string;
   fromId: number;
   token?: string;
+  /** The fetch the stream goes through: a control plane's transport, else native. */
+  fetch?: typeof fetch;
   onRecord: (record: JournalRecord) => void;
   onError: (err: AgentStreamError) => void;
   onEnd: () => void;
@@ -92,7 +94,7 @@ export function openAgentStream(opts: {
   };
 
   const stream = openFetchEventStream({
-    connect: (signal) => fetch(url(), { headers: headers(), signal }),
+    connect: (signal) => (opts.fetch ?? globalThis.fetch)(url(), { headers: headers(), signal }),
     onFrame: dispatch,
     onRefused: async (res) => {
       fail(

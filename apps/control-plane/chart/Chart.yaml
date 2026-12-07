@@ -1,0 +1,23 @@
+apiVersion: v2
+name: telo-control-plane
+description: A Telo control plane in a cluster — deploys, editor sessions, sign-in and Studio — with the agent that runs them in the same cluster.
+type: application
+# BOTH are the `apps/control-plane` unit's version, written by `telo release apply`
+# (the unit's `helm` anchor). The image it runs is built from the same unit.
+version: 0.3.0
+appVersion: "0.3.0"
+kubeVersion: ">=1.30.0-0"
+keywords:
+  - telo
+  - kubernetes
+  - deploy
+home: https://telo.run
+sources:
+  - https://github.com/telorun/telo
+dependencies:
+  # The agent chart of the same commit, carried inside this one; its values are `agent.*`.
+  - name: telo-agent
+    alias: agent
+    version: 0.3.0
+    repository: file://../../agent/chart
+    condition: agent.enabled

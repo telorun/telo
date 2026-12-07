@@ -1,7 +1,7 @@
 # CI
 
 - **Selection**: a pull request runs only the manifest tests `telo changed` says the diff reaches, and the package tests `scripts/select-package-tests.mjs` selects (changed packages and their dependents; example / starter / blueprint suites, cargo, Postgres and hub e2e only when reached). A change to the runtime, the standard library, the test runner, a suite, the lockfile, `test.yml` or an unowned non-inert file runs everything. An unselected job is skipped by its job-level `if:`, which a required check accepts.
-- **Platforms**: PRs and pushes to `main` run Linux plus the macOS / Windows core unit tests. Full macOS / Windows, Bun and Docker-image manifests run on `release/*`, or on a PR labelled `full-ci` / whose head commit holds `[full ci]`.
+- **Platforms**: PRs and pushes to `main` run Linux plus the macOS / Windows core unit tests and the Rust crates' platform tests (`rust-platforms`; Studio's desktop shell crate `apps/studio/src-tauri`, its own Cargo workspace, in `studio-shell` when its sources change). Full macOS / Windows, Bun and Docker-image manifests run on `release/*`, or on a PR labelled `full-ci` / whose head commit holds `[full ci]`.
 - A package whose tests read another package's built output declares it as a dependency — partial builds follow the declared graph.
 - Jobs restore the `sources:`-staged files of the modules that stage them from a per-job cache (`.github/actions/{restore,save}-staged-files`); its path list mirrors those modules' `.gitignore`s.
 - `pnpm run test:integration` (`test-suite-integration.yaml`) runs `<module>/tests/integration/`; the root suite must pass on a clean checkout with nothing running.

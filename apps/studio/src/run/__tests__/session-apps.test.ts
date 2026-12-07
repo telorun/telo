@@ -6,7 +6,7 @@ import { appSetStep, desiredAppSet, referenceOutsideWorkspace, sameAppSet, type 
 const ROOT = "/ws";
 
 function application(path: string, name: string, telo: WorkspaceApplication["telo"] = { version: "0.122.0" }): WorkspaceApplication {
-  return { filePath: `${ROOT}/${path}`, name, ports: [{ port: 3000, protocol: "http", transport: "tcp", exposure: "network" }], telo };
+  return { filePath: `${ROOT}/${path}`, name, ports: [{ port: 3000, env: "PORT", protocol: "http", transport: "tcp", exposure: "network" }], telo };
 }
 
 describe("a workspace's app set", () => {
@@ -26,10 +26,10 @@ describe("a workspace's app set", () => {
       settled: true,
       versioned: false,
       apps: [
-        { appPath: "/ws/a/telo.yaml", spec: { name: "todo-api", entryRelativePath: "a/telo.yaml", ports: [{ port: 3000, protocol: "http", transport: "tcp", exposure: "network" }] } },
-        { appPath: "/ws/b/telo.yaml", spec: { name: "todo-api-2", entryRelativePath: "b/telo.yaml", ports: [{ port: 3000, protocol: "http", transport: "tcp", exposure: "network" }] } },
-        { appPath: "/ws/c/telo.yaml", spec: { name: "app-agent", entryRelativePath: "c/telo.yaml", ports: [{ port: 3000, protocol: "http", transport: "tcp", exposure: "network" }] } },
-        { appPath: "/ws/d/telo.yaml", spec: { name: "app", entryRelativePath: "d/telo.yaml", ports: [{ port: 3000, protocol: "http", transport: "tcp", exposure: "network" }] } },
+        { appPath: "/ws/a/telo.yaml", spec: { name: "todo-api", entryRelativePath: "a/telo.yaml", ports: [{ port: 3000, env: "PORT", protocol: "http", transport: "tcp", exposure: "network" }] } },
+        { appPath: "/ws/b/telo.yaml", spec: { name: "todo-api-2", entryRelativePath: "b/telo.yaml", ports: [{ port: 3000, env: "PORT", protocol: "http", transport: "tcp", exposure: "network" }] } },
+        { appPath: "/ws/c/telo.yaml", spec: { name: "app-agent", entryRelativePath: "c/telo.yaml", ports: [{ port: 3000, env: "PORT", protocol: "http", transport: "tcp", exposure: "network" }] } },
+        { appPath: "/ws/d/telo.yaml", spec: { name: "app", entryRelativePath: "d/telo.yaml", ports: [{ port: 3000, env: "PORT", protocol: "http", transport: "tcp", exposure: "network" }] } },
       ],
     });
   });
@@ -50,12 +50,12 @@ describe("a workspace's app set", () => {
 });
 
 describe("an app-set change", () => {
-  const api = { name: "api", entryRelativePath: "api/telo.yaml", ports: [{ port: 3000, protocol: "http", transport: "tcp" as const, exposure: "network" as const }] };
+  const api = { name: "api", entryRelativePath: "api/telo.yaml", ports: [{ port: 3000, env: "PORT", protocol: "http", transport: "tcp" as const, exposure: "network" as const }] };
   const worker = { name: "worker", entryRelativePath: "worker/telo.yaml" };
 
   it("is no change in another order", () => {
     expect(sameAppSet([api, worker], [worker, api])).toBe(true);
-    expect(sameAppSet([api], [{ ...api, ports: [{ port: 3001, protocol: "http", transport: "tcp", exposure: "network" }] }])).toBe(false);
+    expect(sameAppSet([api], [{ ...api, ports: [{ port: 3001, env: "PORT", protocol: "http", transport: "tcp", exposure: "network" }] }])).toBe(false);
     expect(sameAppSet([api], [{ ...api, telo: "0.122.0" }])).toBe(false);
   });
 
