@@ -4480,7 +4480,8 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   base2ExponentialBucketHistogram: { maxSize, maxScale }>, cardinalityLimit? }`
   — a rename only beside a name without wildcards, and a view the runtime cannot
   apply fails `telo check`. Beyond `cardinalityLimit` (2000) attribute sets, the
-  rest land in one `otel.metric.overflow: true` series.
+  rest land in one `otel.metric.overflow: true` series. Points are stamped on
+  the clock `clock.now` reads, shifted with it under `TELO_HOST_CLOCK_START`.
   `metrics:` on a Library is rejected.
 - `include:` — array of partial-file globs merged into this module's scope.
 - `files:` — array of `.gitignore`-style globs naming the files that ship in

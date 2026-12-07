@@ -190,6 +190,8 @@ one of `sum` (with `isMonotonic` and `temporality`), `gauge`, `histogram` and
 `exponentialHistogram` (each with `temporality`). Every point carries its
 attributes, `startTimeUnixNano`, `timeUnixNano` and its exemplars.
 
+**Timestamps.** Every `startTimeUnixNano`, `timeUnixNano` and exemplar `timeUnixNano` is read from the kernel instance's clock — the instant `clock.now` and a controller's current instant read, so it is shifted by `TELO_HOST_CLOCK_START` like everything else a controller reads (logs and spans keep the host's real time, `logging.md`, `tracing.md`). A runtime MUST NOT stamp a point later than that clock's current reading at collection, except that its stamps never decrease: while the host's clock has stepped backwards they hold at the last stamp issued. Each collection's `timeUnixNano` MUST be greater than the previous collection's on the same runtime, so two collections never share a point identity, and a point's `startTimeUnixNano` is never later than its `timeUnixNano`. A runtime MUST refuse to attach a metric sink while its clock reads before 1970-01-01T00:00:00Z, with `ERR_CLOCK_START_INVALID` naming `TELO_HOST_CLOCK_START`, since a point's time is unsigned nanoseconds since the Unix epoch.
+
 - Each attached sink is collected **at its own interval**, by a timer that never
   keeps the process alive. A collection still running when the next is due is not
   overlapped. A batch holding no point is not written.

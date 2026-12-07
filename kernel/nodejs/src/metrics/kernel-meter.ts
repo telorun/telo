@@ -9,7 +9,6 @@ import {
   viewSelects,
 } from "@telorun/analyzer";
 import {
-  nowUnixNano,
   RuntimeError,
   type AggregationTemporality,
   type AnyValue,
@@ -33,6 +32,7 @@ import {
   type AggregationConfig,
   type AnyAccumulation,
 } from "./metric-aggregation.js";
+import { CLOCK_START_HOST_VALUE, SYSTEM_CLOCK, type KernelClock } from "../kernel-clock.js";
 
 /**
  * The kernel's meter — `kernel/specs/metrics.md`: instruments, the streams
@@ -42,6 +42,9 @@ import {
  * Off (no metric sink listed) a recording returns at its first branch, so
  * recording costs nothing; instrument identities are still checked, so turning
  * metrics on never uncovers a conflict.
+ *
+ * Every stamp is read from the kernel's clock and never decreases; none is
+ * issued while off, before the kernel has fixed its clock.
  */
 
 export const DEFAULT_CARDINALITY_LIMIT = 2000;
@@ -89,7 +92,6 @@ interface Series {
 class Stream {
   readonly series = new Map<string, Series>();
   overflow: Series | undefined;
-  readonly start = nowUnixNano();
   /** Per delta reader, an observable counter's last observed totals. */
   readonly lastObserved = new Map<number, Map<string, number>>();
 
@@ -101,6 +103,9 @@ class Stream {
     readonly aggregation: ExportedAggregation,
     readonly keep: ReadonlySet<string> | undefined,
     readonly limit: number,
+    /** Absent for a stream made while metrics were off: it starts when they are turned on. */
+    readonly start: bigint | undefined,
+    private readonly stamp: () => bigint,
   ) {}
 
   /** The series an attribute set records into: its own, or the overflow series
@@ -145,7 +150,7 @@ class Stream {
   }
 
   private newSeries(attributes: Attributes): Series {
-    return { attributes, start: nowUnixNano(), cumulative: newAccumulation(this.aggregation), deltas: new Map() };
+    return { attributes, start: this.stamp(), cumulative: newAccumulation(this.aggregation), deltas: new Map() };
   }
 }
 
@@ -172,8 +177,6 @@ const INSTRUMENT_WORDS: Record<MetricInstrumentType, string> = {
 };
 
 export class KernelMeter {
-  /** On while the root Application lists a metric sink. */
-  enabled = false;
   /** The span a measurement is made in, when tracing is on. */
   spanProvider: () => ExemplarSpan | undefined = () => undefined;
   /** Where a failed callback and a refused measurement are reported. */
@@ -191,8 +194,15 @@ export class KernelMeter {
     dispatchActive: InstrumentEntry;
     sinkDropped: InstrumentEntry;
   };
+  readonly #clock: () => KernelClock;
+  #enabled = false;
+  /** When metrics were first turned on. */
+  #start: bigint | undefined;
+  #lastStamp = 0n;
+  #lastCollection: bigint | undefined;
 
-  constructor() {
+  constructor(clock: () => KernelClock = () => SYSTEM_CLOCK) {
+    this.#clock = clock;
     const runtime = (name: string, boundaries?: readonly number[]) => {
       const declared = RUNTIME_INSTRUMENTS.find((instrument) => instrument.name === name)!;
       return this.#create({
@@ -206,6 +216,28 @@ export class KernelMeter {
       dispatchActive: runtime("telo.dispatch.active"),
       sinkDropped: runtime("telo.sink.dropped"),
     };
+  }
+
+  /** On while the root Application lists an attached metric sink. */
+  get enabled(): boolean {
+    return this.#enabled;
+  }
+
+  /** Turning metrics on refuses a clock before the Unix epoch, which no point's time can carry. */
+  set enabled(on: boolean) {
+    if (on && !this.#enabled) {
+      const { offsetMs } = this.#clock();
+      if (Date.now() + offsetMs < 0) {
+        throw new RuntimeError(
+          "ERR_CLOCK_START_INVALID",
+          `The kernel's clock, ${offsetMs} ms from the host's, reads before 1970-01-01T00:00:00Z, which a metric ` +
+            `point's time cannot carry. Set ${CLOCK_START_HOST_VALUE} to an instant from 1970 on, or attach no ` +
+            `sink in the \`metrics:\` block.`,
+        );
+      }
+      this.#start ??= this.#stamp();
+    }
+    this.#enabled = on;
   }
 
   /** The attributes every batch carries: `service.name`, `service.version`, `service.instance.id`. */
@@ -267,7 +299,7 @@ export class KernelMeter {
 
   /** A dispatch started: `telo.dispatch.active` + 1. */
   dispatchStarted(kind: string, name: string): void {
-    if (!this.enabled) return;
+    if (!this.#enabled) return;
     this.#record(this.#runtime.dispatchActive, 1, { "telo.resource.kind": kind, "telo.resource.name": name });
   }
 
@@ -280,7 +312,7 @@ export class KernelMeter {
     errorType: string | undefined,
     span: ExemplarSpan | undefined,
   ): void {
-    if (!this.enabled) return;
+    if (!this.#enabled) return;
     const resource = { "telo.resource.kind": kind, "telo.resource.name": name };
     this.#record(this.#runtime.dispatchActive, -1, resource);
     this.#record(
@@ -293,12 +325,12 @@ export class KernelMeter {
 
   /** `telo.sink.dropped` for `count` records a sink lost. */
   sinkDropped(sinkId: string, cause: string, count: number): void {
-    if (!this.enabled) return;
+    if (!this.#enabled) return;
     this.#record(this.#runtime.sinkDropped, count, { "telo.sink.id": sinkId, "telo.sink.drop_cause": cause });
   }
 
   addReader(temporality: AggregationTemporality): MetricReader {
-    const reader: MetricReader = { id: (this.#nextReader += 1), temporality, lastCollection: nowUnixNano() };
+    const reader: MetricReader = { id: (this.#nextReader += 1), temporality, lastCollection: this.#stamp() };
     this.#readers.add(reader);
     this.#deltaReaders = [...this.#readers].filter((r) => r.temporality === "delta");
     return reader;
@@ -319,7 +351,7 @@ export class KernelMeter {
    *  stream's points in the temporality the reader assigns its instrument. */
   async collect(reader: MetricReader): Promise<MetricBatch> {
     const observations = await this.#observe();
-    const time = nowUnixNano();
+    const time = this.#collectionTime();
     const scopes = new Map<string, MetricScopeData>();
     for (const entry of this.#entries) {
       for (const stream of entry.streams) {
@@ -449,17 +481,35 @@ export class KernelMeter {
       aggregation,
       Array.isArray(view?.attributes) ? new Set(view.attributes as string[]) : undefined,
       typeof view?.cardinalityLimit === "number" ? view.cardinalityLimit : DEFAULT_CARDINALITY_LIMIT,
+      this.#enabled ? this.#stamp() : undefined,
+      () => this.#stamp(),
     );
   }
 
+  /** The kernel clock's reading in nanoseconds, held at the last stamp while the host's clock steps back. */
+  #stamp(): bigint {
+    const now = BigInt(Math.floor(Date.now() + this.#clock().offsetMs)) * 1_000_000n;
+    if (now > this.#lastStamp) this.#lastStamp = now;
+    return this.#lastStamp;
+  }
+
+  /** A stamp later than the previous collection's, so two collections never share a point identity. */
+  #collectionTime(): bigint {
+    const stamp = this.#stamp();
+    const time =
+      this.#lastCollection !== undefined && stamp <= this.#lastCollection ? this.#lastCollection + 1n : stamp;
+    this.#lastCollection = this.#lastStamp = time;
+    return time;
+  }
+
   #record(entry: InstrumentEntry, value: number, attributes: MetricAttributes | undefined, span?: ExemplarSpan): void {
-    if (!this.enabled) return;
+    if (!this.#enabled) return;
     if (!Number.isFinite(value) || (entry.descriptor.type === "counter" && value < 0)) {
       this.#refuseMeasurement(entry, value);
       return;
     }
     const exemplarSpan = span ?? this.spanProvider();
-    const time = exemplarSpan ? nowUnixNano() : 0n;
+    const time = exemplarSpan ? this.#stamp() : 0n;
     const deltaReaders = this.#deltaReaders;
     for (const stream of entry.streams) {
       const [kept, dropped] = stream.split((attributes ?? {}) as Attributes);
@@ -550,6 +600,7 @@ export class KernelMeter {
     time: bigint,
   ): MetricData | undefined {
     const temporality = this.#temporality(stream, reader);
+    const meterStart = this.#start ?? time;
     const totals = new Map<string, { attributes: Attributes; value: number }>();
     for (const observation of observations) {
       const [kept] = stream.split(observation.attributes);
@@ -565,7 +616,7 @@ export class KernelMeter {
       const previous = last?.get(key);
       last?.set(key, value);
       const startTimeUnixNano =
-        temporality === "delta" && previous !== undefined ? reader.lastCollection : stream.start;
+        temporality === "delta" && previous !== undefined ? reader.lastCollection : (stream.start ?? meterStart);
       return {
         attributes,
         startTimeUnixNano,

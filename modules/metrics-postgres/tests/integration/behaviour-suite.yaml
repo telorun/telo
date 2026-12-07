@@ -170,7 +170,8 @@ invoke:
 ---
 # One event per purge batch: the tiered store's nine raw points in one, the bulk
 # store's 1200 in batches of 500, 500 and 200, and the guarded store's batch reaching
-# the handler that refuses it on more than one pass.
+# the handler that refuses it (how many passes do depends on timing; the retry is
+# proven by purgesOnceTheHandlerRelents).
 kind: Assert.Events
 metadata: { name: purgesAnnounced }
 filter:
@@ -180,7 +181,6 @@ expect:
   - { event: logPurge.Invoked, times: 1, payload: { inputs: { tier: raw, points: 9 } } }
   - { event: logPurge.Invoked, times: 2, payload: { inputs: { tier: raw, points: 500 } } }
   - { event: logPurge.Invoked, times: 1, payload: { inputs: { tier: raw, points: 200 } } }
-  - { event: refusePurge.InvokeRejected, payload: { code: PURGE_REFUSED, inputs: { tier: raw, points: 7 } } }
   - { event: refusePurge.InvokeRejected, payload: { code: PURGE_REFUSED, inputs: { tier: raw, points: 7 } } }
 ---
 # The maintenance services, the tiered store's twice, run while the suite's sequences do, in order.

@@ -594,7 +594,8 @@ host shifted it (`TELO_HOST_CLOCK_START`), and the parent's for a child manifest
 without a start of its own — and it is fixed for the session's life, a reconciliation
 included. A controller end answers the controller's current instant as its host's real
 time plus that offset, and reads an absolute deadline it sends on the same clock; the
-host's real time, not the session's, is what its logs and spans record.
+host's real time, not the session's, is what its logs and spans record, while a
+measurement sent over `Meter.Record` is stamped by the kernel on the session's clock.
 
 **A session is one kernel instance for that instance's whole life.** A kernel
 opens exactly one, keeps it across a reconciliation, and closes it only at its
