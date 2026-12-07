@@ -10,4 +10,4 @@ description = "Telo glob for Rust: the .gitignore-style file-selection matcher, 
 path = "src/lib.rs"
 
 [dev-dependencies]
-serde_json = { version = "=1.0.149", features = ["preserve_order"] }
+serde_json = { version = "=1.0.157", features = ["preserve_order"] }

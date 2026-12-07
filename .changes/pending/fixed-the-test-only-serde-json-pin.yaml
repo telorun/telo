@@ -1,0 +1,4 @@
+units:
+  cel: Fixed
+  packages/glob: Fixed
+body: The test-only serde_json pin moves to 1.0.157; nothing the crate ships changes.

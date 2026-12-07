@@ -85,11 +85,6 @@ effectiveUntil = 2027-02-17
 reason = "Fix only in a major: serialize-javascript 6.0.2 is pinned by Docusaurus's webpack plugins (copy-webpack-plugin, css-minimizer-webpack-plugin) in the documentation site's build; the fix is in 7.x. Build-time only, over trusted configuration, and nothing it serializes ships. Ends when Docusaurus moves to serialize-javascript 7."
 
 [[IgnoredVulns]]
-id = "GHSA-hq66-cqwq-w95j"
-effectiveUntil = 2027-02-17
-reason = "Vulnerable code not reached: pdfjs-dist 6.0.227 executes a PDF's embedded JavaScript only through a scripting sandbox a viewer supplies; the pdf module only parses, extracts text and rasterizes through getDocument in Node, with no viewer or sandbox. The fix, 6.2.108, is held back because the pdfjs-dist wrapper must equal the worker and assets staged by sources.pdfjs (6.0.227). Ends when sources.pdfjs moves to 6.2.108 or later together with the wrapper."
-
-[[IgnoredVulns]]
 id = "GHSA-22p9-wv53-3rq4"
 effectiveUntil = 2027-02-17
 reason = "Fix only in a major: linkify-it 3.0.3 is pinned by ansi-to-react 6.2.6 in Studio; the fixes are in linkify-it 5.x. Ends when ansi-to-react moves to linkify-it 5 or Studio drops it."
@@ -98,11 +93,6 @@ reason = "Fix only in a major: linkify-it 3.0.3 is pinned by ansi-to-react 6.2.6
 id = "GHSA-v245-v573-v5vm"
 effectiveUntil = 2027-02-17
 reason = "Fix only in a major: linkify-it 3.0.3 is pinned by ansi-to-react 6.2.6 in Studio; the fixes are in linkify-it 5.x. Ends when ansi-to-react moves to linkify-it 5 or Studio drops it."
-
-[[IgnoredVulns]]
-id = "GHSA-3g3m-2fjr-6pw4"
-effectiveUntil = 2027-02-17
-reason = "Fix only in a major: glob 13.0.7 comes from @vscode/vsce, the VS Code extension packaging tool (dev-only, run on trusted local files); fixed in glob 14. Ends when @vscode/vsce moves to glob 14."
 
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
