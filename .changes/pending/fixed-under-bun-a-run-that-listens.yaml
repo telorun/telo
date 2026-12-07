@@ -1,0 +1,7 @@
+units:
+  kernel: Fixed
+body: Under Bun, a run that listens for per-resource timing events — telo run
+  --startup-profile, --debug, --inspect, or a test asserting on the event stream — no
+  longer blocks the whole process for tens to hundreds of milliseconds at every resource
+  creation and initialization, which stalled every other application sharing that
+  process.

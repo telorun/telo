@@ -18,4 +18,4 @@ getrandom = { version = "=0.4.3", default-features = false }
 
 [dev-dependencies]
 # Reads the conformance vectors: in the file's key order, and every double to its last digit.
-serde_json = { version = "=1.0.149", features = ["float_roundtrip", "preserve_order"] }
+serde_json = { version = "=1.0.157", features = ["float_roundtrip", "preserve_order"] }
