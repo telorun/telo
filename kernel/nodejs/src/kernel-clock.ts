@@ -7,7 +7,7 @@ export const CLOCK_START_HOST_VALUE = "TELO_HOST_CLOCK_START";
  * The clock one application tree reads: the host's real time plus a fixed offset in
  * milliseconds, so a shifted clock advances at the real rate and every timer keeps working.
  * It is what `clock.now`, the deprecated clock functions and `ctx.now()` read; logs and spans
- * keep the host's real time.
+ * keep the host's real time; metric points are stamped on the kernel clock.
  */
 export interface KernelClock {
   /** The clock minus the host's real time, in milliseconds; fixed for the clock's life. */
