@@ -547,7 +547,7 @@ export class Kernel implements IKernel {
   private eventBus: EventBus = new EventBus();
   private readonly tracer = new KernelTracer();
   /** The metrics signal (`kernel/specs/metrics.md`): on while `metrics.sinks` lists a sink. */
-  private readonly meter = new KernelMeter();
+  private readonly meter = new KernelMeter(() => this.clock);
   /** The export each attached metric sink is collected by, until it detaches. */
   private readonly metricExports = new Map<AttachableSink, MetricExport>();
   /** Where the `startup <name>` span begins; only a time is kept until a trace
