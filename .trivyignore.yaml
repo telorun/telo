@@ -6,6 +6,10 @@ vulnerabilities:
     statement: &npm-bundled-tar "Reachable, scoped to the tar npm bundles: the telo CLI images (telorun/node and the images built on it) keep npm because the kernel installs pkg:npm controllers and telo publish / telo release run npm and npx, so this tar extracts registry package tarballs, from packages whose code the image then runs anyway. The fix is tar 8, a breaking rewrite no npm release bundles (npm 11.x and 12.x declare tar ^7.5.22); the service images carry no npm. Ends when an npm release bundles tar >= 8.0.2 and the images move to it."
     paths: &npm-bundled-tar-path [usr/local/lib/node_modules/npm/node_modules/tar/package.json]
     expired_at: 2027-03-02
+  - id: CVE-2026-140229
+    statement: *npm-bundled-tar
+    paths: *npm-bundled-tar-path
+    expired_at: 2027-03-07
   - id: CVE-2026-140231
     statement: *npm-bundled-tar
     paths: *npm-bundled-tar-path
