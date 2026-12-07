@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Url
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]
@@ -13,7 +13,7 @@ metadata:
     addresses, with the parameters that matter declared per site.
 requires: { telo: ">=0.133.0" }
 restrictions:
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `readUrlText`, `writeUrlText` and `isUrlValue`, which an older runtime lacks, so the controller fails to load."
 exports: { kinds: [Normalize], resources: [normalize] }
 ---

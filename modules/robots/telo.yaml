@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Robots
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Transport]
@@ -11,7 +11,7 @@ metadata:
     and Sitemap lines, fetches a site's file with the standard handling of missing,
     failing and redirected responses, and answers whether a URL may be crawled and
     how long to wait between requests.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports: { Http: ../http-client }
 exports:
   kinds: [Parse, Fetch, Allows, CrawlDelay]

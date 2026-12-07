@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-07
+### Added
+* Requires the next telo release: a module it imports now declares grammar only that release reads, so older runtimes refuse it at load.
+
 ## 0.5.0 - 2026-11-19
 ### Added
 * Requires the telo release that applies library migrations, since the SQL module it imports now declares the `beforeMigrations:` → `prepare:` rename as a migration of its own.

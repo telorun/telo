@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.0 - 2026-12-07
+### Added
+* A statement on a connection inside an `atomic` zone keyed on that connection which the connection never opened a transaction for is refused with `ERR_SQL_ZONE_FOREIGN` rather than run outside the zone; a store binding its transaction to the zone it is handed is unaffected.
+* The engine schema contract gains `SqlTextListSchema` — `textInList(expression, values)`, a test that a text expression is one of a list bound as one value, so a list of any length stays within the engine's parameter limit — and the guard `rendersTextListMembership` a consumer refuses an older schema with.
+
 ## 0.31.5 - 2026-11-22
 ### Security
 * Refreshed locked dependency versions within their declared ranges, as part of a workspace-wide refresh that clears known security advisories.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 - 2026-12-07
+### Added
+* Postgres.Schema renders `textInList(expression, values)` as `= ANY(CAST(? AS text[]))` with the list bound as one array value.
+### Fixed
+* The connection example writes the URL's object-form query as a list of values (`query: { sslmode: [require] }`), the form `Telo.Url` now reads.
+
 ## 0.13.1 - 2026-11-22
 ### Security
 * Refreshed locked dependency versions within their declared ranges, as part of a workspace-wide refresh that clears known security advisories.

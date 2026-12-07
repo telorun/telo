@@ -1,5 +1,0 @@
-units:
-  apps/authoring-agent: Added
-body: "The agent's primer teaches the metrics: block: metric sinks with their interval
-  and temporality, the dispatch and process metrics every application gets, ctx.meter,
-  and views with their one-aggregation rule and cardinality limit."

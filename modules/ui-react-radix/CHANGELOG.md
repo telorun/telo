@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 - 2026-12-07
+### Added
+* The theme styles the file field's parts (a button or a dashed drop target, the chosen files beneath, the drop mark) and the controls entry moves to `ui_react_controls-7`, so it needs a `ui-react` that hosts that generation. The file field itself is drawn by the renderer's built-in.
+* The time series chart node is drawn as plain SVG with a legend, drag and keyboard zoom, a hover and keyboard readout and fifteen new styled parts, in the built-in look and in the Radix look.
+
 ## 0.16.0 - 2026-12-05
 ### Added
 * The default theme and the Radix theme, and the renderer's own mechanics stylesheets, read only tokens: a control step's lengths are derived from `--telo-control-height-<step>` (`md` keeps the look, `2rem` entries and buttons; commands, row actions and the pager are drawn at their resolved step too), all five steps are styled through `data-size`, the modal backdrop is `color.scrim`, and a bar is one control and two medium spaces tall. A dialog, side drawer, panel and aside of step `sm`, `md` or `lg` measures the new `width.sm`, `width.md` and `width.lg` tokens (a popover, confirmation and toaster the `sm` one), a measure counted in controls (a menu's minimum width, the chat's height) is a multiple of the control height of the step in force, and only page composition reads `width.page` and `space.page`. Breaking: a theme must give `width.sm`, `width.md` and `width.lg` defaults and no longer reads `width.page` for a dialog, menu or drawer; a theme of another module with literal lengths or colours fails `CheckTheme`.

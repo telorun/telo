@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: HttpClient
-  version: 0.25.2
+  version: 0.26.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Transport]
@@ -18,7 +18,7 @@ requires:
   # Newer SDK imports are held by the restriction below.
   telo: ">=0.138.0"
 restrictions:
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `networkUnreachable`, `ERR_NETWORK_TIMEOUT`, `readUrlText`, `writeUrlText` and `resolveUrl`, which an older runtime lacks, so the controller fails to load."
 exports: { kinds: [ApiKeyHeader, BasicAuth, BearerToken, Client, Credential, QueryKey, Request] }
 migrations:

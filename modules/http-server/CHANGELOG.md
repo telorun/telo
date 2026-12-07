@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.49.0 - 2026-12-07
+### Added
+* An Http.Api route's request.schema may reference a named shape ($ref: "telo://<Alias>/<Shape>"), read in the scope of the module that wrote the route, a templated kind's body included: the request is validated and decoded by it (a Telo.Duration arrives as a duration), a refused value is a 400 at its pointer, and the OpenAPI document lists the shape's plain twin as a component.
+* An `Http.Server` configured with a port supplied `0` serves the socket the kernel assigned on `127.0.0.1` instead of binding, whatever `listen.address` it writes; `http.server.started` then carries `server.socket.supplied_by: kernel` and `status.localUrl` is on `127.0.0.1`.
+* Docs and README examples declare each port's protocol (protocol: http), and the testing guidance supplies port 0 and reads status.ports.
+* `Http.Server` `listen` is a `Telo.ListenAddress` (http, https under TLS): the `tls` setting moved from the top level to `listen.tls`, and a legacy top-level `tls` is rewritten by the library migration `DEPRECATED_HTTP_SERVER_TLS` (`telo migrate` writes it back). A port wired into a TLS server declares `protocol: https`, and a loopback `listen.address` on a network port is refused.
+* The mount and route schemas write `x-telo-context-nullable-when` with `matches: { enum: [allow] }` in place of the legacy `equals: [allow]`; a manifest using the module is unaffected.
+* Under telo run --watch, every open page of an application reloads by itself after each edit. Each kernel the watch session builds carries an opaque watchGeneration (ctx.watchGeneration, inherited by child applications); an Http.Server under one answers /_telo/live-reload/events and /_telo/live-reload/client.js at its root and appends a script tag to the HTML a document navigation gets (see docs/live-reload.md), and ui-react cancels the page's telo:live-reload event and revalidates its documents in place, so mounted state and unsaved input survive. It also reopens its event stream when the browser gave up on it. Nothing changes outside a watch run.
+### Fixed
+* An Http.Api route answers a request body refused inside a union (oneOf / anyOf) with the findings of the branch the body meant, judged as telo check judges it, instead of one issue per branch the validator tried.
+* TLS on a socket the host or kernel holds reports a failed handshake as on a bound socket: plain HTTP sent to a TLS port is logged as ERR_SSL_HTTP_REQUEST and a rejected client certificate carries network.peer.address.
+
 ## 0.48.0 - 2026-11-29
 ### Added
 * Added `Http.Server.preferredTimeZones` and `request.timeZone`: the viewer's time zone is resolved once per request from `preferredTimeZones`, then the `telo-time-zone` cookie, then the Application's `timeZone`, then `UTC`, and a response that read it varies by `Cookie`. `preferredLanguages`, `preferredTimeZones` and `authentication.throttle.key` now read one shared `HttpDispatch.RequestHead`, so `request.method`, `request.ip` and `request.targetUri` are readable in `preferredLanguages` too.

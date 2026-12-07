@@ -1,9 +1,0 @@
-units:
-  analyzer: Fixed
-body: "A CEL expression reading through a named shape that varies between configurations
-  — a template body's `self`, a contract's `inputs`, a module input, a function's
-  declared result — is judged once per class only where what it reads differs: a
-  template body reading `self` through such a shape no longer fails `telo check` with an
-  internal error, a finding read through a contract's shape carries the label of the
-  class that refuses it, and a function whose signature names such a shape is checked
-  without being withheld."

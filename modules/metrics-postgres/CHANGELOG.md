@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.2.0 - 2026-12-07
+### Added
+* A stored series is identified by its name, scope, target and attributes: job (service.namespace/service.name) and instance (service.instance.id) are labels of every series, so two replicas of one service are two series and sum(rate(...)) adds them up, and the resource's other attributes are one target_info series per target. A point attribute named like a label the view fills reads as exported_<name>, and an instrument declaring one is refused. maxSeriesPerMetric counts only series with a point in the last hour, and a Metrics.Write sample's optional job and instance labels name the target it is stored under.
+* Keep application metrics in the PostgreSQL database the application already uses: one import gives the series and points tables, the store with retention, downsampling and a series limit, and every instrument, sink, query kind and the maintenance service of the metrics module.
+* The point table kind declares a maintenance index, metrics_<table>_maintenance on (tier, rolled, time_ms), which the schema creates beside the unique point index so maintenance finds due work without reading every series.
+### Fixed
+* The PostgreSQL store's documentation names the series index as the schema creates it, `metrics_<table>_name_job` on (`name`, `job`).

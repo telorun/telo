@@ -1,5 +1,0 @@
-units:
-  templating: Added
-body: "`AnalyzeEnv.schemaDependencies` asks the CEL engines to list every schema node a
-  check read, on `AnalyzeResult.schemaDependencies` (each hole's for `!interpolate` and
-  `!sql`)."

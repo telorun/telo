@@ -1,7 +1,0 @@
-units:
-  analyzer: Added
-body: A template body's bare forward may index a map by an enclosing loop's key or a
-  list by its index — `self.labels[src.key]`, `self.titles[n.index]` — handing the entry
-  that member, references included, checked as the entry's own field, and nothing where
-  the consumer's map has no such key; a repeat's `in:` takes the same path and may
-  continue past references (`self.api.ruler.sources`).

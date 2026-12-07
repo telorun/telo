@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Crawl
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data, Transport]
@@ -11,7 +11,7 @@ metadata:
     per-host delays across every worker, deduplicates URLs, skips unchanged pages
     on a recrawl, and hands each fetched page to your own processing step for
     scraping, indexing or extraction.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports:
   Queue: ../queue
   KvStore: ../kv-store

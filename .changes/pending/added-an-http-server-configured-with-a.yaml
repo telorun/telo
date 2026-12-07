@@ -1,6 +1,0 @@
-units:
-  modules/http-server: Added
-body: "An `Http.Server` configured with a port supplied `0` serves the socket the kernel
-  assigned on `127.0.0.1` instead of binding, whatever `listen.address` it writes;
-  `http.server.started` then carries `server.socket.supplied_by: kernel` and
-  `status.localUrl` is on `127.0.0.1`."

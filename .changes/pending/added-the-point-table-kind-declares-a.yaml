@@ -1,6 +1,0 @@
-units:
-  modules/metrics-sqlite: Added
-  modules/metrics-postgres: Added
-body: The point table kind declares a maintenance index, metrics_<table>_maintenance on
-  (tier, rolled, time_ms), which the schema creates beside the unique point index so
-  maintenance finds due work without reading every series.

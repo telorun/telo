@@ -1,8 +1,0 @@
-units:
-  analyzer: Fixed
-body: "`telo check` no longer stops with an internal error (\"the templateEntries reader
-  reports an anchor … its region does not hold\") on a template whose body entry holds
-  an inline declaration, wherever the analysis has configurations. A choice in a
-  template body testing `has(self.<field>)` reads a field the instance leaves out as
-  absent, so an `!if` at a body entry's reference slot takes its `else` for such an
-  instance at `telo check` and at boot."

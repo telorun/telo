@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: MetricsUi
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Visualization]
@@ -10,7 +10,7 @@ metadata:
     zoomable chart and in a table, browse label names and each metric's type, help
     and unit, and follow exemplars to the trace that recorded them. A JSON API over
     any metric source serves the page, and a field edits a stored expression as text.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports: { Metrics: ../metrics, Ui: ../ui, Http: ../http-server }
 exports: { kinds: [ParseExpression, PrintExpression, ExpressionField, Api, Explorer] }
 ---

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0 - 2026-12-07
+### Added
+* A request failing with ERR_NETWORK_TIMEOUT is ERR_MODEL_TIMEOUT and one failing with ERR_NETWORK_UNREACHABLE is ERR_MODEL_UNREACHABLE, following Http.Request's network failure codes, which replace the bare TIMEOUT, CONNECTION_REFUSED, DNS_RESOLUTION_FAILED and SSL_ERROR. A client's reading carries maxRedirects instead of followRedirects.
+* `Anthropic.MessagesModel` and `Anthropic.MessagesModelStream` accept `responseFormat` and send it as `output_config.format` (`type: json_schema`) with every object closed and the constraints the endpoint cannot enforce removed, instead of refusing it with `ERR_MODEL_REQUEST_REJECTED`. A schema typing an object's additional properties (a map) is refused before sending as `ERR_MODEL_REQUEST_REJECTED` naming its path, since closing it would return it empty.
+
 ## 0.10.0 - 2026-11-09
 ### Fixed
 * The telo requirement that static checking cannot see is now a `restrictions:` entry carrying its reason, and `requires.telo` holds the measured floor.

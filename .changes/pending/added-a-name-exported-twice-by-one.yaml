@@ -1,9 +1,0 @@
-units:
-  analyzer: Added
-  kernel: Added
-body: "A name exported twice by one `exports.kinds` or `exports.resources` list is
-  refused: `telo check` reports `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE` at
-  the later entry, naming both, and both kernels refuse the import with
-  `ERR_EXPORT_KIND_DUPLICATE` / `ERR_EXPORT_RESOURCE_DUPLICATE`, even when the two
-  entries lead to one owner. A kind and a shape may still share a name. A library that
-  exported one name twice no longer loads; remove one of the two entries."

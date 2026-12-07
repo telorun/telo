@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0 - 2026-12-07
+### Added
+* Exposure switches on the port's application protocol and exposure: http gets an Ingress and URL, https the same with an HTTPS backend (not verifying the pod's certificate), grpc through the gRPC backend annotation, one Ingress per backend; Gateway API mode routes http only. Every other protocol and every local port gets neither, and a local port gets no Service port. Existing mappings without transport or exposure keep their URL.
+
 ## 0.32.0 - 2026-12-05
 ### Added
 * An app asking to open one of its routed addresses, main or secondary, is reported as its own page (`openUrl` with `reach: "public"`); a request made right after a port is declared waits until that port is routed, at most 10 seconds.

@@ -1,6 +1,0 @@
-units:
-  modules/queue-sql: Added
-body: "`QueueSql.Enqueue` and `QueueSql.EnqueueMany` require any `atomic` zone keyed on
-  the queue's connection instead of a `Sql.Transaction` zone, so an outbox enqueue in a
-  domain-event handler joins a store's change when the store enlists that connection. An
-  enqueue outside such a zone is still refused at check, at load and at a call."

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0 - 2026-12-07
+### Added
+* A request failing with ERR_NETWORK_TIMEOUT is ERR_MODEL_TIMEOUT and one failing with ERR_NETWORK_UNREACHABLE is ERR_MODEL_UNREACHABLE, following Http.Request's network failure codes, which replace the bare TIMEOUT, CONNECTION_REFUSED, DNS_RESOLUTION_FAILED and SSL_ERROR. A client's reading carries maxRedirects instead of followRedirects.
+* Chat and responses models build their `response_format` / `text.format` from the typed `responseFormat` (`name?`, `description?`, `schema`), each in its own API form; `strict` is sent only for a schema its strict mode accepts. A `responseFormat` written in the former open form (`{ type: json_schema, … }`, `{ type: json_object }`) is no longer accepted.
+
 ## 0.21.0 - 2026-11-09
 ### Fixed
 * `requires.telo` now holds the measured floor, raised to the highest floor among the workspace modules this module imports.

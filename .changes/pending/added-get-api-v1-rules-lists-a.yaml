@@ -1,6 +1,0 @@
-units:
-  modules/alert-rules-http: Added
-body: "`GET /api/v1/rules` lists a group its manifest declares before any evaluator has
-  written it, and a group saved under a declared name as the saved group; a save under a
-  declared name is refused 403 `GROUP_READ_ONLY` before it is validated, no longer 422
-  `RULE_INVALID`."

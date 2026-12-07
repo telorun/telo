@@ -1,7 +1,0 @@
-units:
-  analyzer: Added
-body: "`telo check` follows a call into a templated resource to the body entry its
-  `invoke:` / `run:` / `provide:` names, so an execution-zone requirement inside a
-  template body — a handler a library template's announcement reaches, an outbox enqueue
-  on the wrong connection — is refused before the app runs instead of only at run, in an
-  application holding a choice (`!if` / `!switch`) as in one holding none."

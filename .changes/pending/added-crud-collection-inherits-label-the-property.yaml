@@ -1,5 +1,0 @@
-units:
-  modules/crud: Added
-body: "`Crud.Collection` inherits `label`, the property naming a record, and refuses a
-  `label` that `schemas.list` omits as CRUD_COLLECTION_LABEL_NOT_LISTED, at check and at
-  start."

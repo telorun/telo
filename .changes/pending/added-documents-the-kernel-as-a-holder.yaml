@@ -1,4 +1,0 @@
-units:
-  packages/debug-wire: Added
-body: "Documents the kernel as a holder of a port's socket: suppliedBy gains the value
-  kernel on a Kernel.PortsResolved entry."

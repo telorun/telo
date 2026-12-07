@@ -1,5 +1,0 @@
-units:
-  templating: Added
-body: Both environment builders supply the catalog's `plainSchema` handler by default
-  (the SDK's plain form of a schema), so `plainSchema(...)` evaluates under every host;
-  a host's own handler still wins.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 - 2026-12-07
+### Added
+* Checks the `FileInput` vectors and file scenes of `ui_react_controls-7` against a control set, and judges a theme's file field parts; the supplied-packages check follows the new generation.
+* Requires the next telo release: a module it imports now declares grammar only that release reads, so older runtimes refuse it at load.
+
 ## 0.16.0 - 2026-12-05
 ### Added
 * `CheckTheme` holds a theme's stylesheets, and its control sets', to the tokens: an absolute non-zero length other than a one-pixel hairline in any declaration is `length-literal`, a colour other than `transparent`, `currentColor` and `inherit` — a colour function with a variable only in its channels and a CSS system colour (`Canvas`, `ButtonFace`, …) included, only a colour written relative to another (`rgb(from var(--token) r g b / 50%)`) excepted — is `color-literal`, and a control step (`xs` … `xl`) no rule selects through `[data-size]` is `size-unstyled`. Only the value of a design token's own custom property in a `:root` rule is exempt; any other `--telo-*` declaration is held to the same rules. Breaking: a theme with literal lengths or colours, a `--telo-*` declaration outside a root rule, or an unstyled step now fails `CheckTheme`, and a theme must give `width.sm`, `width.md` and `width.lg` defaults (otherwise `token-default-missing`).

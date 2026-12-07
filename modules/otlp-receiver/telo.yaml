@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: OTLPReceiver
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Transport]
@@ -11,7 +11,7 @@ metadata:
     protobuf and JSON, optionally gzipped, bounds the request body, reports data
     points a store refused, and asks senders to retry while the store is
     unavailable, so a retried export is stored once.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports: { Metrics: ../metrics }
 exports: { kinds: [HttpEndpoint] }
 ---

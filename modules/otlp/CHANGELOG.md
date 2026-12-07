@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 - 2026-12-07
+### Added
+* Otlp.MetricSink exports the application's metrics over OTLP/HTTP, as protobuf or JSON, optionally gzipped: batched, retried with backoff and Retry-After, dropping the oldest batch when its buffer is full and counting every drop in telo.sink.dropped.
+
 ## 0.8.0 - 2026-11-06
 ### Added
 * A record's error exports the Telo trace as exception.stacktrace, and a host JavaScript stack, present only for an uncoded failure, as telo.exception.host_stacktrace.

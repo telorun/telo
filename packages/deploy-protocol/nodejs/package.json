@@ -1,6 +1,6 @@
 {
   "name": "@telorun/deploy-protocol",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The Telo deploy protocol: the contract between a deploy client and a control plane, as a normative README, a JSON Schema, TypeScript types, the pure helpers both sides need, vectors and a conformance runner.",
   "keywords": [
     "telo",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-07
+### Added
+* Html.Extraction reads a link as a typed URL: a field with type url resolves an attribute against the document's base URL and returns a Telo.Url, and an attribute that does not resolve is ERR_HTML_FIELD_CONVERSION. Every Html base URL is now a Telo.Url instead of a string — Html.Parsed baseUrl, the Html.JsonTree baseUrl input and the Html.Metadata baseUrl output — so compare its text with string(baseUrl).
+
 ## 0.3.3 - 2026-11-22
 ### Security
 * Refreshed locked dependency versions within their declared ranges, as part of a workspace-wide refresh that clears known security advisories.

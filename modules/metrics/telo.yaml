@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Metrics
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability]
@@ -11,7 +11,7 @@ metadata:
     workflow, observe values such as a queue depth on every collection, and keep the
     metrics in a time-series store. An undeclared attribute, a value outside its
     allowed set or a negative count is refused before the app runs.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 # One instance per application, so `PointsPurged` is one event whichever module
 # announces it and whichever handles it.
 lifecycle: shared

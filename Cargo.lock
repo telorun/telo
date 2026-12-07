@@ -3684,7 +3684,7 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
 name = "telo-analyzer"
-version = "0.143.1"
+version = "0.144.0"
 dependencies = [
  "indexmap",
  "serde",
@@ -3702,7 +3702,7 @@ dependencies = [
 
 [[package]]
 name = "telo-cli"
-version = "0.143.1"
+version = "0.144.0"
 dependencies = [
  "flate2",
  "indexmap",
@@ -3716,7 +3716,7 @@ dependencies = [
 
 [[package]]
 name = "telo-control-plane"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -3749,7 +3749,7 @@ dependencies = [
 
 [[package]]
 name = "telo-deploy-agent"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -3778,7 +3778,7 @@ dependencies = [
 
 [[package]]
 name = "telo-deploy-agent-protocol"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -3795,7 +3795,7 @@ dependencies = [
 
 [[package]]
 name = "telo-desktop-host"
-version = "0.143.1"
+version = "0.144.0"
 dependencies = [
  "gdk",
  "glib",
@@ -3814,7 +3814,7 @@ dependencies = [
 
 [[package]]
 name = "telo-kernel"
-version = "0.143.1"
+version = "0.144.0"
 dependencies = [
  "flate2",
  "libloading 0.8.9",
@@ -3849,7 +3849,7 @@ dependencies = [
 
 [[package]]
 name = "telo-templating"
-version = "0.143.1"
+version = "0.144.0"
 dependencies = [
  "serde_json",
  "telorun-cel",
@@ -3876,7 +3876,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-cel"
-version = "0.143.1"
+version = "0.144.0"
 dependencies = [
  "getrandom 0.4.3",
  "jiff-tzdb",
@@ -3886,7 +3886,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-cel-value"
-version = "0.143.1"
+version = "0.144.0"
 
 [[package]]
 name = "telorun-console"
@@ -3898,7 +3898,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-deploy-protocol"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "httpdate",
@@ -3934,7 +3934,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-message-format"
-version = "0.143.1"
+version = "0.144.0"
 
 [[package]]
 name = "telorun-oci-client"
@@ -3980,7 +3980,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-sdk"
-version = "0.143.1"
+version = "0.144.0"
 dependencies = [
  "jsonschema",
  "libloading 0.8.9",
@@ -3994,7 +3994,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-sdk-core"
-version = "0.143.1"
+version = "0.144.0"
 dependencies = [
  "percent-encoding",
  "regex",
@@ -4007,7 +4007,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-sdk-macros"
-version = "0.143.1"
+version = "0.144.0"
 dependencies = [
  "proc-macro2",
  "quote",

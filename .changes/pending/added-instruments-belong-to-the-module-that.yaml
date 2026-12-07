@@ -1,9 +1,0 @@
-units:
-  modules/metrics: Added
-body: "Instruments belong to the module that declares them: two instruments one module
-  declares with one name are refused by `telo check`
-  (`METRICS_INSTRUMENT_NAME_DUPLICATE`) as well as at start, while two libraries may
-  each declare one name and export a stream each. A query naming an instrument by `!ref`
-  matches only that instrument's scope, and `Metrics.Write` writes under the gauge's
-  scope rather than `Metrics`. Breaking for a query or dashboard reading these series by
-  `otel_scope_name: Metrics`."

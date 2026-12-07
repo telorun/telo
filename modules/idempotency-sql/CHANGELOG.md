@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-07
+### Added
+* `IdempotencySql.Once` requires any `atomic` zone keyed on the ledger's connection instead of a `Sql.Transaction` zone, so a store's change that enlists that connection satisfies it as a transaction does.
+
 ## 0.4.0 - 2026-11-12
 ### Added
 * IdempotencySql.Once's forwarded inputs are typed by the body's input contract, so its sensitive marks are redacted in the claim's traces and a refused payload fails at the claim's own dispatch.
