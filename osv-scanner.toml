@@ -127,32 +127,47 @@ reason = "Fix only in a major, and vulnerable code not reached: minimatch 10.2.6
 [[IgnoredVulns]]
 id = "GHSA-j7r2-xppq-m353"
 effectiveUntil = 2027-03-03
-reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+reason = "Vulnerable code not reached: websocket-driver 0.7.5 stays in the lockfile only because sockjs 0.3.24 (the last release, under webpack-dev-server in the docs site's dev server) declares ^0.7.4, but sockjs never loads it; faye-websocket, the only code that runs websocket-driver, is overridden to 0.8.3, which carries the fix. Ends when Docusaurus moves to webpack-dev-server 6, which drops sockjs."
 
 [[IgnoredVulns]]
 id = "GHSA-7487-9gcw-9w8w"
 effectiveUntil = 2027-03-03
-reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+reason = "Vulnerable code not reached: websocket-driver 0.7.5 stays in the lockfile only because sockjs 0.3.24 (the last release, under webpack-dev-server in the docs site's dev server) declares ^0.7.4, but sockjs never loads it; faye-websocket, the only code that runs websocket-driver, is overridden to 0.8.3, which carries the fix. Ends when Docusaurus moves to webpack-dev-server 6, which drops sockjs."
 
 [[IgnoredVulns]]
 id = "GHSA-v674-7268-hvqh"
 effectiveUntil = 2027-03-03
-reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+reason = "Vulnerable code not reached: websocket-driver 0.7.5 stays in the lockfile only because sockjs 0.3.24 (the last release, under webpack-dev-server in the docs site's dev server) declares ^0.7.4, but sockjs never loads it; faye-websocket, the only code that runs websocket-driver, is overridden to 0.8.3, which carries the fix. Ends when Docusaurus moves to webpack-dev-server 6, which drops sockjs."
 
 [[IgnoredVulns]]
 id = "GHSA-c4gv-fww2-jp3r"
 effectiveUntil = 2027-03-03
-reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+reason = "Vulnerable code not reached: websocket-driver 0.7.5 stays in the lockfile only because sockjs 0.3.24 (the last release, under webpack-dev-server in the docs site's dev server) declares ^0.7.4, but sockjs never loads it; faye-websocket, the only code that runs websocket-driver, is overridden to 0.8.3, which carries the fix. Ends when Docusaurus moves to webpack-dev-server 6, which drops sockjs."
 
 [[IgnoredVulns]]
 id = "GHSA-v36f-rjg3-3v46"
 effectiveUntil = 2027-03-03
-reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+reason = "Vulnerable code not reached: websocket-driver 0.7.5 stays in the lockfile only because sockjs 0.3.24 (the last release, under webpack-dev-server in the docs site's dev server) declares ^0.7.4, but sockjs never loads it; faye-websocket, the only code that runs websocket-driver, is overridden to 0.8.3, which carries the fix. Ends when Docusaurus moves to webpack-dev-server 6, which drops sockjs."
 
 [[IgnoredVulns]]
 id = "GHSA-9g4r-f5gq-qjrr"
 effectiveUntil = 2027-03-03
-reason = "Fix only in a major: websocket-driver 0.7.5 is pinned by sockjs (^0.7.4) and faye-websocket under webpack-dev-server, which only the docs site's `docusaurus start` dev server runs on a developer's machine; the docs build never starts it. Fixed in websocket-driver 0.8.x, outside sockjs's range. Ends when webpack-dev-server / sockjs move to websocket-driver 0.8.2 or later."
+reason = "Vulnerable code not reached: websocket-driver 0.7.5 stays in the lockfile only because sockjs 0.3.24 (the last release, under webpack-dev-server in the docs site's dev server) declares ^0.7.4, but sockjs never loads it; faye-websocket, the only code that runs websocket-driver, is overridden to 0.8.3, which carries the fix. Ends when Docusaurus moves to webpack-dev-server 6, which drops sockjs."
+
+[[IgnoredVulns]]
+id = "GHSA-pgmr-8h6h-x8vv"
+effectiveUntil = 2027-03-06
+reason = "Vulnerable code not reached: websocket-driver 0.7.5 stays in the lockfile only because sockjs 0.3.24 (the last release, under webpack-dev-server in the docs site's dev server) declares ^0.7.4, but sockjs never loads it; faye-websocket, the only code that runs websocket-driver, is overridden to 0.8.3, which carries the fix. Ends when Docusaurus moves to webpack-dev-server 6, which drops sockjs."
+
+[[IgnoredVulns]]
+id = "GHSA-mxfr-rg9v-vp3c"
+effectiveUntil = 2027-03-06
+reason = "Vulnerable code not reached: websocket-driver 0.7.5 stays in the lockfile only because sockjs 0.3.24 (the last release, under webpack-dev-server in the docs site's dev server) declares ^0.7.4, but sockjs never loads it; faye-websocket, the only code that runs websocket-driver, is overridden to 0.8.3, which carries the fix. Ends when Docusaurus moves to webpack-dev-server 6, which drops sockjs."
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+effectiveUntil = 2027-03-06
+reason = "Fix only in a major, and vulnerable code not reached: glob 13.0.7 comes from @vscode/vsce (extension packaging, devDependencies), whose only `ignore` pattern is the relative constant `node_modules/**`, never an absolute one; fixed in glob 14.0.6. Ends when @vscode/vsce moves to glob 14.0.6 or later."
 
 # --- Rust (Cargo.lock, apps/studio/src-tauri/Cargo.lock) ---
 
