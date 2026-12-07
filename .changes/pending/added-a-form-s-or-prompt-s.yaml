@@ -1,7 +1,0 @@
-units:
-  modules/ui: Added
-body: A form's or prompt's fields accepts "*", every model property no other entry
-  enters, in declaration order. Each property it covers is judged as a bare name (one no
-  control can enter is refused at the "*" entry), a required one it covers counts as
-  entered, and "*" written twice is refused. A model that is an inline declaration of a
-  derived data-shape kind is read as the shape it stands for.

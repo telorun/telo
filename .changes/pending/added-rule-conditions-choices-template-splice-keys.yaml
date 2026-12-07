@@ -1,7 +1,0 @@
-units:
-  analyzer: Added
-body: "Rule conditions, choices, template splice keys and the CEL functions they reach
-  may call `plainSchema`: a catalog call is refused before boot only when no library
-  Telo's dialect supplies everywhere holds it, and the refusal now names the function's
-  library (`'sha256()' belongs to the 'hashing' library, which only the running host
-  supplies`)."

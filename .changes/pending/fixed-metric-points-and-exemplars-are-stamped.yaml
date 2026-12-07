@@ -1,6 +1,0 @@
-units:
-  kernel: Fixed
-body: Metric points and exemplars are stamped on the kernel clock, the one `clock.now`
-  reads, so an instant query at `clock.now` sees a point just exported; under
-  `TELO_HOST_CLOCK_START` metric points shift with the clock, and a clock set before
-  1970 is refused while metrics are on.

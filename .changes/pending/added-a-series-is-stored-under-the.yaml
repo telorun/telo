@@ -1,7 +1,0 @@
-units:
-  modules/otlp-receiver: Added
-body: A series is stored under the job and instance its resource names
-  (service.namespace/service.name and service.instance.id), and the resource's other
-  attributes become one target_info series, so replicas that send a unique
-  service.instance.id never merge into one series; the docs say how job, instance and
-  target_info are derived.

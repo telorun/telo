@@ -1,6 +1,0 @@
-units:
-  modules/metrics-postgres: Added
-body: "Keep application metrics in the PostgreSQL database the application already uses:
-  one import gives the series and points tables, the store with retention, downsampling
-  and a series limit, and every instrument, sink, query kind and the maintenance service
-  of the metrics module."

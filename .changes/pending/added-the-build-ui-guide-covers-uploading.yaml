@@ -1,5 +1,0 @@
-units:
-  apps/hub: Added
-body: "The build-ui guide covers uploading files with `Ui.FileField`: a byte-stream
-  property or a list of them, a button or a dropzone, the browser's checks, the drop
-  anywhere on the window and the multipart body."

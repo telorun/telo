@@ -1,6 +1,0 @@
-units:
-  sdk: Added
-  kernel: Added
-body: "ctx.readPlainEncoded takes { validated: false } from a caller whose own validator
-  refused the value: the value is validated whatever its schema holds, and every union
-  in the refusal is judged as telo check judges it."

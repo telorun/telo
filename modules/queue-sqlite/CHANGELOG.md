@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 - 2026-12-07
+### Added
+* Requires the unreleased telo floor: an outbox enqueue or idempotency claim on a store's own database connection now joins the store's transaction, as the zone rules of this release describe.
+
 ## 0.4.0 - 2026-11-19
 ### Added
 * Requires the telo release that applies library migrations, since the SQL module it imports now declares the `beforeMigrations:` → `prepare:` rename as a migration of its own.

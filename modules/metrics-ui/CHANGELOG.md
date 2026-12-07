@@ -1,0 +1,6 @@
+# Changelog
+
+## 0.2.0 - 2026-12-07
+### Added
+* A form or prompt enters one object property through `Ui.ObjectField`: a nested field list over a model of its own, validated, held unsaved, reset and given a 400's issues at `/body/<property>/<rest>` as one record, every field-fit check firing one level down; `UI_FIELD_MODEL_MISMATCH` refuses a model its property does not admit, and the wire field gains `type: object`.
+* A metrics explorer for ui pages from one declaration: MetricsUi.Explorer shows PromQL results, label names and values, metric metadata and exemplars with trace links, served by MetricsUi.Api over any metrics source. MetricsUi.ExpressionField shows a property holding a Metrics.Expression as PromQL text in a form, through the API's POST /expression/parse and /expression/format, and places a syntax error on the field.

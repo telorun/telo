@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AlertRulesPostgres
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Storage]
@@ -10,7 +10,7 @@ metadata:
     and firing state live in the application's own PostgreSQL database, so replicas
     share one schedule and a restart neither drops nor repeats an alert. One import
     gives the rules, the ruler and evaluator, the runtime group operations and the store.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports: { AlertRulesSql: ../alert-rules-sql, AlertRules: ../alert-rules, Postgres: ../postgres }
 exports:
   kinds: [GroupTable, StateTable, Store, AlertRules.RuleGroup, AlertRules.AlertingRule, AlertRules.RecordingRule, AlertRules.Ruler, AlertRules.Evaluator, AlertRules.SaveGroup, AlertRules.RemoveGroup, AlertRules.Enable, AlertRules.Disable, AlertRules.Preview, AlertRules.ListGroups, AlertRules.GetRuleVersion, AlertRules.GetGroup]

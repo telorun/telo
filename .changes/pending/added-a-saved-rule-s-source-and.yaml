@@ -1,7 +1,0 @@
-units:
-  modules/alert-rules: Added
-body: "A saved rule's `source` and `record` are plain keys of the ruler's `sources` and
-  `recordTargets`: `AlertRules.RuleDefinition` types both as non-empty text, so a group
-  written with an inline declaration there is refused by `telo check` (previously
-  refused only when saved, as `INVALID_REFERENCE`), and a computed one by the save's
-  input contract."

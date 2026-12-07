@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 - 2026-12-07
+### Fixed
+* Requires the next telo release, which its HTTP client dependency now needs: redirects are followed before success is judged and network failures carry declared codes.
+
 ## 0.8.3 - 2026-11-11
 ### Fixed
 * The search engine's template body uses the built-in Telo.Sequence instead of the deprecated Run.Sequence, so using it no longer reports DEPRECATED_KIND.

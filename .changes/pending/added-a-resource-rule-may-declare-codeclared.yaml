@@ -1,8 +1,0 @@
-units:
-  analyzer: Added
-body: "A resource rule may declare `coDeclared: true`, binding `coDeclared` to the other
-  resources of the same module the rule judges — its documents, `include:` partials and
-  `with:` members, each declaration once however often the module is imported — so a
-  kind can refuse two of one module sharing a name while two modules stay free to. Any
-  other value is `RESOURCE_RULE_INVALID`; a computed member the condition reads skips
-  the rule."

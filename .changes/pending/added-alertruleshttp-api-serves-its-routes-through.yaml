@@ -1,8 +1,0 @@
-units:
-  modules/alert-rules-http: Added
-body: "AlertRulesHttp.Api serves its routes through one Http.Api: each management body
-  is read at the edge against AlertRules.GroupDefinition, AlertRules.PreviewInput or the
-  switch body, its durations and instants written as text, and a body that does not read
-  is the server's standard 400 problem with each finding in data.issues under /body/…;
-  the API reference of a server declaring openapi: lists these shapes. A rules filter
-  that cannot be read stays a 400 in Prometheus' envelope."

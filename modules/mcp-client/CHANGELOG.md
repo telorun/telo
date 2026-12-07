@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0 - 2026-12-07
+### Added
+* Connection fields take compile-time CEL: `Mcp.HttpClient` `url`, `headers`, `clientInfo` and `protocolVersion`, and `Mcp.StdioClient` `command`, `args`, `env`, `clientInfo` and `shutdownGraceMs`. `Mcp.HttpClient` `url` is now a `Telo.Url` limited to http and https, so a malformed or non-http(s) `url` literal is a check error (`URL_INVALID`) instead of a failure at boot.
+
 ## 0.18.2 - 2026-11-22
 ### Security
 * Updated @modelcontextprotocol/sdk to 1.32 or later, which fixes OAuth credentials being sent to the wrong server (GHSA-6qxp-vccf-f47h), the unbounded request size (GHSA-f897-62hf-6gxq) and the transitive hono and proxy-addr advisories (GHSA-jqcg-44mw-7w3h).

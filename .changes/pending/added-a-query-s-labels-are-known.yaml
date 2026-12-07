@@ -1,9 +1,0 @@
-units:
-  modules/metrics: Added
-body: "A query's labels are known from its tree: every label name in it (by, without,
-  on, ignoring, group labels, a matcher, a { label } argument inside a call's args) must
-  be one its operand carries, refused by telo check and when the query is created
-  (ERR_PROPERTY_NAME_UNDECLARED); a Metrics.Query's output labels are typed from the
-  tree, so a reader of a label the query drops is refused; component on a non-histogram
-  is refused by telo check too, and a counter function over a gauge (or the reverse)
-  warns."

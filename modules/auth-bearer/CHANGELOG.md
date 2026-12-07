@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-07
+### Fixed
+* Requires the next telo release, which its HTTP client dependency now needs: redirects are followed before success is judged and network failures carry declared codes.
+
 ## 0.4.1 - 2026-11-29
 ### Fixed
 * Reads the current instant from the kernel clock, so its expiries, leeways, wake times and stored timestamps follow TELO_HOST_CLOCK_START like the rest of the application.

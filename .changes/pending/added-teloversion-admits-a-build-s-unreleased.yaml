@@ -1,5 +1,0 @@
-units:
-  packages/deploy-protocol: Added
-body: "`TeloVersion` admits a build's unreleased identity, `X+unreleased`, which a host
-  runs only from an unreleased image of its own and otherwise refuses as
-  `telo_version_unsupported` with `minimum` null."

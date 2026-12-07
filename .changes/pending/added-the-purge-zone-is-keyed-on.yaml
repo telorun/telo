@@ -1,5 +1,0 @@
-units:
-  modules/metrics-sql: Added
-body: The purge zone is keyed on the store, which enlists its connection, so a
-  `PointsPurged` handler's statements and outbox enqueues on the store's connection
-  commit with the purge and roll back when any handler throws.

@@ -1,6 +1,6 @@
 [package]
 name = "telo-cli"
-version = "0.143.1"
+version = "0.144.0"
 license = "MIT"
 edition = "2021"
 publish = false

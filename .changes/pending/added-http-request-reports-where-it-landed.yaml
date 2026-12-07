@@ -1,6 +1,0 @@
-units:
-  modules/http-client: Added
-body: "Http.Request reports where it landed: the output gains url, the final Telo.Url
-  after redirects and without a fragment. A fragment in a request URL is never sent, and
-  a redirect's Location is resolved against the URL that answered it as a browser
-  resolves a link; a Location that resolves to no URL is ERR_HTTP_REDIRECT_INVALID."

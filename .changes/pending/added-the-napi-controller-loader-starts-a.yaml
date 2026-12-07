@@ -1,5 +1,0 @@
-units:
-  kernel: Added
-body: The napi controller loader starts a Rust controller's `run`, handing it the
-  resource context `create` received, so a `Telo.Service` built on the Rust SDK runs
-  under the Node kernel and serves the sockets the kernel holds for its ports.

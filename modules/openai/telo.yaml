@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: OpenAI
-  version: 0.24.3
+  version: 0.25.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [AI]
@@ -12,7 +12,7 @@ metadata:
     completions, token streaming, tool calling, image and document input, reasoning
     that survives a tool loop, prompt-to-picture generation and editing, and text
     vectors.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports: { Ai: ../ai, Embedding: ../embedding, Http: ../http-client }
 exports:
   resources: [AcceptedContent]

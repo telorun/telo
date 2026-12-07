@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-07
+### Added
+* A /v1 session port mapping now carries the application protocol as `protocol` (`http`, `https`, `grpc`, `mqtt`, ...) with required `transport` (`tcp` | `udp`) and `exposure` (`network` | `local`); a mapping without them is still read with the old meaning (its `protocol` as the transport, `tcp` meaning `http`, exposure `network`). This changes what `protocol` means for implementers of the contract.
+
 ## 0.2.0 - 2026-12-05
 ### Added
 * `openUrlPort(url)`, the port of the app's own machine a URL names: the rule deciding the `port` and `reach` of an `openUrl` event, which the README now states.

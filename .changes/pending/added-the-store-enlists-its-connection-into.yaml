@@ -1,5 +1,0 @@
-units:
-  modules/alerting-sql: Added
-body: The store enlists its connection into the zone each alert change opens, so a
-  handler's statements and outbox enqueues on that connection commit with the change and
-  roll back when any handler throws; an enqueue on another connection is refused at run.

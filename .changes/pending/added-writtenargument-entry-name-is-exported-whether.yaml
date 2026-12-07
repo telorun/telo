@@ -1,5 +1,0 @@
-units:
-  sdk: Added
-body: "`writtenArgument(entry, name)` is exported: whether a value type's parameter
-  takes its argument as a written value (a token, a bound, a member type) rather than as
-  a schema."

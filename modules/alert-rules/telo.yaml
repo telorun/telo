@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AlertRules
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Reliability]
@@ -10,7 +10,7 @@ metadata:
     labelled values, such as a metrics query, evaluated once per interval across
     any number of replicas, with pending and firing state that survives restarts,
     no-data and error handling, alert limits and resends to alert managers.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 # One instance per application, so every import reaches the same kinds and shapes.
 lifecycle: shared
 lang: en

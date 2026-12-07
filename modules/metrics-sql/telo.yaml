@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: MetricsSql
-  version: 0.1.0
+  version: 0.2.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Storage]
@@ -11,9 +11,9 @@ metadata:
     once per series and instant, rolled up into coarser resolutions as it ages,
     expired past retention, and capped per metric. A maintenance service does the
     rollups and retention on the database clock from any number of replicas.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 restrictions:
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.144.0" }
     reason: "Before this release a kernel does not key a zone on a store to the store's connection, so a purge handler's statements run outside the purge's transaction and on a single-connection database never finish."
 imports: { Sql: ../sql, Metrics: ../metrics, DomainEvents: ../domain-events }
 exports:

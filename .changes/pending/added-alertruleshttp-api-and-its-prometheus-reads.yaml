@@ -1,5 +1,0 @@
-units:
-  modules/alert-rules-http: Added
-body: "`AlertRulesHttp.Api` and its Prometheus reads take `ruler:`, an
-  `AlertRules.Ruler`, so an application serving the rules API and group management needs
-  no evaluator to save and list groups."

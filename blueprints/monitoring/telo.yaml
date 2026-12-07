@@ -4,7 +4,7 @@
 kind: Telo.Library
 metadata:
   name: Monitoring
-  version: 0.1.0
+  version: 0.2.0
   license: MIT
   description: >-
     Metrics monitoring and alerting for an application, ready to run: record
@@ -12,7 +12,7 @@ metadata:
     alert rules over them, route and deliver firing alerts by email, and browse
     metrics, alerts and rules in one web console with an expression editor.
   categories: [Observability]
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports:
   # Relative rather than pinned: publishing rewrites them to the versions in use.
   Http: ../../modules/http-server

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 - 2026-12-07
+### Added
+* `App.Instance` reports `status.ports`: the child's ports keyed by the child's own port names, each the number it resolved to or `null`. It is reported once the child has loaded, before the resource finishes starting, whatever `awaitStart` says, so a test supplies `ports: { http: 0 }` and reads `resources.<name>.status.ports.http`. `telo check` types it from the child's `ports:`. A `ports:` value is now held to the transport and protocol of the child's port, so a parent can forward its own udp port to a child's udp port; it was typed `Telo.TcpPort` for every port.
+* Docs and README examples declare each port's protocol (protocol: http), and the testing guidance supplies port 0 and reads status.ports.
+
 ## 0.7.1 - 2026-11-15
 ### Fixed
 * App.Instance resolves a relative source against the module declaring it for every relative form, including a bare `..`, `.` and `child`; only `./` and `../` paths were, so the others were read against the process's working directory and failed with ENOENT unless started from the module's own directory.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.35.0 - 2026-12-07
+### Added
+* The build-ui authoring guide teaches the collection source and endpoint model: screens name a Ui.CollectionSource, relations name a Ui.CollectionEndpoint, and a collection's label and query.search are the default for how a related record is shown and searched.
+* The build-ui guide covers uploading files with `Ui.FileField`: a byte-stream property or a list of them, a button or a dropzone, the browser's checks, the drop anywhere on the window and the multipart body.
+* The library design guidance covers events a contract library declares for its implementations to announce: that library is lifecycle: shared, the implementing kind announces from its template body, and the application declares no emit.
+* The library design guidance states how a backend module re-exports its contracts — every concrete kind with a reference slot for the backend's kinds, every shape those kinds name and every instance the contract exports, never an abstract — that a re-export keeps the owner's identity, and that a name is exported once per list.
+* The library design guide covers reference slots whose holder passes arguments itself and paths read through a type.
+* The library design guide covers x-telo-synthesized-schema, x-telo-property-name-of and a rule's kinds: with satisfies.
+* The library design guide names the `stringify` schema-expression operator.
+* The library design guide tells a library generic over a store to key its zone on the store and have the store kind enlist its connection.
+* The stored application contract's ports carry the application protocol, transport and exposure; ingest revision 13 re-reads every tracked application so a stored port reads back in the new entry shape.
+
 ## 0.34.0 - 2026-12-05
 ### Added
 * `GET /implementations` and a `GET /search/modules` hit's `implementations` now answer the transitive implementation-of relation (any module, never an abstract, derived at query time). The MCP `find_implementations` rows gain `runtimes` and `deprecated`, `search_resources` folds a backend into the abstract it implements as `matchedImplementations`, and `list_libraries` gains `abstracts`.

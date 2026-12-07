@@ -1,5 +1,0 @@
-units:
-  modules/alerting: Added
-body: "The store contract documents how a store whose writes ride a connection makes a
-  handler's statements and outbox enqueues on that connection join an alert's change:
-  its kind enlists the connection into the zone keyed on the store."

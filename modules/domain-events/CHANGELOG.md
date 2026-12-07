@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-07
+### Added
+* The guide to handling a library's events covers announcing an event another module declares: a contract library declared lifecycle: shared, the announcing kind's template body holding one inline emit per event, and the warning at a handler no emit names.
+
 ## 0.2.1 - 2026-11-09
 ### Fixed
 * The telo requirement that static checking cannot see is now a `restrictions:` entry carrying its reason, and `requires.telo` holds the measured floor.

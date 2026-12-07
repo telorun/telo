@@ -1,6 +1,0 @@
-units:
-  modules/sql: Added
-body: A statement on a connection inside an `atomic` zone keyed on that connection which
-  the connection never opened a transaction for is refused with `ERR_SQL_ZONE_FOREIGN`
-  rather than run outside the zone; a store binding its transaction to the zone it is
-  handed is unaffected.

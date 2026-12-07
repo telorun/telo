@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: SearXNG
-  version: 0.9.0
+  version: 0.10.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data, Transport]
@@ -10,7 +10,7 @@ metadata:
     API with language, recency and safe-search settings and returns ranked results
     with title, URL, snippet and publication date, paging with an opaque cursor. No
     API key; the instance is reached through a configurable HTTP client.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.144.0" }
 imports: { WebSearch: ../web-search, Http: ../http-client }
 exports: { kinds: [WebSearchEngine] }
 ---

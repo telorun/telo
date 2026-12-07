@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 - 2026-12-07
+### Added
+* Documents the kernel as a holder of a port's socket: suppliedBy gains the value kernel on a Kernel.PortsResolved entry.
+* The documented `Kernel.PortsResolved` entry gains `transport` (`tcp` | `udp`) and `exposure` (`network` | `local`); its `protocol` is now the application protocol the port speaks.
+
 ## 0.5.0 - 2026-11-19
 ### Added
 * Released under the MIT license instead of the Sustainable Use License: the published artifact declares MIT and carries the MIT license text. Earlier releases keep the license they were published under.

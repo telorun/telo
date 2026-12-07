@@ -1,7 +1,0 @@
-units:
-  modules/alert-rules: Added
-body: "`AlertRules.GetGroup` reads a saved rule group whole at its current or an earlier
-  version — `{ id, declared, version, digest, savedAt, actor, group }`, `group` in the
-  shape `SaveGroup` takes — so an editor can change one rule and save the group back at
-  that version; and `AlertRules.SourceInputType` is the shape of the arguments a saved
-  rule writes for one source: the source's input contract without `time`."

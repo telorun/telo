@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-07
+### Added
+* Docs: one typeface shared by a chart and the PDF page it is drawn into.
+
 ## 0.4.4 - 2026-11-22
 ### Security
 * Refreshed locked dependency versions within their declared ranges, as part of a workspace-wide refresh that clears known security advisories.

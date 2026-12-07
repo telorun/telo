@@ -1,6 +1,0 @@
-units:
-  analyzer: Added
-body: "telo check types a reference slot's x-telo-context binding that reads a field
-  holding a named shape ($ref: \"telo://<Alias>/<Shape>\") from that shape, read in the
-  scope of the module that wrote the field, and reports a reference naming no shape or
-  no alias there (SCHEMA_TYPE_REF_UNRESOLVED, SCHEMA_TYPE_REF_UNKNOWN_ALIAS)."

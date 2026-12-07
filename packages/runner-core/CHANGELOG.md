@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0 - 2026-12-07
+### Added
+* A /v1 session port mapping now carries the application protocol as `protocol` (`http`, `https`, `grpc`, `mqtt`, ...) with required `transport` (`tcp` | `udp`) and `exposure` (`network` | `local`); a mapping without them is still read with the old meaning (its `protocol` as the transport, `tcp` meaning `http`, exposure `network`). This changes what `protocol` means for implementers of the contract. A runner never exposes, dials or publishes a local port, and tcp/udp decisions use the transport.
+
 ## 0.29.0 - 2026-12-05
 ### Added
 * An app asking to open its own public address is reported as `reach: "public"`, decided by what the backend serves and never by what the app announced, once each port change announced before the request is routed or has failed, or 10 seconds have passed since it was announced, judged then by what is served. Breaking for a backend: `BackendWorkload.portForOrigin(origin)` is required, and `applyDeclaredPorts` returns a promise that always settles, in time bounded by the backend's own request deadlines, once the change is published, has failed or gave way to a newer one; calls may overlap, and ordering them is the backend's job.

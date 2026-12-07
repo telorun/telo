@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-07
+### Added
+* `QueueSql.Enqueue` and `QueueSql.EnqueueMany` require any `atomic` zone keyed on the queue's connection instead of a `Sql.Transaction` zone, so an outbox enqueue in a domain-event handler joins a store's change when the store enlists that connection. An enqueue outside such a zone is still refused at check, at load and at a call.
+* `QueueSql.Queue`'s store answers its `name` in `settings()`, so a consumer such as a crawler keys its own state by the queue's durable name.
+* The SQL queue store answers hasWork, the exact is-anything-left question Queue.Drain asks.
+
 ## 0.5.0 - 2026-11-29
 ### Added
 * The queue documentation writes the group key as !path "message.<member>"; the controller reads the same { root, path } binding as before.

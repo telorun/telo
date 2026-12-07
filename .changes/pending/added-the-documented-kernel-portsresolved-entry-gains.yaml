@@ -1,5 +1,0 @@
-units:
-  packages/debug-wire: Added
-body: The documented `Kernel.PortsResolved` entry gains `transport` (`tcp` | `udp`) and
-  `exposure` (`network` | `local`); its `protocol` is now the application protocol the
-  port speaks.
