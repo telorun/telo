@@ -117,6 +117,12 @@ jobs:
       - name: Check documentation version pins
         run: pnpm run check:docs
 
+      # The telo-agent and telo-control-plane charts in every configuration, as strictly as
+      # Flux's post-render reads them, with the rights they promise read off the render and no
+      # cluster needed. The installs are `e2e.yml`'s.
+      - name: Render the charts' configurations
+        run: node scripts/chart-e2e.mjs render
+
       # The controller protocol's spec and its message set are two halves of one
       # contract, and either half can be edited without the other. A wrong
       # inventory row reads as authoritative to whoever implements a second
@@ -172,7 +178,7 @@ jobs:
         run: node scripts/generate-ui-file-extensions.mjs --check
 
       - name: Check module manifests
-        run: pnpm run check modules/*/telo.yaml packages/runner-core/workspace-app/telo.yaml
+        run: pnpm run check modules/*/telo.yaml
 
       # Both levels, plus the manifests that are not named `telo.yaml`: an example
       # made of several applications keeps them in subdirectories, so a one-level
@@ -299,6 +305,7 @@ jobs:
       package_integration: ${{ steps.packages.outputs.package_integration }}
       suites: ${{ steps.packages.outputs.suites }}
       rust: ${{ steps.packages.outputs.rust }}
+      shell: ${{ steps.packages.outputs.shell }}
       deploy: ${{ steps.packages.outputs.deploy }}
       # The full macOS / Windows / Bun / Docker-image jobs gate only on a
       # `release/*` branch; on main they read these as "nothing to run" and are
@@ -417,7 +424,7 @@ jobs:
                 git fetch --no-tags origin "$BASE_REF" || true
                 if ! changed=$(git diff --name-only "origin/$BASE_REF...HEAD"); then
                   scan=true
-                elif grep -qE '^(apps/(docker-runner|hub-web|k8s-runner|studio)/Dockerfile(\.dockerignore)?|\.trivyignore\.yaml|\.github/actions/build-scan-push-image/.*)$' <<<"$changed"; then
+                elif grep -qE '^(apps/(hub-web|studio)/Dockerfile(\.dockerignore)?|\.trivyignore\.yaml|\.github/actions/build-scan-push-image/.*)$' <<<"$changed"; then
                   scan=true
                 fi
                 ;;
@@ -425,7 +432,7 @@ jobs:
           fi
           echo "scan=$scan" >> "$GITHUB_OUTPUT"
 
-      # The same for the control plane's and the deploy agent's images and the upstream
+      # The same for the control plane's and the agent's images and the upstream
       # images the agent pins.
       - name: Decide whether to scan the deploy images
         id: deploy-image
@@ -435,6 +442,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
+          studio='^(apps/studio/|packages/(language-server|ide-support|language-host|editor-protocol|debug-ui|debug-wire|runner-protocol|glob/nodejs|deploy-protocol/nodejs|application-archive/nodejs)/|(analyzer|templating|cel|sdk|message-format|release)/nodejs/|analyzer/(migrations|artifact-axes)/|analyzer/validation-limits\.json|sdk/(value-types|zone-attributes|error-codes|issue-keywords|formats|builtins|translations)/|sdk/LICENSE|message-format/cldr/|(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.base\.json)|scripts/(copy-[a-z-]+-entries|generate-telo-version|generate-artifact-axes|version-line|render-builtin-vocabulary|copy-validation-limits)\.mjs)'
           scan=false
           if [ "$EVENT_NAME" = "pull_request" ]; then
             case "$HEAD_REF" in
@@ -443,14 +451,17 @@ jobs:
                 git fetch --no-tags origin "$BASE_REF" || true
                 if ! changed=$(git diff --name-only "origin/$BASE_REF...HEAD"); then
                   scan=true
-                elif grep -qE '^(apps/(control-plane|deploy-agent)/Dockerfile(\.dockerignore)?|apps/deploy-agent/upstream-releases\.json|\.trivyignore\.yaml|\.github/actions/(build-scan-push-image|scan-pinned-image)/.*)$' <<<"$changed"; then
+                elif grep -qE '^(apps/(control-plane|agent)/Dockerfile(\.dockerignore)?|apps/agent/upstream-releases\.json|\.trivyignore\.yaml|\.github/actions/(build-scan-push-image|scan-pinned-image)/.*)$' <<<"$changed"; then
+                  scan=true
+                # The control plane's image builds Studio's web itself: what its `Dockerfile.dockerignore` admits for it.
+                elif grep -vE '^apps/studio/src-tauri/' <<<"$changed" | grep -qE "$studio"; then
                   scan=true
                 fi
                 ;;
             esac
           fi
           echo "scan=$scan" >> "$GITHUB_OUTPUT"
-          upstream=$(jq -c '[.images[] | {repository: (.repository | sub("^docker\\.io/"; "")), reference: (.repository + "@" + .digest)}]' apps/deploy-agent/upstream-releases.json)
+          upstream=$(jq -c '[.images[] | {repository: (.repository | sub("^docker\\.io/"; "")), reference: (.repository + "@" + .digest)}]' apps/agent/upstream-releases.json)
           echo "upstream=$upstream" >> "$GITHUB_OUTPUT"
 
       # FAIL OPEN at every step: a diff that cannot be taken, or a `telo
@@ -523,6 +534,7 @@ jobs:
               echo "package_integration=$(jq -r '.packageIntegration' <<<"$1")"
               echo "suites=$(jq -r '.suites' <<<"$1")"
               echo "rust=$(jq -r '.rust' <<<"$1")"
+              echo "shell=$(jq -r '.shell' <<<"$1")"
               echo "deploy=$(jq -r '.deploy' <<<"$1")"
               echo "core_mode=$(jq -r '.core.mode' <<<"$1")"
               echo "core_build_args=$(jq -c '.core.buildArgs' <<<"$1")"
@@ -537,7 +549,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           }
           full() {
-            emit "$(jq -cn --arg reason "$1" '{mode:"full",reason:$reason,packages:[],testArgs:[],buildArgs:[],packageIntegration:true,suites:true,rust:true,deploy:true,core:{mode:"full",buildArgs:["--filter","@telorun/analyzer...","--filter","@telorun/kernel...","--filter","@telorun/cli..."],testArgs:["--filter","@telorun/analyzer","--filter","@telorun/kernel","--filter","@telorun/cli"]}}')"
+            emit "$(jq -cn --arg reason "$1" '{mode:"full",reason:$reason,packages:[],testArgs:[],buildArgs:[],packageIntegration:true,suites:true,rust:true,shell:true,deploy:true,core:{mode:"full",buildArgs:["--filter","@telorun/analyzer...","--filter","@telorun/kernel...","--filter","@telorun/cli..."],testArgs:["--filter","@telorun/analyzer","--filter","@telorun/kernel","--filter","@telorun/cli"]}}')"
             exit 0
           }
           [ "$EVENT_NAME" = "pull_request" ] || full "Not a pull request"
@@ -1336,7 +1348,7 @@ jobs:
       - name: Check module manifests
         if: needs.select.outputs.platform_suites == 'true'
         shell: bash
-        run: pnpm run check modules/*/telo.yaml packages/runner-core/workspace-app/telo.yaml
+        run: pnpm run check modules/*/telo.yaml
 
       - name: Check example manifests
         if: needs.select.outputs.platform_suites == 'true'
@@ -1559,7 +1571,7 @@ jobs:
 
       - name: Check module manifests
         if: needs.select.outputs.platform_suites == 'true'
-        run: pnpm run check modules/*/telo.yaml packages/runner-core/workspace-app/telo.yaml
+        run: pnpm run check modules/*/telo.yaml
 
       - name: Check example manifests
         if: needs.select.outputs.platform_suites == 'true'
@@ -1606,7 +1618,7 @@ jobs:
     needs: select
     if: needs.select.outputs.core_mode != 'none'
 
-    # The analyzer, kernel, CLI and host runner only, on every pull request and
+    # The analyzer, kernel, CLI only, on every pull request and
     # push; the full macOS jobs run on release branches.
     steps:
       - name: Checkout code
@@ -1684,7 +1696,7 @@ jobs:
     needs: select
     if: needs.select.outputs.core_mode != 'none'
 
-    # The analyzer, kernel, CLI and host runner only, on every pull request and
+    # The analyzer, kernel, CLI only, on every pull request and
     # push; the full Windows jobs run on release branches.
     steps:
       - name: Checkout code
@@ -1754,6 +1766,115 @@ jobs:
         with:
           key: ${{ steps.staged.outputs.key }}
           paths: ${{ steps.staged.outputs.paths }}
+
+  # The Rust crates the agent, the session front, the router and Studio's server are made of, on the two
+  # platforms their libraries run on: the Job Object half of `telo-process-containment` on Windows, its
+  # process-group and keeper half on macOS, the agent's portable host driver, the supervisor library, and
+  # a build of the programs' own crates (the programs themselves are Unix's). Linux runs all of it in `rust`.
+  # `--locked` as there. Selected by `rust`, so a diff that reaches no Rust starts the job and skips its steps.
+  rust-platforms:
+    name: "${{ matrix.name }}: agent, sessions and process containment (Rust)"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    needs: select
+    if: needs.select.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: macOS, os: macos-latest }
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # The harness-less `containment` test is the owner, the keeper and the children it kills: the whole
+      # crate runs, so each platform runs its own half.
+      - name: Test process containment
+        run: cargo test --locked -p telo-process-containment
+
+      # `rollout` is Windows's and Linux's: its instances listen on `127.<pool>.x.y`, which macOS does not answer.
+      # `a_link_replaces_the_one_before` makes a directory symlink, which the runner's administrator may.
+      - name: Test the agent's library and transfers
+        run: cargo test --locked -p telo-agent --lib --test transfers
+
+      - name: Test the agent's rollouts
+        if: runner.os == 'Windows'
+        run: cargo test --locked -p telo-agent --test rollout
+
+      # One test at a time with the agent's own log, under a limit: a stall shows where it stopped.
+      - name: Test the agent's host driver
+        timeout-minutes: 15
+        env:
+          TELO_AGENT_TEST_LOG: "1"
+        run: cargo test --locked -p telo-agent --test host --test host_preparation -- --nocapture --test-threads=1
+
+      - name: Test the session supervisor's library
+        run: cargo test --locked -p telo-sessions --features test-support --lib
+
+      - name: Test Studio's server library
+        run: cargo test --locked -p telo-studio-server --lib
+
+      - name: Check the programs' crates
+        run: |
+          cargo check --locked -p telo-router --all-targets
+          cargo check --locked -p telo-studio-server --all-targets
+          cargo check --locked -p telo-control-plane --lib
+
+  # Studio's desktop shell (`apps/studio/src-tauri`: the control-plane transport, the local server's supervision,
+  # the CLI runner, local data, the control-plane list, workspace git), its own Cargo workspace that no other job
+  # compiles. Windows and macOS need no GTK; Linux's webkit stack is not installed here, so its half runs only in
+  # the release build. Tauri's build script wants the sidecar and the web build's directory to exist, so empty
+  # stand-ins are laid down: no test starts the sidecar. Selected by `shell`.
+  studio-shell:
+    name: "${{ matrix.name }}: Studio's desktop shell (Rust)"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    needs: select
+    if: needs.select.outputs.shell == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, exe: '.exe' }
+          - { name: macOS, os: macos-latest, exe: '' }
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/studio/src-tauri
+
+      - name: Lay down what the build script checks for
+        env:
+          EXE: ${{ matrix.exe }}
+        run: |
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          mkdir -p apps/studio/dist apps/studio/src-tauri/binaries
+          : > "apps/studio/src-tauri/binaries/telo-studio-server-$triple$EXE"
+
+      - name: Test the shell
+        working-directory: apps/studio/src-tauri
+        run: cargo test --locked
 
   rust:
     name: "Linux: Rust tests"
@@ -1827,7 +1948,7 @@ jobs:
         run: cargo check --workspace --locked --features telorun-sdk/native
 
       # The kernel's integration tests build the console controller crate as a
-      # subprocess, so this covers the native backend end to end. The deploy agent's tests
+      # subprocess, so this covers the native backend end to end. The agent's tests
       # give volumes to user 1000, which only root or that user may do, so they run as root
       # in the Docker job below, selected whenever the agent or a crate it is built from changes.
       - name: Run tests
@@ -1835,7 +1956,7 @@ jobs:
           CONTROL_PLANE_TEST_POSTGRES_URL: postgres://postgres:control-plane@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
           # A missing Node, build or database fails the test instead of skipping it.
           TELO_REQUIRE_CONFORMANCE: "1"
-        run: cargo test --workspace --locked --exclude telo-deploy-agent
+        run: cargo test --workspace --locked --exclude telo-agent
 
       - name: Run the control plane's unreleased-runtime tests
         env:
@@ -1843,12 +1964,12 @@ jobs:
           TELO_REQUIRE_CONFORMANCE: "1"
         run: cargo test --locked -p telo-control-plane --features unreleased-runtime --lib --test engine
 
-  # The control plane's and the deploy agent's tests that need this machine's container
+  # The control plane's and the agent's tests that need this machine's container
   # engine, a containerd of their own and the packet filter (`TELO_REQUIRE_DOCKER_TESTS=1`,
   # so a missing tool fails rather than skips), as root, on both of the control plane's
   # databases and with the deploy protocol's conformance runner.
   deploy-docker:
-    name: "Linux: control plane and deploy agent on Docker"
+    name: "Linux: control plane and agent on Docker"
     runs-on: ubuntu-latest
     needs: select
     if: needs.select.outputs.deploy == 'true'
@@ -1885,19 +2006,26 @@ jobs:
       # Built as the runner's user, run as root: the tests take user 0 for the packet
       # filter, a containerd of their own and volumes they give to user 1000.
       - name: Build the tests
-        run: cargo test --locked -p telo-control-plane -p telo-deploy-agent --no-run
+        run: cargo test --locked -p telo-control-plane -p telo-agent --no-run
+
+      # The session router the docker tests run, built as a release builds it.
+      - name: Build the session router
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          apps/router/scripts/build.sh x86_64-unknown-linux-musl "$RUNNER_TEMP/telo-router"
 
       - name: Run the tests as root
         env:
           CONTROL_PLANE_TEST_POSTGRES_URL: postgres://postgres:control-plane@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
           TELO_REQUIRE_CONFORMANCE: "1"
           TELO_REQUIRE_DOCKER_TESTS: "1"
-        run: sudo -E env "PATH=$PATH" "HOME=$HOME" cargo test --locked -p telo-control-plane -p telo-deploy-agent
+          TELO_AGENT_TEST_ROUTER: ${{ runner.temp }}/telo-router
+        run: sudo -E env "PATH=$PATH" "HOME=$HOME" cargo test --locked -p telo-control-plane -p telo-agent
 
   # What the control plane and the agent take, idle and with a hundred agents or twenty
   # applications, printed to the summary: a number to look at, which never fails a build.
   memory:
-    name: "Linux: memory of the control plane and the deploy agent"
+    name: "Linux: memory of the control plane and the agent"
     runs-on: ubuntu-latest
     needs: select
     if: needs.select.outputs.deploy == 'true'
@@ -1921,26 +2049,26 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the measurements
-        run: cargo test --release --locked -p telo-control-plane -p telo-deploy-agent --test memory --no-run
+        run: cargo test --release --locked -p telo-control-plane -p telo-agent --test memory --no-run
 
       - name: Measure the control plane
         run: |
           set -o pipefail
           cargo test --release --locked -p telo-control-plane --test memory -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/control-plane.txt"
 
-      - name: Measure the deploy agent
+      - name: Measure the agent
         env:
           TELO_REQUIRE_DOCKER_TESTS: "1"
         run: |
           set -o pipefail
-          sudo -E env "PATH=$PATH" "HOME=$HOME" cargo test --release --locked -p telo-deploy-agent --test memory twenty -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/deploy-agent.txt"
+          sudo -E env "PATH=$PATH" "HOME=$HOME" cargo test --release --locked -p telo-agent --test memory twenty -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/agent.txt"
 
       - name: Report
         if: always()
         run: |
           {
-            echo "### Memory (targets: control plane 16 MiB idle, deploy agent 12 MiB idle; nothing fails on them)"
-            for program in control-plane deploy-agent; do
+            echo "### Memory (targets: control plane 16 MiB idle, agent 12 MiB idle; nothing fails on them)"
+            for program in control-plane agent; do
               echo
               echo "**$program**"
               echo
@@ -1948,18 +2076,18 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The control plane's and the deploy agent's images, each built natively on its
+  # The control plane's and the agent's images, each built natively on its
   # architecture and scanned as Publish scans them, pushing nothing. Built as a release
   # builds them, with TELO_REQUIRE_RELEASE_ROOTS=1.
   deploy-image-scan:
-    name: "Scan telorun/${{ matrix.image }} (${{ matrix.arch }})"
+    name: "Scan telorun/${{ matrix.image == 'agent' && 'telo-agent' || matrix.image }} (${{ matrix.arch }})"
     needs: select
     if: needs.select.outputs.deploy_image == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        image: [control-plane, deploy-agent]
+        image: [control-plane, agent]
         arch: [amd64, arm64]
         include:
           - { arch: amd64, runner: ubuntu-24.04 }
@@ -1977,7 +2105,7 @@ jobs:
           file: apps/${{ matrix.image }}/Dockerfile
           target: production
           platforms: linux/${{ matrix.arch }}
-          repository: telorun/${{ matrix.image }}
+          repository: telorun/${{ matrix.image == 'agent' && 'telo-agent' || matrix.image }}
           push: "false"
 
   # The Caddy and lego images the agent pins, scanned on both platforms as the release scans them.
@@ -2053,9 +2181,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { repository: telorun/docker-runner, app: docker-runner, platforms: linux/amd64 }
           - { repository: telorun/hub-web, app: hub-web, platforms: linux/amd64 }
-          - { repository: telorun/k8s-runner, app: k8s-runner, platforms: linux/amd64 }
           - { repository: telorun/studio-web, app: studio, platforms: "linux/amd64,linux/arm64" }
     env:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}

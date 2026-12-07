@@ -1,0 +1,5 @@
+units:
+  apps/agent: Added
+body: The kubernetes driver's session router, session front and slot supervisors listen
+  on a host-less ':<port>' in their pods, so they accept in an IPv6-only cluster; the
+  driver no longer writes 0.0.0.0 addresses.

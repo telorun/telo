@@ -25,6 +25,8 @@ export default defineConfig({
       "@telorun/ide-support": path.resolve(__dirname, "../../packages/ide-support/src/index.ts"),
       "@telorun/language-host": path.resolve(__dirname, "../../packages/language-host/src/index.ts"),
       "@telorun/editor-protocol": path.resolve(__dirname, "../../packages/editor-protocol/src/index.ts"),
+      "@telorun/deploy-protocol": path.resolve(__dirname, "../../packages/deploy-protocol/nodejs/src/index.ts"),
+      "@telorun/application-archive": path.resolve(__dirname, "../../packages/application-archive/nodejs/src/index.ts"),
       "fs/promises": path.resolve(__dirname, "./src/empty.ts"),
       fs: path.resolve(__dirname, "./src/empty.ts"),
       path: path.resolve(__dirname, "./src/empty.ts"),

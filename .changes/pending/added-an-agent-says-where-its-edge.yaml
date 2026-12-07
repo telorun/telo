@@ -1,0 +1,7 @@
+units:
+  packages/agent-protocol: Added
+body: "An agent says where its edge answers the public: the facts member
+  `publicListener` (`{ scheme: https | http, port }`, read closed), sent once an
+  answer's features hold the new word `publicListener`. An agent that leaves it out
+  answers at `https` on 443, as before; every address a control plane writes for the
+  target follows it, `<scheme>://<host>` plus `:<port>` unless it is the scheme's own."

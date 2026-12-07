@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::json;
-use telo_deploy_agent_protocol::{
+use telo_agent_protocol::{
     ObservedEnvironment, ObservedRoute, RouteAddress, RoutingState, TlsState as AgentTls,
 };
 use telorun_deploy_protocol::shapes::{

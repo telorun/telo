@@ -1,5 +1,5 @@
 {
-  "generation": 1,
+  "generation": 2,
   "client": {
     "valid": [
       { "name": "hello on a run's first connect", "message": { "type": "hello", "epoch": null } },
@@ -8,10 +8,23 @@
       { "name": "ports with no port", "message": { "type": "ports", "ports": [] } },
       {
         "name": "ports with two ports",
-        "message": { "type": "ports", "ports": [{ "name": "http", "port": 8080 }, { "name": "admin", "port": 9090 }] }
+        "message": { "type": "ports", "ports": [{ "name": "http", "port": 8080, "hosts": [] }, { "name": "admin", "port": 9090, "hosts": [] }] }
       },
-      { "name": "ports at both ends of the range", "message": { "type": "ports", "ports": [{ "name": "low", "port": 1 }, { "name": "high", "port": 65535 }] } },
-      { "name": "two names on one port", "message": { "type": "ports", "ports": [{ "name": "web", "port": 8080 }, { "name": "api", "port": 8080 }] } },
+      {
+        "name": "ports announcing secondary hosts",
+        "message": {
+          "type": "ports",
+          "ports": [{ "name": "http", "port": 8080, "hosts": ["admin--8080-k3xqz2m7ahc4.share.example.com", "docs--8080-k3xqz2m7ahc4.share.example.com"] }]
+        }
+      },
+      {
+        "name": "ports at both ends of the range",
+        "message": { "type": "ports", "ports": [{ "name": "low", "port": 1, "hosts": [] }, { "name": "high", "port": 65535, "hosts": [] }] }
+      },
+      {
+        "name": "two names on one port",
+        "message": { "type": "ports", "ports": [{ "name": "web", "port": 8080, "hosts": [] }, { "name": "api", "port": 8080, "hosts": [] }] }
+      },
       { "name": "auth", "message": { "type": "auth", "accessToken": "eyJ.token.sig", "proof": "eyJ.proof.sig" } }
     ],
     "invalid": [
@@ -22,6 +35,7 @@
       { "name": "a type that is not a string", "text": "{\"type\":1}" },
       { "name": "an unknown type", "text": "{\"type\":\"bye\"}" },
       { "name": "a message only the relay sends is unknown here too", "text": "{\"type\":\"goaway\"}" },
+      { "name": "a nonce is a message only the relay sends", "text": "{\"type\":\"nonce\",\"nonce\":\"n\"}" },
       { "name": "hello with an unknown field", "text": "{\"type\":\"hello\",\"epoch\":null,\"generation\":1}" },
       { "name": "hello without epoch", "text": "{\"type\":\"hello\"}" },
       { "name": "hello with a negative epoch", "text": "{\"type\":\"hello\",\"epoch\":-1}" },
@@ -30,14 +44,28 @@
       { "name": "hello with an epoch past the safe integers", "text": "{\"type\":\"hello\",\"epoch\":9007199254740992}" },
       { "name": "ports with an unknown field", "text": "{\"type\":\"ports\",\"ports\":[],\"replace\":true}" },
       { "name": "ports that is not a list", "text": "{\"type\":\"ports\",\"ports\":{}}" },
-      { "name": "a port entry with an unknown field", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":8080,\"protocol\":\"tcp\"}]}" },
-      { "name": "a port entry without a name", "text": "{\"type\":\"ports\",\"ports\":[{\"port\":8080}]}" },
-      { "name": "a port entry with an empty name", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"\",\"port\":8080}]}" },
-      { "name": "a port entry without a port", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\"}]}" },
-      { "name": "port 0", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":0}]}" },
-      { "name": "port 65536", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":65536}]}" },
-      { "name": "a string port", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":\"8080\"}]}" },
-      { "name": "one name listed twice", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":8080},{\"name\":\"http\",\"port\":9090}]}" },
+      {
+        "name": "a port entry with an unknown field",
+        "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":8080,\"protocol\":\"tcp\",\"hosts\":[]}]}"
+      },
+      { "name": "a port entry without a name", "text": "{\"type\":\"ports\",\"ports\":[{\"port\":8080,\"hosts\":[]}]}" },
+      { "name": "a port entry with an empty name", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"\",\"port\":8080,\"hosts\":[]}]}" },
+      { "name": "a port entry without a port", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"hosts\":[]}]}" },
+      { "name": "port 0", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":0,\"hosts\":[]}]}" },
+      { "name": "port 65536", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":65536,\"hosts\":[]}]}" },
+      { "name": "a string port", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":\"8080\",\"hosts\":[]}]}" },
+      {
+        "name": "one name listed twice",
+        "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":8080,\"hosts\":[]},{\"name\":\"http\",\"port\":9090,\"hosts\":[]}]}"
+      },
+      { "name": "a port entry without hosts", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":8080}]}" },
+      { "name": "hosts that is not a list", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":8080,\"hosts\":\"admin\"}]}" },
+      { "name": "a host that is not a string", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":8080,\"hosts\":[1]}]}" },
+      { "name": "an empty host", "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"http\",\"port\":8080,\"hosts\":[\"\"]}]}" },
+      {
+        "name": "one host listed twice",
+        "text": "{\"type\":\"ports\",\"ports\":[{\"name\":\"web\",\"port\":8080,\"hosts\":[\"admin--8080-k3xqz2m7ahc4.share.example.com\"]},{\"name\":\"api\",\"port\":8080,\"hosts\":[\"admin--8080-k3xqz2m7ahc4.share.example.com\"]}]}"
+      },
       { "name": "auth with an unknown field", "text": "{\"type\":\"auth\",\"accessToken\":\"t\",\"proof\":\"p\",\"expiresAt\":0}" },
       { "name": "auth without a proof", "text": "{\"type\":\"auth\",\"accessToken\":\"t\"}" },
       { "name": "auth with an empty token", "text": "{\"type\":\"auth\",\"accessToken\":\"\",\"proof\":\"p\"}" }
@@ -46,7 +74,8 @@
   "relay": {
     "valid": [
       { "name": "hello holding epoch 1", "message": { "type": "hello", "epoch": 1 } },
-      { "name": "hello holding the largest safe epoch", "message": { "type": "hello", "epoch": 9007199254740991 } }
+      { "name": "hello holding the largest safe epoch", "message": { "type": "hello", "epoch": 9007199254740991 } },
+      { "name": "nonce holding an RFC 9449 nonce", "message": { "type": "nonce", "nonce": "bTq3x-7_Zk" } }
     ],
     "invalid": [
       { "name": "not JSON", "text": "hello" },
@@ -57,7 +86,14 @@
       { "name": "hello with an unknown field", "text": "{\"type\":\"hello\",\"epoch\":1,\"share\":\"k3xqz2m7ahc4\"}" },
       { "name": "hello with a null epoch", "text": "{\"type\":\"hello\",\"epoch\":null}" },
       { "name": "hello without epoch", "text": "{\"type\":\"hello\"}" },
-      { "name": "hello with a negative epoch", "text": "{\"type\":\"hello\",\"epoch\":-1}" }
+      { "name": "hello with a negative epoch", "text": "{\"type\":\"hello\",\"epoch\":-1}" },
+      { "name": "nonce without a nonce", "text": "{\"type\":\"nonce\"}" },
+      { "name": "nonce with an empty nonce", "text": "{\"type\":\"nonce\",\"nonce\":\"\"}" },
+      { "name": "nonce with a space", "text": "{\"type\":\"nonce\",\"nonce\":\"a b\"}" },
+      { "name": "nonce with a double quote", "text": "{\"type\":\"nonce\",\"nonce\":\"a\\\"b\"}" },
+      { "name": "nonce with a backslash", "text": "{\"type\":\"nonce\",\"nonce\":\"a\\\\b\"}" },
+      { "name": "nonce that is a number", "text": "{\"type\":\"nonce\",\"nonce\":7}" },
+      { "name": "nonce with an unknown field", "text": "{\"type\":\"nonce\",\"nonce\":\"n\",\"window\":2}" }
     ]
   }
 }

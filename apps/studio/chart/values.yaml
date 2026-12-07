@@ -22,7 +22,14 @@ replicas: 2
 
 # Accounts' https origin in this environment (no path). Studio reads it from
 # `/config.json` and lists the Telo products from `<accountsUrl>/v1/products`.
+# Empty: no accounts, so no products menu and no Telo Cloud sign-in.
 accountsUrl: https://accounts.telo.run
+
+# The control plane this Studio edits, runs and deploys on, by its https
+# address (`https://telo.apps.example.com`). Empty: the origin that serves
+# Studio, when that is a control plane. The control plane must list this
+# Studio's origin (`telo-control-plane origins add <origin>`).
+controlPlaneUrl: ""
 
 resources:
   requests:

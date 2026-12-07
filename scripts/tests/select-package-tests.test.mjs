@@ -10,7 +10,6 @@ const packages = [
   pkg("@telorun/kernel", "kernel/nodejs", ["@telorun/analyzer"]),
   pkg("@telorun/cli", "cli/nodejs", ["@telorun/kernel"]),
   pkg("@telorun/studio", "apps/studio"),
-  pkg("@telorun/runner-core", "packages/runner-core", ["@telorun/cli"]),
 ];
 
 describe("core test selection", () => {
@@ -50,13 +49,13 @@ describe("package test selection", () => {
       assert.deepEqual([selected.packages, selected.rust], [["@telorun/release-signature"], true], file);
     }
     assert.equal(selectPackageTests(["packages/release-signature/nodejs/src/dsse.ts"], twinned).rust, false);
-    const { mode, rust } = selectPackageTests(["packages/deploy-agent-protocol/conformance/hpke.json"], twinned);
+    const { mode, rust } = selectPackageTests(["packages/agent-protocol/conformance/hpke.json"], twinned);
     assert.deepEqual([mode, rust], ["none", true]);
   });
 
   it("runs the deploy programs' engine tests for a change to them or to a crate they are built from", () => {
     const programs = [pkg("@telorun/oci-client", "packages/oci-client/nodejs"), pkg("@telorun/hub-web", "apps/hub-web")];
-    for (const file of ["apps/deploy-agent/src/agent.rs", "packages/http-transport/src/lib.rs", "packages/oci-client/rust/src/lib.rs", "Cargo.lock"]) {
+    for (const file of ["apps/agent/src/agent.rs", "packages/http-transport/src/lib.rs", "packages/oci-client/rust/src/lib.rs", "Cargo.lock"]) {
       assert.equal(selectPackageTests([file], programs).deploy, true, file);
     }
     assert.equal(selectPackageTests(["apps/hub-web/src/app.tsx"], programs).deploy, false);
@@ -71,8 +70,16 @@ describe("package test selection", () => {
     assert.equal(selectPackageTests(["packages/deploy-protocol/nodejs/tests/schema.test.ts"], protocol).rust, false);
   });
 
+  it("builds and tests Studio's desktop shell only for a change under its crate", () => {
+    const studio = [...packages, pkg("@telorun/studio", "apps/studio")];
+    assert.equal(selectPackageTests(["apps/studio/src-tauri/src/local_server.rs"], studio).shell, true);
+    assert.equal(selectPackageTests(["apps/studio/src-tauri/Cargo.toml"], studio).shell, true);
+    assert.equal(selectPackageTests(["apps/studio/src/main.tsx"], studio).shell, false);
+    assert.equal(selectPackageTests(["kernel/nodejs/src/kernel.ts"], studio).shell, true);
+  });
+
   it("runs cargo and the deploy jobs alone for the install scripts and the agent and control plane images", () => {
-    for (const file of ["apps/control-plane/install/control-plane.sh", "apps/control-plane/Dockerfile", "apps/deploy-agent/install/deploy-agent.sh", "apps/deploy-agent/Dockerfile", "apps/deploy-agent/Dockerfile.dockerignore", "apps/control-plane/Dockerfile.dockerignore"]) {
+    for (const file of ["apps/control-plane/install/control-plane.sh", "apps/control-plane/Dockerfile", "apps/agent/install/docker.sh", "apps/agent/Dockerfile", "apps/agent/Dockerfile.dockerignore", "apps/control-plane/Dockerfile.dockerignore"]) {
       const selected = selectPackageTests([file], packages);
       assert.deepEqual([selected.mode, selected.rust, selected.deploy, selected.suites], ["none", true, true, false], file);
       assert.equal(selectCoreTests([file], packages).mode, "none", file);

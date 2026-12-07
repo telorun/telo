@@ -10,15 +10,15 @@
 use std::collections::BTreeMap;
 
 use serde_json::json;
-use telo_deploy_agent_protocol::{AbsentEnvironment, ClosurePlatform, DesiredEnvironment};
+use telo_agent_protocol::{AbsentEnvironment, ClosurePlatform, DesiredEnvironment};
 use telorun_deploy_protocol::shapes::{
-    DeploymentError, DeploymentStatus, Principal, SetDrain, TargetDrain, TargetMove, TargetMoveStatus, Version,
+    DeploymentError, DeploymentStatus, Principal, SetDrain, TargetDrain, TargetMove, TargetMoveStatus,
 };
 use telorun_deploy_protocol::{OutcomeCode, ProblemCode};
 
 use super::copy_moves;
 use super::deployments::{deployment_summary, finish, parsed, record_move};
-use super::desired_items::{put_item, Item, ItemKind};
+use super::desired_items::{put_item, touch_target, Item, ItemKind};
 use super::environments::environment_by_id;
 use super::forwards;
 use super::placements::{default_target_id, facts_of, takes, target_by_id};
@@ -323,6 +323,8 @@ async fn begin_moves(tx: &Tx<'_>, keys: &DataKeys, source: &str) -> Result<(), F
     let Some(target) = target_by_id(tx, source).await? else { return Ok(()) };
     let Some(drain) = Drain::of(&target)? else { return Ok(()) };
     let Some(destination) = target_by_id(tx, &drain.to).await? else { return Ok(()) };
+    // A session or share that was the last thing left ended since the last move: nothing else brings it here.
+    hand_over(tx, source, &drain.to).await?;
     let sql = "SELECT count(*) AS found FROM deployments d JOIN environments e ON e.id = d.environment_id \
                WHERE e.target_id = ? AND d.target_id = ? AND d.trigger_name = 'drain' AND d.finished_at IS NULL";
     let moving: i64 = match tx.get(sql, values![source, &drain.to]).await? {
@@ -402,12 +404,12 @@ async fn begin_move(
     }
     let stored =
         tx.exists("SELECT 1 AS found FROM closures WHERE closure_key = ?", values![&current.closure_key]).await?;
-    let archived = match serde_json::from_str::<Version>(&current.version_json)? {
-        Version::Archive(version) => {
-            let named = values![&environment.project_id, &version.digest];
+    let archived = match crate::model::deployments::archive_digest_of(&serde_json::from_str(&current.version_json)?) {
+        Some(digest) => {
+            let named = values![&environment.project_id, &digest];
             tx.exists("SELECT 1 AS found FROM archives WHERE project_id = ? AND digest = ?", named).await?
         }
-        _ => true,
+        None => true,
     };
     if !(same_platform && stored) && !archived {
         let detail = "it must be prepared again for the destination, and its archive is no longer kept";
@@ -551,12 +553,14 @@ pub async fn place_adopted(tx: &Tx<'_>, environment: &str, source: &str, destina
     hand_over(tx, source, destination).await
 }
 
-/// Once nothing is left on a drained target, the restorable included, its base domains are the destination's,
+/// Once nothing is left on a drained target, the restorable, its live sessions and its shares included, its base domains are the destination's,
 /// after its own: no address changes.
 async fn hand_over(tx: &Tx<'_>, source: &str, destination: &str) -> Result<(), Failure> {
     let left = "SELECT 1 AS found FROM environments WHERE target_id = ? UNION ALL \
-                SELECT 1 AS found FROM volumes WHERE target_id = ?";
-    if tx.exists(left, values![source, source]).await? {
+                SELECT 1 AS found FROM volumes WHERE target_id = ? UNION ALL \
+                SELECT 1 AS found FROM sessions WHERE target_id = ? AND status <> 'stopped' UNION ALL \
+                SELECT 1 AS found FROM shares WHERE target_id = ?";
+    if tx.exists(left, values![source, source, source, source]).await? {
         return Ok(());
     }
     let after = match tx
@@ -584,6 +588,8 @@ async fn hand_over(tx: &Tx<'_>, source: &str, destination: &str) -> Result<(), F
     tx.run(sql, values![tx.now, source]).await?;
     let sql = "UPDATE targets SET version = version + 1, updated_at = ? WHERE id = ?";
     tx.run(sql, values![tx.now, destination]).await?;
+    touch_target(tx, source).await?;
+    touch_target(tx, destination).await?;
     let actor = system();
     let metadata = json!({ "baseDomains": handed, "drainedTargetId": source });
     let entry = Audited {

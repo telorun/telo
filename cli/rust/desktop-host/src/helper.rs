@@ -298,6 +298,7 @@ mod tests {
             product_name: "Test".into(),
             origins: Origins::new(Origin::parse("http://127.0.0.1:5000").unwrap(), Origin::parse("http://127.0.0.1:5001").unwrap()).unwrap(),
             webview_directory: PathBuf::from("/w"),
+            data_store_name: None,
             show_in_dock: true,
             icon: None,
             window_state_file: None,

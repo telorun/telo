@@ -1,0 +1,6 @@
+units:
+  kernel: Added
+body: "TELO_HOST_HEALTH_LISTEN accepts a host-less :<port>, which listens on every
+  address family the machine has: IPv6 dual-stack, and IPv4 only where the machine
+  refuses IPv6 sockets. <host>:<port> is unchanged, and the Rust kernel still refuses
+  the value."

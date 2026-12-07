@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use telo_deploy_agent_protocol::bounds::LOG_BATCHES_BYTES;
-use telo_deploy_agent_protocol::{read_log_batch, LogBatch, LogBatchResponse, LogEntry};
+use telo_agent_protocol::bounds::LOG_BATCHES_BYTES;
+use telo_agent_protocol::{read_log_batch, LogBatch, LogBatchResponse, LogEntry};
 use telorun_deploy_protocol::ProblemCode;
 
 use super::{agent_of, body_of, unread, AgentRow};

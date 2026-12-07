@@ -1,0 +1,8 @@
+units:
+  apps/agent: Added
+body: "New program telo-router, released with the agent: the session router behind an
+  edge's one wildcard route. It sends each HTTP request, WebSocket and streamed body to
+  the upstream its table names for the request's host and answers any other host 404
+  host_unrouted; the agent's table arrives over a line-delimited JSON control stream
+  (hello, table, change, applied, refused), and a new build takes over the running one's
+  listening socket without refusing a connection."

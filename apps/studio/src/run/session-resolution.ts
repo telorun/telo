@@ -1,6 +1,8 @@
-import { resumeSecretCredentials, type RunnerCredentials } from "./runner-credentials";
+import type { RunnerCredentials } from "./runner-credentials";
 import {
+  RunnerRefusal,
   SessionGoneError,
+  SessionTargetUnavailableError,
   type CreateSessionRequest,
   type RunnerConnection,
   type RunnerSession,
@@ -9,17 +11,17 @@ import {
 
 export interface SessionResolutionInput {
   connection: RunnerConnection;
-  /** The session this device last held for the workspace on this runner, and
-   *  the resume secret it holds for it, if any. */
-  stored: { sessionId: string; resumeSecret: string | null } | null;
-  /** The signed-in identity's credentials, when this runner is reached with
-   *  them; null for a resume secret. */
-  identity: RunnerCredentials | null;
+  /** The session this device last held for the workspace on this control
+   *  plane, if any. */
+  storedSessionId: string | null;
+  /** The control plane sign-in's credentials: every session is an account's. */
+  credentials: RunnerCredentials;
   /** What a new session is created with. */
   create: CreateSessionRequest;
-  createOptions: { acceptedTermsVersion?: string; withheldConfig?: string[] };
+  createOptions: { acceptedTermsVersion?: string };
   /** Whether a suspended or failed session is resumed to be found. Absent,
-   *  it is; false leaves it as the runner holds it, for a Run to resume. */
+   *  it is; false leaves it as the control plane holds it, for a Run to
+   *  resume. */
   resume?: boolean;
 }
 
@@ -29,92 +31,41 @@ export interface ResolvedSession {
   /** True when this resolution created the session: it is empty and needs
    *  seeding, and holds the app set it was created with. */
   created: boolean;
-  /** Who owns the session: the identity, or the resume secret below. */
-  owner: "identity" | "secret";
-  /** The secret to keep for the next open; null for an identity's session. */
-  resumeSecret: string | null;
 }
 
 /**
- * Find the workspace's session. With an identity: the stored one — adopted
- * first when this device still holds its resume secret — else the identity's
- * own session for the workspace, else a new one. With a resume secret: the
- * stored one, else a new one. A stored id the runner no longer holds
- * (retention removed it) is a new session, not an error, and a create the
- * runner answers `409 session_exists` is that existing session. Either way a
- * suspended or failed session is resumed.
+ * Find the workspace's session: the stored one, else the account's own
+ * session for the workspace, else a new one. A stored id the control plane no
+ * longer holds (retention removed it, or it is another account's) is passed
+ * over, not an error, and a create answered `409 session_exists` is that
+ * existing session. A suspended or failed session is resumed.
  */
 export async function resolveSession(input: SessionResolutionInput): Promise<ResolvedSession> {
   const resume = input.resume ?? true;
-  return input.identity ? resolveForIdentity(input, input.identity, resume) : resolveWithSecret(input, resume);
-}
-
-async function resolveForIdentity(
-  input: SessionResolutionInput,
-  identity: RunnerCredentials,
-  resume: boolean,
-): Promise<ResolvedSession> {
-  const { connection, stored } = input;
-  const found = (session: RunnerSession, document: SessionDocument): ResolvedSession => ({
-    session,
-    document,
+  const { connection, credentials } = input;
+  const found = (reached: { session: RunnerSession; document: SessionDocument }): ResolvedSession => ({
+    ...reached,
     created: false,
-    owner: "identity",
-    resumeSecret: null,
   });
 
-  let candidate = stored?.sessionId ?? null;
-  if (stored?.resumeSecret) {
-    const adopted = await connection.adoptSession(stored.sessionId, stored.resumeSecret, identity);
-    // `gone`: the secret opens nothing — possibly adopted already, so the id
-    // is still asked for under the identity.
-    if (adopted.kind !== "gone") candidate = adopted.sessionId;
+  if (input.storedSessionId) {
+    const reached = await reach(connection.session(input.storedSessionId, credentials), resume);
+    if (reached) return found(reached);
   }
-  if (candidate) {
-    const reached = await reach(connection.session(candidate, identity), resume);
-    if (reached) return found(reached.session, reached.document);
-  }
-  const [newest] = await connection.listSessions(input.create.workspace, identity);
+  const [newest] = await connection.listSessions(input.create.workspace, credentials);
   if (newest) {
-    const reached = await reach(connection.session(newest.sessionId, identity), resume);
-    if (reached) return found(reached.session, reached.document);
+    const reached = await reach(connection.session(newest.sessionId, credentials), resume);
+    if (reached) return found(reached);
   }
 
-  const answer = await connection.createSession(input.create, { ...input.createOptions, credentials: identity });
-  const session = connection.session(answer.sessionId, identity);
+  const answer = await connection.createSession(input.create, { ...input.createOptions, credentials });
+  const session = connection.session(answer.sessionId, credentials);
   const document = await session.read();
   return {
     session,
     document: answer.kind === "exists" ? await resumed(session, document, resume) : document,
     created: answer.kind === "created",
-    owner: "identity",
-    resumeSecret: null,
   };
-}
-
-async function resolveWithSecret(input: SessionResolutionInput, resume: boolean): Promise<ResolvedSession> {
-  const { connection, stored } = input;
-  if (stored?.resumeSecret) {
-    const reached = await reach(
-      connection.session(stored.sessionId, resumeSecretCredentials(stored.resumeSecret)),
-      resume,
-    );
-    if (reached) {
-      return { ...reached, created: false, owner: "secret", resumeSecret: stored.resumeSecret };
-    }
-  }
-
-  const answer = await connection.createSession(input.create, input.createOptions);
-  if (answer.kind === "exists") {
-    throw new Error(
-      `The runner already holds a session for this workspace (${answer.sessionId}), and this device has no credentials for it.`,
-    );
-  }
-  if (!answer.resumeSecret) {
-    throw new Error("The runner created the session without answering a resume secret, and this device has no other credentials for it.");
-  }
-  const session = connection.session(answer.sessionId, resumeSecretCredentials(answer.resumeSecret));
-  return { session, document: await session.read(), created: true, owner: "secret", resumeSecret: answer.resumeSecret };
 }
 
 /** The session, resumed when suspended or failed; null when the runner holds
@@ -139,6 +90,19 @@ async function resumed(
 ): Promise<SessionDocument> {
   if (!resume) return document;
   if (document.status.kind !== "suspended" && document.status.kind !== "failed") return document;
-  await session.resume();
+  await resumeSession(session);
   return { ...document, status: { kind: "starting" } };
+}
+
+/** Resume a session; one whose target no longer takes sessions is
+ *  `SessionTargetUnavailableError`, carrying it so it can be started anew. */
+export async function resumeSession(session: RunnerSession): Promise<void> {
+  try {
+    await session.resume();
+  } catch (err) {
+    if (err instanceof RunnerRefusal && err.code === "session_target_unavailable") {
+      throw new SessionTargetUnavailableError(session, err.message);
+    }
+    throw err;
+  }
 }

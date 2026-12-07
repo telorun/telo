@@ -1,3 +1,4 @@
+import { SOCKET_OPEN, type TransportSocket } from "../../../control-plane/control-plane-transport";
 import { SessionGoneError, type RunIoConnection, type RunIoHandlers, type SequencedRunIo } from "../../types";
 
 const RESIZE_DEBOUNCE_MS = 50;
@@ -17,6 +18,8 @@ const SESSION_GONE_CLOSE = 4404;
 interface IoClientDeps {
   /** `ws(s)://…/v1/sessions/:id/io`. */
   url: string;
+  /** The socket factory of the address's transport. */
+  socket(url: string): TransportSocket;
   /** Deliver the output after this sequence: the previous run's last, so a
    *  run's terminal shows that run alone, or 0 for everything buffered. */
   fromSeq: number;
@@ -52,7 +55,7 @@ export function makeHttpRunnerIo(deps: IoClientDeps): SequencedRunIo {
         throw new Error("RunIo.open() may be called only once per session");
       }
       opened = true;
-      let socket: WebSocket | null = null;
+      let socket: TransportSocket | null = null;
       let closed = false;
       let backoffMs = 250;
       let pendingResize: { cols: number; rows: number } | null = null;
@@ -61,7 +64,7 @@ export function makeHttpRunnerIo(deps: IoClientDeps): SequencedRunIo {
       const controlQueue: string[] = [];
 
       const flushQueues = (): void => {
-        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+        if (!socket || socket.readyState !== SOCKET_OPEN) return;
         while (sendQueue.length > 0) {
           const buf = sendQueue.shift()!;
           socket.send(buf);
@@ -101,7 +104,7 @@ export function makeHttpRunnerIo(deps: IoClientDeps): SequencedRunIo {
         // Explicit, from zero too: never rely on the server's absent-param default.
         url.searchParams.set("lastSeq", String(lastSeq));
 
-        const ws = new WebSocket(url.toString());
+        const ws = deps.socket(url.toString());
         ws.binaryType = "arraybuffer";
         socket = ws;
 
@@ -169,7 +172,7 @@ export function makeHttpRunnerIo(deps: IoClientDeps): SequencedRunIo {
       return {
         send(bytes: Uint8Array): void {
           if (closed) return;
-          if (socket && socket.readyState === WebSocket.OPEN) {
+          if (socket && socket.readyState === SOCKET_OPEN) {
             socket.send(bytes);
           } else {
             sendQueue.push(bytes);
@@ -185,7 +188,7 @@ export function makeHttpRunnerIo(deps: IoClientDeps): SequencedRunIo {
             pendingResize = null;
             if (!next) return;
             const frame = JSON.stringify({ type: "resize", cols: next.cols, rows: next.rows });
-            if (socket && socket.readyState === WebSocket.OPEN) {
+            if (socket && socket.readyState === SOCKET_OPEN) {
               socket.send(frame);
             } else {
               controlQueue.push(frame);

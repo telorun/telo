@@ -2,71 +2,71 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { LOCAL_PREFIXES } from "../../storage-keys";
 import {
-  entryResumeSecretStore,
-  forgetIdentitySessions,
+  forgetSessionsOn,
   loadWorkspaceSessionEntry,
-  newWorkspaceSessionEntry,
   saveWorkspaceSessionEntry,
+  withControlPlane,
+  withMode,
 } from "../workspace-session-entry";
+
+const ACME = "https://cp.acme.test";
 
 beforeEach(() => localStorage.clear());
 
+function store(raw: unknown): void {
+  localStorage.setItem(`${LOCAL_PREFIXES.session}/ws`, typeof raw === "string" ? raw : JSON.stringify(raw));
+}
+
 describe("a workspace's session entry", () => {
-  it("is kept per workspace under telo-studio:session:v1:<workspaceKey>", () => {
-    saveWorkspaceSessionEntry("/ws", { mode: "manual", workspace: "device:x", runner: "r1", sessionId: "s1" });
-    expect(JSON.parse(localStorage.getItem(`${LOCAL_PREFIXES.session}/ws`)!)).toEqual({
+  it("is kept per workspace under telo-studio:session:v2:<workspaceKey>", () => {
+    saveWorkspaceSessionEntry("/ws", { mode: "manual", workspace: "device:x", controlPlane: { address: ACME }, sessionId: "s1" });
+    expect(localStorage.getItem("telo-studio:session:v2:/ws")).not.toBeNull();
+    expect(loadWorkspaceSessionEntry("/ws", false)).toEqual({
       mode: "manual",
       workspace: "device:x",
-      runner: "r1",
+      controlPlane: { address: ACME },
       sessionId: "s1",
     });
-    expect(loadWorkspaceSessionEntry("/ws")?.mode).toBe("manual");
-    expect(loadWorkspaceSessionEntry("/other")).toBeNull();
+    expect(loadWorkspaceSessionEntry("/other", false)).toBeNull();
   });
 
-  it("reads a value this build did not write as no entry", () => {
-    for (const raw of ["{", "null", JSON.stringify({ mode: "cloud", workspace: "w" }), JSON.stringify({ mode: "agent" }), JSON.stringify({ mode: "agent", workspace: "w", sessionId: 3 })]) {
-      localStorage.setItem(`${LOCAL_PREFIXES.session}/ws`, raw);
-      expect(loadWorkspaceSessionEntry("/ws")).toBeNull();
+  it("refuses Edit only with a control plane, a session without one, This computer on the web, and an address not written the one way", () => {
+    const refused = [
+      "{",
+      null,
+      { mode: "device", workspace: "w", controlPlane: { address: ACME } },
+      { mode: "agent", workspace: "w" },
+      { mode: "manual", workspace: "w", sessionId: "s1" },
+      { mode: "agent", workspace: "w", controlPlane: { address: `${ACME}/` } },
+      { mode: "agent", workspace: "w", controlPlane: { address: ACME, local: true } },
+      { mode: "agent", workspace: "w", controlPlane: { address: ACME }, owner: undefined, sessionId: 3 },
+    ];
+    for (const raw of refused) {
+      store(raw === null ? "null" : raw);
+      expect(loadWorkspaceSessionEntry("/ws", true)).toBeNull();
     }
+    store({ mode: "agent", workspace: "w", controlPlane: { local: true } });
+    expect(loadWorkspaceSessionEntry("/ws", false)).toBeNull();
+    expect(loadWorkspaceSessionEntry("/ws", true)).toEqual({ mode: "agent", workspace: "w", controlPlane: { local: true } });
   });
 
-  it("names a session by the Telo Cloud project, else by an id minted on this device", () => {
-    expect(newWorkspaceSessionEntry("agent", "p-42")).toEqual({ mode: "agent", workspace: "p-42" });
-    const local = newWorkspaceSessionEntry("device", null);
-    expect(local.workspace).toMatch(/^device:[0-9a-f-]{36}$/);
-    expect(newWorkspaceSessionEntry("device", null).workspace).not.toBe(local.workspace);
+  it("forgets, on a sign-out, the session of every workspace bound to that control plane and no other", () => {
+    saveWorkspaceSessionEntry("/a", { mode: "agent", workspace: "a", controlPlane: { address: ACME }, sessionId: "s1" });
+    saveWorkspaceSessionEntry("/b", { mode: "agent", workspace: "b", controlPlane: { local: true }, sessionId: "s2" });
+    forgetSessionsOn({ address: ACME }, true);
+    expect(loadWorkspaceSessionEntry("/a", true)).toEqual({ mode: "agent", workspace: "a", controlPlane: { address: ACME } });
+    expect(loadWorkspaceSessionEntry("/b", true)).toMatchObject({ sessionId: "s2" });
   });
 
-  it("holds the web build's resume secret for the entry's runner, removed with a null", async () => {
-    saveWorkspaceSessionEntry("/ws", { mode: "agent", workspace: "w", runner: "r1", sessionId: "s1" });
-    const store = entryResumeSecretStore();
-    const scope = { runner: "r1", workspaceKey: "/ws" };
-    await store.write(scope, "sekret");
-    expect(await store.read(scope)).toBe("sekret");
-    expect(await store.read({ runner: "r2", workspaceKey: "/ws" })).toBeNull();
-    expect(loadWorkspaceSessionEntry("/ws")).toEqual({
+  it("drops the session id when it moves to another control plane, and the binding in Edit only", () => {
+    const entry = { mode: "manual" as const, workspace: "w", controlPlane: { address: ACME }, sessionId: "s1", resume: "manual" as const };
+    expect(withControlPlane(entry, { local: true })).toEqual({ mode: "manual", workspace: "w", controlPlane: { local: true }, resume: "manual" });
+    expect(withControlPlane(entry, { address: ACME })).toBe(entry);
+    expect(withMode(entry, "device", null)).toEqual({ mode: "device", workspace: "w" });
+    expect(withMode({ mode: "device", workspace: "w" }, "agent", { local: true })).toEqual({
       mode: "agent",
       workspace: "w",
-      runner: "r1",
-      sessionId: "s1",
-      resumeSecret: "sekret",
-    });
-    await store.write(scope, null);
-    expect(loadWorkspaceSessionEntry("/ws")).toEqual({ mode: "agent", workspace: "w", runner: "r1", sessionId: "s1" });
-  });
-
-  it("forgets the identity's sessions on sign-out and keeps resume-secret ones", () => {
-    saveWorkspaceSessionEntry("/a", { mode: "agent", workspace: "p-1", runner: "r1", sessionId: "s1", owner: "identity" });
-    saveWorkspaceSessionEntry("/b", { mode: "manual", workspace: "device:2", runner: "r1", sessionId: "s2", resumeSecret: "k" });
-    forgetIdentitySessions();
-    expect(loadWorkspaceSessionEntry("/a")).toEqual({ mode: "agent", workspace: "p-1", runner: "r1" });
-    expect(loadWorkspaceSessionEntry("/b")).toEqual({
-      mode: "manual",
-      workspace: "device:2",
-      runner: "r1",
-      sessionId: "s2",
-      resumeSecret: "k",
+      controlPlane: { local: true },
     });
   });
 });

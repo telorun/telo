@@ -7,8 +7,11 @@ use support::dns::Dns;
 use support::{contract, eventually, storage, text, Options, Running, Stepped};
 use telo_control_plane::bounds::{DAY, MINUTE};
 use telo_control_plane::model::domains::tend;
-use telo_deploy_agent_protocol::fake_agent::FakeAgentOptions;
-use telo_deploy_agent_protocol::{CertificatePolicy, Route, RouteAddress, RouteUse};
+use telo_agent_protocol::fake_agent::FakeAgentOptions;
+use telo_agent_protocol::{
+    Capability, CapabilityStatus, CertificatePolicy, ListenerScheme, PublicListener, Route, RouteAddress, RouteUse,
+};
+use telo_control_plane::{in_read, in_write, values};
 use telorun_http_transport::http::Method;
 
 fn need(path: &str, kind: &str, parameters: Value) -> Value {
@@ -107,6 +110,37 @@ async fn every_public_need_has_an_address_of_the_target_s_base_domain() {
 }
 
 #[tokio::test]
+async fn addresses_are_written_as_the_edge_answers_and_rolled_out_when_it_answers_elsewhere() {
+    let running = Running::sqlite().await;
+    let mut facts = FakeAgentOptions::default();
+    // A loopback edge, as on one computer: plain HTTP on its own port.
+    facts.facts.routing_addresses = None;
+    facts.facts.public_listener = Some(PublicListener { scheme: ListenerScheme::Http, port: 7700 });
+    let mut of = Stepped::start(&running, facts).await;
+    base_domains(&of, json!(["apps.localhost"])).await;
+    declaring(&of, vec![site()]);
+    let one = of.deploy("one").await;
+    assert_eq!(text(&one, "status"), "healthy", "{one}");
+    let label = text(&of.environment().await, "label");
+    let sent = of.present().deployment.as_ref().unwrap();
+    let url = sent.environment.iter().find(|variable| variable.name == "TELO_NEED_SITE__URL").unwrap();
+    assert!(format!("{url:?}").contains(&format!("\"http://{label}.apps.localhost:7700\"")), "{url:?}");
+    assert_eq!(addresses(&of).await[0]["value"], format!("http://{label}.apps.localhost:7700"));
+
+    // Started again on another edge port: every address is rolled out to it.
+    of.agent.facts.public_listener = Some(PublicListener { scheme: ListenerScheme::Http, port: 8700 });
+    of.agent.step().await.unwrap();
+    let path = format!("environments/{}", of.of.environment);
+    let latest = text(&of.admin.get(&path).await.ok(), "latestDeploymentId");
+    assert_ne!(latest, text(&one, "id"));
+    let carried = of.admin.get(&format!("deployments/{latest}")).await.ok();
+    assert_eq!((&carried["trigger"], &carried["version"]), (&json!("addresses"), &one["version"]));
+    let carried = of.settle(&carried).await;
+    assert_eq!(text(&carried, "status"), "healthy", "{carried}");
+    assert_eq!(addresses(&of).await[0]["value"], format!("http://{label}.apps.localhost:8700"));
+}
+
+#[tokio::test]
 async fn without_a_base_domain_an_address_is_a_port_of_the_machine() {
     let running = Running::sqlite().await;
     let mut facts = FakeAgentOptions::default();
@@ -140,6 +174,49 @@ async fn without_a_base_domain_an_address_is_a_port_of_the_machine() {
     declaring(&of, vec![site(), admin_need()]);
     let refused = of.deploy("four").await;
     assert_eq!(refused["error"]["code"], "routing_unavailable", "{refused}");
+}
+
+#[tokio::test]
+async fn a_target_that_answers_hosts_only_gives_no_port_of_the_machine() {
+    let running = Running::sqlite().await;
+    let mut facts = FakeAgentOptions::default();
+    facts.facts.routing_addresses = Some(vec!["203.0.113.7".into()]);
+    let hosts_only = "A cluster answers hosts only: give the target a base domain.";
+    let unavailable = Capability {
+        status: CapabilityStatus::Unavailable,
+        code: Some("routing_unavailable".into()),
+        message: hosts_only.into(),
+    };
+    facts.facts.capabilities.insert("machinePorts".into(), unavailable);
+    let mut of = Stepped::start(&running, facts).await;
+    base_domains(&of, json!([])).await;
+    declaring(&of, vec![site(), admin_need()]);
+    let refused = of.deploy("one").await;
+    // Both steps that address it are named: no failed deployment is tried again.
+    let detail = format!("{hosts_only} Give the target a base domain, then deploy again.");
+    assert_eq!(refused["error"]["code"], "routing_unavailable", "{refused}");
+    assert_eq!(refused["error"]["detail"], format!("site: {detail}"), "{refused}");
+    let shown = addresses(&of).await;
+    assert!(shown.iter().all(|address| address["wanted"]["error"]["detail"] == detail), "{shown:?}");
+    let store = &running.host.store;
+    let count = move |table: &'static str| async move {
+        let counted: Result<i64, telo_control_plane::error::Failure> = in_read!(store, tx => {
+            tx.get(&format!("SELECT count(*) AS found FROM {table}"), values![]).await?.unwrap().take("found")
+        });
+        counted.unwrap()
+    };
+    assert_eq!(count("address_ports").await, 0);
+    let deployments = count("deployments").await;
+    // A base domain gives each need its host at once, as the address the next deployment is given: none is made by
+    // itself, and the host is shown given to none and not routed.
+    base_domains(&of, json!(["apps.example.com"])).await;
+    let label = text(&of.environment().await, "label");
+    let shown = addresses(&of).await;
+    assert_eq!(shown[1]["wanted"], json!({ "value": format!("https://{label}.apps.example.com"), "error": null }));
+    assert_eq!((&shown[1]["value"], &shown[1]["routing"]), (&json!(null), &json!("unknown")), "{shown:?}");
+    assert_eq!(count("deployments").await, deployments);
+    let made = of.deploy("two").await;
+    assert_eq!(text(&made, "status"), "healthy", "{made}");
 }
 
 #[tokio::test]
@@ -228,6 +305,15 @@ async fn a_domain_is_proven_assigned_and_rolled_out() {
     let other = client.post(&format!("{path}/domains"), json!({ "domain": "other.example.org" })).await.ok();
     let refused = put(json!({ "domain": other["domain"], "extraDomains": [] })).await;
     assert_eq!(refused.body["errors"][0]["code"], "domain_unverified");
+    // A label an operator reserved, as a runner's id is: none of its hosts is a name to claim, its port hosts included.
+    in_write!(&running.host.store, tx => {
+        telo_control_plane::model::labels::reserve(&tx, &["q7m2x9k4p1z8".to_owned()]).await
+    })
+    .unwrap();
+    for taken in ["q7m2x9k4p1z8", "8080-q7m2x9k4p1z8", "admin--8080-q7m2x9k4p1z8"] {
+        let refused = put(json!({ "domain": format!("{taken}.machine.example.com"), "extraDomains": [] })).await;
+        assert_eq!(refused.refused(), (409, "address_in_use"), "{taken}");
+    }
     put(json!({ "domain": "fresh.machine.example.com", "extraDomains": ["www.example.org"] })).await.ok();
     let fresh = of.admin.get(&format!("deployments/{}", current().await)).await.ok();
     assert_eq!(text(&of.settle(&fresh).await, "status"), "healthy");

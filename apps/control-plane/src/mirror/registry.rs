@@ -7,7 +7,7 @@ use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
 use base64::engine::DecodePaddingMode;
 use base64::Engine;
 use serde_json::{json, Value};
-use telo_deploy_agent_protocol::parse_agent_authorization;
+use telo_agent_protocol::parse_agent_authorization;
 use telorun_deploy_protocol::{ProblemCode, TokenKind};
 use telorun_http_transport::http::header::{
     HeaderName, ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG,

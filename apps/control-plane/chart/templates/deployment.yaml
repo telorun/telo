@@ -1,0 +1,166 @@
+{{- $state := include "telo-control-plane.stateDir" . }}
+{{- $fileBacked := include "telo-control-plane.fileBacked" . }}
+{{- $studioUrl := include "telo-control-plane.studioUrl" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "telo-control-plane.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "telo-control-plane.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      {{- include "telo-control-plane.selector" . | nindent 6 }}
+  strategy:
+    {{- if $fileBacked }}
+    # One pod holds the claim and the SQLite store's lock at a time.
+    type: Recreate
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+    {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "telo-control-plane.labels" . | nindent 8 }}
+      annotations:
+        checksum/session-agent: {{ toYaml .Values.sessionAgent.definition | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "telo-control-plane.name" . }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 70
+      {{- $pullSecrets := .Values.image.pullSecrets | default list }}
+      {{- if .Values.agent.enabled }}{{ $pullSecrets = concat $pullSecrets ((.Values.agent.image | default dict).pullSecrets | default list) }}{{ end }}
+      {{- with $pullSecrets | uniq }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      nodeSelector:
+        {{- toYaml (merge (dict) .Values.nodeSelector (dict "kubernetes.io/os" "linux")) | nindent 8 }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 0
+        fsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: control-plane
+          image: {{ include "telo-control-plane.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [serve]
+          env:
+            - { name: TELO_CONTROL_PLANE_PUBLIC_URL, value: {{ include "telo-control-plane.address" . | quote }} }
+            - { name: TELO_CONTROL_PLANE_STATE_DIR, value: {{ $state | quote }} }
+            {{- include "telo-control-plane.settings" (dict "root" .) | nindent 12 }}
+            {{- if .Values.agent.enabled }}
+            # This cluster is the target `local`, made at the first start.
+            - { name: TELO_CONTROL_PLANE_LOCAL_TARGET, value: local }
+            - { name: TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN, value: {{ .Values.baseDomain | quote }} }
+            {{- end }}
+            {{- if not .Values.studio.enabled }}
+            - { name: TELO_CONTROL_PLANE_STUDIO_ENABLED, value: "false" }
+            {{- end }}
+            {{- with $studioUrl }}
+            - { name: TELO_CONTROL_PLANE_STUDIO_URL, value: {{ . | quote }} }
+            {{- end }}
+            {{- with .Values.sessionAgent.definition }}
+            - { name: TELO_CONTROL_PLANE_SESSION_AGENT_FILE, value: /etc/telo-control-plane/session-agent.yaml }
+            {{- end }}
+          {{- include "telo-control-plane.envFrom" (dict "root" .) | nindent 10 }}
+          ports:
+            - { name: http, containerPort: 8080, protocol: TCP }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - { name: state, mountPath: {{ $state }} }
+            {{- if .Values.sessionAgent.definition }}
+            - { name: session-agent, mountPath: /etc/telo-control-plane, readOnly: true }
+            {{- end }}
+        {{- if .Values.agent.enabled }}
+        # The share relay of `telo run --share`, on the same store: the session routers lead share hosts to it.
+        - name: relay
+          image: {{ include "telo-control-plane.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [relay, --address, "$(POD_IP)"]
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef: { fieldPath: status.podIP }
+            - { name: TELO_CONTROL_PLANE_PUBLIC_URL, value: {{ include "telo-control-plane.address" . | quote }} }
+            - { name: TELO_CONTROL_PLANE_STATE_DIR, value: {{ $state | quote }} }
+            {{- include "telo-control-plane.settings" (dict "root" . "relay" true) | nindent 12 }}
+          {{- include "telo-control-plane.envFrom" (dict "root" . "relay" true) | nindent 10 }}
+          ports:
+            - { name: relay, containerPort: 8095, protocol: TCP }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - { name: state, mountPath: {{ $state }} }
+        # Carries the local agent's enrollment token from the state directory into its Secret.
+        - name: enrollment
+          image: {{ include "telo-control-plane.agentImage" . | quote }}
+          imagePullPolicy: {{ ((.Values.agent.image | default dict).pullPolicy) | default "IfNotPresent" }}
+          args: [enrollment-secret, --file, {{ printf "%s/run/enrollment-token" $state | quote }}, --secret, {{ include "telo-control-plane.enrollmentSecret" . | quote }}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: state, mountPath: {{ $state }}, readOnly: true }
+            - { name: account, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
+        {{- end }}
+      volumes:
+        - name: state
+          {{- if $fileBacked }}
+          persistentVolumeClaim:
+            claimName: {{ include "telo-control-plane.name" . }}-state
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- if .Values.sessionAgent.definition }}
+        - name: session-agent
+          configMap:
+            name: {{ include "telo-control-plane.name" . }}-session-agent
+        {{- end }}
+        {{- if .Values.agent.enabled }}
+        # The account's token for the container `enrollment` alone.
+        - name: account
+          projected:
+            sources:
+              - serviceAccountToken: { path: token, expirationSeconds: 3600 }
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{ key: ca.crt, path: ca.crt }]
+              - downwardAPI:
+                  items: [{ path: namespace, fieldRef: { fieldPath: metadata.namespace } }]
+        {{- end }}

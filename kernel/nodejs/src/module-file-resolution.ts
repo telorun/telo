@@ -211,6 +211,16 @@ export async function resolveNativeFileUri(
   lookup: ModuleFileLookup,
   host: PlatformTarget = hostPlatformTarget(),
 ): Promise<string> {
+  return (await resolveNativeEntry(name, module, lookup, host)).uri;
+}
+
+/** {@link resolveNativeFileUri}, with the `native:` entry the file was chosen by. */
+export async function resolveNativeEntry(
+  name: string,
+  module: NativeFileModule,
+  lookup: ModuleFileLookup,
+  host: PlatformTarget = hostPlatformTarget(),
+): Promise<{ uri: string; entry: NativeEntry }> {
   const unavailable = (cause: string) =>
     new RuntimeError(
       "ERR_NATIVE_FILE_UNAVAILABLE",
@@ -248,7 +258,7 @@ export async function resolveNativeFileUri(
           `the module has to be republished.`,
       );
     }
-    return pathToFileURL(path.join(artifact.directory, entry.path)).href;
+    return { uri: pathToFileURL(path.join(artifact.directory, entry.path)).href, entry };
   }
   if (!isLocalSource(module.source)) {
     throw unavailable(
@@ -262,7 +272,49 @@ export async function resolveNativeFileUri(
     module.source.startsWith("file://") ? fileURLToPath(module.source) : module.source,
   );
   await assertSourceCheckoutFile(dir, entry, module.sources, lookup, unavailable);
-  return pathToFileURL(path.join(dir, entry.path)).href;
+  return { uri: pathToFileURL(path.join(dir, entry.path)).href, entry };
+}
+
+/** A native file this kernel handed to a resource's controller, with the entry it was chosen by. */
+export interface HandedOutNativeFile {
+  file: string;
+  module: string;
+  name: string;
+  entry: NativeEntry;
+}
+
+/**
+ * What the dynamic linker said when a native file this kernel handed to a controller failed to
+ * open, as an error naming the module, the file's `native:` entry and the library it reported
+ * missing; `undefined` for any other failure. `files` are the ones handed to the failing
+ * resource: linkers word a missing dependency without the addon's path (glibc says
+ * `libfoo.so.1: cannot open shared object file`), so the resource, not the message, says which
+ * file it was. Several files are told apart by the path the message carries, when it does.
+ */
+export function describeNativeLoadFailure(
+  error: unknown,
+  files: readonly HandedOutNativeFile[],
+): RuntimeError | undefined {
+  if (!(error instanceof Error) || (error as { code?: string }).code !== "ERR_DLOPEN_FAILED") return undefined;
+  const origin = files.length === 1 ? files[0] : files.find(({ file }) => error.message.includes(file));
+  if (!origin) return undefined;
+  const missing =
+    /Error loading shared library (\S+?):/.exec(error.message)?.[1] ??
+    /(\S+): cannot open shared object file/.exec(error.message)?.[1];
+  const platform = describeSelector(origin.entry.selector);
+  const failure = new RuntimeError(
+    "ERR_NATIVE_FILE_UNAVAILABLE",
+    `Native file '${origin.name}' of module '${origin.module}' failed to load: its ${platform} entry ` +
+      `('${origin.entry.path}') ` +
+      (missing
+        ? `needs the library '${missing}', which this system does not have. A native file may need ` +
+          `nothing the runtime of its platform does not itself need, so the module's publisher ` +
+          `has to ship a build that does not.`
+        : `could not be opened by the dynamic linker.`) +
+      ` The linker said: ${error.message}`,
+  );
+  failure.cause = error;
+  return failure;
 }
 
 async function assertSourceCheckoutFile(

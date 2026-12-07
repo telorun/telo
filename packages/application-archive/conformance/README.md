@@ -6,4 +6,6 @@
 - `unpackRefusals`: `{ name, links, expectedDigest, bounds?, archive, expect: { code, reason } }`. Unpacking must refuse with that `code` and `reason`, the sink never committed. `bounds` replaces the profile's numbers so a hostile input stays small.
 - `buildRefusals`: `{ name, links, index, files, bounds?, expect }`. Packing must refuse the same way before writing anything.
 
+- `source`: the same three sets for a source archive — `valid` (`{ name, index, files, digest, archive }`, `index` the source index), `unpackRefusals` and `buildRefusals`, without `links`. A twin that builds no source archive runs `valid` and `unpackRefusals` as a reader.
+
 The `reason` words are part of the contract; a twin uses the same ones.

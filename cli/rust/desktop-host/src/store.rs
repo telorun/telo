@@ -1,6 +1,7 @@
 //! The macOS WebKit data store identifier: a UUIDv5 of the application's
-//! `identifier` under a fixed namespace, so every Telo app has a store of its own
-//! and none uses the shared default (WebKit 14+).
+//! `identifier` — or of `Helper.Init`'s `dataStoreName`, which the host sends for a
+//! supplied `TELO_HOST_DESKTOP_STATE_DIR` — under a fixed namespace, so every Telo
+//! app has a store of its own and none uses the shared default (WebKit 14+).
 //!
 //! No Node twin: this crate has none (see `lib.rs`).
 
@@ -13,10 +14,10 @@ pub const STORE_NAMESPACE: [u8; 16] = [
 ];
 
 /// RFC 4122 §4.3 name-based UUID, version 5.
-pub fn data_store_identifier(identifier: &str) -> [u8; 16] {
+pub fn data_store_identifier(name: &str) -> [u8; 16] {
     let mut hasher = Sha1::new();
     hasher.update(STORE_NAMESPACE);
-    hasher.update(identifier.as_bytes());
+    hasher.update(name.as_bytes());
     let digest = hasher.finalize();
     let mut uuid = [0u8; 16];
     uuid.copy_from_slice(&digest[..16]);

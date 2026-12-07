@@ -4,6 +4,7 @@ use telorun_deploy_protocol::Feature;
 
 /// A feature is listed once every request and member of it is served.
 pub const ADVERTISED: &[Feature] = &[
+    Feature::Sessions,
     Feature::ProjectsCreate,
     Feature::StagesCreate,
     Feature::StagesOrder,

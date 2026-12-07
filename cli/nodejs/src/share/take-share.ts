@@ -26,7 +26,7 @@ export async function takeShare(options: ShareOptions): Promise<ShareSession | "
   } catch (error) {
     if (!(error instanceof ShareRefusal)) throw error;
     printShareRefusal(error, options.log);
-    process.exitCode = 1;
+    process.exitCode = error.exitStatus;
     return "refused";
   }
 }

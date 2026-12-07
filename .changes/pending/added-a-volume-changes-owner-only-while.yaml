@@ -1,0 +1,11 @@
+units:
+  apps/agent: Added
+body: "A volume changes owner only while nothing mounts it: a rollout whose version
+  needs a volume given to its environment's user while an instance of the old version
+  still mounts it is a handover — the old instances drain and end, the volume is given
+  whole, then the new version starts, with requests waiting at the edge — instead of an
+  overlap that would change the owner under a running instance. The first rollout after
+  an upgrade of an application writing a volume still owned by user 1000 is one such
+  handover. On the systemd driver the packet filter drops what is forwarded between two
+  applications' networks only, no longer what passes within one network, whether or not
+  bridged traffic is shown to it (br_netfilter)."

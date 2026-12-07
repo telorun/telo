@@ -4,7 +4,7 @@ use telorun_deploy_protocol::shapes::{DeploymentError, DeploymentStatus, Trigger
 use telorun_deploy_protocol::OutcomeCode;
 
 use super::resolve::Resolved;
-use super::{apply, outcome, preparation, seconds_since};
+use super::{apply, building, outcome, preparation, seconds_since};
 use crate::bounds::{AGENT_CONNECTED, APPLYING_SECONDS, ROLLOUT_SPARE_SECONDS, TARGET_GONE_SECONDS};
 use crate::error::Failure;
 use crate::host::Host;
@@ -62,7 +62,8 @@ pub async fn advance(tx: &Tx<'_>, host: &Host, id: &str) -> Result<Step, Failure
 }
 
 async fn prepare(tx: &Tx<'_>, host: &Host, row: &DeploymentRow) -> Result<Step, Failure> {
-    let key = row.closure_key.as_deref().ok_or_else(|| Failure::internal("a resolved deployment names no closure"))?;
+    // A source names its closure once it is built.
+    let Some(key) = row.closure_key.as_deref() else { return building::advance(tx, host, row).await };
     let closure = select_one::<ClosureRow>(tx, "WHERE closure_key = ?", values![key]).await?;
     // A move with addresses is put in place once its source says it reaches the destination's edge.
     if let (true, Some(forward)) = (closure.is_some(), forwards::of_move(tx, &row.id).await?) {
@@ -195,13 +196,15 @@ pub async fn write_resolved(
         Err(error) => return outcome::fail(tx, &host.keys, &row, error).await,
     };
     tx.run(
-        "UPDATE deployments SET runtime_json = ?, version_json = ?, platform_json = ?, closure_key = ?, \
-         resolved_at = ?, worker = NULL, worker_until = NULL WHERE id = ?",
+        "UPDATE deployments SET runtime_json = ?, version_json = ?, archive_digest = ?, platform_json = ?, \
+         closure_key = ?, runtime_digest = ?, resolved_at = ?, worker = NULL, worker_until = NULL WHERE id = ?",
         values![
             serde_json::to_string(&resolved.runtime)?,
             serde_json::to_string(&resolved.version)?,
+            deployments::archive_digest_of(&resolved.version),
             serde_json::to_string(&resolved.platform)?,
-            &resolved.closure_key,
+            resolved.closure_key.clone(),
+            &resolved.runtime_digest,
             tx.now,
             &row.id,
         ],
@@ -213,10 +216,14 @@ pub async fn write_resolved(
 
 /// What a deployment's version is prepared from, and what `telo run` is later given.
 /// What a resolved version is prepared from, as an agent is told; `None` for one not resolved.
-pub fn prepared_version(version: &Version) -> Option<telo_deploy_agent_protocol::PreparedVersion> {
-    use telo_deploy_agent_protocol::{ArchiveVersion, OciVersion, PreparedVersion};
+pub fn prepared_version(version: &Version) -> Option<telo_agent_protocol::PreparedVersion> {
+    use telo_agent_protocol::{ArchiveVersion, OciVersion, PreparedVersion};
     match version {
         Version::Archive(version) => Some(PreparedVersion::Archive(ArchiveVersion { digest: version.digest.clone() })),
+        // Deployed as the archive it was built into.
+        Version::Source(version) => {
+            Some(PreparedVersion::Archive(ArchiveVersion { digest: version.archive.clone()? }))
+        }
         Version::Oci(version) => Some(PreparedVersion::Oci(OciVersion {
             r#ref: format!("oci://{}", version.r#ref),
             digest: version.digest.clone()?,
@@ -227,11 +234,12 @@ pub fn prepared_version(version: &Version) -> Option<telo_deploy_agent_protocol:
 }
 
 /// The version an agent says a deployment was prepared from; a published one is named by its digest.
-pub fn version_of_prepared(prepared: &telo_deploy_agent_protocol::PreparedVersion) -> Version {
-    use telo_deploy_agent_protocol::PreparedVersion;
-    use telorun_deploy_protocol::shapes::{ArchiveVersion, OciVersion};
+pub fn version_of_prepared(prepared: &telo_agent_protocol::PreparedVersion) -> Version {
+    use telo_agent_protocol::PreparedVersion;
+    use telorun_deploy_protocol::shapes::{ArchiveVersion, OciVersion, SourceVersion};
     match prepared {
         PreparedVersion::Archive(archive) => Version::Archive(ArchiveVersion { digest: archive.digest.clone() }),
+        PreparedVersion::Source(source) => Version::Source(SourceVersion { digest: source.digest.clone(), archive: None }),
         PreparedVersion::Oci(oci) => Version::Oci(OciVersion {
             r#ref: oci.r#ref.strip_prefix("oci://").unwrap_or(&oci.r#ref).to_owned(),
             version: oci.digest.clone(),
@@ -244,14 +252,19 @@ pub fn version_of_prepared(prepared: &telo_deploy_agent_protocol::PreparedVersio
 pub async fn prepared_of(
     tx: &Tx<'_>,
     row: &DeploymentRow,
-) -> Result<Option<(telo_deploy_agent_protocol::PreparedVersion, String)>, Failure> {
-    use telo_deploy_agent_protocol::{ArchiveVersion, OciVersion, PreparedVersion};
+) -> Result<Option<(telo_agent_protocol::PreparedVersion, String)>, Failure> {
+    use telo_agent_protocol::{ArchiveVersion, OciVersion, PreparedVersion};
     let version: Version = serde_json::from_str(&row.version_json)?;
+    let archive = |digest: String| async move {
+        let archive = crate::model::archives::archive_of(tx, &row.project_id, &digest).await?;
+        Ok::<_, Failure>(archive.map(|archive| (PreparedVersion::Archive(ArchiveVersion { digest }), archive.entry)))
+    };
     Ok(match version {
-        Version::Archive(version) => {
-            let archive = crate::model::archives::archive_of(tx, &row.project_id, &version.digest).await?;
-            archive.map(|archive| (PreparedVersion::Archive(ArchiveVersion { digest: version.digest }), archive.entry))
-        }
+        Version::Archive(version) => archive(version.digest).await?,
+        Version::Source(version) => match version.archive {
+            Some(digest) => archive(digest).await?,
+            None => None,
+        },
         Version::Oci(version) => match (version.digest, version.integrity) {
             (Some(digest), Some(pin)) => {
                 let oci = OciVersion { r#ref: format!("oci://{}", version.r#ref), digest, pin };

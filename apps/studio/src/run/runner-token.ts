@@ -1,11 +1,10 @@
 import { signDpopProof, type DpopKey } from "./dpop-proof";
 
 /**
- * Getting an access token for one runner from whoever holds Studio's sign-in:
- * the web build's same-origin server, or the desktop shell. The holder asks
- * the runner's own grant — never the sign-in's — and forwards the page's proof
- * with its token request, so the token and the grant are bound to this
- * installation's key. No refresh token ever reaches the page.
+ * Getting an access token for one audience from whoever holds a control
+ * plane's refresh token — the desktop shell — which forwards the page's proof
+ * with its token request, so the token is bound to the webview's key for that
+ * control plane. No refresh token ever reaches the page.
  */
 
 export type RunnerTokenAnswer =
@@ -13,8 +12,8 @@ export type RunnerTokenAnswer =
   /** Sign a proof for the token request to `tokenEndpoint` (with `nonce`, when
    *  the identity provider handed one out) and ask again. */
   | { kind: "proof"; tokenEndpoint: string; nonce?: string }
-  /** The runner's grant was refused and deleted: the user is told, and the
-   *  next exchange, with a fresh proof, authorizes the runner again. */
+  /** The grant was refused and deleted: the user is told, and the next
+   *  exchange, with a fresh proof, authorizes again. */
   | { kind: "reauthorizing"; tokenEndpoint: string; nonce?: string };
 
 export interface RunnerTokenHolder {
@@ -38,13 +37,12 @@ export interface RunnerAccessToken {
 }
 
 /** Exchanges in one request before the holder is taken to be looping: an
- *  unknown endpoint, a refused runner grant, an authorization, a nonce. */
+ *  unknown endpoint, a refused grant, an authorization, a nonce. */
 const MAX_EXCHANGES = 6;
 
 /**
- * Asks a holder for runner tokens with the signed-in subject's key. The token
- * endpoint and the last nonce are remembered, so a later request signs its
- * proof at once.
+ * Asks a holder for access tokens with one key. The token endpoint and the
+ * last nonce are remembered, so a later request signs its proof at once.
  */
 export class RunnerTokenSource {
   private tokenEndpoint: string | null = null;
@@ -54,7 +52,7 @@ export class RunnerTokenSource {
     private readonly holder: RunnerTokenHolder,
     private readonly key: () => Promise<DpopKey>,
     private readonly now: () => number = Date.now,
-    /** Told when a runner is being authorized again. */
+    /** Told when an audience is being authorized again. */
     private readonly onReauthorizing: (resource: string) => void = () => undefined,
   ) {}
 
@@ -70,7 +68,7 @@ export class RunnerTokenSource {
       const answer = await this.holder.exchange(resource, proof);
       if (answer.kind === "token") {
         if (!answer.accessToken || !(answer.expiresIn > 0)) {
-          throw new Error("The sign-in answered a runner token Studio cannot use.");
+          throw new Error("The sign-in answered a token Studio cannot use.");
         }
         return { accessToken: answer.accessToken, expiresAt: this.now() + answer.expiresIn * 1000 };
       }
@@ -80,12 +78,12 @@ export class RunnerTokenSource {
       if (answer.kind === "reauthorizing") {
         this.onReauthorizing(resource);
       } else if (proof !== null && answer.nonce !== undefined && answer.nonce === signedNonce) {
-        throw new Error("The identity provider refused the nonce it handed out; no runner token was issued.");
+        throw new Error("The identity provider refused the nonce it handed out; no token was issued.");
       }
       this.tokenEndpoint = answer.tokenEndpoint;
       this.nonce = answer.nonce;
     }
-    throw new Error("The identity provider kept asking for a new proof; no runner token was issued.");
+    throw new Error("The identity provider kept asking for a new proof; no token was issued.");
   }
 }
 

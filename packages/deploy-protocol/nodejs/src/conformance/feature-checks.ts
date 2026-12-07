@@ -193,7 +193,7 @@ export async function featureChecks(context: CheckContext): Promise<void> {
       const deleted: Environment[] = await client.all("listEnvironments", { parameters: { app: app.id }, query: { deleted: true } });
       expect(deleted.some(({ id }) => id === one.id), "the deleted environment is not among the restorable");
       const back = await client.ok("restoreEnvironment", { parameters: { environment: one.id } });
-      expect(back.id === one.id && back.deletedAt === null && back.suspended, "a restored environment is not itself, suspended");
+      expect(back.id === one.id && back.deletedAt === null && back.suspended && back.suspendedReason === "restored", "a restored environment is not itself, suspended as restored");
       if (client.serves("suspend")) await client.ok("resume", { parameters: { environment: one.id } });
     },
     app: async () => {
@@ -372,10 +372,12 @@ export async function featureChecks(context: CheckContext): Promise<void> {
       scratch();
       const { environment: one } = second();
       const parameters = { environment: one.id };
-      expect((await client.ok("suspend", { parameters })).suspended, "the environment is not suspended");
+      const suspended = await client.ok("suspend", { parameters });
+      expect(suspended.suspended && suspended.suspendedReason === "requested", "the environment is not suspended as requested");
       expect((await client.ok("suspend", { parameters })).suspended, "suspending twice is not once");
       await client.refused("createDeployment", "environment_suspended", { parameters, body: { version: context.options.version ?? { type: "oci", version: "conformance", ref: "registry.example.com/acme/shop" } }, key: context.key() });
-      expect(!(await client.ok("resume", { parameters })).suspended, "the environment did not resume");
+      const resumed = await client.ok("resume", { parameters });
+      expect(!resumed.suspended && resumed.suspendedReason === null, "the environment did not resume");
     },
   });
 

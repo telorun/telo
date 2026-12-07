@@ -61,6 +61,6 @@ jobs:
           RENOVATE_REQUIRE_CONFIG: required
           # The post-upgrade task installs and builds the whole workspace in the clone.
           RENOVATE_EXECUTION_TIMEOUT: "60"
-          RENOVATE_ALLOWED_COMMANDS: '["^telo release stage --pin --module modules/[a-z0-9-]+$", "^node apps/deploy-agent/scripts/pin-upstream-releases\\.mjs$", "^node scripts/renovate-release-fragments\\.mjs --kind (Security|Fixed) --body [^;&|`$<>]+$"]'
+          RENOVATE_ALLOWED_COMMANDS: '["^telo release stage --pin --module modules/[a-z0-9-]+$", "^node apps/agent/scripts/pin-upstream-releases\\.mjs$", "^node scripts/renovate-release-fragments\\.mjs --kind (Security|Fixed) --body [^;&|`$<>]+$"]'
         # 44.239.1 was published 2026-11-13, past the repository's three-day age rule.
         run: npx --yes renovate@44.239.1

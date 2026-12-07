@@ -1,0 +1,6 @@
+units:
+  cli: Added
+body: "`telo deploy trusts add oidc` takes `--no-projects` (a grant of no project) and
+  no `--claim` (every token of the issuer). `telo auth login` reads an issuer's metadata
+  that lists no `device_authorization_endpoint` or `revocation_endpoint`, refusing only
+  the flow that needs the missing one and naming it; it refused such an issuer before."

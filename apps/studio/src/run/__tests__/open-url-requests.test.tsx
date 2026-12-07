@@ -7,7 +7,7 @@ import { isAlwaysOpen, setAlwaysOpen } from "../open-app-preference";
 import { openWithoutGesture } from "../open-url-launch";
 import { RunProvider, useRun, type WorkspaceBinding } from "../context";
 import type { RunEvent } from "../types";
-import { FakeRunner, emptyBridge, memoryResumeSecretStore, type FakeSession } from "./fake-runner";
+import { FakeRunner, emptyBridge, type FakeSession } from "./fake-runner";
 
 vi.mock("../../external-link", () => ({ openExternal: vi.fn(async () => undefined) }));
 vi.mock("../open-url-launch", () => ({ openWithoutGesture: vi.fn(async () => true) }));
@@ -23,12 +23,10 @@ async function bound(run: () => ReturnType<typeof useRun>): Promise<FakeSession>
   const runner = new FakeRunner();
   const binding: WorkspaceBinding = {
     workspaceKey: "/workspace",
-    entry: { mode: "manual", workspace: "device:1" },
+    entry: { mode: "manual", workspace: "device:1", controlPlane: { address: runner.address } },
     mode: "manual",
-    runner: { id: "r1", name: "Fake", adapter: runner.adapter, config: {} },
+    controlPlane: runner.controlPlane(),
     termsAccepted: () => true,
-    secrets: memoryResumeSecretStore(),
-    identity: null,
     saveEntry: () => undefined,
     bridge: emptyBridge,
     prepareRun: async () => ({ env: {}, io: "tty" }),
@@ -80,7 +78,7 @@ describe("open requests from an app", () => {
       fake.emit(portRequest);
     });
     expect(result.current.openUrlRequests).toHaveLength(1);
-    expect(result.current.openUrlRequests[0]).toMatchObject({ mode: "confirm", app: "a", address: "http://runner.test:3000/x" });
+    expect(result.current.openUrlRequests[0]).toMatchObject({ mode: "confirm", app: "a", address: "http://cp.test:3000/x" });
 
     await act(async () => {
       await result.current.stopRun(result.current.liveRunForApp(APP_A)!.id);
@@ -166,7 +164,7 @@ describe("open requests from an app", () => {
     });
 
     expect(openWithoutGesture).toHaveBeenCalledOnce();
-    expect(openWithoutGesture).toHaveBeenCalledWith("http://runner.test:3000/x");
+    expect(openWithoutGesture).toHaveBeenCalledWith("http://cp.test:3000/x");
     expect(result.current.openUrlRequests.map((r) => r.app)).toEqual(["b"]);
   });
 
@@ -229,7 +227,7 @@ describe("open requests from an app", () => {
 
     act(() => fake.emit({ ...portRequest, url: "http://localhost:3000/y" } as RunEvent));
     act(() => result.current.answerOpenUrl(result.current.openUrlRequests[0]!.id, { open: true, always: true }));
-    expect(openExternal).toHaveBeenCalledWith("http://runner.test:3000/y");
+    expect(openExternal).toHaveBeenCalledWith("http://cp.test:3000/y");
     expect(localStorage.length).toBe(1);
   });
 
@@ -245,7 +243,7 @@ describe("open requests from an app", () => {
     });
 
     expect(result.current.openUrlRequests).toHaveLength(1);
-    expect(result.current.openUrlRequests[0]).toMatchObject({ mode: "confirm", app: "a", address: "http://runner.test:3001/docs/" });
+    expect(result.current.openUrlRequests[0]).toMatchObject({ mode: "confirm", app: "a", address: "http://cp.test:3001/docs/" });
   });
 
   it("keeps only the newest 16 notices of a run", async () => {

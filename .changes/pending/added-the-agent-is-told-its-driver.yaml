@@ -1,0 +1,13 @@
+units:
+  apps/agent: Added
+body: "The agent is told its driver: TELO_AGENT_DRIVER or `telo-agent enroll [--driver
+  <name>] [--token-file <path or ->] [--replace]`, which lists the drivers it found,
+  asks the driver, then the enrollment token last, and writes /etc/telo-agent/agent.env.
+  The identity records the driver; an agent enrolled before upgrades in place as a
+  docker one. Refusals driver_required, driver_unavailable, driver_mismatch and
+  enrollment_exists. install.sh, rendered by the control plane that serves it, installs
+  a native agent as telo-agent.service on a Linux machine with systemd (--behind-proxy,
+  --trusted-proxies, --uninstall, --purge): it verifies its downloads against
+  checksums.txt and the written-in CA, has no token prompt of its own, upgrades an
+  enrolled machine without asking and refuses one enrolled with another control plane,
+  naming both addresses."

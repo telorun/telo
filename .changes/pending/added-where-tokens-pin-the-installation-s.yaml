@@ -1,0 +1,11 @@
+units:
+  apps/control-plane: Added
+body: Where tokens pin the installation's own authority, an agent on another machine
+  gets an intermediate of it for a key that never leaves its machine, name-constrained
+  to its target's base domains (never an address, nor the control plane's own host where
+  it lies at or below one), for 7 days, signed again 5 days before its end and whenever
+  the base domains change, so every host a client is sent to chains to the pinned
+  authority. No target but the control plane's own may then hold a base domain equal to
+  the control plane's host (`validation_failed` from creating, updating or draining a
+  target, and `ca unset` refuses while one does). An authority set with `ca set` holds
+  no key and signs none, which `ca set` now says.

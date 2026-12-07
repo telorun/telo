@@ -1,0 +1,19 @@
+units:
+  apps/studio: Added
+body: "Studio edits on a control plane. A runner is dialled by the control plane's
+  address: discovery finds its runner protocol at /runner/v1, and a session's workspace,
+  terminal tickets and byte channel, and each application's debug stream are reached at
+  the session's own sessionUrl, only for the families its sessionFeatures names, with a
+  sign-in token for that origin. Every runner refusal is read as an RFC 9457 Problem by
+  its code; a workspace change set is split under the 64 MiB request bound; port
+  mappings carry the env variable their number is supplied through. A resume refused
+  session_target_unavailable offers Start a new session, which deletes the stranded
+  session (its app data and agent conversation are lost; the workspace files stay). The
+  web build signs in to its control plane — the origin that served it, or the
+  controlPlaneUrl of /config.json — with an authorization code, PKCE S256 and DPoP-bound
+  tokens, keeping its non-extractable key and refresh token in the page and signing out
+  through /oauth/revoke; a sign-in code handed over as #sign-in-code= signs the page in
+  with no click. /config.json now carries controlPlaneUrl (chart value controlPlaneUrl),
+  and accountsUrl: null means no products menu. Breaking: the editor-managed local
+  Docker runner is removed; a saved runner of it is dropped and the desktop runs on This
+  computer."

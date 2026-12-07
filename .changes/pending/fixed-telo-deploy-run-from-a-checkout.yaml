@@ -1,0 +1,4 @@
+units:
+  cli: Fixed
+body: telo deploy run from a checkout's TypeScript source builds the archive with that
+  same source entry, instead of a built entry a source checkout does not have.

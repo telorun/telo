@@ -2715,5 +2715,601 @@
    "candidate": "0.1.0",
    "expect": "newer"
   }
+ ],
+ "payloads": [
+  {
+   "name": "v1-files-read-by-the-frozen-grammar",
+   "payload": {
+    "release": 1,
+    "product": "telo",
+    "version": "0.150.0",
+    "publishedAt": "2026-12-01T10:00:00Z",
+    "images": [
+     {
+      "role": "runtime",
+      "repository": "docker.io/telorun/node",
+      "tag": "0.150.0-slim",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "platforms": [
+       {
+        "os": "linux",
+        "arch": "amd64",
+        "libc": "gnu",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+       },
+       {
+        "os": "linux",
+        "arch": "arm64",
+        "libc": "musl",
+        "abi": "telo-10",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+       }
+      ]
+     }
+    ],
+    "files": [
+     {
+      "name": "telo-0.150.0-linux-amd64.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-amd64-gnu.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-arm64-musl.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "arm64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-x64.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "x64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-darwin-arm64.tar.gz",
+      "role": "cli",
+      "os": "darwin",
+      "arch": "arm64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-windows-amd64.zip",
+      "role": "cli",
+      "os": "windows",
+      "arch": "amd64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-arm64-musl-node.tar.gz",
+      "role": "cli-node",
+      "os": "linux",
+      "arch": "arm64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.149.0-linux-amd64-musl.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-amd64-uclibc.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-agent-0.150.0-linux-amd64",
+      "role": "agent",
+      "os": "linux",
+      "arch": "amd64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "install.sh",
+      "role": "install",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     }
+    ],
+    "contracts": {
+     "deploy": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "files": [
+     {
+      "name": "telo-0.150.0-linux-amd64.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "libc": "gnu",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-amd64-gnu.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "libc": "gnu",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-arm64-musl.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "arm64",
+      "libc": "musl",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-x64.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "libc": "gnu",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-darwin-arm64.tar.gz",
+      "role": "cli",
+      "os": "darwin",
+      "arch": "arm64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-windows-amd64.zip",
+      "role": "cli",
+      "os": "windows",
+      "arch": "amd64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-arm64-musl-node.tar.gz",
+      "role": "cli-node",
+      "os": "linux",
+      "arch": "arm64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.149.0-linux-amd64-musl.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-amd64-uclibc.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-agent-0.150.0-linux-amd64",
+      "role": "agent",
+      "os": "linux",
+      "arch": "amd64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "install.sh",
+      "role": "install",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     }
+    ]
+   }
+  },
+  {
+   "name": "v2-files-are-read-as-written",
+   "payload": {
+    "release": 2,
+    "product": "telo",
+    "version": "0.150.0",
+    "publishedAt": "2026-12-01T10:00:00Z",
+    "images": [
+     {
+      "role": "runtime",
+      "repository": "docker.io/telorun/node",
+      "tag": "0.150.0-slim",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "platforms": [
+       {
+        "os": "linux",
+        "arch": "amd64",
+        "libc": "gnu",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+       },
+       {
+        "os": "linux",
+        "arch": "arm64",
+        "libc": "musl",
+        "abi": "telo-10",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+       }
+      ]
+     }
+    ],
+    "files": [
+     {
+      "name": "telo-0.150.0-linux-amd64-musl.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "libc": "musl",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-arm64-gnu.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "arm64",
+      "libc": "gnu",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-darwin-arm64.tar.gz",
+      "role": "cli",
+      "os": "darwin",
+      "arch": "arm64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-windows-amd64.zip",
+      "role": "cli",
+      "os": "windows",
+      "arch": "amd64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "install.sh",
+      "role": "install",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     }
+    ],
+    "contracts": {
+     "deploy": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "files": [
+     {
+      "name": "telo-0.150.0-linux-amd64-musl.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "libc": "musl",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-linux-arm64-gnu.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "arm64",
+      "libc": "gnu",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-darwin-arm64.tar.gz",
+      "role": "cli",
+      "os": "darwin",
+      "arch": "arm64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "telo-0.150.0-windows-amd64.zip",
+      "role": "cli",
+      "os": "windows",
+      "arch": "amd64",
+      "libc": null,
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     },
+     {
+      "name": "install.sh",
+      "role": "install",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     }
+    ]
+   }
+  },
+  {
+   "name": "v2-linux-file-without-libc",
+   "payload": {
+    "release": 2,
+    "product": "telo",
+    "version": "0.150.0",
+    "publishedAt": "2026-12-01T10:00:00Z",
+    "images": [
+     {
+      "role": "runtime",
+      "repository": "docker.io/telorun/node",
+      "tag": "0.150.0-slim",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "platforms": [
+       {
+        "os": "linux",
+        "arch": "amd64",
+        "libc": "gnu",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+       },
+       {
+        "os": "linux",
+        "arch": "arm64",
+        "libc": "musl",
+        "abi": "telo-10",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+       }
+      ]
+     }
+    ],
+    "files": [
+     {
+      "name": "telo-0.150.0-linux-amd64.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     }
+    ],
+    "contracts": {
+     "deploy": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "code": "release_signature_invalid"
+   }
+  },
+  {
+   "name": "v2-libc-without-os",
+   "payload": {
+    "release": 2,
+    "product": "telo",
+    "version": "0.150.0",
+    "publishedAt": "2026-12-01T10:00:00Z",
+    "images": [
+     {
+      "role": "runtime",
+      "repository": "docker.io/telorun/node",
+      "tag": "0.150.0-slim",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "platforms": [
+       {
+        "os": "linux",
+        "arch": "amd64",
+        "libc": "gnu",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+       },
+       {
+        "os": "linux",
+        "arch": "arm64",
+        "libc": "musl",
+        "abi": "telo-10",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+       }
+      ]
+     }
+    ],
+    "files": [
+     {
+      "name": "install.sh",
+      "role": "install",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "libc": null
+     }
+    ],
+    "contracts": {
+     "deploy": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "code": "release_signature_invalid"
+   }
+  },
+  {
+   "name": "v2-libc-neither-gnu-nor-musl",
+   "payload": {
+    "release": 2,
+    "product": "telo",
+    "version": "0.150.0",
+    "publishedAt": "2026-12-01T10:00:00Z",
+    "images": [
+     {
+      "role": "runtime",
+      "repository": "docker.io/telorun/node",
+      "tag": "0.150.0-slim",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "platforms": [
+       {
+        "os": "linux",
+        "arch": "amd64",
+        "libc": "gnu",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+       },
+       {
+        "os": "linux",
+        "arch": "arm64",
+        "libc": "musl",
+        "abi": "telo-10",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+       }
+      ]
+     }
+    ],
+    "files": [
+     {
+      "name": "telo-0.150.0-linux-amd64.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "amd64",
+      "libc": "uclibc",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     }
+    ],
+    "contracts": {
+     "deploy": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "code": "release_signature_invalid"
+   }
+  },
+  {
+   "name": "v2-arch-outside-the-oci-vocabulary",
+   "payload": {
+    "release": 2,
+    "product": "telo",
+    "version": "0.150.0",
+    "publishedAt": "2026-12-01T10:00:00Z",
+    "images": [
+     {
+      "role": "runtime",
+      "repository": "docker.io/telorun/node",
+      "tag": "0.150.0-slim",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "platforms": [
+       {
+        "os": "linux",
+        "arch": "amd64",
+        "libc": "gnu",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+       },
+       {
+        "os": "linux",
+        "arch": "arm64",
+        "libc": "musl",
+        "abi": "telo-10",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+       }
+      ]
+     }
+    ],
+    "files": [
+     {
+      "name": "telo-0.150.0-linux-x64.tar.gz",
+      "role": "cli",
+      "os": "linux",
+      "arch": "x64",
+      "libc": "gnu",
+      "bytes": 1,
+      "sha256": "abababababababababababababababababababababababababababababababab"
+     }
+    ],
+    "contracts": {
+     "deploy": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "code": "release_signature_invalid"
+   }
+  },
+  {
+   "name": "a-generation-other-than-1-or-2",
+   "payload": {
+    "release": 3,
+    "product": "telo",
+    "version": "0.150.0",
+    "publishedAt": "2026-12-01T10:00:00Z",
+    "images": [
+     {
+      "role": "runtime",
+      "repository": "docker.io/telorun/node",
+      "tag": "0.150.0-slim",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "platforms": [
+       {
+        "os": "linux",
+        "arch": "amd64",
+        "libc": "gnu",
+        "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+       },
+       {
+        "os": "linux",
+        "arch": "arm64",
+        "libc": "musl",
+        "abi": "telo-10",
+        "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+       }
+      ]
+     }
+    ],
+    "files": [],
+    "contracts": {
+     "deploy": [
+      1
+     ]
+    }
+   },
+   "expected": {
+    "code": "release_signature_invalid"
+   }
+  }
  ]
 }

@@ -127,6 +127,8 @@ pub enum HostNeed {
     Pattern,
     Directory,
     Generated,
+    /// A desktop host: the windows it opens are the machine's.
+    Desktop,
 }
 
 impl Need {
@@ -140,6 +142,7 @@ impl Need {
             "PublicHostPattern" => Some(HostNeed::Pattern),
             "DurableDirectory" => Some(HostNeed::Directory),
             "GeneratedSecretKey" | "GeneratedPassword" => Some(HostNeed::Generated),
+            "DesktopHost" => Some(HostNeed::Desktop),
             _ => None,
         }
     }
@@ -228,6 +231,15 @@ impl Application {
             }
         }
         needs
+    }
+
+    /// Whether it, or an application it runs, opens windows on its machine.
+    pub fn is_desktop(&self) -> bool {
+        fn any(needs: &[Need], children: &[ChildApplication]) -> bool {
+            needs.iter().any(|need| need.host_need() == Some(HostNeed::Desktop))
+                || children.iter().any(|child| any(&child.needs, &child.applications))
+        }
+        any(&self.report.needs, &self.report.applications)
     }
 
     pub fn directories(&self) -> Vec<Directory> {

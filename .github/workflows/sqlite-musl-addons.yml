@@ -1,0 +1,109 @@
+name: Build the SQLite musl addons
+
+# Telo's own build of better-sqlite3's addon for `libc: musl`, with the C++ runtime linked in
+# (`modules/sqlite/scripts/build-musl-addons.mjs`). Upstream's musl prebuilds name
+# `libstdc++.so.6`, which a bare musl system lacks, and a native file may need nothing the
+# musl runtime itself does not (`kernel/specs/module-artifact.md` §2.1).
+#
+# Run by hand when the pinned better-sqlite3 version, Node's headers or the build script change.
+# The addons are attached to a release of their own, `sqlite-musl-addons-v<version>-<revision>`
+# (a dedicated tag, never a product release), under the names upstream's prebuilds have, so the
+# module's `sources:` block fetches them with the same url template. The run prints the member
+# `sha256` of each; pin them with `telo release stage --pin --module modules/sqlite`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: 'The build revision of this better-sqlite3 version, 1 for the first; a rebuild of the same version is a new revision.'
+        type: string
+        required: true
+        default: '1'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+          # 32-bit ARM has no runner: the container is emulated.
+          - arch: arm
+            runner: ubuntu-latest
+            emulated: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+        if: matrix.emulated
+
+      - name: Build both ABIs
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: node modules/sqlite/scripts/build-musl-addons.mjs --arch "$ARCH" --out "$RUNNER_TEMP/addons"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: addons-${{ matrix.arch }}
+          path: ${{ runner.temp }}/addons/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # zizmor: ignore[excessive-permissions] attaches the addons to their own release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download the addons
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: addons-*
+          path: addons
+
+      - name: Attach them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./modules/sqlite/nodejs/package.json").dependencies["better-sqlite3"]')
+          tag="sqlite-musl-addons-v$version-$REVISION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag exists: a published build is never replaced; use the next revision" >&2
+            exit 1
+          fi
+          mkdir assets
+          find addons -name '*.tar.gz' -exec cp {} assets/ \;
+          [ "$(ls assets | wc -l)" -eq 6 ] || { echo "expected six addons (two ABIs, three architectures)" >&2; ls assets >&2; exit 1; }
+          (cd assets && sha256sum * > SHA256SUMS)
+          # Each member's hash, the value the module's `sources:` entry pins.
+          for archive in assets/*.tar.gz; do
+            echo "$(tar xzOf "$archive" build/Release/better_sqlite3.node | sha256sum | cut -d' ' -f1)  $(basename "$archive")"
+          done | tee assets/MEMBER-SHA256
+          gh release create "$tag" --target "$GITHUB_SHA" --latest=false \
+            --title "better-sqlite3 $version for musl, build $REVISION" \
+            --notes "Telo's build of better-sqlite3 $version's addon for linux musl, the C++ runtime linked in. Built by modules/sqlite/scripts/build-musl-addons.mjs; each archive holds build/Release/better_sqlite3.node, whose sha256 is in MEMBER-SHA256." \
+            assets/*

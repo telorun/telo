@@ -23,7 +23,7 @@ deliberately avoids connector counts and pricing, both of which change monthly.
 
 | | What you build | Where it runs | Source of truth | Extending it | License |
 | --- | --- | --- | --- | --- | --- |
-| **Telo** | A business application — data screens, HTTP APIs, processes, jobs, agents | Your own container, one process | YAML in your repo | A `Telo.Definition` + controller, in TypeScript (Rust for some native modules) | MIT runtime, SDK and standard library; fair-code runners and Studio (Sustainable Use), see [Licensing](/learn/licensing) |
+| **Telo** | A business application — data screens, HTTP APIs, processes, jobs, agents | Your own container, one process | YAML in your repo | A `Telo.Definition` + controller, in TypeScript (Rust for some native modules) | MIT runtime, SDK and standard library; fair-code deploy stack and Studio (Sustainable Use), see [Licensing](/learn/licensing) |
 | **n8n** | An automation between SaaS apps | n8n Cloud, or a self-hosted server | The n8n database; JSON export | A custom node in n8n's SDK | Fair-code (Sustainable Use) |
 | **Windmill** | Scripts and flows, developer-first | Windmill Cloud, or a self-hosted server + workers | Scripts in git, synced to the workspace | Ordinary code in TS/Python/Go | AGPL-3.0 (+ enterprise edition) |
 | **Node-RED** | A message flow, often at the edge | A Node-RED server you host | `flows.json` | A custom node package on npm | Apache-2.0 |
@@ -149,7 +149,7 @@ over there and does not here.
 
 | | Telo | The others here |
 | --- | --- | --- |
-| Deploy | `telo run ./manifest.yaml` on your laptop, or a container image you run anywhere — Docker, Lambda, your cluster | The vendor's cloud, or a stateful self-hosted install |
+| Deploy | `telo run ./manifest.yaml` on your laptop, `telo deploy` to your own machines or cluster, or a container image you run anywhere — Docker, Lambda, your cluster | The vendor's cloud, or a stateful self-hosted install |
 | Scale | Stateless replicas, like any other service | A queue plus a worker pool the platform manages |
 | Performance | A step is an in-process call — no queue hop, no per-step persistence; expressions and schemas compile once at load | Per-step orchestration overhead, plus a network round trip per connector call on the hosted platforms |
 | Load testing | `Benchmark.Suite` — a resource in the same manifest, with p99 thresholds that fail CI | An external tool, if the platform can be driven by one |
@@ -194,8 +194,9 @@ larger catalogue of ready-made connectors to wait on.
   declarations, and a custom React component covers what the vocabulary does
   not — but a non-developer cannot assemble a screen by clicking, and a
   consumer-facing frontend is still yours to write.
-- **No hosted offering yet.** Telo Cloud — hosted runs and managed deploys — is
-  planned. Today you deploy the container yourself.
+- **No hosted offering yet.** You host it yourself: on your computer with one command, or on
+  machines and clusters of your own with a control plane and its agent
+  ([Deploy](/deploy)).
 - **A small connector catalogue** next to any established automation platform.
 - **Not aimed at non-programmers.** The editor lowers the cost of authoring for
   a developer; it does not make a manifest something an operations analyst will

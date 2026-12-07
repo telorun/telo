@@ -1,0 +1,18 @@
+units:
+  apps/agent: Added
+body: "The docker driver runs editor sessions: a network of the session's own range,
+  isolated as an application's, with the workspace container telo-<machine>-session-<id>
+  running the session's front and one slot container per app (…-app-<app>) and for the
+  session agent (…-agent), each the agent's own supervisor in its slot role (telo-agent
+  supervisor) in the image of the telo release its runs run on, with a token of its own,
+  driven by the front over the slot protocol. They share sessions.resources (the front a
+  quarter at most, 128 MiB and 250 millicores at most, the slots the rest alike, resized
+  as apps come and go), run as sessions.user where it is set and otherwise as the
+  session's own uid, and a restarted agent adopts them by their labels without touching
+  a run; a slot container that ends by itself is made anew with another token, so its
+  front reports the run it held ended. The session agent now runs on every machine
+  driver: its env, opened secrets and token, TELO_CACHE_DIR, TELO_HOST_STATE_DIR
+  (/state/agent) and its port by portEnv go to the front as desired.agent, its host is
+  routed to its port, and a change of it restarts it through the front without remaking
+  the workload. telo-agent supervisor in its slot role took its own name for an argument
+  and refused to start; it starts."

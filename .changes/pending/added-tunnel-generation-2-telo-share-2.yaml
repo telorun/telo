@@ -1,0 +1,11 @@
+units:
+  packages/share-tunnel: Added
+body: "Tunnel generation 2, `telo-share-2`, replaces generation 1, which no client or
+  relay speaks any more: each `ports` entry is `{ name, port, hosts }`, `hosts` the
+  secondary hosts `<label>--<port>-<id>.<base domain>` announced for the port
+  (`setPorts` takes them as `hosts`, none when absent), a share holding at most 64
+  hosts; a relay answers an upgrade whose DPoP proof carries no nonce `401` with
+  `DPoP-Nonce`, and the engine upgrades again once with it, carrying the newest nonce in
+  every later proof; a tunnel whose host names another share than its path closes
+  `4404`. The relay is the control plane's. `assertSharePorts` is replaced by
+  `announcedPorts`, and `SHARE_HOSTS_MAX` is exported."

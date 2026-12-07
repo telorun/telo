@@ -183,12 +183,12 @@ describe("what a Publish run publishes", () => {
 
   it("pushes the chart of every helm row the release moved to its destination's registry", () => {
     const order = [
-      { key: "apps/k8s-runner", ecosystem: "helm", path: "apps/k8s-runner/chart", version: "0.26.0", destination: "oci://ghcr.io/telorun/charts/k8s-runner" },
+      { key: "apps/agent", ecosystem: "helm", path: "apps/agent/chart", version: "0.26.0", destination: "oci://ghcr.io/telorun/charts/agent" },
       { key: "apps/hub", ecosystem: "helm", path: "apps/hub/chart", version: "0.27.0", destination: "oci://ghcr.io/telorun/charts/hub" },
     ];
-    assert.deepEqual(chartsToPublish({ units: [{ key: "apps/k8s-runner", version: "0.26.0" }], order }), [
-      { key: "apps/k8s-runner", path: "apps/k8s-runner/chart", destination: "oci://ghcr.io/telorun/charts/k8s-runner", version: "0.26.0" },
+    assert.deepEqual(chartsToPublish({ units: [{ key: "apps/agent", version: "0.26.0" }], order }), [
+      { key: "apps/agent", path: "apps/agent/chart", destination: "oci://ghcr.io/telorun/charts/agent", version: "0.26.0" },
     ]);
-    assert.equal(pushBase("oci://ghcr.io/telorun/charts/k8s-runner"), "oci://ghcr.io/telorun/charts");
+    assert.equal(pushBase("oci://ghcr.io/telorun/charts/agent"), "oci://ghcr.io/telorun/charts");
   });
 });

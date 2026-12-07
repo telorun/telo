@@ -1,7 +1,7 @@
 import { resolveCacheRoot } from "@telorun/kernel";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { userAppDirectory } from "./desktop/desktop-app-directory.js";
+import { desktopAppDirectory } from "./desktop/desktop-app-directory.js";
 import { openPackagedApp, type PackagedApp } from "./package/app-unpack.js";
 
 /**
@@ -75,7 +75,7 @@ export async function resolveManifestInput(
 /** A desktop app reads its env files where it keeps everything else of its own — the per-user directory of its identifier; with no such directory (no `HOME`) the working directory, and the host's start is the one to refuse. */
 function envAnchorOf(app: PackagedApp, env: NodeJS.ProcessEnv): string {
   const identifier = app.index.desktopHost?.identifier;
-  return (identifier ? userAppDirectory(identifier, { env }) : null) ?? process.cwd();
+  return (identifier ? desktopAppDirectory(identifier, { env }) : null) ?? process.cwd();
 }
 
 /** `file` when it names a regular file; a directory or a missing path is the

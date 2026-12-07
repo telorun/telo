@@ -41,8 +41,8 @@ export type UiBundleResolution =
  *    3. `<cacheRoot>/debug-ui/<ver>` — a previous fetch.
  *    4. CDN (jsDelivr / `TELO_DEBUG_UI_URL`) — fetch the pinned version. Cached
  *                                      to disk when `cacheWrite` is set; under
- *                                      `--no-cache-write` (e.g. the k8s runner's
- *                                      baked, read-only `/telo-cache`) the bytes
+ *                                      `--no-cache-write` (e.g. a baked,
+ *                                      read-only `/telo-cache`) the bytes
  *                                      are returned in-memory instead of written.
  *
  *  When nothing resolves the inspect endpoint still works headless; the returned
@@ -91,7 +91,7 @@ export async function resolveUiBundle(
       if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
       return Buffer.from(await res.arrayBuffer());
     });
-    // `--no-cache-write`: the cache dir is read-only (e.g. the k8s runner's baked
+    // `--no-cache-write`: the cache dir is read-only (e.g. a baked
     // `/telo-cache`), so serve the freshly fetched bytes from memory rather than
     // attempting a write that would fail (EROFS / ENOENT) and lose a good fetch.
     if (!cacheWrite) return { kind: "inline", html: body };

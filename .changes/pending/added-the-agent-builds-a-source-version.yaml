@@ -1,0 +1,8 @@
+units:
+  apps/agent: Added
+body: "The agent builds a source version: it announces the feature sources, unpacks the
+  source archive, runs telo deploy build (deploy contract generation 2) in the
+  preparation sandbox with its packages read through the relay from the control plane,
+  verifies the application archive the build wrote and stores it at the control plane
+  under the preparation's fencing token. Docker, systemd and Kubernetes (the same Job,
+  with a build step) all build sources."

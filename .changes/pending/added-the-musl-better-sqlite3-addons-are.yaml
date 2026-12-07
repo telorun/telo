@@ -1,0 +1,6 @@
+units:
+  modules/sqlite: Added
+body: The musl better-sqlite3 addons are now built by Telo with the C++ runtime linked
+  in (modules/sqlite/scripts/build-musl-addons.mjs), so a musl Telo that has nothing but
+  musl's libc opens a database; upstream's musl prebuilds named libstdc++.so.6. A native
+  file may need nothing its platform's runtime does not itself need.

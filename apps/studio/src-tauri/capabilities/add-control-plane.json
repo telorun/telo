@@ -1,0 +1,11 @@
+{
+  "identifier": "add-control-plane",
+  "description": "The Add control plane window: the shell's control plane commands and events, no file access",
+  "windows": [
+    "add-control-plane"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-close"
+  ]
+}

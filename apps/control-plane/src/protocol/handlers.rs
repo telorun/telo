@@ -236,6 +236,7 @@ handlers! {
         GetTarget => targets::get,
         ListTargetEnvironments => targets::environments,
         ListForwards => targets::forwards,
+        ListTargetSessions => targets::sessions,
         ListAddresses => addresses::list,
         ListDomains => addresses::list_domains,
         GetDomain => addresses::get_domain,
@@ -289,7 +290,6 @@ handlers! {
         UpdateTarget => targets::update;
         DeleteTarget => targets::delete;
         TestTarget => targets::test;
-        CreateEnrollment => targets::enroll;
         RevokeAgent => targets::revoke;
         DrainTarget => targets::drain;
         UndrainTarget => targets::undrain;
@@ -302,6 +302,7 @@ handlers! {
     }
     check {
         VerifyDomain => addresses::verify_domain,
+        CreateEnrollment => targets::check_enrolled { written targets::enroll, again targets::enroll_again },
         CreateDomain => addresses::check_created_domain { written addresses::create_domain, again addresses::domain_again },
     }
     stream {

@@ -9,7 +9,9 @@ use aws_lc_rs::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_FIXED_SIGNIN
 use serde_json::{json, Value};
 use support::{text, workspace, Client, Options, Running};
 use telo_control_plane::bounds::{DAY, MINUTE};
-use telorun_deploy_protocol::{decode_token, encode_base64url, encode_token, TokenContent, TokenKind};
+#[cfg(unix)]
+use telorun_deploy_protocol::decode_token;
+use telorun_deploy_protocol::{encode_base64url, encode_token, TokenContent, TokenKind};
 use telorun_http_transport::http::Method;
 use telorun_http_transport::EgressPolicy;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -331,6 +333,7 @@ async fn an_issuer_is_never_asked_on_this_machine() {
     assert!(asked.lock().unwrap().is_empty());
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn over_the_machine_s_socket_the_address_it_says_is_believed() {
     let running = Running::sqlite().await;

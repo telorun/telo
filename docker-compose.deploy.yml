@@ -1,4 +1,4 @@
-# A deployment environment on this machine: a control plane and its machine's deploy agent built from this
+# A deployment environment on this machine: a control plane and its machine's agent built from this
 # checkout, laid out as `control-plane.sh deploy.localhost --behind-proxy=127.0.0.1:8070` lays them out, and a
 # registry holding this checkout's runtime image, which the control plane runs `X+unreleased` on.
 #
@@ -17,10 +17,10 @@
 #   docker compose -f docker-compose.deploy.yml up runtime
 #
 # Linux with cgroup v2 and nf_tables, Docker 26+. The agent runs as root on the host network with
-# CAP_NET_ADMIN and puts its own nf_tables table, `telo-deploy-agent`, in place. Both state directories
+# CAP_NET_ADMIN and puts its own nf_tables table, `telo-agent`, in place. Both state directories
 # are host paths the agent hands to the containers it starts, so they sit where an install puts them:
-# /var/lib/telo-control-plane and /var/lib/telo-deploy-agent. To remove everything the agent started:
-#   docker exec telo-deploy-agent /telo-deploy-agent teardown --yes --purge
+# /var/lib/telo-control-plane and /var/lib/telo-agent. To remove everything the agent started:
+#   docker exec telo-agent /telo-agent teardown --yes --purge
 #   docker compose -f docker-compose.deploy.yml down --volumes
 #   sudo rm -rf /var/lib/telo-control-plane
 name: telo-deploy
@@ -43,6 +43,10 @@ x-control-plane-image: &control-plane-image
     # The machine's proxy appends whom it heard from.
     TELO_CONTROL_PLANE_TRUSTED_PROXIES: 127.0.0.0/8,::1/128
     TELO_CONTROL_PLANE_UNRELEASED_IMAGES: registry:5000/telo/node:unreleased
+    # The machine's own target, made at the first start; the control plane then keeps run/enrollment-token for the
+    # agent.
+    TELO_CONTROL_PLANE_LOCAL_TARGET: local
+    TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN: deploy.localhost
     # The registry's certificate is of an authority of this stack's own.
     SSL_CERT_FILE: /etc/telo-runtime-tls/ca.crt
   volumes:
@@ -61,9 +65,9 @@ services:
       - -euc
       - |
         cd /host-var-lib
-        mkdir -p telo-control-plane/run telo-control-plane/ca telo-deploy-agent
+        mkdir -p telo-control-plane/run telo-control-plane/ca telo-agent
         chown 65532:0 telo-control-plane telo-control-plane/run telo-control-plane/ca
-        chmod 0700 telo-control-plane telo-control-plane/ca telo-deploy-agent
+        chmod 0700 telo-control-plane telo-control-plane/ca telo-agent
         chmod 0750 telo-control-plane/run
 
   # An authority and the registry's certificate, for `registry` and `localhost`, made once.
@@ -139,39 +143,31 @@ services:
       runtime:
         condition: service_completed_successfully
 
-  # The machine's own target; once it exists the control plane keeps run/enrollment-token for the agent.
-  local-target:
-    <<: *control-plane-image
-    command: ["targets", "create-local", "--name", "local", "--base-domain", "deploy.localhost"]
-    depends_on:
-      control-plane:
-        condition: service_healthy
-
-  deploy-agent:
-    image: telo-dev/deploy-agent:local
+  agent:
+    image: telo-dev/agent:local
     build:
       context: .
-      dockerfile: ./apps/deploy-agent/Dockerfile
+      dockerfile: ./apps/agent/Dockerfile
       target: production
-    container_name: telo-deploy-agent
+    container_name: telo-agent
     restart: unless-stopped
     read_only: true
     network_mode: host
     cap_add: [NET_ADMIN]
     environment:
-      TELO_DEPLOY_AGENT_TOKEN_FILE: /var/lib/telo-control-plane/run/enrollment-token
-      TELO_DEPLOY_AGENT_CONFIG: >-
-        {controlPlane: {host: "telo.deploy.localhost:${DEPLOY_PORT:-8070}",
-        upstream: /var/lib/telo-control-plane/run/control-plane.sock}, update: manual,
+      TELO_AGENT_DRIVER: docker
+      TELO_AGENT_TOKEN_FILE: /var/lib/telo-control-plane/run/enrollment-token
+      TELO_AGENT_CONFIG: >-
+        {controlPlane: {upstream: /var/lib/telo-control-plane/run/control-plane.sock}, update: manual,
         proxy: {behind: {listen: "127.0.0.1:${DEPLOY_PORT:-8070}", trustedProxies: []}}}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /var/lib/telo-deploy-agent:/var/lib/telo-deploy-agent
+      - /var/lib/telo-agent:/var/lib/telo-agent
       - /var/lib/telo-control-plane/run:/var/lib/telo-control-plane/run
       - /var/lib/telo-control-plane/ca:/var/lib/telo-control-plane/ca:ro
     depends_on:
-      local-target:
-        condition: service_completed_successfully
+      control-plane:
+        condition: service_healthy
 
 volumes:
   runtime-tls:

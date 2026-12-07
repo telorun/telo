@@ -9,6 +9,9 @@ use crate::index_file::{
     assert_index_size, below_app_root, parse_archive_index, ArchiveIndex, APP_ROOT, INDEX_PATH,
 };
 use crate::links::LinkTargets;
+use crate::source_index::{
+    below_source_root, excluded_source_name, parse_source_index, SourceIndex, SOURCE_INDEX_PATH, SOURCE_ROOT,
+};
 use crate::listing::{ListingDigest, ListingMode};
 use crate::paths::{assert_path, link_target_violation, quoted, PathRegistry};
 use crate::sha256::{sha256, Sha256Hasher, Sha2Sha256};
@@ -28,11 +31,22 @@ pub struct UnpackOptions {
     pub bounds: Option<ArchiveBounds>,
 }
 
+/// What a source archive is read against.
+#[derive(Debug, Clone)]
+pub struct SourceUnpackOptions {
+    /// `sha256:<hex>`: what the listing must hash to.
+    pub expected_digest: String,
+    /// The application archive's own when left out.
+    pub bounds: Option<ArchiveBounds>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnpackResult {
     pub digest: String,
-    /// The application's index; absent for a tree unpacked with links.
+    /// The application's index; absent for a tree unpacked with links and for a source archive.
     pub index: Option<ArchiveIndex>,
+    /// The source archive's index; absent for every other kind.
+    pub source: Option<SourceIndex>,
     pub entries: u64,
     pub unpacked_bytes: u64,
     pub compressed_bytes: u64,
@@ -93,6 +107,7 @@ struct Entry {
 /// A refusal is final: every later call answers it again.
 pub struct ArchiveReader<H = Sha2Sha256> {
     expected_digest: String,
+    profile: Profile,
     links: bool,
     bounds: ArchiveBounds,
     gunzip: Gunzip,
@@ -110,6 +125,7 @@ pub struct ArchiveReader<H = Sha2Sha256> {
     listing: ListingDigest<H>,
     link_targets: LinkTargets,
     index: Option<ArchiveIndex>,
+    source: Option<SourceIndex>,
     missing_modules: HashSet<String>,
     /// The last path, the index's apart.
     previous: Option<String>,
@@ -118,12 +134,59 @@ pub struct ArchiveReader<H = Sha2Sha256> {
     failure: Option<ArchiveError>,
 }
 
+/// The kinds of archive one reader reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Profile {
+    Application,
+    Tree,
+    Source,
+}
+
+impl Profile {
+    fn index_path(self) -> Option<&'static str> {
+        match self {
+            Self::Application => Some(INDEX_PATH),
+            Self::Source => Some(SOURCE_INDEX_PATH),
+            Self::Tree => None,
+        }
+    }
+
+    fn article(self) -> &'static str {
+        match self {
+            Self::Source => "a source",
+            _ => "an application",
+        }
+    }
+
+    /// The other indexed kind's index and how it is named, which this reader refuses by name.
+    fn other(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Application => Some((SOURCE_INDEX_PATH, "a source")),
+            Self::Source => Some((INDEX_PATH, "an application")),
+            Self::Tree => None,
+        }
+    }
+}
+
 impl<H: Sha256Hasher> ArchiveReader<H> {
     pub fn new(options: UnpackOptions) -> Self {
-        let bounds = bounds_for(options.links, options.bounds);
+        let profile = if options.links { Profile::Tree } else { Profile::Application };
+        Self::with_profile(profile, options.expected_digest, options.bounds)
+    }
+
+    /// A reader of a source archive: `telo-source.json` first, every other entry a regular file below
+    /// `src/` and outside `node_modules`, `.telo` and `.git`, under the application archive's bounds.
+    pub fn new_source(options: SourceUnpackOptions) -> Self {
+        Self::with_profile(Profile::Source, options.expected_digest, options.bounds)
+    }
+
+    fn with_profile(profile: Profile, expected_digest: String, bounds: Option<ArchiveBounds>) -> Self {
+        let links = profile == Profile::Tree;
+        let bounds = bounds_for(links, bounds);
         Self {
-            expected_digest: options.expected_digest,
-            links: options.links,
+            expected_digest,
+            profile,
+            links,
             registry: PathRegistry::new(&bounds),
             link_targets: LinkTargets::new(&bounds),
             bounds,
@@ -139,6 +202,7 @@ impl<H: Sha256Hasher> ArchiveReader<H> {
             hasher: H::new(),
             listing: ListingDigest::new(),
             index: None,
+            source: None,
             missing_modules: HashSet::new(),
             previous: None,
             entries: 0,
@@ -181,14 +245,19 @@ impl<H: Sha256Hasher> ArchiveReader<H> {
             State::SecondZeroBlock if self.filled == 0 => return Err(end_marker_invalid()),
             _ => return Err(malformed("truncated", "The archive ends inside an entry.")),
         }
-        if !self.links && self.index.is_none() {
-            return Err(malformed("index-missing", format!("The archive holds no {INDEX_PATH}.")));
+        if let Some(index_path) = self.profile.index_path() {
+            if self.index.is_none() && self.source.is_none() {
+                return Err(malformed("index-missing", format!("The archive holds no {index_path}.")));
+            }
         }
         if let Some(path) = self.missing_modules.iter().min() {
-            return Err(malformed(
-                "index-invalid",
-                format!("{INDEX_PATH}: the module {} is not a file of the archive.", quoted(path)),
-            ));
+            let message = match self.profile {
+                Profile::Source => {
+                    format!("{SOURCE_INDEX_PATH}: the entry {} is not a file of the archive.", quoted(path))
+                }
+                _ => format!("{INDEX_PATH}: the module {} is not a file of the archive.", quoted(path)),
+            };
+            return Err(malformed("index-invalid", message));
         }
         self.link_targets.check_confinement::<H>()?;
         let digest = self.listing.finish();
@@ -205,6 +274,7 @@ impl<H: Sha256Hasher> ArchiveReader<H> {
         Ok(UnpackResult {
             digest,
             index: self.index,
+            source: self.source,
             entries: self.entries,
             unpacked_bytes: self.unpacked,
             compressed_bytes: self.compressed,
@@ -338,7 +408,8 @@ impl<H: Sha256Hasher> ArchiveReader<H> {
         }
         let is_link = header.kind == TYPE_LINK;
         if is_link && !self.links {
-            return Err(malformed("link-not-allowed", "An application archive holds regular files only."));
+            let kind = self.profile.article();
+            return Err(malformed("link-not-allowed", format!("{kind} archive holds regular files only.")));
         }
         self.entries += 1;
         if self.entries > self.bounds.max_entries {
@@ -349,16 +420,41 @@ impl<H: Sha256Hasher> ArchiveReader<H> {
         let pax = self.pax.take().unwrap_or_default();
         let path = decode_text(pax.path.unwrap_or(header.path), "path")?;
         assert_path(&path)?;
-        let is_index = !self.links && self.entries == 1;
-        if is_index && path != INDEX_PATH {
-            return Err(malformed("index-not-first", format!("The first entry must be {INDEX_PATH}.")));
+        let index_path = self.profile.index_path();
+        let is_index = index_path.is_some() && self.entries == 1;
+        if let Some(index_path) = index_path.filter(|index_path| is_index && path != *index_path) {
+            if let Some((other, kind)) = self.profile.other().filter(|(other, _)| path == *other) {
+                let this = self.profile.article();
+                return Err(malformed(
+                    "archive-kind-mismatch",
+                    format!("The archive is {kind} archive (its first entry is {other}), not {this} archive."),
+                ));
+            }
+            return Err(malformed("index-not-first", format!("The first entry must be {index_path}.")));
         }
         if !is_index {
-            if !self.links && !below_app_root(&path) {
-                return Err(malformed(
-                    "path-outside-app",
-                    format!("The path {} is not below {APP_ROOT}/.", quoted(&path)),
-                ));
+            match self.profile {
+                Profile::Application if !below_app_root(&path) => {
+                    return Err(malformed(
+                        "path-outside-app",
+                        format!("The path {} is not below {APP_ROOT}/.", quoted(&path)),
+                    ));
+                }
+                Profile::Source if !below_source_root(&path) => {
+                    return Err(malformed(
+                        "path-outside-source",
+                        format!("The path {} is not below {SOURCE_ROOT}/.", quoted(&path)),
+                    ));
+                }
+                Profile::Source => {
+                    if let Some(name) = excluded_source_name(&path) {
+                        return Err(malformed(
+                            "path-excluded",
+                            format!("The path {} lies in {name}, which a source archive never holds.", quoted(&path)),
+                        ));
+                    }
+                }
+                _ => {}
             }
             if let Some(previous) = self.previous.as_ref().filter(|previous| **previous >= path) {
                 let (path, previous) = (quoted(&path), quoted(previous));
@@ -377,8 +473,8 @@ impl<H: Sha256Hasher> ArchiveReader<H> {
         if header.size > self.bounds.max_unpacked_bytes - self.unpacked {
             return Err(self.too_much_content());
         }
-        if is_index {
-            assert_index_size(header.size)?;
+        if let Some(index_path) = index_path.filter(|_| is_index) {
+            assert_index_size(header.size, index_path)?;
         }
         self.unpacked += header.size;
         self.missing_modules.remove(&path);
@@ -425,9 +521,15 @@ impl<H: Sha256Hasher> ArchiveReader<H> {
                 let Entry { path, size, executable, index, .. } = &self.entry;
                 let mode = ListingMode::of(*executable);
                 if *index {
-                    let parsed = parse_archive_index(&self.held)?;
-                    self.missing_modules = parsed.modules.iter().map(|module| module.path.clone()).collect();
-                    self.index = Some(parsed);
+                    if self.profile == Profile::Source {
+                        let parsed = parse_source_index(&self.held)?;
+                        self.missing_modules = HashSet::from([parsed.entry.clone()]);
+                        self.source = Some(parsed);
+                    } else {
+                        let parsed = parse_archive_index(&self.held)?;
+                        self.missing_modules = parsed.modules.iter().map(|module| module.path.clone()).collect();
+                        self.index = Some(parsed);
+                    }
                     self.held = Vec::new();
                     self.listing.hold(path, mode, *size, &sha256);
                 } else {
@@ -503,18 +605,29 @@ pub fn unpack_archive<H: Sha256Hasher>(
     source: &mut impl Read,
     sink: &mut impl ArchiveSink,
 ) -> Result<UnpackResult, UnpackFailure> {
-    unpack_into::<H>(options, source, sink).map_err(|error| {
+    unpack_into(ArchiveReader::<H>::new(options), source, sink).map_err(|error| {
+        let abort_failure = sink.abort(&error).err();
+        UnpackFailure { error, abort_failure }
+    })
+}
+
+/// [`unpack_archive`] for a source archive: the result carries its `source` index.
+pub fn unpack_source<H: Sha256Hasher>(
+    options: SourceUnpackOptions,
+    source: &mut impl Read,
+    sink: &mut impl ArchiveSink,
+) -> Result<UnpackResult, UnpackFailure> {
+    unpack_into(ArchiveReader::<H>::new_source(options), source, sink).map_err(|error| {
         let abort_failure = sink.abort(&error).err();
         UnpackFailure { error, abort_failure }
     })
 }
 
 fn unpack_into<H: Sha256Hasher>(
-    options: UnpackOptions,
+    mut reader: ArchiveReader<H>,
     source: &mut impl Read,
     sink: &mut impl ArchiveSink,
 ) -> Result<UnpackResult, TransferError> {
-    let mut reader = ArchiveReader::<H>::new(options);
     let mut buffer = vec![0; CHUNK];
     loop {
         let read = match source.read(&mut buffer) {

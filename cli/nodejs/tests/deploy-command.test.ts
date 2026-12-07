@@ -192,6 +192,30 @@ describe("a checkout deployed and promoted across control planes", () => {
     }
   }, 120_000);
 
+  it("creates the project --project names when the host has none of that name, and refuses an unknown one that is no slug", async () => {
+    const checkout = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "telo-deploy-named-")));
+    const first = await listen((address) => fullHost(address));
+    try {
+      fs.mkdirSync(path.join(checkout, "apps", "orders"), { recursive: true });
+      fs.writeFileSync(path.join(checkout, "apps", "orders", "telo.yaml"), "kind: Telo.Application\nmetadata:\n  name: Orders\n  version: 1.0.0\n");
+      fs.writeFileSync(path.join(checkout, ".gitignore"), ".telo/\n");
+      execFileSync("git", ["init", "-q"], { cwd: checkout });
+      execFileSync("git", ["add", "."], { cwd: checkout });
+      execFileSync("git", ["commit", "-q", "-m", "orders"], { cwd: checkout });
+      const env = { TELO_DEPLOY_TOKEN: first.host.token };
+      const firstAccess = { env, credentials: new DeployCredentialsFile(path.join(checkout, ".telo", "credentials")), signIn: new RunnerSignIn({ env, signInCommand: () => "telo auth login", directory: path.join(checkout, ".telo", "credentials") }) };
+      await deployApplication(options({ stage: undefined }), { session: new DeploySession({ project: "orders-team" }, firstAccess, checkout), prompts: null, running });
+      expect(envelope()).toMatchObject({ ok: true, created: expect.arrayContaining(["project orders-team"]), deployment: { status: "healthy" } });
+
+      capture("json");
+      await deployApplication(options({ stage: undefined }), { session: new DeploySession({ project: "prj_unknown" }, firstAccess, checkout), prompts: null, running }).catch((error: unknown) => reportFailure(error));
+      expect(envelope().problem).toMatchObject({ message: expect.stringContaining("There is no project 'prj_unknown'") });
+    } finally {
+      await first.close();
+      fs.rmSync(checkout, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   it("refuses a file the commit does not fix, uploading nothing", async () => {
     fs.appendFileSync(path.join(repository, "apps", "orders", "telo.yaml"), "# edited\n");
     try {
@@ -214,6 +238,25 @@ describe("a checkout deployed and promoted across control planes", () => {
     expect(promoted.runtime?.telo).toBe("0.150.0");
     expect(promoted.origin).toEqual({ address: staging.address, deploymentId: deployed.id, stage: "staging" });
   }, 60_000);
+  it("promotes a source version across control planes as the archive built from it, and refuses one not built yet", async () => {
+    const recorded = staging.host.deployments.get(deployed.id)!;
+    const archive = deployed.version as { type: "archive"; digest: string };
+    const source = `sha256:${"5".repeat(64)}`;
+    try {
+      recorded.version = { type: "source", digest: source, archive: archive.digest };
+      await promote(new DeploySession({}, access, repository), "orders", "production", { from: "staging", create: true }, null);
+      const promoted = production.host.deployments.get(envelope().deployment.id)!;
+      expect(promoted.version).toEqual({ type: "archive", digest: archive.digest });
+      recorded.version = { type: "source", digest: source, archive: null };
+      capture("json");
+      await promote(new DeploySession({}, access, repository), "orders", "production", { from: "staging", create: true }, null).catch((error: unknown) => reportFailure(error));
+      expect(envelope().problem).toMatchObject({ code: "ERR_DEPLOY_PROMOTION_SOURCE_UNAVAILABLE" });
+      expect(envelope().problem.message).toContain("its source is not built yet");
+    } finally {
+      recorded.version = deployed.version;
+    }
+  }, 60_000);
+
   it("says a stage is behind by the commits made since it was deployed, and --exit-code exits 1", async () => {
     fs.writeFileSync(path.join(repository, "apps", "orders", "README.md"), "Orders.\n");
     execFileSync("git", ["add", "."], { cwd: repository });

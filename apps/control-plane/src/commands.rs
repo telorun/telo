@@ -1,13 +1,13 @@
 //! The commands of the machine, beside the control plane that runs on its store. No Node twin.
 
-use std::io::Read;
+use std::io::{BufRead, Read};
 use std::path::Path;
 
 use serde_json::json;
 use telorun_deploy_protocol::shapes::Role;
 
 use crate::backups::{restore, write_backup};
-use crate::bounds::{ADDRESS_CERTIFICATES, AGENT_CONNECTED, DAY};
+use crate::bounds::{ADDRESS_CERTIFICATES, AGENT_CONNECTED, DAY, MAX_HOST_LABEL, RESERVED_LABELS_PER_WRITE};
 use crate::certificate_authority::{
     certificates_in_effect, set_address_certificates, token_ca, unset_address_certificates,
 };
@@ -18,9 +18,9 @@ use crate::identity::caller::{system, Origin};
 use crate::identity::sign_in_codes::create_sign_in_code;
 use crate::identity::tokens::{self, create_token, revoke_token, Grant, NewToken};
 use crate::instants::{instant, parse};
-use crate::local_target::{self, CreatedLocal};
 use crate::model::rows::{ProjectRow, StageRow};
 use crate::mirror::bundles;
+use crate::model::labels::{reserve, why_not_a_label};
 use crate::other_machines;
 use crate::start::{open_blobs, store_settings, token_host};
 use crate::store::open::open_running_store;
@@ -202,12 +202,127 @@ pub async fn set_ca(config: &Config, input: &str) -> Result<(), StartRefusal> {
     let set = set_address_certificates(&store, &text).await;
     store.close().await;
     set?;
-    show_ca(config).await
+    show_ca(config).await?;
+    eprintln!(
+        "This control plane holds no key of that authority, so it signs no intermediate for an edge on another \
+         machine: a host such an edge serves under a private domain is not verified by clients that pin the \
+         authority, and its target reports capability sessions unavailable. `ca unset` goes back to the \
+         installation's own authority, which signs them."
+    );
+    Ok(())
+}
+
+/// `labels reserve`: each label held in `labels` as a minted one is, given to no one. The labels come from the
+/// arguments, then from `input` (`-` for standard input) one per line, a chunk of them at a time.
+pub async fn reserve_labels(config: &Config, given: &[&str], input: Option<&str>) -> Result<(), StartRefusal> {
+    let store = running(config).await?;
+    let reserved = reserve_from(&store, given, input).await;
+    store.close().await;
+    let (new, held) = reserved?;
+    eprintln!("Reserved {new} labels; {held} were held already.");
+    Ok(())
+}
+
+async fn reserve_from(store: &Store, given: &[&str], input: Option<&str>) -> Result<(u64, u64), StartRefusal> {
+    let mut written = Written::default();
+    let arguments = given.iter().enumerate().map(|(at, label)| Ok((format!("argument {}", at + 1), label.as_bytes().to_vec())));
+    let lines: Box<dyn Iterator<Item = Result<(String, Vec<u8>), StartRefusal>>> = match input {
+        None => Box::new(arguments),
+        Some(input) => {
+            let unread = |error: std::io::Error| StartRefusal::other(format!("{input} cannot be read: {error}"));
+            let reader: Box<dyn BufRead> = match input {
+                "-" => Box::new(std::io::BufReader::new(std::io::stdin())),
+                file => Box::new(std::io::BufReader::new(std::fs::File::open(file).map_err(unread)?)),
+            };
+            Box::new(arguments.chain(Lines { reader, number: 0, input: input.to_owned() }))
+        }
+    };
+    let mut chunk: Vec<String> = Vec::new();
+    for line in lines {
+        let (place, bytes) = line?;
+        if bytes.is_empty() {
+            continue;
+        }
+        let text = String::from_utf8(bytes).map_err(|error| {
+            refused_line(&place, &String::from_utf8_lossy(error.as_bytes()), "it is not UTF-8", written.total)
+        })?;
+        if let Some(why) = why_not_a_label(&text) {
+            return Err(refused_line(&place, &text, why, written.total));
+        }
+        chunk.push(text);
+        if chunk.len() == RESERVED_LABELS_PER_WRITE {
+            written.write(store, &mut chunk).await?;
+        }
+    }
+    written.write(store, &mut chunk).await?;
+    Ok((written.new, written.total - written.new))
+}
+
+#[derive(Default)]
+struct Written {
+    total: u64,
+    new: u64,
+}
+
+impl Written {
+    /// One chunk in a transaction of its own, then emptied.
+    async fn write(&mut self, store: &Store, chunk: &mut Vec<String>) -> Result<(), StartRefusal> {
+        if chunk.is_empty() {
+            return Ok(());
+        }
+        let labels = std::mem::take(chunk);
+        let new: Result<u64, Failure> = in_write!(store, tx => reserve(&tx, &labels).await);
+        self.new += new?;
+        self.total += labels.len() as u64;
+        Ok(())
+    }
+}
+
+fn refused_line(place: &str, text: &str, why: &str, before: u64) -> StartRefusal {
+    let shown: String = text.chars().take(MAX_HOST_LABEL + 1).collect();
+    let cut = if shown.len() < text.len() { "…" } else { "" };
+    StartRefusal::other(format!(
+        "{place}: \"{shown}{cut}\" is no label: {why}; {before} labels before it were reserved, and labels reserve is \
+         safe to run again"
+    ))
+}
+
+/// The lines of an input, each read to at most one byte more than a label can be long, so none is buffered whole.
+struct Lines {
+    reader: Box<dyn BufRead>,
+    number: u64,
+    input: String,
+}
+
+impl Iterator for Lines {
+    type Item = Result<(String, Vec<u8>), StartRefusal>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let mut bytes = Vec::new();
+        let read = self.reader.by_ref().take(MAX_HOST_LABEL as u64 + 3).read_until(b'\n', &mut bytes);
+        self.number += 1;
+        let place = format!("line {}", self.number);
+        match read {
+            Err(error) => Some(Err(StartRefusal::other(format!("{}: cannot be read: {error}", self.input)))),
+            Ok(0) => None,
+            Ok(_) => {
+                let ended = bytes.last() == Some(&b'\n');
+                if ended {
+                    bytes.pop();
+                    if bytes.last() == Some(&b'\r') {
+                        bytes.pop();
+                    }
+                }
+                Some(Ok((place, bytes)))
+            }
+        }
+    }
 }
 
 pub async fn unset_ca(config: &Config) -> Result<(), StartRefusal> {
+    let tokens = token_host(config)?;
     let store = running(config).await?;
-    let unset = unset_address_certificates(&store).await;
+    let unset = unset_address_certificates(&store, &tokens, config.studio_url.as_deref()).await;
     store.close().await;
     unset
 }
@@ -226,30 +341,6 @@ pub async fn show_ca(config: &Config) -> Result<(), StartRefusal> {
             eprintln!("New tokens name {fingerprint}.");
         }
         _ => eprintln!("Public authorities vouch for the address, and tokens name none."),
-    }
-    Ok(())
-}
-
-/// `targets create-local`: the machine's own target, once; its agent enrolls by the token `serve` keeps.
-pub async fn create_local(config: &Config, name: &str, base_domain: Option<&str>) -> Result<(), StartRefusal> {
-    let store = running(config).await?;
-    let created = local_target::create_local(&store, name, base_domain).await;
-    // The agent need not wait for `serve` to look.
-    let kept = match &created {
-        Ok(_) => local_target::keep_enrollment_token(&store, &token_host(config)?, &config.state_dir).await,
-        Err(_) => Ok(()),
-    };
-    store.close().await;
-    kept?;
-    match created? {
-        CreatedLocal::Created { id } => {
-            println!("{id}");
-            eprintln!("The target {name} is this machine's; its agent enrolls by itself.");
-        }
-        CreatedLocal::There { id, name } => {
-            println!("{id}");
-            eprintln!("This machine's target is {name} already; nothing was changed.");
-        }
     }
     Ok(())
 }

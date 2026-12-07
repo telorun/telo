@@ -115,7 +115,7 @@ Rules worth knowing:
 - `groups` release every member at the highest level any needs; `maxBump` caps
   the level (`major` by default) and a plan above it is refused.
 - Edges between units are never declared: they come from `workspace:` ranges,
-  cargo path dependencies, Python runtime requirements whose source is a sibling's
+  cargo path dependencies, Helm `file://` chart dependencies, Python runtime requirements whose source is a sibling's
   directory (`[tool.uv.sources]` `path` or `workspace = true`,
   `[tool.poetry.dependencies]` `path`, a `file:` reference rooted at
   `${PROJECT_ROOT}` or `{root:uri}`), any unit's version file inside another's

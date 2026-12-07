@@ -1,0 +1,7 @@
+units:
+  apps/agent: Added
+body: "The agent library builds and passes its tests on Linux, macOS and Windows:
+  Unix-only calls sit behind a platform seam (state lock, modes and owners, atomic
+  replace, no-follow tree walks with a Linux, macOS and Windows form, the local teardown
+  channel), the packet filter, docker, systemd and kubernetes drivers stay Linux's, and
+  a host with no packet filter uses `Unfiltered`. `telo-agent` itself is Unix's."

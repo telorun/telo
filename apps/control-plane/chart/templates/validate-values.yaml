@@ -1,0 +1,35 @@
+{{/* Refusals the values schema cannot state: a value that contradicts another. */}}
+{{- $host := include "telo-control-plane.host" . }}
+{{- if not $host }}
+{{- fail "the control plane answers at no host: set controlPlane.host, or baseDomain (it answers at telo.<baseDomain>)." }}
+{{- end }}
+{{- if and .Values.agent.enabled (not .Values.baseDomain) }}
+{{- fail "baseDomain is unset, and agent.enabled makes this cluster a target that answers under it: set baseDomain, or agent.enabled=false." }}
+{{- end }}
+{{- if and .Values.studio.host (not .Values.studio.enabled) }}
+{{- fail "studio.host names a host for Studio, and studio.enabled is false: unset one of them." }}
+{{- end }}
+{{- if and .Values.studio.host (eq .Values.studio.host $host) }}
+{{- fail (printf "studio.host is %s, the control plane's own host, where Studio is served anyway: unset it, or name another host." $host) }}
+{{- end }}
+{{- range $name, $value := dict "controlPlane.host" $host "studio.host" .Values.studio.host }}
+{{- if and $value (regexMatch "^[0-9.]+$" $value) }}
+{{- fail (printf "%s is %s, an IP address: the control plane and Studio answer at host names." $name $value) }}
+{{- end }}
+{{- end }}
+{{- if and .Values.database.existingSecret (not .Values.encryptionKey.existingSecret) }}
+{{- fail "database names a PostgreSQL, and encryptionKey.existingSecret is unset: a store in PostgreSQL is sealed by a key you keep." }}
+{{- end }}
+{{- if and (gt (int .Values.replicas) 1) (include "telo-control-plane.fileBacked" .) }}
+{{- fail "replicas above 1 need database.existingSecret, and blobs.url and backups.url on s3://: replicas share nothing of a claim." }}
+{{- end }}
+{{- if .Values.agent.enabled }}
+{{- if eq .Values.agent.update "automatic" }}
+{{- fail "`helm upgrade` moves the agent with its control plane; agent.update is manual in this chart" }}
+{{- end }}
+{{- with .Values.agent.enrollment }}
+{{- if .token }}
+{{- fail "agent.enrollment.token is set beside the Secret this chart keeps the local agent's token in: unset it." }}
+{{- end }}
+{{- end }}
+{{- end }}

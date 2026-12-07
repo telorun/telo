@@ -260,8 +260,8 @@ impl Backend for GuiBackend<'_> {
         #[cfg(target_os = "macos")]
         let base = {
             use wry::WebViewBuilderExtDarwin;
-            // Never the shared default store: one per application identifier.
-            WebViewBuilder::new().with_data_store_identifier(crate::store::data_store_identifier(&init.identifier))
+            // Never the shared default store: one per application identifier, or per `dataStoreName`.
+            WebViewBuilder::new().with_data_store_identifier(crate::store::data_store_identifier(init.data_store_name()))
         };
         #[cfg(not(target_os = "macos"))]
         let base = {

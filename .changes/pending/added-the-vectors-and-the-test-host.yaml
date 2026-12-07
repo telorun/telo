@@ -1,0 +1,4 @@
+units:
+  packages/deploy-protocol: Added
+body: The vectors and the test host name the agent's Docker script as /agent/docker.sh
+  and the agent's state directory as /var/lib/telo-agent.

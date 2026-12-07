@@ -1,0 +1,16 @@
+units:
+  apps/agent: Added
+body: "The agent's Kubernetes driver is configured by the kubernetes member of
+  config.yaml (namespace prefix, where instances are scheduled, runtime images, routing,
+  certificate issuers, storage classes, network.egressExcept), held to
+  config-schema.json. Its parts: a client of the cluster's API server; objects applied
+  server-side as telo-agent only when their deploy.telo.run/applied-hash differs, they
+  are deleted, or another writer takes a field over, so an idle cluster is written to by
+  nobody; a ledger of Secrets in <prefix>-state that a writer which lost the cluster
+  cannot overwrite; each environment rendered as a namespace under the restricted Pod
+  Security standard with a Deployment (maxUnavailable: 0) or a one-replica StatefulSet
+  for a single writer, a Service, NetworkPolicies and an Ingress or HTTPRoute with
+  cert-manager issuers; routing.mode auto, ingress, gateway or none, refusing two
+  unconfigured layers; route health; and the checks cluster_version, cluster_rights,
+  cluster_network_policy and cluster_closure_storage. The hidden command probe
+  listen|connect is what the network check's pods run."

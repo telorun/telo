@@ -1,0 +1,6 @@
+units:
+  modules/container: Added
+body: "The container docs cover session containers on the Kubernetes driver: the engine
+  a session is given there is a `tcp://` address, and a container runs with no
+  capabilities as a numeric user other than 0, so a `user` that is a name or root is
+  refused and an image that runs only as root does not start."

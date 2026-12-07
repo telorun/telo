@@ -24,4 +24,18 @@ describe("settings field migration", () => {
     );
     expect(loadSettings()?.startersBaseUrl).toBe("https://new.dev");
   });
+
+  it("drops the runner list and its selection an earlier Studio kept, and the older adapter-keyed shape", () => {
+    window.localStorage.setItem(
+      LOCAL_KEYS.settings,
+      JSON.stringify({
+        hubUrl: "https://hub.test",
+        runners: [{ id: "telo-cloud" }],
+        activeRunnerId: "telo-cloud",
+        activeRunAdapterId: "docker-api",
+        runAdapterConfig: {},
+      }),
+    );
+    expect(loadSettings()).toEqual({ hubUrl: "https://hub.test" });
+  });
 });

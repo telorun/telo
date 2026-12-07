@@ -237,6 +237,13 @@ boundary.
 `libc` distinguishes C-library ABIs where `os`/`arch` cannot (`gnu` vs `musl`). It
 exists because a glibc-linked binary will not run on a musl host.
 
+A native entry's platform (`os`, `arch`, `libc`, `abi`) promises that the file loads
+wherever the carrier runtime of that platform starts, so a native file MUST need nothing
+that runtime does not itself need: on `libc: musl` that is musl's libc alone, and on
+`gnu` libstdc++ and libgcc_s are allowed, since the glibc Node runtime needs them. A file
+that needs a host library it cannot assume states a platform that does not promise it
+(or documents the requirement).
+
 `abi` names the runtime binary interface a native file is built against. Its value
 MUST have the form `<family>-<version>` — `node-137` for Node's
 `NODE_MODULE_VERSION` 137, `telo-3` for version 3 of the Rust controller ABI — and

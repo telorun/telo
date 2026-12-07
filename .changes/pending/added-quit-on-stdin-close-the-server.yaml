@@ -1,0 +1,8 @@
+units:
+  apps/studio-server: Added
+body: "`--quit-on-stdin-close`: the server quits, as for Ctrl-C, once its standard input
+  ends or cannot be read, and a root another server holds is refused `root_in_use` (exit
+  1) instead of answered. Apps and sessions answer at `http://<host>.localhost:<edge
+  port>`, the edge's port written into every address, and Studio's web build is served
+  at the control plane's address; a build that embeds no Studio web build is
+  `bundle_missing`."

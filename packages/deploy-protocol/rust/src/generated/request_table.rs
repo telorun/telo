@@ -88,6 +88,7 @@ closed_words! {
         UndrainTarget = "undrainTarget",
         ListTargetEnvironments = "listTargetEnvironments",
         ListForwards = "listForwards",
+        ListTargetSessions = "listTargetSessions",
         ListBaseDomains = "listBaseDomains",
         CreateBaseDomain = "createBaseDomain",
         GetBaseDomain = "getBaseDomain",
@@ -104,7 +105,7 @@ closed_words! {
 }
 
 /// Every request of the generation, in the specification's order, which is [`RequestId`]'s.
-pub static REQUESTS: [RequestDefinition; 93] = [
+pub static REQUESTS: [RequestDefinition; 94] = [
     RequestDefinition {
         id: RequestId::Discover,
         area: "Required",
@@ -817,7 +818,7 @@ pub static REQUESTS: [RequestDefinition; 93] = [
         etag: false,
         request: Content::Json("Empty"),
         responses: &[(200, Content::Json("Environment"))],
-        refusals: &[],
+        refusals: &[ProblemCode::RecordedValueErased],
     },
     RequestDefinition {
         id: RequestId::Scale,
@@ -1483,6 +1484,23 @@ pub static REQUESTS: [RequestDefinition; 93] = [
         refusals: &[],
     },
     RequestDefinition {
+        id: RequestId::ListTargetSessions,
+        area: "Administration",
+        method: "GET",
+        path: "targets/{target}/sessions",
+        feature: Some(Feature::Sessions),
+        role: Some(Role::Admin),
+        scope: Scope::Host,
+        protected_stage: false,
+        query: &["cursor", "limit"],
+        if_match: IfMatch::None,
+        idempotency_key: IdempotencyKey::None,
+        etag: false,
+        request: Content::None,
+        responses: &[(200, Content::Json("TargetSessionPage"))],
+        refusals: &[],
+    },
+    RequestDefinition {
         id: RequestId::ListBaseDomains,
         area: "Administration",
         method: "GET",
@@ -1689,7 +1707,7 @@ pub static REQUESTS: [RequestDefinition; 93] = [
 ];
 
 /// Members, query parameters and variants a feature advertises within a request every host of it serves.
-pub static MEMBER_FEATURES: [MemberFeature; 6] = [
+pub static MEMBER_FEATURES: [MemberFeature; 8] = [
     MemberFeature {
         requests: &[RequestId::CreateStage, RequestId::UpdateStage],
         part: RequestPart::Body,
@@ -1712,6 +1730,13 @@ pub static MEMBER_FEATURES: [MemberFeature; 6] = [
         feature: Feature::Archives,
     },
     MemberFeature {
+        requests: &[RequestId::CreateDeployment],
+        part: RequestPart::Body,
+        member: "version",
+        when: Some(("type", "source")),
+        feature: Feature::Archives,
+    },
+    MemberFeature {
         requests: &[RequestId::WriteVariables],
         part: RequestPart::Body,
         member: "eraseRecorded",
@@ -1731,5 +1756,12 @@ pub static MEMBER_FEATURES: [MemberFeature; 6] = [
         member: "purge",
         when: None,
         feature: Feature::Purge,
+    },
+    MemberFeature {
+        requests: &[RequestId::UpdateTarget],
+        part: RequestPart::Body,
+        member: "sessions",
+        when: None,
+        feature: Feature::Sessions,
     },
 ];

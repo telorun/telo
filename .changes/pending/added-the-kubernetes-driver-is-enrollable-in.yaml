@@ -1,0 +1,17 @@
+units:
+  apps/agent: Added
+body: "The kubernetes driver is enrollable: in a pod of the cluster it drives (and
+  nowhere else) the agent runs deployed environments as namespaces of their own, a
+  Deployment that surges one pod and never has fewer ready than asked, reporting each
+  environment from its workload's status and pods, each route's health from its Ingress
+  or HTTPRoute, and output from the pod log API (stdout and stderr together). Each
+  version's closure is fetched into the closure store before any pod of it, and its
+  pods' init container closure runs the agent image pinned when the version first rolled
+  out, so updating the agent restarts no application. Versions are prepared in Jobs;
+  capacity is the allocatable CPU and memory of the nodes instances may run on (the
+  account now lists nodes). Nothing is scheduled or prepared until
+  cluster_network_policy passes, run at start and again five minutes after each failure;
+  a rollout meanwhile fails apply_failed. The agent refuses to start without its own
+  image (TELO_AGENT_IMAGE), kubernetes.relayService and kubernetes.namespaceRole. A
+  teardown removes every namespace it made, <prefix>-closures included; without --purge
+  it keeps the kept records and the namespaces holding claims."

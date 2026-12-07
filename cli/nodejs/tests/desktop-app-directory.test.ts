@@ -1,6 +1,7 @@
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { desktopHostDirectory, stateDirectory, userAppDirectory } from "../src/desktop/desktop-app-directory.js";
+import { desktopAppDirectory, desktopHostDirectory, stateDirectory, userAppDirectory } from "../src/desktop/desktop-app-directory.js";
 
 describe("the per-user application directory", () => {
   it("follows each platform's convention, by identifier", () => {
@@ -22,5 +23,14 @@ describe("the per-user application directory", () => {
     expect(userAppDirectory("a.b", { platform: "win32", env: {} })).toBeNull();
     expect(desktopHostDirectory("/app")).toMatch(/[\\/]app[\\/]desktop-host$/);
     expect(stateDirectory("/app")).toMatch(/[\\/]app[\\/]state$/);
+  });
+
+  it("takes a supplied TELO_HOST_DESKTOP_STATE_DIR as the whole application directory, resolved against the working directory", () => {
+    const env = { HOME: "/home/u" };
+    expect(desktopAppDirectory("a.b", { platform: "linux", env: { ...env, TELO_HOST_DESKTOP_STATE_DIR: "" } })).toBe("/home/u/.local/share/a.b");
+    const supplied = desktopAppDirectory("a.b", { platform: "linux", env: { ...env, TELO_HOST_DESKTOP_STATE_DIR: "sessions/s1" } });
+    expect(supplied).toBe(path.resolve("sessions/s1"));
+    expect(desktopHostDirectory(supplied!)).toBe(path.join(path.resolve("sessions/s1"), "desktop-host"));
+    expect(stateDirectory(supplied!)).toBe(path.join(path.resolve("sessions/s1"), "state"));
   });
 });

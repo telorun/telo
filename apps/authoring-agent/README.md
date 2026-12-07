@@ -1125,11 +1125,12 @@ controller pre-fetched by `telo install` so boot does no network I/O:
 docker build -t telorun/authoring-agent apps/authoring-agent
 ```
 
-A runner offers it as a session's co-resident agent: run the image (`AGENT_IMAGE`),
-or run this application's module on the runner's kernel image (`AGENT_MODULE_REF`,
-an `oci://` reference fetched at start, or a host path). `AGENT_PORT` names the port
-it listens on. The image or module and the operator env stay server-side; a client
-only asks for the agent by name. See the runner READMEs for the `AGENT_*` variables (the Kubernetes runner reads the same settings from its agent file).
+The control plane offers it as every editor session's co-resident agent, from the
+closed file `TELO_CONTROL_PLANE_SESSION_AGENT_FILE` names: this application's module
+reference (`source`), the port it listens on (`port`, handed over as `portEnv`), its
+`env`, and `secrets` read from `TELO_CONTROL_PLANE_SESSION_AGENT_SECRET_<NAME>`
+variables. Those stay server-side; a client only asks for the agent by name. See
+[the environment variables reference](../../docs/reference/environment-variables.md).
 
 ## Tests
 

@@ -8,7 +8,8 @@ export const HEALTH_LISTEN_HOST_VALUE = "TELO_HOST_HEALTH_LISTEN";
 export type Readiness = "starting" | "ready" | "stopping";
 
 export interface HealthAddress {
-  host: string;
+  /** Absent for a host-less `:<port>`: every address family the machine has. */
+  host?: string;
   port: number;
 }
 
@@ -21,7 +22,7 @@ function invalid(value: string, reason: string): RuntimeError {
   return new RuntimeError(
     "ERR_HEALTH_LISTEN_INVALID",
     `Host value ${HEALTH_LISTEN_HOST_VALUE} is ${JSON.stringify(quoted)}, which is not a listen address: ${reason}. ` +
-      `Write <host>:<port> with a port from 1 to 65535, such as 0.0.0.0:8080 or [::1]:8080, or unset it.`,
+      `Write <host>:<port> or :<port> with a port from 1 to 65535, such as 0.0.0.0:8080, [::1]:8080 or :8080, or unset it.`,
   );
 }
 
@@ -31,7 +32,7 @@ function validHost(host: string): boolean {
   return host.split(".").every((label) => HOST_LABEL.test(label));
 }
 
-/** The address a host value names: `<host>:<port>`, an IPv6 host bracketed, port 1 to 65535. */
+/** The address a host value names: `<host>:<port>` (an IPv6 host bracketed) or a host-less `:<port>`, port 1 to 65535. */
 export function parseHealthAddress(value: string): HealthAddress {
   const colon = value.lastIndexOf(":");
   if (colon === -1) throw invalid(value, "it has no port");
@@ -48,7 +49,7 @@ export function parseHealthAddress(value: string): HealthAddress {
     if (!inner.includes(":") || !/^[0-9A-Fa-f:.]+$/.test(inner)) throw invalid(value, "the bracketed host is not an IPv6 address");
     return { host: inner, port };
   }
-  if (rawHost === "") throw invalid(value, "it has no host");
+  if (rawHost === "") return { port };
   if (rawHost.includes(":")) throw invalid(value, "an IPv6 host is written in brackets");
   if (!validHost(rawHost)) throw invalid(value, "the host is not an IP address or a host name");
   return { host: rawHost, port };
@@ -100,10 +101,13 @@ export class ReadinessListener {
           ),
         );
       });
-      this.server.listen(address.port, address.host, () => {
+      // With no host Node binds `::` dual-stack and falls back to IPv4 where IPv6 is unavailable.
+      const onListening = () => {
         this.server.unref();
         resolve();
-      });
+      };
+      if (address.host === undefined) this.server.listen(address.port, onListening);
+      else this.server.listen(address.port, address.host, onListening);
     });
   }
 

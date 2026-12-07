@@ -1,0 +1,6 @@
+units:
+  cli: Added
+  apps/control-plane: Added
+  apps/agent: Added
+body: Reads each release file's `os`, `arch` and `libc` from the signed release's model
+  (generations 1 and 2) instead of parsing file names.

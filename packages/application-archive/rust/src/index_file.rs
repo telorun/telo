@@ -62,9 +62,9 @@ fn invalid(message: impl fmt::Display) -> ArchiveError {
     malformed("index-invalid", format!("{INDEX_PATH}: {message}"))
 }
 
-pub(crate) fn assert_index_size(bytes: u64) -> Result<(), ArchiveError> {
+pub(crate) fn assert_index_size(bytes: u64, path: &str) -> Result<(), ArchiveError> {
     if bytes > MAX_INDEX_BYTES {
-        return Err(malformed("index-invalid", format!("{INDEX_PATH} is larger than {MAX_INDEX_BYTES} bytes.")));
+        return Err(malformed("index-invalid", format!("{path} is larger than {MAX_INDEX_BYTES} bytes.")));
     }
     Ok(())
 }
@@ -159,7 +159,7 @@ pub fn parse_archive_index(bytes: &[u8]) -> Result<ArchiveIndex, ArchiveError> {
 
 /// Whether a string of `json`, which is well-formed, escapes half of a surrogate pair. What is skipped
 /// while the document is read is never decoded, so its escapes are looked at here.
-fn holds_lone_surrogate_escape(json: &str) -> bool {
+pub(crate) fn holds_lone_surrogate_escape(json: &str) -> bool {
     let bytes = json.as_bytes();
     let mut at = 0;
     let mut high = None;
@@ -185,7 +185,7 @@ fn holds_lone_surrogate_escape(json: &str) -> bool {
 }
 
 /// Refuses the first byte written that is not the next one expected.
-struct Expecting<'a, 'b>(&'a mut &'b [u8]);
+pub(crate) struct Expecting<'a, 'b>(pub(crate) &'a mut &'b [u8]);
 
 impl Write for Expecting<'_, '_> {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
@@ -228,12 +228,12 @@ type RawModules = Result<Vec<ArchiveModule>, ArchiveError>;
 type Member<T> = Option<Value<T>>;
 
 /// A JSON value of the kind a member holds, or any other.
-enum Value<T> {
+pub(crate) enum Value<T> {
     Held(T),
     Other,
 }
 
-enum Scalar {
+pub(crate) enum Scalar {
     Text(String),
     Number(f64),
 }
@@ -293,7 +293,7 @@ fn module_of(i: usize, raw: Value<RawModule>) -> Result<ArchiveModule, ArchiveEr
 }
 
 /// What a JSON value of one kind reads as; every other kind reads as `Value::Other`.
-trait Shape: Sized {
+pub(crate) trait Shape: Sized {
     fn text(text: &str) -> Value<Self> {
         let _: &str = text;
         Value::Other

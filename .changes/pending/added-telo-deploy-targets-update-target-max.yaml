@@ -1,0 +1,7 @@
+units:
+  cli: Added
+body: "`telo deploy targets update <target> --max-sessions <n>` sets how many editor
+  sessions a target takes, saying that any account may then run code there; `targets
+  show` prints a target's sessions and `desktopHost` lines; `targets delete` names the
+  owner and workspace of each session it deletes and asks first, `--yes` asking
+  nothing."

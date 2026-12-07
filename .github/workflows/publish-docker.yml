@@ -324,8 +324,7 @@ jobs:
       contents: read
       security-events: write # uploads the Trivy findings
     outputs:
-      # The version this run released, or empty — consumed by the chart job, as
-      # the k8s-runner job's is.
+      # The version this run released, or empty.
       released-version: ${{ steps.imgtags.outputs.version }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -374,58 +373,9 @@ jobs:
           tags: ${{ steps.imgtags.outputs.tags }}
           repository: telorun/hub
 
-  runner:
-    name: Build telorun/docker-runner
-    # `pnpm deploy --prod` resolves the workspace's `@telorun/sdk` peer from npm,
-    # which the calling Publish run has published by now. Not in candidates.
-    if: needs.context.outputs.apps == 'true'
-    needs: context
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write # uploads the Trivy findings
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 0 # the release commit's parent for the version bump, tags for the forward-only `latest`
-          fetch-tags: true
-          persist-credentials: false
-
-
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Install the release scripts' dependencies
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
-
-      # `<destination>:<version>` and `:sha-*` when the release moved the unit, and
-      # `:latest` for a final no released version exceeds (`image-tags.mjs`).
-      - name: Compute runner image tags
-        id: imgtags
-        env:
-          MOVED_UNITS: ${{ needs.context.outputs.units }}
-          SHORT_SHA: ${{ needs.context.outputs.short-sha }}
-        run: node scripts/image-tags.mjs --key apps/docker-runner --sha "$SHORT_SHA"
-
-      - name: Build & push runner
-        if: steps.imgtags.outputs.version != ''
-        uses: $/.github/actions/build-scan-push-image
-        with:
-          context: .
-          file: apps/docker-runner/Dockerfile
-          target: production
-          tags: ${{ steps.imgtags.outputs.tags }}
-          repository: telorun/docker-runner
-
   hub-web:
     name: Build telorun/hub-web
-    # Same gating as docker-runner: outside candidates, the :sha-* tag always and
+    # Outside candidates, the :sha-* tag always and
     # :latest when it moves forward.
     if: needs.context.outputs.apps == 'true'
     needs: context
@@ -471,82 +421,6 @@ jobs:
           target: production
           tags: ${{ steps.imgtags.outputs.tags }}
           repository: telorun/hub-web
-
-  k8s-runner:
-    name: Build telorun/k8s-runner
-    # Same gating as docker-runner. It also WAITS ON THE KERNEL JOB, because it
-    # bakes one of its tags as its session default: run concurrently, a failed
-    # `kernel-release` would ship `k8s-runner:latest` and `:<version>` with a
-    # default pointing at a `telorun/node:<v>-slim` that never gets built.
-    # `always()` plus the result test lets a legitimately SKIPPED kernel job (a
-    # run that released no CLI, or the `images: apps` call, whose kernel the
-    # `images: kernel` call built and which Publish orders after it) not block this one.
-    if: |
-      always() &&
-      needs.context.result == 'success' &&
-      needs.context.outputs.apps == 'true' &&
-      (needs.kernel-release.result == 'success' || needs.kernel-release.result == 'skipped')
-    needs: [context, kernel-release]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write # uploads the Trivy findings
-    outputs:
-      # The version this run released, or empty. Published so the chart job
-      # consumes the answer instead of re-deriving it from the same two files —
-      # which also makes "the chart is never published ahead of its image" a
-      # data dependency rather than a convention.
-      released-version: ${{ steps.imgtags.outputs.version }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-          fetch-depth: 0 # the release commit's parent for the version bump, tags for the forward-only `latest`
-          fetch-tags: true
-          persist-credentials: false
-
-
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Install the release scripts' dependencies
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile --ignore-scripts --filter @telorun/monorepo
-
-      # `<destination>:<version>` and `:sha-*` when the release moved the unit, and
-      # `:latest` for a final no released version exceeds (`image-tags.mjs`).
-      - name: Compute k8s-runner image tags
-        id: imgtags
-        env:
-          MOVED_UNITS: ${{ needs.context.outputs.units }}
-          SHORT_SHA: ${{ needs.context.outputs.short-sha }}
-        run: node scripts/image-tags.mjs --key apps/k8s-runner --sha "$SHORT_SHA"
-
-      # The session kernel is the CLI this release published; none when no CLI was released.
-      - name: Pin the session kernel image
-        id: session
-        env:
-          CLI_VERSION: ${{ needs.context.outputs.cli-version }}
-        run: |
-          if [ -n "$CLI_VERSION" ]; then echo "session-image=telorun/node:${CLI_VERSION}-slim" >> "$GITHUB_OUTPUT"; fi
-
-      - name: Build & push k8s-runner
-        if: steps.imgtags.outputs.version != ''
-        uses: $/.github/actions/build-scan-push-image
-        with:
-          context: .
-          file: apps/k8s-runner/Dockerfile
-          target: production
-          # Empty when no CLI was released, and an empty `build-args` line is
-          # ignored by buildx — so the Dockerfile's default applies.
-          build-args: |
-            ${{ steps.session.outputs.session-image && format('TELO_SESSION_IMAGE={0}', steps.session.outputs.session-image) || '' }}
-          tags: ${{ steps.imgtags.outputs.tags }}
-          repository: telorun/k8s-runner
 
   # The web build of Studio, the image Telo Cloud serves at `studio.telo.run` — the
   # `apps/studio` unit's `docker` row, on GHCR.
@@ -605,9 +479,8 @@ jobs:
       needs.context.result == 'success' &&
       needs.context.outputs.apps == 'true' &&
       (needs.hub.result == 'success' || needs.hub.result == 'skipped') &&
-      (needs.k8s-runner.result == 'success' || needs.k8s-runner.result == 'skipped') &&
       (needs.studio-web.result == 'success' || needs.studio-web.result == 'skipped')
-    needs: [context, hub, k8s-runner, studio-web]
+    needs: [context, hub, studio-web]
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -50,14 +50,16 @@ export interface Discovery {
     /** The base every path of that generation is relative to; of the address's origin. */
     readonly url: string;
   }[];
+  /** Where the host serves the runner protocol (editor sessions), of the address's origin and ending in `/`; with the feature `sessions`. */
+  readonly runner?: string;
   /** What to call the host. */
   readonly name: string;
   /** The host's own version; for display only. */
   readonly version: string;
   /** The optional parts the host serves. */
-  readonly features: readonly ("projects.create" | "stages.create" | "stages.order" | "stages.protected" | "apps.create" | "archives" | "teloVersions" | "variables" | "variables.erase" | "needs" | "events" | "logs" | "cancel" | "promote" | "rollback" | "redeploy" | "restart" | "suspend" | "scale" | "resources" | "restore" | "purge" | "volumes" | "volumes.move" | "addresses" | "domains" | "baseDomains" | "targets" | "targets.drain" | "tokens" | "trusts" | "defaultPlacement" | "placements.subscription" | "deploymentState" | "audit" | (string & {}))[];
+  readonly features: readonly ("projects.create" | "stages.create" | "stages.order" | "stages.protected" | "apps.create" | "archives" | "teloVersions" | "variables" | "variables.erase" | "needs" | "events" | "logs" | "cancel" | "promote" | "rollback" | "redeploy" | "restart" | "suspend" | "scale" | "resources" | "restore" | "purge" | "volumes" | "volumes.move" | "addresses" | "domains" | "baseDomains" | "targets" | "targets.drain" | "sessions" | "tokens" | "trusts" | "defaultPlacement" | "placements.subscription" | "deploymentState" | "audit" | (string & {}))[];
   /** The types of version a deployment may name. */
-  readonly versionTypes: readonly ("archive" | "oci" | (string & {}))[];
+  readonly versionTypes: readonly ("archive" | "oci" | "source" | (string & {}))[];
   /** How to obtain a credential, in the host's order of preference; a client takes the first type it can use and skips types it does not know. */
   readonly authorization: readonly Authorization[];
 }
@@ -480,6 +482,8 @@ export interface Environment {
   /** Null where the host fixes them. */
   readonly timeouts: Timeouts | null;
   readonly suspended: boolean;
+  /** Why it is suspended: `requested` by `suspend`, `restored` by a restore, `finished` because its app ended by itself on a desktop and the user closed it. Null exactly when `suspended` is false. */
+  readonly suspendedReason: "requested" | "restored" | "finished" | (string & {}) | null;
   readonly health: "unknown" | "healthy" | "degraded" | "missing" | (string & {});
   readonly healthCheckedAt: Timestamp | null;
   /** Whether what runs has the instances asked for. */
@@ -581,8 +585,16 @@ export interface OciVersion {
   readonly integrity: string | null;
 }
 
+/** A source archive of the project, built by the deployment's telo. */
+export interface SourceVersion {
+  readonly type: "source";
+  readonly digest: Digest;
+  /** The application archive built from it, null until it is built. */
+  readonly archive: Digest | null;
+}
+
 /** What is deployed. */
-export type Version = ArchiveVersion | OciVersion;
+export type Version = ArchiveVersion | OciVersion | SourceVersion;
 
 export interface ArchiveVersionChoice {
   readonly type: "archive";
@@ -599,8 +611,13 @@ export interface OciVersionChoice {
   readonly integrity?: string;
 }
 
+export interface SourceVersionChoice {
+  readonly type: "source";
+  readonly digest: Digest;
+}
+
 /** A version, as a request names it. */
-export type VersionChoice = ArchiveVersionChoice | OciVersionChoice;
+export type VersionChoice = ArchiveVersionChoice | OciVersionChoice | SourceVersionChoice;
 
 /** A runtime, as a request names it. */
 export interface RuntimeChoice {
@@ -616,12 +633,13 @@ export interface ImageArtifact {
   readonly digest: Digest;
 }
 
-/** An executable of the signed release. */
+/** The `cli` file of the signed release for one operating system, one per file it lists. */
 export interface BinaryArtifact {
   readonly type: "binary";
   readonly file: string;
   readonly os: string;
   readonly arch: string;
+  /** `gnu` or `musl` for linux, null for any other operating system. */
   readonly libc: string | null;
   /** 64 lowercase hex digits. */
   readonly sha256: string;
@@ -691,6 +709,12 @@ export interface Diagnostic {
   readonly severity?: string;
   readonly code?: string;
   readonly message: string;
+  /** Where it is: a `/`-separated path relative to the version's tree as the build was given it, never absolute and never holding `..`. With `line` and `column`, or none of them. */
+  readonly file?: string;
+  /** 1-based. */
+  readonly line?: number;
+  /** 1-based. */
+  readonly column?: number;
 }
 
 /** Why a deployment failed. */
@@ -1194,6 +1218,8 @@ export interface Target {
   readonly name: DisplayName;
   /** Null until an agent enrolled or one was named. */
   readonly driver: string | null;
+  /** Whether its driver keeps each environment and session apart from every other and from the machine; null until an agent said. */
+  readonly isolated: boolean | null;
   /** Validated by the driver's `settingsSchema`. */
   readonly settings: Readonly<Record<string, unknown>>;
   /** What the driver reports of the machine or cluster. */
@@ -1208,7 +1234,7 @@ export interface Target {
   readonly status: "unverified" | "ready" | "failing" | (string & {});
   readonly checkedAt: Timestamp | null;
   readonly checks: readonly TargetCheck[] | null;
-  /** By name: `logs`, `routing`, `storage`. */
+  /** By name: `logs`, `routing`, `storage`, `sessions` (whether it takes editor sessions; `sessions_unavailable`), `shares` (whether it routes the hosts of shared runs to a share relay; `shares_unavailable`), `desktopHost` (whether it runs desktop apps; `desktop_host_unavailable`), `machinePorts` (whether a need with no base domain is given a port of the machine; unavailable where only hosts are answered, its message saying what to configure). */
   readonly capabilities: Readonly<Record<string, TargetCapability>>;
   /** What it runs. */
   readonly platform: {
@@ -1238,6 +1264,8 @@ export interface Target {
   readonly drain: TargetDrain | null;
   /** Addresses it still forwards, what `listForwards` lists: each until it has led elsewhere for longer than the longest time an answer for it may be kept, plus 30 seconds, and a port of the machine until the target is deleted. */
   readonly forwarding: number;
+  /** With the feature `sessions`. */
+  readonly sessions?: TargetSessions;
 }
 
 /** Targets. */
@@ -1273,6 +1301,8 @@ export interface UpdateTarget {
   readonly allowedProjectIds?: readonly Id[] | null;
   readonly grants?: readonly "prepare"[];
   readonly update?: "automatic" | "manual";
+  /** Needs the feature `sessions`. */
+  readonly sessions?: SetTargetSessions;
 }
 
 /** A test that was asked for; the target's `checkedAt` passes `requestedAt` when it is over. */
@@ -1406,14 +1436,14 @@ export interface OidcTrust {
   readonly name: DisplayName;
   /** Exactly the token's `iss`. */
   readonly issuer: string;
-  /** Each claim and the values it may have, exactly. */
+  /** Each claim and the values it may have, exactly; with none, every token of the issuer. */
   readonly claims: Readonly<Record<string, readonly string[]>>;
   /** The issuer's keys (RFC 7517), for one the host cannot reach; its discovery document when left out. */
   readonly jwks?: Readonly<Record<string, unknown>>;
   /** PEM certificates the issuer's must chain to. */
   readonly ca?: string;
   readonly role: Role;
-  /** Every project when left out. */
+  /** Every project when left out; none when empty. */
   readonly projects?: readonly Id[];
   /** Every stage when left out; naming a protected one admits it. */
   readonly stages?: readonly Id[];
@@ -1520,6 +1550,38 @@ export interface ForwardPage {
   readonly nextCursor: string | null;
 }
 
+/** How many editor sessions a target takes. */
+export interface TargetSessions {
+  /** The most that run there at once; 0 takes none. Lowering it stops none. */
+  readonly max: number;
+  /** Those running there now. */
+  readonly running: number;
+}
+
+export interface SetTargetSessions {
+  /** The most that run there at once; 0 takes none, and lowering it stops none. */
+  readonly max: number;
+}
+
+/** An editor session placed on a target. */
+export interface TargetSession {
+  /** The session's id, the first label of its hosts. */
+  readonly id: string;
+  readonly workspace: string;
+  /** The account that holds it. */
+  readonly owner: Principal;
+  readonly status: "starting" | "running" | "suspended" | "failed" | (string & {});
+  readonly createdAt: Timestamp;
+  readonly lastActiveAt: Timestamp;
+}
+
+/** Sessions on a target. */
+export interface TargetSessionPage {
+  readonly items: readonly TargetSession[];
+  /** The cursor of the next page, null on the last. */
+  readonly nextCursor: string | null;
+}
+
 /** What each request sends and is answered, by its id. A stream's bytes are `text/event-stream`. */
 export interface RequestShapes {
   readonly discover: { readonly body: undefined; readonly response: Discovery };
@@ -1603,6 +1665,7 @@ export interface RequestShapes {
   readonly undrainTarget: { readonly body: undefined; readonly response: Target };
   readonly listTargetEnvironments: { readonly body: undefined; readonly response: TargetEnvironmentPage };
   readonly listForwards: { readonly body: undefined; readonly response: ForwardPage };
+  readonly listTargetSessions: { readonly body: undefined; readonly response: TargetSessionPage };
   readonly listBaseDomains: { readonly body: undefined; readonly response: BaseDomainPage };
   readonly createBaseDomain: { readonly body: CreateBaseDomain; readonly response: BaseDomain };
   readonly getBaseDomain: { readonly body: undefined; readonly response: BaseDomain };

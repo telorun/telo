@@ -1,0 +1,33 @@
+{{/* Refusals the values schema cannot state: a value that contradicts another, or the release's place. */}}
+{{- if .Values.agent }}
+{{- fail "agent.resources, agent.nodeSelector and agent.tolerations are top-level values now: write resources, nodeSelector and tolerations." }}
+{{- end }}
+{{- if eq (empty .Values.enrollment.token) (empty .Values.enrollment.existingSecret) }}
+{{- fail "set exactly one of enrollment.token and enrollment.existingSecret: the token `telo deploy targets enroll` printed, or a Secret of this namespace that holds it." }}
+{{- end }}
+{{- if gt (len .Release.Name) 40 }}
+{{- fail (printf "the release name %q is longer than 40 characters: the objects named after it add suffixes." .Release.Name) }}
+{{- end }}
+{{- $prefix := .Values.namespacePrefix }}
+{{- if or (has .Release.Namespace (list (printf "%s-state" $prefix) (printf "%s-closures" $prefix) (printf "%s-edge" $prefix) (printf "%s-check-a" $prefix) (printf "%s-check-b" $prefix) (printf "%s-check-c" $prefix))) (hasPrefix (printf "%s-app-" $prefix) .Release.Namespace) (hasPrefix (printf "%s-session-" $prefix) .Release.Namespace) }}
+{{- fail (printf "the release namespace %q is a name the agent makes namespaces under (prefix %q): install into another namespace, or set namespacePrefix." .Release.Namespace $prefix) }}
+{{- end }}
+{{- $gatewayLayer := or (eq .Values.routing.mode "gateway") (and .Values.gateway.name (eq .Values.routing.mode "auto")) }}
+{{- if and (eq .Values.routing.mode "gateway") (not .Values.gateway.name) }}
+{{- fail "routing.mode gateway needs gateway.name: the Gateway routes attach to." }}
+{{- end }}
+{{- if and .Values.routing.ingressTlsSecret $gatewayLayer }}
+{{- fail "routing.ingressTlsSecret is for Ingress: under a Gateway the Gateway's listener holds the certificate." }}
+{{- end }}
+{{- if and .Values.certificates.external (or .Values.certificates.http01Issuer .Values.certificates.dns01Issuer .Values.certificates.internalIssuer) }}
+{{- fail "certificates.external means certificates are held outside Telo: name no certificates.*Issuer beside it." }}
+{{- end }}
+{{- if and .Values.gateway.create (or (not .Values.gateway.name) (not .Values.gateway.className)) }}
+{{- fail "gateway.create needs gateway.name and gateway.className: the Gateway the chart makes and the class it is of." }}
+{{- end }}
+{{- with .Values.controlPlane.upstream }}
+{{- $upstream := tpl . $ }}
+{{- if not (regexMatch "^http://[^/?#@]+:[0-9]+$" $upstream) }}
+{{- fail (printf "controlPlane.upstream %q is not http://<service>.%s.svc:<port>: a Service of the release namespace the control plane listens behind." $upstream $.Release.Namespace) }}
+{{- end }}
+{{- end }}

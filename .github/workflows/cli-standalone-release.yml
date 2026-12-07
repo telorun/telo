@@ -1,8 +1,7 @@
 name: Release standalone CLI
 
-# Builds the single-file `telo` executable for every target that has an official
-# Node runtime, wraps each one in a native installer, and publishes the set as a
-# GitHub Release.
+# Builds the single-file `telo` executable for every target, wraps each one in a
+# native installer, and publishes the set as a GitHub Release.
 #
 # Called by the branch's Publish workflow on every channel that released a CLI
 # (a candidate included), with the release's `version` and `tag`; it builds the
@@ -29,9 +28,9 @@ name: Release standalone CLI
 # and a final or patch as latest unless a higher release already is
 # (`scripts/release-promote.mjs`).
 #
-# linux arm64 musl has no official Node runtime, so no binary: its archive
-# `telo-<version>-linux-arm64-musl-node.tar.gz` holds the bundled CLI, esbuild and the
-# browser entries, started by the host's Node (`node-archive`).
+# A musl executable starts on a bare musl system: its Node runtime is compiled from
+# source with libstdc++ and libgcc linked in (`cli/nodejs/scripts/build-musl-runtime.mjs`),
+# since every runtime nodejs.org publishes for musl needs one of them installed.
 #
 # THE RELEASE IS SIGNED BEFORE IT IS PUBLISHED. Once every archive is attached, `sign`
 # (environment `release-signing`) writes `release.dsse.json` over the CLI archives and the
@@ -46,11 +45,11 @@ name: Release standalone CLI
 # one asset per target, and listed in the same `checksums.txt`. The CLI does not
 # carry it: `telo run` downloads it on first use and checks it against that file.
 #
-# A build runs on the runner its target needs: macOS signing needs macOS, and a
-# Windows installer needs Windows. Everything else cross-builds, because nothing
-# here compiles native code — the Node runtime and esbuild's executable are
-# downloaded prebuilt for the target, and the blob injected into the runtime is
-# platform-independent.
+# A build runs on the runner its target needs: macOS signing needs macOS, a
+# Windows installer needs Windows, and a musl target compiles its Node runtime on
+# a runner of its own architecture. Everything else cross-builds: the Node runtime
+# and esbuild's executable are downloaded prebuilt for the target, and the blob
+# injected into the runtime is platform-independent.
 #
 # Run by hand (`workflow_dispatch`, from the release branch) for a release already tagged whose
 # Publish run did not finish here; `admit` refuses a tag that branch did not release.
@@ -129,17 +128,23 @@ jobs:
       matrix:
         include:
           # `smoke` is how the built binary can be executed HERE: `native` when
-          # the runner is that target, `alpine` for the musl build, which needs
+          # the runner is that target, `alpine` for a musl build, which needs
           # a musl userland, and absent for a cross-built target no runner can
-          # load — `verify` and the install scripts cover those.
+          # load — `verify` and the install scripts cover those. `runtime: musl`
+          # compiles the Node runtime the binary is injected into.
           - target: linux-amd64-gnu
             os: ubuntu-22.04
             smoke: native
           - target: linux-amd64-musl
             os: ubuntu-22.04
             smoke: alpine
+            runtime: musl
           - target: linux-arm64-gnu
             os: ubuntu-22.04
+          - target: linux-arm64-musl
+            os: ubuntu-22.04-arm
+            smoke: alpine
+            runtime: musl
           - target: darwin-amd64
             os: macos-latest
           - target: darwin-arm64
@@ -181,12 +186,21 @@ jobs:
           TELO_RELEASE_BUILD: "1"
         run: pnpm --filter "@telorun/cli..." build
 
+      # Node compiled in Alpine for this runner's architecture, naming musl's libc
+      # alone; the script refuses any other result. It takes most of the job.
+      - name: Build the musl Node runtime
+        if: matrix.runtime == 'musl'
+        run: node cli/nodejs/scripts/build-musl-runtime.mjs --out "$RUNNER_TEMP/musl-runtime"
+
       - name: Build standalone binary
+        shell: bash
         env:
           # This binary IS the release, and says so: `telo package` lets only a
           # released telo stand a downloaded carrier around an application.
           TELO_RELEASE_BUILD: "1"
-        run: pnpm --filter @telorun/cli exec node scripts/build-standalone.mjs --target ${{ matrix.target }} --out ../../dist-standalone
+          TARGET: ${{ matrix.target }}
+          RUNTIME: ${{ matrix.runtime == 'musl' && format('{0}/musl-runtime/node', runner.temp) || '' }}
+        run: pnpm --filter @telorun/cli exec node scripts/build-standalone.mjs --target "$TARGET" --out ../../dist-standalone ${RUNTIME:+--runtime "$RUNTIME"}
 
       # The binary is the deliverable; the installers wrap it. Each one only has
       # to put `telo` on PATH, so they are built from the same file rather than
@@ -244,18 +258,15 @@ jobs:
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"
           PATH=/usr/bin:/bin "$BIN" --version
 
-      # The musl binary names `/lib/ld-musl-x86_64.so.1` as its interpreter, so
+      # A musl binary names `/lib/ld-musl-<arch>.so.1` as its interpreter, so
       # a glibc runner cannot load it at all: the kernel refuses the exec and
       # the shell reports the BINARY as `No such file or directory`, which reads
-      # as a build that produced no file. Alpine is the shell that can see it,
-      # and it carries no Node either. `libstdc++` because the official musl
-      # runtime is linked against it and a bare Alpine has neither it nor
-      # `libgcc_s` — the install scripts say so too.
+      # as a build that produced no file. A bare Alpine is the shell that can see
+      # it, with no Node, libstdc++ or libgcc_s: a library the binary still
+      # needed fails here.
       - name: Smoke test (musl)
         if: matrix.smoke == 'alpine'
-        run: |
-          docker run --rm -v "$PWD/dist-standalone:/telo" alpine:3.20 \
-            sh -c 'apk add --no-cache libstdc++ >/dev/null && /telo/telo --version'
+        run: docker run --rm -v "$PWD/dist-standalone:/telo" alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc /telo/telo --version
 
       # The packaged formats, and only those. A release asset is named by its
       # BASENAME, and the bare `telo` / `telo.exe` are named for no target — so
@@ -384,97 +395,34 @@ jobs:
           path: desktop-host-dist/*
           if-no-files-found: error
 
-  # The platform no single-file executable exists for: the CLI bundled into a directory
-  # the host's Node starts, `telo-<version>-linux-arm64-musl-node/telo.mjs`.
-  node-archive:
-    name: Build (linux-arm64-musl-node)
-    needs: admit
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
-          persist-credentials: false
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-
-      # codeql[actions/cache-poisoning/poisonable-step] a hand run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build workspace
-        env:
-          TELO_RELEASE_BUILD: "1"
-        run: pnpm --filter "@telorun/cli..." build
-
-      - name: Build the archive
-        env:
-          TELO_RELEASE_BUILD: "1"
-        run: pnpm --filter @telorun/cli exec node scripts/build-standalone.mjs --node-directory --target linux-arm64-musl --out ../../dist-standalone
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: telo-linux-arm64-musl-node
-          path: dist-standalone/*.tar.gz
-          if-no-files-found: error
-
-  # Run where it is for: an arm64 musl userland whose only telo is the archive's.
-  verify-node-archive:
-    name: Verify install (linux-arm64-musl-node)
-    needs: node-archive
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - name: Download linux-arm64-musl-node
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: telo-linux-arm64-musl-node
-          path: artifacts
-
-      - name: Run it with the host's Node
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          docker run --rm -v "$PWD/artifacts:/artifacts" -e VERSION node:24-alpine sh -c '
-            set -eu
-            tar xzf "/artifacts/telo-$VERSION-linux-arm64-musl-node.tar.gz" -C /opt
-            out=$(node "/opt/telo-$VERSION-linux-arm64-musl-node/telo.mjs" --version)
-            [ "$out" = "$VERSION" ] || { echo "unexpected: $out"; exit 1; }
-            "/opt/telo-$VERSION-linux-arm64-musl-node/esbuild" --version
-          '
-
   # The only place "no Node.js installed" is a fact rather than an assumption:
   # images that have never had it. macOS and Windows have no such image, so their
   # equivalent is the PATH-stripped smoke test in the build job.
   verify:
-    name: Verify install (${{ matrix.image }})
+    name: Verify install (${{ matrix.image }}, ${{ matrix.target }})
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - image: debian:trixie-slim
             target: linux-amd64-gnu
+            runner: ubuntu-latest
             install: dpkg -i /artifacts/*.deb
           - image: rockylinux:9
             target: linux-amd64-gnu
+            runner: ubuntu-latest
             install: rpm -i --nodeps /artifacts/*.rpm
-          # `libstdc++` is what the musl runtime is linked against, and a bare
-          # Alpine carries neither it nor `libgcc_s`; without it the binary
-          # fails to relocate. Installing it is not installing Node — the check
-          # below still refuses an image that has one.
-          - image: alpine:3.20
+          # Nothing is installed but the archive: no libstdc++ or libgcc_s either.
+          - image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
             target: linux-amd64-musl
-            install: apk add --no-cache libstdc++ && tar xzf /artifacts/*.tar.gz -C /usr/local/bin --strip-components=1
+            runner: ubuntu-latest
+            install: tar xzf /artifacts/*.tar.gz -C /usr/local/bin --strip-components=1
+          - image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+            target: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+            install: tar xzf /artifacts/*.tar.gz -C /usr/local/bin --strip-components=1
     steps:
       - name: Download ${{ matrix.target }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -490,6 +438,62 @@ jobs:
             ! command -v node >/dev/null || { echo "image unexpectedly carries node"; exit 1; }
             ${{ matrix.install }}
             telo --version
+          '
+
+  # A native file of a module on `libc: musl` may need nothing but musl's libc, because
+  # that is all the musl runtime itself needs (`kernel/specs/module-artifact.md` §2.1).
+  # The one stdlib module that stages such a file is SQLite, so the built musl `telo`
+  # opens an in-memory database where nothing is installed — no Node.js, libstdc++ or
+  # libgcc_s — for each architecture the CLI builds for musl. A native file naming
+  # another library fails here with the linker's own message.
+  verify-sqlite:
+    name: SQLite on bare Alpine (${{ matrix.target }})
+    needs: [build, admit]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-amd64-musl
+            runner: ubuntu-latest
+          - target: linux-arm64-musl
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.admit.outputs.commit || inputs.tag }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      # The module's controller is bundled from source when it is first loaded, which
+      # needs better-sqlite3's JavaScript; the addon itself is staged by the musl `telo`.
+      # codeql[actions/cache-poisoning/poisonable-step] a hand run is admitted only from a release/* branch for a tag that branch released, so this runs reviewed release code, and no job here restores or saves a cache.
+      - name: Install the module's build dependencies
+        run: pnpm install --frozen-lockfile --filter "@telorun/sqlite-build..." --filter "@telorun/assert-build..."
+
+      - name: Download ${{ matrix.target }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: telo-${{ matrix.target }}
+          path: artifacts
+
+      - name: Open an in-memory database where nothing is installed
+        run: |
+          set -euo pipefail
+          mkdir bin
+          tar xzf artifacts/*.tar.gz -C bin --strip-components=1
+          docker run --rm -v "$PWD/bin:/telo:ro" -v "$PWD:/repo" -e HOME=/tmp alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc sh -c '
+            set -eu
+            ! command -v node >/dev/null || { echo "image unexpectedly carries node"; exit 1; }
+            cd /repo
+            /telo/telo run modules/sqlite/tests/command-rowcount.yaml
           '
 
   # A packaged APPLICATION is the second thing this binary is for, and its two
@@ -542,7 +546,7 @@ jobs:
 
   release:
     name: Attach binaries to the draft release
-    needs: [build, desktop-host, verify, package-app, node-archive, verify-node-archive]
+    needs: [build, desktop-host, verify, verify-sqlite, package-app]
     runs-on: ubuntu-latest
     permissions:
       contents: write # zizmor: ignore[excessive-permissions] attaches the installers to the draft release

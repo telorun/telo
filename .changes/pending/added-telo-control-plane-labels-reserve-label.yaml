@@ -1,0 +1,7 @@
+units:
+  apps/control-plane: Added
+body: "`telo-control-plane labels reserve [<label>…] [--input <file|->]` holds labels,
+  one per line, as minted ones are, so no environment, session, share or edge host is
+  ever made of them: the ids a runner issued before this control plane served them are
+  reserved once, and the command is safe to run again. It audits `label.reserved` per
+  write that held a new label."

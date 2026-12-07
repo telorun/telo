@@ -10,7 +10,7 @@ use hyper::body::Incoming;
 use hyper::client::conn::{http1, http2, TrySendError};
 use hyper::header::{HeaderValue, HOST};
 use hyper::http::uri::PathAndQuery;
-use hyper::{Method, Request, Response, Uri, Version};
+use hyper::{Method, Request, Response, StatusCode, Uri, Version};
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use tokio::time::{sleep, timeout, timeout_at, Instant};
 
@@ -61,6 +61,12 @@ impl HttpClient {
     /// chooses it; `http` is HTTP/1.1.
     pub fn tcp(tls: Option<ClientTls>, egress: EgressPolicy) -> Self {
         Self::over(Connector::Tcp { tls, egress })
+    }
+
+    /// In plain HTTP/1.1 over TCP to `host` and `port`, whatever a URL names: the address a URL's host is
+    /// reached at inside a network where it is answered without TLS.
+    pub fn plain(host: impl Into<String>, port: u16) -> Self {
+        Self::over(Connector::Plain { host: host.into(), port })
     }
 
     /// Over the Unix socket at `path`, whatever host a URL names.
@@ -116,6 +122,11 @@ impl HttpClient {
                     let (head, body) = response.into_parts();
                     let body = IncomingBody::new(body, deadlines.idle, until);
                     let body = match connection {
+                        // Its task hands the connection over to `Upgraded::of`, and ends.
+                        Connection::Http1(connection) if head.status == StatusCode::SWITCHING_PROTOCOLS => {
+                            connection.driver.let_go();
+                            body
+                        }
                         Connection::Http1(connection) => {
                             let pool = Arc::clone(&self.pool);
                             body.then(move || {
@@ -194,7 +205,7 @@ async fn http1_connection(io: Io) -> Result<Http1Connection, TransportError> {
         .handshake(io)
         .await
         .map_err(|err| TransportError::exchange("The HTTP/1.1 connection", &err))?;
-    Ok(Http1Connection { sender, driver: driven(connection) })
+    Ok(Http1Connection { sender, driver: driven(connection.with_upgrades()) })
 }
 
 async fn http2_connection(io: Io) -> Result<Http2Connection, TransportError> {
@@ -218,7 +229,7 @@ fn driven(connection: impl Future<Output = hyper::Result<()>> + Send + 'static) 
     let task = tokio::spawn(async move {
         let _ = connection.await;
     });
-    Driver(task.abort_handle())
+    Driver::new(task.abort_handle())
 }
 
 /// Why a request got no head.

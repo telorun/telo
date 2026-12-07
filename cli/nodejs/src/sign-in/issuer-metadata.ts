@@ -1,13 +1,22 @@
 import { failureCause } from "./request-failure.js";
 import { sameResource } from "./runner-identity.js";
 
-/** The endpoints a sign-in uses, from the issuer's RFC 8414 metadata. */
+/** The endpoints a sign-in uses, from the issuer's RFC 8414 metadata; the last two are optional members there. */
 export interface IssuerEndpoints {
   issuer: string;
   authorizationEndpoint: string;
   tokenEndpoint: string;
-  deviceAuthorizationEndpoint: string;
-  revocationEndpoint: string;
+  deviceAuthorizationEndpoint?: string;
+  revocationEndpoint?: string;
+}
+
+const OPTIONAL_MEMBERS = { deviceAuthorizationEndpoint: "device_authorization_endpoint", revocationEndpoint: "revocation_endpoint" } as const;
+
+/** An optional endpoint a flow needs; throws an `Error` naming the member the issuer's metadata lacks. */
+export function endpointOf(endpoints: IssuerEndpoints, member: keyof typeof OPTIONAL_MEMBERS): string {
+  const value = endpoints[member];
+  if (value === undefined) throw new Error(`${endpoints.issuer}'s metadata has no ${OPTIONAL_MEMBERS[member]}`);
+  return value;
 }
 
 /** RFC 8414 §3: the metadata URL, the well-known segment inserted before an issuer's path. */
@@ -38,16 +47,24 @@ export async function readIssuerEndpoints(
   if (typeof document.issuer !== "string" || !sameResource(document.issuer, issuer)) {
     throw new Error(`${url} names the issuer ${String(document.issuer)}, not ${issuer}`);
   }
-  const endpoint = (name: string): string => {
+  const optional = (name: string): string | undefined => {
     const value = document[name];
-    if (typeof value !== "string" || !URL.canParse(value)) throw new Error(`${issuer}'s metadata has no ${name}`);
+    if (value === undefined) return undefined;
+    if (typeof value !== "string" || !URL.canParse(value)) throw new Error(`${issuer}'s metadata has a ${name} that is no URL`);
     return value;
   };
+  const endpoint = (name: string): string => {
+    const value = optional(name);
+    if (value === undefined) throw new Error(`${issuer}'s metadata has no ${name}`);
+    return value;
+  };
+  const device = optional("device_authorization_endpoint");
+  const revocation = optional("revocation_endpoint");
   return {
     issuer,
     authorizationEndpoint: endpoint("authorization_endpoint"),
     tokenEndpoint: endpoint("token_endpoint"),
-    deviceAuthorizationEndpoint: endpoint("device_authorization_endpoint"),
-    revocationEndpoint: endpoint("revocation_endpoint"),
+    ...(device === undefined ? {} : { deviceAuthorizationEndpoint: device }),
+    ...(revocation === undefined ? {} : { revocationEndpoint: revocation }),
   };
 }

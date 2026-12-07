@@ -1,0 +1,8 @@
+units:
+  packages/deploy-protocol: Added
+body: "Editor sessions: the feature `sessions`; `Discovery.runner`, where a host serves
+  the runner protocol; `Target.sessions` (`{ max, running }`) and `Target.isolated`;
+  `updateTarget`'s `sessions: { max }`; `listTargetSessions` (`GET
+  targets/{target}/sessions`), a target's sessions with each owner; the target
+  capabilities `sessions` and `desktopHost`, and the outcome codes
+  `sessions_unavailable` and `desktop_host_unavailable`."

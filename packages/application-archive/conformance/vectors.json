@@ -842,6 +842,16 @@
    }
   },
   {
+   "name": "read-source-archive",
+   "links": false,
+   "expectedDigest": "sha256:535f438f3410971aadd2309739566854c5bc5f5982c0ff8a1eb3f815748f69ce",
+   "archive": "H4sIAAAAAAACA+3UvQ7CIBAHcGae4sLsx7W2NWFz8wF8AdJiUqXQwHVojO9u6qJ2cbFNbPgtByzkcvwhbdw6uM6XenMJzrIJICIWWfasiDiuiHnxWg/nSbrLUgbIZtAFUp4h/qLJ9+b+xI0DiLPzjSIhIVkNW23J90KCCL7ckjZu06vGCH7nLFqYjxFPdMf3/O9H+U+KNI/5n8O1tpWE0/ACDm1r6lJR7SxvNKlKkZIcwKpGSzhqY1z8AKIoipbiAbXiSkYADAAA",
+   "expect": {
+    "code": "archive_malformed",
+    "reason": "archive-kind-mismatch"
+   }
+  },
+  {
    "name": "read-not-gzip",
    "links": false,
    "expectedDigest": "sha256:535f438f3410971aadd2309739566854c5bc5f5982c0ff8a1eb3f815748f69ce",
@@ -1890,5 +1900,410 @@
     "reason": "link-through-link"
    }
   }
- ]
+ ],
+ "source": {
+  "valid": [
+   {
+    "name": "minimal-source",
+    "index": {
+     "format": 1,
+     "entry": "src/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     }
+    ],
+    "digest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "tarBytes": 3072,
+    "archive": "H4sIAAAAAAACA+3UvQ7CIBAHcGae4sLsx7W2NWFz8wF8AdJiUqXQwHVojO9u6qJ2cbFNbPgtByzkcvwhbdw6uM6XenMJzrIJICIWWfasiDiuiHnxWg/nSbrLUgbIZtAFUp4h/qLJ9+b+xI0DiLPzjSIhIVkNW23J90KCCL7ckjZu06vGCH7nLFqYjxFPdMf3/O9H+U+KNI/5n8O1tpWE0/ACDm1r6lJR7SxvNKlKkZIcwKpGSzhqY1z8AKIoipbiAbXiSkYADAAA"
+   },
+   {
+    "name": "workspace-with-typescript-lockfile-and-marker",
+    "index": {
+     "format": 1,
+     "entry": "src/apps/hello/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo-workspace.yaml",
+      "text": "release: {}\n"
+     },
+     {
+      "path": "src/package.json",
+      "text": "{\"private\":true}\n"
+     },
+     {
+      "path": "src/pnpm-lock.yaml",
+      "text": "lockfileVersion: '9.0'\n"
+     },
+     {
+      "path": "src/apps/hello/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     },
+     {
+      "path": "src/apps/hello/nodejs/src/index.ts",
+      "text": "export const x = 1;\n"
+     },
+     {
+      "path": "src/apps/hello/bin/run.sh",
+      "text": "#!/bin/sh\n",
+      "executable": true
+     },
+     {
+      "path": "src/zażółć/日本語.txt",
+      "text": "x"
+     }
+    ],
+    "digest": "sha256:38e9628b55c65a449972414bd7c1835195b0f7bec5dce9727a3d1241316ca0e2",
+    "tarBytes": 9216,
+    "archive": "H4sIAAAAAAACA+2YPU7kMBSAU+cUJhQ0TOJ4kokIothuD4DovZkHE8axLdvDhkU0NByBBm1Hg7bblg64CuIYKBSwClpBMRhB3tc4cWc9f+/HDoQaWbUwFcT7VsngHaCU0kmWPa6U0v5KaZE+f3f7KRuPi4DQwAML67gJKF3GIf893CfhKCQk2lWm4S4qSbre/YJ05jAqSWRNlXCtbTIDIVTiQKj4kDciCo/DAPkK9EL8o5aJWcjYzpbsf5Hn//c/ZT3/x0U2Qf99sLryGHM7Q6HRf5VINYV9m3S7tZxCGzvrof6zrOd/nk/Qfy9Aq5VxpFLSOtKSLZJuYiYYrv9PLZ7X/j8v+vV/UozRfx/MazktyXYX9m9ai7rirlYybMDxKXe8DAmRvIGSfO/uB6aGr+i/5tWc733g/M9ezP8sR//9zP+RNvUBdxCVziwA5/oh+i91MxKqmi+98r/V/379Z3mO739e6MK+WwvYAWNrJUuythHTNcwCQ/K/a/pHP5WZW80rWH4SeNX/NHvR/6cM/feBAQHcQkmOsPQP1f9f/Pbq+u/tyc1pcnd2cXf+5/7yd+xa581/2u//C8bw/c8LLSqAIAgySB4AJaLUIgAkAAA="
+   }
+  ],
+  "unpackRefusals": [
+   {
+    "name": "read-application-archive",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+2TvU7DMBDHPfspTjdDOEOaSt5g4gHYEMPRGDXFjqPEqVShvDuygwpUIJZSCeTfYvm+z/I/GOvPuV+tm60pNoNvxfEhIqrKMp1EdHjS1XLvm+3qsqwqASROwDgE7gXRMZb8uNwf4UUC4JPvHQfUoM7i9XFsbLjZoQakQi2oIEx27jrbrDg0vkUNMRMAW3YmRt4aa32KA8Ct6Yc5ClUR8yXAlGqYNvSpMnfdRTDWFzt2dq7vfD1aM6CG+1Rm7gCAHYf11znfjgCAz01bv2Xtx06+SQI8yEmKjPj0pL/U4yf902J5oH9Vqaz/kxBFouEu/oDrd51IZwLXHFhLgCgvDUlcWTKZTCbzX3gF3hl3+wAMAAA=",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "archive-kind-mismatch"
+    }
+   },
+   {
+    "name": "read-index-not-first",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+3VvQ6CMBAH8M59iktnxQMBk25uPoAv0EBN0H6QtgzE+O6mLhJmxUj6W6532yX3T71rdkEqm41CK/IdiIh1Wb4qIs4rYnV4v+M8z+uiIoBkAYMPwhHETyw5Xe5P3DrTcjjHCzj2veoaETprqJZBtCIITgGM0JLDSSplKUnWJWZ/6+3gGpldvTW/yX89y3+xL4uU/yXcKQC7WKdFYBzyTWylCW5kHJiffg6MPlL8kyRJVuMJF+dSigAMAAA=",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-not-first"
+    }
+   },
+   {
+    "name": "read-no-entry",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA2NgGAWjYBSMVAAALq+17wAEAAA=",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-missing"
+    }
+   },
+   {
+    "name": "read-path-outside-source",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+3WwY7CIBAGYM48xYSzq0Ntuwm3vfkAvsCkYtKVQkMx0Rjf3dSL2osXrVHnuwxwIZPMT0jWhZ8ubGNlp/9d8OIJEBHLPD9XRBxWxKK8rPtznc3zTACKEWy7RFEgPqLJ6+bexEECqHWIDSVlQE/6rfUp7pUB1cVqlqwL0z01TsmjFOzDUNvOdk++427+UQ/yjzovOf9j2HEEvtrNE/+q/Be/g/zrMis4/2PY1H5lYNlPwF/burqiVAcvG5toRYmMBPDUWAML61zgDwBjjH2KE2CxLakAEAAA",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-outside-source"
+    }
+   },
+   {
+    "name": "read-path-in-node_modules",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+2WsU7EMAxAM+crrMxwdXttT8rGxgewI6sNUiGJT0kq3Qnx76gMgLqwcJU4/BYnWSLLebGL83ybeU6D2z1njuoCICL2bfsREXEdEbv+a72c182+bRSg2oA5F0oK8TeS/J7cH+FVA5gnToGKsVDfLFsXSzobCyanoSrO8+5MwRv9ppVwZSwlpiry6B4Dj7N3uTpt7j/WK//32In/m3ASBf69/59f/IXu+Ln/H1b+133Tif9b8DLF0cLD8gLujkc/DVQmjjq4QiMVshogUnAW7p33LAOAIAjCtfAO8wviBgAQAAA=",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-excluded"
+    }
+   },
+   {
+    "name": "read-path-in-.telo",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+2WwWrDMAxAffZXCJ+3RE6TFHzrbR+wHxCpC1kdOzgutIz9e3EP7chllzVjrd5Fli9GSE84WRdep3CInS0+puDFHUBEbOv6EhFxHhGb9nbO97pa1ZUAFAtwmBJFgfgbRX4v7p/wKQHULsSBkjKgX3JqfYonZUBNsSuTdaE40eCU/JKCeTByi6kscpfL453e+NF/1DP/da1b9n8JjqzA0/t/XfF/5X+znvvfVg37vwT73m8NvOcJ2Iyj6ztKffBysIm2lMhIAE+DNfBmnQv8AWAYhnkUzsLeggAAEAAA",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-excluded"
+    }
+   },
+   {
+    "name": "read-path-in-.git",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+2WwW7CMAxAc85XWDlvrVvaTsptNz6AH7BKNhXSBKVGAiH+feoO29QLFyiC+V3s5GJZ9ovCzsfXIe5T67LNEIO6AYiITVV9R0ScRsS6+c3H+6JcVKUCVDOwH5iSQrxGk3+bexBOGsB8xNQTGwvFy3h0gdPRWDBDanN2PmZH6r3RZ62EJ2McMeXZZ8f54VY1LvqPxcT/olw04v8cHESBf+//zxN/L//rt6n/TVmL/3Ow7cLawmrcgPfdznctcReD7h3TmpisBgjUOwtL532UD4AgCMKz8AWi9s5CABAAAA==",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-excluded"
+    }
+   },
+   {
+    "name": "read-link",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+2USwrCMBBAs84phqz9TNOPkJ07D+AFQhuhmiYlTcEi3l3qRu2mG1uw5m3msxmG5I1X2q4b27pcbc6NNWQCEBGzJHlGRBxGxDR75X0/4nHCCSCZgbbx0hHEbyz5vtyPcKMA7GRdJT0TEK36UhnvOiaANS7feqXtppOVZvROSWBhfDzxRDPG/d8N/I8yngb/5+BSmkLAsf8B+7rWZS59aQ2tlJeF9FJQACMrJeCgtLbhACzR/+vEM0b9H+YRR4wJ8KkPU/A/EAj8MQ8yfP7KAA4AAA==",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "link-not-allowed"
+    }
+   },
+   {
+    "name": "read-path-traversal",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+2WvQrCMBCAM+cpjsxar/+Qzc0H8AVCG6GaJiWNoIjvLnVQ6eKiFfW+5S5ZjuPuCwnauHnv9r7S0bZ3lr0BRMQiy64REccRMS/u+XAfJ2mWMEA2Afs+KM8QX9HkY3NfwokDiI3zrQpCQjwbjtoGfxQSRO+rRdDGRUfVGsHPnBE/xjDiKFoc3lnjqf8Yj/zHtETyfwoOpMDf+3974j/lf16O/I+LJCf/p2DX2FrCetiAZdeZplKhcZa3OqhaBSU5gFWtlrDSxjj6ABAEQfwKF61wYZoAEAAA",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-dotdot-segment"
+    }
+   },
+   {
+    "name": "read-index-unknown-format",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+3UvQ7CIBAHcGae4sLsxxXbmrC5+QC+AGkxqfLRAB0a47ubuqhdXGwTG37LAQu5HH+i0m4dXOcrtbkEZ8kEEBHLPH9WRBxXxKJ8rYfzjO9yTgDJDLoQpSeIv2jyvbk/caMA7Oy8kZEJ4Kthq2z0PRPAgq+2UWm36aXRjN4pSRbmY8QT3fE9//tR/rOSFyn/c7g2thZwGl7AoW11U8nYOEuNirKWUQoKYKVRAo5Ka5c+gCRJkqV4ANvZoRwADAAA",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-format-unsupported"
+    }
+   },
+   {
+    "name": "read-index-entry-missing",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+3TvQrCMBAH8Mx5iiOz1uunkM3NB/AFQhuxmiYlvQ5FfHdpF8VNsAVLfsslWcJx9ydt3LZzvS91dO2cZTNARCyybKqI+FkR8/3rPL7HSZqlDJAtoO9IeYb4iybfm/sTdw4gzs43ioSEeDNetSU/CAmi8+XO0UX7aFCNEfzBWbAu44hJGzdNeKY/vs9/XCR5yP8SbrWtJJzGDTi0ralLRbWzvNGkKkVKcgCrGi3hqI1xIf9BEARr8QQnTHZlAAwAAA==",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-invalid"
+    }
+   },
+   {
+    "name": "read-index-entry-outside-source",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+3UvQ6DIBAHcGae4sLcj9OqTdi69QH6AheliS0CQRxM03dv7GLj0qWa1PBbDljI5fgTlLbb1na+VLtbaw2bASJikWXviojTipgX43o4T9JDljJAtoCuDeQZ4i+a/GzuTzw4gLha31AQEpLNsFUm+F5IEOTcPihtdz01WvAnZ9HKtL4cRzzTHd/zf5zkPynSPOZ/CffaVBIuwws4OafrkkJtDW9UoIoCSQ5gqFESzkprGz+AKIqitXgBj1YIGgAMAAA=",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-invalid"
+    }
+   },
+   {
+    "name": "read-index-extra-member",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+3TsQ7CIBAGYGae4sKs9ai2Jmw6+QC+ALaYVCk09Do0xnc37WDUxcWaaPiWA24gF/jJWD9vfRcKk5xa79gEEBHz1WqsiPhaUWJ+X4/nMl0ucwbIvqBrSQeG+IkhH4f7ERcOII4+1JqEAjkbtsZR6IUC0YZiQcb6pNe1FWPv0FWWtmMXE5lhgoJfOYt+1NMTT3THu/xjtn7Jv8zTLOb/G86VKxXshx+waRpbFZoq73htSJeatOIATtdGwc5Y62PQoyiK/sUN+VED7gAMAAA=",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-not-canonical"
+    }
+   },
+   {
+    "name": "read-index-compact-json",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+3TvQrCMBAH8Mx9ipBZ6/XLQjY3H8AXONoI1TQpyXUo4ruLOqhdXGzBkt9ycBnCcfcnpe3a295VKj55a9gEAAC2ef6oADCuAK+3Zz9Js6xkHNgMek/oGMAvhnwf7k9cxNG6FknIZCWUITcIKbyrNqS0jQdstbiyYLE+Vj3RH1/zX5Sj/CfbtAj5n8O5MbXkh/sF7LpONxVSY03UKsIaCWXEucFWSb5XWtsoBCYIgmAhbuHl+wwADAAA",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-not-canonical"
+    }
+   },
+   {
+    "name": "read-index-lone-surrogate",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "archive": "H4sIAAAAAAACA+3TvQ7CIBAHcGae4sKs9Vr7YdjcfABHF9JiUqXQUJrYGN/dtIvaxcU2qeG3HBwDucDfSWXWjWltLoNLYzSZACJiGsdDRcRxRcyy17rvh9E2TgggmUHbOGEJ4i+GfB9uIe4UgJ2NrYRjHMJVv5Xa2Y5xYI3NN04qE3SiUmw4u/X9U1vsEBl9UOIt28cTT3TH1/wn4/yHaeTzP4trqQsOx/4H7OtalblwpdG0kk4UwglOAbSoJIeDVMr4vHue5/2LJ2sx6QAADAAA",
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-invalid"
+    }
+   },
+   {
+    "name": "bound-entries",
+    "expectedDigest": "sha256:dbce9bb32fd872e854c7ab9777028e03ba016e1d65b696e26b9c3ed69a767d97",
+    "bounds": {
+     "maxEntries": 2
+    },
+    "archive": "H4sIAAAAAAACA+2UsY7CMAyGM+cprMwcOG0pUjY2HoAXsEpOKpcmVZoOCPHuqCxAFxZa6cDf8idZLMv+kqwLP13oY2WXxy54MQGIiGVR3BIRx4m4Lu/n4V1neZEJQDEDfZcoCsR3NPnY3D/hLAHUb4gNJWVAL4ar9SmelAHVxWqVrAvLEzVOyYsUzIfxNOKJarz2fzPyX5fZmv2fg7/aHwzshw3Ytq2rK0p18LKxiQ6UyEgAT401sLPOBf4APtH/nqat8dJ/1CP/Mdc5+z8HxAowDMN8JVeifoGgABAAAA==",
+    "expect": {
+     "code": "archive_too_large",
+     "reason": "too-many-entries"
+    }
+   },
+   {
+    "name": "digest-mismatch",
+    "expectedDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "archive": "H4sIAAAAAAACA+3UvQ7CIBAHcGae4sLsx7W2NWFz8wF8AdJiUqXQwHVojO9u6qJ2cbFNbPgtByzkcvwhbdw6uM6XenMJzrIJICIWWfasiDiuiHnxWg/nSbrLUgbIZtAFUp4h/qLJ9+b+xI0DiLPzjSIhIVkNW23J90KCCL7ckjZu06vGCH7nLFqYjxFPdMf3/O9H+U+KNI/5n8O1tpWE0/ACDm1r6lJR7SxvNKlKkZIcwKpGSzhqY1z8AKIoipbiAbXiSkYADAAA",
+    "expect": {
+     "code": "archive_digest_mismatch",
+     "reason": "digest-mismatch"
+    }
+   }
+  ],
+  "buildRefusals": [
+   {
+    "name": "build-outside-source",
+    "index": {
+     "format": 1,
+     "entry": "src/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     },
+     {
+      "path": "app/x",
+      "text": "x"
+     }
+    ],
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-outside-source"
+    }
+   },
+   {
+    "name": "build-in-node_modules",
+    "index": {
+     "format": 1,
+     "entry": "src/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     },
+     {
+      "path": "src/node_modules/x",
+      "text": "x"
+     }
+    ],
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-excluded"
+    }
+   },
+   {
+    "name": "build-in-.telo",
+    "index": {
+     "format": 1,
+     "entry": "src/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     },
+     {
+      "path": "src/.telo/x",
+      "text": "x"
+     }
+    ],
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-excluded"
+    }
+   },
+   {
+    "name": "build-in-.git",
+    "index": {
+     "format": 1,
+     "entry": "src/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     },
+     {
+      "path": "src/.git/x",
+      "text": "x"
+     }
+    ],
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-excluded"
+    }
+   },
+   {
+    "name": "build-link",
+    "index": {
+     "format": 1,
+     "entry": "src/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     },
+     {
+      "path": "src/l",
+      "link": "telo.yaml"
+     }
+    ],
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "link-not-allowed"
+    }
+   },
+   {
+    "name": "build-index-path-used-by-a-file",
+    "index": {
+     "format": 1,
+     "entry": "src/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     },
+     {
+      "path": "telo-source.json",
+      "text": "{}"
+     }
+    ],
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "path-duplicate"
+    }
+   },
+   {
+    "name": "build-entry-missing",
+    "index": {
+     "format": 1,
+     "entry": "src/ghost.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     }
+    ],
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-invalid"
+    }
+   },
+   {
+    "name": "build-entry-outside-source",
+    "index": {
+     "format": 1,
+     "entry": "app/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     }
+    ],
+    "expect": {
+     "code": "archive_malformed",
+     "reason": "index-invalid"
+    }
+   },
+   {
+    "name": "build-content-over-bound",
+    "index": {
+     "format": 1,
+     "entry": "src/telo.yaml"
+    },
+    "files": [
+     {
+      "path": "src/telo.yaml",
+      "text": "kind: Telo.Application\nmetadata:\n  name: Hello\n"
+     },
+     {
+      "path": "src/a",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    ],
+    "bounds": {
+     "maxUnpackedBytes": 1000
+    },
+    "expect": {
+     "code": "archive_too_large",
+     "reason": "too-much-content"
+    }
+   }
+  ]
+ }
 }

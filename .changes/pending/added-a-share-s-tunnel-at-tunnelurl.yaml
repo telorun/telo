@@ -1,0 +1,5 @@
+units:
+  packages/runner-protocol: Added
+body: A share's tunnel at `tunnelUrl` speaks tunnel generation 2 (`telo-share-2`); its
+  secondary hosts are those its run announces in the tunnel's `ports` message, at most
+  64 hosts per share.

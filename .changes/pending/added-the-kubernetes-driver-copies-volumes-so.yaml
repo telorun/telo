@@ -1,0 +1,13 @@
+units:
+  apps/agent: Added
+body: "The kubernetes driver copies volumes, so an environment with volumes moves to and
+  from a cluster: each step of a copy runs as a Job copy-<hash> in the environment's
+  namespace, the agent's image with no account token and the claim mounted, reaching
+  only the agent's relay, which passes on that copy's chunks alone under the agent's
+  credential and keeps each record the Job writes in the agent's ledger first. A Job
+  killed mid-round is followed by one that goes on from there, chunks already applied
+  not read again; the final round waits until no instance mounts the claim, an earlier
+  round of a ReadWriteOnce claim runs on its instance's node, and a receiving
+  environment starts once the final round is verified. Environment namespaces gain the
+  NetworkPolicy copies, and the chart's relay policy admits copy pods of environment
+  namespaces."

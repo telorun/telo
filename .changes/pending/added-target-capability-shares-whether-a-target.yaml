@@ -1,0 +1,4 @@
+units:
+  packages/deploy-protocol: Added
+body: Target capability shares (whether a target routes the hosts of shared runs to a
+  share relay) and its outcome code shares_unavailable.

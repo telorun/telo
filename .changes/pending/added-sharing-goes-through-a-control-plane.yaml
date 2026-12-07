@@ -1,0 +1,21 @@
+units:
+  cli: Added
+body: "Sharing goes through a control plane. `telo run --share` takes
+  `--share-control-plane <address>` and `telo shares list|delete` take `--control-plane
+  <address>`; without one the address is `TELO_SHARE_CONTROL_PLANE`, else the only
+  control plane this machine holds an account sign-in to (an OAuth sign-in made with
+  `telo auth login <address>`; deploy tokens and a control plane on this computer —
+  `localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]` — do not count), else the public
+  control plane `https://cp.telo.run`, and more than one candidate is
+  `ERR_SHARE_CONTROL_PLANE_AMBIGUOUS`. telo discovers the control plane as `telo deploy`
+  does, refuses one that serves no shares (`ERR_SHARE_CONTROL_PLANE_UNSUPPORTED`) or
+  whose discovery and runner identity disagree (`ERR_SHARE_CONTROL_PLANE_UNRECOGNIZED`)
+  before requesting any token, and sends the share's secondary hosts in its ports. The
+  inline offer reads `Sign in to <address> now? [Y/n]` and runs that control plane's
+  sign-in. Breaking: `--share-runner`, `--runner` (on `telo shares` and `telo auth
+  login`) and `TELO_RUNNER_URL` are removed and refused with exit 2 naming their
+  replacement; `ERR_SHARE_RUNNER_UNSUPPORTED`, `ERR_RUNNER_IDENTITY_MISMATCH` and
+  `ERR_RUNNER_SIGN_IN_REQUIRED` become `ERR_SHARE_CONTROL_PLANE_UNSUPPORTED`,
+  `ERR_SHARE_CONTROL_PLANE_UNRECOGNIZED` and `ERR_SHARE_SIGN_IN_REQUIRED`; `telo auth
+  login` without an address signs in to Telo Cloud alone and `telo auth status` reports
+  `resources: { cloud }`."

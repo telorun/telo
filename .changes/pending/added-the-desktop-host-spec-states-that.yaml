@@ -1,0 +1,5 @@
+units:
+  kernel: Added
+body: "The desktop host spec states that TELO_HOST_DESKTOP_STATE_DIR stands for the
+  per-user application directory as a whole: the host files live in desktop-host/
+  beneath it and the default kernel state in state/."

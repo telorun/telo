@@ -67,8 +67,7 @@ function chunkBytes(chunk: unknown): Buffer {
  * Pack `entries` into a gzipped tar (`module.tar.gz`) — the module-artifact
  * writer shared by `telo publish` and the transports. Artifacts are small (a
  * manifest plus a built frontend), so buffering the whole archive before gzip
- * is fine. (Distinct from `apps/k8s-runner/src/tar.ts`, which is coupled to
- * `@telorun/runner-core`'s `RunBundle`.)
+ * is fine.
  *
  * Deterministic: identical entries in identical order produce identical bytes
  * (see {@link FIXED_HEADER}).

@@ -146,9 +146,12 @@ async function copyVersion(source: ControlPlane, sourceProject: Project, destina
     if (!destination.host.discovery.versionTypes.includes("oci")) throw unavailable("it does not deploy published applications");
     return { type: "oci", version: version.digest ?? version.version, ref: version.ref, ...(version.integrity ? { integrity: version.integrity } : {}) };
   }
-  if (version.type !== "archive") throw unavailable(`its version is of the type '${(version as { type: string }).type}', which this telo does not copy`);
+  // A source is copied as the archive built from it.
+  if (version.type === "source" && version.archive === null) throw unavailable("its source is not built yet");
+  const digest = version.type === "archive" ? version.digest : version.type === "source" ? version.archive : null;
+  if (digest === null) throw unavailable(`its version is of the type '${(version as { type: string }).type}', which this telo does not copy`);
   if (!destination.host.discovery.versionTypes.includes("archive")) throw unavailable("it does not deploy archives");
-  if (await destination.holdsArchive(destinationProject.id, version.digest, signal)) return { type: "archive", digest: version.digest };
+  if (await destination.holdsArchive(destinationProject.id, digest, signal)) return { type: "archive", digest };
   // Streamed through a file of this machine, so an upload the destination breaks off is sent again
   // without asking the source twice; the destination verifies the digest of what arrives.
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "telo-promote-"));
@@ -156,16 +159,16 @@ async function copyVersion(source: ControlPlane, sourceProject: Project, destina
     const file = path.join(scratch, "archive.tar.gz");
     let answer;
     try {
-      answer = await source.open("getArchive", { path: { project: sourceProject.id, digest: version.digest }, accept: "application/vnd.telo.application-archive.v1.tar+gzip", idleMs: 120_000, ...(signal ? { signal } : {}) });
+      answer = await source.open("getArchive", { path: { project: sourceProject.id, digest }, accept: "application/vnd.telo.application-archive.v1.tar+gzip", idleMs: 120_000, ...(signal ? { signal } : {}) });
     } catch (error) {
       if (error instanceof ControlPlaneRefusal && error.status === 404) throw unavailable(`${source.address} keeps its archive no longer`);
       throw error;
     }
     await pipeline(answer.body, fs.createWriteStream(file));
     const bytes = fs.statSync(file).size;
-    await destination.putArchive(destinationProject.id, version.digest, () => fs.createReadStream(file), bytes, signal);
+    await destination.putArchive(destinationProject.id, digest, () => fs.createReadStream(file), bytes, signal);
     output().errLine(`  copied the archive (${bytes} bytes)`);
-    return { type: "archive", digest: version.digest };
+    return { type: "archive", digest };
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

@@ -1,0 +1,10 @@
+units:
+  packages/runner-protocol: Added
+body: "A request body that fails its schema — a member missing, of the wrong type or
+  unknown, or a body that is not JSON — is 400 validation_failed, naming every failing
+  member by JSON pointer, judged before any meaning refusal; invalid_config is only a
+  refused session config. node_modules, .telo and .git as any path segment are outside
+  the workspace contract in every direction: a read, write or delete naming one is 400
+  invalid_path and a change set holding one is refused whole (this breaks clients that
+  read or wrote those paths through the workspace routes), pinned by new workspace
+  vectors."

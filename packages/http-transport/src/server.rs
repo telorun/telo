@@ -31,6 +31,7 @@ use crate::bounds::{
 };
 use crate::connector::Stream;
 use crate::incoming_body::IncomingBody;
+use crate::upgrade::{carried_out, Switch, Switching};
 
 /// What connections are accepted from.
 pub enum Listener {
@@ -213,22 +214,26 @@ where
             let _ = stopping.wait_for(|stopping| *stopping).await;
         });
         let activity = Arc::new(Activity::new());
+        let switched: Arc<Mutex<Option<Switch>>> = Arc::default();
         let service = {
-            let (serving, activity) = (Arc::clone(&self), Arc::clone(&activity));
+            let (serving, activity, switched) = (Arc::clone(&self), Arc::clone(&activity), Arc::clone(&switched));
             service_fn(move |request: Request<Incoming>| {
-                let answering = Arc::clone(&serving).answer(request, peer, activity.begun());
+                let answering = Arc::clone(&serving).answer(request, peer, activity.begun(), Arc::clone(&switched));
                 async move { Ok::<_, Infallible>(answering.await) }
             })
         };
-        let mut connection = pin!(self.builder.serve_connection(TokioIo::new(stream), service));
-        let mut closing = false;
+        let mut connection = pin!(self.builder.serve_connection_with_upgrades(TokioIo::new(stream), service));
+        let (mut closing, mut stopped) = (false, false);
         let mut timer = pin!(sleep(self.options.idle_timeout));
         poll_fn(|cx| {
             // How a connection ended is told to the requests on it.
             if connection.as_mut().poll(cx).is_ready() {
                 return Poll::Ready(());
             }
-            if !closing && stop.as_mut().poll(cx).is_ready() {
+            stopped = stopped || stop.as_mut().poll(cx).is_ready();
+            // One accepted as the server stopped is answered its first request: closed before it, the client's
+            // request would be cut with nothing to say so. A client that sends none is ended by the head timeout.
+            if !closing && stopped && activity.served() {
                 closing = true;
                 connection.as_mut().graceful_shutdown();
                 // Told to stop, the requests in flight have the server's grace, which is not kept here.
@@ -254,10 +259,21 @@ where
             Poll::Pending
         })
         .await;
+        // A connection switched to another protocol is still this one, and holds its permit.
+        let switch = switched.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(switch) = switch {
+            carried_out(switch).await;
+        }
         drop(permit);
     }
 
-    async fn answer(self: Arc<Self>, request: Request<Incoming>, peer: Peer, begun: Begun) -> Response<Body> {
+    async fn answer(
+        self: Arc<Self>,
+        request: Request<Incoming>,
+        peer: Peer,
+        begun: Begun,
+        switched: Arc<Mutex<Option<Switch>>>,
+    ) -> Response<Body> {
         let request = request.map(|body| {
             IncomingBody::new(body, self.options.body_idle_timeout, None).limited(self.options.body_bytes)
         });
@@ -265,12 +281,15 @@ where
             Ok(answering) => Caught(Box::pin(answering)).await,
             Err(panic) => Err(panic),
         };
-        let response = answered.unwrap_or_else(|_| {
+        let mut response = answered.unwrap_or_else(|_| {
             // The panic itself was reported by the process's hook.
             let mut response = Response::new(Body::empty());
             *response.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
             response
         });
+        if let Some(switch) = response.extensions_mut().remove::<Switching>().and_then(|switching| switching.take()) {
+            *switched.lock().unwrap_or_else(PoisonError::into_inner) = Some(switch);
+        }
         response.map(|body| body.holding(begun))
     }
 }
@@ -296,25 +315,32 @@ impl<F: Future> Future for Caught<F> {
 }
 
 /// The requests in flight on a connection, and when there were last any.
-struct Activity(Mutex<(usize, Instant)>);
+/// The requests in flight, since when there have been none, and whether any began.
+struct Activity(Mutex<(usize, Instant, bool)>);
 
 impl Activity {
     fn new() -> Self {
-        Self(Mutex::new((0, Instant::now())))
+        Self(Mutex::new((0, Instant::now(), false)))
     }
 
-    fn state(&self) -> MutexGuard<'_, (usize, Instant)> {
+    fn state(&self) -> MutexGuard<'_, (usize, Instant, bool)> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn begun(self: &Arc<Self>) -> Begun {
-        self.state().0 += 1;
+        let mut state = self.state();
+        state.0 += 1;
+        state.2 = true;
         Begun(Arc::clone(self))
     }
 
     fn idle_since(&self) -> Option<Instant> {
-        let (in_flight, since) = *self.state();
+        let (in_flight, since, _) = *self.state();
         (in_flight == 0).then_some(since)
+    }
+
+    fn served(&self) -> bool {
+        self.state().2
     }
 }
 

@@ -29,6 +29,7 @@ use telorun_release::units::{resolve_units, VersionReading, WorkspaceTree};
 use telorun_release::version_files::{read_version_at, write_version_at};
 use telorun_release::adapter::VersionLocationSpec;
 use telorun_release::adapters::cargo::stamp_locked_crate_version;
+use telorun_release::adapters::helm::{read_file_dependencies, stamp_file_dependency_versions};
 use telorun_release::adapters::cargo_closure::{closure_from_lock, closure_from_metadata, links_artifact};
 use telorun_release::adapters::pypi::{
     is_generated_sdist_member, move_pypi_lock_content_hash, normalize_pypi_name, normalize_pypi_version, pypi_build_system,
@@ -534,6 +535,21 @@ fn the_release_vectors_answer_as_recorded() {
     }
     count("version files", rows(&files, Some("versionFiles")).len() + rows(&files, Some("lockfiles")).len());
 
+    let helm = read("conformance/helm.json");
+    for row in rows(&helm, Some("dependencies")) {
+        let found: Vec<Value> =
+            read_file_dependencies(text(&row["text"]), text(&row["dir"])).into_iter().map(|(index, dir)| json!({ "index": index, "dir": dir })).collect();
+        misses.check("helm file dependencies", row, json!({ "dependencies": found }));
+    }
+    for row in rows(&helm, Some("stamps")) {
+        let answer = match stamp_file_dependency_versions(text(&row["text"]), text(&row["dir"]), text(&row["target"]), text(&row["version"]), "Chart.yaml") {
+            Ok(written) => json!({ "text": written }),
+            Err(err) => error(err),
+        };
+        misses.check("helm file dependency stamp", row, answer);
+    }
+    count("helm", rows(&helm, Some("dependencies")).len() + rows(&helm, Some("stamps")).len());
+
     let closures = read("conformance/cargo-closures.json");
     for row in rows(&closures, Some("metadata")) {
         let root = text(&row["root"]);
@@ -647,6 +663,7 @@ fn the_release_vectors_answer_as_recorded() {
         ("digests", 7),
         ("yaml", 38),
         ("version files", 33),
+        ("helm", 15),
         ("cargo closures", 8),
         ("pypi", 65),
         ("changelogs", 6),

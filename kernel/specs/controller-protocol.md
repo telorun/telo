@@ -1629,7 +1629,7 @@ codes cross unchanged and are not listed here.
 | `ERR_NEED_OBSERVATION_INVALID` | an observation at a slot that does not observe, one missing or extra member, or a version that is not semver; or an observing slot left unreported when the entry point its deadline names returns | `Need.Verify`, and that entry point: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |
 | `ERR_LOCAL_REF_PENDING` / `ERR_CROSS_MODULE_REF_PENDING` | a listed translations catalog has not been created yet, or co-referrers are asked for before the application has initialized — a deferral the kernel's initialization retries, raised out of the entry point that asked | `Translations.Lookup`, `Ref.CoReferrers`, and that entry point: `Controller.Init` |
 | `ERR_LISTENER_CLAIMED` | the socket held for the port is already claimed by another holder | `Listener.Claim` |
-| `ERR_NATIVE_FILE_UNAVAILABLE` | no `native:` entry of that name matches the host, or its staged file could not be brought to its pin | `Native.File` |
+| `ERR_NATIVE_FILE_UNAVAILABLE` | no `native:` entry of that name matches the host, its staged file could not be brought to its pin, or the file could not be opened by the dynamic linker (the error names the module, the entry's platform and the missing library) | `Native.File` |
 | `ERR_METRIC_INSTRUMENT_CONFLICT` | an instrument is created under a name another holds with another type or unit, or under the runtime's reserved `telo.` prefix | `Meter.Create` |
 
 `ERR_DURABLE_SUSPENDED` and `ERR_INVOKE_CANCELLED` are **signals, not errors**.

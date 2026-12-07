@@ -7,7 +7,7 @@ import { APP_CLI_ENV } from "../app-cli-switch.js";
 import { EXIT_REFUSED } from "../exit-status.js";
 import { isCarrierEntry } from "../package/carrier-entry.js";
 import { runningAsBinary } from "../package/carrier.js";
-import { DEPLOY_CONTRACTS, type DeployBuildDocument } from "./deploy-contract.js";
+import { DEPLOY_CONTRACTS, treeRootOf, type DeployBuildDocument } from "./deploy-contract.js";
 import { obtainRelease, type ObtainReleaseOptions, type ObtainedRelease } from "./obtain-release.js";
 import { githubReleases, mirroredReleases, type ReleaseMirror } from "./release-places.js";
 
@@ -51,7 +51,7 @@ export async function buildWithRelease(options: BuildWithReleaseOptions): Promis
   const release = await releaseToRun(options, report);
   const { status, stdout } = await runRelease(
     release,
-    ["deploy", "build", manifest, "--contract", String(release.contract), "--output", output],
+    ["deploy", "build", manifest, "--contract", String(release.contract), ...(release.contract >= 2 ? ["--root", treeRootOf(manifest)] : []), "--output", output],
     report,
     options.signal,
   );
@@ -96,7 +96,12 @@ export function selfInvocation(): { command: string; args: readonly string[]; en
 function ownBin(): string {
   for (let dir = path.dirname(fileURLToPath(import.meta.url)); ; dir = path.dirname(dir)) {
     const bin = path.join(dir, "bin", "telo.mjs");
-    if (fs.existsSync(path.join(dir, "package.json")) && fs.existsSync(bin)) return bin;
+    if (fs.existsSync(path.join(dir, "package.json")) && fs.existsSync(bin)) {
+      // The entry this process started from when it is one of this package's (a checkout run from its
+      // TypeScript source has no built one), else the built entry.
+      const started = process.argv[1] ? path.resolve(process.argv[1]) : undefined;
+      return started && path.dirname(started) === path.join(dir, "bin") && fs.existsSync(started) ? started : bin;
+    }
     if (path.dirname(dir) === dir) throw new Error("this telo cannot find its own program to run it again.");
   }
 }

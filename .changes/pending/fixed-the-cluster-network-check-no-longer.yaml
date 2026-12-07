@@ -1,0 +1,6 @@
+units:
+  apps/agent: Fixed
+body: "The cluster network check no longer reports policies enforced on a network that
+  enforces none: the pod a policy admits connects first, so the denied pod's failure is
+  the policy's and not a Service still being programmed, and a probe tries a refused
+  connection again within its 5 seconds."

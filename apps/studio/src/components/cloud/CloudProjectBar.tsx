@@ -185,7 +185,16 @@ export function CloudProjectBar({
           Viewer · read-only
         </span>
       )}
-      {!signedIn && <span>Signed out — changes stay on this device.</span>}
+      {!signedIn && (
+        <span className="flex items-center gap-1">
+          Signed out — changes stay on this device.
+          {cloud.session.status === "anonymous" && (
+            <Button variant="ghost" size="xs" onClick={cloud.signIn} title="Sign in to Telo Cloud to commit and publish">
+              Sign in to Telo Cloud
+            </Button>
+          )}
+        </span>
+      )}
 
       <span className="flex-1" />
 

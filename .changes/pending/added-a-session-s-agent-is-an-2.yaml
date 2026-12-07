@@ -1,0 +1,8 @@
+units:
+  apps/control-plane: Added
+body: "A session's agent is an optional member: a create, `PUT …/apps` and `PUT …/agent`
+  are never refused for it (an app declaring its port wins, and a telo release it cannot
+  be had on is asked for again after 15 s doubling to 300 s), the session's `running`
+  status says how it stands in `agentStatus`, and each ending of its process is a
+  warning in the log naming the session and its target. The create-time `progress`
+  notice of an agent left out is gone."

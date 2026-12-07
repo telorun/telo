@@ -1,0 +1,4 @@
+units:
+  packages/runner-protocol: Added
+body: A session agent change no longer ends a run, and the running status's `agent`
+  endpoint is present only while the front reports the agent running.

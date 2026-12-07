@@ -1,0 +1,7 @@
+units:
+  packages/agent-protocol: Added
+body: "The feature word `edgeIntermediate`: an agent sends `facts.edgeIntermediateCsr`,
+  a certificate signing request for a key of its machine's own, and the desired state
+  answers `edgeIntermediate` (`{ certificate, issuer, domains }`), the intermediate of
+  the authority tokens name that its edge issues from for the target's base domains,
+  each host its own certificate and never a wildcard."

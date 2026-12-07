@@ -1,0 +1,11 @@
+units:
+  packages/agent-protocol: Added
+body: "Editor sessions, gated by the feature `sessions` both ways: the desired item
+  `session` (the front's desired state, each app's ports, runtime, reloads and run keyed
+  by `runId` with its environment sealed to the agent, the session agent with its
+  secrets and token sealed), `sessionBaseDomain` in every answer, `sessions` in a report
+  (state, the front's hello and events, routes), and `facts.isolated` and
+  `facts.sessions`; `seal_session_inputs` and `SessionSealedFor`; `FakeAgent` holds and
+  reports sessions. A struct literal of `Desired`, `Observed` or `Facts` now names
+  `session_base_domain` and `sessions`, or `isolated` and `sessions` — `None` for an
+  agent without the feature."

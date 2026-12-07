@@ -10,6 +10,7 @@ import {
   buildControllerBundle,
   readOwnerManifest,
   type OwnerManifest,
+  type PackageSupply,
   type SiblingLibrary,
   type SiblingLibraryMap,
 } from "@telorun/kernel";
@@ -85,6 +86,8 @@ export interface CollectOptions {
   readonly leftOut?: (local: { module: LoadedModule; dir: string; owner: OwnerManifest }) => readonly string[];
   /** Holds every file to the rules an application archive has beyond a payload's. */
   readonly archive?: boolean;
+  /** Supplies the packages a build reads that the installed tree does not hold. */
+  readonly packages?: PackageSupply;
   readonly report: (message: string) => void;
 }
 
@@ -260,7 +263,10 @@ async function collectModule(
     take(claim.path, claim.origin, namedFiles.has(claim.path));
   }
   // With no source on disk the kernel serves the built files it finds at their paths.
-  const browser = await buildBrowserClaims(dir, claims, options.buildCache, { portable: true });
+  const browser = await buildBrowserClaims(dir, claims, options.buildCache, {
+    portable: true,
+    ...(options.packages ? { packages: options.packages } : {}),
+  });
   for (const [rel, content] of browser.files) put(rel, content);
   for (const rel of assets) take(rel, "an assets: pattern", false);
   for (const entry of owner.native.entries) {
@@ -268,7 +274,15 @@ async function collectModule(
     take(entry.path, entry.origin);
   }
 
-  const code = await buildCode({ claims, dir, platform, buildCache: options.buildCache, libraries: options.libraries.get(module.owner.source), report });
+  const code = await buildCode({
+    claims,
+    dir,
+    platform,
+    buildCache: options.buildCache,
+    libraries: options.libraries.get(module.owner.source),
+    packages: options.packages,
+    report,
+  });
   for (const entry of code.prebuilt) take(entry.path, entry.origin);
   for (const built of code.built) put(built.path, built.content);
 
@@ -317,6 +331,7 @@ async function buildCode(options: {
   platform: PlatformTarget | undefined;
   buildCache: string;
   libraries: SiblingLibraryMap | undefined;
+  packages: PackageSupply | undefined;
   report: (message: string) => void;
 }): Promise<{
   bundles: BundleProduct[];
@@ -324,7 +339,7 @@ async function buildCode(options: {
   prebuilt: { path: string; origin: string }[];
   inputs: string[];
 }> {
-  const { claims, dir, platform, buildCache, libraries, report } = options;
+  const { claims, dir, platform, buildCache, libraries, packages, report } = options;
   const externals = externalLibraries(libraries);
   const bundles = new Map<string, BundleProduct>();
   const built = new Map<string, Uint8Array>();
@@ -343,7 +358,7 @@ async function buildCode(options: {
       continue;
     }
     report(`building ${path.basename(dir)}/${claim.path}`);
-    const bundle = await buildControllerBundle(source, buildCache, externals, { portable: true });
+    const bundle = await buildControllerBundle(source, buildCache, externals, { portable: true, ...(packages ? { packages } : {}) });
     built.set(claim.path, fs.readFileSync(bundle.path));
     bundles.set(claim.path, { path: claim.path, contributors: bundle.contributors });
     inputs.push(...bundle.inputs);

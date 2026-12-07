@@ -11,10 +11,11 @@
  * ABI of whatever Node the operator happens to be running, not of the carrier it
  * is about to download.
  *
- * Every bump is checked against all seven targets, because the set a version
- * publishes is not uniform: 24.11.1 has no musl build. The ABI moves with the
- * version and only with it — a Node major is one ABI — and the build asserts the
- * pair wherever it can see the runtime it is injecting.
+ * Every bump is checked against all eight targets, because the set a version
+ * publishes is not uniform: the six downloaded runtimes must exist for it, and
+ * the two musl ones are compiled from its source (`build-musl-runtime.mjs`). The
+ * ABI moves with the version and only with it — a Node major is one ABI — and
+ * the build asserts the pair wherever it can see the runtime it is injecting.
  */
 
 export const CARRIER_NODE_VERSION = "24.21.0";

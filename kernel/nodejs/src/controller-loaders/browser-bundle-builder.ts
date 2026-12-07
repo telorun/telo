@@ -5,6 +5,7 @@ import * as path from "node:path";
 
 import { loadEsbuild } from "./esbuild-runtime.js";
 import { PORTABLE_BUNDLE_OPTIONS, portableBundleText } from "./portable-bundle-text.js";
+import { packageSupplyPlugin, type PackageSupply } from "./package-supply.js";
 import { contributingInputs } from "./bundle-attribution.js";
 
 /**
@@ -90,6 +91,8 @@ export interface BrowserBuildGroup {
   readonly entries: readonly BrowserBuildEntry[];
   /** Whether the files must name nothing of where they were built. */
   readonly portable?: boolean;
+  /** Supplies what the installed tree does not hold. */
+  readonly packages?: PackageSupply;
 }
 
 /** A built group, on disk. */
@@ -120,6 +123,7 @@ function fingerprint(group: BrowserBuildGroup): string {
     .update("\n")
     .update(JSON.stringify([...group.external].sort()))
     .update(group.portable ? "\nportable\n" : "\n")
+    .update(group.packages ? "supplied\n" : "")
     .update(
       JSON.stringify(
         group.entries.map((e) => [e.specifier, e.source, e.path, [...e.exports].sort()]),
@@ -153,6 +157,7 @@ function groupId(group: BrowserBuildGroup): string {
   return createHash("sha256")
     .update(group.moduleDir)
     .update(group.portable ? "\nportable\n" : "\n")
+    .update(group.packages ? "supplied\n" : "")
     .update(JSON.stringify([...group.external].sort()))
     .update("\n")
     .update(JSON.stringify(group.entries.map((e) => e.path).sort()))
@@ -266,6 +271,7 @@ async function build(
       conditions: [...BROWSER_BUNDLE_OPTIONS.conditions],
       define: { ...BROWSER_BUNDLE_OPTIONS.define },
       external: [...group.external],
+      ...(group.packages ? { plugins: [packageSupplyPlugin(group.packages)] } : {}),
       entryPoints: group.entries.map((e) => ({ in: e.source, out: stem(e.path) })),
       absWorkingDir: root,
       outdir: root,
@@ -289,7 +295,9 @@ async function build(
     contents.set(
       name,
       text
-        ? new TextEncoder().encode(portableBundleText(file.text, Object.keys(built.metafile.inputs)))
+        ? new TextEncoder().encode(
+            portableBundleText(file.text, Object.keys(built.metafile.inputs), (input) => path.resolve(root, input)),
+          )
         : file.contents,
     );
   }

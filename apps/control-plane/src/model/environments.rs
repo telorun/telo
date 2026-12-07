@@ -2,8 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use telo_deploy_agent_protocol::{AbsentEnvironment, AbsentVolume, DesiredEnvironment, DesiredVolume};
-use telorun_deploy_protocol::shapes::{Environment, EnvironmentHealth, EnvironmentScaleStatus, Timeouts};
+use telo_agent_protocol::{
+    AbsentEnvironment, AbsentVolume, DesiredEnvironment, DesiredVolume, EnvironmentState, ObservedEnvironment,
+};
+use telorun_deploy_protocol::shapes::{
+    Environment, EnvironmentHealth, EnvironmentScaleStatus, EnvironmentSuspendedReason, Timeouts,
+};
 use telorun_deploy_protocol::{IdKind, ProblemCode};
 use telorun_secret_seed::{encode_secret_seed, SecretSeed};
 
@@ -73,6 +77,7 @@ pub async fn insert_environment(
         drain_seconds: DRAIN_SECONDS,
         stop_seconds: STOP_SECONDS,
         suspended: false,
+        suspended_reason: None,
         values_revision: 0,
         deployment_sequence: 0,
         current_deployment_id: None,
@@ -211,6 +216,25 @@ pub async fn destroy_environment(tx: &Tx<'_>, row: &EnvironmentRow) -> Result<()
     drop_contents(tx, &row.project_id, named).await
 }
 
+/// Why an environment is suspended, as `Environment.suspendedReason` says it.
+pub const SUSPENDED_REQUESTED: &str = "requested";
+pub const SUSPENDED_FINISHED: &str = "finished";
+
+/// Whether it is suspended because its app ended by itself and its user closed it.
+pub fn closed_by_user(environment: &EnvironmentRow) -> bool {
+    environment.suspended && environment.suspended_reason.as_deref() == Some(SUSPENDED_FINISHED)
+}
+
+/// Whether its target last reported what the environment serves as `finished`: its app ended by itself and is
+/// started again only as another deployment.
+pub async fn reported_finished(tx: &Tx<'_>, environment: &EnvironmentRow) -> Result<bool, Failure> {
+    let sql = "SELECT observed_json FROM environment_observations WHERE environment_id = ?";
+    let Some(mut row) = tx.get(sql, values![&environment.id]).await? else { return Ok(false) };
+    let observed: ObservedEnvironment = serde_json::from_str(&row.take::<String>("observed_json")?)?;
+    let serving = observed.serving.as_ref().map(|serving| serving.deployment_id.as_str());
+    Ok(observed.state == EnvironmentState::Finished && serving == environment.current_deployment_id.as_deref())
+}
+
 /// Brings a deleted environment back, suspended.
 pub async fn restore_environment(tx: &Tx<'_>, keys: &DataKeys, row: &EnvironmentRow) -> Result<(), Failure> {
     if let Some(taken) = live_environment(tx, &row.app_id, &row.stage_id).await? {
@@ -219,7 +243,7 @@ pub async fn restore_environment(tx: &Tx<'_>, keys: &DataKeys, row: &Environment
     }
     tx.run(
         "UPDATE environments SET deleted_at = NULL, deleted_with_app = 0, restorable_until = NULL, suspended = 1, \
-         version = version + 1, updated_at = ? WHERE id = ?",
+         suspended_reason = 'restored', version = version + 1, updated_at = ? WHERE id = ?",
         values![tx.now, &row.id],
     )
     .await?;
@@ -277,6 +301,7 @@ pub async fn environment_views(tx: &Tx<'_>, rows: &[EnvironmentRow]) -> Result<V
                 stop_seconds: row.stop_seconds,
             }),
             suspended: row.suspended,
+            suspended_reason: row.suspended_reason.as_deref().map(EnvironmentSuspendedReason::from),
             // What was last seen says nothing once nobody looks.
             health: match connected.contains(&row.target_id) {
                 true => EnvironmentHealth::from(row.health.as_str()),

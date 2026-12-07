@@ -1,5 +1,6 @@
 //! The deploy protocol's own runner against the built program: on SQLite at an address with a path, and on
 //! PostgreSQL with two replicas behind a forwarder that alternates between them.
+#![cfg(unix)]
 
 mod support;
 
@@ -10,7 +11,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 use support::{archive, enrolled_agent, free_port, postgres, released, skip, Client, Program, Working};
-use telo_deploy_agent_protocol::fake_agent::FakeAgentOptions;
+use telo_agent_protocol::fake_agent::FakeAgentOptions;
 use telorun_http_transport::http::uri::{Authority, Scheme, Uri};
 use telorun_http_transport::{
     serve, Body, Deadlines, EgressPolicy, HttpClient, Listener, Request, Response, ServerOptions,

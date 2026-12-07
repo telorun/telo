@@ -1,0 +1,20 @@
+units:
+  apps/control-plane: Added
+body: "Chart `oci://ghcr.io/telorun/charts/telo-control-plane`: a standalone cluster
+  install in one `helm install` — the control plane (Deployment
+  `<release>-control-plane`, SQLite on the kept claim `<release>-control-plane-state`,
+  or replicas on PostgreSQL and S3), its share relay and Studio, carrying the
+  `telo-agent` chart of the same release as `agent.*` (`agent.enabled=false` for a
+  control plane alone). Values `baseDomain`, `controlPlane.host`,
+  `studio.{enabled,host}`, `image`, `replicas`, `database`, `encryptionKey`, `blobs`,
+  `backups`, `persistence`, `trustedProxies`, `sessions.maxPerOwner`, `shares`,
+  `packageUpstream`, `sessionAgent`, `resources`, `nodeSelector`, `tolerations`. New
+  settings: `TELO_CONTROL_PLANE_LOCAL_TARGET` and `…_LOCAL_TARGET_BASE_DOMAIN` make the
+  machine's own target at start; `TELO_CONTROL_PLANE_STUDIO_URL` serves Studio at a host
+  of its own (admitted as this control plane's Studio, shown `(this control plane's
+  Studio)` by `origins list`, every Studio path of the control plane's host redirected
+  there); `TELO_CONTROL_PLANE_STUDIO_ENABLED=false` answers Studio's paths with a page
+  saying how Studio desktop connects. Start refusal `studio_url_unserved`. Breaking: the
+  hidden `targets create-local` command is gone — the install now writes the two
+  local-target settings into `.env`, and `upgrade` drops `host` from the agent's
+  `controlPlane` configuration."

@@ -1,18 +1,20 @@
 import { sessionWorkspace } from "../agent/agent-workspace";
+import { agentView, type AgentView } from "../agent/agent-notice";
 import { seedDelta } from "../agent/sync";
 import type { AgentWorkspace, WorkspaceBridge } from "../agent/types";
-import type { ResumeSecretStore, RunnerCredentials } from "./runner-credentials";
+import type { RunnerCredentials } from "./runner-credentials";
 import { BUSY_RETRY_MS, isSessionBusy } from "./busy-retry";
 import { runnerIdentityEligibility } from "./runner-identity";
 import { appSetStep, sameAppSet } from "./session-apps";
-import { resolveSession } from "./session-resolution";
+import type { SessionControlPlane } from "./session-control-plane";
+import { resolveSession, resumeSession } from "./session-resolution";
 import {
   RunnerRefusal,
   SessionGoneError,
+  SessionTargetUnavailableError,
   TeloVersionRefusedError,
   TermsRequiredError,
   type IoMode,
-  type RunAdapter,
   type RunAppRequest,
   type RunEvent,
   type RunnerCapabilities,
@@ -23,7 +25,7 @@ import {
   type SequencedRunIo,
   type SessionAppSpec,
 } from "./types";
-import type { WorkspaceSessionEntry } from "./workspace-session-entry";
+import type { BoundSessionEntry } from "./workspace-session-entry";
 
 /** The runner catalog name of the authoring agent, asked for as a session's
  *  co-resident agent in Agent mode. */
@@ -43,18 +45,20 @@ export type RunWait =
   | "app"; // the app's container is not ready yet
 
 export interface WorkspaceSessionState {
-  /** What the runner said of itself, once asked; null for a runner too old
-   *  to say. */
+  /** What the control plane said of itself, once asked; null for one too
+   *  old to say. */
   capabilities: RunnerCapabilities | null;
-  /** Whether the runner offers the agent as a co-resident one; null until
-   *  known. */
+  /** Whether the control plane offers the agent as a co-resident one; null
+   *  until known. */
   agentOffered: boolean | null;
-  /** `connecting` while the session is found or created; `terms` while the
-   *  runner's agreement waits to be accepted; `live` once there is a session;
-   *  `failed` when none could be had, with `problem` saying why. */
-  phase: "connecting" | "terms" | "live" | "failed";
-  /** The runner this session belongs to: a state may outlive a runner switch by a render. */
-  runnerId: string;
+  /** `signed-out` while no one is signed in to the control plane, when
+   *  nothing is contacted; `connecting` while the session is found or created;
+   *  `terms` while its agreement waits to be accepted; `live` once there is a
+   *  session; `failed` when none could be had, with `problem` saying why. */
+  phase: "signed-out" | "connecting" | "terms" | "live" | "failed";
+  /** The control plane this session belongs to (its binding's key): a state
+   *  may outlive a switch by a render. */
+  controlPlaneKey: string;
   problem: string | null;
   terms: RunnerTerms | null;
   sessionId: string | null;
@@ -76,38 +80,38 @@ export interface WorkspaceSessionState {
   /** Where the co-resident agent answers, once the session reports it. */
   agent: RunnerEndpoint | null;
   /** Why a running session in Agent mode has no agent to reach — its change
-   *  was refused, or the runner reports no address for it; null otherwise. */
+   *  was refused; null otherwise. */
   agentUnavailable: string | null;
+  /** What the session reports of its agent while in Agent mode; null when the
+   *  session names none or a change to it is still settling. */
+  agentView: AgentView | null;
   inspectUrl: string | null;
   endpoints: RunnerEndpoint[];
-  /** What the session is reached with, once found: the signed-in identity,
-   *  or a resume secret — with why, when a signed-in user's identity is not
-   *  used on this runner. */
-  credential: { kind: "identity" } | { kind: "secret"; reason: string | null } | null;
+  /** The session's target no longer takes sessions: `startAnew` deletes it and
+   *  creates the workspace's session again. */
+  targetUnavailable: boolean;
 }
 
-/** The signed-in identity, as a session can use it on a runner that accepts
- *  it. */
+/** A control plane sign-in, as sessions and deploys use it. */
 export interface WorkspaceIdentity {
-  /** Studio's own identity provider. */
+  /** The control plane's issuer. */
   issuer: string;
-  /** Credentials for the runner whose audience is `resource`. */
+  /** Credentials for the audience `resource`: the control plane's address,
+   *  or a session's front. */
   credentials(resource: string): RunnerCredentials;
 }
 
 export interface WorkspaceSessionOptions {
   workspaceKey: string;
-  entry: WorkspaceSessionEntry;
-  runner: { id: string; adapter: RunAdapter<unknown>; config: unknown };
+  entry: BoundSessionEntry;
+  /** The control plane the entry binds the workspace to. */
+  controlPlane: SessionControlPlane;
   /** Agent mode asks for the co-resident agent; Manual for none. */
   mode: "agent" | "manual";
-  /** Whether the user accepted these terms on this runner. */
+  /** Whether the user accepted these terms on this control plane. */
   termsAccepted(terms: RunnerTerms): boolean;
-  secrets: ResumeSecretStore;
-  /** The signed-in identity; null when signed out. */
-  identity: WorkspaceIdentity | null;
   /** Persist the workspace's entry after the session it names changed. */
-  saveEntry(entry: WorkspaceSessionEntry): void;
+  saveEntry(entry: BoundSessionEntry): void;
   /** The editor's side of the workspace, which seeds the session. */
   bridge: WorkspaceBridge;
   listener: {
@@ -146,14 +150,14 @@ function message(err: unknown): string {
 }
 
 /**
- * A workspace's runner session, held for as long as the workspace is open in
+ * A workspace's session on its control plane, held for as long as the workspace is open in
  * Agent or Manual mode: found or created when it opens, resumed when it was
  * suspended, seeded from the editor, kept to the workspace's app set, and
  * suspended when the workspace closes.
  */
 export class WorkspaceSession {
   private readonly options: WorkspaceSessionOptions;
-  private entry: WorkspaceSessionEntry;
+  private entry: BoundSessionEntry;
   private session: RunnerSession | null = null;
   private workspaceSurface: AgentWorkspace | null = null;
   private unsubscribe: (() => void) | null = null;
@@ -164,7 +168,6 @@ export class WorkspaceSession {
   private terms: RunnerTerms | null = null;
   private status: RunStatus | null = null;
   private progress: string | null = null;
-  private credential: WorkspaceSessionState["credential"] = null;
 
   private applied: SessionAppSpec[] = [];
   private desired: SessionAppSpec[] | null = null;
@@ -182,6 +185,7 @@ export class WorkspaceSession {
   private capabilities: RunnerCapabilities | null = null;
   private capabilitiesRead = false;
   private connectedBaseUrl: string | null = null;
+  private connectedFetch: typeof fetch | null = null;
   private mode: "agent" | "manual";
   private acceptedTerms: string | undefined;
   private agentApplied: string | null = null;
@@ -201,6 +205,14 @@ export class WorkspaceSession {
   /** Runs live when a set or agent change was sent, which ends them, with their
    *  app; forgotten once the app's new slot is ready. */
   private readonly replaced = new Map<string, string>();
+
+  /** A session whose resume its target refused for good, kept to delete it. */
+  private stranded: RunnerSession | null = null;
+  /** Each app's open debug stream at the session's front. */
+  private readonly debugStreams = new Map<string, { close(): void }>();
+  /** Apps whose debug stream ended under a running session: opened again only
+   *  once the session is running anew. */
+  private readonly debugEnded = new Set<string>();
 
   private seeded = false;
   private seeding: Promise<void> | null = null;
@@ -231,26 +243,49 @@ export class WorkspaceSession {
     void this.open();
   }
 
-  /** Find or create the session: connect, ask the runner what it offers, wait
-   *  for its terms when they are not accepted yet, then resolve the session. */
+  /** Delete the session its target no longer takes and create the
+   *  workspace's session anew: its app data and agent conversation go with
+   *  it, the workspace's files are the editor's and are seeded again. */
+  async startAnew(): Promise<void> {
+    const stranded = this.stranded;
+    if (!stranded || this.disposed) return;
+    await stranded.delete();
+    this.stranded = null;
+    this.session = null;
+    this.keep(null);
+    await this.open();
+  }
+
+  /** Find or create the session: connect, ask the control plane what it
+   *  offers, wait for its terms when they are not accepted yet, then resolve
+   *  the session. Signed out, nothing is contacted. */
   async open(): Promise<void> {
     if (this.disposed) return;
     this.seedFailure = null;
+    const connect = this.options.controlPlane.connect;
+    if (!connect) {
+      this.phase = "signed-out";
+      this.problem = `Sign in to ${this.options.controlPlane.name} to run this workspace.`;
+      this.changed();
+      return;
+    }
     this.phase = "connecting";
     this.problem = null;
     this.terms = null;
+    this.stranded = null;
+    this.closeDebugStreams();
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.changed();
     try {
-      const adapter = this.options.runner.adapter;
-      // Connected first: a local runner is started here, and answers nothing
-      // about itself until it is up.
-      const connection = await adapter.connect(this.options.runner.config);
+      // Connected first: the local stack is started (and signed in to) here,
+      // and answers nothing about itself until it is up.
+      const { connection, identity } = await connect();
       if (this.disposed) return;
       this.connectedBaseUrl = connection.baseUrl;
+      this.connectedFetch = connection.fetch ?? null;
       if (!this.capabilitiesRead) {
-        this.capabilities = (await adapter.fetchCapabilities?.(this.options.runner.config)) ?? null;
+        this.capabilities = await connection.capabilities();
         this.capabilitiesRead = true;
         if (this.disposed) return;
         this.changed();
@@ -276,38 +311,26 @@ export class WorkspaceSession {
         await new Promise<void>((resolve) => this.desiredWaiters.push(resolve));
         if (this.disposed) return;
       }
-      const identity = this.options.identity;
       const eligibility = runnerIdentityEligibility({
-        signedIn: identity !== null,
-        connectedBaseUrl: connection.baseUrl,
+        audience: connection.audience,
         identity: this.capabilities?.identity,
-        issuer: identity?.issuer ?? "",
+        issuer: identity.issuer,
       });
-      this.credential = eligibility.use ? { kind: "identity" } : { kind: "secret", reason: eligibility.reason };
-      const sameRunner = this.entry.runner === this.options.runner.id;
+      if (!eligibility.use) throw new Error(eligibility.reason);
       const resolved = await resolveSession({
         resume: this.entry.resume !== "manual",
         connection,
-        stored:
-          sameRunner && this.entry.sessionId
-            ? { sessionId: this.entry.sessionId, resumeSecret: await this.options.secrets.read(this.secretScope) }
-            : null,
-        identity: eligibility.use && identity ? identity.credentials(eligibility.resource) : null,
+        storedSessionId: this.entry.sessionId ?? null,
+        credentials: identity.credentials(eligibility.resource),
         create: {
           workspace: this.entry.workspace,
           apps: this.desired ?? [],
           ...(this.agentWanted ? { agent: this.agentWanted } : {}),
         },
-        createOptions: {
-          ...(acceptedTermsVersion ? { acceptedTermsVersion } : {}),
-          withheldConfig: this.withheldConfig(),
-        },
+        createOptions: acceptedTermsVersion ? { acceptedTermsVersion } : {},
       });
-      if (this.disposed) {
-        if (resolved.created) await this.keep(resolved.session.id, resolved.owner, resolved.resumeSecret);
-        return;
-      }
-      await this.keep(resolved.session.id, resolved.owner, resolved.resumeSecret);
+      this.keep(resolved.session.id);
+      if (this.disposed) return;
       this.session = resolved.session;
       this.workspaceSurface = sessionWorkspace(resolved.session);
       this.status = resolved.document.status;
@@ -331,6 +354,8 @@ export class WorkspaceSession {
       if (err instanceof TermsRequiredError) {
         this.phase = "terms";
         this.terms = err.terms;
+      } else if (err instanceof SessionTargetUnavailableError) {
+        this.strand(err);
       } else {
         this.phase = "failed";
         this.problem = err instanceof TeloVersionRefusedError ? teloRefusal(err) : message(err);
@@ -380,6 +405,11 @@ export class WorkspaceSession {
    *  completed with its hostname. */
   get runnerBaseUrl(): string | null {
     return this.connectedBaseUrl;
+  }
+
+  /** The fetch the runner and its session fronts are reached through. */
+  get runnerFetch(): typeof fetch | null {
+    return this.connectedFetch;
   }
 
   /** The byte-channel mode a Run asks for: a terminal where the runner offers
@@ -442,7 +472,7 @@ export class WorkspaceSession {
   }
 
   /** Suspend the session and let go of it: the workspace closed, or moved to
-   *  Only on this device. */
+   *  Edit only. */
   async suspend(): Promise<void> {
     const session = this.session;
     // A session still starting is up on the runner too: switching it off must
@@ -461,38 +491,21 @@ export class WorkspaceSession {
     this.busyTimer = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.closeDebugStreams();
     for (const waiting of this.queued.values()) waiting.reject(new RunWithdrawnError());
     this.queued.clear();
   }
 
   // ---- internals -----------------------------------------------------------
 
-  private get secretScope() {
-    return { runner: this.options.runner.id, workspaceKey: this.options.workspaceKey };
-  }
-
-  /** Remember the session this workspace holds on this runner and who owns
-   *  it, or — with null — that it holds none, so the next open creates one. A
-   *  secret that cannot be stored is reported: the session works, but the
-   *  next open cannot reach it. */
-  private async keep(sessionId: string | null, owner: "identity" | "secret", resumeSecret: string | null): Promise<void> {
-    const next: WorkspaceSessionEntry = { ...this.entry, runner: this.options.runner.id };
-    delete next.resumeSecret;
-    delete next.owner;
+  /** Remember the session this workspace holds on its control plane, or —
+   *  with null — that it holds none, so the next open finds or creates one. */
+  private keep(sessionId: string | null): void {
+    const next: BoundSessionEntry = { ...this.entry };
     if (sessionId === null) delete next.sessionId;
-    else {
-      next.sessionId = sessionId;
-      if (owner === "identity") next.owner = "identity";
-    }
+    else next.sessionId = sessionId;
     this.entry = next;
     this.options.saveEntry(next);
-    try {
-      await this.options.secrets.write(this.secretScope, resumeSecret);
-    } catch (err) {
-      this.options.listener.syncFailed(
-        `This workspace's resume secret could not be kept, so reopening it creates a new session: ${message(err)}`,
-      );
-    }
   }
 
   /** Follow the session's event stream; opened again after a failed session
@@ -537,25 +550,20 @@ export class WorkspaceSession {
     this.busyTimer = null;
   }
 
-  private withheldConfig(): string[] {
-    const versioned = this.capabilities?.features.teloVersions === true;
-    return versioned ? (this.capabilities?.config.supersededByTelo ?? []) : [];
-  }
-
   private liveSession(): RunnerSession {
-    if (!this.session) throw new Error("The workspace has no runner session yet.");
+    if (!this.session) throw new Error("The workspace has no session yet.");
     return this.session;
   }
 
   private onEvent(event: RunEvent): void {
     if (this.disposed) return;
     if (event.type === "status" && event.status.kind === "stopped") {
-      // Deleted on the runner: nothing of it is left to resume, so the next
-      // open creates a new session and seeds it.
+      // Deleted on the control plane: nothing of it is left to resume, so the
+      // next open creates a new session and seeds it.
       this.status = event.status;
-      void this.keep(null, "secret", null);
+      this.keep(null);
       this.phase = "failed";
-      this.problem = "The runner deleted this workspace's session; a new one is created when you try again.";
+      this.problem = `${this.options.controlPlane.name} deleted this workspace's session; a new one is created when you try again.`;
       this.failQueued(new Error(this.problem));
       this.options.listener.event(event);
       this.changed();
@@ -574,7 +582,10 @@ export class WorkspaceSession {
       const wasRunning = this.status?.kind === "running";
       this.status = event.status;
       if (event.status.kind !== "starting") this.progress = null;
-      if (event.status.kind === "running" && !wasRunning) this.seeded = false;
+      if (event.status.kind === "running" && !wasRunning) {
+        this.seeded = false;
+        this.debugEnded.clear();
+      }
       if (event.status.kind !== "running") {
         for (const slot of this.slots.values()) {
           slot.state = "pending";
@@ -683,10 +694,11 @@ export class WorkspaceSession {
     if (!session || this.applying) return;
     this.applying = true;
     try {
-      await session.resume();
+      await resumeSession(session);
       this.status = { kind: "starting" };
       this.subscribe();
     } catch (err) {
+      if (err instanceof SessionTargetUnavailableError) this.strand(err);
       this.failQueued(err);
     } finally {
       this.applying = false;
@@ -811,7 +823,7 @@ export class WorkspaceSession {
       .catch((err: unknown) => {
         if (err instanceof SessionGoneError) {
           this.phase = "failed";
-          this.problem = "The runner no longer holds this workspace's session.";
+          this.problem = `${this.options.controlPlane.name} no longer holds this workspace's session.`;
           return;
         }
         // The session went down under the sync; its next `running` syncs it.
@@ -861,7 +873,7 @@ export class WorkspaceSession {
       capabilities: this.capabilities,
       agentOffered: this.capabilitiesRead ? this.capabilities?.features.agents?.includes(AGENT_APP_NAME) === true : null,
       phase: this.phase,
-      runnerId: this.options.runner.id,
+      controlPlaneKey: this.options.controlPlane.key,
       problem: this.problem,
       terms: this.terms,
       sessionId: this.session?.id ?? null,
@@ -874,26 +886,105 @@ export class WorkspaceSession {
       waiting,
       agent: status?.kind === "running" ? (status.agent ?? null) : null,
       agentUnavailable: this.agentUnavailable(),
+      agentView: this.agentViewNow(),
       inspectUrl: status?.kind === "running" ? (status.inspectUrl ?? null) : null,
       endpoints: status?.kind === "running" ? (status.endpoints ?? []) : [],
-      credential: this.credential,
+      targetUnavailable: this.stranded !== null,
     };
   }
 
   private agentUnavailable(): string | null {
+    return this.mode === "agent" && this.status?.kind === "running" ? this.agentProblem : null;
+  }
+
+  private agentViewNow(): AgentView | null {
     const status = this.status;
-    if (this.mode !== "agent" || status?.kind !== "running") return null;
-    if (this.agentProblem) return this.agentProblem;
+    if (this.mode !== "agent" || status?.kind !== "running" || this.agentProblem) return null;
     if (this.applying || this.agentAwaitingStatus || this.agentApplied === null) return null;
     if (this.agentWanted !== this.agentApplied) return null;
-    return status.agent
-      ? null
-      : "The runner runs this session's agent but reports no address for it, so it cannot be reached.";
+    return agentView(status.agentStatus, status.agent !== undefined);
+  }
+
+  /** Starts the session's agent fresh, under the name it runs by now. */
+  async retryAgent(): Promise<void> {
+    const name = this.agentApplied;
+    if (name === null || this.applying) return;
+    const session = this.liveSession();
+    this.agentProblem = null;
+    this.applying = true;
+    this.changed();
+    try {
+      await session.setAgent(name);
+      this.agentAwaitingStatus = true;
+    } catch (err) {
+      this.agentProblem = `The session's agent could not be restarted: ${message(err)}`;
+      this.options.listener.syncFailed(this.agentProblem);
+    } finally {
+      this.applying = false;
+      this.changed();
+      this.advance();
+    }
   }
 
   private changed(): void {
     if (this.disposed) return;
+    this.followDebugStreams();
     this.snapshot = this.compose();
     this.options.listener.changed();
+  }
+
+  private strand(err: SessionTargetUnavailableError): void {
+    this.phase = "failed";
+    this.problem = err.message;
+    this.stranded = err.session;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+  }
+
+  /** One debug stream per applied app while the running session's front
+   *  serves them (`sessionFeatures` names `debug`); a runner that is its own
+   *  front sends them on its event stream instead. A stream that ends is
+   *  opened again at the next change. */
+  private followDebugStreams(): void {
+    const status = this.status;
+    const session = this.session;
+    const served =
+      this.phase === "live" &&
+      session !== null &&
+      status?.kind === "running" &&
+      status.sessionUrl !== undefined &&
+      (status.sessionFeatures ?? []).includes("debug");
+    const wanted = new Set(served ? this.applied.map((a) => a.name) : []);
+    for (const [app, stream] of [...this.debugStreams]) {
+      if (wanted.has(app)) continue;
+      stream.close();
+      this.debugStreams.delete(app);
+    }
+    if (!served || !session) return;
+    for (const app of wanted) {
+      if (this.debugStreams.has(app) || this.debugEnded.has(app)) continue;
+      const stream = { close: () => undefined as void };
+      this.debugStreams.set(app, stream);
+      stream.close = session.debug(
+        app,
+        (frame) => {
+          if (this.disposed || this.session !== session) return;
+          this.options.listener.event({ type: "debug", app, frame });
+        },
+        (reason) => {
+          if (this.debugStreams.get(app) !== stream) return;
+          this.debugStreams.delete(app);
+          this.debugEnded.add(app);
+          if (!this.disposed && this.session === session) {
+            this.options.listener.syncFailed(`The debug stream of '${app}' ended: ${reason}`);
+          }
+        },
+      );
+    }
+  }
+
+  private closeDebugStreams(): void {
+    for (const stream of this.debugStreams.values()) stream.close();
+    this.debugStreams.clear();
   }
 }

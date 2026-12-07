@@ -1,0 +1,48 @@
+kind: Telo.Application
+metadata:
+  name: LocalhostNames
+  version: 1.0.0
+  description: >-
+    A request to a name beneath localhost reaches the server listening on loopback,
+    whatever the operating system's resolver knows of the name.
+imports:
+  Server: ../modules/http-server
+  Http: ../modules/http-client
+  Assert: ../modules/assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Http.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://api.localhost:${{ ports.http }}"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /hello, method: GET }
+        returns:
+          - status: 200
+            content:
+              application/json:
+                schema: { type: object, properties: { host: { type: string } } }
+                body: { host: !cel "request.host" }
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /
+        mount: !ref api
+targets:
+  - !ref srv
+steps:
+  - name: hello
+    invoke: { kind: Http.Request, client: !ref client, url: /hello }
+  - name: assertHello
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.hello.result.body.host"
+      expected: api.localhost

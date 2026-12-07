@@ -163,6 +163,55 @@ const rfc8032 = [
   ["test 2", "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb", "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "72", "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"],
 ].map(([name, secret, publicKey, message, signature]) => ({ name: `RFC 8032 ${name}`, secret, publicKey, message, signature }));
 
+// Payload generations: what validation answers of a release payload's files (`payloads`).
+const fileOf = (name, role, os, arch, libc) => ({ name, role, ...(os ? { os, arch } : {}), ...(libc === undefined ? {} : { libc }), bytes: 1, sha256: "ab".repeat(32) });
+const payloads = [];
+const filesRow = (name, release, files, expected, version = "0.150.0") => {
+  const base = { ...telo, release, version, files };
+  payloads.push({ name, payload: base, expected });
+};
+const v1Files = [
+  fileOf("telo-0.150.0-linux-amd64.tar.gz", "cli", "linux", "amd64"),
+  fileOf("telo-0.150.0-linux-amd64-gnu.tar.gz", "cli", "linux", "amd64"),
+  fileOf("telo-0.150.0-linux-arm64-musl.tar.gz", "cli", "linux", "arm64"),
+  fileOf("telo-0.150.0-linux-x64.tar.gz", "cli", "linux", "x64"),
+  fileOf("telo-0.150.0-darwin-arm64.tar.gz", "cli", "darwin", "arm64"),
+  fileOf("telo-0.150.0-windows-amd64.zip", "cli", "windows", "amd64"),
+  fileOf("telo-0.150.0-linux-arm64-musl-node.tar.gz", "cli-node", "linux", "arm64"),
+  fileOf("telo-0.149.0-linux-amd64-musl.tar.gz", "cli", "linux", "amd64"),
+  fileOf("telo-0.150.0-linux-amd64-uclibc.tar.gz", "cli", "linux", "amd64"),
+  fileOf("telo-agent-0.150.0-linux-amd64", "agent", "linux", "amd64"),
+  fileOf("install.sh", "install"),
+];
+filesRow("v1-files-read-by-the-frozen-grammar", 1, v1Files, {
+  files: [
+    fileOf("telo-0.150.0-linux-amd64.tar.gz", "cli", "linux", "amd64", "gnu"),
+    fileOf("telo-0.150.0-linux-amd64-gnu.tar.gz", "cli", "linux", "amd64", "gnu"),
+    fileOf("telo-0.150.0-linux-arm64-musl.tar.gz", "cli", "linux", "arm64", "musl"),
+    fileOf("telo-0.150.0-linux-x64.tar.gz", "cli", "linux", "amd64", "gnu"),
+    fileOf("telo-0.150.0-darwin-arm64.tar.gz", "cli", "darwin", "arm64", null),
+    fileOf("telo-0.150.0-windows-amd64.zip", "cli", "windows", "amd64", null),
+    fileOf("telo-0.150.0-linux-arm64-musl-node.tar.gz", "cli-node", "linux", "arm64", null),
+    fileOf("telo-0.149.0-linux-amd64-musl.tar.gz", "cli", "linux", "amd64", null),
+    fileOf("telo-0.150.0-linux-amd64-uclibc.tar.gz", "cli", "linux", "amd64", null),
+    fileOf("telo-agent-0.150.0-linux-amd64", "agent", "linux", "amd64", null),
+    fileOf("install.sh", "install"),
+  ],
+});
+const v2Files = [
+  fileOf("telo-0.150.0-linux-amd64-musl.tar.gz", "cli", "linux", "amd64", "musl"),
+  fileOf("telo-0.150.0-linux-arm64-gnu.tar.gz", "cli", "linux", "arm64", "gnu"),
+  fileOf("telo-0.150.0-darwin-arm64.tar.gz", "cli", "darwin", "arm64", null),
+  fileOf("telo-0.150.0-windows-amd64.zip", "cli", "windows", "amd64", null),
+  fileOf("install.sh", "install"),
+];
+filesRow("v2-files-are-read-as-written", 2, v2Files, { files: v2Files });
+filesRow("v2-linux-file-without-libc", 2, [fileOf("telo-0.150.0-linux-amd64.tar.gz", "cli", "linux", "amd64")], invalid);
+filesRow("v2-libc-without-os", 2, [{ ...fileOf("install.sh", "install"), libc: null }], invalid);
+filesRow("v2-libc-neither-gnu-nor-musl", 2, [fileOf("telo-0.150.0-linux-amd64.tar.gz", "cli", "linux", "amd64", "uclibc")], invalid);
+filesRow("v2-arch-outside-the-oci-vocabulary", 2, [fileOf("telo-0.150.0-linux-x64.tar.gz", "cli", "linux", "x64", "gnu")], invalid);
+filesRow("a-generation-other-than-1-or-2", 3, [], invalid);
+
 const paeVectors = [
   { payloadType: "http://example.com/HelloWorld", payload: "hello world", pae: "DSSEv1 29 http://example.com/HelloWorld 11 hello world" },
   { payloadType: "", payload: "", pae: "DSSEv1 0  0 " },
@@ -187,6 +236,6 @@ const versions = [
 
 writeFileSync(
   join(here, "vectors.json"),
-  `${JSON.stringify({ format: 1, rfc8032, pae: paeVectors, verify: rows, versions }, null, 1)}\n`,
+  `${JSON.stringify({ format: 1, rfc8032, pae: paeVectors, verify: rows, versions, payloads }, null, 1)}\n`,
 );
 console.log(`verify rows ${rows.length}`);

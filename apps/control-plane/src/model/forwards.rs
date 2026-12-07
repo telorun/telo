@@ -11,8 +11,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 
-use telo_deploy_agent_protocol::bounds::ROUTING_ADDRESSES;
-use telo_deploy_agent_protocol::{
+use telo_agent_protocol::bounds::ROUTING_ADDRESSES;
+use telo_agent_protocol::{
     AbsentForward, CertificatePolicy, DesiredEnvironment, DesiredForward, EdgeEndpoint, ForwardRoute, ForwardState,
     ObservedEnvironment, ObservedForward, PresentEnvironment, PresentForward, Relation, Route, RouteAddress, RouteUse,
     TlsState,
@@ -313,6 +313,27 @@ pub async fn publish_forward(tx: &Tx<'_>, source: &str, environment: &str) -> Re
     if generation != row.generation {
         let sql = "UPDATE forwards SET generation = ?, written_at = ? WHERE target_id = ? AND environment_id = ?";
         tx.run(sql, values![generation, tx.now, source, environment]).await?;
+    }
+    Ok(())
+}
+
+/// Sends again every forward that leads to `target`, whose `facts.edge` was `before` and is `after` now: a forward
+/// is always sent the edge its destination states.
+pub async fn take_edge(
+    tx: &Tx<'_>,
+    target: &str,
+    before: &serde_json::Value,
+    after: &serde_json::Value,
+) -> Result<(), Failure> {
+    if before == after {
+        return Ok(());
+    }
+    let sql = "SELECT f.target_id, f.environment_id FROM forwards f JOIN environments e ON e.id = f.environment_id \
+               WHERE e.target_id = ? OR f.deployment_id IN (SELECT id FROM deployments WHERE target_id = ? \
+               AND finished_at IS NULL) ORDER BY f.target_id, f.environment_id";
+    for mut row in tx.all(sql, values![target, target]).await? {
+        let (source, environment): (String, String) = (row.take("target_id")?, row.take("environment_id")?);
+        publish_forward(tx, &source, &environment).await?;
     }
     Ok(())
 }

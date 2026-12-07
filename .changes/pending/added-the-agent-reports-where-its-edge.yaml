@@ -1,0 +1,7 @@
+units:
+  apps/agent: Added
+body: "The agent reports where its edge answers the public (`facts.publicListener`, to a
+  control plane that speaks `publicListener`): `https` on 443 for Caddy on 80 and 443
+  and for a cluster, and behind a proxy of yours the new `config.yaml` member
+  `proxy.behind.publicListener` (`{ scheme, port }`, `https` on 443 where left out).
+  Every address of the target is written with it."

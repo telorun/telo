@@ -1210,7 +1210,6 @@
     "modules/web-search/tests/__fixtures__/misspelled-input.yaml": { "codes": ["CONTRACT_INPUTS_MISMATCH"] },
     "modules/web-search/tests/__fixtures__/misspelled-result.yaml": { "codes": ["CEL_UNKNOWN_FIELD"] },
     "packages/ide-support/tests/__fixtures__/view-model/telo.yaml": { "codes": ["REFERENCE_OUTPUT_MISMATCH"] },
-    "packages/runner-core/workspace-app/telo.yaml": { "codes": ["ARGUMENT_MAP_DEFAULT_INVALID"] },
     "starters/apps/ai-agent-console/telo.yaml": { "codes": ["DEPRECATED_KIND"], "owners": { "DEPRECATED_KIND": "3b-7 reference slots and resource inputs" } },
     "starters/apps/ai-agent-service/tests/answers-with-its-tools.yaml": { "codes": ["DEPRECATED_KIND"], "owners": { "DEPRECATED_KIND": "3b-7 reference slots and resource inputs" } },
     "starters/apps/api-sync/tests/pulls-every-page.yaml": { "codes": ["DEPRECATED_KIND"], "owners": { "DEPRECATED_KIND": "3b-7 reference slots and resource inputs" } },

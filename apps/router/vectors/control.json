@@ -1,0 +1,743 @@
+{
+  "description": "The control protocol of telo-router, one conversation a router. Each step sends one line (`send` encoded as compact JSON, or `sendText` as it stands) and is answered `answer`, compared as JSON with `message` left out: a refusal's `message` is any non-empty text. `routes`, where given, is the whole table in force after the step, hosts in lower case and each upstream in canonical form (RFC 5952 for IPv6). `reconnect` closes the connection and opens another to the same router, which says `hello` again.",
+  "hello": {
+    "type": "hello",
+    "generation": 1
+  },
+  "conversations": [
+    {
+      "name": "a whole table, then changes applied in place",
+      "steps": [
+        {
+          "send": {
+            "type": "table",
+            "revision": 1,
+            "routes": [
+              {
+                "host": "Session-A.example",
+                "upstream": "10.0.0.2:8080"
+              },
+              {
+                "host": "p-3000.session-a.example",
+                "upstream": "[fd00::2]:3000"
+              }
+            ]
+          },
+          "answer": {
+            "type": "applied",
+            "revision": 1
+          },
+          "routes": {
+            "session-a.example": "10.0.0.2:8080",
+            "p-3000.session-a.example": "[fd00::2]:3000"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 2,
+            "set": [
+              {
+                "host": "session-b.example",
+                "upstream": "10.0.0.3:8080"
+              }
+            ],
+            "remove": [
+              "p-3000.session-a.example"
+            ]
+          },
+          "answer": {
+            "type": "applied",
+            "revision": 2
+          },
+          "routes": {
+            "session-a.example": "10.0.0.2:8080",
+            "session-b.example": "10.0.0.3:8080"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 3,
+            "set": [
+              {
+                "host": "SESSION-A.example",
+                "upstream": "10.0.0.9:8080"
+              }
+            ],
+            "remove": [
+              "absent.example"
+            ]
+          },
+          "answer": {
+            "type": "applied",
+            "revision": 3
+          },
+          "routes": {
+            "session-a.example": "10.0.0.9:8080",
+            "session-b.example": "10.0.0.3:8080"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 4,
+            "routes": []
+          },
+          "answer": {
+            "type": "applied",
+            "revision": 4
+          },
+          "routes": {}
+        }
+      ]
+    },
+    {
+      "name": "a change before the table is refused",
+      "steps": [
+        {
+          "send": {
+            "type": "change",
+            "revision": 1,
+            "set": [
+              {
+                "host": "session-a.example",
+                "upstream": "10.0.0.2:8080"
+              }
+            ],
+            "remove": []
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 1,
+            "code": "table_required",
+            "pointer": ""
+          },
+          "routes": {}
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 1,
+            "routes": [
+              {
+                "host": "Session-A.example",
+                "upstream": "10.0.0.2:8080"
+              },
+              {
+                "host": "p-3000.session-a.example",
+                "upstream": "[fd00::2]:3000"
+              }
+            ]
+          },
+          "answer": {
+            "type": "applied",
+            "revision": 1
+          },
+          "routes": {
+            "session-a.example": "10.0.0.2:8080",
+            "p-3000.session-a.example": "[fd00::2]:3000"
+          }
+        }
+      ]
+    },
+    {
+      "name": "every connection begins with a table, and the table stays between them",
+      "steps": [
+        {
+          "send": {
+            "type": "table",
+            "revision": 1,
+            "routes": [
+              {
+                "host": "Session-A.example",
+                "upstream": "10.0.0.2:8080"
+              },
+              {
+                "host": "p-3000.session-a.example",
+                "upstream": "[fd00::2]:3000"
+              }
+            ]
+          },
+          "answer": {
+            "type": "applied",
+            "revision": 1
+          },
+          "routes": {
+            "session-a.example": "10.0.0.2:8080",
+            "p-3000.session-a.example": "[fd00::2]:3000"
+          }
+        },
+        {
+          "reconnect": true,
+          "routes": {
+            "session-a.example": "10.0.0.2:8080",
+            "p-3000.session-a.example": "[fd00::2]:3000"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 2,
+            "set": [],
+            "remove": [
+              "session-a.example"
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 2,
+            "code": "table_required",
+            "pointer": ""
+          },
+          "routes": {
+            "session-a.example": "10.0.0.2:8080",
+            "p-3000.session-a.example": "[fd00::2]:3000"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 3,
+            "routes": [
+              {
+                "host": "session-c.example",
+                "upstream": "127.0.0.1:7801"
+              }
+            ]
+          },
+          "answer": {
+            "type": "applied",
+            "revision": 3
+          },
+          "routes": {
+            "session-c.example": "127.0.0.1:7801"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a refused message changes nothing",
+      "steps": [
+        {
+          "send": {
+            "type": "table",
+            "revision": 1,
+            "routes": [
+              {
+                "host": "Session-A.example",
+                "upstream": "10.0.0.2:8080"
+              },
+              {
+                "host": "p-3000.session-a.example",
+                "upstream": "[fd00::2]:3000"
+              }
+            ]
+          },
+          "answer": {
+            "type": "applied",
+            "revision": 1
+          },
+          "routes": {
+            "session-a.example": "10.0.0.2:8080",
+            "p-3000.session-a.example": "[fd00::2]:3000"
+          }
+        },
+        {
+          "sendText": "not json",
+          "answer": {
+            "type": "refused",
+            "revision": null,
+            "code": "invalid",
+            "pointer": ""
+          }
+        },
+        {
+          "send": [],
+          "answer": {
+            "type": "refused",
+            "revision": null,
+            "code": "invalid",
+            "pointer": ""
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "routes": []
+          },
+          "answer": {
+            "type": "refused",
+            "revision": null,
+            "code": "invalid",
+            "pointer": "/revision"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": -1,
+            "routes": []
+          },
+          "answer": {
+            "type": "refused",
+            "revision": null,
+            "code": "invalid",
+            "pointer": "/revision"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 1.5,
+            "routes": []
+          },
+          "answer": {
+            "type": "refused",
+            "revision": null,
+            "code": "invalid",
+            "pointer": "/revision"
+          }
+        },
+        {
+          "send": {
+            "type": "hello",
+            "revision": 5
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/type"
+          }
+        },
+        {
+          "send": {
+            "revision": 5,
+            "routes": []
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/type"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [],
+            "extra": 1
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/extra"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example",
+                "upstream": "10.0.0.4:80"
+              },
+              "b.example"
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/1"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/upstream"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "upstream": "10.0.0.4:80"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/host"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example",
+                "upstream": "10.0.0.4:80",
+                "weight": 1
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/weight"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example:443",
+                "upstream": "10.0.0.4:80"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/host"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example.",
+                "upstream": "10.0.0.4:80"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/host"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "*.example",
+                "upstream": "10.0.0.4:80"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/host"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "-b.example",
+                "upstream": "10.0.0.4:80"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/host"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example",
+                "upstream": "10.0.0.4:80"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/host"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example",
+                "upstream": "localhost:80"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/upstream"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example",
+                "upstream": "10.0.0.4"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/upstream"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example",
+                "upstream": "10.0.0.4:0"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/upstream"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example",
+                "upstream": "fd00::4:80"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/0/upstream"
+          }
+        },
+        {
+          "send": {
+            "type": "table",
+            "revision": 5,
+            "routes": [
+              {
+                "host": "b.example",
+                "upstream": "10.0.0.4:80"
+              },
+              {
+                "host": "B.Example",
+                "upstream": "10.0.0.5:80"
+              }
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/routes/1/host"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 5,
+            "set": []
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/remove"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 5,
+            "remove": []
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/set"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 5,
+            "set": [
+              {
+                "host": "b.example",
+                "upstream": "10.0.0.4:80"
+              }
+            ],
+            "remove": [
+              "B.example"
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/remove/0"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 5,
+            "set": [],
+            "remove": [
+              "b.example",
+              "b.example"
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/remove/1"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 5,
+            "set": [],
+            "remove": [
+              "b.example:80"
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/remove/0"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 5,
+            "set": [
+              {
+                "host": "b.example",
+                "upstream": "10.0.0.4:80"
+              },
+              {
+                "host": "b.example",
+                "upstream": "10.0.0.5:80"
+              }
+            ],
+            "remove": []
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/set/1/host"
+          }
+        },
+        {
+          "send": {
+            "type": "change",
+            "revision": 5,
+            "set": [
+              {
+                "host": "b.example",
+                "upstream": "10.0.0.4:80"
+              },
+              {
+                "host": "c.example",
+                "upstream": "bad"
+              }
+            ],
+            "remove": [
+              "session-a.example"
+            ]
+          },
+          "answer": {
+            "type": "refused",
+            "revision": 5,
+            "code": "invalid",
+            "pointer": "/set/1/upstream"
+          },
+          "routes": {
+            "session-a.example": "10.0.0.2:8080",
+            "p-3000.session-a.example": "[fd00::2]:3000"
+          }
+        }
+      ]
+    }
+  ]
+}

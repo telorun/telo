@@ -6,6 +6,7 @@ import type { WorkspaceSessionState } from "../workspace-session";
  *  can. Shared by every Run control, so each names the same reason. */
 export function sessionUnavailableReason(session: WorkspaceSessionState): string | null {
   if (session.phase === "failed") return session.problem ?? "the session could not be started";
+  if (session.phase === "signed-out") return session.problem ?? "no one is signed in";
   if (session.syncProblem) return session.syncProblem;
   if (session.status?.kind === "failed") return session.status.message;
   return null;
@@ -46,10 +47,13 @@ function describe(session: WorkspaceSessionState): {
   const bad = "bg-red-100 text-red-700 dark:bg-red-900/60 dark:text-red-200";
   const good = "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-200";
   if (session.phase === "connecting") {
-    return { label: "Connecting", className: neutral, title: "Finding the workspace's session on the runner", spinning: true };
+    return { label: "Connecting", className: neutral, title: "Finding the workspace's session", spinning: true };
+  }
+  if (session.phase === "signed-out") {
+    return { label: "Signed out", className: neutral, title: session.problem ?? "" };
   }
   if (session.phase === "terms") {
-    return { label: "Terms", className: neutral, title: "The runner's terms wait to be accepted" };
+    return { label: "Terms", className: neutral, title: "The terms of running here wait to be accepted" };
   }
   if (session.phase === "failed") {
     return { label: "Session unavailable", className: bad, title: session.problem ?? "" };
@@ -66,7 +70,7 @@ function describe(session: WorkspaceSessionState): {
       return {
         label: "Session running",
         className: good,
-        title: "The workspace's session is running on the runner",
+        title: "The workspace's session is running",
         running: true,
       };
     case "suspended":
@@ -74,7 +78,7 @@ function describe(session: WorkspaceSessionState): {
     case "failed":
       return { label: "Session failed", className: bad, title: session.status.message };
     case "stopped":
-      return { label: "Session deleted", className: bad, title: "The runner deleted this workspace's session" };
+      return { label: "Session deleted", className: bad, title: "This workspace's session was deleted" };
     default:
       return null;
   }

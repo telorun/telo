@@ -151,7 +151,8 @@ import {
   stepValueSlots,
 } from "@telorun/analyzer";
 import { spanRecordOf } from "./span-export.js";
-import { metricViewProblems } from "@telorun/analyzer";
+import { metricViewProblems, type NativeEntry } from "@telorun/analyzer";
+import { fileURLToPath } from "node:url";
 import { KernelMeter } from "./metrics/kernel-meter.js";
 import { MetricExport, metricSinkSettings } from "./metrics/metric-export.js";
 import { observeProcess } from "./metrics/process-instruments.js";
@@ -229,6 +230,7 @@ import {
   stateDirectoryAnswers,
 } from "./durable-directories.js";
 import { KERNEL_HOST_VALUES } from "./host-values.js";
+import { installLocalhostResolution } from "./localhost-resolution.js";
 import { clockOf, kernelClock, type KernelClock } from "./kernel-clock.js";
 import { ReadinessListener } from "./readiness-listener.js";
 import { processSourceMirror } from "./bundle/source-mirror.js";
@@ -375,7 +377,9 @@ import {
 import { ownerManifestOf, type OwnerManifest } from "./bundle/module-manifest.js";
 import {
   resolveModuleFileUri,
-  resolveNativeFileUri,
+  resolveNativeEntry,
+  describeNativeLoadFailure,
+  type HandedOutNativeFile,
   type NativeFileModule,
 } from "./module-file-resolution.js";
 import * as path from "path";
@@ -637,6 +641,10 @@ export class Kernel implements IKernel {
   /** Resolved native file URIs per module and name; a rejection is dropped so a
    *  file staged after a failed lookup resolves on the next ask. */
   private readonly nativeFileUris = new Map<string, Promise<string>>();
+  /** Each native file a controller was handed, by path, with the entry it was chosen by. */
+  private readonly nativeFilesHandedOut = new Map<string, { module: string; name: string; entry: NativeEntry }>();
+  /** The paths of those files each resource was handed, by the context that owns it and its name. */
+  private readonly nativeFilesOfResource = new WeakMap<object, Map<string, Set<string>>>();
   private readonly stagedEntryMatches = new Map<string, Promise<EnsuredEntryState>>();
   /** What this load has prepared for its controller bundles; cleared with the
    *  rest of the load's artifact state. */
@@ -754,6 +762,8 @@ export class Kernel implements IKernel {
   private readinessListener: ReadinessListener | undefined;
 
   constructor(options: KernelOptions) {
+    // Before the load fetches anything: a `*.localhost` name is loopback for every connection in the process.
+    installLocalhostResolution();
     this.startedAt =
       options.processStartedAt === undefined
         ? nowUnixNano()
@@ -1351,6 +1361,8 @@ export class Kernel implements IKernel {
     this.rootContext.effectiveKind = (kind) => this.registry.effectiveKind(kind);
     this.rootContext.errorDataValidator = errorDataValidatorOver(this.sharedSchemaValidator);
     this.rootContext.failureGraph = () => this._loadedGraph;
+    this.rootContext.explainFailure = (error, owner, resource) =>
+      describeNativeLoadFailure(error, this.nativeFilesHandedTo(owner, resource));
 
     // Kept so `reconcile()` re-produces against the same directories and cache
     // policy this load used — a second load resolving them again could differ.
@@ -3210,6 +3222,7 @@ export class Kernel implements IKernel {
     this.moduleLangs.clear();
     this.moduleDocuments.clear();
     this.nativeFileUris.clear();
+    this.nativeFilesHandedOut.clear();
     this.stagedEntryMatches.clear();
     this.bundlePreparations.clear();
     const transports = defaultTransportRegistry();
@@ -3305,7 +3318,34 @@ export class Kernel implements IKernel {
    * controller is created through its ancestor's kind, so the ancestor's module
    * answers there without a special case.
    */
-  resolveNativeFile(resolvedKind: string | undefined, name: string): Promise<string> {
+  resolveNativeFile(
+    resolvedKind: string | undefined,
+    name: string,
+    requester?: { owner: object; resource: string },
+  ): Promise<string> {
+    const uri = this.handOutNativeFile(resolvedKind, name);
+    if (!requester) return uri;
+    return uri.then((resolved) => {
+      const byName = this.nativeFilesOfResource.get(requester.owner) ?? new Map<string, Set<string>>();
+      this.nativeFilesOfResource.set(requester.owner, byName);
+      const files = byName.get(requester.resource) ?? new Set<string>();
+      byName.set(requester.resource, files);
+      files.add(fileURLToPath(resolved));
+      return resolved;
+    });
+  }
+
+  /** The native files `resource`, owned by `owner`, was handed. */
+  private nativeFilesHandedTo(owner: object, resource: string): HandedOutNativeFile[] {
+    const handed: HandedOutNativeFile[] = [];
+    for (const file of this.nativeFilesOfResource.get(owner)?.get(resource) ?? []) {
+      const origin = this.nativeFilesHandedOut.get(file);
+      if (origin) handed.push({ file, ...origin });
+    }
+    return handed;
+  }
+
+  private handOutNativeFile(resolvedKind: string | undefined, name: string): Promise<string> {
     const module = this.moduleDeclaringKind(resolvedKind);
     if (!module) {
       return Promise.reject(
@@ -3320,10 +3360,16 @@ export class Kernel implements IKernel {
     const key = `${module.source}\0${name}`;
     let pending = this.nativeFileUris.get(key);
     if (!pending) {
-      pending = resolveNativeFileUri(name, module, this).catch((err) => {
-        this.nativeFileUris.delete(key);
-        throw err;
-      });
+      pending = resolveNativeEntry(name, module, this).then(
+        ({ uri, entry }) => {
+          this.nativeFilesHandedOut.set(fileURLToPath(uri), { module: module.source, name, entry });
+          return uri;
+        },
+        (err) => {
+          this.nativeFileUris.delete(key);
+          throw err;
+        },
+      );
       this.nativeFileUris.set(key, pending);
     }
     return pending;

@@ -1,0 +1,34 @@
+[package]
+name = "telo-agent-protocol"
+version = "0.3.0"
+license-file = "../../LICENSE"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+description = "The contract between a Telo control plane and its agents: desired and observed state, log batches, transfers, and application inputs sealed to an agent."
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+# `FakeAgent`: the real wire from an agent's side, for a control plane's tests.
+test-support = ["dep:telorun-http-transport", "dep:tokio"]
+
+[dependencies]
+# X25519, HKDF, AES-256-GCM and the random source: the agent's key is stored and loaded again.
+aws-lc-rs = { version = "1", default-features = false, features = ["alloc", "aws-lc-sys"] }
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Gzip, for a volume copy's chunks.
+telorun-application-archive = { path = "../application-archive/rust" }
+telorun-deploy-protocol = { path = "../deploy-protocol/rust" }
+telorun-http-transport = { path = "../http-transport", optional = true }
+tokio = { version = "1", default-features = false, features = ["macros", "time"], optional = true }
+url = "2"
+
+[dev-dependencies]
+sha3 = "0.10"
+# The fake agent is tested whatever the features asked for.
+telo-agent-protocol = { path = ".", features = ["test-support"] }
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "sync", "time"] }

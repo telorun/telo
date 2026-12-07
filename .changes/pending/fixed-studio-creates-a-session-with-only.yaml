@@ -1,0 +1,5 @@
+units:
+  apps/studio: Fixed
+body: Studio creates a session with only the settings the user chose from the runner's
+  own schema; it no longer adds a container image of its own, which a control plane
+  refused.

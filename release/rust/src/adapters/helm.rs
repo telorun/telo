@@ -1,12 +1,15 @@
 //! The `helm` ecosystem's pure half: an anchor holding a `Chart.yaml` with a
 //! name and a version is one chart. Its version is the chart's `version`; a
 //! chart anchored in a unit deploys that unit, so its `appVersion` carries the
-//! same version and is written with it.
+//! same version and is written with it. A `file://` dependency leading to
+//! another chart's directory is an import edge, and its plain `version` follows
+//! that chart's own, as a cargo path dependency's does.
 
 use std::sync::{Arc, LazyLock};
 
 use serde_json::Value;
 
+use crate::adapters::cargo::{normalized_path, plain_requirement};
 use crate::adapter::{AnchorProbe, EcosystemAdapter, RecognizedPackage, VersionFileHandler, VersionLocationSpec};
 use crate::marker_schema::{KeySchemas, KeyType, WorkspaceKeySchema};
 use crate::version_files::{document_scalar, splice_scalar, splice_text};
@@ -35,6 +38,74 @@ pub fn stamp_chart_version(text: &str, version: &str, at: &str) -> Result<Option
         }
         None => format!("{written}\n{line}"),
     }))
+}
+
+const FILE_SCHEME: &str = "file://";
+
+/// How many `dependencies[]` entries a chart declares, however they are fetched.
+pub fn count_dependencies(text: &str) -> usize {
+    match parse_json(text) {
+        Ok(Value::Object(chart)) => match chart.get("dependencies") {
+            Some(Value::Array(dependencies)) => dependencies.len(),
+            _ => 0,
+        },
+        _ => 0,
+    }
+}
+
+/// Each `dependencies[]` entry of a chart whose `repository` is `file://<relative
+/// dir>`, with that directory resolved against `chart_dir` and normalized
+/// (workspace-relative, `/`-separated). An absolute `file://` path leads out of
+/// the workspace and is not listed.
+pub fn read_file_dependencies(text: &str, chart_dir: &str) -> Vec<(usize, String)> {
+    let Ok(Value::Object(chart)) = parse_json(text) else { return Vec::new() };
+    let Some(Value::Array(dependencies)) = chart.get("dependencies") else { return Vec::new() };
+    dependencies
+        .iter()
+        .enumerate()
+        .filter_map(|(index, entry)| {
+            let relative = entry.get("repository").and_then(Value::as_str)?.strip_prefix(FILE_SCHEME)?;
+            if relative.is_empty() || relative.starts_with('/') {
+                return None;
+            }
+            Some((index, normalized_path(chart_dir, relative)))
+        })
+        .collect()
+}
+
+/// A `Chart.yaml` with the `version` of every `file://` dependency on the chart
+/// at `target_dir` rewritten to `version`, keeping its operator. A requirement
+/// that is not one plain version (`>=1.0.0 <2.0.0`, `1.x`) is left as written.
+pub fn stamp_file_dependency_versions(text: &str, chart_dir: &str, target_dir: &str, version: &str, at: &str) -> Result<String, ReleaseError> {
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    for (index, dir) in read_file_dependencies(text, chart_dir) {
+        if dir != target_dir {
+            continue;
+        }
+        let tokens = ["dependencies".to_string(), index.to_string(), "version".to_string()];
+        let Some(node) = document_scalar(text, &tokens, at)? else { continue };
+        let Some(current) = node.string_value() else { continue };
+        let Some(operator) = plain_requirement(current) else { continue };
+        let next = format!("{operator}{version}");
+        let (start, end) = node.range;
+        let plain_safe = next.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+            && next.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '+' | '-'));
+        let written = match text.as_bytes()[start] {
+            b'\'' => format!("'{next}'"),
+            b'"' => json_string(&next),
+            _ if plain_safe => next,
+            _ => json_string(&next),
+        };
+        if written != text[start..end] {
+            edits.push((start, end, written));
+        }
+    }
+    edits.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut out = text.to_string();
+    for (start, end, written) in edits {
+        out = splice_text(&out, start, end, &written);
+    }
+    Ok(out)
 }
 
 struct ChartHandler;

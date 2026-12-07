@@ -12,8 +12,8 @@ use telo_control_plane::backups::{restore, write_backup};
 use telo_control_plane::bounds::{AGENT_CONNECTED, TARGET_GONE_SECONDS, VOLUME_COPY_CONVERGED_SECONDS};
 use telo_control_plane::config::Config;
 use telo_control_plane::{in_read, values};
-use telo_deploy_agent_protocol::fake_agent::{FakeAgent, FakeAgentOptions, Scripted};
-use telo_deploy_agent_protocol::{Outcome, Relation};
+use telo_agent_protocol::fake_agent::{FakeAgent, FakeAgentOptions, Scripted};
+use telo_agent_protocol::{Outcome, Relation};
 use telorun_http_transport::http::Method;
 
 async fn drain(admin: &Client, target: &str, body: Value) -> support::Answered {
@@ -106,6 +106,60 @@ async fn a_drained_target_s_environments_move_and_nothing_new_lands_there() {
     let placements = admin.get(&format!("projects/{}/placements", of.of.project)).await.ok();
     assert!(placements.to_string().contains(&machine), "{placements}");
     assert_eq!(admin.get(&format!("stages/{}", of.of.stage)).await.ok()["placement"]["targetId"], json!(eu.target));
+}
+
+/// A session or a share of the signed-in account, on `target`.
+async fn live_on(running: &Running, target: &str, session: bool) {
+    let sql = match session {
+        true => "INSERT INTO sessions (id, owner_id, workspace, target_id, base_domain, status, config_json, \
+                 workload_created_at, front_seq, routes_json, event_seq, created_at, last_active_at) \
+                 VALUES ('q7m2x9k4p1z8', 'holder', 'work', ?, 'machine.example.com', 'running', '{}', 0, 0, '[]', 0, 0, 0)",
+        false => "INSERT INTO shares (id, owner_id, name, application, target_id, base_domain, epoch, ports_json, \
+                  routes_json, created_at) \
+                  VALUES ('q7m2x9k4p1z8', 'holder', 'demo', 'app', ?, 'machine.example.com', 0, '[]', '[]', 0)",
+    };
+    let account = "INSERT INTO accounts (id, kind, email, role, failed_sign_ins, failed_user_codes, created_at) \
+                   VALUES ('holder', 'password', 'holder@example.com', 'admin', 0, 0, 0)";
+    run_sql(running, account, values![]).await;
+    run_sql(running, sql, values![target]).await;
+    let table = if session { "sessions" } else { "shares" };
+    assert_eq!(number(running, &format!("SELECT count(*) AS found FROM {table}")).await, 1);
+}
+
+#[tokio::test]
+async fn a_drained_target_keeps_its_base_domains_while_a_session_or_a_share_is_on_it() {
+    for session in [true, false] {
+        let running = Running::sqlite().await;
+        let (of, eu) = two_targets(&running).await;
+        let (admin, machine) = (of.admin.clone(), of.agent.target.clone());
+        live_on(&running, &machine, session).await;
+        drain(&admin, &machine, json!({ "toTargetId": eu.target })).await.ok();
+        eventually("everything moved", || {
+            let (admin, machine) = (admin.clone(), machine.clone());
+            async move {
+                let drain = &target(&admin, &machine).await["drain"];
+                drain["remaining"] == json!(0) && drain["moving"] == json!(0)
+            }
+        })
+        .await;
+        let (left, there) = (target(&admin, &machine).await, target(&admin, &eu.target).await);
+        assert_eq!(left["baseDomains"], json!(["machine.example.com"]), "session: {session}");
+        assert_eq!(there["baseDomains"], json!(["eu-2.example.com"]), "session: {session}");
+        // Once the last of it ends, the next round hands them over.
+        let ended = match session {
+            true => "UPDATE sessions SET status = 'stopped' WHERE id = 'q7m2x9k4p1z8'",
+            false => "DELETE FROM shares WHERE id = 'q7m2x9k4p1z8'",
+        };
+        run_sql(&running, ended, values![]).await;
+        eventually("its base domains reached the destination", || {
+            let (admin, machine, to) = (admin.clone(), machine.clone(), eu.target.clone());
+            async move {
+                let (left, there) = (target(&admin, &machine).await, target(&admin, &to).await);
+                left["baseDomains"] == json!([]) && there["baseDomains"] == json!(["eu-2.example.com", "machine.example.com"])
+            }
+        })
+        .await;
+    }
 }
 
 #[tokio::test]
@@ -339,9 +393,9 @@ const AUTHORITY: &str = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE
 /// A machine at another address, whose edge is reached there.
 fn elsewhere(url: &str) -> FakeAgentOptions {
     let defaults = FakeAgentOptions::default();
-    let facts = telo_deploy_agent_protocol::Facts {
+    let facts = telo_agent_protocol::Facts {
         routing_addresses: Some(vec!["198.51.100.7".into()]),
-        edge: Some(telo_deploy_agent_protocol::EdgeEndpoint {
+        edge: Some(telo_agent_protocol::EdgeEndpoint {
             url: url.to_owned(),
             ca: url.starts_with("https:").then(|| AUTHORITY.to_owned()),
         }),
@@ -368,23 +422,23 @@ async fn addressed(running: &Running, url: &str) -> (Stepped, FakeAgent) {
     (of, eu)
 }
 
-fn forwards_of(agent: &FakeAgent) -> Vec<telo_deploy_agent_protocol::DesiredForward> {
+fn forwards_of(agent: &FakeAgent) -> Vec<telo_agent_protocol::DesiredForward> {
     agent.desired().map(|desired| desired.forwards.clone()).unwrap_or_default()
 }
 
-fn present_forward(agent: &FakeAgent) -> Option<telo_deploy_agent_protocol::PresentForward> {
+fn present_forward(agent: &FakeAgent) -> Option<telo_agent_protocol::PresentForward> {
     forwards_of(agent).into_iter().find_map(|item| match item {
-        telo_deploy_agent_protocol::DesiredForward::Present(present) => Some(present),
-        telo_deploy_agent_protocol::DesiredForward::Absent(_) => None,
+        telo_agent_protocol::DesiredForward::Present(present) => Some(present),
+        telo_agent_protocol::DesiredForward::Absent(_) => None,
     })
 }
 
-fn routes_of(agent: &FakeAgent, environment: &str) -> Vec<telo_deploy_agent_protocol::Route> {
+fn routes_of(agent: &FakeAgent, environment: &str) -> Vec<telo_agent_protocol::Route> {
     let items = agent.desired().map(|desired| desired.deployments.clone()).unwrap_or_default();
     items
         .into_iter()
         .find_map(|item| match item {
-            telo_deploy_agent_protocol::DesiredEnvironment::Present(present)
+            telo_agent_protocol::DesiredEnvironment::Present(present)
                 if present.environment_id == environment =>
             {
                 Some(present.routes)
@@ -442,7 +496,7 @@ async fn a_move_with_addresses_hands_them_to_the_destination_before_the_source_r
     of.catch_up().await;
     assert_eq!(of.environment().await["placement"]["targetId"], json!(eu.target_id()));
     let absent = of.desired().deployments.iter().find_map(|item| match item {
-        telo_deploy_agent_protocol::DesiredEnvironment::Absent(absent) if absent.environment_id == environment => {
+        telo_agent_protocol::DesiredEnvironment::Absent(absent) if absent.environment_id == environment => {
             Some(absent.moved_to_target_id.clone())
         }
         _ => None,
@@ -450,6 +504,64 @@ async fn a_move_with_addresses_hands_them_to_the_destination_before_the_source_r
     assert_eq!(absent, Some(Some(eu.target_id().to_owned())));
     assert!(present_forward(&of.agent).is_some_and(|forward| forward.routes.len() == 1));
     support::every_item_reads(&running).await;
+}
+
+/// Sets a target's base domains, its default the first.
+async fn set_base_domains(admin: &Client, target: &str, domains: Value) {
+    let path = format!("targets/{target}");
+    let version = admin.get(&path).await.ok()["version"].to_string();
+    let headers = [("if-match", format!("\"{version}\""))];
+    let headers = headers.each_ref().map(|(name, value)| (*name, value.as_str()));
+    admin.json(Method::PATCH, &path, &headers, json!({ "baseDomains": domains })).await.ok();
+}
+
+#[tokio::test]
+async fn a_target_is_sent_its_edge_host_and_a_forward_follows_its_destination_s_edge() {
+    let running = Running::sqlite().await;
+    let (mut of, mut eu) = addressed(&running, "https://198.51.100.7").await;
+    let machine = of.agent.target_id().to_owned();
+    let edge_host = |agent: &FakeAgent| agent.desired().and_then(|desired| desired.edge_host.clone());
+    // A label given once, one of those no environment, session or share host is ever made of.
+    let labels = format!("SELECT label AS id FROM edge_labels WHERE target_id = '{}'", eu.target_id());
+    let label = copy_rows(&running, &labels).await.pop().expect("an edge label");
+    assert!(label.starts_with("edge-"), "{label}");
+    let kept = format!("SELECT label AS id FROM labels WHERE label = '{label}'");
+    assert_eq!(copy_rows(&running, &kept).await, [label.clone()]);
+    let labels_of_machine = format!("SELECT label AS id FROM edge_labels WHERE target_id = '{machine}'");
+    let taken = copy_rows(&running, &labels_of_machine).await.pop().expect("the machine's edge label");
+    let path = format!("environments/{}/addresses/site", of.of.environment);
+    let claimed = json!({ "domain": format!("{taken}.machine.example.com"), "extraDomains": [] });
+    assert_eq!(of.admin.json(Method::PUT, &path, &[], claimed).await.refused(), (409, "address_in_use"));
+    for domain in [None, Some("eu.example.com"), Some("eu-2.example.com")] {
+        set_base_domains(&of.admin, eu.target_id(), json!(Vec::from_iter(domain))).await;
+        turn(&of.host, &mut eu).await;
+        assert_eq!(edge_host(&eu), domain.map(|domain| format!("{label}.{domain}")));
+    }
+    assert_eq!(copy_rows(&running, &labels).await, [label.clone()], "the label stays the target's");
+
+    // A forward is sent again with the edge its destination states now.
+    of.agent.script().lock().unwrap().forwards = Scripted::Waits;
+    drain(&of.admin, &machine, json!({ "toTargetId": eu.target_id() })).await.ok();
+    until(&mut of, &mut eu, "the source is asked", |newest| newest["trigger"] == "drain").await;
+    let asked = |of: &Stepped| present_forward(&of.agent).map(|forward| forward.edge);
+    for _ in 0..40 {
+        if asked(&of).is_some() {
+            break;
+        }
+        turn(&of.host, &mut eu).await;
+        of.catch_up().await;
+    }
+    assert_eq!(asked(&of).expect("a forward").url, "https://198.51.100.7");
+    let moved = telo_agent_protocol::EdgeEndpoint { url: format!("https://{label}.eu-2.example.com"), ca: None };
+    eu.facts.edge = Some(moved.clone());
+    for _ in 0..40 {
+        if asked(&of).as_ref() == Some(&moved) {
+            break;
+        }
+        turn(&of.host, &mut eu).await;
+        of.catch_up().await;
+    }
+    assert_eq!(asked(&of), Some(moved));
 }
 
 /// How many routes a target's present forward of an environment has, as the store holds it now.
@@ -554,10 +666,10 @@ async fn a_forward_its_source_cannot_put_in_force_fails_the_move_and_the_app_ser
 /// The generation of the forward a target is sent for `environment`, present or absent, as its agent read it.
 fn forward_generation(agent: &FakeAgent, environment: &str) -> Option<u64> {
     forwards_of(agent).into_iter().find_map(|item| match item {
-        telo_deploy_agent_protocol::DesiredForward::Present(present) if present.environment_id == environment => {
+        telo_agent_protocol::DesiredForward::Present(present) if present.environment_id == environment => {
             Some(present.generation)
         }
-        telo_deploy_agent_protocol::DesiredForward::Absent(absent) if absent.environment_id == environment => {
+        telo_agent_protocol::DesiredForward::Absent(absent) if absent.environment_id == environment => {
             Some(absent.generation)
         }
         _ => None,
@@ -629,7 +741,7 @@ async fn a_forwarded_name_is_let_go_once_dns_has_led_elsewhere_for_longer_than_a
     until(&mut of, &mut eu, "the move ends", ended).await;
     of.catch_up().await;
     let forward = present_forward(&of.agent).expect("a forward");
-    let telo_deploy_agent_protocol::RouteAddress::Host(at) = &forward.routes[0].at else { panic!() };
+    let telo_agent_protocol::RouteAddress::Host(at) = &forward.routes[0].at else { panic!() };
     let host = at.host.clone();
     let leads = |to: &str, ttl: u32| {
         let address: IpAddr = to.parse().unwrap();
@@ -740,12 +852,12 @@ async fn a_restore_older_than_a_drain_whose_destination_never_reports_waits_unti
 
 // ---- moves that carry volumes
 
-fn with_directory() -> telo_deploy_agent_protocol::ApplicationContract {
+fn with_directory() -> telo_agent_protocol::ApplicationContract {
     let need = json!({ "path": "data", "type": { "module": "Telo", "name": "DurableDirectory" }, "parameters": { "size": "1Gi", "access": "single-writer" }, "fields": { "path": { "env": "TELO_NEED_DATA__PATH" } } });
     support::contract(json!({}), json!({ "needs": [need], "applications": [] }))
 }
 
-fn storing(disk: Option<telo_deploy_agent_protocol::Disk>) -> FakeAgentOptions {
+fn storing(disk: Option<telo_agent_protocol::Disk>) -> FakeAgentOptions {
     let mut options = FakeAgentOptions::default();
     options.facts.storage_offerings = support::storage();
     options.facts.disk = disk;
@@ -756,7 +868,7 @@ fn storing(disk: Option<telo_deploy_agent_protocol::Disk>) -> FakeAgentOptions {
 /// with `disk`.
 async fn with_a_volume(
     running: &Running,
-    disk: Option<telo_deploy_agent_protocol::Disk>,
+    disk: Option<telo_agent_protocol::Disk>,
 ) -> (Deploying, Working, String) {
     let of = Deploying::with(running, storing(None)).await;
     of.agent.set(|script| script.contract = with_directory());
@@ -843,7 +955,7 @@ async fn a_move_carries_its_volume_and_the_destination_starts_on_the_data_the_so
 #[tokio::test]
 async fn a_destination_without_room_for_the_volumes_blocks_the_move_naming_every_number() {
     let running = Running::sqlite().await;
-    let small = telo_deploy_agent_protocol::Disk { total_mib: 1000, free_mib: 100 };
+    let small = telo_agent_protocol::Disk { total_mib: 1000, free_mib: 100 };
     let (of, eu, volume) = with_a_volume(&running, Some(small)).await;
     // What the source measures is more than the destination keeps free.
     of.agent.trees.lock().unwrap().get_mut(&volume).unwrap().write("big", &vec![1; 120 * 1024 * 1024]);
@@ -1602,7 +1714,7 @@ async fn room_at_the_cut_over(at_the_end: u64) -> Value {
     let volume = copy_rows(&running, "SELECT id FROM volumes ORDER BY id").await.remove(0);
     of.agent.trees().lock().unwrap().entry(volume.clone()).or_default().write("notes", b"at the source");
     of.agent.script().lock().unwrap().used_mib.insert(volume.clone(), 25_600);
-    let disk = telo_deploy_agent_protocol::Disk { total_mib: 102_400, free_mib: 51_200 };
+    let disk = telo_agent_protocol::Disk { total_mib: 102_400, free_mib: 51_200 };
     let mut eu = enrolled_agent(&of.admin, "eu-2", storing(Some(disk))).await;
     eu.script().lock().unwrap().contract = with_directory();
     eu.script().lock().unwrap().used_mib.insert(volume.clone(), 25_600);
@@ -1618,7 +1730,7 @@ async fn room_at_the_cut_over(at_the_end: u64) -> Value {
     }
     assert!(!copy_rows(&running, verified).await.is_empty(), "round 1 was never verified");
     assert!(newest(&of.admin, &of.of.environment).await["finishedAt"].is_null(), "the first check passes");
-    eu.facts.disk = Some(telo_deploy_agent_protocol::Disk { total_mib: 102_400, free_mib: 25_600 });
+    eu.facts.disk = Some(telo_agent_protocol::Disk { total_mib: 102_400, free_mib: 25_600 });
     of.agent.script().lock().unwrap().used_mib.insert(volume.clone(), at_the_end);
     of.catch_up().await;
     until(&mut of, &mut eu, "the move ends", |newest| newest["trigger"] == "drain" && newest["finishedAt"].is_string())
@@ -1883,4 +1995,19 @@ async fn a_volume_no_machine_holds_since_a_restore_goes_once_its_target_runs_a_v
     assert!(volume_item(&running, of.agent.target_id(), &volume).await.is_none());
     let made = of.operate("restart", json!({})).await;
     assert_eq!(text(&of.settle(&made).await, "status"), "healthy");
+}
+
+#[tokio::test]
+async fn a_drained_target_s_base_domains_cannot_be_changed() {
+    let running = Running::sqlite().await;
+    let (admin, store) = (running.admin().await, &running.host.store);
+    let (source, destination) = (support::enrolled(store, &admin, "eu-1").await, support::enrolled(store, &admin, "eu-2").await);
+    drain(&admin, &source, json!({ "toTargetId": destination })).await.ok();
+    let path = format!("targets/{source}");
+    let version = admin.get(&path).await.ok()["version"].to_string();
+    let headers = [("if-match", format!("\"{version}\""))];
+    let headers = headers.each_ref().map(|(name, value)| (*name, value.as_str()));
+    let refused = admin.json(Method::PATCH, &path, &headers, json!({ "baseDomains": ["lab.internal"] })).await;
+    let (status, _) = refused.refused();
+    assert_eq!((status, refused.body["errors"][0]["pointer"].clone()), (422, json!("/body/baseDomains")));
 }

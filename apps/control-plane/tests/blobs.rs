@@ -122,8 +122,8 @@ async fn nothing_of_a_refused_archive_is_an_object() {
 
 #[tokio::test]
 async fn a_chunk_the_store_has_no_room_for_is_refused_and_the_same_number_is_taken_after() {
-    use telo_deploy_agent_protocol::fake_agent::FakeAgentOptions;
-    use telo_deploy_agent_protocol::{agent_url, content_digest, AgentRequestId, VOLUME_COPY_MEDIA_TYPE};
+    use telo_agent_protocol::fake_agent::FakeAgentOptions;
+    use telo_agent_protocol::{agent_url, content_digest, AgentRequestId, VOLUME_COPY_MEDIA_TYPE};
     let (running, bucket) = in_a_bucket().await;
     let admin = running.admin().await;
     let sender = support::enrolled_agent(&admin, "eu-1", FakeAgentOptions::default()).await;

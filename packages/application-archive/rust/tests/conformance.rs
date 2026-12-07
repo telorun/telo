@@ -209,3 +209,54 @@ fn building_refuses_what_the_vectors_say_before_a_byte() {
         assert_eq!((error.code.as_str(), error.reason), expectation(&row), "{name}: {error}");
     }
 }
+
+fn source_rows(name: &str) -> Vec<Value> {
+    let rows = vectors()["source"][name].as_array().unwrap().clone();
+    assert!(!rows.is_empty());
+    rows
+}
+
+fn source_options(row: &Value, digest: &str) -> SourceUnpackOptions {
+    SourceUnpackOptions { expected_digest: text(row, digest).to_owned(), bounds: bounds(row) }
+}
+
+#[test]
+fn source_archives_unpack_to_their_digest_and_index() {
+    for row in source_rows("valid") {
+        let name = text(&row, "name");
+        let archive = STANDARD.decode(text(&row, "archive")).unwrap();
+        for piece in PIECES {
+            let mut sink = MemorySink::default();
+            let mut source = Pieces { bytes: &archive, piece };
+            let result = unpack_source::<Sha2Sha256>(source_options(&row, "digest"), &mut source, &mut sink).unwrap();
+            assert_eq!(result.digest, text(&row, "digest"), "{name}");
+            assert_eq!(result.source, Some(SourceIndex { entry: text(&row["index"], "entry").to_owned() }), "{name}");
+            assert_eq!(result.index, None, "{name}");
+            assert!(sink.committed, "{name}");
+            let expected: BTreeMap<_, _> = row["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|file| (text(file, "path").to_owned(), (file["executable"] == true, content(file))))
+                .collect();
+            assert_eq!(sink.files, expected, "{name}");
+        }
+    }
+}
+
+#[test]
+fn source_archive_reading_refuses_what_the_vectors_say_and_commits_nothing() {
+    for row in source_rows("unpackRefusals") {
+        let name = text(&row, "name");
+        let archive = STANDARD.decode(text(&row, "archive")).unwrap();
+        for piece in PIECES {
+            let mut sink = MemorySink::default();
+            let mut source = Pieces { bytes: &archive, piece };
+            let failure = unpack_source::<Sha2Sha256>(source_options(&row, "expectedDigest"), &mut source, &mut sink)
+                .expect_err(name);
+            let TransferError::Archive(error) = failure.error else { panic!("{name}: {failure}") };
+            assert_eq!((error.code.as_str(), error.reason), expectation(&row), "{name}: {error}");
+            assert!(!sink.committed && sink.aborted.is_some(), "{name}");
+        }
+    }
+}

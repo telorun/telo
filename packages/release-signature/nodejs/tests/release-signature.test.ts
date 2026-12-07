@@ -21,6 +21,7 @@ import {
   signReleaseKeys,
   signedRelease,
   statedKeysVersion,
+  validateReleasePayload,
   verifyRelease,
   type ReleasePayload,
 } from "../src/index.js";
@@ -41,6 +42,7 @@ const vectors = JSON.parse(readFileSync(new URL("../../conformance/vectors.json"
   pae: { payloadType: string; payload: string; pae: string }[];
   verify: Row[];
   versions: { running: string | null; candidate: string; expect: "newer" | "same" | "release_older" }[];
+  payloads: { name: string; payload: unknown; expected: { files?: unknown[]; code?: string } }[];
 };
 
 describe("reference vectors", () => {
@@ -77,6 +79,14 @@ describe("verification vectors", () => {
       expect(attempt).toThrowError(expect.objectContaining({ code: row.expect.code }));
     }
     expect(learned).toBe(row.expect.learned);
+  });
+
+  it.each(vectors.payloads)("payload generations: $name", ({ payload, expected }) => {
+    if (expected.code) {
+      expect(() => validateReleasePayload(payload)).toThrowError(expect.objectContaining({ code: expected.code }));
+    } else {
+      expect(validateReleasePayload(payload).files).toEqual(expected.files);
+    }
   });
 
   it.each(vectors.versions)("never backwards: running $running, candidate $candidate", ({ running, candidate, expect: outcome }) => {

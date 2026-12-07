@@ -1,0 +1,176 @@
+{
+ "format": 1,
+ "served": "v1",
+ "files": [
+  {
+   "version": "0.145.0",
+   "architecture": "amd64",
+   "file": "telo-agent-0.145.0-linux-amd64.tar"
+  },
+  {
+   "version": "1.2.3-rc.1",
+   "architecture": "arm64",
+   "file": "telo-agent-1.2.3-rc.1-linux-arm64.tar"
+  }
+ ],
+ "refused_files": [
+  "telo-agent-0.145.0-linux-amd64.tar.gz",
+  "telo-agent--linux-amd64.tar",
+  "telo-agent-0.145.0-linux-.tar",
+  "telo-agent-0.145.0-linux-amd/64.tar",
+  "docker.sh",
+  "telo-agent-0.145.0-linux-amd64-x.tar"
+ ],
+ "rows": [
+  {
+   "name": "the Docker script",
+   "method": "GET",
+   "path": "/agent/docker.sh",
+   "route": "frozen",
+   "request": "docker-script",
+   "parameters": {}
+  },
+  {
+   "name": "the install script",
+   "method": "GET",
+   "path": "/agent/install.sh",
+   "route": "frozen",
+   "request": "install-script",
+   "parameters": {}
+  },
+  {
+   "name": "a download",
+   "method": "GET",
+   "path": "/agent/download/telo-agent-0.145.0-linux-amd64.tar",
+   "route": "frozen",
+   "request": "download",
+   "parameters": {
+    "file": "telo-agent-0.145.0-linux-amd64.tar"
+   }
+  },
+  {
+   "name": "a download of a file with an escaped name",
+   "method": "GET",
+   "path": "/agent/download/a%2Fb",
+   "route": "frozen",
+   "request": "download",
+   "parameters": {
+    "file": "a/b"
+   }
+  },
+  {
+   "name": "a download names one segment",
+   "method": "GET",
+   "path": "/agent/download/a/b",
+   "route": "none"
+  },
+  {
+   "name": "a download names a file",
+   "method": "GET",
+   "path": "/agent/download/",
+   "route": "none"
+  },
+  {
+   "name": "nothing is written to a frozen route",
+   "method": "PUT",
+   "path": "/agent/docker.sh",
+   "route": "none"
+  },
+  {
+   "name": "the Docker script is no request of a generation",
+   "method": "GET",
+   "path": "/agent/v1/docker.sh",
+   "route": "generation",
+   "request": null,
+   "generation": "v1"
+  },
+  {
+   "name": "a request of the served generation",
+   "method": "GET",
+   "path": "/agent/v1/desired",
+   "route": "generation",
+   "request": "desired",
+   "generation": "v1"
+  },
+  {
+   "name": "a request of a generation not served",
+   "method": "GET",
+   "path": "/agent/v2/desired",
+   "route": "generation",
+   "request": null,
+   "generation": "v2"
+  },
+  {
+   "name": "the image is no request of a generation",
+   "method": "GET",
+   "path": "/agent/v1/images/agent",
+   "route": "generation",
+   "request": null,
+   "generation": "v1"
+  }
+ ],
+ "release_files": [
+  {
+   "version": "0.145.0",
+   "file": "checksums.txt"
+  },
+  {
+   "version": "0.145.0",
+   "file": "telo-agent-0.145.0-linux-amd64"
+  },
+  {
+   "version": "0.145.0",
+   "file": "telo-agent-0.145.0-linux-arm64"
+  },
+  {
+   "version": "0.145.0",
+   "file": "caddy_2.10.2_linux_amd64.tar.gz"
+  },
+  {
+   "version": "0.145.0",
+   "file": "lego_v4.25.2_linux_arm64.tar.gz"
+  }
+ ],
+ "refused_release_files": [
+  {
+   "version": "0.145.0",
+   "file": "telo-agent-0.144.0-linux-amd64"
+  },
+  {
+   "version": "0.145.0",
+   "file": "telo-agent-0.145.0-linux-riscv64"
+  },
+  {
+   "version": "0.145.0",
+   "file": "telo-agent-0.145.0-linux-amd64.tar"
+  },
+  {
+   "version": "0.145.0",
+   "file": "caddy_2.10.2_linux_riscv64.tar.gz"
+  },
+  {
+   "version": "0.145.0",
+   "file": "caddy__linux_amd64.tar.gz"
+  },
+  {
+   "version": "0.145.0",
+   "file": "lego_4.25.2_linux_amd64.tar.gz"
+  },
+  {
+   "version": "0.145.0",
+   "file": "caddy_2.10.2_linux_amd64.tar.gz/../x"
+  },
+  {
+   "version": "0.145.0",
+   "file": "caddy_2.10.2_linux_amd64.tar.gz.sig"
+  },
+  {
+   "version": "0.145.0",
+   "file": "docker.sh"
+  },
+  {
+   "version": "0.145.0",
+   "file": "checksums.txt.asc"
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+units:
+  release: Added
+body: A Helm chart's `dependencies[]` entry whose `repository` is `file://<relative
+  dir>` leading to another chart anchor is an import edge, and `apply` (final and
+  candidate) rewrites its plain `version` to that chart's new version, keeping the
+  operator (`=`, `~`, `^`, `>=`); a compound range is left as written, as a cargo path
+  dependency's requirement is. The chart's evidence vendors such dependencies offline
+  into a scratch copy, ignoring the working copy's own `charts/` and `Chart.lock`, so a
+  clean checkout digests the same bytes as a stale one. Helm evidence refuses a scratch
+  directory or a Chart.lock it cannot remove rather than ignoring the failure.

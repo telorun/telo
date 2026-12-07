@@ -5,12 +5,13 @@ use std::net::IpAddr;
 
 use aws_lc_rs::digest::{digest, SHA256};
 use serde::{Deserialize, Serialize};
-use telo_deploy_agent_protocol::{CertificatePolicy, HostAddress, PortAddress, Route, RouteAddress, RouteUse};
-use telorun_deploy_protocol::shapes::{AddressError, DeploymentError};
+use telo_agent_protocol::{CertificatePolicy, HostAddress, ListenerScheme, PortAddress, Route, RouteAddress, RouteUse};
+use telo_sessions::directory::addresses::{Listener, Scheme};
+use telorun_deploy_protocol::shapes::{AddressError, DeploymentError, TargetCapabilityStatus};
 use telorun_deploy_protocol::OutcomeCode;
 
 use super::application::PublicNeed;
-use super::placements::{facts_of, Facts};
+use super::placements::{any_target_by_id, facts_of, Facts};
 use super::rows::{EnvironmentRow, TargetRow};
 use crate::bounds::{ADDRESS_PORTS, DETAIL_CHARACTERS, MAX_HOST_LABEL};
 use crate::certificate_authority::is_publicly_certifiable;
@@ -81,6 +82,35 @@ pub fn rollout_error(error: &DeploymentError) -> AddressError {
     }
 }
 
+/// Where a target's edge answers the public, which every address of it is written with: as its agent says
+/// (`facts.publicListener`), `https` on 443 where it says nothing.
+pub fn public_listener(facts: Option<&Facts>) -> Listener {
+    match facts.and_then(|facts| facts.public_listener.as_ref()) {
+        Some(listener) => Listener {
+            scheme: match listener.scheme {
+                ListenerScheme::Https => Scheme::Https,
+                ListenerScheme::Http => Scheme::Http,
+            },
+            port: listener.port,
+        },
+        None => Listener::HTTPS,
+    }
+}
+
+/// [`public_listener`] of the target `id`.
+pub async fn listener_of_target(tx: &Tx<'_>, id: &str) -> Result<Listener, Failure> {
+    let target = any_target_by_id(tx, id).await?;
+    Ok(public_listener(target.as_ref().map(facts_of).transpose()?.flatten().as_ref()))
+}
+
+/// A machine's address as a host of a URL: an IPv6 one in brackets.
+pub fn url_host(machine: &str) -> String {
+    match machine.parse() {
+        Ok(IpAddr::V6(address)) => format!("[{address}]"),
+        _ => machine.to_owned(),
+    }
+}
+
 pub async fn assignments(tx: &Tx<'_>, environment: &str) -> Result<Vec<AssignmentRow>, Failure> {
     crate::store::records::select(tx, "WHERE environment_id = ? ORDER BY need, host", values![environment]).await
 }
@@ -97,6 +127,7 @@ pub async fn wanted_addresses(
 ) -> Result<Vec<Result<GivenAddress, Unaddressed>>, Failure> {
     let assigned = assignments(tx, &environment.id).await?;
     let facts = facts_of(target)?;
+    let listener = public_listener(facts.as_ref());
     let labels = need_labels(needs, &environment.label);
     let base = base_domain_of(tx, environment, target).await?;
     let mut wanted = Vec::with_capacity(needs.len());
@@ -114,7 +145,7 @@ pub async fn wanted_addresses(
             machine_port,
         };
         if let Some(named) = named {
-            wanted.push(Ok(given(format!("https://{}", named.host), Some(named.host.clone()), None)));
+            wanted.push(Ok(given(listener.origin(&named.host), Some(named.host.clone()), None)));
             continue;
         }
         if let Some(base) = &base {
@@ -126,12 +157,16 @@ pub async fn wanted_addresses(
                 (label, false) => format!("{label}.{base}"),
                 (label, true) => format!("*.{label}.{base}"),
             };
-            wanted.push(Ok(given(format!("https://{host}"), Some(host), None)));
+            wanted.push(Ok(given(listener.origin(&host), Some(host), None)));
             continue;
         }
         let machine = facts.as_ref().and_then(|facts| facts.routing_addresses.as_ref()?.first());
         let unaddressed =
             |detail: &str| Unaddressed { need: need.need.clone(), detail: detail.to_owned(), pending: false };
+        if let Some(why) = facts.as_ref().and_then(machine_ports_unavailable) {
+            wanted.push(Err(unaddressed(&format!("{why} {AFTER_A_BASE_DOMAIN}"))));
+            continue;
+        }
         let machine = match machine {
             None => {
                 let why = "the target has no base domain, and its machine states no address of its own";
@@ -146,13 +181,7 @@ pub async fn wanted_addresses(
             Some(machine) => machine,
         };
         match machine_port(tx, environment, &target.id, &need.need, allocate).await? {
-            Some(port) => {
-                let machine = match machine.parse() {
-                    Ok(IpAddr::V6(address)) => format!("[{address}]"),
-                    _ => machine.clone(),
-                };
-                wanted.push(Ok(given(format!("https://{machine}:{port}"), None, Some(port))));
-            }
+            Some(port) => wanted.push(Ok(given(listener.origin_at(&url_host(machine), port), None, Some(port)))),
             None if allocate => wanted.push(Err(unaddressed("every port of the machine kept for addresses is taken"))),
             None => wanted.push(Err(Unaddressed {
                 pending: true,
@@ -162,6 +191,20 @@ pub async fn wanted_addresses(
     }
     Ok(wanted)
 }
+
+/// Why a target answers no port of its machine, as its capability `machinePorts` says; `None` where it does, or
+/// where its agent says nothing of it (one from before the capability gave ports).
+fn machine_ports_unavailable(facts: &Facts) -> Option<String> {
+    let capability = facts.capabilities.get(MACHINE_PORTS)?;
+    (capability.status != TargetCapabilityStatus::Available).then(|| capability.message.clone())
+}
+
+/// What follows the capability's own sentence for a need it leaves unaddressed: the two steps that address it, since
+/// no failed deployment is tried again.
+pub const AFTER_A_BASE_DOMAIN: &str = "Give the target a base domain, then deploy again.";
+
+/// The capability that says whether a route at a port of the machine is answered.
+pub const MACHINE_PORTS: &str = "machinePorts";
 
 /// The base domain an environment's default addresses are under on `target`: its own while a target has it,
 /// whichever it is now runs on, else the target's default.
@@ -310,14 +353,33 @@ pub async fn routes_of(
     Ok(routes)
 }
 
-/// Whether a name under a base domain is an environment's own, or the host's.
+/// Whether a name under a base domain is another's: a host a label of `labels` makes, other than `environment`'s
+/// own. A label makes `<label>` and `<label>--<need>` (an environment's), `<port>-<label>` and
+/// `<name>--<port>-<label>` (a session's or a share's).
 pub async fn reserved_under_base_domain(tx: &Tx<'_>, first_label: &str, environment: &str) -> Result<bool, Failure> {
-    let label = first_label.split("--").next().unwrap_or(first_label);
-    if !tx.exists("SELECT 1 AS found FROM labels WHERE label = ?", values![label]).await? {
-        return Ok(false);
+    for label in labels_making(first_label) {
+        if !tx.exists("SELECT 1 AS found FROM labels WHERE label = ?", values![label]).await? {
+            continue;
+        }
+        let own = "SELECT 1 AS found FROM environments WHERE label = ? AND id = ?";
+        if !tx.exists(own, values![label, environment]).await? {
+            return Ok(true);
+        }
     }
-    let own = "SELECT 1 AS found FROM environments WHERE label = ? AND id = ?";
-    Ok(!tx.exists(own, values![label, environment]).await?)
+    Ok(false)
+}
+
+/// Every label of `labels` that would make the first label of a host.
+fn labels_making(first_label: &str) -> Vec<&str> {
+    let before = first_label.split("--").next().unwrap_or(first_label);
+    let after = first_label.rsplit("--").next().unwrap_or(first_label);
+    let ported = [first_label, after].into_iter().filter_map(|label| {
+        let (port, rest) = label.split_once('-')?;
+        (!port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()) && !rest.is_empty()).then_some(rest)
+    });
+    let mut labels: Vec<&str> = std::iter::once(before).chain(ported).collect();
+    labels.dedup();
+    labels
 }
 
 #[cfg(test)]
@@ -354,6 +416,16 @@ mod tests {
         for label in labels.values() {
             assert!(label.len() <= 63 && !label.ends_with('-'), "{label}");
         }
+    }
+
+    #[test]
+    fn a_first_label_is_made_by_an_environments_a_sessions_or_a_shares_label() {
+        assert_eq!(labels_making("shop-prod-abc123"), ["shop-prod-abc123"]);
+        assert_eq!(labels_making("shop-prod-abc123--admin-api"), ["shop-prod-abc123"]);
+        assert_eq!(labels_making("8080-q7m2x9k4p1z8"), ["8080-q7m2x9k4p1z8", "q7m2x9k4p1z8"]);
+        assert_eq!(labels_making("admin--8080-q7m2x9k4p1z8"), ["admin", "q7m2x9k4p1z8"]);
+        assert_eq!(labels_making("2048-prod-abc123"), ["2048-prod-abc123", "prod-abc123"]);
+        assert_eq!(labels_making("-k3x9q2"), ["-k3x9q2"]);
     }
 
     #[test]

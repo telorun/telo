@@ -6,11 +6,14 @@ import {
   ArchiveError,
   createJsSha256,
   packArchive,
+  packSource,
   unpackArchive,
+  unpackSource,
   type ArchiveBounds,
   type ArchiveIndex,
   type ArchiveInput,
   type CreateSha256,
+  type SourceIndex,
 } from "../src/index.js";
 import { MemorySink } from "./memory-sink.js";
 
@@ -25,6 +28,11 @@ interface Vectors {
   valid: { name: string; links: boolean; index: ArchiveIndex | null; files: VectorFile[]; digest: string; archive: string }[];
   unpackRefusals: { name: string; links: boolean; expectedDigest: string; bounds?: Partial<ArchiveBounds>; archive: string; expect: { code: string; reason: string } }[];
   buildRefusals: { name: string; links: boolean; index: ArchiveIndex | null; files: VectorFile[]; bounds?: Partial<ArchiveBounds>; expect: { code: string; reason: string } }[];
+  source: {
+    valid: { name: string; index: SourceIndex; files: VectorFile[]; digest: string; archive: string }[];
+    unpackRefusals: { name: string; expectedDigest: string; bounds?: Partial<ArchiveBounds>; archive: string; expect: { code: string; reason: string } }[];
+    buildRefusals: { name: string; index: SourceIndex; files: VectorFile[]; bounds?: Partial<ArchiveBounds>; expect: { code: string; reason: string } }[];
+  };
 }
 
 const vectors: Vectors = JSON.parse(readFileSync(new URL("../../conformance/vectors.json", import.meta.url), "utf8"));
@@ -112,6 +120,62 @@ describe.each([
         let failure: unknown = null;
         try {
           packArchive({ files: inputs(vector.files), index: vector.index ?? undefined, links: vector.links, bounds: vector.bounds, createHasher });
+        } catch (error) {
+          failure = error;
+        }
+        expect(failure).toBeInstanceOf(ArchiveError);
+        expect({ code: (failure as ArchiveError).code, reason: (failure as ArchiveError).reason }).toEqual(vector.expect);
+      });
+    }
+  });
+
+  describe("source archives", () => {
+    for (const vector of vectors.source.valid) {
+      it(`${vector.name}: unpacks to its digest and is rebuilt byte for byte`, async () => {
+        const sink = new MemorySink();
+        const result = await unpackSource({ source: [bytesOf(vector.archive)], sink, expectedDigest: vector.digest, createHasher });
+        expect(result.digest).toBe(vector.digest);
+        expect(result.index).toEqual(vector.index);
+        expect(sink.committed).toBe(true);
+        expect([...sink.files.keys()].sort()).toEqual(vector.files.map((file) => file.path).sort());
+        for (const file of vector.files) {
+          expect(Buffer.from(sink.files.get(file.path)!.bytes)).toEqual(Buffer.from(contentOf(file)));
+          expect(sink.files.get(file.path)!.executable).toBe(file.executable === true);
+        }
+
+        const files = inputs(vector.files).filter((input): input is Extract<ArchiveInput, { size: number }> => "size" in input);
+        const packed = packSource({ files, index: vector.index, createHasher });
+        const tar = gunzipSync(await readAll(packed.stream));
+        expect((await packed.result).digest).toBe(vector.digest);
+        expect(tar.equals(gunzipSync(Buffer.from(vector.archive, "base64")))).toBe(true);
+      });
+    }
+
+    for (const vector of vectors.source.unpackRefusals) {
+      it(`${vector.name}: ${vector.expect.code} (${vector.expect.reason})`, async () => {
+        const sink = new MemorySink();
+        const failure = await unpackSource({
+          source: [bytesOf(vector.archive)],
+          sink,
+          expectedDigest: vector.expectedDigest,
+          bounds: vector.bounds,
+          createHasher,
+        }).then(
+          () => null,
+          (error: unknown) => error,
+        );
+        expect(failure).toBeInstanceOf(ArchiveError);
+        expect({ code: (failure as ArchiveError).code, reason: (failure as ArchiveError).reason }).toEqual(vector.expect);
+        expect(sink.committed).toBe(false);
+        expect(sink.aborted).toBe(failure);
+      });
+    }
+
+    for (const vector of vectors.source.buildRefusals) {
+      it(`${vector.name}: ${vector.expect.code} (${vector.expect.reason})`, () => {
+        let failure: unknown = null;
+        try {
+          packSource({ files: inputs(vector.files) as Extract<ArchiveInput, { size: number }>[], index: vector.index, bounds: vector.bounds, createHasher });
         } catch (error) {
           failure = error;
         }

@@ -13,8 +13,8 @@ use telo_control_plane::error::Failure;
 use telo_control_plane::host::Faults;
 use telo_control_plane::maintenance::Maintenance;
 use telo_control_plane::{in_read, in_write, values};
-use telo_deploy_agent_protocol::fake_agent::{FakeAgentOptions, Scripted};
-use telo_deploy_agent_protocol::{Outcome, VariableSource};
+use telo_agent_protocol::fake_agent::{FakeAgentOptions, Scripted};
+use telo_agent_protocol::{Outcome, VariableSource};
 use telorun_http_transport::http::Method;
 
 async fn rows(running: &Running, sql: &str) -> Vec<String> {
@@ -43,7 +43,7 @@ fn outcome(code: &str) -> Outcome {
     Outcome { code: code.into(), message: "It did not work.".into(), detail: Some("exit code 1".into()) }
 }
 
-fn application() -> telo_deploy_agent_protocol::ApplicationContract {
+fn application() -> telo_agent_protocol::ApplicationContract {
     let need = |path: &str, module: &str, kind: &str, parameters: Value, fields: Value| json!({ "path": path, "type": { "module": module, "name": kind }, "parameters": parameters, "optional": false, "required": true, "fields": fields });
     contract(
         json!({
@@ -287,7 +287,7 @@ async fn killed_at_every_step_a_deployment_has_one_effect() {
     println!("{stopped} points");
 }
 
-fn with_directory() -> telo_deploy_agent_protocol::ApplicationContract {
+fn with_directory() -> telo_agent_protocol::ApplicationContract {
     let need = json!({ "path": "data", "type": { "module": "Telo", "name": "DurableDirectory" }, "parameters": { "size": "1Gi", "access": "single-writer" }, "fields": { "path": { "env": "TELO_NEED_DATA__PATH" } } });
     contract(json!({}), json!({ "needs": [need], "applications": [] }))
 }
@@ -410,6 +410,68 @@ async fn what_runs_is_scaled_suspended_and_resumed_in_place() {
         (text(&made, "trigger"), text(&made, "status"), &made["sourceDeploymentId"]),
         ("resume".into(), "healthy".into(), &one["id"])
     );
+}
+
+#[tokio::test]
+async fn an_environment_its_user_closed_stays_closed_and_opens_only_by_a_deployment() {
+    let state = support::state_dir();
+    let options = |port| Options { state: Some(state.path().to_owned()), port, ..Options::default() };
+    let running = started(options(None)).await;
+    let port: u16 = running.address.rsplit(':').next().unwrap().parse().unwrap();
+    let agent = FakeAgentOptions { features: vec!["desktopHost".into()], ..FakeAgentOptions::default() };
+    let mut of = Stepped::start(&running, agent).await;
+    let one = of.deploy("one").await;
+    let path = format!("environments/{}", of.of.environment);
+    let closed = |environment: &Value| (environment["suspended"].clone(), environment["suspendedReason"].clone());
+    let close = |of: &mut Stepped| {
+        of.agent.close(&of.of.environment).unwrap();
+    };
+
+    // Its app ended by itself: wanted is made to agree, and the agent told nothing to undo.
+    close(&mut of);
+    of.catch_up().await;
+    of.catch_up().await;
+    assert_eq!(closed(&of.environment().await), (json!(true), json!("finished")));
+    assert!(of.present().suspended);
+
+    // Neither a restart of the control plane nor an unrelated change opens it.
+    running.killed().await;
+    let running = started(options(Some(port))).await;
+    of.host = Arc::downgrade(&running.host);
+    of.admin.post(&format!("{path}/scale"), json!({ "replicas": 2 })).await.ok();
+    of.catch_up().await;
+    assert_eq!(closed(&of.environment().await), (json!(true), json!("finished")));
+
+    // Resume is another deployment of what was served, which the agent opens.
+    let resumed = of.admin.post(&format!("{path}/resume"), json!({})).await.ok();
+    assert_eq!(closed(&resumed), (json!(false), Value::Null));
+    let made = of.settle(&json!({ "id": resumed["latestDeploymentId"] })).await;
+    assert_eq!(
+        (text(&made, "trigger"), text(&made, "status"), &made["sourceDeploymentId"]),
+        ("resume".into(), "healthy".into(), &one["id"])
+    );
+    assert_eq!(count(&running, "deployments").await, 2);
+    assert_eq!(of.present().deployment.as_ref().unwrap().id, text(&made, "id"));
+    assert!(!of.present().suspended);
+
+    // A new version deployed meanwhile is accepted, opens, and ends the suspension with it.
+    close(&mut of);
+    of.catch_up().await;
+    of.catch_up().await;
+    assert_eq!(closed(&of.environment().await), (json!(true), json!("finished")));
+    let two = of.deploy("two").await;
+    assert_eq!((text(&two, "trigger"), text(&two, "status")), ("deploy".into(), "healthy".into()));
+    assert_eq!(closed(&of.environment().await), (json!(false), Value::Null));
+
+    // Asked to suspend, it is refused deployments as any suspended one is.
+    close(&mut of);
+    of.catch_up().await;
+    of.catch_up().await;
+    let suspended = of.admin.post(&format!("{path}/suspend"), json!({})).await.ok();
+    assert_eq!(closed(&suspended), (json!(true), json!("requested")));
+    let key = telo_control_plane::random::random_hex().unwrap();
+    let refused = of.admin.json(Method::POST, &format!("{path}/restart"), &[("idempotency-key", &key)], json!({})).await;
+    assert_eq!(refused.refused(), (409, "environment_suspended"));
 }
 
 #[tokio::test]
@@ -569,7 +631,7 @@ async fn versions_are_kept_while_they_serve_and_the_newest_of_the_others() {
 #[tokio::test]
 async fn a_machine_s_limits_cap_its_target_and_what_it_is_asked() {
     let running = started(Options::default()).await;
-    let mut small = telo_deploy_agent_protocol::fake_agent::FakeAgentOptions::default();
+    let mut small = telo_agent_protocol::fake_agent::FakeAgentOptions::default();
     let facts = &mut small.facts;
     let schema = json!({ "type": "object", "properties": { "preparation": { "type": "object", "properties": { "memoryMiB": { "type": "integer" } } } } });
     facts.driver.settings_schema = schema.as_object().cloned();
@@ -617,8 +679,8 @@ async fn write(running: &Running, of: &Stepped, values: Vec<(String, String)>) {
 #[tokio::test]
 async fn a_deployment_one_byte_longer_than_a_target_is_sent_fails_and_publishes_nothing() {
     use telo_control_plane::bounds::VALUE_BYTES;
-    use telo_deploy_agent_protocol::bounds::DEPLOYMENT_BYTES;
-    use telo_deploy_agent_protocol::EnvironmentVariable;
+    use telo_agent_protocol::bounds::DEPLOYMENT_BYTES;
+    use telo_agent_protocol::EnvironmentVariable;
     let running = started(Options::default()).await;
     let mut of = Stepped::start(&running, FakeAgentOptions::default()).await;
     write(&running, &of, vec![("FIRST".to_owned(), "v".to_owned())]).await;
@@ -669,7 +731,7 @@ async fn a_deployment_one_byte_longer_than_a_target_is_sent_fails_and_publishes_
 #[tokio::test]
 async fn a_deployment_whose_sealed_values_are_past_their_bound_fails_and_its_agent_reads_on() {
     use telo_control_plane::bounds::VALUE_BYTES;
-    use telo_deploy_agent_protocol::bounds::{CIPHERTEXT_CHARACTERS, DEPLOYMENT_BYTES};
+    use telo_agent_protocol::bounds::{CIPHERTEXT_CHARACTERS, DEPLOYMENT_BYTES};
     let running = started(Options::default()).await;
     let mut of = Stepped::start(&running, FakeAgentOptions::default()).await;
     let one = of.deploy("one").await;

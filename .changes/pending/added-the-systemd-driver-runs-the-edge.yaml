@@ -1,0 +1,8 @@
+units:
+  apps/agent: Added
+body: "The systemd driver runs the edge: Caddy as telo-edge@<generation>.service units
+  (user 65530, only CAP_NET_BIND_SERVICE, a root of their own, drained handover beside
+  the generation before) and lego as a transient unit, both fetched from the control
+  plane's download route and held to the SHA-256 this release pins. enroll lists systemd
+  usable wherever the machine qualifies, and teardown removes the edge's units, drop-ins
+  and template."

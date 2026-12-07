@@ -15,6 +15,8 @@ import { computeFilesIntegrity, type PayloadFile } from "../src/bundle/files-int
 import { ModuleArtifact } from "../src/bundle/module-artifact.js";
 import { createArchiveReader, ensureStagedEntry } from "../src/bundle/source-staging.js";
 import {
+  describeNativeLoadFailure,
+  resolveNativeEntry,
   resolveNativeFileUri,
   type ModuleFileLookup,
   type NativeFileModule,
@@ -230,5 +232,41 @@ describe("resolveNativeFileUri", () => {
         "its archive could not be fetched: could not fetch the archive http://127.0.0.1:1/1.0.0/x.tar.gz",
       );
     });
+  });
+});
+
+describe("describeNativeLoadFailure", () => {
+  it("names the module, the entry's platform and the library the linker reported missing", async () => {
+    writeFile("native/musl-137/addon.node", "bytes");
+    const musl: PlatformTarget = { os: "linux", arch: "amd64", libc: "musl", abi: "node-137" };
+    const module = checkout(NATIVE);
+    const { uri, entry } = await resolveNativeEntry("addon", module, noArtifact, musl);
+    const file = fileURLToPath(uri);
+    const linker = Object.assign(
+      new Error(`Error loading shared library libstdc++.so.6: No such file or directory (needed by ${file})`),
+      { code: "ERR_DLOPEN_FAILED" },
+    );
+
+    const failure = describeNativeLoadFailure(linker, [{ file, module: module.source, name: "addon", entry }]);
+
+    expect(failure).toMatchObject({ code: "ERR_NATIVE_FILE_UNAVAILABLE" });
+    expect(failure?.message).toContain(`module '${module.source}'`);
+    expect(failure?.message).toContain("node (linux/amd64/musl/node-137)");
+    expect(failure?.message).toContain("needs the library 'libstdc++.so.6'");
+  });
+
+  it("recognises glibc's message, which does not carry the addon's path", async () => {
+    writeFile("native/gnu-137/addon.node", "bytes");
+    const module = checkout(NATIVE);
+    const { uri, entry } = await resolveNativeEntry("addon", module, noArtifact, GNU_137);
+    const linker = Object.assign(
+      new Error("libssl.so.1.1: cannot open shared object file: No such file or directory"),
+      { code: "ERR_DLOPEN_FAILED" },
+    );
+
+    const failure = describeNativeLoadFailure(linker, [{ file: fileURLToPath(uri), module: module.source, name: "addon", entry }]);
+
+    expect(failure).toMatchObject({ code: "ERR_NATIVE_FILE_UNAVAILABLE" });
+    expect(failure?.message).toContain("needs the library 'libssl.so.1.1'");
   });
 });

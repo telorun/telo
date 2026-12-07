@@ -1,0 +1,94 @@
+# The telo-control-plane chart: a control plane, its Studio and its share relay, and the agent of
+# the cluster's own target (`agent.*`, the telo-agent chart's values). `values.schema.json` holds
+# every shape; docs/deploy/kubernetes.md explains each value.
+
+# The cluster's own target `local` takes applications and sessions under this domain (one
+# wildcard DNS record, `*.<baseDomain>`, at the routing layer). Required while agent.enabled.
+baseDomain: ""
+
+# What people see this control plane called ("Telo Cloud", "Acme"); its host where left out.
+name: ""
+
+controlPlane:
+  # The host the control plane answers at, https://<host>; telo.<baseDomain> where left out.
+  host: ""
+
+studio:
+  # Off, Studio's paths answer a page saying how Studio desktop connects.
+  enabled: true
+  # Another host for Studio, https://<host>; the control plane's own where left out.
+  host: ""
+
+image:
+  repository: docker.io/telorun/control-plane
+  # The chart's appVersion unless set.
+  tag: ""
+  # Deploy by digest (`sha256:…`) instead of by tag; the tag is then ignored.
+  digest: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+# More than 1 only with database, and s3:// blobs.url and backups.url.
+replicas: 1
+
+database:
+  # A Secret of this namespace holding the PostgreSQL URL (postgres://…); SQLite on the claim where unset.
+  existingSecret: ""
+  existingSecretKey: url
+
+encryptionKey:
+  # A Secret of this namespace holding the encryption key; required with database.
+  existingSecret: ""
+  existingSecretKey: key
+
+blobs:
+  # file:///… or s3://bucket[/prefix][?endpoint=<url>&region=<region>]; the claim's blobs/ where unset.
+  url: ""
+  # A Secret whose keys (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, …) the control plane is given as they are.
+  existingSecret: ""
+
+backups:
+  # As blobs.url; the claim's backups/ where unset.
+  url: ""
+
+# The claim the state directory is on, while anything is kept in files.
+persistence:
+  storageClass: ""
+  size: 10Gi
+
+# Addresses and CIDRs of the proxies in front whose X-Forwarded-For is believed.
+trustedProxies: []
+
+sessions:
+  # The most editor sessions one account runs at once; no cap where 0.
+  maxPerOwner: 0
+
+shares:
+  # The most shares one account holds connected at once; as many as it keeps where 0.
+  maxConnectedPerOwner: 0
+  # Bytes per second a share's tunnel carries each way; no shaping where 0.
+  maxBytesPerSecond: 0
+
+# Where a package of https://registry.npmjs.org/ a source build fetches is asked instead.
+packageUpstream: ""
+
+sessionAgent:
+  # The co-resident session agent's file (name, title, description, port, portEnv, tokenEnv,
+  # source, env, secrets), as a map; none where empty.
+  definition: {}
+  # A Secret whose keys are the secrets `definition.secrets` names.
+  existingSecret: ""
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+
+# The agent of the cluster's own target: the telo-agent chart's values.
+agent:
+  enabled: true
+  # `helm upgrade` moves the agent with its control plane.
+  update: manual
+  enrollment:
+    existingSecret: "{{ .Release.Name }}-enrollment"
+  controlPlane:
+    upstream: "http://{{ .Release.Name }}-control-plane.{{ .Release.Namespace }}.svc:8080"

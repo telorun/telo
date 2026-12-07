@@ -97,8 +97,8 @@ Nested `CLAUDE.md` files load automatically when a file in that directory is rea
 | `sdk/nodejs/`, `templating/nodejs/`, `cel/nodejs/`, `message-format/nodejs/`, `cli/nodejs/`, `release/nodejs/` | the package's `CLAUDE.md` |
 | `packages/*/` | the package's `CLAUDE.md`, else its `README.md` (the spec) |
 | `ide/vscode/` | `packages/language-host/CLAUDE.md` |
-| `packages/runner-core/`, `apps/docker-runner/` | `packages/runner-core/CLAUDE.md` |
-| `apps/<name>/` | `apps/<name>/CLAUDE.md` (runners also read runner-core's) |
+| `packages/sessions/` | `packages/sessions/CLAUDE.md` |
+| `apps/<name>/` | `apps/<name>/CLAUDE.md` (the agent and studio-server also read sessions') |
 | `modules/` | `modules/CLAUDE.md` — controller delivery, integration tests, stdlib notes |
 | `examples/`, `starters/` | `examples/CLAUDE.md` |
 | `.github/`, CI | `.github/CLAUDE.md` |
@@ -114,9 +114,9 @@ Nested `CLAUDE.md` files load automatically when a file in that directory is rea
 - `cli/nodejs/` — the `telo` CLI. Every CLI-owned write goes through the `Output` seam, never `console.*`.
 - `release/nodejs/` — `@telorun/release`, the release planner behind `telo release`.
 - `modules/` — the standard library (not every module that exists — discovery goes through the hub).
-- `apps/studio/` (editor), `apps/hub/` (discovery hub + authoring guides), `apps/authoring-agent/`, `apps/control-plane/` + `apps/deploy-agent/` (self-hosted deploys), runners (`packages/runner-protocol`, `packages/runner-core`, `apps/{docker,k8s,host}-runner`).
+- `apps/studio/` (editor), `apps/hub/` (discovery hub + authoring guides), `apps/authoring-agent/`, `apps/control-plane/` (deployments, editor sessions, the authorization server and the share relay) + `apps/agent/` (`telo-agent`: the one agent that runs deployed apps and editor sessions on a machine or cluster; drivers docker, systemd, kubernetes and host) + `apps/studio-server/` (`telo-studio-server`: both as libraries, the agent on its host driver, the whole stack on one computer, loopback only) + `apps/router/` (`telo-router`, the session router behind an edge's wildcard route; version fixed, released with the agent), `packages/runner-protocol` (the protocol Studio speaks to a control plane for sessions), `packages/sessions` (the Rust session model; today the session supervisor: each session's front and the app slot), and `packages/process-containment` (every child of the host driver and of a session front ends with its owner: a Job Object per child on Windows, a process group and a keeper on Linux and macOS).
 - Editor stack: `packages/ide-support` (features), `packages/language-server` (one telo version's engine), `packages/language-host` (version selection, routing), `packages/editor-protocol` (the contract), `ide/vscode`.
-- Shared protocol/format packages, each with a Node package and a Rust twin running one vector set: `deploy-protocol`, `application-archive`, `release-signature`, `secret-seed`, `oci-client`, `glob`; `deploy-agent-protocol` and `http-transport` are Rust only. Each README is the spec.
+- Shared protocol/format packages, each with a Node package and a Rust twin running one vector set: `deploy-protocol`, `application-archive`, `release-signature`, `secret-seed`, `oci-client`, `glob`; `agent-protocol` and `http-transport` are Rust only. Each README is the spec.
 - `tests/` — integration manifests; `examples/`, `starters/`, `blueprints/` — sample applications.
 - **Rust half** — `kernel/rust`, `cli/rust` (+ `desktop-host`), `analyzer/rust`, `templating/rust`, `cel/rust` (+ `value`), `message-format/rust`, `sdk/rust` (+ `core`, `abi`), `release/rust`. **File layout mirrors the Node packages one-for-one** (kebab-case → snake_case); a Rust file with no Node twin says why in its header. `kernel/rust` is deliberately narrow (see its README). `telorun-abi` exists because the kernel must **not** depend on `telorun-sdk`, whose Cargo-feature backend selection would compile napi into the kernel; the kernel and analyzer depend only on `telorun-sdk-core`, which stays free of features, I/O and a JSON Schema validator.
 
@@ -133,7 +133,7 @@ A runnable entry point; **never** imported.
 - `imports` — alias-keyed map of a source string or `{ source, variables?, secrets?, needs?, runtime? }`. Aliases share one namespace with resources and the module name.
 - `targets` — the boot sequence: a `!ref` to a Runnable / Service, `{ ref, when? }`, or an inline invoke step. **The kernel runs only what `targets:` names** — no Service starts on init.
 - `variables` / `secrets` — each binds `env:` and/or (variables) `arg:`, plus `type:`, optional `default:` and JSON Schema keywords. The command line belongs to the root Application (`telo run [options] <path> [arguments]`, read against `arg:` bindings); no controller reads argv. Spec `kernel/specs/application-arguments.md`.
-- `ports` — inbound ports a runner knows before boot, read as `ports.X`.
+- `ports` — inbound ports a host knows before boot, read as `ports.X`.
 - `logging` / `tracing` / `translations` / `timeZone` — Application-only; only sinks and catalogs listed here attach.
 - `metrics` — Application-only `{ sinks, views }`: each sink a `Telo.MetricSink` collected at its own interval; one attached sink turns metrics on, with none recording costs nothing; `views` shape the streams. A controller records through `ctx.meter`. Spec `kernel/specs/metrics.md`, guide `docs/guides/metrics.md`.
 - `needs`, `lang` — as on a Library. `exports` is forbidden.
@@ -296,7 +296,7 @@ A published module is one OCI artifact of several layers (`manifest`, `controlle
 
 ## Licensing — MANDATORY
 
-**No MIT package depends on a Sustainable Use package** — dev and peer dependencies and Cargo path dependencies included. MIT covers what an author installs, links against or sees (runtime, analyzer, CLI, editor tooling, `modules/`, `examples/`, `docs/`, the protocol packages except `deploy-agent-protocol`); the root Sustainable Use `LICENSE` covers what serves the hosted platform (runner-core, runners, control plane, deploy agent, studio, authoring agent, `pages`). The MIT directory list lives in `pnpm run check:licenses` and the root `README.md`. Never relicense a package to make an import legal without asking. Every module root carries `license: MIT` and its own `LICENSE`; test, fixture, starter and example manifests declare none.
+**No MIT package depends on a Sustainable Use package** — dev and peer dependencies and Cargo path dependencies included. MIT covers what an author installs, links against or sees (runtime, analyzer, CLI, editor tooling, `modules/`, `examples/`, `docs/`, the protocol packages except `agent-protocol`); the root Sustainable Use `LICENSE` covers what serves the hosted platform (sessions, process containment, control plane, agent, studio server, studio, authoring agent, `pages`). The MIT directory list lives in `pnpm run check:licenses` and the root `README.md`. Never relicense a package to make an import legal without asking. Every module root carries `license: MIT` and its own `LICENSE`; test, fixture, starter and example manifests declare none.
 
 ## Keep CLAUDE.md up to date
 

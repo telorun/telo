@@ -1,0 +1,5 @@
+units:
+  apps/agent: Fixed
+body: "In a cluster, a session's app can start containers: the chart's namespace role
+  now lets the agent update pods, which starting a session container takes, and the
+  agent's rights check names that right when it is missing."

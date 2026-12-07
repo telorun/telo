@@ -15,8 +15,8 @@ export { carriersRoot } from "./package/app-home.js";
  * the user cache.
  *
  * Two consumers need exactly this and nothing more of each other — `telo package`
- * (the carrier an application is packaged into) and the host runner (the telo an
- * application asked to run on, when it is not its own) — so the fetch lives
+ * (the carrier an application is packaged into) and anything that runs an
+ * application on a telo of its own choosing — so the fetch lives
  * here, exported as `@telorun/cli/release-binary`, and each says, in its own
  * words, what a failure means for it.
  *
@@ -37,15 +37,12 @@ const RELEASE_REPO = process.env.TELO_REPO?.trim() || "telorun/telo";
  * what `Expand-Archive` on a bare Windows machine can open), and every other is
  * a `.tar.gz` whose binary sits inside a `telo-<version>-<target>/` directory,
  * so an extract cannot scatter a bare `telo` into the current directory.
- *
- * `linux/arm64/musl` is absent because nodejs.org publishes no runtime to
- * inject into, so no binary exists — said here rather than discovered as a
- * 404 at the download.
  */
 export const RELEASE_BINARY_TARGETS: Record<string, { exe: string; archive: "tar.gz" | "zip" }> = {
   "linux-amd64-gnu": { exe: "", archive: "tar.gz" },
   "linux-amd64-musl": { exe: "", archive: "tar.gz" },
   "linux-arm64-gnu": { exe: "", archive: "tar.gz" },
+  "linux-arm64-musl": { exe: "", archive: "tar.gz" },
   "darwin-amd64": { exe: "", archive: "tar.gz" },
   "darwin-arm64": { exe: "", archive: "tar.gz" },
   "windows-amd64": { exe: ".exe", archive: "zip" },

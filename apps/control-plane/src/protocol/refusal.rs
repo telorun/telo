@@ -14,11 +14,14 @@ struct Content {
     problem: ProblemDocument,
     /// Seconds.
     retry_after: Option<u64>,
+    /// The challenge a 401 carries in place of its route's: what was wrong with a credential of that scheme.
+    challenge: Option<String>,
+    headers: Vec<(&'static str, String)>,
 }
 
 impl Refusal {
     pub fn new(code: ProblemCode) -> Self {
-        Self(Box::new(Content { problem: problem(code), retry_after: None }))
+        Self(Box::new(Content { problem: problem(code), retry_after: None, challenge: None, headers: Vec::new() }))
     }
 
     /// An outcome known before anything starts.
@@ -27,6 +30,20 @@ impl Refusal {
         refusal.0.problem.problem.code = code.as_str().to_owned();
         refusal.0.problem.problem.title = code.as_str().replace('_', " ");
         refusal.0.problem.problem.status = 409;
+        refusal
+    }
+
+    /// A refusal of the runner protocol (`/runner/v1`), in the same Problem shape: its own code and status.
+    pub fn runner(refused: telo_sessions::directory::Refusal) -> Self {
+        let mut refusal = Self::new(ProblemCode::ValidationFailed).status(refused.status).detail(refused.message);
+        refusal.0.problem.problem.code = refused.code.to_owned();
+        refusal.0.problem.problem.title = refused.code.replace('_', " ");
+        for (pointer, message) in refused.errors.into_iter().take(REFUSAL_ERRORS) {
+            refusal = refusal.error(&pointer, "invalid", &message);
+        }
+        for (name, value) in refused.extensions {
+            refusal.0.problem.extensions.insert(name, value);
+        }
         refusal
     }
 
@@ -92,6 +109,25 @@ impl Refusal {
     pub fn retry(mut self, seconds: u64) -> Self {
         self.0.retry_after = Some(seconds);
         self
+    }
+
+    pub fn challenge(mut self, challenge: impl Into<String>) -> Self {
+        self.0.challenge = Some(challenge.into());
+        self
+    }
+
+    /// A header of this program's own words the refusal is sent with.
+    pub fn header(mut self, name: &'static str, value: impl Into<String>) -> Self {
+        self.0.headers.push((name, value.into()));
+        self
+    }
+
+    pub fn challenge_given(&self) -> Option<&str> {
+        self.0.challenge.as_deref()
+    }
+
+    pub fn headers(&self) -> &[(&'static str, String)] {
+        &self.0.headers
     }
 
     pub fn code(&self) -> &str {

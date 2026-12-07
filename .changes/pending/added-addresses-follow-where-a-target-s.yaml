@@ -1,0 +1,10 @@
+units:
+  apps/control-plane: Added
+body: "Addresses follow where a target's edge answers the public (its agent's
+  `publicListener`): a session's origin and port URLs, an environment's addresses, share
+  URL templates and the forwards listing carry the scheme and, unless it is the scheme's
+  own, the port — `http://<label>.localhost:7700` on This computer. A change of it rolls
+  every environment's addresses out again and sends each session its new origin. A
+  session origin's token may name a port, and `http` only on this machine's hosts
+  (`localhost`, `*.localhost`, loopback addresses); `http://<id>.example.com` is
+  refused."

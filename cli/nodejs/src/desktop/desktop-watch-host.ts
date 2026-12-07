@@ -5,7 +5,7 @@ import type { InputPrompter } from "../application-input-prompt.js";
 import type { Logger } from "../logger.js";
 import type { PackagedInput } from "../manifest-input.js";
 import { outErrLine } from "../output.js";
-import { userAppDirectory } from "./desktop-app-directory.js";
+import { desktopAppDirectory } from "./desktop-app-directory.js";
 import { readDesktopHostNeed, type DesktopHostNeed } from "./desktop-host-need.js";
 import { startDesktopHost, type DesktopHostSession } from "./desktop-host-session.js";
 import { DesktopHostUnavailable } from "./desktop-host-unavailable.js";
@@ -151,7 +151,7 @@ export class WatchedDesktopHost {
   private applyHostValues(identifier: string): void {
     const { startEnv } = this.options;
     const scratch: NodeJS.ProcessEnv = { ...startEnv };
-    const appDirectory = userAppDirectory(identifier, { env: startEnv });
+    const appDirectory = desktopAppDirectory(identifier, { env: startEnv });
     if (appDirectory) applyDesktopHostValues(appDirectory, scratch);
     if (this.options.packaged?.index.desktopHost && !this.packagedEntered) {
       enterPackagedDesktopStart({ identifier, env: scratch });

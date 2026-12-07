@@ -1,15 +1,20 @@
 #!/usr/bin/env node
 // The files a control-plane release publishes beside its images, made from the tree: the install
-// files of `apps/control-plane/install/` and `apps/deploy-agent/install/` with the release's
+// files of `apps/control-plane/install/` and `apps/agent/install/` with the release's
 // version and image digests in place of `@TELO_CONTROL_PLANE_VERSION@`,
-// `@TELO_CONTROL_PLANE_IMAGE@` and `@TELO_DEPLOY_AGENT_IMAGE@`, and `THIRD_PARTY_NOTICES`, made
-// from `apps/deploy-agent/upstream-releases.json` (each image's `license` and `source`) and the
+// `@TELO_CONTROL_PLANE_IMAGE@` and `@TELO_AGENT_IMAGE@`, and `THIRD_PARTY_NOTICES`, made
+// from `apps/agent/upstream-releases.json` (each image's `license` and `source`) and the
 // upstream licence text kept beside it (`upstream-licenses/<role>.txt`).
 //
 // Usage: node scripts/control-plane-files.mjs --version <v> --control-plane-image <repository>@<digest>
-//        --deploy-agent-image <repository>@<digest> --out <dir>
+//        --agent-image <repository>@<digest> --agent-files <dir> --out <dir>
+//
+// `--agent-files` holds what `agent-release-files.mjs` made: the native agent's executables, `checksums.txt` and the
+// archives of the proxy and the certificate client. They are copied beside the install files, and `install.sh`
+// carries the SHA-256 of `checksums.txt` and of `docker.sh`, so what it fetches is held to the signed release.
 
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT } from "./version-line.mjs";
@@ -18,22 +23,29 @@ export const INSTALL_FILES = [
   { name: "control-plane.sh", source: "apps/control-plane/install/control-plane.sh", mode: 0o755 },
   { name: "compose.yaml", source: "apps/control-plane/install/compose.yaml", mode: 0o644 },
   { name: "telo-control-plane", source: "apps/control-plane/install/telo-control-plane", mode: 0o755 },
-  { name: "deploy-agent.sh", source: "apps/deploy-agent/install/deploy-agent.sh", mode: 0o755 },
+  { name: "docker.sh", source: "apps/agent/install/docker.sh", mode: 0o755 },
+  { name: "install.sh", source: "apps/agent/install/install.sh", mode: 0o755 },
 ];
-export const UPSTREAM_RELEASES = "apps/deploy-agent/upstream-releases.json";
+export const UPSTREAM_RELEASES = "apps/agent/upstream-releases.json";
+/** Words a control plane writes in as it serves `install.sh`, so a release leaves them as they are. */
+export const SERVE_TIME_WORDS = ["@TELO_CONTROL_PLANE_ADDRESS@", "@TELO_CONTROL_PLANE_CA@"];
 const PINNED = /^[a-z0-9.-]+(?::\d+)?\/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$/;
 
 /** `text` with the release's words in place; a word left over refuses the file. */
-export function renderInstallFile(text, { version, controlPlaneImage, deployAgentImage }, name = "the file") {
-  for (const [what, value] of [["--control-plane-image", controlPlaneImage], ["--deploy-agent-image", deployAgentImage]]) {
+export function renderInstallFile(text, { version, controlPlaneImage, agentImage, agentChecksums, dockerScript }, name = "the file") {
+  for (const [what, value] of [["--control-plane-image", controlPlaneImage], ["--agent-image", agentImage]]) {
     if (!PINNED.test(value ?? "")) throw new Error(`${what} ${value ?? ""} is not <registry>/<repository>@sha256:<digest>.`);
   }
   const rendered = text
     .replaceAll("@TELO_CONTROL_PLANE_VERSION@", version)
     .replaceAll("@TELO_CONTROL_PLANE_IMAGE@", controlPlaneImage)
-    .replaceAll("@TELO_DEPLOY_AGENT_IMAGE@", deployAgentImage);
-  const left = /@TELO_[A-Z_]+@/.exec(rendered);
-  if (left) throw new Error(`${name} holds ${left[0]}, which no release renders.`);
+    .replaceAll("@TELO_AGENT_IMAGE@", agentImage)
+    .replaceAll("@TELO_AGENT_CHECKSUMS_SHA256@", agentChecksums ?? "@TELO_AGENT_CHECKSUMS_SHA256@")
+    .replaceAll("@TELO_DOCKER_SCRIPT_SHA256@", dockerScript ?? "@TELO_DOCKER_SCRIPT_SHA256@");
+  const left = /@TELO_[A-Z_]+@/g;
+  let found;
+  while ((found = left.exec(rendered)) && SERVE_TIME_WORDS.includes(found[0]));
+  if (found) throw new Error(`${name} holds ${found[0]}, which no release renders.`);
   return rendered;
 }
 
@@ -69,7 +81,7 @@ export function treeNotices(version, read = (file) => readFileSync(join(ROOT, fi
   return thirdPartyNotices({
     version,
     images: JSON.parse(read(UPSTREAM_RELEASES)).images,
-    licenseText: (role) => read(`apps/deploy-agent/upstream-licenses/${role}.txt`),
+    licenseText: (role) => read(`apps/agent/upstream-licenses/${role}.txt`),
   });
 }
 
@@ -86,11 +98,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const values = {
       version: argument(args, "version"),
       controlPlaneImage: argument(args, "control-plane-image"),
-      deployAgentImage: argument(args, "deploy-agent-image"),
+      agentImage: argument(args, "agent-image"),
     };
     const out = argument(args, "out");
+    const programs = argument(args, "agent-files");
     mkdirSync(out, { recursive: true });
-    for (const { name, source, mode } of INSTALL_FILES) {
+    for (const name of readdirSync(programs)) copyFileSync(join(programs, name), join(out, name));
+    const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+    values.agentChecksums = sha256(readFileSync(join(programs, "checksums.txt")));
+    // `docker.sh` is rendered first: `install.sh` names the hash of what a control plane serves of it.
+    for (const { name, source, mode } of [...INSTALL_FILES].sort((a, b) => (a.name === "install.sh") - (b.name === "install.sh"))) {
+      if (name === "install.sh") values.dockerScript = sha256(readFileSync(join(out, "docker.sh")));
       writeFileSync(join(out, name), renderInstallFile(readFileSync(join(ROOT, source), "utf8"), values, source));
       chmodSync(join(out, name), mode);
     }

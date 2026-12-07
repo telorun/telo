@@ -11,7 +11,9 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, ToSql};
 use tokio::sync::{oneshot, OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
 
+use super::hints::HintWatcher;
 use super::values::{Row, Value};
+use super::wake::Wake;
 use super::{Mode, StoreError, StoreErrorKind};
 use crate::bounds::{
     BACKUP_PAGES, SQLITE_BUSY, SQLITE_CACHE_KIB, SQLITE_STATEMENTS, SQLITE_THREAD_STACK_BYTES, STORE_WAIT,
@@ -41,12 +43,29 @@ struct Lane {
 pub struct SqliteStore {
     writer: Lane,
     reader: Lane,
+    /// Who this store is among the processes sharing its file, as its hints name it.
+    writer_id: String,
+    wake: Wake,
+    hints: HintWatcher,
 }
 
 impl SqliteStore {
     /// Opens `file`, which is made where it is not there.
     pub fn open(file: &Path) -> Result<Self, StoreError> {
-        Ok(Self { writer: Lane::open(file, Mode::Write)?, reader: Lane::open(file, Mode::Read)? })
+        let writer_id = crate::random::random_hex()
+            .map_err(|error| StoreError::new(StoreErrorKind::Other, error.to_string()))?;
+        let wake = Wake::new();
+        let hints = HintWatcher::start(file, writer_id.clone(), wake.clone())?;
+        Ok(Self { writer: Lane::open(file, Mode::Write)?, reader: Lane::open(file, Mode::Read)?, writer_id, wake, hints })
+    }
+
+    /// Hints of what was written, by this process or another sharing the file.
+    pub(super) fn wake(&self) -> Wake {
+        self.wake.clone()
+    }
+
+    pub(super) fn writer_id(&self) -> &str {
+        &self.writer_id
     }
 
     pub(super) async fn begin(&self, mode: Mode) -> Result<SqliteTx, StoreError> {
@@ -72,6 +91,7 @@ impl SqliteStore {
 
     /// Both connections, closed.
     pub(super) async fn close(self) {
+        self.hints.stop();
         for lane in [self.reader, self.writer] {
             drop(lane.jobs);
             // A thread that is gone already closed nothing more.
@@ -107,7 +127,7 @@ impl Lane {
     }
 }
 
-fn connect(file: &Path, mode: Mode) -> rusqlite::Result<Connection> {
+pub(super) fn connect(file: &Path, mode: Mode) -> rusqlite::Result<Connection> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let connection = Connection::open_with_flags(file, flags)?;
     connection.busy_timeout(SQLITE_BUSY)?;
@@ -224,7 +244,7 @@ fn backup(connection: &Connection, file: &Path) -> Result<(), StoreError> {
     copy().map_err(|error| store_error(&error))
 }
 
-fn store_error(error: &rusqlite::Error) -> StoreError {
+pub(super) fn store_error(error: &rusqlite::Error) -> StoreError {
     let kind = match error.sqlite_error_code() {
         Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked | ErrorCode::CannotOpen) => {
             StoreErrorKind::Unavailable

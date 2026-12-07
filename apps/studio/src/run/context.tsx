@@ -18,14 +18,12 @@ import { openExternal } from "../external-link";
 import { isAlwaysOpen, setAlwaysOpen } from "./open-app-preference";
 import { isOwnPage, openAddressFor, parseWebUrl, type OpenUrlEvent, type OpenUrlRequest } from "./open-url-request";
 import { openWithoutGesture } from "./open-url-launch";
-import type { ResumeSecretStore } from "./runner-credentials";
 import type { DesiredAppSet } from "./session-apps";
 import { TerminalBuffer } from "./terminal-buffer";
 import {
   RunnerRefusal,
   SessionGoneError,
   type AvailabilityAction,
-  type RunAdapter,
   type RunAppRequest,
   type RunEvent,
   type RunnerEndpoint,
@@ -36,11 +34,11 @@ import {
   type RunRouteState,
   type SequencedRunIo,
 } from "./types";
-import type { WorkspaceSessionEntry } from "./workspace-session-entry";
+import type { SessionControlPlane } from "./session-control-plane";
+import type { BoundSessionEntry } from "./workspace-session-entry";
 import {
   RunWithdrawnError,
   WorkspaceSession,
-  type WorkspaceIdentity,
   type WorkspaceSessionState,
 } from "./workspace-session";
 
@@ -98,8 +96,8 @@ export interface RunRecord {
   appPath: string;
   /** The app's name in the session. */
   app: string;
-  /** The runner that runs it, as named in settings. */
-  runnerName: string;
+  /** The control plane that runs it, by its name. */
+  controlPlaneName: string;
   status: AppRunStatus;
   startedAt: number;
   /** True once the run streams a terminal — read via `getTerminal(id)`. */
@@ -145,8 +143,8 @@ export interface CoResidentAgentSession {
 /** Unavailable/setup-required banner shown in the run dock when a run failed to
  *  start because of environment or config. Not a run — no record, no events. */
 export interface UnavailableRun {
-  adapterId: string;
-  adapterDisplayName: string;
+  /** What could not run it: the control plane's name. */
+  title: string;
   message: string;
   remediation?: string;
   action?: AvailabilityAction;
@@ -189,19 +187,18 @@ const DEFAULT_DOCK: RunDockState = { open: false, height: 340, maximized: false 
 
 /**
  * What the editor binds the run context to: one open workspace in Agent or
- * Manual mode, on one runner. A new binding (another workspace, another runner,
- * Only on this device) lets go of the previous session, suspending it.
+ * Manual mode, on its control plane. A new binding (another workspace, another
+ * control plane or sign-in, Edit only) lets go of the previous session,
+ * suspending it.
  */
 export interface WorkspaceBinding {
   workspaceKey: string;
-  entry: WorkspaceSessionEntry;
+  entry: BoundSessionEntry;
   mode: "agent" | "manual";
-  runner: { id: string; name: string; adapter: RunAdapter<unknown>; config: unknown };
+  /** A new object rebinds: another control plane, or another sign-in there. */
+  controlPlane: SessionControlPlane;
   termsAccepted(terms: RunnerTerms): boolean;
-  secrets: ResumeSecretStore;
-  /** The signed-in identity; null when signed out. A change rebinds. */
-  identity: WorkspaceIdentity | null;
-  saveEntry(entry: WorkspaceSessionEntry): void;
+  saveEntry(entry: BoundSessionEntry): void;
   bridge: WorkspaceBridge;
   /** A fresh Run request for an app the session asks to start again, or null
    *  when it cannot run now (the reason shown as its dock's blocker). */
@@ -217,6 +214,9 @@ interface RunContextValue {
   acceptSessionTerms(version: string): void;
   /** Try to open the session again after it could not be had. */
   retrySession(): void;
+  /** Delete the session its target no longer takes and create the
+   *  workspace's session anew (`targetUnavailable`). */
+  startSessionAnew(): Promise<void>;
   /** The workspace's app set, as the editor computes it. */
   setDesiredApps(set: DesiredAppSet): void;
   /** Whether an agent turn runs: an app-set change waits for it. */
@@ -229,7 +229,7 @@ interface RunContextValue {
   sessionAgent: SessionAgentState;
   /** The app's name in the session, or null when it is not in the set. */
   appNameOf(appPath: string): string | null;
-  /** The io a Run asks for on this runner. */
+  /** The io a Run asks for on this control plane. */
   runIo(): RunAppRequest["io"];
 
   /** Run an Application with the request the editor prepared. */
@@ -281,12 +281,12 @@ export function useRun(): RunContextValue {
   return ctx;
 }
 
-function newRecord(fields: { appPath: string; app: string; runnerName: string; status: AppRunStatus; requestedTelo?: string }): RunRecord {
+function newRecord(fields: { appPath: string; app: string; controlPlaneName: string; status: AppRunStatus; requestedTelo?: string }): RunRecord {
   return {
     id: crypto.randomUUID(),
     appPath: fields.appPath,
     app: fields.app,
-    runnerName: fields.runnerName,
+    controlPlaneName: fields.controlPlaneName,
     status: fields.status,
     startedAt: Date.now(),
     hasTerminal: false,
@@ -434,7 +434,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
     return records.find((r) => r.status.kind === "running" || r.status.kind === "starting") ?? records.find((r) => r.runId) ?? null;
   }, []);
 
-  const runnerName = () => bindingRef.current?.runner.name ?? "";
+  const controlPlaneName = () => bindingRef.current?.controlPlane.name ?? "";
 
   /** The app's byte channel goes on to its next run: an ended run's terminal
    *  stops listening once its trailing output has arrived, keeping what it
@@ -500,7 +500,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
           const adopted = newRecord({
             appPath,
             app: event.app,
-            runnerName: runnerName(),
+            controlPlaneName: controlPlaneName(),
             status: { kind: "running" },
             requestedTelo: appsRef.current.telo.get(event.app),
           });
@@ -793,9 +793,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
       previous !== null &&
       binding !== null &&
       previous.workspaceKey === binding.workspaceKey &&
-      previous.runner.id === binding.runner.id &&
-      previous.runner.config === binding.runner.config &&
-      previous.identity === binding.identity;
+      previous.controlPlane === binding.controlPlane;
     bindingRef.current = binding;
     if (sameSession) {
       controllerRef.current?.setMode(binding.mode);
@@ -822,11 +820,9 @@ export function RunProvider({ children }: { children: ReactNode }) {
     const controller = new WorkspaceSession({
       workspaceKey: binding.workspaceKey,
       entry: binding.entry,
-      runner: binding.runner,
+      controlPlane: binding.controlPlane,
       mode: binding.mode,
       termsAccepted: binding.termsAccepted,
-      secrets: binding.secrets,
-      identity: binding.identity,
       saveEntry: binding.saveEntry,
       bridge: binding.bridge,
       listener: {
@@ -875,6 +871,9 @@ export function RunProvider({ children }: { children: ReactNode }) {
 
   const acceptSessionTerms = useCallback((version: string) => controllerRef.current?.acceptTerms(version), []);
   const retrySession = useCallback(() => void controllerRef.current?.open(), []);
+  const startSessionAnew = useCallback(async () => {
+    await controllerRef.current?.startAnew();
+  }, []);
   const setDesiredApps = useCallback((set: DesiredAppSet) => {
     desiredRef.current = set;
     const next: AppIndex = { byPath: new Map(), byName: new Map(), telo: new Map(), ports: new Map() };
@@ -908,7 +907,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
       const record = newRecord({
         appPath,
         app,
-        runnerName: runnerName(),
+        controlPlaneName: controlPlaneName(),
         status: { kind: "queued" },
         requestedTelo: appsRef.current.telo.get(app),
       });
@@ -955,7 +954,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
         if (stopped === null || (record.runId !== undefined && stopped !== record.runId)) {
           updateRecord(recordId, (r) => ({ ...r, stopRequested: false }));
           const current = findRecord(recordId);
-          if (current) endLost(current, "the runner no longer runs it");
+          if (current) endLost(current, "the session no longer runs it");
         }
       } catch (err) {
         updateRecord(recordId, (r) => ({ ...r, stopRequested: false }));
@@ -1115,11 +1114,24 @@ export function RunProvider({ children }: { children: ReactNode }) {
     const controller = controllerRef.current;
     if (!session || !controller) return { kind: "none", reason: NO_SESSION_REASON };
     if (session.phase === "failed") return { kind: "none", reason: `The workspace's session is unavailable: ${session.problem ?? "unknown reason"}` };
+    if (session.phase === "signed-out") return { kind: "none", reason: session.problem ?? NO_SESSION_REASON };
     if (session.agentOffered === false) {
-      return { kind: "none", reason: "This runner offers no agent to run beside a workspace." };
+      return {
+        kind: "none",
+        reason: `${bindingRef.current?.controlPlane.name ?? "This server"} offers no agent to run beside a workspace.`,
+      };
     }
     if (bindingRef.current?.mode !== "agent") return { kind: "none", reason: NO_SESSION_REASON };
     if (session.agentUnavailable) return { kind: "none", reason: session.agentUnavailable };
+    const view = session.agentView;
+    if (view?.state === "unavailable" && view.notice) {
+      return {
+        kind: "unavailable",
+        reason: view.notice,
+        restarts: view.restarts,
+        retry: view.retryable ? () => controller.retryAgent() : null,
+      };
+    }
     const agent = session.agent;
     const workspace = controller.workspace;
     if (!agent || !workspace || !session.sessionId) return { kind: "starting" };
@@ -1129,6 +1141,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
         sessionId: session.sessionId,
         baseUrl: agent.url ?? `http://${agent.host}:${agent.port}`,
         ...(agent.token ? { token: agent.token } : {}),
+        ...(controller.runnerFetch ? { fetch: controller.runnerFetch } : {}),
         workspace,
       },
     };
@@ -1140,6 +1153,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
       session,
       acceptSessionTerms,
       retrySession,
+      startSessionAnew,
       setDesiredApps,
       setTurnActive,
       syncWorkspace,
@@ -1177,6 +1191,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
       session,
       acceptSessionTerms,
       retrySession,
+      startSessionAnew,
       setDesiredApps,
       setTurnActive,
       syncWorkspace,
@@ -1224,7 +1239,7 @@ interface AppIndex {
 const EMPTY_APPS: AppIndex = { byPath: new Map(), byName: new Map(), telo: new Map(), ports: new Map() };
 
 const NO_SESSION_REASON =
-  "No agent serves this workspace — open it in Agent mode from the workspace menu, or set an agent URL in settings.";
+  "No agent serves this workspace — turn on Agent under Run on in the workspace menu, or set an agent URL in settings.";
 
 function reportedAfter(
   reported: Record<string, string>,

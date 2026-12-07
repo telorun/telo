@@ -21,7 +21,7 @@ use crate::bundle::source_mirror::SourceMirror;
 use crate::bundle::staged_entry::{check_staged_entry, StagedEntryState};
 use crate::bundle::tar::read_tar_gz_bounded;
 use crate::directory_lock::{with_directory_lock, LockError};
-use telorun_oci_client::{assert_public_egress, resolve_location};
+use telorun_oci_client::{assert_public_egress, localhost_agent, resolve_location};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
@@ -85,13 +85,14 @@ fn fetch_archive(url: &str, mirror: Option<&SourceMirror>) -> Result<Vec<u8>, St
         Some(mirror) => format!("{url} through the source mirror {}", mirror.base),
         None => url.to_string(),
     };
-    let agent: Agent = Agent::config_builder()
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .timeout_connect(Some(CONNECT_TIMEOUT))
-        .timeout_global(Some(FETCH_TIMEOUT))
-        .build()
-        .into();
+    let agent = localhost_agent(
+        Agent::config_builder()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .timeout_connect(Some(CONNECT_TIMEOUT))
+            .timeout_global(Some(FETCH_TIMEOUT))
+            .build(),
+    );
     let mut current = mirror.map_or_else(|| url.to_string(), |mirror| mirror.request_for(url));
     for hop in 0..=MAX_REDIRECTS {
         assert_public_egress(&current).map_err(|err| {

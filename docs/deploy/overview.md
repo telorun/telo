@@ -1,18 +1,34 @@
 ---
 sidebar_label: Overview
 slug: /deploy
-description: How to deploy a Telo manifest — telo deploy to machines you host, a Docker image, a standalone packaged binary, AWS Lambda for serverless, or the bare telo CLI under a process supervisor.
+description: How to deploy a Telo manifest — one agent that runs deployments and editor sessions on your computer, machines or clusters, a Docker image, a standalone packaged binary, AWS Lambda for serverless, or the bare telo CLI under a process supervisor.
 ---
 
 # Deploy
 
-A Telo manifest is a runnable artifact: anything that can execute `telo manifest.yaml` can host your application. Five deployment shapes cover the common cases.
+A Telo manifest is a runnable artifact: anything that can execute `telo manifest.yaml` can host your application. Telo ships one stack for running it, and five shapes of hosting cover the common cases.
+
+## One agent runs everything
+
+Everything Telo runs for you on a machine, a deployed application or an editor session, is run by the same program: the **`telo-agent`**. A **control plane** keeps your projects, stages, apps and history and tells each agent what to run; Studio and `telo deploy` talk to it. There are no separate runner services to install, and nothing to run twice: a machine or a cluster is one **target**, and it runs both deployed applications and editor sessions, each session isolated from the others and from your applications.
+
+| Where | How it runs | Read |
+| --- | --- | --- |
+| **Your computer** | `telo-studio-server` runs the whole stack — Studio, the control plane and an agent on the **This computer** driver — as one executable on Windows, macOS and Linux, on loopback only, with no Docker. One command starts it, and deleting one directory removes it. Desktop apps open their windows on your screen. | [Studio](/build/studio) |
+| **A Linux machine with Docker or systemd** | Install the control plane once, then enroll each machine: the agent runs applications in containers (Docker driver) or as systemd units (systemd driver), behind a proxy that holds the certificates. | [Self-hosting](/deploy/self-hosting), [Machines without Docker](/deploy/machines) |
+| **A Kubernetes cluster** | One `helm install` of the `telo-control-plane` chart runs the whole stack there — the control plane, Studio and the agent that makes the cluster its own target — or the `telo-agent` chart enrolls the cluster as a target of a control plane elsewhere; applications and sessions run in namespaces the agent makes. | [Kubernetes](/deploy/kubernetes) |
+
+**To try Telo, use `https://cp.telo.run`.** It is the public control plane: sign in with your Telo account, run editor sessions and share a local run (`telo run --share`) at once. Apps there get an address under `telorun.dev` and live briefly (a session idle for 5 minutes or running for 6 hours is suspended, and kept for 30 days), and nothing can be deployed to it. To keep an app up, deploy it to Telo Cloud or to a control plane of your own.
+
+A control plane hosted by your organization under its own domain, with Studio served beside it, is how a team shares one stack: people sign in and test and deploy apps from Studio or `telo deploy`. A control plane on a computer's loopback cannot enroll other machines, so deploying elsewhere from your own Studio means adding your organization's control plane to it. Sharing a local run with other people goes through the control plane's share relay (`telo run --share`), see [Sharing a local run](/learn/sharing-a-local-run).
+
+**If you used the runners.** The Docker, Kubernetes and host runners no longer exist. A target's agent runs what each of them did: an enrolled machine or cluster runs sessions through the same agent that runs deployments, so one Docker socket holder, one wildcard domain and certificate, and one isolation model replace two. On a computer without a server, `telo-studio-server` replaces the host runner.
 
 ## Pick a model
 
 | Model | When it fits | How to package |
 | --- | --- | --- |
-| **`telo deploy`** | Machines of your own, from a laptop or a pipeline: rollouts, rollbacks, stages, domains, certificates and values without writing a Dockerfile or a proxy configuration. | Install a control plane once, then `telo deploy ./apps/shop`. See [Self-hosting](/deploy/self-hosting) and [Deploy from CI](/deploy/from-ci). |
+| **`telo deploy`** | Machines or clusters of your own, from a laptop or a pipeline: rollouts, rollbacks, stages, domains, certificates and values without writing a Dockerfile or a proxy configuration. | Install a control plane once, then `telo deploy ./apps/shop`. See [Self-hosting](/deploy/self-hosting) and [Deploy from CI](/deploy/from-ci). |
 | **Bare CLI** | VMs, bare metal, dev boxes, CI agents. `telo` invoked under systemd / pm2 / Docker Compose / your supervisor. | `npm install -g @telorun/cli`, then run `telo /path/to/manifest.yaml`. |
 | **Docker image** | Long-running services (HTTP servers, workers, schedulers). Most workloads. | `FROM telorun/node:<ver>-slim` + your manifest. See [Docker image](/deploy/docker). |
 | **Standalone binary** | A machine with nothing installed, a single file to copy, or an image without Node. | `telo package`; see [Packaging an application](/learn/packaging-an-app). |
@@ -22,7 +38,7 @@ On machines you run yourself, **`telo deploy`** does the steps below for you: it
 
 **Which kernel runs.** The `telorun/node` image, the npm CLI and the standalone binary all run the Node kernel. The Rust kernel (`kernel/rust`, with its own `telo` binary in `cli/rust`) is deliberately narrow — it hosts `Telo.Invocable` kinds only, and no need types — and is not a production path today.
 
-**Which Kubernetes path.** Deploy an application to Kubernetes as an ordinary workload you write yourself — a `Deployment`, or a `StatefulSet` when it keeps state — around the image from this page; [Running in production](/deploy/production#kubernetes) has the manifest. `apps/k8s-runner` and its Helm chart are something else: a service that runs *sandboxed editor and cloud sessions*, creating a pod and a volume per session for the studio. It is not how you deploy your own application.
+**Which Kubernetes path.** To deploy through Telo, enroll the cluster with the [`telo-agent` chart](/deploy/kubernetes) and `telo deploy` as to any target. To run an application as an ordinary workload you write yourself — a `Deployment`, or a `StatefulSet` when it keeps state — around the image from this page, [Running in production](/deploy/production#kubernetes) has the manifest.
 
 ## Shared prep
 

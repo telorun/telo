@@ -1,0 +1,6 @@
+units:
+  packages/runner-protocol: Added
+body: "`sessionUrl` and an endpoint's `url` are written as the session's edge answers:
+  with `:<port>` where that is not 443, and `http://<session id>.localhost:<port>` on a
+  loopback edge. A token for a session origin, and a proof's `htu`, carry that port;
+  `http` only for a host of the client's own computer."

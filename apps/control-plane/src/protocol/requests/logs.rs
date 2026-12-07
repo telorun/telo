@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::json;
-use telo_deploy_agent_protocol as agent;
-use telo_deploy_agent_protocol::LOG_TAIL_ID_PREFIX;
+use telo_agent_protocol as agent;
+use telo_agent_protocol::LOG_TAIL_ID_PREFIX;
 use telorun_deploy_protocol::shapes::{
     LogEnd, LogEndCode, LogEvent, LogGap, LogGapReason, LogInstance, LogInstanceState, LogLine, LogLineKind,
     LogLineStream, LogLive,

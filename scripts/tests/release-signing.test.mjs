@@ -12,7 +12,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { after, before, describe, it } from "node:test";
 import { redirectChanges, redirectMoves } from "../control-plane-release.mjs";
-import { renderInstallFile, thirdPartyNotices, treeNotices, INSTALL_FILES } from "../control-plane-files.mjs";
+import { checksumsOf, held, pinnedArchives } from "../agent-release-files.mjs";
+import { renderInstallFile, SERVE_TIME_WORDS, thirdPartyNotices, treeNotices, INSTALL_FILES } from "../control-plane-files.mjs";
 import { artifactOf, pullRelease } from "../release-artifact.mjs";
 import { familiarName, tarHeader, writeBundle } from "../release-bundle.mjs";
 import { parseReference } from "../release-registry.mjs";
@@ -111,16 +112,34 @@ function readTar(bytes) {
 }
 
 const CONTROL_PLANE_IMAGE = `docker.io/telorun/control-plane@sha256:${"a".repeat(64)}`;
-const DEPLOY_AGENT_IMAGE = `docker.io/telorun/deploy-agent@sha256:${"b".repeat(64)}`;
+const AGENT_IMAGE = `docker.io/telorun/telo-agent@sha256:${"b".repeat(64)}`;
 
 describe("the release payload", () => {
   it("lists the CLI archives of a telo release and leaves its other assets out", () => {
-    assert.deepEqual(teloFile("telo-0.150.0-linux-amd64-musl.tar.gz", "0.150.0"), { role: "cli", os: "linux", arch: "amd64" });
-    assert.deepEqual(teloFile("telo-0.150.0-windows-arm64.zip", "0.150.0"), { role: "cli", os: "windows", arch: "arm64" });
-    assert.deepEqual(teloFile("telo-0.150.0-linux-arm64-musl-node.tar.gz", "0.150.0"), { role: "cli-node", os: "linux", arch: "arm64" });
-    for (const name of ["telo_0.150.0_amd64.deb", "checksums.txt", "telo-desktop-host-0.150.0-linux-amd64-gnu", "telo-0.149.0-darwin-arm64.tar.gz"]) {
+    assert.deepEqual(teloFile("telo-0.150.0-linux-amd64-musl.tar.gz", "0.150.0"), { role: "cli", os: "linux", arch: "amd64", libc: "musl" });
+    assert.deepEqual(teloFile("telo-0.150.0-windows-arm64.zip", "0.150.0"), { role: "cli", os: "windows", arch: "arm64", libc: null });
+    for (const name of ["telo_0.150.0_amd64.deb", "telo-0.150.0-linux-arm64-musl-node.tar.gz", "checksums.txt", "telo-desktop-host-0.150.0-linux-amd64-gnu", "telo-0.149.0-darwin-arm64.tar.gz"]) {
       assert.equal(teloFile(name, "0.150.0"), null, name);
     }
+  });
+
+  it("writes generation 1 with no libc by default and generation 2 with libc on every file that has an os", () => {
+    const files = scratch();
+    for (const name of ["telo-0.150.0-linux-amd64-musl.tar.gz", "telo-0.150.0-linux-arm64.tar.gz", "telo-0.150.0-darwin-arm64.tar.gz", "telo-0.150.0-windows-amd64.zip"]) writeFileSync(join(files, name), name);
+    const common = { product: "telo", version: "0.150.0", publishedAt: "2026-12-02T00:00:00Z", images: [], files: productFiles({ product: "telo", version: "0.150.0", directory: files }), contracts: [1] };
+    const one = releasePayload(common);
+    assert.equal(one.release, 1);
+    assert.ok(one.files.every((file) => !("libc" in file)));
+    const two = releasePayload({ ...common, generation: 2 });
+    assert.equal(two.release, 2);
+    assert.deepEqual(two.files.map((file) => [file.name, file.libc]), [
+      ["telo-0.150.0-darwin-arm64.tar.gz", null],
+      ["telo-0.150.0-linux-amd64-musl.tar.gz", "musl"],
+      ["telo-0.150.0-linux-arm64.tar.gz", "gnu"],
+      ["telo-0.150.0-windows-amd64.zip", null],
+    ]);
+    assert.throws(() => releasePayload({ ...common, generation: 3 }), /use 1 or 2/);
+    rmSync(files, { recursive: true });
   });
 
   it("names an image by the digest of its index as served, and each platform but an attestation", () => {
@@ -153,20 +172,30 @@ describe("the release payload", () => {
     rmSync(files, { recursive: true });
   });
 
-  it("of the control plane lists its five files and the pinned upstream images", () => {
+  it("of the control plane lists its six files and the pinned upstream images", () => {
     const files = scratch();
-    for (const name of ["control-plane.sh", "compose.yaml", "deploy-agent.sh", "telo-control-plane"]) writeFileSync(join(files, name), name);
+    for (const name of ["control-plane.sh", "compose.yaml", "docker.sh", "install.sh", "telo-control-plane"]) writeFileSync(join(files, name), name);
     assert.throws(() => productFiles({ product: "control-plane", version: "0.1.0", directory: files }), /THIRD_PARTY_NOTICES/);
     writeFileSync(join(files, "THIRD_PARTY_NOTICES"), "notices");
     const listed = productFiles({ product: "control-plane", version: "0.1.0", directory: files });
     assert.deepEqual(listed.map((file) => [file.name, file.role]), [
       ["control-plane.sh", "install"],
       ["compose.yaml", "compose"],
-      ["deploy-agent.sh", "agent-install"],
+      ["docker.sh", "agent-install"],
+      ["install.sh", "agent-install"],
       ["telo-control-plane", "host-command"],
       ["THIRD_PARTY_NOTICES", "notices"],
     ]);
-    const upstream = upstreamImages(readFileSync(join(ROOT, "apps", "deploy-agent", "upstream-releases.json"), "utf8"));
+    // The native agent's programs ride beside them, each with its role and platform.
+    for (const name of ["telo-agent-0.1.0-linux-arm64", "checksums.txt", "caddy_2.11.9_linux_amd64.tar.gz", "lego_v5.8.2_linux_arm64.tar.gz", "other"]) writeFileSync(join(files, name), name);
+    const withPrograms = productFiles({ product: "control-plane", version: "0.1.0", directory: files }).slice(6);
+    assert.deepEqual(withPrograms.map((file) => [file.name, file.role, file.arch ?? null]), [
+      ["telo-agent-0.1.0-linux-arm64", "agent", "arm64"],
+      ["checksums.txt", "agent-checksums", null],
+      ["caddy_2.11.9_linux_amd64.tar.gz", "deploy-proxy", "amd64"],
+      ["lego_v5.8.2_linux_arm64.tar.gz", "acme-client", "arm64"],
+    ].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+    const upstream = upstreamImages(readFileSync(join(ROOT, "apps", "agent", "upstream-releases.json"), "utf8"));
     assert.deepEqual(upstream.map((image) => image.role), ["deploy-proxy", "acme-client"]);
     assert.ok(upstream.every((image) => !("license" in image) && !("source" in image)));
     const payload = releasePayload({ product: "control-plane", version: "0.1.0", publishedAt: "2026-12-02T00:00:00Z", images: upstream, files: listed, generations: [1] });
@@ -189,7 +218,7 @@ describe("the release payload", () => {
 /** A signed control-plane release in a directory, its images served by `registry`. */
 function signedRelease(dir, images) {
   mkdirSync(dir, { recursive: true });
-  for (const name of ["control-plane.sh", "compose.yaml", "deploy-agent.sh", "telo-control-plane", "THIRD_PARTY_NOTICES"]) writeFileSync(join(dir, name), `${name}\n`);
+  for (const name of ["control-plane.sh", "compose.yaml", "docker.sh", "install.sh", "telo-control-plane", "THIRD_PARTY_NOTICES"]) writeFileSync(join(dir, name), `${name}\n`);
   const payload = releasePayload({
     product: "control-plane",
     version: "0.1.0",
@@ -326,12 +355,13 @@ describe("the air-gapped bundle", () => {
 });
 
 describe("the control plane's release files", () => {
-  const values = { version: "0.1.0", controlPlaneImage: CONTROL_PLANE_IMAGE, deployAgentImage: DEPLOY_AGENT_IMAGE };
+  const values = { version: "0.1.0", controlPlaneImage: CONTROL_PLANE_IMAGE, agentImage: AGENT_IMAGE, agentChecksums: "c".repeat(64), dockerScript: "d".repeat(64) };
 
   it("render every placeholder of every install file", () => {
     for (const { source } of INSTALL_FILES) {
       const rendered = renderInstallFile(readFileSync(join(ROOT, source), "utf8"), values, source);
-      assert.doesNotMatch(rendered, /@TELO_/, source);
+      // `install.sh` keeps the address and authority a control plane writes in as it serves it.
+      assert.doesNotMatch(SERVE_TIME_WORDS.reduce((text, word) => text.replaceAll(word, ""), rendered), /@TELO_/, source);
     }
     assert.throws(() => renderInstallFile("@TELO_ELSEWHERE@", values), /@TELO_ELSEWHERE@/);
     assert.throws(() => renderInstallFile("", { ...values, controlPlaneImage: "docker.io/telorun/control-plane:0.1.0" }), /--control-plane-image/);
@@ -339,7 +369,7 @@ describe("the control plane's release files", () => {
 
   it("name in THIRD_PARTY_NOTICES each pinned image, its digest, source and licence text", () => {
     const notices = treeNotices("0.1.0");
-    const pins = JSON.parse(readFileSync(join(ROOT, "apps", "deploy-agent", "upstream-releases.json"), "utf8")).images;
+    const pins = JSON.parse(readFileSync(join(ROOT, "apps", "agent", "upstream-releases.json"), "utf8")).images;
     for (const image of pins) {
       assert.match(notices, new RegExp(`${image.repository}@${image.digest}`));
       assert.match(notices, new RegExp(`Source:  ${image.source}`));
@@ -419,10 +449,10 @@ describe("the telo.sh redirects", () => {
       ref: id,
       last_updated: "ignored",
     });
-    const ruleset = { result: { id: "set", rules: [rule("a", "control-plane.sh"), rule("b", "compose.yaml"), rule("c", "deploy-agent.sh"), { id: "d", action: "redirect", action_parameters: { from_value: { target_url: { value: "https://raw.githubusercontent.com/telorun/telo/v0.150.0/install.sh" } } } }] } };
-    const urls = Object.fromEntries(["control-plane.sh", "compose.yaml", "deploy-agent.sh"].map((file) => [file, `https://github.com/telorun/telo/releases/download/apps%2Fcontrol-plane%400.2.0/${file}`]));
+    const ruleset = { result: { id: "set", rules: [rule("a", "control-plane.sh"), rule("b", "compose.yaml"), rule("c", "docker.sh"), { id: "d", action: "redirect", action_parameters: { from_value: { target_url: { value: "https://raw.githubusercontent.com/telorun/telo/v0.150.0/install.sh" } } } }] } };
+    const urls = Object.fromEntries(["control-plane.sh", "compose.yaml", "docker.sh"].map((file) => [file, `https://github.com/telorun/telo/releases/download/apps%2Fcontrol-plane%400.2.0/${file}`]));
     const changes = redirectChanges({ ruleset, repository: "telorun/telo", urls });
-    // `deploy-agent.sh` is served by each control plane, so a rule still targeting it is left alone.
+    // `docker.sh` is served by each control plane, so a rule still targeting it is left alone.
     assert.deepEqual(changes.map((change) => [change.file, change.id]), [["control-plane.sh", "a"], ["compose.yaml", "b"]]);
     assert.equal(changes[1].body.action_parameters.from_value.target_url.value, urls["compose.yaml"]);
     assert.equal(changes[1].body.action_parameters.from_value.status_code, 302);
@@ -436,11 +466,32 @@ describe("the telo.sh redirects", () => {
 describe("the install files", () => {
   it("are written with the modes the release lays them down with", () => {
     const out = scratch();
-    execFileSync(process.execPath, [join(ROOT, "scripts", "control-plane-files.mjs"), "--version", "0.1.0", "--control-plane-image", CONTROL_PLANE_IMAGE, "--deploy-agent-image", DEPLOY_AGENT_IMAGE, "--out", out]);
+    const programs = scratch();
+    writeFileSync(join(programs, "checksums.txt"), "abc  telo-agent-0.1.0-linux-amd64\n");
+    execFileSync(process.execPath, [join(ROOT, "scripts", "control-plane-files.mjs"), "--version", "0.1.0", "--control-plane-image", CONTROL_PLANE_IMAGE, "--agent-image", AGENT_IMAGE, "--agent-files", programs, "--out", out]);
+    // The install script holds the hash of checksums.txt and of the docker script it is served beside.
+    const install = readFileSync(join(out, "install.sh"), "utf8");
+    assert.ok(install.includes(`CHECKSUMS_SHA256='${createHash("sha256").update("abc  telo-agent-0.1.0-linux-amd64\n").digest("hex")}'`));
+    assert.ok(install.includes(`DOCKER_SCRIPT_SHA256='${createHash("sha256").update(readFileSync(join(out, "docker.sh"))).digest("hex")}'`));
+    assert.ok(existsSync(join(out, "checksums.txt")));
+    rmSync(programs, { recursive: true });
     for (const { name, mode } of INSTALL_FILES) {
       assert.equal(execFileSync("stat", ["-c", "%a", join(out, name)], { encoding: "utf8" }).trim(), mode.toString(8), name);
     }
     assert.ok(readFileSync(join(out, "THIRD_PARTY_NOTICES"), "utf8").startsWith("Telo control plane 0.1.0"));
     rmSync(out, { recursive: true });
+  });
+});
+
+describe("the native agent's programs", () => {
+  it("pin the archives of the tags upstream-releases.json pins, and list each in checksums.txt", () => {
+    const archives = pinnedArchives();
+    assert.deepEqual(archives.map((archive) => archive.role), ["deploy-proxy", "acme-client"]);
+    const text = checksumsOf([{ name: "b", bytes: Buffer.from("two") }, { name: "a", bytes: Buffer.from("one") }]);
+    assert.equal(text, `${createHash("sha256").update("one").digest("hex")}  a\n${createHash("sha256").update("two").digest("hex")}  b\n`);
+    const [archive] = archives;
+    assert.throws(() => held(archive, archive.files[0], Buffer.from("substituted")), /is not the file pinned/);
+    const moved = (name) => (name.endsWith("upstream-releases.json") ? JSON.stringify({ images: [{ role: "deploy-proxy", tag: "2.12.0" }] }) : readFileSync(join(ROOT, name), "utf8"));
+    assert.throws(() => pinnedArchives(moved), /pin the archives of the same release/);
   });
 });

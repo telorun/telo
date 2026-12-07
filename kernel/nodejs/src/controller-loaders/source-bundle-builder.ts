@@ -13,6 +13,7 @@ import { REALM_COLLAPSE_NAMES } from "./realm.js";
 import { loadEsbuild } from "./esbuild-runtime.js";
 import { contributingInputs } from "./bundle-attribution.js";
 import { PORTABLE_BUNDLE_OPTIONS, portableBundleText } from "./portable-bundle-text.js";
+import { packageSupplyPlugin, RESOLUTION_PROBE, type PackageSupply } from "./package-supply.js";
 
 /**
  * Build a **local** module's bundled controller from its TypeScript source, so a
@@ -157,10 +158,11 @@ function pluginRuleDigest(): string {
     .slice(0, 12);
 }
 
-function optionsFingerprint(externals: readonly string[], portable: boolean): string {
+function optionsFingerprint(externals: readonly string[], portable: boolean, supplied: boolean): string {
   return createHash("sha256")
     .update(JSON.stringify(CONTROLLER_BUNDLE_OPTIONS))
     .update(portable ? "portable" : "")
+    .update(supplied ? "supplied" : "")
     // The plugin set decides what is inlined just as the externals list does,
     // so it is part of how the output was built — and derived from the rules
     // themselves rather than a hand-bumped tag, which a change to the rule can
@@ -227,6 +229,7 @@ async function signInputs(
   inputs: string[],
   externals: readonly string[],
   portable: boolean,
+  supplied: boolean,
 ): Promise<string | null> {
   const stats = await Promise.all(
     inputs.map(async (file) => {
@@ -240,7 +243,7 @@ async function signInputs(
   );
   if (stats.some((entry) => entry === null)) return null;
   return createHash("sha256")
-    .update(optionsFingerprint(externals, portable))
+    .update(optionsFingerprint(externals, portable, supplied))
     .update("\n")
     .update(stats.join("\n"))
     .digest("hex")
@@ -320,12 +323,13 @@ export async function buildControllerFromSource(
   report?: ControllerWorkReporter,
   log?: Logger,
   portable = false,
+  packages?: PackageSupply,
 ): Promise<string> {
   const cacheDir = path.join(cacheRoot, CACHE_DIR);
   const externals = externalSpecifiers(libraries);
   const index = await readIndex(indexPath(cacheDir, entryFile));
   if (index) {
-    const key = await signInputs(index.inputs, externals, portable);
+    const key = await signInputs(index.inputs, externals, portable, packages !== undefined);
     if (key === index.key) {
       const cached = bundlePath(cacheDir, key);
       if (await pathExists(cached)) {
@@ -335,13 +339,13 @@ export async function buildControllerFromSource(
     }
   }
 
-  const flight = `${portable ? "portable" : "dev"}\0${entryFile}`;
+  const flight = `${portable ? "portable" : "dev"}\0${packages ? "supplied" : ""}\0${entryFile}`;
   const inFlight = buildsInFlight.get(flight);
   if (inFlight) return inFlight;
   // Below the content-addressed cache and the in-flight gate: from here esbuild
   // really runs, which is the only branch worth reporting as a wait.
   await report?.("source-build");
-  const work = build(entryFile, cacheDir, libraries, log, portable).finally(() =>
+  const work = build(entryFile, cacheDir, libraries, log, portable, packages).finally(() =>
     buildsInFlight.delete(flight),
   );
   buildsInFlight.set(flight, work);
@@ -363,13 +367,14 @@ export async function buildControllerFromSource(
  * bytes other than the source it claims to be built from, which is the one
  * outcome the whole release design exists to prevent.
  *
- * `portable` builds the same code with nothing of where it was built in its text.
+ * `portable` builds the same code with nothing of where it was built in its text;
+ * `packages` supplies what the installed tree does not hold.
  */
 export async function buildControllerBundle(
   entryFile: string,
   cacheRoot: string,
   libraries: readonly SiblingLibrary[] = [],
-  options: { portable?: boolean } = {},
+  options: { portable?: boolean; packages?: PackageSupply } = {},
 ): Promise<{ path: string; inputs: string[]; contributors: string[] }> {
   const bundle = await buildControllerFromSource(
     entryFile,
@@ -378,6 +383,7 @@ export async function buildControllerBundle(
     undefined,
     undefined,
     options.portable === true,
+    options.packages,
   );
   const index = await readIndex(indexPath(path.join(cacheRoot, CACHE_DIR), entryFile));
   if (!index) {
@@ -496,9 +502,9 @@ function nativeExternals(entryFile: string, log?: Logger): import("esbuild").Plu
   };
 }
 
-/** Marks this plugin's own resolution pass, so the `onResolve` hook above does
- *  not answer the question it is asking. */
-const NATIVE_PROBE = Symbol("telo-native-probe");
+/** Marks this plugin's own resolution pass, so neither the `onResolve` hook above
+ *  nor the package supply's answers the question it is asking. */
+const NATIVE_PROBE = RESOLUTION_PROBE;
 
 /**
  * Refuse a bundle that reached into a sibling module's source tree by any route
@@ -655,6 +661,7 @@ async function build(
   libraries: readonly SiblingLibrary[],
   log: Logger | undefined,
   portable: boolean,
+  packages: PackageSupply | undefined,
 ): Promise<string> {
   const esbuild = await loadEsbuild();
   if (!esbuild) {
@@ -678,9 +685,16 @@ async function build(
       // so it cannot be edited in place by one caller and read by another.
       external: externals,
       conditions: [...CONTROLLER_BUNDLE_OPTIONS.conditions],
-      plugins: [rejectSubpathImports(libraries), nativeExternals(entryFile, log)],
+      plugins: [
+        rejectSubpathImports(libraries),
+        nativeExternals(entryFile, log),
+        ...(packages ? [packageSupplyPlugin(packages)] : []),
+      ],
       entryPoints: [entryFile],
       ...(portable ? PORTABLE_BUNDLE_OPTIONS : {}),
+      // The metafile's paths are resolved below against the working directory now; esbuild's own default is the one
+      // the process had when it was loaded.
+      absWorkingDir: process.cwd(),
       write: false,
       metafile: true,
       logLevel: "silent",
@@ -706,8 +720,10 @@ async function build(
   const inputs = Object.keys(built.metafile.inputs).map((rel) => path.resolve(rel));
   const contributors = contributingInputs(built.metafile).map((rel) => path.resolve(rel));
   assertNoInlinedSiblings(entryFile, inputs, libraries);
-  const text = portable ? portableBundleText(output.text, Object.keys(built.metafile.inputs)) : output.text;
-  const key = (await signInputs(inputs, externals, portable)) ?? createHash("sha256")
+  const text = portable
+    ? portableBundleText(output.text, Object.keys(built.metafile.inputs), (input) => path.resolve(input))
+    : output.text;
+  const key = (await signInputs(inputs, externals, portable, packages !== undefined)) ?? createHash("sha256")
     .update(text)
     .digest("hex")
     .slice(0, 32);

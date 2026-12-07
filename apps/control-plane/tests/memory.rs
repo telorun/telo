@@ -1,5 +1,6 @@
 //! What a hundred agents cost, measured on the built program and printed: a number to look at, and no gate.
 //! `cargo test -p telo-control-plane --release --test memory -- --ignored --nocapture`
+#![cfg(unix)]
 
 mod support;
 
@@ -9,7 +10,7 @@ use std::task::Poll;
 use std::time::Duration;
 
 use support::{enrolled_agent, free_port, Client, Program};
-use telo_deploy_agent_protocol::fake_agent::{FakeAgent, FakeAgentOptions};
+use telo_agent_protocol::fake_agent::{FakeAgent, FakeAgentOptions};
 
 const AGENTS: usize = 100;
 

@@ -1,0 +1,11 @@
+units:
+  apps/agent: Added
+  apps/control-plane: Added
+  packages/agent-protocol: Added
+  packages/deploy-protocol: Added
+body: "A target states the capability machinePorts: whether a public address with no
+  base domain is given a port of its machine. A machine says available, or unavailable
+  behind the operator's own proxy; a Kubernetes cluster says unavailable, A cluster
+  answers hosts only: give the target a base domain. Where it is unavailable the control
+  plane gives no port of the machine and the address is unaddressed with that message,
+  until the target has a base domain."

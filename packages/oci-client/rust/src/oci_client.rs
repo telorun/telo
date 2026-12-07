@@ -14,6 +14,7 @@ use ureq::{Agent, Body};
 use crate::content_digest::blob_digest;
 use crate::docker_credentials::{docker_credentials, RegistryCredentials};
 use crate::egress_guard::assert_public_egress;
+use crate::localhost_names::localhost_agent;
 use crate::oci_endpoint::OciEndpoint;
 use crate::oci_error::{oci_error, OciError};
 use crate::registry_exchange::{
@@ -40,15 +41,16 @@ pub struct OciClient {
 impl OciClient {
     /// The registry itself, signed in to from the process's Docker configuration.
     pub fn new(registry: &str, repository: &str) -> Self {
-        let agent: Agent = Agent::config_builder()
-            // A 401 is half of the handshake, not a failure to raise.
-            .http_status_as_error(false)
-            // Followed by the exchange, so the egress policy sees every hop.
-            .max_redirects(0)
-            .timeout_connect(Some(CONNECT_TIMEOUT))
-            .timeout_global(Some(REQUEST_TIMEOUT))
-            .build()
-            .into();
+        let agent = localhost_agent(
+            Agent::config_builder()
+                // A 401 is half of the handshake, not a failure to raise.
+                .http_status_as_error(false)
+                // Followed by the exchange, so the egress policy sees every hop.
+                .max_redirects(0)
+                .timeout_connect(Some(CONNECT_TIMEOUT))
+                .timeout_global(Some(REQUEST_TIMEOUT))
+                .build(),
+        );
         Self { registry: Registry::new(registry, repository), credentials: Box::new(docker_credentials), agent }
     }
 

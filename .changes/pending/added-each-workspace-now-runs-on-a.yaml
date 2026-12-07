@@ -1,0 +1,18 @@
+units:
+  apps/studio: Added
+body: "Each workspace now runs on a server of its own, chosen under Run on in the
+  workspace menu: This computer, any server the desktop lists by its name (the desktop
+  app lists the public one, cp.telo.run, titled Telo, on first launch), Add server…, or
+  Edit only (formerly Only on this device), with Agent beside them. This replaces the
+  global runner list and its Run settings, and the question asked the first time a
+  workspace opened is gone: a new workspace runs with the agent on This computer on the
+  desktop, and on the server that serves Studio on the web, or Edit only where there is
+  none; a failure to find the page's server changes no saved workspace. Breaking: every
+  session now belongs to the account signed in on its server — sign in with the top
+  bar's Sign In — so resume secrets, the hosted runner and its settings are removed;
+  saved workspaces move to the new choices once on load, keeping their session where it
+  was on This computer or the page's server. The desktop app deletes the runner sign-ins
+  and workspace resume secrets earlier versions kept in the system credential store: on
+  every start for those it indexed, and, as each saved workspace moves, for the ones it
+  did not. Deploy to… lists only servers that let you deploy, and says when one only
+  runs your apps while you try them."

@@ -5,10 +5,20 @@ mod cloud_authorization;
 mod cloud_error;
 mod cloud_token_store;
 mod cloud_transport;
-mod local_runner;
-mod runner_identity;
-mod runner_identity_rules;
-mod runner_session_secrets;
+mod control_plane_http;
+mod control_plane_rules;
+mod control_plane_transport;
+mod control_plane_transport_commands;
+mod control_plane_transport_rules;
+mod control_planes;
+mod control_planes_file;
+mod credential_index;
+mod legacy_resume_secret;
+mod local_data;
+mod local_server;
+mod local_server_rules;
+mod loopback_redirect;
+mod workspace_git;
 
 use tauri::{Manager, WindowEvent};
 
@@ -20,30 +30,61 @@ pub fn run() {
         // running app's endpoint is inert without this. Scoped to http/https
         // (plus mailto/tel) by `opener:allow-default-urls` in the capability.
         .plugin(tauri_plugin_opener::init())
-        .manage(local_runner::LocalRunnerState::default())
         .manage(cli_runner::CliRunnerState::default())
         .manage(cloud_auth::CloudState::default())
-        .manage(runner_identity::RunnerIdentityState::default())
-        .manage(runner_session_secrets::RunnerSessionSecrets::default())
+        .manage(control_planes::ControlPlanesState::default())
+        .manage(control_plane_transport_commands::ControlPlaneTransportState::default())
+        .setup(|app| {
+            // Before anything lists a control plane: only a first launch seeds.
+            match app.path().app_local_data_dir() {
+                Ok(directory) => {
+                    if let Err(reason) = control_planes_file::seed(&directory) {
+                        eprintln!("telo studio: the public control plane could not be listed: {reason}");
+                    }
+                }
+                Err(error) => eprintln!("telo studio: the app's data directory is unknown, so no control plane was listed: {error}"),
+            }
+            // Retried at every start until each one is gone.
+            tauri::async_runtime::spawn(async {
+                if let Err(error) = cloud_token_store::delete_runner_credentials().await {
+                    eprintln!("telo studio: runner credentials earlier versions kept could not all be deleted: {}", error.message);
+                }
+            });
+            Ok(())
+        })
+        // A page that is replaced or gone closes no exchange of its own, so its exchanges end here.
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                webview.state::<control_plane_transport_commands::ControlPlaneTransportState>().close_exchanges_of(webview.label());
+            }
+        })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
-                // Both supervisors: a session of either kind outliving the
-                // editor is a container or a process holding the user's ports
-                // with nothing left that knows about it.
-                let docker = window
-                    .state::<local_runner::LocalRunnerState>()
-                    .inner()
-                    .clone();
-                local_runner::teardown_on_close(docker);
+            if let WindowEvent::Destroyed = event {
+                window.state::<control_plane_transport_commands::ControlPlaneTransportState>().close_exchanges_of(window.label());
+            }
+            // Only the editor's own window: closing Add control plane leaves
+            // the local runner running.
+            if window.label() != "main" {
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                // The local stack is quit first (its input closed, ten seconds to
+                // end what it started), and the app exits once it has: what it
+                // started outliving the editor would hold the user's ports with
+                // nothing left that knows about it.
                 let cli = window.state::<cli_runner::CliRunnerState>().inner().clone();
-                cli_runner::teardown_on_close(cli);
+                if cli_runner::quit_before_exit(window.app_handle().clone(), cli) {
+                    api.prevent_close();
+                }
+                // The app ends with its editor.
+                if let Some(add) = window.app_handle().get_webview_window(control_planes::ADD_WINDOW) {
+                    if let Err(error) = add.close() {
+                        eprintln!("telo studio: the Add control plane window could not be closed: {error}");
+                    }
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
-            local_runner::local_runner_probe,
-            local_runner::local_runner_status,
-            local_runner::local_runner_ensure,
-            local_runner::local_runner_teardown,
             cli_runner::cli_runner_probe,
             cli_runner::cli_runner_status,
             cli_runner::cli_runner_ensure,
@@ -53,9 +94,24 @@ pub fn run() {
             cloud_auth::cloud_switch_organization,
             cloud_auth::cloud_sign_out,
             cloud_transport::cloud_request,
-            runner_identity::runner_token,
-            runner_session_secrets::runner_resume_secret_read,
-            runner_session_secrets::runner_resume_secret_write,
+            control_planes::control_planes_list,
+            control_planes::control_plane_inspect,
+            control_planes::control_plane_sign_in,
+            control_planes::control_plane_token,
+            control_planes::control_plane_sign_out,
+            control_planes::control_plane_remove,
+            control_planes::control_plane_add_window,
+            control_planes::control_plane_add_prefill,
+            control_plane_transport_commands::control_plane_exchange_open,
+            control_plane_transport_commands::control_plane_exchange_close,
+            control_plane_transport_commands::control_plane_acknowledge,
+            control_plane_transport_commands::control_plane_fetch,
+            control_plane_transport_commands::control_plane_socket,
+            control_plane_transport_commands::control_plane_send,
+            control_plane_transport_commands::control_plane_socket_close,
+            legacy_resume_secret::forget_resume_secret,
+            local_data::remove_local_data,
+            workspace_git::workspace_git_state,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

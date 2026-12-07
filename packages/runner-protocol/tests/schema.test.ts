@@ -20,7 +20,7 @@ describe("runner-protocol-schema.json", () => {
   });
 
   it("closes every object shape a runner answers, bar the error and open bags", () => {
-    const open = new Set(["RunnerError", "DebugFrame", "JsonSchema", "SessionConfig"]);
+    const open = new Set(["Problem", "DebugFrame", "JsonSchema", "SessionConfig"]);
     const unclosed = Object.entries(schema.$defs as Record<string, any>)
       .filter(([name, def]) => !open.has(name) && def.type === "object" && def.properties)
       .filter(([, def]) => def.additionalProperties === undefined)
@@ -37,7 +37,50 @@ describe("runner-protocol-schema.json", () => {
     expect(accepts({ ...event, reach: "elsewhere" })).toBe(false);
   });
 
+  it("requires an env on a port mapping and carries the front's address on a running status", () => {
+    const ajv = new Ajv({ strict: false, validateFormats: false });
+    ajv.addSchema(schema);
+    const port = ajv.getSchema(`${schema.$id}#/$defs/PortMapping`)!;
+    const mapping = { port: 8080, protocol: "http", transport: "tcp", exposure: "network" };
+    expect(port({ ...mapping, env: "PORT" })).toBe(true);
+    expect(port(mapping)).toBe(false);
+    expect(port({ ...mapping, env: "1PORT" })).toBe(false);
+    const event = ajv.getSchema(`${schema.$id}#/$defs/RunEvent`)!;
+    const running = { kind: "running", sessionUrl: "https://k3x9q2.apps.example.com", sessionFeatures: ["workspace", "io", "debug"] };
+    expect(event({ type: "status", status: running })).toBe(true);
+    expect(event({ type: "debug", app: "shop", frame: { timestamp: "t" } })).toBe(false);
+  });
+
+  it("holds the agent's status in each state, its endpoint present exactly while it is available", () => {
+    const ajv = new Ajv({ strict: false, validateFormats: false });
+    ajv.addSchema(schema);
+    const status = ajv.getSchema(`${schema.$id}#/$defs/RunStatus`)!;
+    const vectors = JSON.parse(readFileSync(new URL("../vectors/agent-status.json", import.meta.url), "utf8"));
+    for (const { name, status: body } of vectors.valid) {
+      expect(status(body), `${name}: ${JSON.stringify(status.errors)}`).toBe(true);
+    }
+    for (const { why, status: body } of vectors.invalid) {
+      expect(status(body), why).toBe(false);
+    }
+    const reason = (length: number) => ({ kind: "running", agentStatus: { state: "unavailable", restarts: 0, code: "agent_exited", reason: "x".repeat(length) } });
+    expect(status(reason(1024))).toBe(true);
+    expect(status(reason(1025))).toBe(false);
+  });
+
   it("states the byte channel's close codes the TypeScript does", () => {
     expect(schema["x-telo-byte-channel"].closeCodes).toEqual(IO_CLOSE);
+  });
+
+  it("holds every refusal of the problem vectors to its shape", () => {
+    const ajv = new Ajv({ strict: false, validateFormats: false });
+    ajv.addSchema(schema);
+    const vectors = JSON.parse(readFileSync(new URL("../vectors/problems.json", import.meta.url), "utf8"));
+    for (const { name, schema: shape, body } of vectors.problems) {
+      const holds = ajv.getSchema(`${schema.$id}#/$defs/${shape}`)!;
+      expect(holds(body), `${name}: ${JSON.stringify(holds.errors)}`).toBe(true);
+    }
+    const problem = ajv.getSchema(`${schema.$id}#/$defs/Problem`)!;
+    expect(problem({ type: "about:blank", title: "t", status: 400, code: "x", errors: [{ pointer: "/apps/0", code: "c", message: "m" }] })).toBe(false);
+    expect(problem({ error: "x", message: "m" })).toBe(false);
   });
 });

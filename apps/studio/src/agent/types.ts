@@ -322,6 +322,8 @@ export interface CoResidentAgent {
   baseUrl: string;
   /** The per-session token the runner minted for the agent, when it did. */
   token?: string;
+  /** The fetch the agent is reached through: the session's control-plane transport, else native. */
+  fetch?: typeof fetch;
   workspace: AgentWorkspace;
 }
 
@@ -331,6 +333,14 @@ export interface CoResidentAgent {
 export type SessionAgentState =
   | { kind: "none"; reason: string }
   | { kind: "starting" }
+  | {
+      kind: "unavailable";
+      /** The notice: what happened, why, what happens next, and that apps run on. */
+      reason: string;
+      restarts: number;
+      /** Starts the agent fresh; null when a retry cannot help. */
+      retry: (() => Promise<void>) | null;
+    }
   | { kind: "ready"; agent: CoResidentAgent };
 
 /** What `GET /capabilities` says about the agent answering. */

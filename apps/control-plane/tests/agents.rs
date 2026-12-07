@@ -11,9 +11,9 @@ use support::{enrolled_agent, eventually, postgres, storage, text, Client, Optio
 use telo_control_plane::backups::{restore, write_backup};
 use telo_control_plane::bounds::MINUTE;
 use telo_control_plane::config::Config;
-use telo_deploy_agent_protocol::bounds::DESIRED_ITEMS;
-use telo_deploy_agent_protocol::fake_agent::{FakeAgent, FakeAgentOptions, Scripted};
-use telo_deploy_agent_protocol::{agent_url, AgentRequestId, Relation, SealingKeyPair};
+use telo_agent_protocol::bounds::DESIRED_ITEMS;
+use telo_agent_protocol::fake_agent::{FakeAgent, FakeAgentOptions, Scripted};
+use telo_agent_protocol::{agent_url, AgentRequestId, Relation, SealingKeyPair};
 use telorun_http_transport::http::Method;
 use telorun_http_transport::{Body, Deadlines, EgressPolicy, HttpClient, Request};
 
@@ -92,7 +92,7 @@ async fn an_enrollment_token_makes_one_machine_the_target_s_agent() {
     let other = SealingKeyPair::generate().unwrap();
     assert_eq!(enroll(first.clone(), enrolling(&other)).await.0, 401);
     let desired = |agent: &Value| {
-        let credential = telo_deploy_agent_protocol::agent_authorization(
+        let credential = telo_agent_protocol::agent_authorization(
             agent["agentId"].as_str().unwrap(),
             agent["secret"].as_str().unwrap(),
         );
@@ -118,9 +118,24 @@ async fn an_enrollment_token_makes_one_machine_the_target_s_agent() {
     let third = token(&admin, &target).await;
     running.forward(16 * MINUTE);
     assert_eq!(enroll(third, enrolling(&other)).await.0, 401);
-    // A generation that is not served says so at its path.
+    // A generation that is not served says so at its path, and names the release that serves the one it asked
+    // for: where an agent that speaks no generation here moves to.
     let request = Request::get(format!("{}/agent/v2/desired", running.address)).body(Body::empty()).unwrap();
-    assert_eq!(sent(request).await.1["code"], "feature_unsupported");
+    let (status, problem, _) = sent(request).await;
+    let release = format!("oci://ghcr.io/telorun/releases/control-plane:{}", telo_control_plane::VERSION);
+    assert_eq!(
+        (status, &problem["code"], &problem["release"]),
+        (404, &json!("feature_unsupported"), &json!({ "version": telo_control_plane::VERSION, "reference": release }))
+    );
+    // What sits outside every generation is no generation's: the old paths of a script and of the image are not
+    // served below the one that is, and a route of the frozen set refuses what it does not answer.
+    for path in ["/agent/v1/docker.sh", "/agent/v1/images/agent"] {
+        let request = Request::get(format!("{}{path}", running.address)).body(Body::empty()).unwrap();
+        assert_eq!(sent(request).await.0, 404, "{path}");
+    }
+    let request = Request::post(format!("{}/agent/docker.sh", running.address)).body(Body::empty()).unwrap();
+    let (status, problem, _) = sent(request).await;
+    assert_eq!((status, &problem["code"]), (404, &json!("not_found")));
 }
 
 #[tokio::test]
@@ -205,7 +220,7 @@ async fn a_closure_is_the_first_stored_and_is_read_by_whoever_it_is_for() {
         }
     }
     let item = match &of.desired().preparations[0] {
-        telo_deploy_agent_protocol::Preparation::Present(item) => item.clone(),
+        telo_agent_protocol::Preparation::Present(item) => item.clone(),
         other => panic!("{other:?}"),
     };
     assert_eq!(of.agent.get_archive(&shop.digest, 0).await.unwrap(), shop.bytes);
@@ -221,7 +236,7 @@ async fn a_closure_is_the_first_stored_and_is_read_by_whoever_it_is_for() {
     };
     let (digest, packed) =
         FakeAgent::pack(&[("closure.json", document("0.150.0").as_bytes()), ("app/x", b"x")]).unwrap();
-    let refused = |result: Result<_, telo_deploy_agent_protocol::fake_agent::FakeAgentError>| {
+    let refused = |result: Result<_, telo_agent_protocol::fake_agent::FakeAgentError>| {
         result.unwrap_err().code().unwrap().to_owned()
     };
     let token = item.fencing_token;
@@ -264,7 +279,7 @@ async fn a_preparer_that_is_gone_is_fenced_off_by_the_next() {
         }
     }
     let first = match &of.desired().preparations[0] {
-        telo_deploy_agent_protocol::Preparation::Present(item) => item.clone(),
+        telo_agent_protocol::Preparation::Present(item) => item.clone(),
         other => panic!("{other:?}"),
     };
     // Another holds the grant, then the first goes silent. Moving the clock instead would leave nobody connected
@@ -285,7 +300,7 @@ async fn a_preparer_that_is_gone_is_fenced_off_by_the_next() {
     .await;
     second.poll().await.unwrap();
     let given = match &second.desired().unwrap().preparations[0] {
-        telo_deploy_agent_protocol::Preparation::Present(item) => item.clone(),
+        telo_agent_protocol::Preparation::Present(item) => item.clone(),
         other => panic!("{other:?}"),
     };
     assert!(given.fencing_token > first.fencing_token && given.key == first.key);
@@ -293,7 +308,7 @@ async fn a_preparer_that_is_gone_is_fenced_off_by_the_next() {
     let late = of.agent.put_closure(&first.key, first.fencing_token, &digest, packed).await;
     assert_eq!(late.unwrap_err().code(), Some("version_mismatch"));
     of.catch_up().await;
-    assert!(matches!(of.desired().preparations[0], telo_deploy_agent_protocol::Preparation::Absent(_)));
+    assert!(matches!(of.desired().preparations[0], telo_agent_protocol::Preparation::Absent(_)));
     second.step().await.unwrap();
     let over = of.settle(&made).await;
     assert_eq!(text(&over, "status"), "healthy");
@@ -464,7 +479,7 @@ async fn a_restored_control_plane_adopts_what_runs_with_its_values_and_rolls_not
     let mut again = FakeAgent::enroll(http(), &text(&enrollment, "token"), FakeAgentOptions::default()).await.unwrap();
     again.poll().await.unwrap();
     let wanted = match &again.desired().unwrap().deployments[0] {
-        telo_deploy_agent_protocol::DesiredEnvironment::Present(environment) => environment.clone(),
+        telo_agent_protocol::DesiredEnvironment::Present(environment) => environment.clone(),
         other => panic!("{other:?}"),
     };
     assert_eq!(wanted.deployment.as_ref().unwrap().id, deployment.id);
@@ -537,7 +552,7 @@ async fn a_closure_the_store_lacks_is_taken_back_from_its_agent_as_its_deploymen
     restore(&config(state.path(), "http://localhost:1"), &file).await.unwrap_or_else(|refusal| panic!("{refusal}"));
     let running = started(options(Some(port))).await;
     of.host = Arc::downgrade(&running.host);
-    let refused = |result: Result<_, telo_deploy_agent_protocol::fake_agent::FakeAgentError>| {
+    let refused = |result: Result<_, telo_agent_protocol::fake_agent::FakeAgentError>| {
         result.unwrap_err().code().unwrap().to_owned()
     };
     of.agent.restarted().unwrap();
@@ -710,7 +725,7 @@ async fn what_an_agent_reports_of_an_address_is_said_as_its_error() {
     let failed =
         serde_json::from_value(json!({ "code": "rollout_failed", "message": "It failed.", "detail": "exit 1" }));
     of.agent.script().lock().unwrap().deployments =
-        telo_deploy_agent_protocol::fake_agent::Scripted::Fails(failed.unwrap());
+        telo_agent_protocol::fake_agent::Scripted::Fails(failed.unwrap());
     let wanted = json!({ "domain": "fresh.machine.example.com", "extraDomains": [] });
     of.admin.json(Method::PUT, &format!("{path}/site"), &[], wanted).await.ok();
     let carried = of.environment().await["latestDeploymentId"].clone();
@@ -881,7 +896,7 @@ async fn only_a_full_pass_proves_an_agent_holds_no_more_what_it_was_told_to_remo
 /// Writes an absent environment and an absent volume for `target` as the model does.
 async fn written_absent(running: &Running, target: &str, environment: &str, volume: &str) {
     use telo_control_plane::model::desired_items::{put_item, Item, ItemKind};
-    use telo_deploy_agent_protocol::{AbsentEnvironment, AbsentVolume, DesiredEnvironment, DesiredVolume};
+    use telo_agent_protocol::{AbsentEnvironment, AbsentVolume, DesiredEnvironment, DesiredVolume};
     let store = &running.host.store;
     let written: Result<_, telo_control_plane::error::Failure> = telo_control_plane::in_write!(store, tx => {
         let absent = AbsentEnvironment {
@@ -1017,7 +1032,7 @@ async fn a_deleted_target_is_cleaned_by_its_machine_and_gone_when_it_says_so() {
     assert_eq!(offered["items"], json!([]), "{offered}");
     // Its agent is asked once, with its volumes and identity, and the target goes with its answer.
     agent.poll().await.unwrap();
-    assert_eq!(agent.teardown(), Some(&telo_deploy_agent_protocol::Teardown { purge: true }));
+    assert_eq!(agent.teardown(), Some(&telo_agent_protocol::Teardown { purge: true }));
     agent.step().await.unwrap();
     assert!(agent.gone());
     assert_eq!(admin.get(&path).await.refused(), (404, "not_found"));
@@ -1085,7 +1100,7 @@ async fn uninstall_asks_every_other_machine_and_waits_for_each_by_one_rule() {
         // The one that answers is waited for; the other is, until it has been silent for a minute.
         tokio::time::sleep(Duration::from_millis(200)).await;
         answers.poll().await.unwrap();
-        assert_eq!(answers.teardown(), Some(&telo_deploy_agent_protocol::Teardown { purge: false }));
+        assert_eq!(answers.teardown(), Some(&telo_agent_protocol::Teardown { purge: false }));
         answers.step().await.unwrap();
         running.forward(telo_control_plane::bounds::TEARDOWN_SILENCE);
     };
@@ -1148,13 +1163,13 @@ async fn chunk(
     copy: &str,
     n: i64,
 ) -> (u16, Option<i64>, Option<String>, Vec<u8>) {
-    use telo_deploy_agent_protocol::content_digest;
+    use telo_agent_protocol::content_digest;
     let id = if put.is_some() { AgentRequestId::PutVolumeCopyChunk } else { AgentRequestId::GetVolumeCopyChunk };
     let url = agent_url(&running.address, id, &[("copy", copy), ("n", &n.to_string())], &[]).unwrap();
     let request = match put {
         Some((bytes, digest)) => Request::put(url)
             .header("authorization", agent.authorization())
-            .header("content-type", telo_deploy_agent_protocol::VOLUME_COPY_MEDIA_TYPE)
+            .header("content-type", telo_agent_protocol::VOLUME_COPY_MEDIA_TYPE)
             .header("content-digest", content_digest(&digest))
             .body(bytes.to_vec().into()),
         None => Request::get(url).header("authorization", agent.authorization()).body(Body::empty()),
@@ -1208,7 +1223,7 @@ async fn a_copy_s_chunks_are_kept_in_their_order_until_its_receiver_asks_past_th
     assert_eq!(chunk(&running, &sender, Some((&five, five_digest)), &copy, 5).await.0, 503, "past the window");
     let first = chunk(&running, &receiver, None, &copy, 1).await;
     assert_eq!((first.0, first.3.clone()), (200, one.clone()));
-    assert_eq!(first.2, Some(telo_deploy_agent_protocol::content_digest(&one_digest)));
+    assert_eq!(first.2, Some(telo_agent_protocol::content_digest(&one_digest)));
     assert_eq!(chunk(&running, &sender, None, &copy, 1).await.0, 404, "not its receiver");
     // Asking for 3 lets go of 1 and 2: there is room again.
     assert_eq!(chunk(&running, &receiver, None, &copy, 3).await.0, 200);
@@ -1244,7 +1259,7 @@ async fn begun_copy(running: &Running, sender: &FakeAgent, receiver: &FakeAgent)
 
 /// A raw chunk `PUT` of `bytes`, of the media type given, its status and the problem it answered.
 async fn put_raw(running: &Running, agent: &FakeAgent, copy: &str, media_type: &str, bytes: Vec<u8>) -> (u16, Value) {
-    use telo_deploy_agent_protocol::content_digest;
+    use telo_agent_protocol::content_digest;
     let url =
         agent_url(&running.address, AgentRequestId::PutVolumeCopyChunk, &[("copy", copy), ("n", "1")], &[]).unwrap();
     let request = Request::put(url)
@@ -1261,7 +1276,7 @@ async fn put_raw(running: &Running, agent: &FakeAgent, copy: &str, media_type: &
 
 #[tokio::test]
 async fn a_chunk_of_another_media_type_or_past_its_bound_is_refused_and_nothing_is_stored() {
-    use telo_deploy_agent_protocol::bounds::VOLUME_COPY_CHUNK_BYTES;
+    use telo_agent_protocol::bounds::VOLUME_COPY_CHUNK_BYTES;
     let running = started(Options::default()).await;
     let admin = running.admin().await;
     let sender = enrolled_agent(&admin, "eu-1", FakeAgentOptions::default()).await;
@@ -1271,7 +1286,7 @@ async fn a_chunk_of_another_media_type_or_past_its_bound_is_refused_and_nothing_
     assert_eq!((status, &problem["code"]), (400, &json!("validation_failed")), "{problem}");
     assert_eq!(problem["errors"][0]["pointer"], "/header/content-type", "{problem}");
     let over = vec![0; VOLUME_COPY_CHUNK_BYTES as usize + 1];
-    let media_type = telo_deploy_agent_protocol::VOLUME_COPY_MEDIA_TYPE;
+    let media_type = telo_agent_protocol::VOLUME_COPY_MEDIA_TYPE;
     let (status, problem) = put_raw(&running, &sender, &copy, media_type, over).await;
     assert_eq!((status, &problem["code"]), (413, &json!("archive_too_large")), "{problem}");
     assert_eq!(problem["detail"], format!("A chunk of a volume's copy is at most {VOLUME_COPY_CHUNK_BYTES} bytes."));

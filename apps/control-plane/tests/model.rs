@@ -46,6 +46,17 @@ async fn a_moved_app_is_told_by_its_path_and_its_name() {
 }
 
 #[tokio::test]
+async fn a_minted_label_is_never_one_that_was_reserved() {
+    let running = Running::sqlite().await;
+    let mut draws = ["q7m2x9k4p1z8", "q7m2x9k4p1z8", "fresh00000001"].into_iter();
+    let minted: Result<String, Failure> = in_write!(&running.host.store, tx => {
+        telo_control_plane::model::labels::reserve(&tx, &["q7m2x9k4p1z8".to_owned()]).await?;
+        telo_control_plane::model::labels::mint(&tx, || Ok(draws.next().unwrap().to_owned())).await
+    });
+    assert_eq!(minted.unwrap(), "fresh00000001");
+}
+
+#[tokio::test]
 async fn what_is_deleted_can_be_restored_for_30_days_and_is_then_destroyed() {
     let running = Running::sqlite().await;
     let admin = running.admin().await;
@@ -304,4 +315,35 @@ async fn an_app_of_more_than_one_instance_takes_no_single_writer_volume() {
     made.unwrap();
     let refused = admin.post(&format!("environments/{}/scale", of.environment), json!({ "replicas": 2 })).await;
     assert_eq!(refused.refused(), (409, "storage_single_writer"));
+}
+
+#[tokio::test]
+async fn a_target_made_before_edge_labels_is_given_one_at_start_and_keeps_it() {
+    use telo_control_plane::model::edge_hosts::ensure_every;
+    let running = Running::sqlite().await;
+    let admin = running.admin().await;
+    let made = admin.post("targets", json!({ "name": "eu-1", "baseDomains": ["eu.example.com"] })).await.ok();
+    let id = text(&made, "id");
+    let store = &running.host.store;
+    let sql = format!("SELECT label FROM edge_labels WHERE target_id = '{id}'");
+    let label = || async {
+        let found: Result<Vec<String>, Failure> = in_read!(store, tx => {
+            let mut labels = Vec::new();
+            for mut row in tx.all(&sql, values![]).await? {
+                labels.push(row.take::<String>("label")?);
+            }
+            Ok(labels)
+        });
+        found.unwrap()
+    };
+    let given = label().await;
+    assert_eq!(given.len(), 1);
+    // As a store of a build before them holds it.
+    in_write!(store, tx => tx.run("DELETE FROM edge_labels", values![]).await.map(drop)).unwrap();
+    ensure_every(store).await.unwrap();
+    let again = label().await;
+    assert_eq!(again.len(), 1);
+    assert_ne!(again, given, "a label once given is never given again");
+    ensure_every(store).await.unwrap();
+    assert_eq!(label().await, again);
 }

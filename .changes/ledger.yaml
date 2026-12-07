@@ -9,6 +9,14 @@ units:
         rust: sha256-ZrJj8ZTOw9csfFhbU5S9zqecq596Ro3X1anH0L2kIw4
       npm:
         nodejs: sha256-_p-SaQbM6YfmhbUnB9yeyAXP_LZB9EtOk0fPeYDqMdI
+  apps/agent:
+    version: 0.3.0
+    layers:
+      cargo:
+        .: sha256-gck9HzVH8OQWQF0BXM0cUC_TzulZnrKjD_zoImZpkyE
+      docker:
+        .: sha256-WIJc73D7h5eFdfXlx6KQXjbRfpIYoB-Hbcqypu3dRMI
+      payload: sha256-V-9UgiWwa7Dps_iAEPhZYWY3uZVpGD5ifm7NGrzwIjg
   apps/authoring-agent:
     version: 0.45.0
     registry: oci://ghcr.io/telorun
@@ -30,14 +38,6 @@ units:
       docker:
         .: sha256-5rLBPBxQcoMK8Lqy3vZQnjc3nqn4srjYnUU4znvWO00
       payload: sha256-AWGGN3hIGaCn-vMFPNDxnSD6vH_fgvZizwdcCwR1rQs
-  apps/deploy-agent:
-    version: 0.3.0
-    layers:
-      cargo:
-        .: sha256-gck9HzVH8OQWQF0BXM0cUC_TzulZnrKjD_zoImZpkyE
-      docker:
-        .: sha256-WIJc73D7h5eFdfXlx6KQXjbRfpIYoB-Hbcqypu3dRMI
-      payload: sha256-V-9UgiWwa7Dps_iAEPhZYWY3uZVpGD5ifm7NGrzwIjg
   apps/docker-runner:
     version: 0.24.0
     layers:
@@ -3098,6 +3098,11 @@ units:
           controller/js: sha256-yiZUAuQzFD6cRHhAjhUziyY8nozWWx6VbKzgGg4HbAQ
           manifest: sha256-44s2QYOINKtMYA-jSl8inrNnn5WJEnMlTtGYGFEDVyw
           sbom: sha256-uYSQkB5w7Bt9g1EUvKE5KNvnDF6ChIQW7HKUXre3o0s
+  packages/agent-protocol:
+    version: 0.3.0
+    layers:
+      cargo:
+        .: sha256-3c7IM1SZnQINsWEyvjLXNKfLZjbnnSbFdllPFT-RAc0
   packages/application-archive:
     version: 0.2.0
     layers:
@@ -3115,11 +3120,6 @@ units:
     layers:
       npm:
         .: sha256-dNrkwW2roqfInyINYIpTkZiEYBf_DQJgaG2gKM9Uh0E
-  packages/deploy-agent-protocol:
-    version: 0.3.0
-    layers:
-      cargo:
-        .: sha256-3c7IM1SZnQINsWEyvjLXNKfLZjbnnSbFdllPFT-RAc0
   packages/deploy-protocol:
     version: 0.3.0
     layers:

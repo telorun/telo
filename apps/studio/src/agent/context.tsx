@@ -265,6 +265,8 @@ interface AgentContextValue {
    *  coming up with the session, or answering. A send waits while it is
    *  starting. */
   setSessionAgent: (state: SessionAgentState) => void;
+  /** The co-resident agent as last set. */
+  sessionAgent: SessionAgentState;
 }
 
 /** An agent the panel can talk to: where it answers, its bearer token when it
@@ -272,6 +274,8 @@ interface AgentContextValue {
 interface ReachableAgent {
   url: string;
   token?: string;
+  /** The fetch the agent is reached through; native when absent. */
+  fetch?: typeof fetch;
   workspace: AgentWorkspace;
 }
 
@@ -359,11 +363,17 @@ function goneStatus(err: unknown): 404 | 410 | null {
 
 /** Wait for a turn's event stream to end — its cancellation, its finish, or the
  *  stream given up. */
-function waitForTurnEnd(baseUrl: string, token: string | undefined, turnId: string): Promise<void> {
+function waitForTurnEnd(
+  baseUrl: string,
+  token: string | undefined,
+  turnId: string,
+  fetchImpl?: typeof fetch,
+): Promise<void> {
   return new Promise((resolve) => {
     const handle = openAgentStream({
       baseUrl,
       token,
+      fetch: fetchImpl,
       turnId,
       fromId: 0,
       onRecord: () => undefined,
@@ -385,7 +395,7 @@ const NO_EXCLUDED_PATHS: ReadonlySet<string> = new Set();
 
 const NO_SESSION_AGENT: SessionAgentState = {
   kind: "none",
-  reason: "No agent serves this workspace — open it in Agent mode from the workspace menu, or set an agent URL in settings.",
+  reason: "No agent serves this workspace — turn on Agent under Run on in the workspace menu, or set an agent URL in settings.",
 };
 
 const AgentContext = createContext<AgentContextValue | null>(null);
@@ -594,6 +604,8 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   // The bearer token of that agent, resolved together with its URL: the
   // override's token, the runner-minted one of the co-resident agent.
   const agentTokenRef = useRef<string | undefined>(undefined);
+  // The fetch of that agent: the session runner's control-plane transport.
+  const agentFetchRef = useRef<typeof fetch | undefined>(undefined);
   const overrideRef = useRef(overrideUrl);
   overrideRef.current = overrideUrl;
   const overrideTokenRef = useRef(overrideToken);
@@ -622,7 +634,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   const identityRef = useRef<AgentIdentityState | null>(identity);
   const conversationsOn = hasFeature(identity, AGENT_FEATURES.conversations);
 
-  const client = useCallback(() => new AgentClient(agentUrlRef.current, agentTokenRef.current), []);
+  const client = useCallback(() => new AgentClient(agentUrlRef.current, agentTokenRef.current, agentFetchRef.current), []);
 
   // The agent to talk to right now, in the precedence below — and the one a
   // conversation's records are read from and its turn continued on.
@@ -634,7 +646,12 @@ export function AgentProvider({ children }: { children: ReactNode }) {
     }
     const session = sessionAgentRef.current;
     if (session.kind === "ready") {
-      return { url: session.agent.baseUrl, token: session.agent.token, workspace: session.agent.workspace };
+      return {
+        url: session.agent.baseUrl,
+        token: session.agent.token,
+        fetch: session.agent.fetch,
+        workspace: session.agent.workspace,
+      };
     }
     return null;
   }, []);
@@ -642,6 +659,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   const selectAgent = useCallback((agent: ReachableAgent) => {
     agentUrlRef.current = agent.url;
     agentTokenRef.current = agent.token;
+    agentFetchRef.current = agent.fetch;
     workspaceRef.current = agent.workspace;
   }, []);
 
@@ -666,7 +684,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       identityAnswerRef.current = null;
       return;
     }
-    const answer = new AgentClient(agent.url, agent.token)
+    const answer = new AgentClient(agent.url, agent.token, agent.fetch)
       .capabilities()
       .catch((err: unknown): AgentIdentityState => ({ state: "failed", message: message(err) }));
     identityAnswerRef.current = answer;
@@ -705,7 +723,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
         return;
       }
       const session = sessionAgentRef.current;
-      if (session.kind === "none") throw new Error(session.reason);
+      if (session.kind === "none" || session.kind === "unavailable") throw new Error(session.reason);
       setStatus("launching");
       await new Promise<void>((resolve) => agentWaitersRef.current.push(resolve));
     }
@@ -949,6 +967,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       streamRef.current = openAgentStream({
         baseUrl: agentUrlRef.current,
         token: agentTokenRef.current,
+        fetch: agentFetchRef.current,
         turnId: activeTurnId,
         fromId,
         onRecord: (record) => applyStreamRecord(activeTurnId, record),
@@ -1267,7 +1286,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
           selectAgent(agent);
           const convId = await conversationToSendTo();
           if (convId === null) return failed("The agent no longer has this conversation.");
-          const uploaded = await new AgentClient(agent.url, agent.token).uploadAttachment(
+          const uploaded = await new AgentClient(agent.url, agent.token, agent.fetch).uploadAttachment(
             convId,
             file,
             chip.name,
@@ -1347,7 +1366,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       const cacheKey = `${agentKey(agent)}\n${convId}\n${attachment.id}`;
       const cached = attachmentBlobsRef.current.get(cacheKey);
       if (cached) return cached;
-      const read = new AgentClient(agent.url, agent.token)
+      const read = new AgentClient(agent.url, agent.token, agent.fetch)
         .attachmentBytes(convId, attachment.id)
         .then((bytes) => new Blob([bytes], { type: attachment.mediaType }));
       attachmentBlobsRef.current.set(cacheKey, read);
@@ -1530,7 +1549,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       return "skipped";
     }
     if (turnIdRef.current) return "skipped";
-    const agentClient = new AgentClient(agent.url, agent.token);
+    const agentClient = new AgentClient(agent.url, agent.token, agent.fetch);
     try {
       const turns = await readConversation((cursor) => agentClient.records(convId, cursor));
       if (conversationIdRef.current !== convId || turnIdRef.current) return "skipped";
@@ -1644,7 +1663,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       const agent = reachableAgent();
       if (!agent) return;
       const key = agentKey(agent);
-      const c = new AgentClient(agent.url, agent.token);
+      const c = new AgentClient(agent.url, agent.token, agent.fetch);
       const gen = ++resolveGenRef.current;
       const superseded = () => resolveGenRef.current !== gen || workspaceKeyRef.current !== workspaceKey;
       const retrying = unresolvedRef.current?.workspaceKey === workspaceKey;
@@ -1847,7 +1866,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
     if (!id || !agent || pollingRef.current || conversationAgentRef.current !== agentKey(agent)) return false;
     pollingRef.current = true;
     try {
-      const next = await new AgentClient(agent.url, agent.token).conversation(id);
+      const next = await new AgentClient(agent.url, agent.token, agent.fetch).conversation(id);
       if (conversationIdRef.current !== id) return false;
       const failedBefore = pollErrorRef.current;
       if (failedBefore) {
@@ -1915,7 +1934,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   const agentClientOrThrow = useCallback((): { agent: ReachableAgent; client: AgentClient } => {
     const agent = reachableAgent();
     if (!agent) throw new Error("No agent is reachable.");
-    return { agent, client: new AgentClient(agent.url, agent.token) };
+    return { agent, client: new AgentClient(agent.url, agent.token, agent.fetch) };
   }, [reachableAgent]);
 
   const listConversations = useCallback<AgentContextValue["listConversations"]>(
@@ -1959,7 +1978,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       try {
         if (running) {
           stop();
-          await waitForTurnEnd(agent.url, agent.token, running);
+          await waitForTurnEnd(agent.url, agent.token, running, agent.fetch);
         }
         try {
           await c.deleteConversation(id);
@@ -1967,7 +1986,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
           if (!(err instanceof AgentRequestError) || err.code !== ERR_TURN_IN_PROGRESS || !err.activeTurnId) throw err;
           if (!stopRunning) return "running";
           await c.abortTurn(err.activeTurnId);
-          await waitForTurnEnd(agent.url, agent.token, err.activeTurnId);
+          await waitForTurnEnd(agent.url, agent.token, err.activeTurnId, agent.fetch);
           await c.deleteConversation(id);
         }
         const stored = composerKey(null, id);
@@ -2046,7 +2065,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       const current = conversationRef.current;
       const agent = reachableAgent();
       if (!id || !current || !agent || lockedRef.current) return "failed";
-      const c = new AgentClient(agent.url, agent.token);
+      const c = new AgentClient(agent.url, agent.token, agent.fetch);
       try {
         const { conversation: next } = await c.truncateConversation(id, turn, current.revision);
         if (conversationIdRef.current !== id) return "failed";
@@ -2076,7 +2095,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
       const id = conversationIdRef.current;
       const agent = reachableAgent();
       if (!id || !agent || lockedRef.current) return;
-      const c = new AgentClient(agent.url, agent.token);
+      const c = new AgentClient(agent.url, agent.token, agent.fetch);
       try {
         const branch = await c.branchConversation(id, turn);
         if (conversationIdRef.current !== id) return;
@@ -2218,6 +2237,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
     setConversation,
     registerWorkspace,
     setSessionAgent,
+    sessionAgent,
   };
 
   return (

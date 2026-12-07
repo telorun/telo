@@ -1,0 +1,19 @@
+units:
+  apps/agent: Added
+body: "A docker session may start containers of its own, such as the database its tests
+  run against. With sessions.containers.max above 0 (0 to 18; config.yaml and the chart
+  refuse more), each app's runs are given TELO_HOST_CONTAINER_ENGINE_URL
+  (unix:///runtime/container-engine/engine.sock) and TELO_HOST_CONTAINER_ENGINE_TOKEN.
+  The socket is the session's own and only the user its apps run as can open it. Behind
+  it is the Docker Engine API 1.41 subset Docker.Engine sends, with the answers the
+  runners gave: 401 without the token, 403 with another, 400 naming any create field
+  outside the whitelist or a label under deploy.telo.run/, 429 beyond max, and 404 for
+  another session's container. Each container is a sibling of the session's slots on its
+  network, labelled run.telo.session and deploy.telo.run/role: session-container. It
+  runs with no privilege, the capabilities an ordinary entrypoint takes,
+  no-new-privileges, 4096 processes, the session's bounded log and no mount or published
+  port, and inspect answers a requested binding with its address on that network. Each
+  container's share of the session's resources is one of slots plus max, never resized
+  by a create or removal. The containers go when the session is suspended, fails or is
+  removed. A restarted agent listens again with the token the runs hold. systemd and
+  This computer offer none, and their runs get neither variable."

@@ -1,0 +1,5 @@
+units:
+  apps/agent: Added
+body: A source preparation runs 'telo deploy build --contract 2' with '--root
+  <tree>/source/src' on every driver, so a diagnostic's file is the path below the
+  source tree's src directory whatever telo-workspace.yaml markers lie below it.

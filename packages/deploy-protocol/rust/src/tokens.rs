@@ -13,16 +13,22 @@ pub enum TokenKind {
     Deploy,
     Enrollment,
     SignInCode,
+    /// A set-password link's, read only by the host's sign-in page.
+    Invite,
+    /// A refresh token, sent only to the host's token and revocation endpoints.
+    Refresh,
 }
 
 impl TokenKind {
-    const ALL: [Self; 3] = [Self::Deploy, Self::Enrollment, Self::SignInCode];
+    const ALL: [Self; 5] = [Self::Deploy, Self::Enrollment, Self::SignInCode, Self::Invite, Self::Refresh];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Deploy => "deploy",
             Self::Enrollment => "enrollment",
             Self::SignInCode => "sign-in-code",
+            Self::Invite => "invite",
+            Self::Refresh => "refresh",
         }
     }
 
@@ -31,6 +37,8 @@ impl TokenKind {
             Self::Deploy => "tdt_",
             Self::Enrollment => "tet_",
             Self::SignInCode => "tsc_",
+            Self::Invite => "tin_",
+            Self::Refresh => "trt_",
         }
     }
 }

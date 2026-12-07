@@ -1,11 +1,15 @@
 import { Lock } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { getModuleFiles, summarizeFiles } from "../../diagnostics-aggregate";
 import type { ModuleKind, ViewId } from "../../model";
 import { RunBar, RunDock, useRun } from "../../run";
 import { DiagnosticBadge } from "../diagnostics/DiagnosticBadge";
 import { RegionErrorBoundary } from "../RegionErrorBoundary";
+import { usePageControlPlane } from "../../control-plane/context";
+import { useDeployHosts } from "../../deploy/control-planes";
+import { DeployToDialog } from "../deploy/DeployToDialog";
 import { CloudView } from "./cloud/CloudView";
+import { DeploymentsView } from "./deployments/DeploymentsView";
 import { useDiagnosticsState } from "../diagnostics/DiagnosticsContext";
 import { OutlineView } from "./outline/OutlineView";
 import { RunConfigView } from "./run/RunConfigView";
@@ -26,6 +30,8 @@ interface TabEntry {
   applicationOnly?: boolean;
   /** If true, hidden unless a Telo Cloud project is open. */
   cloudOnly?: boolean;
+  /** If true, hidden unless a control plane is there to deploy to. */
+  controlPlaneOnly?: boolean;
 }
 
 const VIEW_TABS: TabEntry[] = [
@@ -33,12 +39,14 @@ const VIEW_TABS: TabEntry[] = [
   { id: "outline", label: "Outline" },
   { id: "run", label: "Variables", applicationOnly: true },
   { id: "cloud", label: "Cloud", applicationOnly: true, cloudOnly: true },
+  { id: "deployments", label: "Deployments", applicationOnly: true, controlPlaneOnly: true },
   { id: "source", label: "Source" },
 ];
 
-function isTabVisible(tab: TabEntry, kind: ModuleKind, cloudOpen: boolean): boolean {
+function isTabVisible(tab: TabEntry, kind: ModuleKind, cloudOpen: boolean, controlPlaneHere: boolean): boolean {
   if (tab.applicationOnly && kind !== "Application") return false;
   if (tab.cloudOnly && !cloudOpen) return false;
+  if (tab.controlPlaneOnly && !controlPlaneHere) return false;
   return true;
 }
 
@@ -49,7 +57,20 @@ const OVERLAY_LOCKED_VIEWS: ReadonlySet<ViewId> = new Set<ViewId>(["topology", "
 
 export function ViewContainer({ activeView, onChangeView, viewProps }: ViewContainerProps) {
   const kind = viewProps.viewData.manifest.kind;
-  const visibleTabs = VIEW_TABS.filter((t) => isTabVisible(t, kind, viewProps.cloud !== null));
+  const pageControlPlane = usePageControlPlane();
+  const deployHosts = useDeployHosts();
+  // The page's control plane, or any of the desktop shell's that is signed in and reachable.
+  const controlPlaneHere =
+    viewProps.deploy !== null &&
+    (pageControlPlane.state.status === "ready" ||
+      (pageControlPlane.desktop?.entries.some((entry) => entry.status === "ready") ?? false));
+  const [deployOpen, setDeployOpen] = useState(false);
+  // On the desktop the dialog is also where a control plane the workspace names is added; one that
+  // lets the user deploy nothing is offered too, since the dialog says so.
+  const deployOffered =
+    viewProps.deploy !== null &&
+    (deployHosts.controlPlanes.length > 0 || deployHosts.withoutAccess.length > 0 || pageControlPlane.desktop !== null);
+  const visibleTabs = VIEW_TABS.filter((t) => isTabVisible(t, kind, viewProps.cloud !== null, controlPlaneHere));
   // Module-wide rollup surfaced on the Source tab — the same dot + count the
   // sidebar shows per module, since Source is where you go to fix diagnostics.
   const diagState = useDiagnosticsState();
@@ -60,7 +81,7 @@ export function ViewContainer({ activeView, onChangeView, viewProps }: ViewConta
   const renderedView = visibleTabs.some((t) => t.id === activeView) ? activeView : null;
   // The Cloud view is remembered per workspace, and a workspace is not always
   // a Cloud project: one that is no longer offered gives way to the graph.
-  const cloudViewGone = activeView === "cloud" && renderedView === null;
+  const cloudViewGone = (activeView === "cloud" || activeView === "deployments") && renderedView === null;
   useEffect(() => {
     if (cloudViewGone) onChangeView("topology");
   }, [cloudViewGone, onChangeView]);
@@ -94,13 +115,20 @@ export function ViewContainer({ activeView, onChangeView, viewProps }: ViewConta
             {tab.id === "source" && <DiagnosticBadge summary={sourceSummary} size="sm" />}
           </div>
         ))}
+        {deployOffered && (
+          <button
+            onClick={() => setDeployOpen(true)}
+            className="ml-auto rounded px-2 py-0.5 text-xs font-medium text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
+          >
+            Deploy to…
+          </button>
+        )}
         {appPath && (
-          <div className="ml-auto min-w-0">
+          <div className={`${deployOffered ? "" : "ml-auto "}min-w-0`}>
             <RunBar
               appPath={appPath}
-              runnerName={viewProps.run.runnerName}
+              controlPlaneName={viewProps.run.controlPlaneName}
               onRun={viewProps.run.onRun}
-              onOpenSettings={viewProps.run.onOpenSettings}
             />
           </div>
         )}
@@ -133,6 +161,16 @@ export function ViewContainer({ activeView, onChangeView, viewProps }: ViewConta
               modulePath={viewProps.cloud.modulePath}
             />
           )}
+          {renderedView === "deployments" && viewProps.deploy && (
+            <DeploymentsView
+              context={{
+                application: viewProps.deploy.application,
+                rootDir: viewProps.deploy.rootDir,
+                adapter: viewProps.deploy.adapter,
+              }}
+              onDeploy={() => setDeployOpen(true)}
+            />
+          )}
           {renderedView === "run" && (
             <RunConfigView
               manifest={viewProps.viewData.manifest}
@@ -149,6 +187,13 @@ export function ViewContainer({ activeView, onChangeView, viewProps }: ViewConta
           />
         )}
       </div>
+
+      <DeployToDialog
+        context={viewProps.deploy}
+        open={deployOpen && viewProps.deploy !== null}
+        onOpenChange={setDeployOpen}
+        onOpenDeployments={() => onChangeView("deployments")}
+      />
 
       {appPath && (
         <RegionErrorBoundary

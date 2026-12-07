@@ -1,0 +1,4 @@
+units:
+  packages/agent-protocol: Added
+body: Preparation diagnostics carry file, line and column behind the new feature word
+  diagnosticLocations; a location is whole and inside the version's tree or absent.

@@ -1,4 +1,4 @@
-import { isId, type Forward, type Target, type TargetDriver, type TargetEnvironment } from "@telorun/deploy-protocol";
+import { isId, type Forward, type Target, type TargetCapability, type TargetDriver, type TargetEnvironment, type TargetSession } from "@telorun/deploy-protocol";
 import { randomUUID } from "node:crypto";
 import { output } from "../output.js";
 import { pause, type ControlPlane } from "./control-plane-client.js";
@@ -130,6 +130,25 @@ export function targetState(target: Target): string {
   return target.status;
 }
 
+/** A capability as `targets show` and `targets update` print it: its status, and its code and message. */
+function capabilityText(capability: TargetCapability): string {
+  return `${capability.status}: ${capability.code ? `${capability.code} — ` : ""}${capability.message}`;
+}
+
+/** How many sessions a target takes and runs, and whether it takes any now. */
+function sessionsText(target: Target): string | null {
+  const capability = target.capabilities.sessions;
+  if (!target.sessions || !capability) return null;
+  return `sessions ${target.sessions.running} of ${target.sessions.max}  ${capabilityText(capability)}`;
+}
+
+/** A target after `--max-sessions`: its name, driver, isolation, and its sessions. */
+export function sessionsUpdateLine(target: Target): string | null {
+  const sessions = sessionsText(target);
+  if (sessions === null) return null;
+  return [target.name, target.driver ?? "no driver yet", target.isolated ? "isolated" : null, sessions].filter(Boolean).join("  ");
+}
+
 function targetLine(target: Target): string {
   const agent = target.agent ? `agent ${target.agent.state}${target.agent.version ? ` ${target.agent.version}` : ""}` : "no agent";
   return [target.name, target.id, target.driver ?? "no driver yet", targetState(target), agent, target.baseDomains.join(",")].filter(Boolean).join("  ");
@@ -151,13 +170,18 @@ export async function showTarget(session: DeploySession, name: string, signal?: 
   const target = await targetNamed(controlPlane, name, signal);
   const out = output();
   out.line(targetLine(target));
+  const sessions = sessionsText(target);
+  if (sessions !== null) out.line(`  ${sessions}`);
+  if (target.capabilities.desktopHost) out.line(`  desktopHost  ${capabilityText(target.capabilities.desktopHost)}`);
   if (target.platform) out.line(`  platform  ${target.platform.os}/${target.platform.arch}${target.platform.libc ? `/${target.platform.libc}` : ""}`);
   out.line(`  grants    ${target.grants.join(", ") || "none"}`);
   out.line(`  update    ${target.update}`);
   if (target.defaultBaseDomain) out.line(`  default base domain  ${target.defaultBaseDomain}`);
   if (target.routingAddresses?.length) out.line(`  routing addresses    ${target.routingAddresses.join(", ")}`);
   for (const [key, value] of Object.entries(target.settings)) out.line(`  setting   ${key}=${JSON.stringify(value)}`);
-  for (const [name, capability] of Object.entries(target.capabilities)) out.line(`  ${name}  ${capability.status}  ${capability.message}`);
+  for (const [name, capability] of Object.entries(target.capabilities)) {
+    if (name !== "sessions" && name !== "desktopHost") out.line(`  ${name}  ${capability.status}  ${capability.message}`);
+  }
   if (target.checkedAt) out.line(`  checked ${target.checkedAt}`);
   printChecks(target);
   const environments = target.drain ? await drainedEnvironments(controlPlane, target, signal) : [];
@@ -194,11 +218,15 @@ export async function enrollTarget(session: DeploySession, name: string, options
       `No install command is available yet: ${controlPlane.address} holds no verified release of its own version. Bring one in with 'sudo telo-control-plane upgrade --bundle <file>' on the control plane's machine (air-gapped), or wait for it to fetch its release (online), then enroll again.`,
     );
   } else {
-    out.errLine(`Run on the machine for ${target.name}:`);
+    const minutes = Math.max(1, Math.round((Date.parse(enrollment.expiresAt) - Date.now()) / 60000));
+    const which = enrollment.commands.length > 1 ? "one of these" : "this";
+    out.errLine(`Target ${target.name} awaits its agent. Run ${which} on the machine within ${minutes} minutes:`);
+    out.line("");
+    const width = Math.max(...enrollment.commands.map((command) => command.driver.length)) + 2;
+    for (const command of enrollment.commands) out.line(`  ${command.driver.padEnd(width)}${command.command}`);
+    out.line("");
   }
-  for (const command of enrollment.commands) out.line(`  ${command.command}${enrollment.commands.length > 1 ? `    # ${command.driver}` : ""}`);
-  out.errLine(`When it asks, give it this enrollment token; it works once, until ${enrollment.expiresAt}:`);
-  out.line(`  ${enrollment.token}`);
+  out.line(`Enrollment token (shown once): ${enrollment.token}`);
   out.emit({ ok: true, controlPlane: controlPlane.address, target: { id: target.id, name: target.name }, enrollment });
 }
 
@@ -219,6 +247,8 @@ export interface TargetChanges {
   readonly update?: "automatic" | "manual";
   readonly grants: readonly string[];
   readonly removeGrants: readonly string[];
+  /** How many editor sessions it takes at once; 0 takes none, and lowering it stops none. */
+  readonly maxSessions?: number;
 }
 
 export async function updateTarget(session: DeploySession, name: string, changes: TargetChanges, signal?: AbortSignal): Promise<void> {
@@ -237,10 +267,16 @@ export async function updateTarget(session: DeploySession, name: string, changes
     ...(changes.defaultBaseDomain !== undefined ? { defaultBaseDomain: changes.defaultBaseDomain } : {}),
     ...(changes.update !== undefined ? { update: changes.update } : {}),
     ...(grants !== undefined ? { grants: grants as "prepare"[] } : {}),
+    ...(changes.maxSessions !== undefined ? { sessions: { max: changes.maxSessions } } : {}),
   };
+  controlPlane.requireFeatures("updateTarget", { body });
   const current = await controlPlane.call("getTarget", { path: { target: target.id }, ...(signal ? { signal } : {}) });
   const { body: updated } = await controlPlane.call("updateTarget", { path: { target: target.id }, body, ifMatch: current.version ?? current.body.version, ...(signal ? { signal } : {}) });
-  output().line(targetLine(updated));
+  const sessions = changes.maxSessions !== undefined ? sessionsUpdateLine(updated) : null;
+  if (changes.maxSessions !== undefined && changes.maxSessions > 0) {
+    output().errLine(`Any account of this control plane, viewers included, may now run code on ${updated.name}, isolated from its environments.`);
+  }
+  output().line(sessions ?? targetLine(updated));
   output().emit({ ok: true, controlPlane: controlPlane.address, target: updated });
 }
 
@@ -269,8 +305,8 @@ export const TEARDOWN_WAIT_MS = 10 * 60_000;
 export const TEARDOWN_SILENCE_MS = 60_000;
 const TEARDOWN_LOOK_MS = 2000;
 
-/** What `telo-deploy-agent teardown` is run as on a machine that did not answer. */
-export const TEARDOWN_COMMAND = "sudo docker start telo-deploy-agent && sudo docker exec telo-deploy-agent /telo-deploy-agent teardown --yes --purge";
+/** What `telo-agent teardown` is run as on a machine that did not answer. */
+export const TEARDOWN_COMMAND = "sudo docker start telo-agent && sudo docker exec telo-agent /telo-agent teardown --yes --purge";
 
 /**
  * What deleting a target would still lose, as sentences: what its machine runs that this control plane does not know,
@@ -319,7 +355,13 @@ export async function deleteTarget(session: DeploySession, name: string, options
   const controlPlane = await hostControlPlane(session);
   const target = await targetNamed(controlPlane, name, signal);
   const lost = stillLost(target, await forwardsOf(controlPlane, target, signal));
-  if (lost.length > 0 && !options.yes) {
+  const sessions = await sessionsOn(controlPlane, target, signal);
+  if (sessions.length > 0 && !options.yes) {
+    if (prompts === null) throw new DeployInvocationRefused(`${target.name} holds ${sessionCount(sessions.length)}, deleted with it: confirm at a terminal, or pass --yes.`);
+    for (const line of sessionLines(target, sessions)) output().errLine(line);
+    for (const sentence of lost) output().errLine(`  ${sentence}`);
+    if (!(await prompts.confirm(`Delete ${target.name} and these sessions?`, false))) throw new DeployCanceled("Nothing was deleted.");
+  } else if (lost.length > 0 && !options.yes) {
     if (prompts === null) throw new DeployInvocationRefused(`${target.name}'s machine runs what would be lost with it: confirm at a terminal, or pass --yes.`);
     for (const sentence of lost) output().errLine(`  ${sentence}`);
     if (!(await prompts.confirm(`Delete ${target.name}, and lose that with its machine?`, false))) throw new DeployCanceled("Nothing was deleted.");
@@ -359,6 +401,27 @@ export async function deleteTarget(session: DeploySession, name: string, options
   out.line(`  ${TEARDOWN_COMMAND}`);
   out.errLine(`If the machine is gone for good: telo deploy targets revoke ${deleted.name}`);
   emit(false, TEARDOWN_COMMAND);
+}
+
+/** The editor sessions placed on a target, deleted with it; none where the control plane serves no sessions. */
+async function sessionsOn(controlPlane: ControlPlane, target: Target, signal?: AbortSignal): Promise<TargetSession[]> {
+  if (!controlPlane.supports("sessions") || !target.sessions) return [];
+  return allPages((cursor) => controlPlane.call("listTargetSessions", { path: { target: target.id }, query: { cursor, limit: 100 }, ...(signal ? { signal } : {}) }).then(({ body }) => body));
+}
+
+function sessionCount(count: number): string {
+  return count === 1 ? "1 session" : `${count} sessions`;
+}
+
+/** What deleting a target deletes of the sessions on it: each owner, workspace and status, in columns. */
+export function sessionLines(target: Target, sessions: readonly TargetSession[]): string[] {
+  const owners = sessions.map((session) => session.owner.name ?? session.owner.id);
+  const ownerWidth = Math.max(...owners.map((owner) => owner.length));
+  const workspaceWidth = Math.max(...sessions.map((session) => session.workspace.length));
+  return [
+    `${target.name} holds ${sessionCount(sessions.length)}, deleted with it:`,
+    ...sessions.map((session, at) => `  ${owners[at]!.padEnd(ownerWidth)}  ${session.workspace.padEnd(workspaceWidth)}  ${session.status}`),
+  ];
 }
 
 /** How often `targets drain` looks at the moves. */
@@ -508,7 +571,7 @@ export const targetsCommand: DeployCommandRegistration = (yargs, context) =>
       )
       .command(
         "update <target>",
-        "Change a target: its name, settings, base domains, grants, and whether its agent updates itself",
+        "Change a target: its name, settings, base domains, grants, how many editor sessions it takes, and whether its agent updates itself",
         (yy) =>
           yy
             .positional("target", target)
@@ -520,8 +583,10 @@ export const targetsCommand: DeployCommandRegistration = (yargs, context) =>
             .option("update", { type: "string", choices: ["automatic", "manual"], describe: "Whether its agent moves itself to the control plane's release" })
             .option("grant", { type: "string", array: true, requiresArg: true, describe: "A grant to add (prepare); repeat it" })
             .option("remove-grant", { type: "string", array: true, requiresArg: true, describe: "A grant to remove; repeat it" })
+            .option("max-sessions", { type: "number", requiresArg: true, describe: "How many editor sessions it takes at once; 0 takes none, and lowering it stops none" })
             .check((argv) => {
-              if (["name", "set", "unset", "baseDomain", "defaultBaseDomain", "update", "grant", "removeGrant"].every((key) => argv[key] === undefined)) throw new Error("Give at least one change.");
+              if (["name", "set", "unset", "baseDomain", "defaultBaseDomain", "update", "grant", "removeGrant", "maxSessions"].every((key) => argv[key] === undefined)) throw new Error("Give at least one change.");
+              if (argv.maxSessions !== undefined && !(Number.isInteger(argv.maxSessions) && (argv.maxSessions as number) >= 0 && (argv.maxSessions as number) <= 1000)) throw new Error("--max-sessions is a whole number from 0 to 1000.");
               return true;
             }),
         (argv) =>
@@ -535,6 +600,7 @@ export const targetsCommand: DeployCommandRegistration = (yargs, context) =>
               ...(argv.baseDomain !== undefined ? { baseDomains: strings(argv.baseDomain) } : {}),
               ...(argv.defaultBaseDomain !== undefined ? { defaultBaseDomain: argv.defaultBaseDomain as string } : {}),
               ...(argv.update !== undefined ? { update: argv.update as "automatic" | "manual" } : {}),
+              ...(argv.maxSessions !== undefined ? { maxSessions: argv.maxSessions as number } : {}),
             }),
           ),
       )
@@ -562,11 +628,11 @@ export const targetsCommand: DeployCommandRegistration = (yargs, context) =>
       )
       .command(
         "delete <target>",
-        "Remove a target nothing is on: its machine removes everything this control plane put there, its agent included",
+        "Remove a target no environment is on: its sessions are deleted with it, and its machine removes everything this control plane put there, its agent included",
         (yy) =>
           yy
             .positional("target", target)
-            .option("yes", { type: "boolean", default: false, describe: "Delete without asking, whatever its machine runs that this control plane does not know" })
+            .option("yes", { type: "boolean", default: false, describe: "Delete without asking, whatever sessions it holds and whatever its machine runs that this control plane does not know" })
             .option("wait", { type: "boolean", default: true, describe: "Follow its machine until the target is gone; --no-wait returns once it is deleted" }),
         (argv) => context.run(() => deleteTarget(session(argv), argv.target as string, { yes: argv.yes as boolean, noWait: !(argv.wait as boolean) }, context.prompts())),
       )

@@ -1,9 +1,10 @@
-import { Check, ChevronDown, Cloud, FolderOpen, HardDrive } from "lucide-react";
+import { Check, ChevronDown, Cloud, FolderOpen, HardDrive, LogIn, Server, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { useCloud } from "../cloud/context";
 import { loadWorkingCopyIndex, type WorkingCopyEntry } from "../cloud/working-copy-index";
 import { pathBasename } from "../loader/paths";
-import type { WorkspaceMode } from "../run";
+import type { ControlPlaneBinding } from "../run";
+import type { WorkspaceControlPlane } from "../control-plane/workspace-control-planes";
 import { browserWorkspaceHasFiles } from "../storage";
 import { CopyToCloudProjectDialog } from "./cloud/CopyToCloudProjectDialog";
 import { NewCloudProjectDialog } from "./cloud/NewCloudProjectDialog";
@@ -15,12 +16,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import { WORKSPACE_MODE_OPTIONS } from "./workspace-mode-options";
 
 /** Which workspace is open, by the backend that holds it. */
 export type OpenWorkspaceKind =
@@ -39,12 +40,28 @@ export interface WorkspaceSwitcherProps {
   /** Opens a directory picker; absent where the environment has none. */
   onOpenFolder?: () => void;
   onClose: () => void;
-  /** How the open workspace is used, and the change to it; absent with no
-   *  workspace open or no mode chosen yet. */
-  mode?: { current: WorkspaceMode; onChange: (mode: WorkspaceMode) => void };
+  /** Where the open workspace runs, and the change to it; absent with no
+   *  workspace open, or before its entry is read. */
+  runOn?: RunOnMenu;
   /** Whether a refresh wakes this workspace's suspended session by itself;
-   *  absent where no session is held (Only on this device). */
+   *  absent where no session is held (Edit only). */
   resume?: { auto: boolean; onChange: (auto: boolean) => void };
+}
+
+export interface RunOnMenu {
+  /** The chosen one's key; null for Edit only. */
+  current: string | null;
+  options: WorkspaceControlPlane[];
+  onChoose: (binding: ControlPlaneBinding | null) => void;
+  /** Opens the Add a server window (desktop). */
+  onAddServer?: () => void;
+  /** Agent beside the session (on) or none (Manual). */
+  agent: {
+    on: boolean;
+    onChange: (on: boolean) => void;
+    /** The notice shown beside the toggle while the session's agent is unavailable. */
+    warning?: string;
+  };
 }
 
 const BROWSER_WORKSPACE_LABEL = "Browser workspace";
@@ -56,8 +73,8 @@ function labelOf(current: OpenWorkspaceKind | null): string {
   return pathBasename(current.rootDir) || current.rootDir;
 }
 
-/** The top bar's workspace menu: how the open workspace is used (Agent, Manual,
- *  Only on this device), every workspace this device can open without asking
+/** The top bar's workspace menu: where the open workspace runs (**Run on**,
+ *  with Agent beside it), every workspace this device can open without asking
  *  anything — the browser-stored one and the Telo Cloud working copies it
  *  holds — beside the two that ask, and closing the open one. */
 export function WorkspaceSwitcher({
@@ -67,7 +84,7 @@ export function WorkspaceSwitcher({
   onOpenWorkingCopy,
   onOpenFolder,
   onClose,
-  mode,
+  runOn,
   resume,
 }: WorkspaceSwitcherProps) {
   const cloud = useCloud();
@@ -87,6 +104,8 @@ export function WorkspaceSwitcher({
   const browserCurrent = current?.kind === "browser";
   const offerBrowser = alwaysOfferBrowserWorkspace || browserWorkspaceStored || browserCurrent;
   const signedIn = cloud.session.status === "signedIn";
+  // Open from Telo Cloud… is where a signed-out user signs in to Cloud.
+  const cloudHere = signedIn || cloud.session.status === "anonymous";
   const CurrentIcon =
     current?.kind === "cloud" ? Cloud : current?.kind === "browser" ? HardDrive : FolderOpen;
 
@@ -108,20 +127,10 @@ export function WorkspaceSwitcher({
               <DropdownMenuSeparator className="md:hidden" />
             </>
           )}
-          {current && mode && (
+          {current && runOn && (
             <>
-              <DropdownMenuLabel>This workspace</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={mode.current}
-                onValueChange={(value) => mode.onChange(value as WorkspaceMode)}
-              >
-                {WORKSPACE_MODE_OPTIONS.map(({ mode: option, label, description }) => (
-                  <DropdownMenuRadioItem key={option} value={option} title={description}>
-                    {label}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              {resume && mode.current !== "device" && (
+              <RunOnSection runOn={runOn} />
+              {resume && runOn.current !== null && (
                 <DropdownMenuCheckboxItem
                   checked={resume.auto}
                   onCheckedChange={(checked) => resume.onChange(checked === true)}
@@ -164,7 +173,7 @@ export function WorkspaceSwitcher({
           {onOpenFolder && (
             <DropdownMenuItem onSelect={onOpenFolder}>Open folder…</DropdownMenuItem>
           )}
-          {signedIn && (
+          {cloudHere && (
             <DropdownMenuItem onSelect={() => setCloudDialogOpen(true)}>
               Open from Telo Cloud…
             </DropdownMenuItem>
@@ -181,7 +190,7 @@ export function WorkspaceSwitcher({
           )}
           {current && (
             <>
-              {(onOpenFolder || signedIn) && <DropdownMenuSeparator />}
+              {(onOpenFolder || cloudHere) && <DropdownMenuSeparator />}
               <DropdownMenuItem onSelect={onClose}>Close workspace</DropdownMenuItem>
             </>
           )}
@@ -194,6 +203,77 @@ export function WorkspaceSwitcher({
       />
       <NewCloudProjectDialog open={newProjectOpen} onOpenChange={setNewProjectOpen} />
       <CopyToCloudProjectDialog open={copyDialogOpen} onOpenChange={setCopyDialogOpen} />
+    </>
+  );
+}
+
+/** **Run on**: each place the workspace can run, with its sign-in and removal
+ *  in a submenu, **Add server…**, **Edit only**, and the Agent toggle. */
+function RunOnSection({ runOn }: { runOn: RunOnMenu }) {
+  const editOnly = runOn.current === null;
+  return (
+    <>
+      <DropdownMenuLabel>Run on</DropdownMenuLabel>
+      {runOn.options.map((option) => {
+        const chosen = option.key === runOn.current;
+        const label = (
+          <>
+            <Server />
+            <span className="min-w-0 flex-1 truncate">{option.name}</span>
+            {chosen && <Check />}
+          </>
+        );
+        const accountActions = option.signIn || option.signOut || option.remove;
+        if (!accountActions) {
+          return (
+            <DropdownMenuItem key={option.key} onSelect={() => !chosen && runOn.onChoose(option.binding)}>
+              {label}
+            </DropdownMenuItem>
+          );
+        }
+        return (
+          <DropdownMenuSub key={option.key}>
+            <DropdownMenuSubTrigger title={option.problem ?? undefined}>{label}</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuItem disabled={chosen} onSelect={() => runOn.onChoose(option.binding)}>
+                Run here
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {option.signIn && (
+                <DropdownMenuItem disabled={option.busy} onSelect={option.signIn}>
+                  <LogIn /> Sign In
+                </DropdownMenuItem>
+              )}
+              {option.signOut && <DropdownMenuItem onSelect={option.signOut}>Sign out</DropdownMenuItem>}
+              {option.remove && <DropdownMenuItem onSelect={option.remove}>Remove from Studio</DropdownMenuItem>}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        );
+      })}
+      {runOn.onAddServer && <DropdownMenuItem onSelect={runOn.onAddServer}>Add server…</DropdownMenuItem>}
+      <DropdownMenuItem
+        onSelect={() => !editOnly && runOn.onChoose(null)}
+        title="Nothing is contacted: you edit here, and nothing runs."
+      >
+        <HardDrive />
+        <span className="min-w-0 flex-1 truncate">Edit only</span>
+        {editOnly && <Check />}
+      </DropdownMenuItem>
+      <DropdownMenuCheckboxItem
+        checked={!editOnly && runOn.agent.on}
+        disabled={editOnly}
+        onCheckedChange={(checked) => runOn.agent.onChange(checked === true)}
+        title={
+          runOn.agent.on && runOn.agent.warning
+            ? runOn.agent.warning
+            : "The authoring agent beside your applications. Off, the workspace runs them with no agent."
+        }
+      >
+        <span className="min-w-0 flex-1">Agent</span>
+        {runOn.agent.on && runOn.agent.warning && (
+          <TriangleAlert aria-label="The agent is unavailable" className="size-4 shrink-0 text-amber-600" />
+        )}
+      </DropdownMenuCheckboxItem>
     </>
   );
 }

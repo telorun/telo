@@ -14,13 +14,14 @@ use super::handlers::Call;
 use super::message::Outgoing;
 use crate::error::Failure;
 use crate::host::Host;
-use crate::identity::tokens::is_living;
+use crate::identity::caller::{still_works, Caller, Credential};
 use crate::in_read;
 use crate::store::wake::Waiter;
 
 /// The reader of a stream, and how long it may read.
 pub struct Reader {
     sender: BodySender,
+    credential: Credential,
     token_id: String,
     expires_at: Option<i64>,
     /// Until it is told that the stream is still there.
@@ -38,11 +39,17 @@ pub enum Waited {
 
 /// Opens a stream for a call.
 pub fn open(call: &Call<'_>) -> (Reader, Outgoing) {
+    open_for(call.caller)
+}
+
+/// Opens a stream read with a caller's credential.
+pub fn open_for(caller: &Caller) -> (Reader, Outgoing) {
     let (sender, body) = Body::channel(None);
     let reader = Reader {
         sender,
-        token_id: call.caller.token_id.clone(),
-        expires_at: call.caller.expires_at,
+        credential: caller.credential,
+        token_id: caller.token_id.clone(),
+        expires_at: caller.expires_at,
         quiet_until: Instant::now() + KEEPALIVE,
     };
     (reader, Outgoing::empty(200).header(CONTENT_TYPE, EVENTS_MEDIA_TYPE).body(body))
@@ -84,7 +91,8 @@ impl Reader {
             return Waited::Over;
         }
         // One ended meanwhile reads no further.
-        let living: Result<bool, Failure> = in_read!(&host.store, tx => is_living(&tx, &self.token_id).await);
+        let living: Result<bool, Failure> =
+            in_read!(&host.store, tx => still_works(&tx, self.credential, &self.token_id).await);
         match living {
             Ok(false) => Waited::Over,
             // A store that is away says nothing of the credential.

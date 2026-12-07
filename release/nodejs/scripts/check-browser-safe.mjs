@@ -13,7 +13,7 @@ import { build } from "esbuild";
 const entry = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 const builtins = new Set([...builtinModules, ...builtinModules.map((name) => `node:${name}`)]);
 /** Packages `@telorun/release` must never reach: it depends on nothing in this repository but `@telorun/glob`. */
-const RESTRICTED = /^@telorun\/(analyzer|kernel|cli|templating|cel|ide-support|language-server|language-host|runner-core)(\/|$)/;
+const RESTRICTED = /^@telorun\/(analyzer|kernel|cli|templating|cel|ide-support|language-server|language-host)(\/|$)/;
 
 const refuse = {
   name: "refuse-node-builtins-and-restricted",

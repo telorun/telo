@@ -51,6 +51,21 @@ describe("the single-instance lock", () => {
     }
   });
 
+  it("lives in a supplied TELO_HOST_DESKTOP_STATE_DIR, apart from the per-user directory's lock", async () => {
+    expect((await take("run.telo.test.state", root)).acquired).toBe(true);
+    const supplied = path.join(root, "session");
+    const separate = await acquireInstanceLock({
+      ...options("run.telo.test.state", root),
+      appDirectory: supplied,
+      env: { TELO_HOST_DESKTOP_STATE_DIR: supplied },
+    });
+    expect(separate.acquired).toBe(true);
+    if (!separate.acquired) return;
+    held.push(separate);
+    expect(separate.directory).toBe(path.join(supplied, "desktop-host"));
+    if (posix) expect(fs.existsSync(path.join(supplied, "desktop-host", "instance.sock"))).toBe(true);
+  });
+
   it("is free again once released", async () => {
     const first = await take("run.telo.test.two", root);
     if (first.acquired) await first.release();

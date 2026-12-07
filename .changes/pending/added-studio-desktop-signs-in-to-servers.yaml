@@ -1,0 +1,21 @@
+units:
+  apps/studio: Added
+body: "Studio desktop signs in to servers. The desktop shell keeps the list in
+  control-planes.json in the app's local data directory ({ controlPlanes: [{ address,
+  title, ca }] }); a first launch lists the public server cp.telo.run titled Telo. Each
+  listed server appears under Run on in the workspace menu by its name, with Run here,
+  Sign In, Sign out and Remove from Studio in its submenu, and the top bar's Sign In
+  signs in to the open workspace's server. Add server… is a window of its own: it asks
+  the address nothing until Continue, shows the server's name and, for one a private CA
+  vouches for, the SHA-256 fingerprint of the CA from /.well-known/telo-ca.pem, pinned
+  as ca once confirmed so every request the shell sends there is verified against that
+  CA alone; Sign in runs in the system browser over a loopback redirect. A workspace
+  whose deploy: block names a server Studio does not list opens Add server… with the
+  address filled in, and Deploy to… is offered on the desktop with none signed in. The
+  local stack's announced sign-in code is redeemed with no browser, listing it as This
+  computer. Each refresh token is kept in the OS credential store under com.telo.studio
+  and never reaches the window, which holds a non-extractable key per sign-in, signs
+  every proof itself and keeps access tokens in memory. Remove local data… in Settings
+  stops the local stack, deletes its directory and control-planes.json, deletes every
+  credential Studio keeps under com.telo.studio, and quits. The shell's leftover
+  docker-runner supervisor is removed."

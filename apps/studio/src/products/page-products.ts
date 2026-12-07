@@ -4,11 +4,12 @@ import { resolveAccountsOrigin } from "./accounts-origin";
 import { fetchProducts, type TeloProduct } from "./product-list";
 
 let pageLoad: Promise<TeloProduct[] | null> | null = null;
-let accountsOrigin: Promise<string> | null = null;
+let accountsOrigin: Promise<string | null> | null = null;
 
 /** Where accounts is for this page load — also Studio's identity provider,
- *  the issuer a runner must trust for Studio to send it a sign-in. */
-export function accountsOriginForThisPage(): Promise<string> {
+ *  the issuer a runner must trust for Studio to send it a sign-in; null where
+ *  this deployment has none. */
+export function accountsOriginForThisPage(): Promise<string | null> {
   accountsOrigin ??= resolveAccountsOrigin({
     desktop: isTauri(),
     fetch: globalThis.fetch.bind(globalThis),
@@ -20,7 +21,10 @@ export function accountsOriginForThisPage(): Promise<string> {
 
 /** The product list, read once per page load. `null` on any failure. */
 export function productsForThisPage(): Promise<TeloProduct[] | null> {
-  pageLoad ??= (async () => fetchProducts(await accountsOriginForThisPage(), globalThis.fetch.bind(globalThis)))();
+  pageLoad ??= (async () => {
+    const origin = await accountsOriginForThisPage();
+    return origin === null ? null : fetchProducts(origin, globalThis.fetch.bind(globalThis));
+  })();
   return pageLoad;
 }
 

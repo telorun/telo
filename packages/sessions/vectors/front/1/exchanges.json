@@ -1,0 +1,613 @@
+{
+  "exchanges": [
+    {
+      "name": "hello announces the generation and features",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no token closes 4401",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "none"
+        },
+        {
+          "expectClose": 4401
+        }
+      ]
+    },
+    {
+      "name": "a wrong token closes 4403",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "wrong"
+        },
+        {
+          "expectClose": 4403
+        }
+      ]
+    },
+    {
+      "name": "an attach of another generation closes 4426",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ]
+        },
+        {
+          "send": {
+            "type": "attach",
+            "generation": 2,
+            "lastSeq": 0
+          }
+        },
+        {
+          "expectClose": 4426
+        }
+      ]
+    },
+    {
+      "name": "the first message is attach",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ]
+        },
+        {
+          "send": {
+            "type": "desired",
+            "sessionId": "k3x9q2",
+            "owner": "u_7f2a",
+            "origin": "https://k3x9q2.apps.example.com",
+            "issuer": "https://telo.apps.example.com",
+            "keys": "$keys",
+            "origins": [
+              "https://telo.apps.example.com"
+            ],
+            "reloadsPerMinute": 60,
+            "apps": []
+          }
+        },
+        {
+          "expectClose": 4400
+        }
+      ]
+    },
+    {
+      "name": "attach is sent once",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ]
+        },
+        {
+          "send": {
+            "type": "attach",
+            "generation": 1,
+            "lastSeq": 0
+          }
+        },
+        {
+          "send": {
+            "type": "attach",
+            "generation": 1,
+            "lastSeq": 0
+          }
+        },
+        {
+          "expectClose": 4400
+        }
+      ]
+    },
+    {
+      "name": "a malformed message closes 4400",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ]
+        },
+        {
+          "send": {
+            "type": "attach",
+            "generation": 1,
+            "lastSeq": 0
+          }
+        },
+        {
+          "sendText": "{"
+        },
+        {
+          "expectClose": 4400
+        }
+      ]
+    },
+    {
+      "name": "desired state readies each app, and a run's ending is reported, again when asked again",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ]
+        },
+        {
+          "send": {
+            "type": "attach",
+            "generation": 1,
+            "lastSeq": 0
+          }
+        },
+        {
+          "send": {
+            "type": "desired",
+            "sessionId": "k3x9q2",
+            "owner": "u_7f2a",
+            "origin": "https://k3x9q2.apps.example.com",
+            "issuer": "https://telo.apps.example.com",
+            "keys": "$keys",
+            "origins": [
+              "https://telo.apps.example.com"
+            ],
+            "reloadsPerMinute": 60,
+            "apps": [
+              {
+                "name": "shop",
+                "entry": "telo.yaml",
+                "command": [
+                  "/bin/sh",
+                  "-c",
+                  "exit 3",
+                  "telo"
+                ],
+                "inspectPort": 9230
+              }
+            ]
+          }
+        },
+        {
+          "expect": {
+            "type": "event",
+            "seq": 1,
+            "event": {
+              "type": "app",
+              "app": "shop",
+              "state": "ready"
+            }
+          }
+        },
+        {
+          "send": {
+            "type": "run",
+            "app": "shop",
+            "runId": "r1",
+            "env": {},
+            "io": "streams"
+          }
+        },
+        {
+          "expect": {
+            "type": "event",
+            "seq": 2,
+            "event": {
+              "type": "app",
+              "app": "shop",
+              "state": "running",
+              "runId": "r1"
+            }
+          }
+        },
+        {
+          "expect": {
+            "type": "event",
+            "seq": 3,
+            "event": {
+              "type": "app",
+              "app": "shop",
+              "state": "ready",
+              "ended": {
+                "runId": "r1",
+                "code": 3
+              }
+            }
+          }
+        },
+        {
+          "send": {
+            "type": "run",
+            "app": "shop",
+            "runId": "r1",
+            "env": {},
+            "io": "streams"
+          }
+        },
+        {
+          "expect": {
+            "type": "event",
+            "seq": 4,
+            "event": {
+              "type": "app",
+              "app": "shop",
+              "state": "ready",
+              "ended": {
+                "runId": "r1",
+                "code": 3
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "an unknown app's run is refused",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ]
+        },
+        {
+          "send": {
+            "type": "attach",
+            "generation": 1,
+            "lastSeq": 0
+          }
+        },
+        {
+          "send": {
+            "type": "desired",
+            "sessionId": "k3x9q2",
+            "owner": "u_7f2a",
+            "origin": "https://k3x9q2.apps.example.com",
+            "issuer": "https://telo.apps.example.com",
+            "keys": "$keys",
+            "origins": [
+              "https://telo.apps.example.com"
+            ],
+            "reloadsPerMinute": 60,
+            "apps": []
+          }
+        },
+        {
+          "send": {
+            "type": "run",
+            "app": "ghost",
+            "runId": "r1",
+            "env": {},
+            "io": "streams"
+          }
+        },
+        {
+          "expect": {
+            "type": "refused",
+            "app": "ghost",
+            "runId": "r1",
+            "code": "unknown_app"
+          },
+          "ignore": [
+            "message"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a reattaching agent is told the state and replayed what it missed",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ]
+        },
+        {
+          "send": {
+            "type": "attach",
+            "generation": 1,
+            "lastSeq": 0
+          }
+        },
+        {
+          "send": {
+            "type": "desired",
+            "sessionId": "k3x9q2",
+            "owner": "u_7f2a",
+            "origin": "https://k3x9q2.apps.example.com",
+            "issuer": "https://telo.apps.example.com",
+            "keys": "$keys",
+            "origins": [
+              "https://telo.apps.example.com"
+            ],
+            "reloadsPerMinute": 60,
+            "apps": [
+              {
+                "name": "shop",
+                "entry": "telo.yaml",
+                "command": [
+                  "/bin/sh",
+                  "-c",
+                  "exit 3",
+                  "telo"
+                ],
+                "inspectPort": 9230
+              }
+            ]
+          }
+        },
+        {
+          "expect": {
+            "type": "event",
+            "seq": 1,
+            "event": {
+              "type": "app",
+              "app": "shop",
+              "state": "ready"
+            }
+          }
+        },
+        {
+          "close": "main"
+        },
+        {
+          "connect": "again",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 1,
+            "apps": [
+              {
+                "app": "shop",
+                "state": "ready"
+              }
+            ]
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ],
+          "on": "again"
+        },
+        {
+          "on": "again",
+          "send": {
+            "type": "attach",
+            "generation": 1,
+            "lastSeq": 0
+          }
+        },
+        {
+          "expect": {
+            "type": "event",
+            "seq": 1,
+            "event": {
+              "type": "app",
+              "app": "shop",
+              "state": "ready"
+            }
+          },
+          "on": "again"
+        }
+      ]
+    },
+    {
+      "name": "a second connection supersedes the first",
+      "steps": [
+        {
+          "connect": "main",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ]
+        },
+        {
+          "send": {
+            "type": "attach",
+            "generation": 1,
+            "lastSeq": 0
+          }
+        },
+        {
+          "connect": "second",
+          "token": "valid"
+        },
+        {
+          "expect": {
+            "type": "hello",
+            "generation": 1,
+            "features": [
+              "workspace",
+              "io",
+              "debug"
+            ],
+            "seq": 0,
+            "apps": []
+          },
+          "ignore": [
+            "instance",
+            "createdAt",
+            "expiresAt"
+          ],
+          "on": "second"
+        },
+        {
+          "on": "second",
+          "send": {
+            "type": "attach",
+            "generation": 1,
+            "lastSeq": 0
+          }
+        },
+        {
+          "expectClose": 4409
+        }
+      ]
+    }
+  ]
+}

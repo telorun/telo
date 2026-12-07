@@ -30,7 +30,7 @@ ARG RUST_VERSION=1.95.0
 # target that carries them checks them against what it holds, so a base image moving Node fails the build here.
 ARG TELO_RUNTIME_ABI=node-137
 ARG TELO_RUNTIME_LIBC=gnu
-ARG TELO_DEPLOY_CONTRACTS=1
+ARG TELO_DEPLOY_CONTRACTS=1,2
 
 FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS build
 

@@ -6,7 +6,7 @@ use telorun_deploy_protocol::normalize_address;
 use url::Url;
 
 use crate::blobs::location::{read_blob_location, BlobLocation};
-use crate::bounds::{MIRROR_BYTES, PORT};
+use crate::bounds::{MIRROR_BYTES, NAME_CHARACTERS, PORT};
 use crate::error::ConfigError;
 use crate::identity::client_address::TrustedProxies;
 use crate::mirror::registry::{is_registry, is_repository, is_tag};
@@ -28,6 +28,37 @@ pub struct Config {
     /// The images `X+unreleased` is run by, `<registry>/<repository>:<tag>` each; empty but in a build with the
     /// feature `unreleased-runtime`.
     pub unreleased_images: Vec<String>,
+    /// Page origins admitted beside the control plane's own and those listed in the store, as normalized origins.
+    /// No variable sets it: a host that embeds the control plane names them.
+    pub allowed_origins: Vec<String>,
+    /// The co-resident session agent every session is offered (`TELO_CONTROL_PLANE_SESSION_AGENT_FILE`).
+    pub session_agent: Option<crate::session_agent::SessionAgentConfig>,
+    /// What people see this control plane called (`TELO_CONTROL_PLANE_NAME`); `None` for its host.
+    pub name: Option<String>,
+    /// The most running sessions one account holds across every target; `None` for no such cap.
+    pub max_sessions_per_owner: Option<u64>,
+    /// The most shares one account holds connected at once; `None` for as many as it keeps.
+    pub max_connected_shares_per_owner: Option<u64>,
+    /// Bytes per second a share's tunnel carries each way; `None` for no shaping.
+    pub max_share_bytes_per_second: Option<u64>,
+    /// Where a package of npm's default registry is fetched in its place (`TELO_CONTROL_PLANE_PACKAGE_UPSTREAM`),
+    /// ending in `/`; `None` asks the registry itself.
+    pub package_upstream: Option<Url>,
+    /// The machine's own target `serve` makes at start where no target is local
+    /// (`TELO_CONTROL_PLANE_LOCAL_TARGET`, `…_LOCAL_TARGET_BASE_DOMAIN`).
+    pub local_target: Option<LocalTarget>,
+    /// Whether Studio's web build is served (`TELO_CONTROL_PLANE_STUDIO_ENABLED`, `true` unless `false`).
+    pub studio_enabled: bool,
+    /// The origin Studio is served at where it is another than the control plane's own
+    /// (`TELO_CONTROL_PLANE_STUDIO_URL`), normalized.
+    pub studio_url: Option<String>,
+}
+
+/// The local target a control plane makes for itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalTarget {
+    pub name: String,
+    pub base_domain: Option<String>,
 }
 
 const PREFIX: &str = "TELO_CONTROL_PLANE_";
@@ -69,8 +100,34 @@ impl Config {
                 .map(|text| unreleased_images(&text))
                 .transpose()?
                 .unwrap_or_default(),
+            allowed_origins: Vec::new(),
+            session_agent: path("SESSION_AGENT_FILE")?
+                .map(|file| crate::session_agent::read_file(&file, &env))
+                .transpose()?,
+            name: read("NAME").map(|text| name(&text)).transpose()?,
+            max_sessions_per_owner: read("MAX_SESSIONS_PER_OWNER").map(|text| above_zero("MAX_SESSIONS_PER_OWNER", &text)).transpose()?,
+            max_connected_shares_per_owner: read("MAX_CONNECTED_SHARES_PER_OWNER")
+                .map(|text| above_zero("MAX_CONNECTED_SHARES_PER_OWNER", &text))
+                .transpose()?,
+            max_share_bytes_per_second: read("MAX_SHARE_BYTES_PER_SECOND")
+                .map(|text| above_zero("MAX_SHARE_BYTES_PER_SECOND", &text))
+                .transpose()?,
+            package_upstream: read("PACKAGE_UPSTREAM").map(|text| package_upstream(&text)).transpose()?,
+            local_target: local_target(read("LOCAL_TARGET"), read("LOCAL_TARGET_BASE_DOMAIN"))?,
+            studio_enabled: match read("STUDIO_ENABLED").as_deref() {
+                None | Some("true") => true,
+                Some("false") => false,
+                Some(_) => return Err(ConfigError(format!("{PREFIX}STUDIO_ENABLED must be true or false"))),
+            },
+            studio_url: read("STUDIO_URL").map(|text| studio_url(&text)).transpose()?,
             state_dir,
         })
+    }
+
+    /// The name people see: `TELO_CONTROL_PLANE_NAME`, else the address's host.
+    pub fn display_name(&self) -> String {
+        let host = || Url::parse(&self.address).ok().and_then(|url| url.host_str().map(str::to_owned));
+        self.name.clone().or_else(host).unwrap_or_else(|| self.address.clone())
     }
 
     /// The path of the address, without a slash at its end: empty for a whole host.
@@ -93,6 +150,83 @@ impl Config {
 
 pub fn socket_file(state_dir: &Path) -> PathBuf {
     state_dir.join("run").join("control-plane.sock")
+}
+
+/// The local target's name (a DNS label) and its base domain (a lowercase host name), which needs a name.
+fn local_target(name: Option<String>, base_domain: Option<String>) -> Result<Option<LocalTarget>, ConfigError> {
+    let Some(name) = name else {
+        return match base_domain {
+            Some(_) => Err(ConfigError(format!("{PREFIX}LOCAL_TARGET_BASE_DOMAIN is set without {PREFIX}LOCAL_TARGET"))),
+            None => Ok(None),
+        };
+    };
+    if !is_label(&name) {
+        return Err(ConfigError(format!(
+            "{PREFIX}LOCAL_TARGET must be 1 to 63 of a-z, 0-9 and -, - neither first nor last"
+        )));
+    }
+    if let Some(domain) = &base_domain {
+        if domain.len() > 253 || !domain.split('.').all(is_label) {
+            return Err(ConfigError(format!("{PREFIX}LOCAL_TARGET_BASE_DOMAIN must be a lowercase host name")));
+        }
+    }
+    Ok(Some(LocalTarget { name, base_domain }))
+}
+
+fn is_label(text: &str) -> bool {
+    (1..=63).contains(&text.len())
+        && !text.starts_with('-')
+        && !text.ends_with('-')
+        && text.bytes().all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+}
+
+/// An `https` origin, or `http` on a host of this machine, as an origin an operator lists is; never an IP address.
+fn studio_url(text: &str) -> Result<String, ConfigError> {
+    let refused = |why: String| ConfigError(format!("{PREFIX}STUDIO_URL: {why}"));
+    let origin = crate::identity::origins::normalized_origin(text).map_err(refused)?;
+    let url = Url::parse(&origin).map_err(|error| refused(error.to_string()))?;
+    match url.host() {
+        Some(url::Host::Domain(_)) => Ok(origin),
+        _ => Err(refused(format!("{text} names an IP address; Studio is served at a host name"))),
+    }
+}
+
+/// A name of at most `NAME_CHARACTERS` characters with no control character.
+fn name(text: &str) -> Result<String, ConfigError> {
+    if text.chars().count() > NAME_CHARACTERS || text.chars().any(char::is_control) {
+        return Err(ConfigError(format!(
+            "{PREFIX}NAME must be at most {NAME_CHARACTERS} characters with no control character"
+        )));
+    }
+    Ok(text.to_owned())
+}
+
+/// A whole number above 0, or why the variable `name` is refused.
+fn above_zero(name: &str, text: &str) -> Result<u64, ConfigError> {
+    match text.parse::<u64>() {
+        Ok(number) if number > 0 => Ok(number),
+        _ => Err(ConfigError(format!("{PREFIX}{name} must be a whole number above 0"))),
+    }
+}
+
+/// An `http(s)` base URL with a host and no credential, query or fragment, read as a directory.
+fn package_upstream(text: &str) -> Result<Url, ConfigError> {
+    let refused = || {
+        ConfigError(format!(
+            "{PREFIX}PACKAGE_UPSTREAM must be an http:// or https:// URL with a host and no credential, query or fragment"
+        ))
+    };
+    let mut url = Url::parse(text).map_err(|_| refused())?;
+    let plain = url.username().is_empty() && url.password().is_none();
+    let bare = url.query().is_none() && url.fragment().is_none();
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() || !plain || !bare {
+        return Err(refused());
+    }
+    if !url.path().ends_with('/') {
+        let path = format!("{}/", url.path());
+        url.set_path(&path);
+    }
+    Ok(url)
 }
 
 fn database_url(text: String) -> Result<String, ConfigError> {
@@ -192,10 +326,40 @@ mod tests {
             ("TELO_CONTROL_PLANE_CACHE_MAX_BYTES", "-1"),
             ("TELO_CONTROL_PLANE_TRUSTED_PROXIES", "10.0.0.0/8,proxy"),
             ("TELO_CONTROL_PLANE_ENCRYPTION_KEY_FILE", "relative"),
+            ("TELO_CONTROL_PLANE_PACKAGE_UPSTREAM", "https://me:secret@npm.example.com/"),
+            ("TELO_CONTROL_PLANE_LOCAL_TARGET", "Local"),
+            ("TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN", "apps.example.com"),
+            ("TELO_CONTROL_PLANE_STUDIO_ENABLED", "no"),
+            ("TELO_CONTROL_PLANE_STUDIO_URL", "https://studio.example.org/app"),
+            ("TELO_CONTROL_PLANE_STUDIO_URL", "https://203.0.113.7"),
         ] {
             let error = config(&[(name, value)]).err().unwrap();
             assert!(error.0.contains(name), "{}", error.0);
         }
+    }
+
+    #[test]
+    fn the_name_is_the_one_set_else_the_address_s_host() {
+        let named = config(&[("TELO_CONTROL_PLANE_NAME", "Acme Cloud")]).unwrap();
+        assert_eq!(named.display_name(), "Acme Cloud");
+        let unnamed = config(&[("TELO_CONTROL_PLANE_PUBLIC_URL", "https://cp.example.org:8443")]).unwrap();
+        assert_eq!(unnamed.display_name(), "cp.example.org");
+        assert!(config(&[("TELO_CONTROL_PLANE_NAME", "a\nb")]).is_err());
+    }
+
+    #[test]
+    fn the_local_target_and_studio_are_read() {
+        let config = config(&[
+            ("TELO_CONTROL_PLANE_LOCAL_TARGET", "local"),
+            ("TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN", "apps.example.com"),
+            ("TELO_CONTROL_PLANE_STUDIO_URL", "https://Studio.Example.org/"),
+        ])
+        .unwrap();
+        let local = LocalTarget { name: "local".into(), base_domain: Some("apps.example.com".into()) };
+        assert_eq!(config.local_target, Some(local));
+        assert_eq!((config.studio_enabled, config.studio_url.as_deref()), (true, Some("https://studio.example.org")));
+        let off = self::config(&[("TELO_CONTROL_PLANE_STUDIO_ENABLED", "false")]).unwrap();
+        assert!(!off.studio_enabled && off.local_target.is_none());
     }
 
     #[test]

@@ -1,0 +1,8 @@
+units:
+  apps/agent: Added
+body: "The kubernetes driver keeps volumes: each is a PersistentVolumeClaim the cluster
+  provisions in its application's namespace, of storage.storageClass or the default
+  StorageClass and never bound to a volume there was, reported as the storage offering
+  claim. Instances mount its files/ directory; a volume one instance writes alone runs
+  as a StatefulSet of one replica. A claim outlives its application, and a teardown
+  without --purge keeps the namespaces holding claims, with nothing else in them."

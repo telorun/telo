@@ -1,0 +1,10 @@
+units:
+  apps/agent: Added
+body: "Every run of a session's front, and of an app container's supervisor, now ends
+  with it however it ends, SIGKILL included: on Linux and macOS a keeper (the executable
+  re-run as `telo-agent keep-children` or `supervisor keep-children`) sends each run's
+  process group SIGTERM, then SIGKILL 10 s later; on Windows each run is in a Job Object
+  of its own that closes with the front. The library's `platform::containment` is how a
+  host driver spawns every child: a Job Object per child on Windows, a process group per
+  child and one keeper on Linux and macOS, and an exit the driver asked for is
+  classified `Stopped`, never `Finished`."

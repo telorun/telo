@@ -1,12 +1,13 @@
 //! Twins `../../nodejs/src/oci-endpoint.ts`.
 //!
 //! One difference from Node, stated rather than hidden: a **loopback** registry
-//! (`localhost`, `127.0.0.0/8`, `::1`) is spoken to over plain HTTP, the rule Docker
+//! (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`) is spoken to over plain HTTP, the rule Docker
 //! applies to local registries. Every other registry is HTTPS only; a mirror's scheme is
 //! the one its endpoint names.
 
 use std::net::IpAddr;
 
+use crate::localhost_names::localhost_addresses;
 use crate::registry_exchange::resolve_location;
 
 /// Where one registry's `/v2` API is asked: the registry itself, or a mirror of it.
@@ -107,8 +108,7 @@ pub(crate) fn is_loopback_host(host: &str) -> bool {
     } else {
         host.rsplit_once(':').map_or(host, |(name, _)| name)
     };
-    name.eq_ignore_ascii_case("localhost")
-        || name.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    localhost_addresses(name).is_some() || name.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 #[cfg(test)]
@@ -117,7 +117,7 @@ mod tests {
 
     #[test]
     fn speaks_plain_http_to_loopback_registries_only() {
-        for host in ["localhost:5000", "127.0.0.1:5000", "[::1]:5000", "127.1.2.3"] {
+        for host in ["localhost:5000", "127.0.0.1:5000", "[::1]:5000", "127.1.2.3", "registry.localhost:5000", "Registry.localhost."] {
             assert!(OciEndpoint::direct(host).origin.starts_with("http://"), "{host}");
         }
         for host in ["ghcr.io", "10.0.0.1:5000", "localhost.example.com"] {

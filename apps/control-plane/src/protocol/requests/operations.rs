@@ -7,7 +7,7 @@ use telorun_deploy_protocol::ProblemCode;
 use super::deployments::{answer, check_runtime, KERNELS};
 use crate::error::Failure;
 use crate::model::deployments::{
-    environment_suspended, finish, record_deployment, version_unavailable, NewDeployment, ValuesOf,
+    finish, takes_deployments, record_deployment, version_unavailable, NewDeployment, ValuesOf,
 };
 use crate::model::rows::{DeploymentRow, EnvironmentRow};
 use crate::model::values::erased_names;
@@ -28,14 +28,11 @@ async fn current_of(tx: &Tx<'_>, environment: &EnvironmentRow) -> Result<Deploym
 }
 
 fn runs(environment: &EnvironmentRow) -> Result<(), Refusal> {
-    if environment.suspended {
-        return Err(environment_suspended());
-    }
-    Ok(())
+    takes_deployments(environment)
 }
 
 /// Refuses to repeat values some of which were erased.
-async fn whole(tx: &Tx<'_>, source: &DeploymentRow) -> Result<(), Failure> {
+pub(super) async fn whole(tx: &Tx<'_>, source: &DeploymentRow) -> Result<(), Failure> {
     let names = erased_names(tx, &source.id).await?;
     if names.is_empty() {
         return Ok(());
@@ -76,7 +73,8 @@ pub async fn promote(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
         return Err(refusal.with("currentDeploymentId", current.id).into());
     }
     runs(environment)?;
-    let mut deployment = NewDeployment::repeating(&current, Trigger::Promote, ValuesOf::Now, &call.caller.principal)?;
+    let by = &call.caller.principal;
+    let mut deployment = NewDeployment::repeating(&current, Trigger::Promote, ValuesOf::Now, by)?.as_built();
     if let Some(runtime) = body.runtime {
         let kernel = runtime.kernel.unwrap_or_else(|| KERNELS[0].to_owned());
         check_runtime(tx, &call.host, &runtime.telo, &kernel).await?;

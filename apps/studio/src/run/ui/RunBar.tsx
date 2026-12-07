@@ -18,24 +18,22 @@ import { useElapsed } from "./use-elapsed";
 interface RunBarProps {
   /** The Application this pane runs. */
   appPath: string;
-  /** Active runner from settings, or null when none is selected. */
-  runnerName: string | null;
+  /** The name of the workspace's control plane. */
+  controlPlaneName: string | null;
   /** Start this Application in the workspace's session. */
   onRun: () => void;
-  onOpenSettings: () => void;
 }
 
-/** Run controls, docked at the right end of the module's own view-tab strip: the
- *  runner the workspace's session lives on, the trigger, the live status (the
+/** Run controls, docked at the right end of the module's own view-tab strip:
+ *  where the workspace's session lives, the trigger, the live status (the
  *  session's own while it is not up), and the toggle for the output dock. Living in this strip is the point — it is the module's
  *  scope, and it already holds the Variables tab that configures the run. The
  *  environment is NOT named here: there is exactly one per Application, so a
  *  chip for it mimicked a selector over a constant. */
 export function RunBar({
   appPath,
-  runnerName,
+  controlPlaneName,
   onRun,
-  onOpenSettings,
 }: RunBarProps) {
   const {
     runsForApp,
@@ -67,15 +65,15 @@ export function RunBar({
 
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <button
-        type="button"
-        onClick={onOpenSettings}
-        title={runnerName ? `Runner: ${runnerName}` : "No runner selected"}
-        className="flex min-w-0 max-w-40 items-center gap-1 truncate rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-      >
-        <Server className="size-3 shrink-0" aria-hidden />
-        <span className="truncate">{runnerName ?? "No runner"}</span>
-      </button>
+      {controlPlaneName && (
+        <span
+          title={`Runs on ${controlPlaneName} — choose where under Run on in the workspace menu`}
+          className="flex min-w-0 max-w-40 items-center gap-1 truncate px-1.5 py-0.5 text-xs text-zinc-500 dark:text-zinc-400"
+        >
+          <Server className="size-3 shrink-0" aria-hidden />
+          <span className="truncate">{controlPlaneName}</span>
+        </span>
+      )}
 
       <div className="mx-1 h-4 w-px shrink-0 bg-zinc-200 dark:bg-zinc-800" aria-hidden />
 

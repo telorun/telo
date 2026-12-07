@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
 use telorun_deploy_protocol::shapes::{
-    Target, TargetAgent, TargetAgentState, TargetCapacity, TargetCheck, TargetCheckStatus, TargetDriver,
-    TargetDriverConnection, TargetGrant, TargetStatus, TargetUpdate,
+    Target, TargetAgent, TargetAgentState, TargetCapability, TargetCapacity, TargetCheck, TargetCheckStatus, TargetDriver,
+    TargetDriverConnection, TargetGrant, TargetSessions, TargetStatus, TargetUpdate,
 };
 use telorun_deploy_protocol::{IdKind, ProblemCode, SchemaNode};
 
@@ -29,7 +29,7 @@ use crate::{record, values};
 /// The agent protocol's generations served.
 pub const AGENT_GENERATIONS: &[i64] = &[1];
 
-/// A driver a target may have; each installs its agent by the control plane's `deploy-agent.sh`.
+/// A driver a target may have; each installs its agent by the control plane's `docker.sh`.
 pub struct Driver {
     pub name: &'static str,
     label: &'static str,
@@ -120,6 +120,7 @@ pub async fn target_views(tx: &Tx<'_>, rows: &[TargetRow]) -> Result<Vec<Target>
     let ids_of_rows: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
     let mut forwarding = super::forwards::forwarding_counts(tx, &ids_of_rows).await?;
     let mut moved = moved_checks(tx, &ids_of_rows).await?;
+    let mut running = super::sessions::running_counts(tx, &ids_of_rows).await?;
     rows.iter()
         .map(|row| {
             let facts = facts_of(row)?;
@@ -130,6 +131,7 @@ pub async fn target_views(tx: &Tx<'_>, rows: &[TargetRow]) -> Result<Vec<Target>
                 id: row.id.clone(),
                 name: row.name.clone(),
                 driver: row.driver.clone(),
+                isolated: facts.as_ref().and_then(|facts| facts.isolated),
                 settings: serde_json::from_str(&row.settings_json)?,
                 facts: shown.unwrap_or_default(),
                 credentials_set_at: None,
@@ -139,7 +141,7 @@ pub async fn target_views(tx: &Tx<'_>, rows: &[TargetRow]) -> Result<Vec<Target>
                 status: TargetStatus::from(row.status.as_str()),
                 checked_at: instant_or_null(row.checked_at),
                 checks: checks_of(row, orphans.remove(&row.id).unwrap_or_default(), moved.remove(&row.id))?,
-                capabilities: facts.as_ref().map(|facts| facts.capabilities.clone()).unwrap_or_default(),
+                capabilities: capabilities_of(row, facts.as_ref()),
                 platform: facts.as_ref().and_then(|facts| facts.platform.clone()),
                 allowed_project_ids: ids_of(row.allowed_project_ids_json.as_deref())?,
                 allowed_namespaces: None,
@@ -157,9 +159,20 @@ pub async fn target_views(tx: &Tx<'_>, rows: &[TargetRow]) -> Result<Vec<Target>
                 deleted_at: instant_or_null(row.deleted_at),
                 drain: drains.remove(&row.id),
                 forwarding: forwarding.remove(&row.id).unwrap_or(0),
+                sessions: Some(TargetSessions { max: row.sessions_max, running: running.remove(&row.id).unwrap_or(0) }),
             })
         })
         .collect()
+}
+
+/// What it can do beyond deployments, as its agent says, with whether it takes sessions, routes shares and runs
+/// desktop apps.
+fn capabilities_of(row: &TargetRow, facts: Option<&Facts>) -> BTreeMap<String, TargetCapability> {
+    let mut capabilities = facts.map(|facts| facts.capabilities.clone()).unwrap_or_default();
+    capabilities.insert("sessions".to_owned(), super::sessions::sessions_capability(row, facts));
+    capabilities.insert("shares".to_owned(), super::shares::shares_capability(row, facts));
+    capabilities.insert("desktopHost".to_owned(), super::sessions::desktop_capability(facts));
+    capabilities
 }
 
 /// What its last test found, and what it holds that belongs to nothing here.

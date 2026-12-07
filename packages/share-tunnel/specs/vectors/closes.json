@@ -1,6 +1,6 @@
 {
-  "generation": 1,
-  "offered": ["telo-share-1"],
+  "generation": 2,
+  "offered": ["telo-share-2"],
   "upgrades": [
     {
       "name": "an upgrade selecting none of the offered subprotocols",
@@ -10,16 +10,18 @@
     },
     {
       "name": "an upgrade selecting a later generation",
-      "answer": { "subprotocol": "telo-share-2" },
+      "answer": { "subprotocol": "telo-share-3" },
       "outcome": "runner-unsupported",
       "cause": "no-subprotocol"
     },
     {
-      "name": "an HTTP answer instead of an upgrade",
-      "answer": { "status": 502 },
-      "outcome": "retry",
-      "warning": "unreachable"
-    }
+      "name": "an upgrade selecting an earlier generation",
+      "answer": { "subprotocol": "telo-share-1" },
+      "outcome": "runner-unsupported",
+      "cause": "no-subprotocol"
+    },
+    { "name": "a 401 asking for a DPoP nonce", "answer": { "status": 401, "dpopNonce": "n0nce-1" }, "outcome": "retry-with-nonce", "nonce": "n0nce-1" },
+    { "name": "an HTTP answer instead of an upgrade", "answer": { "status": 502 }, "outcome": "retry", "warning": "unreachable" }
   ],
   "closes": [
     { "name": "a protocol error", "code": 4400, "after": "handshake", "outcome": "runner-unsupported", "cause": "protocol-error" },

@@ -1,0 +1,5 @@
+units:
+  apps/control-plane: Added
+body: ControlPlane::serve_by takes from its owner the instant the stop is over by, after
+  which what is still served is cut off; serve keeps waiting the 60 s grace for requests
+  in flight.

@@ -1,0 +1,5 @@
+units:
+  packages/http-transport: Added
+body: The client connects to `localhost` and every name beneath it (`app.localhost`) at
+  127.0.0.1, then ::1, without a resolver call (RFC 6761); every other name resolves as
+  before.

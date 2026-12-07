@@ -19,8 +19,7 @@ import type { AgentWorkspace, TreeFile } from "./types";
  *  the session rather than a file the user authored, so it is excluded from
  *  the sync in both directions —
  *  deleting it would scatter one shared module cache back into one per app.
- *  (Mirrors runner-core's `WORKSPACE_MARKER_FILENAME`; a local constant so
- *  editor code doesn't depend on the Node-only package.) */
+ *  (A local constant: the name is the workspace contract's.) */
 const WORKSPACE_MARKER_FILENAME = "telo-workspace.yaml";
 
 /** The agent's own container directory, over its `/workspace` routes. */

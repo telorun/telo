@@ -232,26 +232,40 @@ jobs:
             e2e-logs/
             examples/.telo.debug.jsonl
 
-  # A workspace session's whole life through the k8s runner's chart: a kind
-  # cluster (whose CNI enforces NetworkPolicy and whose default StorageClass
-  # backs the runner's and each session's claim), the runner and the kernel
-  # built from this tree, the chart installed with
-  # `session.containers.enabled=true`, and one container-backed integration test
-  # run unchanged in a session over `/v1` — `scripts/runner-containers-e2e.mjs
-  # --kubernetes`, the same session the script runs against the docker runner
-  # locally: create with a resume secret, seed the workspace, Run (exit code 0),
-  # Stop, suspend, resume, delete. The test must leave no pod or network policy
-  # behind once its run ends, the session no pod once suspended, and nothing
-  # once deleted. The test's PostgreSQL runs as `999:999` with its data in the
-  # container layer, which is what the session namespace's `restricted` Pod
-  # Security standard has to admit. Then every other configuration of the chart
-  # is installed in turn (`scripts/k8s-runner-chart-e2e.mjs`).
-  runner-containers:
-    name: Runner session containers (kind)
+  # The telo-agent and telo-control-plane charts, every configuration of them installed (`scripts/chart-e2e.mjs`) on a
+  # kind cluster of the shape that configuration needs: `ingress` (ingress-nginx, no Gateway
+  # API; also the self-update and its rollback), `gateway` (Gateway API with one implementation
+  # that programs routes), `both` (two usable layers: one configuration names its layer, one
+  # leaves `auto` unconfigured and is refused at boot, and two releases of different prefixes
+  # run side by side), `unenforced` (a CNI that does not enforce NetworkPolicy: nothing is
+  # scheduled) and `rwx` (ReadWriteMany closures on an NFS provisioner). Each install has a
+  # control plane built from this tree issue its token, runs the target's four checks, deploys
+  # an application and asks it through its route, refuses what the agent's account may not do,
+  # and uninstalls the chart with the application still able to restart. On `ingress` and
+  # `gateway` an editor session runs too: made through the control plane's /runner/v1, reached at
+  # its origin and its port host over the routing layer, and starting one container through its
+  # engine (the newest published http-server, docker and container modules, from ghcr.io).
+  # The agent configurations enroll against the control plane the chart installs (`control-plane-only`, behind a
+  # TLS terminator of the script's whose certificate its own authority issued). The stack configurations of
+  # telo-control-plane run on `ingress` (`stack-sqlite`: sign-in, Studio, sessions, shares, reinstall, upgrade;
+  # `stack-no-studio`) and `gateway` (`stack-postgres`: PostgreSQL, MinIO, two replicas, Studio at a host of its
+  # own). `stack-sqlite` also runs on an IPv6-only cluster. Port 443 of the runner leads to the script's port-forward,
+  # and the hosts the configurations answer at resolve to it.
+  charts:
+    name: Charts (kind, ${{ matrix.shape }}${{ matrix.ipFamily == 'ipv6' && ', ipv6' || '' }})
     runs-on: ubuntu-latest
+    timeout-minutes: 120
 
-    env:
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shape: ingress }
+          - { shape: gateway }
+          - { shape: both }
+          - { shape: unenforced }
+          - { shape: rwx }
+          - { shape: ingress, ipFamily: ipv6 }
 
     steps:
       - name: Checkout code
@@ -273,10 +287,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # FAIL OPEN, like the jobs above: only a diff that was taken and reaches
-      # none of the runner, the runtime, the two container modules, the test or
-      # this workflow skips.
-      - name: Decide whether the runner's session containers changed
+      # FAIL OPEN, like the jobs above: only a diff that was taken and reaches none of the images
+      # the job builds, the script or this workflow skips.
+      - name: Decide whether the agent chart changed
         id: changed
         shell: bash
         env:
@@ -286,75 +299,183 @@ jobs:
           run() { echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; }
           [ "$EVENT_NAME" = "pull_request" ] || run
           git fetch --no-tags origin "$BASE_REF" || true
-          base="origin/$BASE_REF"
-          changed=$(git diff --name-only "$base...HEAD") || run
-          if grep -qE '^((kernel|analyzer|sdk|templating|cel|cli|packages/runner-core|apps/k8s-runner)/|(pnpm-lock\.yaml|scripts/(runner-containers|k8s-runner-chart)-e2e\.mjs|\.github/workflows/e2e\.yml)$)' <<<"$changed"; then run; fi
-          affected=$(pnpm run --silent telo changed \
-               modules/vector-store-pgvector/tests/integration/filtered-top-k.yaml \
-               --base "$base" -o json | jq '.affected | length') || run
-          [ "$affected" = "0" ] || run
+          changed=$(git diff --name-only "origin/$BASE_REF...HEAD") || run
+          # The agent and control plane images (the router, the Rust crates they link, the studio the control plane
+          # serves) and the runtime image (the CLI and every workspace package its build reaches).
+          if grep -qE '^(apps/(agent|control-plane|router|studio)/|packages/(sessions|agent-protocol|http-transport|process-containment|application-archive|deploy-protocol|release-signature|oci-client|secret-seed|glob|runner-protocol|share-tunnel|debug-ui|debug-wire|editor-protocol|ide-support|osv)/|(cli|kernel|analyzer|sdk|cel|templating|message-format|release)/|modules/(http-server|http-dispatch|http-signature|auth|codec|rate-limit)/|Cargo\.(toml|lock)$|pnpm-lock\.yaml$|scripts/chart-e2e\.mjs$|\.github/workflows/e2e\.yml$)' <<<"$changed"; then run; fi
           echo "run=false" >> "$GITHUB_OUTPUT"
-          echo "No runner or container-module changes — skipping the kind session-container run." >> "$GITHUB_STEP_SUMMARY"
+          echo "No agent or control plane changes — skipping the agent chart installs (${{ matrix.shape }})." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Log in to Docker Hub
-        if: steps.changed.outputs.run == 'true' && env.DOCKERHUB_USERNAME != ''
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # One registry the control plane and every node reach by the same name, `kind-registry:5000`:
+      # a deployed application runs on an image the control plane resolves through it.
+      - name: Start the registry
+        if: steps.changed.outputs.run == 'true'
+        # TLS under an authority of this run's own: the control plane speaks plain HTTP to a loopback registry only.
+        # Docker pushes to 127.0.0.1 without asking for a trusted certificate.
+        run: |
+          tls="$RUNNER_TEMP/registry-tls" && mkdir -p "$tls" && cd "$tls"
+          openssl req -x509 -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -days 2 \
+            -keyout ca.key -out ca.crt -subj "/CN=chart e2e runtime registry" \
+            -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+          openssl req -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -keyout registry.key -out registry.csr -subj "/CN=kind-registry"
+          printf '%s\n' "basicConstraints=critical,CA:FALSE" "keyUsage=critical,digitalSignature" \
+            "extendedKeyUsage=serverAuth" "subjectAltName=DNS:kind-registry,DNS:localhost,IP:127.0.0.1" > registry.ext
+          openssl x509 -req -days 2 -in registry.csr -CA ca.crt -CAkey ca.key -CAcreateserial -extfile registry.ext -out registry.crt
+          chmod 0644 ca.crt registry.crt registry.key
+          cd "$GITHUB_WORKSPACE"
+          docker run -d --restart=always -p 127.0.0.1:5001:5000 --network bridge --name kind-registry \
+            -v "$tls:/certs:ro" -e REGISTRY_HTTP_TLS_CERTIFICATE=/certs/registry.crt -e REGISTRY_HTTP_TLS_KEY=/certs/registry.key registry:2
+          cat > kind.yaml <<'YAML'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          # Each kind node reports the runner's 4 CPUs, and the agent's own pods with a preparation request more:
+          # two schedulable nodes give room.
+          nodes:
+            - role: control-plane
+              kubeadmConfigPatches:
+                - |
+                  kind: InitConfiguration
+                  nodeRegistration:
+                    taints: []
+            - role: worker
+          networking:
+            disableDefaultCNI: ${{ matrix.shape == 'unenforced' }}
+            ipFamily: ${{ matrix.ipFamily || 'ipv4' }}
+          containerdConfigPatches:
+            - |-
+              [plugins."io.containerd.grpc.v1.cri".registry]
+                config_path = "/etc/containerd/certs.d"
+          YAML
 
+      # An IPv6-only cluster needs the runner's own IPv6 on.
+      - name: Enable IPv6 on the runner
+        if: steps.changed.outputs.run == 'true' && matrix.ipFamily == 'ipv6'
+        run: |
+          sudo sysctl -w net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.default.disable_ipv6=0 net.ipv6.conf.all.forwarding=1
+
+      # A shape whose network enforces nothing: kindnet enforces NetworkPolicy, flannel does not.
       - name: Create the kind cluster
         if: steps.changed.outputs.run == 'true'
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
           version: v0.27.0
           cluster_name: telo
+          config: kind.yaml
+          wait: ${{ matrix.shape == 'unenforced' && '0s' || '120s' }}
 
-      # Every image a session needs is loaded into the node, so nothing is pulled
-      # from inside the cluster: the runner (which is also the session pods'
-      # supervisor init image) and the kernel built from this tree, and the
-      # test's database.
-      - name: Build and load the images
+      - name: Install a CNI that enforces nothing
+        if: steps.changed.outputs.run == 'true' && matrix.shape == 'unenforced'
+        # Flannel delegates to the reference `bridge` plugin, which kind's node image does not ship, and its daemon
+        # needs the host's br_netfilter module.
+        run: |
+          sudo modprobe br_netfilter
+          curl -fsSL -o cni-plugins.tgz https://github.com/containernetworking/plugins/releases/download/v1.6.2/cni-plugins-linux-amd64-v1.6.2.tgz
+          echo "b8e811578fb66023f90d2e238d80cec3bdfca4b44049af74c374d4fae0f9c090  cni-plugins.tgz" | sha256sum -c -
+          mkdir cni-plugins && tar -xzf cni-plugins.tgz -C cni-plugins ./bridge
+          for node in $(kind get nodes --name telo); do docker cp cni-plugins/bridge "$node:/opt/cni/bin/bridge"; done
+          kubectl apply -f https://github.com/flannel-io/flannel/releases/download/v0.26.7/kube-flannel.yml
+          kubectl wait --for=condition=ready node --all --timeout=240s
+
+      - name: Let the nodes pull from the registry
         if: steps.changed.outputs.run == 'true'
         run: |
-          docker build -f apps/k8s-runner/Dockerfile --target production -t telo-k8s-runner:e2e .
-          docker build -f cli/nodejs/Dockerfile --target lean-slim -t telo-dev/node:local .
-          # A pulled multi-platform index names blobs of platforms never fetched, which
-          # kind's import refuses; rebuilt in place it is this platform's image alone.
-          echo 'FROM pgvector/pgvector:pg18' | docker build --pull --provenance=false --sbom=false -t pgvector/pgvector:pg18 -
-          kind load docker-image --name telo telo-k8s-runner:e2e telo-dev/node:local pgvector/pgvector:pg18
+          docker network connect kind kind-registry || true
+          for node in $(kind get nodes --name telo); do
+            docker exec "$node" mkdir -p /etc/containerd/certs.d/kind-registry:5000
+            docker cp "$RUNNER_TEMP/registry-tls/ca.crt" "$node:/etc/containerd/certs.d/kind-registry:5000/ca.crt"
+            printf '[host."https://kind-registry:5000"]\n  ca = "/etc/containerd/certs.d/kind-registry:5000/ca.crt"\n' | docker exec -i "$node" tee /etc/containerd/certs.d/kind-registry:5000/hosts.toml >/dev/null
+          done
+          # An IPv6-only cluster's pods resolve no name outside it (Docker's DNS answers on IPv4 alone): CoreDNS
+          # answers the registry's name with its IPv6 address on the kind network. It answers it under every search
+          # suffix too: musl stops at the first search domain whose lookup fails upstream.
+          if [ "${{ matrix.ipFamily }}" = "ipv6" ]; then
+            address=$(docker inspect -f '{{(index .NetworkSettings.Networks "kind").GlobalIPv6Address}}' kind-registry)
+            [ -n "$address" ] || { echo "kind-registry has no IPv6 address on the kind network"; exit 1; }
+            corefile=$(kubectl -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}')
+            grep -q '^\.:53 {$' <<<"$corefile" || { echo "the Corefile has no server block for the registry's name:"; echo "$corefile"; exit 1; }
+            block=$(printf '    template IN AAAA {\n        match "^kind-registry[.]"\n        answer "{{ .Name }} 60 IN AAAA %s"\n        fallthrough\n    }\n    template IN A {\n        match "^kind-registry[.]"\n        fallthrough\n    }' "$address")
+            corefile=$(awk -v block="$block" '{ print } /^\.:53 \{$/ { print block }' <<<"$corefile")
+            echo "$corefile"
+            kubectl -n kube-system patch configmap coredns --type merge -p "$(jq -n --arg corefile "$corefile" '{data: {Corefile: $corefile}}')"
+            kubectl -n kube-system rollout restart deploy/coredns
+            kubectl -n kube-system rollout status deploy/coredns --timeout=120s
+          fi
 
-      # Read as strictly as Flux reads a chart, and checked alive.
-      - name: Install the chart with session containers on
-        if: steps.changed.outputs.run == 'true'
-        run: node scripts/k8s-runner-chart-e2e.mjs install session-containers
-
-      - name: Run a container-backed test as a session
+      # The agent and the control plane from this tree (able to run a telo that is no release, and, on `ingress`,
+      # trusting the committed test roots so the script can sign the releases of the self-update), the kernel
+      # image applications run on, and — for the self-update — the control plane and the agent one and two
+      # releases on. `ingress` installs the agent from the registry by tag (its pod then runs a digest, which
+      # the successor is applied by and a failed update put back by); the broken agent is in a repository of
+      # its own, so no node can pull it by the digest the broken release names.
+      - name: Build and load the images
         if: steps.changed.outputs.run == 'true'
         shell: bash
         run: |
-          kubectl -n telo-runner port-forward svc/telo-k8s-runner 8062:8062 > port-forward.log 2>&1 &
-          node scripts/runner-containers-e2e.mjs --kubernetes \
-            --runner-url http://127.0.0.1:8062 \
-            --namespace telo-sessions \
-            --image telo-dev/node:local
+          set -euo pipefail
+          ingress=false; [ "${{ matrix.shape }}" = "ingress" ] && ingress=true
+          agent_features=""; control_plane_features="unreleased-runtime"
+          if $ingress; then agent_features="test-roots"; control_plane_features="unreleased-runtime,test-roots"; fi
+          build_agent() { docker build -f apps/agent/Dockerfile --target production --build-arg TELO_REQUIRE_RELEASE_ROOTS=0 --build-arg "CARGO_FEATURES=$agent_features" -t "telo-agent:$1" .; }
+          build_control_plane() { docker build -f apps/control-plane/Dockerfile --target production --build-arg TELO_REQUIRE_RELEASE_ROOTS=0 --build-arg "CARGO_FEATURES=$control_plane_features" -t "telo-control-plane:$1" .; }
+          build_agent e2e
+          build_control_plane e2e
+          docker build -f cli/nodejs/Dockerfile --target lean-slim -t localhost:5001/telo:e2e .
+          docker push localhost:5001/telo:e2e
+          kind load docker-image --name telo telo-agent:e2e telo-control-plane:e2e
+          if $ingress; then
+            # Release N+1 and N+2: the version of the two crates the control plane's group shares, raised in this
+            # checkout alone; the script is given both versions.
+            bump() { current=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/agent/Cargo.toml | head -1); next="${current%.*}.$((${current##*.} + $1))"
+              for crate in apps/agent apps/control-plane; do
+                name=$(sed -n 's/^name = "\(.*\)"/\1/p' "$crate/Cargo.toml" | head -1)
+                sed -i "0,/^version = \"$current\"/s//version = \"$next\"/" "$crate/Cargo.toml"
+                perl -0pi -e "s/(name = \"$name\"\nversion = \")$current\"/\${1}$next\"/" Cargo.lock
+              done; bumped=$next; }
+            bump 1; next_version=$bumped; build_agent next; build_control_plane next
+            bump 1; broken_version=$bumped; build_agent broken; build_control_plane broken
+            kind load docker-image --name telo telo-control-plane:next telo-control-plane:broken
+            docker tag telo-agent:e2e localhost:5001/telo-agent:e2e
+            docker tag telo-agent:next localhost:5001/telo-agent:next
+            docker tag telo-agent:broken localhost:5001/telo-agent-unpulled:broken
+            docker push localhost:5001/telo-agent:e2e
+            docker push localhost:5001/telo-agent:next
+            docker push localhost:5001/telo-agent-unpulled:broken
+            echo "NEXT_VERSION=$next_version" >> "$GITHUB_ENV"
+            echo "BROKEN_VERSION=$broken_version" >> "$GITHUB_ENV"
+          fi
 
-      # Every other configuration of the chart — both session stores, every
-      # routing mode, shares over Gateway API and Ingress, identity, terms, the
-      # agent, the quota and network policy off — installed in turn, each alive
-      # and advertising what it turns on.
-      - name: Install every other chart configuration
+      # The script signs and bundles the self-update's releases with the repository's release tooling.
+      - name: Build the release tooling
+        if: steps.changed.outputs.run == 'true' && matrix.shape == 'ingress'
+        run: pnpm --filter "@telorun/release-signature..." --filter "@telorun/oci-client..." run build
+
+      # Every host a configuration answers at resolves here, and port 443 leads to the script's port-forward (19443),
+      # so the CLI and the script reach a control plane by its address, as a person does.
+      - name: Make the configurations' hosts resolve here
         if: steps.changed.outputs.run == 'true'
         run: |
-          node scripts/k8s-runner-chart-e2e.mjs uninstall
-          node scripts/k8s-runner-chart-e2e.mjs all --skip session-containers
+          echo "127.0.0.1 control-plane.e2e.test telo.apps.e2e.test cp.apps.e2e.test studio.other.e2e.test" | sudo tee -a /etc/hosts
+          sudo iptables -t nat -A OUTPUT -d 127.0.0.1 -p tcp --dport 443 -j REDIRECT --to-ports 19443
+
+      - name: Install every configuration of the chart
+        if: steps.changed.outputs.run == 'true'
+        shell: bash
+        run: |
+          options=(--agent-image telo-agent:e2e --control-plane-image telo-control-plane:e2e --runtime-image kind-registry:5000/telo:e2e --runtime-ca "$RUNNER_TEMP/registry-tls/ca.crt")
+          if [ "${{ matrix.shape }}" = "ingress" ]; then
+            options=(--agent-image kind-registry:5000/telo-agent:e2e --control-plane-image telo-control-plane:e2e --runtime-image kind-registry:5000/telo:e2e --runtime-ca "$RUNNER_TEMP/registry-tls/ca.crt")
+            options+=(--next-control-plane-image telo-control-plane:next --next-agent-image kind-registry:5000/telo-agent:next --broken-control-plane-image telo-control-plane:broken)
+            options+=(--broken-agent-image kind-registry:5000/telo-agent-unpulled:broken --next-version "$NEXT_VERSION" --broken-version "$BROKEN_VERSION" --registry-origin https://localhost:5001)
+          fi
+          if [ "${{ matrix.ipFamily }}" = "ipv6" ]; then
+            options+=(--ipv6)
+          fi
+          node scripts/chart-e2e.mjs all --shape "${{ matrix.shape }}" "${options[@]}"
 
       - name: Show the cluster on failure
         if: failure() && steps.changed.outputs.run == 'true'
         run: |
-          kubectl get pods,networkpolicies,pvc -A -o wide || true
-          kubectl -n telo-sessions describe pods || true
-          kubectl -n telo-runner logs deploy/telo-k8s-runner --tail 300 || true
-          kubectl -n telo-runner logs deploy/telo-k8s-runner --previous --tail 300 || true
-          kubectl -n telo-runner describe pods || true
-          cat port-forward.log || true
+          kubectl get pods,deployments,networkpolicies,pvc,validatingadmissionpolicies -A -o wide || true
+          for namespace in telo-agent acme-agent telo-e2e-cp telo; do
+            kubectl -n "$namespace" describe pods || true
+          done

@@ -1,0 +1,11 @@
+units:
+  cli: Added
+  kernel: Added
+body: "Deploy contract generation 2: telo deploy build --contract 2 builds a source
+  tree, reading each package where it is installed and fetching the ones its committed
+  package-lock.json, npm-shrinkwrap.json or pnpm-lock.yaml fixes and nothing installed,
+  by resolved URL and integrity, through TELO_SOURCE_MIRROR when it is set. Fetching
+  runs no lifecycle script; an import no lockfile fixes, or a lockfile this telo cannot
+  read, is an error at the module's manifest naming the file. A portable controller or
+  browser bundle now names a dependency's file as package@version/path, so a hoisted
+  install, a pnpm store and fetched packages build one archive digest."

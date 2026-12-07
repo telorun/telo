@@ -26,6 +26,9 @@ import { requiredInputs, supplyMissingInputs } from "./deploy-inputs.js";
 import type { DeployPrompts } from "./deploy-prompts.js";
 import { BuildRefused, buildDiagnosticLine, followDeployment, printOutcome, printScope, sourceLine, succeeded } from "./deploy-report.js";
 import { ociRepository, type DeployDestination, type DeploySession } from "./deploy-session.js";
+import { slugOf } from "./deploy-slug.js";
+
+export { slugOf };
 import { applicationManifest, DeploySettingsError, workspacePath, workspaceTelo } from "./deploy-settings.js";
 import { chooseTelo, entryRequiresTelo, markerTelo, type TeloChoice } from "./deploy-telo.js";
 import { git, GitError } from "./git.js";
@@ -119,7 +122,8 @@ export async function deployApplication(options: DeployFlowOptions, deps: Deploy
     if (!app) creation.app = appRequest;
     if (!environment) creation.environment = true;
   } else {
-    const named = path.basename(workspace?.root ?? (source.kind === "path" ? path.dirname(source.manifest) : session.cwd));
+    // The project `--project` names, else one named after the workspace.
+    const named = destination.project ?? path.basename(workspace?.root ?? (source.kind === "path" ? path.dirname(source.manifest) : session.cwd));
     creation.project = { name: named.slice(0, 100), slug: slugOf(named), stage: options.stage };
     creation.app = appRequest;
     creation.environment = true;
@@ -253,19 +257,6 @@ function refuseOverridePaths(root: string, marker: string, telo: TeloSettings | 
   };
   const problems = checkOverridePaths(telo, probe, path.basename(marker));
   if (problems.length > 0) throw new DeploySettingsError(marker, problems.map((problem) => problem.message));
-}
-
-/** A slug from a name: `OrderService` is `order-service`. */
-export function slugOf(name: string): string {
-  const slug = name
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Z])([A-Z][a-z])/g, "$1-$2")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 63)
-    .replace(/-+$/, "");
-  return slug === "" ? "app" : slug;
 }
 
 /** The project's app this deploy is of: by `--name`, the source path the host recorded, its name, or its repository. */

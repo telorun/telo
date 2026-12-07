@@ -1,0 +1,12 @@
+units:
+  apps/control-plane: Added
+body: "The share relay of `telo run --share` is `telo-control-plane relay [--listen
+  <ip:port>] [--target <target>]`, a role of the program over the same store: it waits
+  for `serve` to bring the store to its schema and never migrates, registers the address
+  it listens on (`127.0.0.1:8095` unless told otherwise) for the machine's own target or
+  the one `--target` names, and answers visitors from the tunnels it holds. Tunnels
+  speak `telo-share-2`, verified by the control plane's own DPoP verifier (a proof
+  without a nonce is answered `401` with `DPoP-Nonce` before switching); a run's
+  announced secondary hosts are routed with its ports. The Compose install runs it as
+  the service `relay`, and `TELO_CONTROL_PLANE_MAX_CONNECTED_SHARES_PER_OWNER` and
+  `TELO_CONTROL_PLANE_MAX_SHARE_BYTES_PER_SECOND` pass from `.env` to both services."

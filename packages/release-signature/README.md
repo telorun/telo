@@ -32,14 +32,16 @@ Both files are [DSSE](https://github.com/secure-systems-lab/dsse) envelopes `{ p
 
 The payload is closed: an unknown member is refused, since a reader that ignored a restriction would trust too much. A new restriction is a new `payloadType`.
 
-**Release payload:** `{ release: 1, product, version, publishedAt, images, files, contracts?, agentGenerations? }`:
+**Release payload:** `{ release: 2, product, version, publishedAt, images, files, contracts?, agentGenerations? }`:
 
 - `product` is `telo` or `control-plane`; `version` a SemVer version; `publishedAt` an RFC 3339 timestamp.
 - `images`: `{ role (runtime | control-plane | deploy-agent | deploy-proxy | acme-client), repository, tag, digest, platforms: [{ os, arch, libc (a string or null), abi?, digest }] }`, every digest `sha256:<64 hex>`; `digest` is the index digest.
-- `files`: `{ name, role, os?, arch?, bytes, sha256 }`, a plain file name, no name twice.
+- `files`: `{ name, role, os?, arch?, libc?, bytes, sha256 }`, a plain file name, no name twice. `os` and `arch` are in the OCI / GOOS vocabulary (`linux`, `darwin`, `windows`; `amd64`, `arm64`). `libc` is present exactly when `os` is, and is `gnu`, `musl` or `null` — `null` is a file that runs on any C library (static, macOS, Windows), the same shape as `images[].platforms[].libc`. No consumer parses a file name.
 - `contracts: { deploy: [1] }` is required on `telo`; `agentGenerations: [1]` on `control-plane`.
 
-Product `telo` `X` lists the image `docker.io/telorun/node:<X>-slim` (role `runtime`, libc `gnu`, `abi` the runtime's `node-<NODE_MODULE_VERSION>`) and the CLI archives: each `telo-<X>-<os>-<arch>[-<libc>].tar.gz|zip` with role `cli`, and `telo-<X>-linux-arm64-musl-node.tar.gz`, the bundled CLI the host's Node runs, with role `cli-node`. Product `control-plane` `Y` lists its two images (libc `musl`), the pinned upstream ones, and the files `control-plane.sh` (role `install`), `compose.yaml` (`compose`), `deploy-agent.sh` (`agent-install`), `telo-control-plane` (`host-command`) and `THIRD_PARTY_NOTICES` (`notices`). An upstream image is listed unmodified under its own repository and tag, by the digest Telo pinned: role `deploy-proxy` is the official Caddy image (`docker.io/library/caddy`), role `acme-client` the official lego image (`docker.io/goacme/lego`). The same two roles name the upstream archives among `files`, for a machine without a container engine.
+Product `telo` `X` lists the image `docker.io/telorun/node:<X>-slim` (role `runtime`, libc `gnu`, `abi` the runtime's `node-<NODE_MODULE_VERSION>`) and the CLI archives: each `telo-<X>-<os>-<arch>[-<libc>].tar.gz|zip` with role `cli`. Product `control-plane` `Y` lists its two images (libc `musl`), the pinned upstream ones, and the files `control-plane.sh` (role `install`), `compose.yaml` (`compose`), `docker.sh` and `install.sh` (`agent-install`), `telo-control-plane` (`host-command`), `THIRD_PARTY_NOTICES` (`notices`), the agent's executables `telo-agent-<Y>-linux-<arch>` (`agent`, libc `gnu`) and their `checksums.txt` (`agent-checksums`). An upstream image is listed unmodified under its own repository and tag, by the digest Telo pinned: role `deploy-proxy` is the official Caddy image (`docker.io/library/caddy`), role `acme-client` the official lego image (`docker.io/goacme/lego`). The same two roles name the upstream archives among `files` (libc `null`), for a machine without a container engine.
+
+A payload of `release: 1` is still read: a frozen normaliser turns each file into the model above. Its `libc` is read from the v1 asset grammar `telo-<X>-<os>-<arch>[-<libc>].tar.gz|zip`, matched exactly against the file's own `os` and `arch`, for role `cli` linux files only (no suffix is `gnu`); every other v1 file with an `os` gets `null`. A v1 `arch` of `x64` is `amd64`. Readers accept 1 and 2; a signer writes 2 only once every reader it must serve reads it (the signing script's `--release-generation`).
 
 ## Verification
 
@@ -66,7 +68,7 @@ It returns the validated release, `keysVersion` and the key that signed. Every f
 | Installation | Where the accepted envelope is kept |
 | --- | --- |
 | CLI | `release-keys.dsse.json` beside `credentials.json` |
-| agent | `/var/lib/telo-deploy-agent/release-keys.dsse.json` |
+| agent | `/var/lib/telo-agent/release-keys.dsse.json` |
 | control plane | its store, replaced by compare-and-set on `version` |
 | control plane's machine | `/opt/telo-control-plane/release-keys.dsse.json` |
 
@@ -115,7 +117,7 @@ Every release the old key signed still verifies, by pin, by rollback and from a 
 
 The roots are `release-roots.json`, `{ testRoots, roots: [{ keyid, publicKey }] }`: `scripts/embed.mjs` writes the Node package's `embedded-roots.ts` from it, and the crate embeds the file. The ceremony below has been held: it holds the real roots, `testRoots: false`.
 
-**Test roots** are keys whose private halves anyone can derive (each seed the SHA-256 of `telo-release-signature-test/<label>`): anything they sign proves nothing. They live in `test-roots.json` (`testRoots: true`) and `test-release-keys.dsse.json`, signed by the test root in use and listing the test release key. A Rust test embeds them by the crate's `test-roots` feature, enabled only through a consumer's `[dev-dependencies]`; Node tests pass their trust explicitly (`roots`, `embedded`). `testRoots` says which are embedded (`EMBEDDED_ROOTS_ARE_TEST_ROOTS`, `embedded_roots_are_test_roots()`), and `scripts/check-release-roots.mjs` refuses, while `release-roots.json` is flagged `testRoots`:
+**Test roots** are keys whose private halves anyone can derive (each seed the SHA-256 of `telo-release-signature-test/<label>`): anything they sign proves nothing. They live in `test-roots.json` (`testRoots: true`) and `test-release-keys.dsse.json`, signed by the test root in use and listing the test release key. A Rust test embeds them by the crate's `test-roots` feature, enabled through a consumer's `[dev-dependencies]` or, for a development or CI image build that `TELO_REQUIRE_RELEASE_ROOTS=0` admits, by an application crate forwarding the feature (`telo-agent`, `telo-control-plane`: `test-roots`); Node tests pass their trust explicitly (`roots`, `embedded`). `testRoots` says which are embedded (`EMBEDDED_ROOTS_ARE_TEST_ROOTS`, `embedded_roots_are_test_roots()`), and `scripts/check-release-roots.mjs` refuses, while `release-roots.json` is flagged `testRoots`:
 
 - `pnpm publish` of this package (its `prepack` runs `--when-publishing`; a plain `pack`, which the release planner uses to digest the package, and ordinary CI pass), and
 - any image build that runs the script without the flag, or with `TELO_REQUIRE_RELEASE_ROOTS=1`.

@@ -1,0 +1,12 @@
+units:
+  apps/agent: Added
+  apps/studio-server: Added
+body: "This computer runs whichever telo release a deployment, a preparation or a
+  session app names. The release telo-studio-server bundles runs with no network; any
+  other is fetched once through the control plane's mirror as that release's archive for
+  this computer's own system, processor and, on Linux, C library (a .zip holding
+  telo.exe at its root on Windows, a .tar.gz elsewhere), held to the SHA-256 the signed
+  release lists, and kept as runtimes/<sha256>/ in the agent's state directory
+  (agent/runtimes/ of telo-studio-server's root) until nothing names it; the bundled
+  release is never removed. A release never fetched does not run offline: its deployment
+  fails naming the version and that it is fetched once, through the control plane."

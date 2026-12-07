@@ -1,0 +1,12 @@
+units:
+  apps/control-plane: Added
+body: "A control plane serves one generation of the agent protocol and the routes an
+  agent needs to move itself outside it: /agent/docker.sh (formerly
+  /agent/v1/deploy-agent.sh), /agent/install.sh (served once a release lists the file)
+  and /agent/download/telo-agent-<version>-linux-<arch>.tar (formerly
+  /agent/v1/images/deploy-agent), whose archive now begins with the platform's manifest
+  so a reader holds every blob to the digest the release signed. An agent path of
+  another generation is 404 feature_unsupported naming the control plane's release. The
+  install and upgrade of a machine whose agent was installed before the rename keep that
+  agent's state where it is, read its environment under the new names, and replace its
+  container."

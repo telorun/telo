@@ -1,0 +1,43 @@
+[package]
+# OS process containment: every child a long-lived owner starts ends with the owner, however the owner dies.
+# A Job Object per child on Windows; a process group per child and one keeper process per owner on Linux and
+# macOS. Linked by the agent's host driver and by the session supervisor. No Node twin: its owners are Rust
+# programs. Versioned by nothing of its own: it ships inside the executables that link it.
+name = "telo-process-containment"
+version = "0.0.0"
+license-file = "../../LICENSE"
+edition = "2021"
+publish = false
+description = "Telo process containment: spawn a child whose whole process tree ends when its owner ends — a Job Object per child on Windows, a process group and a keeper on Linux and macOS."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+tokio = { version = "1", default-features = false, features = ["process"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["event", "process", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["io-util", "process", "rt", "signal", "time"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1", default-features = false, features = ["process", "std"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+# One executable that is the test, the owner it kills, the owner's keeper and the processes it contains.
+[[test]]
+name = "containment"
+harness = false

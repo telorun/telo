@@ -1,0 +1,12 @@
+units:
+  apps/agent: Added
+body: "Sessions on the kubernetes driver get session containers: with
+  `sessions.containers.max` above 0 each session is served a container engine on the
+  agent's relay, its runs given `TELO_HOST_CONTAINER_ENGINE_URL=tcp://<relay
+  ClusterIP>:<port>` and a token of the session's own. The relay tells sessions apart by
+  the app slot pod a request comes from; the session agent's slot is refused. Each
+  container is a bare pod under the namespace's `restricted` standard: as the numeric
+  user other than 0 its `User` names, else `sessions.user`, else 1000, with every
+  capability dropped — a `User` that is a name or root is refused (400), so an image
+  that runs only as root does not run on this driver. The chart's relay NetworkPolicy
+  now admits `deploy.telo.run/role: session-slot` pods of session namespaces."

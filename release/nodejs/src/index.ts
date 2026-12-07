@@ -181,7 +181,7 @@ export {
   stampPathDependencyRequirements,
 } from "./adapters/cargo.js";
 export { DOCKERFILE, dockerAdapter } from "./adapters/docker.js";
-export { CHART_YAML, helmAdapter, stampChartVersion } from "./adapters/helm.js";
+export { CHART_YAML, helmAdapter, readFileDependencies, stampChartVersion, stampFileDependencyVersions } from "./adapters/helm.js";
 export {
   PYPI_LOCKFILES,
   PYPROJECT_TOML,

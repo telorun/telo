@@ -12,24 +12,51 @@ export { openUrlPort } from "./open-url-port.js";
 export type JsonSchema = Record<string, unknown>;
 
 /** The shape of one frame on a kernel's debug stream, which the debug wire
- *  format (`@telorun/debug-wire`) owns. A runner relays it unjudged, so the
- *  protocol only needs its outline; a consumer that reads frames passes its own
- *  frame type to {@link RunEvent}. */
+ *  format (`@telorun/debug-wire`) owns. A front relays it unjudged at
+ *  `GET /v1/sessions/:id/apps/:app/debug`, so the protocol only needs its
+ *  outline. */
 export type DebugFrameShape = { kind?: string; timestamp: string; [key: string]: unknown };
 
 // ---- Errors -----------------------------------------------------------------
 
-/** The body of every refusal: `error` is the machine code, `message` the
- *  runner's words. A refusal may carry more members beside them. */
-export interface RunnerError {
-  error: string;
+/** A refusal member by member: where it is wrong and why. */
+export interface ProblemError {
+  /** A JSON Pointer beginning `/body`, `/query/<name>` or `/path/<parameter>`. */
+  pointer: string;
+  code: string;
   message: string;
-  [extra: string]: unknown;
+}
+
+/** The body of every refusal, served as `application/problem+json` (RFC 9457)
+ *  and the deploy protocol's `Problem`. Clients read `code`, never `type` or
+ *  `title`; a code may add extension members. */
+export interface Problem {
+  type: string;
+  title: string;
+  status: number;
+  code: string;
+  detail?: string;
+  errors?: ProblemError[];
+  [extension: string]: unknown;
+}
+
+/** `409 session_exists`: the owner's session of that workspace. */
+export interface SessionExistsProblem extends Problem {
+  code: "session_exists";
+  sessionId: string;
+}
+
+/** `telo_version_unavailable`: the named telo version cannot be had. */
+export interface TeloVersionUnavailableProblem extends Problem {
+  code: "telo_version_unavailable";
+  app: string;
+  version: string;
+  reason: string;
 }
 
 /** `428 terms_required`: the runner's current terms, to accept and retry. */
-export interface TermsRequiredBody {
-  error: "terms_required";
+export interface TermsRequiredProblem extends Problem {
+  code: "terms_required";
   terms: RunnerTerms;
 }
 
@@ -127,6 +154,8 @@ export type PortExposure = "network" | "local";
 
 export interface PortMapping {
   port: number;
+  /** The environment variable the port number is supplied to the app through. */
+  env: string;
   /** The application protocol: an open token (`http`, `https`, `grpc`, `mqtt`, …).
    *  A runner exposes the tokens it knows and nothing else. */
   protocol: string;
@@ -155,13 +184,11 @@ export interface CreateSessionRequest {
   config?: SessionConfig;
 }
 
-/** The `201` answer to a create. `resumeSecret` is answered once, only to a
- *  create carrying no identity. */
+/** The `201` answer to a create. */
 export interface CreateSessionResponse {
   sessionId: string;
   streamUrl: string;
   createdAt: string;
-  resumeSecret?: string;
 }
 
 /** One of the caller's sessions, as `GET /v1/sessions` lists it. */
@@ -175,16 +202,6 @@ export interface SessionSummary {
 /** `GET /v1/sessions`, newest activity first. */
 export interface SessionList {
   sessions: SessionSummary[];
-}
-
-/** `POST /v1/sessions/:id/owner`. */
-export interface AdoptSessionRequest {
-  resumeSecret: string;
-}
-
-/** `POST /v1/sessions/:id/owner` answer. */
-export interface AdoptSessionResponse {
-  sessionId: string;
 }
 
 /** One app of the session document: its slot's state now. */
@@ -269,11 +286,14 @@ export interface IoTicket {
 
 export const IO_TICKET_TTL_MS = 30_000;
 
+/** The names outside the workspace contract in every direction: never listed, and refused as any segment of a read, write or delete path. */
+export const WORKSPACE_EXCLUDED_NAMES: readonly string[] = ["node_modules", ".telo", ".git"];
+
 /** Close codes of the byte channel (`GET /v1/sessions/:id/io`). */
 export const IO_CLOSE = {
   /** No `?ticket=`. */
   ticketRequired: 4401,
-  /** An origin the runner does not serve, or a ticket that is unknown, used,
+  /** An origin the front does not admit, or a ticket that is unknown, used,
    *  expired, or minted for another session or app. */
   forbidden: 4403,
   /** The session or the app is gone. */
@@ -318,6 +338,13 @@ export interface WorkspaceFileContent {
 
 // ---- Status and events ------------------------------------------------------
 
+/** A route family of a session's front: `workspace`, `io`, `debug`. An open
+ *  token; a client ignores one it does not know. */
+export type SessionFeature = string;
+
+/** An environment variable name: `^[A-Za-z_][A-Za-z0-9_]*$`. */
+export type EnvName = string;
+
 export interface RunnerEndpoint {
   host: string;
   port: number;
@@ -328,10 +355,50 @@ export interface RunnerEndpoint {
   token?: string;
 }
 
+/** Why a session's agent is unavailable. A client reads a code it does not
+ *  know as `agent_start_failed`. */
+export type AgentStatusCode =
+  | "agent_port_conflict"
+  | "agent_runtime_unavailable"
+  | "agent_start_failed"
+  | "agent_exited"
+  | "agent_unanswered";
+
+/** What is observed of the agent a session names. Its failures never fail the
+ *  session: the session runs on without it. */
+export type AgentStatus = {
+  /** Process starts after the first since the agent was last started fresh. */
+  restarts: number;
+  /** The last ending of its process, kept across a restart: exactly one member. */
+  ended?: { code: number } | { signal: string };
+} & (
+  | { state: "starting" | "available" }
+  | {
+      state: "unavailable";
+      code: AgentStatusCode;
+      /** The server's own fixed sentence for the cause, never the agent's output or machine detail: at most 1024 bytes, which is within the schema's 1024 characters. */
+      reason: string;
+    }
+);
+
 /** The SESSION's status, separate from how any one run ended. */
 export type RunStatus =
   | { kind: "starting" }
-  | { kind: "running"; endpoints?: RunnerEndpoint[]; inspectUrl?: string; agent?: RunnerEndpoint }
+  | {
+      kind: "running";
+      /** The origin of the session's front, which serves the workspace, the byte
+       *  channel and each app's debug stream. */
+      sessionUrl?: string;
+      /** What the front serves; a client uses a route at `sessionUrl` only when it
+       *  names it. */
+      sessionFeatures?: SessionFeature[];
+      endpoints?: RunnerEndpoint[];
+      inspectUrl?: string;
+      /** Present exactly when the session names an agent (on the status event). */
+      agentStatus?: AgentStatus;
+      /** The agent's endpoint, present exactly while `agentStatus.state` is `available`. */
+      agent?: RunnerEndpoint;
+    }
   | { kind: "suspended" }
   | { kind: "failed"; message: string }
   | { kind: "stopped" };
@@ -378,12 +445,11 @@ export type RunOutcomeEvent =
 export type OpenUrlReach = "port" | "public" | "unrouted" | "external";
 
 /** One event of `GET /v1/sessions/:id/events`. Clients ignore types they do
- *  not know. Workload output never travels here: it goes over the byte
- *  channel. */
-export type RunEvent<Frame = DebugFrameShape> =
+ *  not know. Workload output never travels here (it goes over the byte
+ *  channel), nor do debug frames (read at `sessionUrl`). */
+export type RunEvent =
   | { type: "status"; status: RunStatus }
   | { type: "progress"; app?: string; phase: RunPhase; message: string; done?: boolean }
-  | { type: "debug"; app: string; frame: Frame }
   | { type: "openUrl"; app: string; generation: number; url: string; reach: OpenUrlReach; port?: number }
   | ({ type: "app"; app: string } & AppState)
   | { type: "reachability"; app: string; port: number; state: ReachabilityState }

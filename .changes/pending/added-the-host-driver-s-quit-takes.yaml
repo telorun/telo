@@ -1,0 +1,6 @@
+units:
+  apps/agent: Added
+body: "The host driver's quit takes a deadline from its owner (Driver::quit and
+  Agent::run_by): each instance is stopped within the smaller of its stopSeconds and the
+  time left, and what still runs at the deadline is ended. Without a deadline, and for a
+  rollout, stop or redeploy, the full grace is honoured as before."

@@ -8,15 +8,17 @@ export {
   TUNNEL_SUBPROTOCOL,
   TUNNEL_SUBPROTOCOLS_OFFERED,
   TUNNEL_TEXT_MESSAGE_MAX_BYTES,
+  SHARE_HOSTS_MAX,
   SHARE_PORT_HEADER,
   TunnelCloseCode,
   tunnelProofUrl,
 } from "./tunnel-protocol.js";
 export {
-  assertSharePorts,
+  announcedPorts,
   encodeControlMessage,
   readClientControlMessage,
   readRelayControlMessage,
+  type AnnouncedPort,
   type ClientControlMessage,
   type ControlMessageReading,
   type RelayControlMessage,

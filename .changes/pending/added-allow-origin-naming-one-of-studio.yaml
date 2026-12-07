@@ -1,0 +1,6 @@
+units:
+  apps/studio-server: Added
+body: "`--allow-origin` naming one of Studio desktop's webview origins
+  (`tauri://localhost`, `http://tauri.localhost` and `https://tauri.localhost`) is
+  refused `origin_invalid`, since every control plane admits them; `Also admitting`
+  names only origins the flag added."

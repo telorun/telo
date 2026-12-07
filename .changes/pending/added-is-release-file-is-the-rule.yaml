@@ -1,0 +1,6 @@
+units:
+  packages/agent-protocol: Added
+body: "`is_release_file` is the rule for the release files `/agent/download/{file}`
+  serves with no credential (`checksums.txt`, `telo-agent-<version>-linux-<arch>`, the
+  proxy's and certificate client's archives); §8.1 documents them and
+  `conformance/frozen-routes.json` pins them."

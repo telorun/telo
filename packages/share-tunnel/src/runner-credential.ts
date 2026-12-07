@@ -5,8 +5,8 @@
 
 /** What the caller asks for. */
 export interface RunnerCredentialRequest {
-  /** The runner the credential is for, as the user named it. */
-  runnerUrl: string;
+  /** The resource (RFC 8707) the access token is for: the audience the server it is presented to names. */
+  resource: string;
   /**
    * The least remaining lifetime the caller needs, in milliseconds. A provider
    * holding a token that expires sooner refreshes it first.
@@ -48,7 +48,7 @@ export interface RunnerCredential {
 export type RunnerCredentialAnswer =
   | { outcome: "credential"; credential: RunnerCredential }
   /** No usable grant: the user has to sign in. Asking again cannot help until they do. */
-  | { outcome: "sign-in-required"; runnerUrl: string; command: string }
+  | { outcome: "sign-in-required"; resource: string; command: string }
   /** The provider could not answer this time (the token endpoint is unreachable, say); asking again may. */
   | { outcome: "unavailable"; message: string };
 

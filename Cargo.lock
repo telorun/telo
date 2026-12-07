@@ -1618,6 +1618,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "http-body-util"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "23169fe34a5fbcdd3f3862e78fb9b6fccd5f02a6dc6f732547005d45631ce71c"
+dependencies = [
+ "bytes",
+ "futures-core",
+ "http",
+ "http-body",
+ "pin-project-lite",
+]
+
+[[package]]
 name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3684,6 +3697,59 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
+name = "telo-agent"
+version = "0.3.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "bytes",
+ "flate2",
+ "futures-util",
+ "http-body",
+ "rcgen",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "telo-agent-protocol",
+ "telo-control-plane",
+ "telo-process-containment",
+ "telo-router",
+ "telo-sessions",
+ "telorun-application-archive",
+ "telorun-deploy-protocol",
+ "telorun-http-transport",
+ "telorun-oci-client",
+ "telorun-release-signature",
+ "tempfile",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "tracing",
+ "url",
+ "windows-sys 0.61.2",
+ "yaml-rust2",
+]
+
+[[package]]
+name = "telo-agent-protocol"
+version = "0.3.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+ "sha3",
+ "telo-agent-protocol",
+ "telorun-application-archive",
+ "telorun-deploy-protocol",
+ "telorun-http-transport",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "telo-analyzer"
 version = "0.144.0"
 dependencies = [
@@ -3723,6 +3789,8 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "flate2",
+ "futures-util",
+ "h2",
  "http-body",
  "rcgen",
  "rusqlite",
@@ -3730,7 +3798,8 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "telo-deploy-agent-protocol",
+ "telo-agent-protocol",
+ "telo-sessions",
  "telorun-application-archive",
  "telorun-deploy-protocol",
  "telorun-http-transport",
@@ -3742,56 +3811,12 @@ dependencies = [
  "tokio",
  "tokio-postgres",
  "tokio-rustls",
+ "tokio-tungstenite",
  "tracing",
  "unicode-normalization",
  "url",
  "webpki-roots",
-]
-
-[[package]]
-name = "telo-deploy-agent"
-version = "0.3.0"
-dependencies = [
- "aws-lc-rs",
- "bytes",
- "flate2",
- "http-body",
- "rcgen",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "telo-control-plane",
- "telo-deploy-agent-protocol",
- "telorun-application-archive",
- "telorun-deploy-protocol",
- "telorun-http-transport",
- "telorun-oci-client",
- "telorun-release-signature",
- "tempfile",
- "time",
- "tokio",
- "tokio-rustls",
- "tracing",
- "url",
  "yaml-rust2",
-]
-
-[[package]]
-name = "telo-deploy-agent-protocol"
-version = "0.3.0"
-dependencies = [
- "aws-lc-rs",
- "base64 0.22.1",
- "serde",
- "serde_json",
- "sha3",
- "telo-deploy-agent-protocol",
- "telorun-application-archive",
- "telorun-deploy-protocol",
- "telorun-http-transport",
- "tokio",
- "url",
 ]
 
 [[package]]
@@ -3837,15 +3862,74 @@ dependencies = [
 ]
 
 [[package]]
-name = "telo-runner-supervisor"
+name = "telo-process-containment"
+version = "0.0.0"
+dependencies = [
+ "rustix",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "telo-router"
 version = "0.0.0"
 dependencies = [
  "futures-util",
- "libc",
- "serde",
+ "rustix",
  "serde_json",
+ "socket2",
+ "telorun-http-transport",
+ "tempfile",
+ "thiserror 1.0.69",
  "tokio",
  "tokio-tungstenite",
+]
+
+[[package]]
+name = "telo-sessions"
+version = "0.0.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
+ "getrandom 0.2.17",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "rustix",
+ "serde",
+ "serde_json",
+ "socket2",
+ "telo-process-containment",
+ "telo-sessions",
+ "tempfile",
+ "time",
+ "tokio",
+ "tokio-tungstenite",
+ "url",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "telo-studio-server"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "serde",
+ "serde_json",
+ "telo-agent",
+ "telo-agent-protocol",
+ "telo-control-plane",
+ "telo-router",
+ "telo-sessions",
+ "telorun-deploy-protocol",
+ "telorun-http-transport",
+ "telorun-release-signature",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -3926,6 +4010,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "rustls",
+ "serde_json",
  "tempfile",
  "thiserror 1.0.69",
  "tokio",

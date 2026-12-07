@@ -40,20 +40,27 @@ pub fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name)?.to_str().ok()
 }
 
-/// What a route asks a client without a credential for: exactly one challenge, of the route's own scheme.
+/// What a route asks a client without a credential for: the challenges of the route's own schemes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Challenge {
     /// A token, sent as it is.
     Bearer,
+    /// A deploy token, or an access token bound to a DPoP proof: the deploy generation.
+    BearerOrDpop,
     /// A user name and a password: an agent's id and secret, or a token under any other name.
     Basic,
+    /// An account's access token bound to a DPoP proof alone: the runner protocol, where no deploy token holds a
+    /// session.
+    Dpop,
 }
 
 impl Challenge {
     pub fn header(self) -> &'static str {
         match self {
             Self::Bearer => "Bearer realm=\"telo-deploy\"",
+            Self::BearerOrDpop => "Bearer realm=\"telo-deploy\", DPoP algs=\"ES256\"",
             Self::Basic => "Basic realm=\"telo-deploy\"",
+            Self::Dpop => "DPoP algs=\"ES256\"",
         }
     }
 }
@@ -79,7 +86,10 @@ impl Outgoing {
         let body = serde_json::to_vec(refusal.document()).unwrap_or_default();
         let mut answer = Self::empty(refusal.status_code()).header(CONTENT_TYPE, PROBLEM_MEDIA_TYPE).body(body);
         if answer.status == 401 {
-            answer = answer.header(WWW_AUTHENTICATE, challenge.header());
+            answer = answer.header(WWW_AUTHENTICATE, refusal.challenge_given().unwrap_or(challenge.header()));
+        }
+        for (name, value) in refusal.headers() {
+            answer = answer.header(HeaderName::from_static(name), value.clone());
         }
         if let Some(seconds) = refusal.retry_after() {
             answer = answer.header(RETRY_AFTER, seconds.to_string());

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The native dependencies of the programs built for musl.
+ * The native dependencies of the programs built for glibc, musl, Windows and macOS.
  *
  * Each is one static executable whose only C is listed here, and whose one crypto
  * library is aws-lc: a second one, or a crate that begins to compile C, arrives
@@ -18,13 +18,36 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** Each program, and the crates of its tree that may compile C. */
 const PROGRAMS = {
   "telo-control-plane": ["aws-lc-sys", "libsqlite3-sys"],
-  "telo-deploy-agent": ["aws-lc-sys"],
+  "telo-agent": ["aws-lc-sys"],
+  "telo-sessions": ["aws-lc-sys"],
+  "telo-router": [],
+  "telo-studio-server": ["aws-lc-sys", "libsqlite3-sys"],
 };
 
-const TARGETS = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"];
+const TARGETS = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-unknown-linux-musl",
+  "aarch64-unknown-linux-musl",
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+  "x86_64-apple-darwin",
+  "aarch64-apple-darwin",
+];
 
-/** Other crypto and TLS libraries. */
-const REFUSED = /^(ring|openssl|openssl-sys|openssl-src|boring|boring-sys|native-tls|mbedtls.*|aws-lc-fips-sys)$/;
+/** Other crypto and TLS libraries, and the pure-Rust signature, key-agreement and cipher crates that
+ *  would be a second one. A digest crate a protocol crate brings (a WebSocket's SHA-1) is not refused. */
+const REFUSED = new RegExp(
+  "^(ring|openssl|openssl-sys|openssl-src|boring|boring-sys|native-tls|mbedtls.*|aws-lc-fips-sys" +
+    "|p256|p384|p521|k256|ecdsa|elliptic-curve|rsa|ed25519-dalek|x25519-dalek|aes-gcm|chacha20poly1305)$",
+);
+
+/** Refused crates a program already carries, through `telorun-release-signature`. Nothing else may join the list. */
+const EXEMPT = {
+  "telo-control-plane": ["ed25519-dalek"],
+  "telo-agent": ["ed25519-dalek"],
+  "telo-studio-server": ["ed25519-dalek"],
+};
 
 /** Declares `links` to hand its build's metadata on, and compiles nothing: what it stands on is listed. */
 const METADATA_ONLY = new Set(["aws-lc-rs"]);
@@ -53,8 +76,9 @@ for (const target of TARGETS) {
         .filter(({ dep_kinds }) => dep_kinds.some(({ kind }) => kind === "build"))
         .map(({ pkg }) => nameOf.get(pkg))
         .filter((dependency) => COMPILERS.has(dependency));
-      if (REFUSED.test(name)) problems.push(`${program} (${target}): ${name} ${version} is refused; aws-lc is the one crypto library`);
-      else if ((compilers.length > 0 || (links && !METADATA_ONLY.has(name))) && !allowed.includes(name)) {
+      if (REFUSED.test(name)) {
+        if (!(EXEMPT[program] ?? []).includes(name)) problems.push(`${program} (${target}): ${name} ${version} is refused; aws-lc is the one crypto library`);
+      } else if ((compilers.length > 0 || (links && !METADATA_ONLY.has(name))) && !allowed.includes(name)) {
         problems.push(`${program} (${target}): ${name} ${version} brings native code (${links ? `links ${links}` : `its build uses ${compilers.join(", ")}`}) and is not listed`);
       }
     }

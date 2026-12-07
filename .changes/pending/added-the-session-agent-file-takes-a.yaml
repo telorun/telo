@@ -1,0 +1,5 @@
+units:
+  apps/control-plane: Added
+body: The session agent file takes a required `portEnv`, the variable the agent is given
+  its port through; the running status carries the agent endpoint only while the
+  session's front reports the agent running.

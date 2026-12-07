@@ -1,0 +1,11 @@
+units:
+  apps/control-plane: Added
+body: "The Studio host is protected like the control plane's own: no other target's
+  intermediate may sign for it, no other target may hold it as a base domain, and a
+  Studio URL on the control plane's host at another port refuses the start. A start is
+  refused while a target of another machine holds the control plane's or Studio's host
+  as a base domain, or an environment, session, share or edge already holds the first
+  label of either; an intermediate is signed again when the Studio URL or address
+  changes what it must exclude. At most 32 origins may be listed and 20 named by a host,
+  so a session front can always be sent every admitted origin. A target name cut from
+  the host name never ends in a hyphen."

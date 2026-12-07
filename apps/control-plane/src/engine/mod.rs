@@ -5,6 +5,7 @@
 //! first, with a token that grows, and what it answers is written under that token.
 
 pub mod apply;
+pub mod building;
 pub mod contract_check;
 pub mod outcome;
 pub mod preparation;

@@ -1,0 +1,9 @@
+units:
+  cli: Added
+body: "`telo run` as the desktop host reads the host value `TELO_HOST_DESKTOP_STATE_DIR`
+  when supplied, as the application per-user directory as a whole: the single-instance
+  lock, the app origin port, the webview store (on macOS too), window-state.json and
+  secret-seed live in desktop-host/ beneath it and the kernel state defaults to state/
+  beneath it (TELO_HOST_STATE_DIR still wins), so a run given its own directory never
+  meets the lock, origin, storage, seed or state of the installed app. Unset, nothing
+  changes. The webview helper Helper.Init takes an optional dataStoreName."

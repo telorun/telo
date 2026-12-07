@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use telo_deploy_agent_protocol::bounds::ENROLL_BYTES;
-use telo_deploy_agent_protocol::{
+use telo_agent_protocol::bounds::ENROLL_BYTES;
+use telo_agent_protocol::{
     check_sealing_key, read_enroll_request, settings_schema, EnrollRequest, EnrollResponse, EnrolledTarget, Generations,
 };
 use telorun_deploy_protocol::shapes::{Principal, PrincipalType};
@@ -175,5 +175,8 @@ async fn take_facts(tx: &Tx<'_>, target: &TargetRow, request: &EnrollRequest) ->
         values![&request.facts.driver.name, facts, tx.now, &target.id],
     )
     .await?;
-    Ok(())
+    let before: serde_json::Value =
+        target.facts_json.as_deref().map(serde_json::from_str).transpose()?.unwrap_or_default();
+    let after = serde_json::to_value(&request.facts.edge)?;
+    crate::model::forwards::take_edge(tx, &target.id, &before["edge"], &after).await
 }

@@ -1,0 +1,9 @@
+units:
+  apps/agent: Added
+body: "A session's agent never fails or holds back its session: its telo not had here,
+  its secrets not opening, its slot or image failing, or a front that runs no agent is
+  said to the control plane and tried again at every reconcile, the apps driven
+  meanwhile. The front starts its process again after 1 s doubling to 300 s with up to
+  20 % jitter, is told the port it listens on, and says once it answers there
+  (`available`) or has not for 60 s (`unavailable`); in a cluster the session's
+  NetworkPolicy `agent` admits the front to that port."

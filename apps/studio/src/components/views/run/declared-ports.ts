@@ -48,8 +48,8 @@ export function resolveDeclaredPorts(
     if (!Number.isInteger(port) || port < 1 || port > 65535) continue;
     out.push(
       entry.transport !== undefined && entry.exposure !== undefined
-        ? { port, protocol: entry.protocol, transport: entry.transport, exposure: entry.exposure }
-        : legacySessionPort(port, entry.protocol),
+        ? { port, env: entry.envVar, protocol: entry.protocol, transport: entry.transport, exposure: entry.exposure }
+        : legacySessionPort(port, entry.envVar, entry.protocol),
     );
   }
   return out;

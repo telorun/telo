@@ -638,15 +638,14 @@ jobs:
   # the release moved, built from the publication tag once the artifact check
   # passed; a candidate's under its unit's `-rc.<k>`, moving no pointer. A release
   # that did not move the CLI builds them on the branch's last released telo. After
-  # the kernel images their bases and the k8s-runner's session default name. An app
-  # image's `latest` moves only forward.
+  # the kernel images their bases. An app image's `latest` moves only forward.
   docker-apps:
     name: Publish app Docker images
     needs: [release, publication, artifact-check, docker-kernel]
     if: >-
       ${{ always() && needs.artifact-check.result == 'success' &&
       (needs.docker-kernel.result == 'success' || needs.docker-kernel.result == 'skipped') }}
-    # The k8s-runner CHART job's `packages: write` has to be granted here as well —
+    # The charts job's `packages: write` has to be granted here as well —
     # without it the helm push 403s on the release path only, where nothing else
     # exercises it.
     permissions:
@@ -716,6 +715,29 @@ jobs:
       TELO_RELEASE_SIGNING_KEY: ${{ secrets.TELO_RELEASE_SIGNING_KEY }}
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+
+  # The Studio server's release, `apps/studio-server@<version>`, whenever the release moved the unit: its
+  # executables for macOS, Linux and Windows, the installers `telo.sh/studio.sh` and `studio.ps1` and the
+  # GitHub release, built from the publication tag once the artifact check passed. It bundles this run's telo
+  # release once that is signed, else the newest final one.
+  studio-server:
+    name: Studio server
+    needs: [release, publication, artifact-check, cli-standalone]
+    if: >-
+      ${{ always() && needs.artifact-check.result == 'success' &&
+      contains(fromJSON(needs.release.outputs.units).*.key, 'apps/studio-server') &&
+      (needs.cli-standalone.result == 'success' || needs.cli-standalone.result == 'skipped') }}
+    permissions:
+      contents: write # zizmor: ignore[excessive-permissions] the called jobs create the Studio server's release
+      packages: read # the called job reads the telo release artifact
+    uses: $/.github/workflows/studio-server-release.yml
+    with:
+      ref: ${{ needs.publication.outputs.tag }}
+      units: ${{ needs.release.outputs.units }}
+      telo: ${{ needs.cli-standalone.result == 'success' && needs.release.outputs.version || '' }}
+    secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
 

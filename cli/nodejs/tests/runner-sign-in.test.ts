@@ -6,23 +6,19 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { runSharesList } from "../src/commands/shares.js";
 import { Output, installOutput } from "../src/output.js";
-import { defaultCliServices, signInCommand } from "../src/share/cli-services.js";
 import { takeLockFile } from "../src/lock-file.js";
 import { CredentialsFile, CREDENTIALS_FILE, CREDENTIALS_VERSION, type CredentialsDocument, type SignInRecord } from "../src/sign-in/credentials-file.js";
-import { runnerIdentityMismatch } from "../src/sign-in/runner-identity.js";
-import { prefersDeviceCode, RunnerSignIn, type SignInCredentialAnswer } from "../src/sign-in/runner-sign-in.js";
+import { controlPlaneIdentityProblem } from "../src/sign-in/runner-identity.js";
+import { prefersDeviceCode, RunnerSignIn } from "../src/sign-in/runner-sign-in.js";
 import type { SignInEvent } from "../src/sign-in/authorization-flows.js";
-import { FakeRunner, runnerIdentity } from "./__fixtures__/share/fake-runner.js";
+import { runnerIdentity } from "./__fixtures__/share/fake-runner.js";
 import { FakeAccounts, verifyProof } from "./__fixtures__/sign-in/fake-accounts.js";
 
-const LIMITS = { maxPerOwner: 10, maxConnectedPerOwner: 3, retentionSeconds: 604800 };
 const CLOUD = "https://cloud.acme.test/api";
 
 let directory: string;
 let accounts: FakeAccounts;
-let runner: FakeRunner;
 let stderr: string[];
 let restoreOutput: () => void;
 const savedEnv = new Map<string, string | undefined>();
@@ -30,11 +26,6 @@ const savedEnv = new Map<string, string | undefined>();
 beforeEach(async () => {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), "telo-sign-in-"));
   accounts = await FakeAccounts.start();
-  runner = await FakeRunner.start({
-    shares: LIMITS,
-    identity: (url) => runnerIdentity(url, accounts.url),
-    respond: (request) => (request.method === "GET" && request.url === "/v1/shares" ? { status: 200, body: { shares: [] } } : undefined),
-  });
   stderr = [];
   restoreOutput = installOutput(
     new Output({ format: "text", stdout: { write: () => true }, stderr: { write: (chunk: string) => stderr.push(chunk) }, env: {} }),
@@ -47,7 +38,6 @@ afterEach(async () => {
   for (const [name, value] of savedEnv) value === undefined ? delete process.env[name] : (process.env[name] = value);
   savedEnv.clear();
   await accounts.close();
-  await runner.close();
   fs.rmSync(directory, { recursive: true, force: true });
   process.exitCode = undefined;
 });
@@ -60,7 +50,6 @@ function engine(options: { failBrowser?: boolean } = {}): RunnerSignIn {
   return new RunnerSignIn({
     env: environment,
     directory,
-    signInCommand: (url) => signInCommand(url, environment),
     openBrowser: (url, onFailure) => {
       if (options.failBrowser) return onFailure("xdg-open exited with code 3");
       void fetch(url).then((response) => response.text());
@@ -70,10 +59,16 @@ function engine(options: { failBrowser?: boolean } = {}): RunnerSignIn {
 
 const signal = () => new AbortController().signal;
 const readStore = (): CredentialsDocument => JSON.parse(fs.readFileSync(path.join(directory, CREDENTIALS_FILE), "utf8")) as CredentialsDocument;
-const ask = (signIn: RunnerSignIn, minLifetimeMs = 30_000) => signIn.credential({ runnerUrl: runner.url, minLifetimeMs, signal: signal() });
+/** What a control plane offering `oauth` is given: a token for the Cloud API resource the grant names, else why none. */
+async function ask(signIn: RunnerSignIn, minLifetimeMs = 30_000, abort: AbortSignal = signal()) {
+  const kept = await signIn.grantCredential({ issuer: accounts.url, clientId: "telo-cli", resource: CLOUD, minLifetimeMs, signal: abort });
+  if (kept === undefined) return { outcome: "sign-in-required" as const };
+  if (kept.kind === "problem") return { outcome: kept.unavailable ? ("unavailable" as const) : ("sign-in-required" as const), message: kept.message };
+  return { outcome: "credential" as const, credential: { accessToken: kept.accessToken } };
+}
 
 async function signedIn(signIn = engine()): Promise<RunnerSignIn> {
-  await signIn.login({ runnerUrl: runner.url, signal: signal(), onEvent: () => {} });
+  await signIn.login({ signal: signal(), onEvent: () => {} });
   return signIn;
 }
 
@@ -85,16 +80,16 @@ function setProcessEnv(values: Record<string, string>): void {
 }
 
 describe("telo's sign-in to accounts", () => {
-  it("signs in through the browser with one grant naming the Cloud API and the runner, kept in a 0600 file", async () => {
+  it("signs in through the browser with one grant naming the Cloud API, kept in a 0600 file", async () => {
     const events: SignInEvent[] = [];
-    const status = await engine().login({ runnerUrl: runner.url, signal: signal(), onEvent: (event) => events.push(event) });
+    const status = await engine().login({ signal: signal(), onEvent: (event) => events.push(event) });
 
     expect(status).toEqual({
       ok: true,
       signedIn: true,
       issuer: accounts.url,
       account: { sub: "usr_alice", username: "alice" },
-      resources: { cloud: CLOUD, runner: runner.url },
+      resources: { cloud: CLOUD },
       verified: true,
     });
     expect(events.map((event) => event.type)).toEqual(["browser"]);
@@ -103,7 +98,7 @@ describe("telo's sign-in to accounts", () => {
       client_id: "telo-cli",
       response_type: "code",
       code_challenge_method: "S256",
-      resource: [CLOUD, runner.url],
+      resource: [CLOUD],
       dpop_jkt: accounts.grants[0]!.jkt,
     });
     expect(String(authorization!.redirect_uri)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
@@ -115,8 +110,8 @@ describe("telo's sign-in to accounts", () => {
 
     const record = readStore().signIns[accounts.url]!;
     expect(readStore().version).toBe(1);
-    expect(record).toMatchObject({ clientId: "telo-cli", refreshToken: accounts.grants[0]!.refreshToken, resources: { cloud: CLOUD, runner: runner.url } });
-    expect(Object.keys(record.accessTokens)).toEqual([runner.url]);
+    expect(record).toMatchObject({ clientId: "telo-cli", refreshToken: accounts.grants[0]!.refreshToken, resources: { cloud: CLOUD, runner: CLOUD } });
+    expect(Object.keys(record.accessTokens)).toEqual([CLOUD]);
     expect(Object.keys(record.account)).toEqual(["sub", "username"]);
     expect(fs.readFileSync(path.join(directory, CREDENTIALS_FILE), "utf8")).not.toMatch(/email|"name"/);
     if (process.platform !== "win32") {
@@ -128,16 +123,13 @@ describe("telo's sign-in to accounts", () => {
   it("keeps the subject alone when the ID token names no preferred_username", async () => {
     await accounts.close();
     accounts = await FakeAccounts.start({ account: { sub: "usr_bob" } });
-    await runner.close();
-    runner = await FakeRunner.start({ shares: LIMITS, identity: (url) => runnerIdentity(url, accounts.url) });
-    const status = await engine().login({ runnerUrl: runner.url, signal: signal(), onEvent: () => {} });
+    const status = await engine().login({ signal: signal(), onEvent: () => {} });
     expect(status.account).toEqual({ sub: "usr_bob", username: null });
   });
 
   it("falls back to a device code, bound to the key, when the browser cannot be opened", async () => {
     const events: SignInEvent[] = [];
     await engine({ failBrowser: true }).login({
-      runnerUrl: runner.url,
       signal: signal(),
       onEvent: (event) => {
         events.push(event);
@@ -145,7 +137,7 @@ describe("telo's sign-in to accounts", () => {
       },
     });
     expect(events.map((event) => event.type)).toEqual(["browser", "browser-failed", "device-code"]);
-    expect(accounts.deviceAuthorizations[0]).toMatchObject({ client_id: "telo-cli", resource: [CLOUD, runner.url], dpop_jkt: accounts.grants[0]!.jkt });
+    expect(accounts.deviceAuthorizations[0]).toMatchObject({ client_id: "telo-cli", resource: CLOUD, dpop_jkt: accounts.grants[0]!.jkt });
     expect(readStore().signIns[accounts.url]!.refreshToken).toBe(accounts.grants[0]!.refreshToken);
   });
 
@@ -158,63 +150,37 @@ describe("telo's sign-in to accounts", () => {
     expect(prefersDeviceCode({}, "darwin")).toBe(false);
   });
 
-  it("refuses to sign in for a runner whose advertised identity names another, before accounts is asked", async () => {
-    await runner.close();
-    runner = await FakeRunner.start({ identity: (url) => runnerIdentity(url.replace("127.0.0.1", "localhost"), accounts.url) });
-    const login = engine().login({ runnerUrl: runner.url, signal: signal(), onEvent: () => {} });
-    await expect(login).rejects.toMatchObject({
-      code: "ERR_RUNNER_IDENTITY_MISMATCH",
-      message: `${runner.url} identifies as ${runner.url.replace("127.0.0.1", "localhost")}; a sign-in is sent only to the runner it names`,
-    });
-    expect(accounts.authorizations).toEqual([]);
-  });
-
-  it("words each way a runner's identity can disagree", () => {
+  it("words each way a control plane's identity can disagree with its discovery", () => {
     const url = "https://runner.acme.test";
     const issuer = "https://accounts.acme.test";
-    expect(runnerIdentityMismatch(url, runnerIdentity("HTTPS://Runner.Acme.Test:443/", issuer), issuer)).toBeUndefined();
-    expect(runnerIdentityMismatch(url, undefined, issuer)).toBe(`${url} advertises no identity`);
-    expect(runnerIdentityMismatch(url, runnerIdentity("https://other.acme.test", issuer), issuer)).toBe(
-      `${url} identifies as https://other.acme.test; a sign-in is sent only to the runner it names`,
+    expect(controlPlaneIdentityProblem(url, runnerIdentity("HTTPS://Runner.Acme.Test:443/", issuer), issuer)).toBeUndefined();
+    expect(controlPlaneIdentityProblem(url, undefined, issuer)).toBe(`${url} advertises no identity for its runner protocol`);
+    expect(controlPlaneIdentityProblem(url, runnerIdentity("https://other.acme.test", issuer), issuer)).toBe(
+      `${url} identifies its runner protocol as https://other.acme.test; a token is sent only to the address it was asked for`,
     );
-    expect(runnerIdentityMismatch(url, runnerIdentity(url, "https://id.other.test"), issuer)).toBe(
-      `${url} accepts sign-ins from https://id.other.test, not ${issuer} (TELO_ACCOUNTS_URL)`,
+    expect(controlPlaneIdentityProblem(url, runnerIdentity(url, "https://id.other.test"), issuer)).toBe(
+      `${url} accepts sign-ins from https://id.other.test, not ${issuer}, the issuer its own discovery names`,
     );
-    expect(runnerIdentityMismatch(url, { ...runnerIdentity(url, issuer), dpop_signing_alg_values_supported: ["EdDSA"] }, issuer)).toBe(
+    expect(controlPlaneIdentityProblem(url, { ...runnerIdentity(url, issuer), dpop_signing_alg_values_supported: ["EdDSA"] }, issuer)).toBe(
       `${url} accepts no DPoP key telo signs with (ES256)`,
     );
   });
 
-  it("gives telo shares a DPoP-bound runner token, every request proved by the stored key", async () => {
+  it("gives a control plane a DPoP-bound token for the grant's resource, each proof made by the stored key", async () => {
     const signIn = await signedIn();
-    // Built before the environment names the issuer, as the composition root is before an .env file applies.
-    const services = { ...defaultCliServices(), credentials: signIn };
-    setProcessEnv({ TELO_ACCOUNTS_URL: accounts.url });
-    await runSharesList({ runner: runner.url }, services);
-    await runSharesList({ runner: runner.url }, services);
-
-    const token = readStore().signIns[accounts.url]!.accessTokens[runner.url]!.token;
-    const listed = runner.requests.filter((request) => request.url === "/v1/shares");
-    expect(listed).toHaveLength(2);
-    const proofs = listed.map((request) => {
-      expect(request.headers.authorization).toBe(`DPoP ${token}`);
-      return verifyProof(String(request.headers.dpop), `${runner.url}/v1/shares`, token);
-    });
+    const kept = await signIn.grantCredential({ issuer: accounts.url, clientId: "telo-cli", resource: CLOUD, minLifetimeMs: 30_000, signal: signal() });
+    expect(kept?.kind).toBe("credential");
+    if (kept?.kind !== "credential") return;
+    expect(kept.accessToken).toBe(readStore().signIns[accounts.url]!.accessTokens[CLOUD]!.token);
+    const proofs = [1, 2].map(() => verifyProof(kept.proof({ htm: "GET", htu: "https://cp.acme.test/runner/v1/shares", nonce: "n-1" }), "https://cp.acme.test/runner/v1/shares", kept.accessToken));
     expect(proofs.map((proof) => proof?.jkt)).toEqual([accounts.grants[0]!.jkt, accounts.grants[0]!.jkt]);
+    expect(proofs.map((proof) => proof?.nonce)).toEqual(["n-1", "n-1"]);
     expect(proofs[0]!.payload.jti).not.toBe(proofs[1]!.payload.jti);
-    expect(process.exitCode).toBeUndefined();
   });
 
-  it("answers a runner the grant does not cover with the sign-in it would need", async () => {
+  it("answers nothing for a resource the grant does not name", async () => {
     const signIn = await signedIn();
-    const other = await FakeRunner.start({ shares: LIMITS, identity: (url) => runnerIdentity(url, accounts.url) });
-    setProcessEnv({ TELO_ACCOUNTS_URL: accounts.url });
-    await runSharesList({ runner: other.url }, { ...defaultCliServices(), credentials: signIn });
-    await other.close();
-    expect(stderr.join("")).toContain(
-      `ERR_RUNNER_SIGN_IN_REQUIRED: the sign-in at ${accounts.url} covers ${runner.url}, not ${other.url}\n  run: telo auth login --runner ${other.url}\n`,
-    );
-    expect(other.requests.map((request) => request.url)).toEqual(["/v1/capabilities"]);
+    expect(await signIn.grantCredential({ issuer: accounts.url, clientId: "telo-cli", resource: "https://other.acme.test", minLifetimeMs: 30_000, signal: signal() })).toBeUndefined();
   });
 
   it("leaves the old file or the new one when a write is killed", async () => {
@@ -248,7 +214,7 @@ describe("telo's sign-in to accounts", () => {
 
     expect(accounts.refreshes).toBe(1);
     expect(accounts.replays).toBe(0);
-    const token = readStore().signIns[accounts.url]!.accessTokens[runner.url]!.token;
+    const token = readStore().signIns[accounts.url]!.accessTokens[CLOUD]!.token;
     expect(answers.map((answer) => (answer.outcome === "credential" ? answer.credential.accessToken : answer.outcome))).toEqual(Array(10).fill(token));
     expect(readStore().signIns[accounts.url]!.refreshToken).toBe(accounts.grants[0]!.refreshToken);
     expect(fs.existsSync(path.join(directory, `${CREDENTIALS_FILE}.lock`))).toBe(false);
@@ -275,13 +241,13 @@ describe("telo's sign-in to accounts", () => {
     accounts.revokeGrant(accounts.grants[0]!);
     const answer = await ask(engine());
 
-    expect(answer).toMatchObject({ outcome: "sign-in-required", runnerUrl: runner.url, command: `telo auth login --runner ${runner.url}` });
+    expect(answer).toMatchObject({ outcome: "sign-in-required" });
     expect(readStore().signIns).toEqual({});
   });
 
   it("picks up a sign-in another process wrote, on the next call", async () => {
     const running = engine();
-    const before: SignInCredentialAnswer = await ask(running);
+    const before = await ask(running);
     expect(before.outcome).toBe("sign-in-required");
     await signedIn(engine());
     const after = await ask(running);
@@ -296,7 +262,7 @@ describe("telo's sign-in to accounts", () => {
 
     accounts.revokeGrant(accounts.grants[0]!);
     const status = await signIn.status({ signal: signal() });
-    expect(status).toMatchObject({ ok: false, signedIn: false, account: null, verified: false, problem: { code: "ERR_RUNNER_SIGN_IN_REQUIRED" } });
+    expect(status).toMatchObject({ ok: false, signedIn: false, account: null, verified: false, problem: { code: null } });
     expect(readStore().signIns).toEqual({});
   });
 
@@ -331,7 +297,7 @@ describe("telo's sign-in to accounts", () => {
     const rotated = readStore().signIns[accounts.url]!.refreshToken;
     expect(rotated).not.toBe(first);
 
-    const status = await signIn.login({ runnerUrl: runner.url, signal: signal(), onEvent: () => {} });
+    const status = await signIn.login({ signal: signal(), onEvent: () => {} });
 
     expect(status.problem).toBeUndefined();
     expect(accounts.revocations).toEqual([rotated]);
@@ -342,7 +308,7 @@ describe("telo's sign-in to accounts", () => {
   it("signs in anyway, with a warning, when the sign-in it replaced cannot be revoked", async () => {
     const signIn = await signedIn();
     accounts.revokeStatus = 503;
-    const status = await signIn.login({ runnerUrl: runner.url, signal: signal(), onEvent: () => {} });
+    const status = await signIn.login({ signal: signal(), onEvent: () => {} });
 
     expect(status).toMatchObject({ ok: true, signedIn: true, verified: true, problem: { code: "ERR_SIGN_IN_REVOKE_FAILED" } });
     expect(status.problem!.message).toBe(
@@ -359,7 +325,7 @@ describe("telo's sign-in to accounts", () => {
     accounts.refreshDelayMs = 150;
     accounts.reuseWindowMs = 0;
     const gaveUp = new AbortController();
-    const asked = signIn.credential({ runnerUrl: runner.url, minLifetimeMs: 30_000, signal: gaveUp.signal });
+    const asked = ask(signIn, 30_000, gaveUp.signal);
     setTimeout(() => gaveUp.abort(new Error("gave up")), 40);
     await expect(asked).rejects.toThrow("gave up");
 
@@ -392,33 +358,22 @@ describe("telo's sign-in to accounts", () => {
     const signIn = new RunnerSignIn({
       env: environment,
       directory,
-      signInCommand: (url) => signInCommand(url, environment),
       openBrowser: (url) => void fetch(url).then((response) => response.text()),
     });
     environment.TELO_ACCOUNTS_URL = accounts.url;
     expect(signIn.issuer).toBe(accounts.url);
-    await signIn.login({ runnerUrl: runner.url, signal: signal(), onEvent: () => {} });
+    await signIn.login({ signal: signal(), onEvent: () => {} });
     expect(Object.keys(readStore().signIns)).toEqual([accounts.url]);
-  });
-
-  it("sends the runner's own spelling of its resource, as advertised", async () => {
-    await runner.close();
-    runner = await FakeRunner.start({ shares: LIMITS, identity: (url) => runnerIdentity(`${url}/`, accounts.url) });
-    await engine().login({ runnerUrl: runner.url, signal: signal(), onEvent: () => {} });
-    expect(accounts.authorizations[0]!.resource).toEqual([CLOUD, `${runner.url}/`]);
-    expect(readStore().signIns[accounts.url]!.resources.runner).toBe(`${runner.url}/`);
-    expect((await ask(engine())).outcome).toBe("credential");
   });
 
   it("refuses a login before asking accounts when the store cannot be read", async () => {
     fs.writeFileSync(path.join(directory, CREDENTIALS_FILE), "{ not json");
-    await expect(engine().login({ runnerUrl: runner.url, signal: signal(), onEvent: () => {} })).rejects.toThrow(/not valid JSON/);
+    await expect(engine().login({ signal: signal(), onEvent: () => {} })).rejects.toThrow(/not valid JSON/);
     expect(accounts.authorizations).toEqual([]);
   });
 
   it("revokes a grant it could not store, and says so", async () => {
     const login = engine().login({
-      runnerUrl: runner.url,
       signal: signal(),
       onEvent: () => fs.writeFileSync(path.join(directory, CREDENTIALS_FILE), "{ not json"),
     });
@@ -433,7 +388,6 @@ describe("telo's sign-in to accounts", () => {
   it("says where a grant it could neither store nor revoke stays valid", async () => {
     accounts.revokeStatus = 503;
     const login = engine().login({
-      runnerUrl: runner.url,
       signal: signal(),
       onEvent: () => fs.writeFileSync(path.join(directory, CREDENTIALS_FILE), "{ not json"),
     });
@@ -452,9 +406,8 @@ describe("telo's sign-in to accounts", () => {
       return fetch(input, init);
     };
     const environment = env();
-    const signIn = new RunnerSignIn({ env: environment, directory, signInCommand: (url) => signInCommand(url, environment), fetch: flaky });
+    const signIn = new RunnerSignIn({ env: environment, directory, fetch: flaky });
     const status = await signIn.login({
-      runnerUrl: runner.url,
       deviceCode: true,
       signal: signal(),
       onEvent: (event) => {
@@ -473,7 +426,7 @@ describe("telo's sign-in to accounts", () => {
       if (String(input).endsWith("/oauth2/revoke")) cancel.abort(new Error("cancelled"));
       return fetch(input, init);
     };
-    const signIn = new RunnerSignIn({ env: environment, directory, signInCommand: (url) => signInCommand(url, environment), fetch: cancelling });
+    const signIn = new RunnerSignIn({ env: environment, directory, fetch: cancelling });
     const result = await signIn.logout({ signal: cancel.signal });
 
     expect(result.outcome).toBe("revoke-failed");
@@ -520,7 +473,7 @@ describe("telo's sign-in to accounts", () => {
       clientId: "telo-cli",
       dpopKey: { kty: "EC", crv: "P-256", x: "x", y: "y", d: "d" },
       refreshToken,
-      resources: { cloud: CLOUD, runner: "https://runner.acme.test" },
+      resources: { cloud: CLOUD, runner: CLOUD },
       account: { sub: "usr_alice", username: null },
       accessTokens: {},
       signedInAt: new Date(0).toISOString(),

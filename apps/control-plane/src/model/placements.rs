@@ -49,7 +49,27 @@ pub struct Facts {
     pub limits: Option<Map<String, Value>>,
     /// Where another machine's edge reaches this one's; none where it runs none.
     #[serde(default)]
-    pub edge: Option<telo_deploy_agent_protocol::EdgeEndpoint>,
+    pub edge: Option<telo_agent_protocol::EdgeEndpoint>,
+    /// What environments are given of it now; sessions are not counted in it.
+    #[serde(default)]
+    pub allocated: Option<FactsAllocated>,
+    /// Whether its driver keeps every workload apart; said by an agent with the feature `sessions`.
+    #[serde(default)]
+    pub isolated: Option<bool>,
+    /// What its machine's session settings are, as its driver honours them.
+    #[serde(default)]
+    pub sessions: Option<telo_agent_protocol::SessionFacts>,
+    /// Where its edge answers the public; said by an agent with the feature `publicListener`.
+    #[serde(default)]
+    pub public_listener: Option<telo_agent_protocol::PublicListener>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FactsAllocated {
+    pub cpu_millicores: u64,
+    #[serde(rename = "memoryMiB")]
+    pub memory_mib: u64,
 }
 
 /// The member of `limits` naming the grants a machine honours.

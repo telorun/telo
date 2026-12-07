@@ -33,6 +33,7 @@ pub const GENERATION: u32 = 1;
 
 pub const PROBLEM_MEDIA_TYPE: &str = "application/problem+json";
 pub const ARCHIVE_MEDIA_TYPE: &str = "application/vnd.telo.application-archive.v1.tar+gzip";
+pub const SOURCE_MEDIA_TYPE: &str = "application/vnd.telo.source-archive.v1.tar+gzip";
 pub const EVENTS_MEDIA_TYPE: &str = "text/event-stream";
 
 closed_words! {
@@ -67,6 +68,7 @@ closed_words! {
         BaseDomains = "baseDomains",
         Targets = "targets",
         TargetsDrain = "targets.drain",
+        Sessions = "sessions",
         Tokens = "tokens",
         Trusts = "trusts",
         DefaultPlacement = "defaultPlacement",
@@ -85,7 +87,7 @@ impl Feature {
             Self::StagesOrder => "reordering stages",
             Self::StagesProtected => "protected stages",
             Self::AppsCreate => "creating, changing and deleting apps, and adding one to a stage or taking it out",
-            Self::Archives => "versions of type `archive`: uploading, asking for and reading archives",
+            Self::Archives => "versions of type `archive`, and of type `source` where `versionTypes` holds it: uploading, asking for and reading archives",
             Self::TeloVersions => "listing telo releases, and the registry mirror holding them",
             Self::Variables => "variables",
             Self::VariablesErase => "erasing recorded values",
@@ -109,6 +111,7 @@ impl Feature {
             Self::BaseDomains => "base domains",
             Self::Targets => "targets and their agents",
             Self::TargetsDrain => "draining a target: moving everything that runs there to another",
+            Self::Sessions => "editor sessions: the runner protocol at `Discovery.runner`, how many each target takes, and those placed on it",
             Self::Tokens => "deploy tokens",
             Self::Trusts => "identity token trusts",
             Self::DefaultPlacement => "the default placement",
@@ -126,6 +129,7 @@ closed_words! {
         IdempotencyKeyRequired = "idempotency_key_required",
         Unauthorized = "unauthorized",
         InsufficientRole = "insufficient_role",
+        OriginNotAllowed = "origin_not_allowed",
         NotFound = "not_found",
         FeatureUnsupported = "feature_unsupported",
         StageRequired = "stage_required",
@@ -193,6 +197,12 @@ impl ProblemCode {
                 extensions: &[("requiredRole", "the role that may"), ("stageId", "the protected or excluded stage, null otherwise")],
                 retried: &[],
             },
+            Self::OriginNotAllowed => &ProblemInfo {
+                status: &[403],
+                meaning: "The request came from a page whose `Origin` the host does not admit.",
+                extensions: &[],
+                retried: &[],
+            },
             Self::NotFound => &ProblemInfo {
                 status: &[404],
                 meaning: "There is no such thing, or the caller may not see it.",
@@ -231,7 +241,7 @@ impl ProblemCode {
             },
             Self::EnvironmentSuspended => &ProblemInfo {
                 status: &[409],
-                meaning: "The environment is suspended and takes no deployment.",
+                meaning: "The environment was suspended by `suspend` or a restore and takes no deployment; one the user closed (`finished`) takes it and opens.",
                 extensions: &[],
                 retried: &[],
             },
@@ -321,7 +331,7 @@ impl ProblemCode {
             },
             Self::ArchiveMissing => &ProblemInfo {
                 status: &[409],
-                meaning: "The project does not hold the archive: upload it and send the request again.",
+                meaning: "The project does not hold the archive, or the source archive, a version names: upload it and send the request again.",
                 extensions: &[("digest", "the archive")],
                 retried: &[],
             },
@@ -357,7 +367,7 @@ impl ProblemCode {
             },
             Self::TeloVersionUnsupported => &ProblemInfo {
                 status: &[422],
-                meaning: "The host cannot run this telo.",
+                meaning: "The host cannot run this telo, or the version is a source and the telo answers no deploy contract that builds one.",
                 extensions: &[("minimum", "the lowest it can, null when that is not the reason")],
                 retried: &[],
             },
@@ -428,6 +438,7 @@ closed_words! {
         PreparationFailed = "preparation_failed",
         ImportUnreachable = "import_unreachable",
         TeloReleaseUnavailable = "telo_release_unavailable",
+        TeloVersionUnsupported = "telo_version_unsupported",
         TargetUnreachable = "target_unreachable",
         AgentUnsupported = "agent_unsupported",
         ApplyFailed = "apply_failed",
@@ -439,6 +450,9 @@ closed_words! {
         RolloutTimeout = "rollout_timeout",
         InstanceStartFailed = "instance_start_failed",
         RoutingUnavailable = "routing_unavailable",
+        SessionsUnavailable = "sessions_unavailable",
+        SharesUnavailable = "shares_unavailable",
+        DesktopHostUnavailable = "desktop_host_unavailable",
         PublicUrlUnreachable = "public_url_unreachable",
     }
 }
@@ -475,6 +489,11 @@ impl OutcomeCode {
                 side: OutcomeSide::Placement,
                 meaning: "The telo release cannot be obtained.",
                 example: "The telo version of this deployment could not be obtained.",
+            },
+            Self::TeloVersionUnsupported => &OutcomeInfo {
+                side: OutcomeSide::App,
+                meaning: "The version is a source, and its telo answers no deploy contract that builds one (generation 2). Told before anything is prepared.",
+                example: "The telo of this deployment cannot build the app from its source.",
             },
             Self::TargetUnreachable => &OutcomeInfo {
                 side: OutcomeSide::Placement,
@@ -530,6 +549,21 @@ impl OutcomeCode {
                 side: OutcomeSide::Placement,
                 meaning: "A public address cannot be routed there.",
                 example: "The app declares a public address, and it cannot be routed where this environment runs.",
+            },
+            Self::SessionsUnavailable => &OutcomeInfo {
+                side: OutcomeSide::Placement,
+                meaning: "The target takes no editor sessions: it has no base domain, or no certificate that covers every host below it.",
+                example: "This target cannot take editor sessions.",
+            },
+            Self::SharesUnavailable => &OutcomeInfo {
+                side: OutcomeSide::Placement,
+                meaning: "The target serves no shares: it has no base domain, no certificate that covers every host below it, or runs no share relay.",
+                example: "This target cannot serve shared runs.",
+            },
+            Self::DesktopHostUnavailable => &OutcomeInfo {
+                side: OutcomeSide::Placement,
+                meaning: "The app opens windows, and the target runs no desktop apps.",
+                example: "This app opens windows, and the place it would run shows none.",
             },
             Self::PublicUrlUnreachable => &OutcomeInfo {
                 side: OutcomeSide::Placement,

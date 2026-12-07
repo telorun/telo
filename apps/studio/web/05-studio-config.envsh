@@ -1,0 +1,23 @@
+#!/bin/sh
+# Sourced by the nginx image's entrypoint before it renders the templates:
+# writes STUDIO_CONFIG_JSON, the body of /config.json, from CONTROL_PLANE_URL
+# and ACCOUNTS_URL — each a JSON string, or null when empty. A value that is
+# not a plain URL stops the start rather than break the JSON. Sourced, so it
+# sets no shell option of the entrypoint's.
+
+for studio_config_name in CONTROL_PLANE_URL ACCOUNTS_URL; do
+  eval "studio_config_text=\${$studio_config_name:-}"
+  case "$studio_config_text" in
+    *[!A-Za-z0-9.:/_-]*)
+      echo "05-studio-config.envsh: $studio_config_name is not a plain URL: $studio_config_text" >&2
+      exit 1
+      ;;
+  esac
+done
+
+studio_config_value() {
+  if [ -z "$1" ]; then printf 'null'; else printf '"%s"' "$1"; fi
+}
+
+STUDIO_CONFIG_JSON="{\"controlPlaneUrl\":$(studio_config_value "${CONTROL_PLANE_URL:-}"),\"accountsUrl\":$(studio_config_value "${ACCOUNTS_URL:-}")}"
+export STUDIO_CONFIG_JSON

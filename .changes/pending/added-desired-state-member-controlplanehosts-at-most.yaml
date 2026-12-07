@@ -1,0 +1,6 @@
+units:
+  packages/agent-protocol: Added
+body: "Desired-state member `controlPlaneHosts` (at most 2 host names or IP addresses,
+  read closed) and its feature word `controlPlaneHosts` (`CONTROL_PLANE_HOSTS_FEATURE`):
+  the hosts the control plane itself is answered at, sent only to its own target's
+  agent."

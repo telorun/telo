@@ -169,6 +169,10 @@ steps:
 kind: Telo.Sequence
 metadata: { name: noLeak }
 steps:
+  # The session's own value, set to one no match uses: pgvector's default is `strict_order` from 1.0.
+  - name: before
+    invoke: { kind: Sql.Query, connection: !ref singleDb }
+    inputs: { sql: "SELECT set_config('hnsw.iterative_scan', 'off', false) AS setting" }
   - name: match
     invoke: { kind: VectorStore.Match, store: !ref singleIndex, topK: 5 }
     inputs: { vector: [1.0, 0.0, 0.0], metadataFilter: { kind: { $in: [wanted] } } }

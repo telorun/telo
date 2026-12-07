@@ -1,0 +1,5 @@
+units:
+  apps/control-plane: Added
+body: The image builds Studio's web build itself, in a stage of its Dockerfile from the
+  Studio sources its build context admits, so its digest covers the Studio it serves at
+  /, and a change to Studio releases the control plane.

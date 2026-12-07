@@ -1,0 +1,88 @@
+# The telo-agent chart. `values.schema.json` holds every shape; docs/deploy/kubernetes.md
+# explains each value. The `kubernetes` member of the agent's config.yaml is rendered
+# from these, so the names are the agent's.
+
+image:
+  repository: docker.io/telorun/telo-agent
+  # The chart's appVersion unless set.
+  tag: ""
+  # Deploy by digest (`sha256:…`) instead of by tag; the tag is then ignored.
+  digest: ""
+  pullPolicy: IfNotPresent
+  # Secrets of the release namespace that pull the agent's image; copied into every
+  # namespace that runs it.
+  pullSecrets: []
+
+enrollment:
+  # The token `telo deploy targets enroll` printed. Stored in a Secret of this release.
+  token: ""
+  # Or a Secret of the release namespace that holds it under `existingSecretKey`
+  # (rendered as a template).
+  existingSecret: ""
+  existingSecretKey: token
+
+# What every namespace the agent makes begins with.
+namespacePrefix: telo
+
+instances:
+  architecture: ""
+  nodeSelector: {}
+  tolerations: []
+  runtimeClassName: ""
+
+runtimeImage:
+  repository: ""
+  pullSecrets: []
+
+routing:
+  # auto | ingress | gateway | none
+  mode: auto
+  ingressClassName: ""
+  ingressTlsSecret: ""
+
+gateway:
+  name: ""
+  namespace: ""
+  # Have the chart make the Gateway `name` (needs `className`, and the Gateway API's CRDs).
+  create: false
+  className: ""
+  dataPlaneNamespaces: []
+
+certificates:
+  http01Issuer: ""
+  dns01Issuer: ""
+  internalIssuer: ""
+  external: false
+
+storage:
+  storageClass: ""
+
+closures:
+  storageClass: ""
+  size: ""
+  accessMode: ""
+
+network:
+  egressExcept: []
+
+# The agent's `limits`: memoryMiB, instance.cpuMillicores, preparation.{timeoutSeconds,memoryMiB,cpuMillicores}, grants.
+limits: {}
+
+# The agent's `sessions`: user.{uid,gid}, resources.{memoryMiB,cpuMillicores}, containers.max, and each
+# session's claim: storageClass (the cluster's default where left out) and size (10Gi where left out).
+sessions: {}
+
+# The agent container's own resources (a Kubernetes resources block), and where its pod is scheduled.
+resources: {}
+nodeSelector: {}
+tolerations: []
+
+controlPlane:
+  # The control plane of this cluster's own target, where it runs in the cluster:
+  # http://<service>.<release namespace>.svc:<port>. The agent reaches it there and
+  # routes the hosts the control plane says it is answered at to that Service.
+  # Rendered as a template. Empty for a control plane elsewhere.
+  upstream: ""
+
+# automatic | manual. Choose manual where a GitOps controller owns the Deployment.
+update: automatic

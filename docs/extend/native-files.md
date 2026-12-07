@@ -55,6 +55,29 @@ violation.
 
 One name may have many entries, one per tuple. Several names may share a tuple.
 
+## What an entry promises
+
+An entry's platform promises that the file loads wherever the runtime of that platform
+starts, so **a native file may need nothing that runtime does not itself need**. On
+`libc: musl` that is musl's libc alone: Telo's own musl runtime links its C++ runtime in
+and names nothing else, so a bare Alpine runs it. On `libc: gnu` libstdc++ and libgcc_s
+are fine, because the official glibc Node needs them too. A third-party file that needs
+a library beyond that — a prebuilt addon naming `libstdc++.so.6` for musl — must say so
+in the module's documentation, or be rebuilt to meet the rule.
+
+Meet it with one of:
+
+- **a static C++ runtime**: link with `-static-libstdc++ -static-libgcc` (for a node-gyp
+  addon, `LDFLAGS` in the environment), build in Alpine so the one library left is musl's
+  libc, and refuse any build whose `readelf -d` lists another `NEEDED` entry;
+- **a vendored sidecar library** the dynamic linker opens: ship the shared library as its
+  own `native:` entry and give the addon an `$ORIGIN`-relative `RUNPATH`, so it is found
+  beside the addon rather than on the host.
+
+When the dynamic linker cannot open a file the kernel handed out, the failure
+(`ERR_NATIVE_FILE_UNAVAILABLE`) names the module, the entry's platform and the library
+the linker reported missing.
+
 ## What `telo check` reports
 
 Each rule has its own code, anchored at the offending entry. Only the entry

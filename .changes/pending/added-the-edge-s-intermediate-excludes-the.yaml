@@ -1,0 +1,4 @@
+units:
+  packages/agent-protocol: Added
+body: The edge's intermediate excludes the Studio's host beside the control plane's own
+  where a base domain holds it.

@@ -1,0 +1,48 @@
+[package]
+name = "telo-studio-server"
+version = "0.1.0"
+license-file = "../../LICENSE"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+description = "The whole Telo stack on one computer, loopback only: the control plane, the agent with the host driver, a native Caddy edge, the session router and a telo release, in one executable. Rust only."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "telo-studio-server"
+path = "src/main.rs"
+
+[dependencies]
+# SHA-256 of what is bundled, the name of the directory it is laid down in.
+aws-lc-rs = { version = "1", default-features = false, features = ["alloc", "aws-lc-sys"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+telo-agent = { path = "../agent" }
+telo-control-plane = { path = "../control-plane" }
+# The one rule an address is written by: the edge's listener announced is the one the agent is told.
+telo-sessions = { path = "../../packages/sessions" }
+telorun-http-transport = { path = "../../packages/http-transport" }
+telorun-release-signature = { path = "../../packages/release-signature/rust" }
+# Current-thread only: `rt-multi-thread` is never enabled.
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "signal", "sync", "time"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+# A runner client's DPoP key.
+aws-lc-rs = { version = "1", default-features = false, features = ["alloc", "aws-lc-sys"] }
+telo-agent-protocol = { path = "../../packages/agent-protocol" }
+telorun-deploy-protocol = { path = "../../packages/deploy-protocol/rust" }
+# Releases signed by the test release key, verified against the test roots.
+telorun-release-signature = { path = "../../packages/release-signature/rust", features = ["test-roots"] }
+tempfile = "3"
+
+[target.'cfg(unix)'.dev-dependencies]
+# The session router this test executable is run again as.
+telo-router = { path = "../router" }
+
+# The test executable is run again as the session router controlled over its stdio, which a harness would write on.
+[[test]]
+name = "stack"
+harness = false

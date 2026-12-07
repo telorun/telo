@@ -71,21 +71,14 @@ async function publish(
   options: { version?: string; target?: string; contracts?: number[]; keys?: DsseEnvelope; signedBy?: Ed25519KeyPair } = {},
 ): Promise<Published> {
   const { version = VERSION, target = TARGET, contracts = [1], keys = keysOf(1), signedBy = release } = options;
-  const node = target.endsWith("-node");
   const name = `telo-${version}-${target}.tar.gz`;
   const archive = new Uint8Array(
-    await makeTarGz(
-      node
-        ? [
-            { name: `telo-${version}-${target}/telo.mjs`, content: program },
-            { name: `telo-${version}-${target}/lib/esbuild`, content: "esbuild" },
-          ]
-        : [{ name: `telo-${version}-${target}/telo`, content: program, executable: true }],
-    ),
+    await makeTarGz([{ name: `telo-${version}-${target}/telo`, content: program, executable: true }]),
   );
-  const files: ReleaseFile[] = [{ name, role: "cli", bytes: archive.length, sha256: sha256(archive) }];
+  const [os, arch, libc] = target.split("-") as [string, string, string | undefined];
+  const files: ReleaseFile[] = [{ name, role: "cli", os, arch, libc: libc ?? null, bytes: archive.length, sha256: sha256(archive) }];
   const payload: ReleasePayload = {
-    release: 1,
+    release: 2,
     product: "telo",
     version,
     publishedAt: "2026-12-01T00:00:00Z",
@@ -199,19 +192,6 @@ describe("a telo release", () => {
     expect(fs.readFileSync(binary, "utf8")).toBe("the program");
   });
 
-  it("is the -node archive, run by this Node, on the platform with no binary", async () => {
-    const published = await publish("program", { target: "linux-arm64-musl-node" });
-    const options = { target: "linux-arm64-musl", places: [githubReleases(GITHUB, github(published))] };
-    const obtained = await obtain(options);
-    const program = path.join(dir, "cache", VERSION, "telo-linux-arm64-musl-node", "telo.mjs");
-    expect(obtained).toMatchObject({ command: process.execPath, args: [program] });
-    expect(fs.readFileSync(path.join(path.dirname(program), "lib", "esbuild"), "utf8")).toBe("esbuild");
-
-    const before = requests.length;
-    await obtain(options);
-    expect(requests).toHaveLength(before);
-  });
-
   it.each([
     ["a file altered by the place serving it", async () => mirrorOf(await publish("the program"), (bytes) => (bytes[0] === 0x1f ? Buffer.from("altered") : bytes))],
     ["a release signed by a key no keys file lists", async () => mirrorOf(await publish("the program", { signedBy: generateKeyPair() }))],
@@ -313,7 +293,7 @@ const fs = require("node:fs"), path = require("node:path");
 const args = process.argv.slice(2);
 const output = args[args.indexOf("--output") + 1];
 const seen = { args, env: Object.keys(process.env).filter((name) => name.startsWith("TELO_")) };
-const document = (rest) => ({ contract: 1, telo: "${VERSION}", ok: true, diagnostics: [], refusals: [], archive: null,
+const document = (rest) => ({ contract: Number(args[args.indexOf("--contract") + 1]), telo: "${VERSION}", ok: true, diagnostics: [], refusals: [], archive: null,
   application: { name: "Seen" }, inputs: null, needs: null, sources: [], seen, future: true, ...rest });
 process.stderr.write("progress\\n");
 ${answer}
@@ -322,8 +302,8 @@ ${answer}
 fs.writeFileSync(file, "archive");
 process.stdout.write(JSON.stringify(document({ archive: { file, digest: "sha256:x", bytes: 7, unpackedBytes: 7, files: 1 } })));`;
 
-  async function build(answer: string, rest: Partial<BuildWithReleaseOptions> = {}) {
-    const published = await publish(program(answer));
+  async function build(answer: string, { publishContracts, ...rest }: Partial<BuildWithReleaseOptions> & { publishContracts?: number[] } = {}) {
+    const published = await publish(program(answer), publishContracts ? { contracts: publishContracts } : {});
     const output = path.join(dir, "out");
     fs.mkdirSync(output, { recursive: true });
     return buildWithRelease({
@@ -354,6 +334,20 @@ process.stdout.write(JSON.stringify(document({ archive: { file, digest: "sha256:
       expect(progress).toContain("progress");
     } finally {
       for (const name of added) delete process.env[name];
+    }
+  });
+
+  it("passes generation 2 the root of its tree: the workspace's, else the manifest's directory", async () => {
+    const seenBy = async (manifest: string) => {
+      const built = await build(ANSWERS, { manifest, publishContracts: [1, 2] });
+      return (built.document as unknown as { seen: { args: string[] } }).seen.args;
+    };
+    fs.mkdirSync(path.join(dir, "ws/apps"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "ws/telo-workspace.yaml"), "telo: 0.143.0\n");
+    fs.mkdirSync(path.join(dir, "bare/apps"), { recursive: true });
+    for (const [manifest, root] of [[path.join(dir, "ws/apps/telo.yaml"), path.join(dir, "ws")], [path.join(dir, "bare/apps/telo.yaml"), path.join(dir, "bare/apps")]]) {
+      const args = await seenBy(manifest!);
+      expect(args.slice(args.indexOf("--contract"), args.indexOf("--output"))).toEqual(["--contract", "2", "--root", root]);
     }
   });
 

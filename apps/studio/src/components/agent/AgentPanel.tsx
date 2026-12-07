@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Clock, ListPlus, Paperclip, RotateCw, Square, SquarePen, Upload, X, ChevronDown } from "lucide-react";
+import { ArrowUp, Clock, ListPlus, Paperclip, RotateCw, Square, SquarePen, Upload, X, ChevronDown, TriangleAlert } from "lucide-react";
 import {
   AGENT_PANEL_DEFAULT_WIDTH,
   AGENT_PANEL_MIN_WIDTH,
@@ -42,6 +42,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import type { SessionAgentState } from "@/agent/types";
 import { cn } from "@/lib/utils";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Loader } from "@/components/ai-elements/loader";
@@ -302,6 +303,9 @@ export function AgentPanel({ className }: { className?: string }) {
           <X className="size-4" />
         </Button>
       </header>
+      {!agent.overrideUrl && agent.sessionAgent.kind === "unavailable" && (
+        <AgentUnavailableNotice state={agent.sessionAgent} />
+      )}
 
       {showSettings && (
         <div className="border-b border-border px-3 py-2">
@@ -581,6 +585,44 @@ export function AgentPanel({ className }: { className?: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+function AgentUnavailableNotice({ state }: { state: Extract<SessionAgentState, { kind: "unavailable" }> }) {
+  const [retrying, setRetrying] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const retry = state.retry;
+  return (
+    <div role="alert" className="flex flex-col gap-1.5 border-b border-border bg-amber-500/10 px-3 py-2 text-xs">
+      <div className="flex items-start gap-2">
+        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+        <span className="min-w-0 flex-1 break-words">{state.reason}</span>
+      </div>
+      {state.restarts > 0 && (
+        <span className="pl-6 text-muted-foreground">
+          Restarted {state.restarts} {state.restarts === 1 ? "time" : "times"}
+        </span>
+      )}
+      {failure && <span className="pl-6 text-destructive">{failure}</span>}
+      {retry && (
+        <div className="pl-6">
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={retrying}
+            onClick={() => {
+              setRetrying(true);
+              setFailure(null);
+              retry()
+                .catch((err: unknown) => setFailure(err instanceof Error ? err.message : String(err)))
+                .finally(() => setRetrying(false));
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

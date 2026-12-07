@@ -16,15 +16,18 @@
             "url": "https://telo.apps.example.com/deploy/v1"
           }
         ],
+        "runner": "https://telo.apps.example.com/runner/v1/",
         "name": "Acme control plane",
         "version": "0.3.0",
         "features": [
+          "sessions",
           "apps.create",
           "archives",
           "variables"
         ],
         "versionTypes": [
           "archive",
+          "source",
           "oci"
         ],
         "authorization": [
@@ -222,6 +225,7 @@
             "stopSeconds": 60
           },
           "suspended": false,
+          "suspendedReason": null,
           "health": "healthy",
           "healthCheckedAt": "2026-12-01T10:01:00.000Z",
           "scaleStatus": "applied",
@@ -549,6 +553,7 @@
           "stopSeconds": 60
         },
         "suspended": false,
+        "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
         "scaleStatus": "applied",
@@ -644,6 +649,7 @@
           "stopSeconds": 60
         },
         "suspended": false,
+        "suspendedReason": null,
         "health": "dreaming",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
         "scaleStatus": "napping",
@@ -743,6 +749,7 @@
           "stopSeconds": 60
         },
         "suspended": false,
+        "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
         "scaleStatus": "applied",
@@ -1016,6 +1023,138 @@
           "version": "1.4.0",
           "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "integrity": "sha256-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "deploy-source",
+    "request": "createDeployment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {
+      "Idempotency-Key": "9b1f6c1e-2f0a-4a51-9a0c-6f8e7b1d2c33"
+    },
+    "body": {
+      "version": {
+        "type": "source",
+        "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+      },
+      "runtime": {
+        "telo": "0.150.0"
+      },
+      "provenance": {
+        "path": "apps/shop"
+      }
+    },
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "queued",
+        "version": {
+          "type": "source",
+          "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "archive": null
+        },
+        "runtime": null,
+        "provenance": {
+          "repository": null,
+          "commit": null,
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": null
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": null,
+        "finishedAt": null
+      }
+    }
+  },
+  {
+    "name": "source-built",
+    "request": "getDeployment",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "healthy",
+        "version": {
+          "type": "source",
+          "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "archive": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         },
         "runtime": {
           "telo": "0.150.0",
@@ -1488,7 +1627,10 @@
             {
               "severity": "error",
               "code": "UNDEFINED_KIND",
-              "message": "No kind Http.Serverr."
+              "message": "No kind Http.Serverr.",
+              "file": "app/telo.yaml",
+              "line": 12,
+              "column": 3
             }
           ]
         },
@@ -2508,6 +2650,7 @@
               "stopSeconds": 60
             },
             "suspended": false,
+            "suspendedReason": null,
             "health": "healthy",
             "healthCheckedAt": "2026-12-01T10:01:00.000Z",
             "scaleStatus": "applied",
@@ -2610,6 +2753,7 @@
               "stopSeconds": 60
             },
             "suspended": false,
+            "suspendedReason": null,
             "health": "healthy",
             "healthCheckedAt": "2026-12-01T10:01:00.000Z",
             "scaleStatus": "applied",
@@ -2719,6 +2863,7 @@
           "stopSeconds": 60
         },
         "suspended": false,
+        "suspendedReason": null,
         "health": "unknown",
         "healthCheckedAt": null,
         "scaleStatus": "applied",
@@ -2818,6 +2963,7 @@
           "stopSeconds": 60
         },
         "suspended": false,
+        "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
         "scaleStatus": "applied",
@@ -2913,6 +3059,7 @@
           "stopSeconds": 60
         },
         "suspended": false,
+        "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
         "scaleStatus": "applied",
@@ -3008,6 +3155,7 @@
           "stopSeconds": 60
         },
         "suspended": true,
+        "suspendedReason": "restored",
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
         "scaleStatus": "applied",
@@ -3124,6 +3272,7 @@
                     "stopSeconds": 60
                   },
                   "suspended": false,
+                  "suspendedReason": null,
                   "health": "healthy",
                   "healthCheckedAt": "2026-12-01T10:01:00.000Z",
                   "scaleStatus": "applied",
@@ -3875,6 +4024,7 @@
           "stopSeconds": 60
         },
         "suspended": true,
+        "suspendedReason": "requested",
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
         "scaleStatus": "pending",
@@ -3970,6 +4120,7 @@
           "stopSeconds": 60
         },
         "suspended": false,
+        "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
         "scaleStatus": "pending",
@@ -4068,6 +4219,7 @@
           "stopSeconds": 60
         },
         "suspended": false,
+        "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
         "scaleStatus": "pending",
@@ -5023,7 +5175,7 @@
               "guarantee": "single-machine",
               "performance": "standard"
             },
-            "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+            "directory": "/var/lib/telo-agent/volumes/shop/data",
             "state": "ready",
             "detachedAt": null,
             "detachedFrom": null,
@@ -5055,7 +5207,7 @@
               "guarantee": "single-machine",
               "performance": "standard"
             },
-            "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+            "directory": "/var/lib/telo-agent/volumes/shop/data",
             "state": "ready",
             "detachedAt": "2026-12-01T10:01:00.000Z",
             "detachedFrom": "data",
@@ -5107,7 +5259,7 @@
           "guarantee": "single-machine",
           "performance": "standard"
         },
-        "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+        "directory": "/var/lib/telo-agent/volumes/shop/data",
         "state": "resizing",
         "detachedAt": null,
         "detachedFrom": null,
@@ -5152,7 +5304,7 @@
           "guarantee": "single-machine",
           "performance": "standard"
         },
-        "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+        "directory": "/var/lib/telo-agent/volumes/shop/data",
         "state": "deleting",
         "detachedAt": "2026-12-01T10:01:00.000Z",
         "detachedFrom": "data",
@@ -5200,7 +5352,7 @@
           "guarantee": "single-machine",
           "performance": "standard"
         },
-        "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+        "directory": "/var/lib/telo-agent/volumes/shop/data",
         "state": "ready",
         "detachedAt": null,
         "detachedFrom": null,
@@ -5248,7 +5400,7 @@
               "guarantee": "single-machine",
               "performance": "standard"
             },
-            "directory": "/var/lib/telo-deploy-agent/volumes/shop/data",
+            "directory": "/var/lib/telo-agent/volumes/shop/data",
             "state": "ready",
             "detachedAt": null,
             "detachedFrom": null,
@@ -5303,6 +5455,37 @@
     },
     "response": {
       "status": 200
+    }
+  },
+  {
+    "name": "put-source-archive",
+    "request": "putArchive",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    "query": {},
+    "headers": {
+      "Content-Type": "application/vnd.telo.source-archive.v1.tar+gzip"
+    },
+    "response": {
+      "status": 201
+    }
+  },
+  {
+    "name": "get-source-archive",
+    "request": "getArchive",
+    "parameters": {
+      "project": "prj_1111111111111111111111",
+      "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "Content-Type": "application/vnd.telo.source-archive.v1.tar+gzip"
+      }
     }
   },
   {
@@ -5377,6 +5560,7 @@
             "id": "tgt_1111111111111111111111",
             "name": "eu-1",
             "driver": "docker",
+            "isolated": true,
             "settings": {
               "memoryBudgetMiB": 8192
             },
@@ -5411,6 +5595,21 @@
                 "status": "available",
                 "code": null,
                 "message": "Output is read."
+              },
+              "sessions": {
+                "status": "available",
+                "code": null,
+                "message": "wildcard *.apps.example.com"
+              },
+              "shares": {
+                "status": "available",
+                "code": null,
+                "message": "wildcard *.apps.example.com"
+              },
+              "desktopHost": {
+                "status": "unavailable",
+                "code": "desktop_host_unavailable",
+                "message": "Only This computer runs desktop apps."
               }
             },
             "platform": {
@@ -5453,7 +5652,11 @@
             "updatedAt": "2026-12-01T10:00:00.000Z",
             "deletedAt": null,
             "drain": null,
-            "forwarding": 0
+            "forwarding": 0,
+            "sessions": {
+              "max": 4,
+              "running": 1
+            }
           }
         ],
         "nextCursor": null,
@@ -5550,6 +5753,7 @@
         "id": "tgt_1111111111111111111111",
         "name": "eu-1",
         "driver": null,
+        "isolated": null,
         "settings": {},
         "facts": {},
         "credentialsSetAt": null,
@@ -5606,7 +5810,11 @@
         "updatedAt": "2026-12-01T10:00:00.000Z",
         "deletedAt": null,
         "drain": null,
-        "forwarding": 0
+        "forwarding": 0,
+        "sessions": {
+          "max": 0,
+          "running": 0
+        }
       }
     }
   },
@@ -5638,6 +5846,7 @@
         "id": "tgt_1111111111111111111111",
         "name": "cluster",
         "driver": "k8s-direct",
+        "isolated": true,
         "settings": {
           "memoryBudgetMiB": 8192
         },
@@ -5664,6 +5873,21 @@
             "status": "available",
             "code": null,
             "message": "Output is read."
+          },
+          "sessions": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "shares": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "desktopHost": {
+            "status": "unavailable",
+            "code": "desktop_host_unavailable",
+            "message": "Only This computer runs desktop apps."
           }
         },
         "platform": {
@@ -5710,7 +5934,11 @@
         "updatedAt": "2026-12-01T10:00:00.000Z",
         "deletedAt": null,
         "drain": null,
-        "forwarding": 0
+        "forwarding": 0,
+        "sessions": {
+          "max": 4,
+          "running": 1
+        }
       }
     }
   },
@@ -5731,6 +5959,7 @@
         "id": "tgt_1111111111111111111111",
         "name": "eu-1",
         "driver": "docker",
+        "isolated": true,
         "settings": {
           "memoryBudgetMiB": 8192
         },
@@ -5765,6 +5994,21 @@
             "status": "available",
             "code": null,
             "message": "Output is read."
+          },
+          "sessions": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "shares": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "desktopHost": {
+            "status": "unavailable",
+            "code": "desktop_host_unavailable",
+            "message": "Only This computer runs desktop apps."
           }
         },
         "platform": {
@@ -5807,7 +6051,11 @@
         "updatedAt": "2026-12-01T10:00:00.000Z",
         "deletedAt": null,
         "drain": null,
-        "forwarding": 0
+        "forwarding": 0,
+        "sessions": {
+          "max": 4,
+          "running": 1
+        }
       }
     }
   },
@@ -5841,6 +6089,7 @@
         "id": "tgt_1111111111111111111111",
         "name": "eu-1",
         "driver": "docker",
+        "isolated": true,
         "settings": {
           "memoryBudgetMiB": 8192
         },
@@ -5875,6 +6124,21 @@
             "status": "available",
             "code": null,
             "message": "Output is read."
+          },
+          "sessions": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "shares": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "desktopHost": {
+            "status": "unavailable",
+            "code": "desktop_host_unavailable",
+            "message": "Only This computer runs desktop apps."
           }
         },
         "platform": {
@@ -5917,24 +6181,39 @@
         "updatedAt": "2026-12-01T10:00:00.000Z",
         "deletedAt": null,
         "drain": null,
-        "forwarding": 0
+        "forwarding": 0,
+        "sessions": {
+          "max": 4,
+          "running": 1
+        }
       }
     }
   },
   {
-    "name": "delete-target",
-    "request": "deleteTarget",
+    "name": "update-target-sessions",
+    "request": "updateTarget",
     "parameters": {
       "target": "tgt_1111111111111111111111"
     },
     "query": {},
-    "headers": {},
+    "headers": {
+      "If-Match": "\"1\""
+    },
+    "body": {
+      "sessions": {
+        "max": 4
+      }
+    },
     "response": {
-      "status": 202,
+      "status": 200,
+      "headers": {
+        "ETag": "\"2\""
+      },
       "body": {
         "id": "tgt_1111111111111111111111",
         "name": "eu-1",
         "driver": "docker",
+        "isolated": true,
         "settings": {
           "memoryBudgetMiB": 8192
         },
@@ -5969,6 +6248,164 @@
             "status": "available",
             "code": null,
             "message": "Output is read."
+          },
+          "sessions": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "shares": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "desktopHost": {
+            "status": "unavailable",
+            "code": "desktop_host_unavailable",
+            "message": "Only This computer runs desktop apps."
+          }
+        },
+        "platform": {
+          "os": "linux",
+          "arch": "amd64",
+          "libc": null
+        },
+        "allowedProjectIds": null,
+        "allowedNamespaces": null,
+        "baseDomains": [
+          "apps.example.com"
+        ],
+        "defaultBaseDomain": "apps.example.com",
+        "routingAddresses": [
+          "203.0.113.7"
+        ],
+        "storageOfferings": [
+          {
+            "id": "directory",
+            "name": "Directory",
+            "access": [
+              "single-writer",
+              "shared"
+            ],
+            "defaultFor": [
+              "single-writer",
+              "shared"
+            ],
+            "expandable": true,
+            "guarantee": "single-machine",
+            "performance": "standard"
+          }
+        ],
+        "capacity": {
+          "cpuMillicores": 4000,
+          "memoryMiB": 8192
+        },
+        "version": 2,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "deletedAt": null,
+        "drain": null,
+        "forwarding": 0,
+        "sessions": {
+          "max": 4,
+          "running": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "list-target-sessions",
+    "request": "listTargetSessions",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "k3x9q2",
+            "workspace": "shop",
+            "owner": {
+              "type": "user",
+              "id": "acc_1",
+              "name": "ana@example.com"
+            },
+            "status": "running",
+            "createdAt": "2026-12-01T10:00:00.000Z",
+            "lastActiveAt": "2026-12-01T10:01:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "delete-target",
+    "request": "deleteTarget",
+    "parameters": {
+      "target": "tgt_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "tgt_1111111111111111111111",
+        "name": "eu-1",
+        "driver": "docker",
+        "isolated": true,
+        "settings": {
+          "memoryBudgetMiB": 8192
+        },
+        "facts": {
+          "engine": "28.3"
+        },
+        "credentialsSetAt": null,
+        "grants": [
+          "prepare"
+        ],
+        "update": "automatic",
+        "agent": {
+          "state": "connected",
+          "version": "0.3.0",
+          "generation": 1,
+          "supported": true,
+          "enrolledAt": "2026-12-01T10:00:00.000Z",
+          "lastSeenAt": "2026-12-01T10:01:00.000Z",
+          "enrollmentExpiresAt": null
+        },
+        "status": "ready",
+        "checkedAt": "2026-12-01T10:01:00.000Z",
+        "checks": [
+          {
+            "code": "agent_connected",
+            "status": "pass",
+            "message": "The agent is connected."
+          }
+        ],
+        "capabilities": {
+          "logs": {
+            "status": "available",
+            "code": null,
+            "message": "Output is read."
+          },
+          "sessions": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "shares": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "desktopHost": {
+            "status": "unavailable",
+            "code": "desktop_host_unavailable",
+            "message": "Only This computer runs desktop apps."
           }
         },
         "platform": {
@@ -6011,7 +6448,11 @@
         "updatedAt": "2026-12-01T10:00:00.000Z",
         "deletedAt": "2026-12-01T10:01:00.000Z",
         "drain": null,
-        "forwarding": 0
+        "forwarding": 0,
+        "sessions": {
+          "max": 4,
+          "running": 1
+        }
       }
     }
   },
@@ -6046,7 +6487,7 @@
         "commands": [
           {
             "driver": "docker",
-            "command": "curl -fsSL https://telo.example.com/agent/v1/deploy-agent.sh -o deploy-agent.sh && sudo sh deploy-agent.sh"
+            "command": "curl -fsSL https://telo.example.com/agent/docker.sh -o docker.sh && sudo sh docker.sh"
           }
         ]
       }
@@ -6081,6 +6522,7 @@
         "id": "tgt_1111111111111111111111",
         "name": "eu-1",
         "driver": "docker",
+        "isolated": true,
         "settings": {
           "memoryBudgetMiB": 8192
         },
@@ -6115,6 +6557,21 @@
             "status": "available",
             "code": null,
             "message": "Output is read."
+          },
+          "sessions": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "shares": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "desktopHost": {
+            "status": "unavailable",
+            "code": "desktop_host_unavailable",
+            "message": "Only This computer runs desktop apps."
           }
         },
         "platform": {
@@ -6168,7 +6625,11 @@
           "moving": 1,
           "blocked": 0
         },
-        "forwarding": 0
+        "forwarding": 0,
+        "sessions": {
+          "max": 4,
+          "running": 1
+        }
       }
     }
   },
@@ -6187,6 +6648,7 @@
         "id": "tgt_1111111111111111111111",
         "name": "eu-1",
         "driver": "docker",
+        "isolated": true,
         "settings": {
           "memoryBudgetMiB": 8192
         },
@@ -6221,6 +6683,21 @@
             "status": "available",
             "code": null,
             "message": "Output is read."
+          },
+          "sessions": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "shares": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "desktopHost": {
+            "status": "unavailable",
+            "code": "desktop_host_unavailable",
+            "message": "Only This computer runs desktop apps."
           }
         },
         "platform": {
@@ -6274,7 +6751,11 @@
           "moving": 1,
           "blocked": 0
         },
-        "forwarding": 0
+        "forwarding": 0,
+        "sessions": {
+          "max": 4,
+          "running": 1
+        }
       }
     }
   },
@@ -6292,6 +6773,7 @@
         "id": "tgt_1111111111111111111111",
         "name": "eu-1",
         "driver": "docker",
+        "isolated": true,
         "settings": {
           "memoryBudgetMiB": 8192
         },
@@ -6326,6 +6808,21 @@
             "status": "available",
             "code": null,
             "message": "Output is read."
+          },
+          "sessions": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "shares": {
+            "status": "available",
+            "code": null,
+            "message": "wildcard *.apps.example.com"
+          },
+          "desktopHost": {
+            "status": "unavailable",
+            "code": "desktop_host_unavailable",
+            "message": "Only This computer runs desktop apps."
           }
         },
         "platform": {
@@ -6368,7 +6865,11 @@
         "updatedAt": "2026-12-01T10:00:00.000Z",
         "deletedAt": null,
         "drain": null,
-        "forwarding": 0
+        "forwarding": 0,
+        "sessions": {
+          "max": 4,
+          "running": 1
+        }
       }
     }
   },
@@ -6448,6 +6949,7 @@
                 "stopSeconds": 60
               },
               "suspended": false,
+              "suspendedReason": null,
               "health": "healthy",
               "healthCheckedAt": "2026-12-01T10:01:00.000Z",
               "scaleStatus": "applied",

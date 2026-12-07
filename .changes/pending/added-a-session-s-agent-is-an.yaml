@@ -1,0 +1,11 @@
+units:
+  packages/runner-protocol: Added
+body: "A session's agent is an optional member of its session. The `running` status
+  gains `agentStatus` (`{ state: starting | available | unavailable, restarts, code?,
+  reason?, ended? }`), present exactly when the session names an agent, with the codes
+  `agent_port_conflict`, `agent_runtime_unavailable`, `agent_start_failed`,
+  `agent_exited` and `agent_unanswered`; its `agent` endpoint is present exactly while
+  that is `available`. `PUT /v1/sessions/:id/agent` answers `202` while an app declares
+  the agent's port or its telo cannot be had, and starts the agent it already names
+  afresh; `PUT /v1/sessions/:id/apps` no longer refuses an app declaring the agent's
+  port, and the refusal `400 agent_port_conflict` is gone."

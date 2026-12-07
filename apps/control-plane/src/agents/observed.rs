@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use serde_json::Value;
-use telo_deploy_agent_protocol::bounds::OBSERVED_BYTES;
-use telo_deploy_agent_protocol::{
+use telo_agent_protocol::bounds::OBSERVED_BYTES;
+use telo_agent_protocol::{
     read_observed, settings_schema, DeploymentProgress, EnvironmentState, Facts as AgentFacts, Observed,
     ObservedEnvironment, ObservedForward, ObservedPreparation, ObservedResponse, ObservedVolume, PreparationStatus,
     Relation, VolumeState,
@@ -21,12 +21,17 @@ use super::{agent_of, body_of, unread, AgentRow};
 use crate::engine::{outcome, preparation};
 use crate::error::Failure;
 use crate::host::Host;
+use crate::identity::caller::system;
+use crate::model::addresses::public_listener;
 use crate::model::copy_moves;
+use crate::model::domains::roll_out_addresses;
+use crate::model::sessions::{self, sessions_of_target};
 use crate::model::deployments::{self, set_status};
 use crate::model::desired_items::{counter_of, drop_item, forget_markers, item_of, revision_of, ItemKind, ItemRow};
 use crate::model::forwards::{self, Gate};
-use crate::model::placements::any_target_by_id;
-use crate::model::publication::{is_applied, publish_target, RecordedMount};
+use crate::model::placements::{any_target_by_id, Facts};
+use crate::model::environments::{environments_where, SUSPENDED_FINISHED};
+use crate::model::publication::{is_applied, publish_environment, publish_target, RecordedMount};
 use crate::model::rows::{DeploymentRow, EnvironmentRow, TargetRow, VolumeRow};
 use crate::model::targets::remove_deleted;
 use crate::protocol::dispatch::unauthorized;
@@ -77,6 +82,7 @@ async fn take(tx: &Tx<'_>, host: &Host, agent: &AgentRow, observed: &Observed) -
         return torn_down(tx, &target).await;
     }
     take_facts(tx, host, &target, &observed.facts).await?;
+    crate::edge_intermediates::take_request(tx, host, &target, observed).await?;
     let carried = Carried { run: &observed.run, sequence };
     for volume in &observed.volumes {
         take_volume(tx, host, &target, volume, carried).await?;
@@ -96,11 +102,24 @@ async fn take(tx: &Tx<'_>, host: &Host, agent: &AgentRow, observed: &Observed) -
     for forward in &observed.forwards {
         take_forward(tx, host, &target, forward, carried).await?;
     }
+    if let Some(sessions) = &observed.sessions {
+        crate::model::sessions::take_reports(tx, host, &target.id, sessions).await?;
+    }
+    if let Some(shares) = &observed.shares {
+        crate::model::shares::take_reports(tx, &target.id, shares).await?;
+    }
     forget_acknowledged(tx, &target, observed).await?;
     let resend_all = complete(tx, &target, observed).await?;
     let now = any_target_by_id(tx, &target.id).await?.ok_or_else(unauthorized)?;
     let revision = revision_of(tx, now.desired_revision).await?;
-    Ok(ObservedResponse { revision, features: Vec::new(), resend_all })
+    Ok(ObservedResponse { revision, features: features_for(observed), resend_all })
+}
+
+/// What this control plane reads in a report beyond the generation: `desktopHost`, and `sessions`,
+/// `edgeIntermediate`, `publicListener` and `diagnosticLocations` of an agent that speaks them.
+fn features_for(observed: &Observed) -> Vec<String> {
+    let spoken = super::desired::Spoken::in_features(&observed.agent.features);
+    super::desired::features_answered(spoken).into_iter().map(str::to_owned).collect()
 }
 
 /// The teardown its target was asked for is done: a deleted target is gone now, another notes the answer.
@@ -211,6 +230,31 @@ async fn take_facts(tx: &Tx<'_>, host: &Host, target: &TargetRow, facts: &AgentF
     if routing(&before) != routing(&facts) {
         publish_target(tx, &host.keys, &target.id).await?;
     }
+    crate::model::forwards::take_edge(tx, &target.id, &before["edge"], &facts["edge"]).await?;
+    // None before the first facts.
+    let listener = |facts: Value| {
+        let facts: Option<Facts> = (!facts.is_null()).then(|| serde_json::from_value(facts)).transpose()?;
+        Ok::<_, Failure>(public_listener(facts.as_ref()))
+    };
+    if listener(before)? != listener(facts)? {
+        readdress(tx, host, &target.id).await?;
+    }
+    Ok(())
+}
+
+/// The target's edge answers the public at another listener: every environment's addresses are rolled out again,
+/// and its sessions published with their new origins.
+async fn readdress(tx: &Tx<'_>, host: &Host, target: &str) -> Result<(), Failure> {
+    let by = serde_json::to_string(&system())?;
+    let environments = environments_where(tx, "WHERE target_id = ? AND deleted_at IS NULL ORDER BY id", values![target]).await?;
+    for environment in environments {
+        let sql = "UPDATE environments SET address_change_by_json = ?, address_error_json = NULL WHERE id = ?";
+        tx.run(sql, values![&by, &environment.id]).await?;
+        roll_out_addresses(tx, &host.keys, &environment.id).await?;
+    }
+    for session in sessions_of_target(tx, target).await? {
+        sessions::publish(tx, host, &session).await?;
+    }
     Ok(())
 }
 
@@ -296,7 +340,34 @@ async fn take_environment(
         return Ok(());
     }
     note(tx, &environment, observed, held.as_ref(), carried).await?;
+    close(tx, host, &environment, observed).await?;
     progress(tx, host, target, &environment, observed).await
+}
+
+/// Its user closed the app it runs: it ended by itself, and only another deployment starts it again. What is wanted
+/// is made to agree with what runs: the environment is suspended as `finished`, and nothing is sent to undo it.
+async fn close(
+    tx: &Tx<'_>,
+    host: &Host,
+    environment: &EnvironmentRow,
+    observed: &ObservedEnvironment,
+) -> Result<(), Failure> {
+    let serving = observed.serving.as_ref().map(|serving| serving.deployment_id.as_str());
+    if observed.state != EnvironmentState::Finished
+        || environment.suspended
+        || serving != environment.current_deployment_id.as_deref()
+    {
+        return Ok(());
+    }
+    // A deployment on its way opens the app itself.
+    let unfinished = "SELECT 1 AS found FROM deployments WHERE environment_id = ? AND finished_at IS NULL";
+    if tx.exists(unfinished, values![&environment.id]).await? {
+        return Ok(());
+    }
+    let sql = "UPDATE environments SET suspended = 1, suspended_reason = ?, version = version + 1, updated_at = ? \
+               WHERE id = ?";
+    tx.run(sql, values![SUSPENDED_FINISHED, tx.now, &environment.id]).await?;
+    publish_environment(tx, &host.keys, &environment.id).await
 }
 
 /// Whether a deployment moving the environment to `target` is being put in place there.
@@ -335,10 +406,10 @@ async fn note(
         _ => (EnvironmentScaleStatus::from(environment.scale_status.as_str()), environment.scale_error_code.clone()),
     };
     let health = match observed.health {
-        telo_deploy_agent_protocol::EnvironmentHealth::Healthy => EnvironmentHealth::Healthy,
-        telo_deploy_agent_protocol::EnvironmentHealth::Degraded => EnvironmentHealth::Degraded,
-        telo_deploy_agent_protocol::EnvironmentHealth::Missing => EnvironmentHealth::Missing,
-        telo_deploy_agent_protocol::EnvironmentHealth::Unknown => EnvironmentHealth::Unknown,
+        telo_agent_protocol::EnvironmentHealth::Healthy => EnvironmentHealth::Healthy,
+        telo_agent_protocol::EnvironmentHealth::Degraded => EnvironmentHealth::Degraded,
+        telo_agent_protocol::EnvironmentHealth::Missing => EnvironmentHealth::Missing,
+        telo_agent_protocol::EnvironmentHealth::Unknown => EnvironmentHealth::Unknown,
     };
     tx.run(
         "UPDATE environments SET health = ?, health_checked_at = ?, ready_replicas = ?, scale_status = ?, \
@@ -542,7 +613,7 @@ async fn forget_acknowledged(tx: &Tx<'_>, target: &TargetRow, observed: &Observe
     let Some(read) = counter_of(tx, revision).await? else { return Ok(()) };
     let read = read.min(target.desired_revision);
     forget_markers(tx, &target.id, read).await?;
-    let rest = "WHERE target_id = ? AND listed = 1 AND present = 0 AND kind IN ('preparation', 'log_tail', 'forward') \
+    let rest = "WHERE target_id = ? AND listed = 1 AND present = 0 AND kind IN ('preparation', 'log_tail', 'forward', 'share') \
                 AND changed_at_revision <= ?";
     let read_absent: Vec<ItemRow> = select(tx, rest, values![&target.id, read]).await?;
     for item in read_absent {

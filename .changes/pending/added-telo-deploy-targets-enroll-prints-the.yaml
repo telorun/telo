@@ -1,0 +1,4 @@
+units:
+  cli: Added
+body: telo deploy targets enroll prints the agent's Docker line from /agent/docker.sh,
+  and the command for a machine that did not answer names the container telo-agent.

@@ -13,12 +13,20 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
-{{/* Accounts' https origin; it is written verbatim into nginx's /config.json. */}}
+{{/* Accounts' https origin, or empty for none; written verbatim into nginx's /config.json. */}}
 {{- define "studio-web.accountsUrl" -}}
-{{- if not (regexMatch "^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$" .Values.accountsUrl) -}}
-{{- fail (printf "accountsUrl must be an https origin with no path, e.g. https://accounts.telo.run (got %q)" .Values.accountsUrl) -}}
+{{- if and .Values.accountsUrl (not (regexMatch "^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$" .Values.accountsUrl)) -}}
+{{- fail (printf "accountsUrl must be an https origin with no path, e.g. https://accounts.telo.run, or empty (got %q)" .Values.accountsUrl) -}}
 {{- end -}}
 {{ .Values.accountsUrl }}
+{{- end -}}
+
+{{/* The control plane's address, or empty for none; written verbatim into nginx's /config.json. */}}
+{{- define "studio-web.controlPlaneUrl" -}}
+{{- if and .Values.controlPlaneUrl (not (regexMatch "^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*$" .Values.controlPlaneUrl)) -}}
+{{- fail (printf "controlPlaneUrl must be a control plane's https address with no trailing slash, e.g. https://telo.apps.example.com, or empty (got %q)" .Values.controlPlaneUrl) -}}
+{{- end -}}
+{{ .Values.controlPlaneUrl }}
 {{- end -}}
 
 {{/* By digest when one is given, else by tag — the chart's appVersion unless overridden. */}}

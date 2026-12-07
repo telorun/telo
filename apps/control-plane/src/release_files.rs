@@ -6,7 +6,6 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
-use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -23,6 +22,7 @@ use crate::certificate_authority::write;
 use crate::config::Config;
 use crate::error::StartRefusal;
 use crate::outbound::{network_egress, tls};
+use crate::platform;
 use crate::random::random_hex;
 use crate::VERSION;
 
@@ -121,7 +121,7 @@ pub fn lay_down(into: &Path, version: &str, published: Published) -> Result<Fetc
         let temporary = releases.join(format!(".{version}-{}", random_hex()?));
         let made = || -> io::Result<()> {
             fs::create_dir(&temporary)?;
-            fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))?;
+            platform::set_mode(&temporary, 0o755)?;
             write(&temporary.join(RELEASE_ENVELOPE), release.as_bytes(), 0o644)?;
             if let Some(keys) = &held_keys {
                 write(&temporary.join(KEYS_ENVELOPE), keys.as_bytes(), 0o644)?;
@@ -162,11 +162,7 @@ pub fn activate(into: &Path, version: &str) -> Result<Option<String>, StartRefus
     let current = into.join(CURRENT);
     let before = fs::read_link(&current).ok().and_then(|target| Some(target.file_name()?.to_str()?.to_owned()));
     let temporary = into.join(format!(".{CURRENT}-{}", random_hex()?));
-    symlink(Path::new(RELEASES).join(version), &temporary).map_err(unwritable(&temporary))?;
-    if let Err(error) = fs::rename(&temporary, &current) {
-        let _ = fs::remove_file(&temporary);
-        return Err(unwritable(&current)(error));
-    }
+    platform::replace_with_link(&Path::new(RELEASES).join(version), &current, &temporary).map_err(unwritable(&current))?;
     let mut laid = Vec::new();
     for entry in fs::read_dir(&releases).map_err(unwritable(&releases))? {
         let entry = entry.map_err(unwritable(&releases))?;

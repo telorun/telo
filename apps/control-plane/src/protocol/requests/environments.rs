@@ -12,13 +12,15 @@ use crate::instants::instant;
 use crate::model::deployments::{finish_queued, record_deployment, NewDeployment, ValuesOf};
 use crate::model::environments::{
     delete_environment, destroy_environment, environment_by_id, environment_view, environment_views,
-    environments_where, insert_environment, live_environment, restore_environment, Size,
+    environments_where, insert_environment, live_environment, reported_finished, restore_environment, closed_by_user,
+    Size, SUSPENDED_REQUESTED,
 };
 use crate::model::placements::{facts_of, limits_of, takes, target_by_id, unusable, MAX_TIMEOUT_SECONDS};
 use crate::model::publication::{publish_environment, target_of};
 use crate::model::rows::{DeploymentRow, EnvironmentRow};
 use crate::model::values::erased_names;
 use crate::protocol::handlers::{Answer, Call};
+use super::operations::whole;
 use crate::protocol::refusal::Refusal;
 use crate::store::records::by_id;
 use crate::store::Tx;
@@ -54,13 +56,13 @@ async fn change(
     let content = |row: &EnvironmentRow| {
         let EnvironmentRow { replicas, cpu_millicores, memory_mib, start_seconds, .. } = row;
         let size = (*replicas, *cpu_millicores, *memory_mib);
-        (size, (*start_seconds, row.drain_seconds, row.stop_seconds), row.suspended)
+        (size, (*start_seconds, row.drain_seconds, row.stop_seconds), (row.suspended, row.suspended_reason.clone()))
     };
     if content(next) != content(before) {
         tx.run(
             "UPDATE environments SET replicas = ?, cpu_millicores = ?, memory_mib = ?, start_seconds = ?, \
-             drain_seconds = ?, stop_seconds = ?, suspended = ?, scale_status = ?, scale_error_code = ?, \
-             version = version + 1, updated_at = ? WHERE id = ?",
+             drain_seconds = ?, stop_seconds = ?, suspended = ?, suspended_reason = ?, scale_status = ?, \
+             scale_error_code = ?, version = version + 1, updated_at = ? WHERE id = ?",
             values![
                 next.replicas,
                 next.cpu_millicores,
@@ -69,6 +71,7 @@ async fn change(
                 next.drain_seconds,
                 next.stop_seconds,
                 next.suspended,
+                &next.suspended_reason,
                 &next.scale_status,
                 &next.scale_error_code,
                 tx.now,
@@ -191,6 +194,10 @@ pub async fn suspend(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
     finish_queued(tx, &environment.id, DeploymentStatus::Canceled, "The environment was suspended.").await?;
     let mut next = environment.clone();
     next.suspended = true;
+    // One a user closed becomes a suspension of its own asking; one suspended by a restore stays so.
+    if !environment.suspended || closed_by_user(environment) {
+        next.suspended_reason = Some(SUSPENDED_REQUESTED.to_owned());
+    }
     change(tx, call, &next, "environment.suspended", json!({})).await
 }
 
@@ -201,20 +208,32 @@ pub async fn resume(tx: &Tx<'_>, call: &Call<'_>) -> Result<Answer, Failure> {
             return Err(Refusal::outcome(OutcomeCode::StorageUnavailable).detail(detail).into());
         }
     }
+    // What its target reports finished is started again as another deployment, which the app's user closing it
+    // has made the only way to open it.
+    let finished = environment.suspended && reported_finished(tx, environment).await?;
+    if finished {
+        if let Some(current) = &environment.current_deployment_id {
+            let current: Option<DeploymentRow> = by_id(tx, current).await?;
+            whole(tx, &current.ok_or_else(|| Failure::internal("an environment's current deployment is gone"))?).await?;
+        }
+    }
     let mut next = environment.clone();
     next.suspended = false;
+    next.suspended_reason = None;
     let answer = change(tx, call, &next, "environment.resumed", json!({})).await?;
     let Some(current) = environment.current_deployment_id.as_ref().filter(|_| environment.suspended) else {
         return Ok(answer);
     };
     let current: Option<DeploymentRow> = by_id(tx, current).await?;
     let current = current.ok_or_else(|| Failure::internal("an environment's current deployment is gone"))?;
-    if startable(tx, &current).await? {
+    if !finished && startable(tx, &current).await? {
         return Ok(answer);
     }
-    // Nothing is left to start: a deployment of what was served is made, with the values of now.
+    // Nothing is left to start, or the app finished: a deployment of what was served is made, with the values of
+    // now, or as recorded there for one that finished.
     let by = &call.caller.principal;
-    let deployment = NewDeployment::repeating(&current, Trigger::Resume, ValuesOf::Now, by)?;
+    let values = if finished { ValuesOf::Deployment(&current) } else { ValuesOf::Now };
+    let deployment = NewDeployment::repeating(&current, Trigger::Resume, values, by)?;
     let next = environment_by_id(tx, &environment.id).await?;
     let row = record_deployment(tx, &call.host.keys, &next, deployment).await?;
     let metadata = json!({ "environmentId": environment.id, "trigger": Trigger::Resume.as_str() });

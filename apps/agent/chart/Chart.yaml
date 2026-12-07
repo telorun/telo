@@ -1,0 +1,17 @@
+apiVersion: v2
+name: telo-agent
+description: The Telo agent as a Kubernetes deploy target — runs deployed Telo applications and editor sessions in namespaces of its own.
+type: application
+# BOTH are the `apps/agent` unit's version, written by `telo release apply` (the
+# unit's `helm` anchor). The chart deploys one image built from the same unit,
+# so a chart-only edit releases the unit.
+version: 0.3.0
+appVersion: "0.3.0"
+kubeVersion: ">=1.30.0-0"
+keywords:
+  - telo
+  - kubernetes
+  - deploy
+home: https://telo.run
+sources:
+  - https://github.com/telorun/telo

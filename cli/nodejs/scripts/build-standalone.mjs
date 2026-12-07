@@ -8,11 +8,10 @@
  * package manager and no `node_modules`.
  *
  *   node scripts/build-standalone.mjs [--target <os>-<arch>[-musl]] [--out <dir>]
- *                                     [--node-version <v>] [--keep-staging]
+ *                                     [--node-version <v>] [--runtime <file>] [--keep-staging]
  *                                     [--entry <file>] [--name <output name>]
  *                                     [--bake <name>=<value>] [--asset <name>=<file>]
  *                                     [--metafile <file>] [--bundle-only]
- *   node scripts/build-standalone.mjs --node-directory --target linux-arm64-musl [--out <dir>]
  *
  * `--entry` is the outer entry the single-file executable starts (default: the
  * CLI's own standalone entry, `dist/standalone/entry.js`) and `--name` the
@@ -29,11 +28,9 @@
  * With no `--target` it builds for the host, reusing the running Node binary
  * instead of downloading one, which is what makes a local build fast.
  *
- * `--node-directory` builds, for a target nodejs.org publishes no runtime for, the
- * archive `telo-<version>-<target>-node.tar.gz` instead: one directory
- * `telo-<version>-<target>-node/` holding the bundle (`telo.cjs`, started as
- * `node telo.mjs`), esbuild's executable and the release's browser entries, which the
- * CLI finds beside it (`src/standalone/node-directory.ts`). The host's Node runs it.
+ * `--runtime` injects into the given Node runtime instead. A musl target takes
+ * nothing else: its runtime is the one `scripts/build-musl-runtime.mjs` compiles,
+ * which names musl's libc alone, so the executable starts on a bare musl system.
  *
  * Three things the bundle cannot discover at runtime are decided here:
  *
@@ -81,26 +78,22 @@ const { CARRIER_NODE_VERSION: NODE_RUNTIME_VERSION, CARRIER_NODE_ABI } = await i
 );
 
 /**
- * Every target that has an official Node build, named in **Telo's own platform
+ * Every target a `telo` executable is built for, named in **Telo's own platform
  * vocabulary** — `<os>-<arch>[-<libc>]`, the tokens a `native:` entry, a
  * platform-qualified controller PURL and `telo install --platform` already use.
  * Node's own spelling (`linux-x64`, `win32-x64`) is a second vocabulary for the
  * same axis, and these names end up in permanent download URLs.
  *
- * Linux arm64 musl is deliberately absent: nodejs.org publishes no such
- * runtime, so there is nothing to inject into. A module may still ship a native
- * file for that tuple — the npm-installed CLI runs there — but the binary
- * cannot exist.
+ * `nodeFile` names the official runtime downloaded for the target. The musl
+ * targets have none: every runtime nodejs.org publishes for musl names
+ * `libstdc++` or `libgcc_s`, which a bare musl system lacks, so theirs is
+ * compiled (`build-musl-runtime.mjs`) and passed as `--runtime`.
  */
-/** Targets with no official Node runtime, built only as a `--node-directory` archive. */
-const NODE_DIRECTORY_TARGETS = {
-  "linux-arm64-musl": { esbuild: "@esbuild/linux-arm64" },
-};
-
 const TARGETS = {
   "linux-amd64-gnu": { nodeFile: "linux-x64", esbuild: "@esbuild/linux-x64", exe: "" },
-  "linux-amd64-musl": { nodeFile: "linux-x64-musl", esbuild: "@esbuild/linux-x64", exe: "" },
+  "linux-amd64-musl": { nodeFile: null, esbuild: "@esbuild/linux-x64", exe: "" },
   "linux-arm64-gnu": { nodeFile: "linux-arm64", esbuild: "@esbuild/linux-arm64", exe: "" },
+  "linux-arm64-musl": { nodeFile: null, esbuild: "@esbuild/linux-arm64", exe: "" },
   "darwin-amd64": { nodeFile: "darwin-x64", esbuild: "@esbuild/darwin-x64", exe: "" },
   "darwin-arm64": { nodeFile: "darwin-arm64", esbuild: "@esbuild/darwin-arm64", exe: "" },
   "windows-amd64": { nodeFile: "win-x64", esbuild: "@esbuild/win32-x64", exe: ".exe" },
@@ -122,28 +115,29 @@ function parseArgs(argv) {
     if (argv[i] === "--target") args.target = argv[++i];
     else if (argv[i] === "--out") args.out = path.resolve(argv[++i]);
     else if (argv[i] === "--node-version") args.nodeVersion = argv[++i];
+    else if (argv[i] === "--runtime") args.runtime = path.resolve(argv[++i]);
     else if (argv[i] === "--entry") args.entry = path.resolve(argv[++i]);
     else if (argv[i] === "--name") args.name = argv[++i];
     else if (argv[i] === "--keep-staging") args.keepStaging = true;
     else if (argv[i] === "--bundle-only") args.bundleOnly = true;
-    else if (argv[i] === "--node-directory") args.nodeDirectory = true;
     else if (argv[i] === "--metafile") args.metafile = path.resolve(argv[++i]);
     else if (argv[i] === "--bake") Object.assign(args.bake, keyValue("--bake", argv[++i], (v) => v));
     else if (argv[i] === "--asset") Object.assign(args.assets, keyValue("--asset", argv[++i], (v) => path.resolve(v)));
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
   if (!/^[A-Za-z0-9._-]+$/.test(args.name)) throw new Error(`invalid --name: ${args.name}`);
-  if (args.nodeDirectory) {
-    if (!NODE_DIRECTORY_TARGETS[args.target]) {
-      throw new Error(
-        `--node-directory builds for ${Object.keys(NODE_DIRECTORY_TARGETS).join(", ")}; every other target has a single-file executable.`,
-      );
-    }
-    return args;
-  }
   if (!TARGETS[args.target]) {
     throw new Error(
       `unsupported target "${args.target}". Supported: ${Object.keys(TARGETS).join(", ")}`,
+    );
+  }
+  if (args.runtime !== undefined && args.nodeVersion !== undefined) {
+    throw new Error("--runtime and --node-version both choose the runtime; pass one");
+  }
+  if (TARGETS[args.target].nodeFile === null && args.runtime === undefined && !args.bundleOnly) {
+    throw new Error(
+      `${args.target} has no downloadable runtime that starts on a bare musl system: build one on a ` +
+        `${args.target.replace(/-musl$/, "").replace("-", "/")} machine with scripts/build-musl-runtime.mjs and pass it as --runtime`,
     );
   }
   return args;
@@ -291,15 +285,20 @@ async function bundle(stagingDir, versions, entry, name, metafile) {
 }
 
 /**
- * The Node runtime to inject into: the official build for the target, at the
- * pinned version, downloaded and cached under the staging dir.
+ * The Node runtime to inject into: `--runtime` when given, else the official
+ * build for the target, at the pinned version, downloaded and cached under the
+ * staging dir.
  *
  * The running Node is reused only when it IS that build — same target, same
  * version. Reusing it whenever the target matched was how a macOS binary came
  * to be carved out of the runner's own signed-and-hardened Node, which
  * `codesign --remove-signature` then refused to strip.
  */
-async function runtimeBinary(target, stagingDir, nodeVersion) {
+async function runtimeBinary(target, stagingDir, nodeVersion, runtime) {
+  if (runtime !== undefined) {
+    if (!fs.existsSync(runtime)) throw new Error(`--runtime ${runtime} does not exist`);
+    return runtime;
+  }
   const spec = TARGETS[target];
   const version = nodeVersion ?? NODE_RUNTIME_VERSION;
   if (target === hostTarget() && version === process.versions.node) {
@@ -349,7 +348,7 @@ async function runtimeBinary(target, stagingDir, nodeVersion) {
  * which silently omitted two of the four and failed at the build.
  */
 async function esbuildExecutable(target, stagingDir) {
-  const pkg = (TARGETS[target] ?? NODE_DIRECTORY_TARGETS[target]).esbuild;
+  const pkg = TARGETS[target].esbuild;
   // Anchored at esbuild itself: its per-platform packages are optional
   // dependencies of esbuild, which under pnpm puts them in esbuild's own
   // directory rather than anywhere this script can reach by name.
@@ -403,10 +402,6 @@ async function main() {
   if (!fs.existsSync(args.entry)) throw new Error(`entry not found: ${args.entry}`);
   process.stderr.write(`building ${args.name} (telo ${versions["@telorun/cli"]}) for ${args.target}\n`);
 
-  if (args.nodeDirectory) {
-    await nodeDirectoryArchive(args, stagingDir, versions);
-    return;
-  }
   const script = await bundle(stagingDir, versions, args.entry, args.name, args.metafile);
   if (args.bundleOnly) return;
   const esbuildBin = await esbuildExecutable(args.target, stagingDir);
@@ -430,7 +425,7 @@ async function main() {
   execFileSync(process.execPath, ["--experimental-sea-config", seaConfig], { stdio: "inherit" });
 
   const output = path.join(args.out, `${args.name}${spec.exe}`);
-  fs.copyFileSync(await runtimeBinary(args.target, stagingDir, args.nodeVersion), output);
+  fs.copyFileSync(await runtimeBinary(args.target, stagingDir, args.nodeVersion, args.runtime), output);
   fs.chmodSync(output, 0o755);
 
   // macOS refuses to run a signed binary whose contents changed, so the
@@ -476,38 +471,6 @@ async function main() {
     `${output}\n  ${(size / 1024 / 1024).toFixed(1)} MB\n  sha256:${digest}\n`,
   );
   fs.writeFileSync(`${output}.sha256`, `${digest}  ${path.basename(output)}\n`);
-}
-
-/**
- * The `-node` archive of `args.target`: the CLI as the npm package starts it, bundled, with
- * esbuild's executable and the browser entries as files beside the bundle. Written through the
- * kernel's deterministic tar writer, so it holds only regular files under one directory.
- */
-async function nodeDirectoryArchive(args, stagingDir, versions) {
-  const version = versions["@telorun/cli"];
-  const entry = args.entry === path.join(CLI_DIR, "dist", "standalone", "entry.js")
-    ? path.join(CLI_DIR, "dist", "standalone", "node-entry.js")
-    : args.entry;
-  const script = await bundle(stagingDir, { ...versions, distribution: "node-directory" }, entry, "telo", args.metafile);
-  const esbuildBin = await esbuildExecutable(args.target, stagingDir);
-  // Each entry with its sidecar, as the npm package's `browser-entries/` holds them.
-  await browserEntryAssets(stagingDir);
-  const browserDirectory = path.join(stagingDir, "browser-entries");
-  const root = `telo-${version}-${args.target}-node`;
-  const { makeTarGz } = await import(pathToFileURL(path.join(REPO_ROOT, "kernel", "nodejs", "dist", "index.js")).href);
-  const entries = [
-    { name: `${root}/telo.mjs`, content: '#!/usr/bin/env node\nimport { createRequire } from "node:module";\n\ncreateRequire(import.meta.url)("./telo.cjs");\n', executable: true },
-    { name: `${root}/telo.cjs`, content: fs.readFileSync(script) },
-    { name: `${root}/esbuild`, content: fs.readFileSync(esbuildBin), executable: true },
-    ...fs
-      .readdirSync(browserDirectory)
-      .sort()
-      .map((name) => ({ name: `${root}/browser-entries/${name}`, content: fs.readFileSync(path.join(browserDirectory, name)) })),
-  ];
-  const output = path.join(args.out, `${root}.tar.gz`);
-  fs.writeFileSync(output, await makeTarGz(entries));
-  const digest = createHash("sha256").update(fs.readFileSync(output)).digest("hex");
-  process.stderr.write(`${output}\n  sha256:${digest}\n`);
 }
 
 /**

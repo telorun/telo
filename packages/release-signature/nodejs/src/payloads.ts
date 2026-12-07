@@ -31,16 +31,20 @@ export interface ReleaseImage {
 export interface ReleaseFile {
   name: string;
   role: string;
+  /** OCI / GOOS vocabulary. */
   os?: string;
   arch?: string;
+  /** Present exactly with `os`: `gnu`, `musl`, or `null` where the file runs on any C library (static, macOS, Windows). */
+  libc?: string | null;
   bytes: number;
   /** Lowercase hex. */
   sha256: string;
 }
 
-/** The payload of `release.dsse.json`. */
+/** The payload of `release.dsse.json`, as read: a generation 1 payload is normalised into this model. */
 export interface ReleasePayload {
-  release: 1;
+  /** The generation the signer wrote. */
+  release: 1 | 2;
   product: ReleaseProduct;
   version: string;
   /** RFC 3339. */
@@ -107,12 +111,34 @@ function generations(value: unknown, where: string): number[] {
   return items as number[];
 }
 
+const FILE_OS: readonly string[] = ["aix", "android", "darwin", "dragonfly", "freebsd", "illumos", "ios", "js", "linux", "netbsd", "openbsd", "plan9", "solaris", "wasip1", "windows"];
+const FILE_ARCH: readonly string[] = ["386", "amd64", "arm", "arm64", "loong64", "mips", "mips64", "mips64le", "mipsle", "ppc64", "ppc64le", "riscv64", "s390x", "wasm"];
+const FILE_LIBC: readonly string[] = ["gnu", "musl"];
+
+/**
+ * The frozen reading of a generation 1 file: its `libc` follows from the documented asset grammar
+ * `telo-<version>-<os>-<arch>[-<libc>].(tar.gz|zip)`, matched exactly and only for a role `cli` linux
+ * file (no suffix is `gnu`); every other file with an `os` has none (`null`). `x64` is `amd64`.
+ */
+function generationOneFile(file: { name: string; role: string; os?: string; arch?: string }, version: string): { arch?: string; libc?: string | null } {
+  const arch = file.arch === "x64" ? "amd64" : file.arch;
+  if (file.os === undefined) return arch === undefined ? {} : { arch };
+  let libc: string | null = null;
+  if (file.role === "cli" && file.os === "linux" && file.arch !== undefined) {
+    const escape = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+    const match = new RegExp(`^telo-${escape(version)}-linux-${escape(file.arch)}(?:-(gnu|musl))?\\.(?:tar\\.gz|zip)$`).exec(file.name);
+    if (match) libc = match[1] ?? "gnu";
+  }
+  return { ...(arch === undefined ? {} : { arch }), libc };
+}
+
 const PRODUCTS: readonly string[] = ["telo", "control-plane"];
 const IMAGE_ROLES: readonly string[] = ["runtime", "control-plane", "deploy-agent", "deploy-proxy", "acme-client"];
 
 export function validateReleasePayload(value: unknown): ReleasePayload {
   const payload = object(value, "The release payload");
-  if (payload.release !== 1) throw invalid(`The release payload's generation ${JSON.stringify(payload.release)} is not 1.`);
+  if (payload.release !== 1 && payload.release !== 2) throw invalid(`The release payload's generation ${JSON.stringify(payload.release)} is not 1 or 2.`);
+  const generation: 1 | 2 = payload.release;
   const product = string(payload.product, "product");
   if (!PRODUCTS.includes(product)) throw invalid(`product ${JSON.stringify(product)} is not telo or control-plane.`);
   const version = string(payload.version, "version");
@@ -155,11 +181,28 @@ export function validateReleasePayload(value: unknown): ReleasePayload {
     if (name.includes("/") || name.includes("\\") || name === "." || name === "..") throw invalid(`files[${i}].name must be a plain file name.`);
     const os = optionalString(file.os, `files[${i}].os`);
     const arch = optionalString(file.arch, `files[${i}].arch`);
+    const role = string(file.role, `files[${i}].role`);
+    let libc: string | null | undefined;
+    let normalizedArch = arch;
+    if (generation === 1) {
+      const read = generationOneFile({ name, role, ...(os === undefined ? {} : { os }), ...(arch === undefined ? {} : { arch }) }, version);
+      normalizedArch = read.arch;
+      libc = read.libc;
+    } else {
+      if (os !== undefined && !FILE_OS.includes(os)) throw invalid(`files[${i}].os ${JSON.stringify(os)} is not an OCI / GOOS operating system.`);
+      if (arch !== undefined && !FILE_ARCH.includes(arch)) throw invalid(`files[${i}].arch ${JSON.stringify(arch)} is not an OCI / GOOS architecture.`);
+      if ((os === undefined) !== (file.libc === undefined)) throw invalid(`files[${i}].libc must be present exactly when os is.`);
+      if (file.libc !== undefined) {
+        if (file.libc !== null && !(typeof file.libc === "string" && FILE_LIBC.includes(file.libc))) throw invalid(`files[${i}].libc must be gnu, musl or null.`);
+        libc = file.libc as string | null;
+      }
+    }
     return {
       name,
-      role: string(file.role, `files[${i}].role`),
+      role,
       ...(os === undefined ? {} : { os }),
-      ...(arch === undefined ? {} : { arch }),
+      ...(normalizedArch === undefined ? {} : { arch: normalizedArch }),
+      ...(libc === undefined ? {} : { libc }),
       bytes: file.bytes as number,
       sha256,
     };
@@ -169,7 +212,7 @@ export function validateReleasePayload(value: unknown): ReleasePayload {
     if (names.has(file.name)) throw invalid(`files lists ${JSON.stringify(file.name)} twice.`);
     names.add(file.name);
   }
-  const result: ReleasePayload = { release: 1, product: product as ReleaseProduct, version, publishedAt, images, files };
+  const result: ReleasePayload = { release: generation, product: product as ReleaseProduct, version, publishedAt, images, files };
   if (product === "telo") {
     const contracts = object(payload.contracts, "contracts");
     result.contracts = { deploy: generations(contracts.deploy, "contracts.deploy") };

@@ -45,7 +45,7 @@ import { serializeEvent, serializeLog } from "../debug-serialize.js";
 import { DebugServer } from "../debug-server.js";
 import { readDesktopHostNeed } from "../desktop/desktop-host-need.js";
 import { defaultRunStateDirectory } from "../run-state-directory.js";
-import { userAppDirectory } from "../desktop/desktop-app-directory.js";
+import { desktopAppDirectory } from "../desktop/desktop-app-directory.js";
 import { applyDesktopHostValues } from "../desktop/desktop-host-values.js";
 import { startDesktopHost, type DesktopHostSession } from "../desktop/desktop-host-session.js";
 import { DesktopHostUnavailable } from "../desktop/desktop-host-unavailable.js";
@@ -384,11 +384,11 @@ export type RunArgv = {
   applicationArgs?: readonly string[];
   /** `--no-input`: never ask at the terminal for an input nothing supplies. */
   input?: boolean;
-  /** `--share[=<name>]`: share every `tcp` port through a runner. `undefined` when
+  /** `--share[=<name>]`: share every `tcp` port through a control plane. `undefined` when
    *  the flag is absent; empty when it was given bare. */
   share?: string;
-  /** `--share-runner <url>`: the runner a share goes to. */
-  shareRunner?: string;
+  /** `--share-control-plane <address>`: the control plane a share goes to. */
+  shareControlPlane?: string;
 };
 
 const DEFAULT_INSPECT_HOST = "127.0.0.1";
@@ -1012,7 +1012,7 @@ export async function run(given: RunArgv, services: CliServices = defaultCliServ
 
 /**
  * The share `--share` takes before the kernel is built, or `undefined` for a run
- * that does not share. `--share-runner` without `--share` never gets here: the
+ * that does not share. `--share-control-plane` without `--share` never gets here: the
  * argument parser refuses it.
  */
 async function shareFor(
@@ -1024,7 +1024,7 @@ async function shareFor(
   return takeShare({
     manifest: given.path,
     name: given.share,
-    runner: given.shareRunner,
+    controlPlane: given.shareControlPlane,
     env: process.env,
     services,
     log,
@@ -1091,7 +1091,7 @@ async function hostDesktop(
   // packaged app also lives in it — the helper and the lock were reached by
   // absolute paths, so moving now disturbs neither.
   try {
-    const appDirectory = userAppDirectory(reading.need.identifier, { env: process.env });
+    const appDirectory = desktopAppDirectory(reading.need.identifier, { env: process.env });
     if (appDirectory) applyDesktopHostValues(appDirectory, process.env);
     if (packaged?.index.desktopHost) {
       enterPackagedDesktopStart({ identifier: reading.need.identifier, env: process.env });
@@ -1537,14 +1537,16 @@ export const RUN_OPTIONS = {
   share: {
     type: "string",
     describe:
-      "Share every tcp port publicly through a runner, and answer the application's Telo.PublicUrl needs from the share. Optional share name, written --share=<name>; without one each copy of the manifest gets its own share.",
+      "Share every tcp port publicly through a control plane, and answer the application's Telo.PublicUrl needs from the share. Optional share name, written --share=<name>; without one each copy of the manifest gets its own share.",
   },
-  "share-runner": {
+  "share-control-plane": {
     type: "string",
     requiresArg: true,
     describe:
-      "The runner a share goes to, with --share: else TELO_RUNNER_URL, else https://runner.telo.run.",
+      "The control plane a share goes to, with --share: else TELO_SHARE_CONTROL_PLANE, else the only non-loopback one this machine is signed in to, else https://cp.telo.run.",
   },
+  // Registered only so the argument split takes its value; the parser refuses it.
+  "share-runner": { type: "string", requiresArg: true, hidden: true, describe: "Removed: use --share-control-plane <address>." },
 } satisfies Record<string, Options>;
 
 /** Before the path, `--inspect`'s optional value is read only when it has the
@@ -1571,8 +1573,9 @@ export function runCommand(yargs: Argv, applicationArgs: readonly string[], serv
         })
         .options(RUN_OPTIONS)
         .check((argv) => {
-          if (argv["share-runner"] !== undefined && argv.share === undefined) {
-            throw new Error("--share-runner needs --share");
+          if (argv["share-runner"] !== undefined) throw new Error("--share-runner was removed: use --share-control-plane <address>");
+          if (argv["share-control-plane"] !== undefined && argv.share === undefined) {
+            throw new Error("--share-control-plane needs --share");
           }
           return true;
         }),

@@ -4,6 +4,7 @@ import { ControlPlane } from "./control-plane-client.js";
 import { connectControlPlane, environmentAddresses, type DeployAccess } from "./control-plane-connection.js";
 import { DeployError, notFound } from "./deploy-error.js";
 import { applicationManifest, findDeploySettings, resolveDeployTarget, surroundingApplication, workspacePath, type FoundDeploySettings } from "./deploy-settings.js";
+import { slugOf } from "./deploy-slug.js";
 
 /** The options every `telo deploy` command takes. */
 export interface DeployGlobals {
@@ -111,13 +112,17 @@ export class DeploySession {
 
   /**
    * The project the destination names, or the only one the credential sees. `undefined` when it sees
-   * none and `allowNone` (a first deploy creates it); every other case without one is refused.
+   * none, or it names a slug no project has, and `allowNone` (a first deploy creates it); every other
+   * case without one is refused.
    */
   async project(destination: DeployDestination, options: { allowNone?: boolean } = {}): Promise<Project | undefined> {
     const controlPlane = await this.controlPlane(destination.address);
     if (destination.project !== null) {
       const named = destination.project;
-      return (await this.projects(controlPlane)).find((project) => project.id === named || project.slug === named) ?? missing("project", named, controlPlane.address);
+      const found = (await this.projects(controlPlane)).find((project) => project.id === named || project.slug === named);
+      if (found) return found;
+      if (options.allowNone && slugOf(named) === named) return undefined;
+      return missing("project", named, controlPlane.address);
     }
     if (destination.projectRequired) {
       if (options.allowNone) return undefined;

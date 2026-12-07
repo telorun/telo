@@ -1,0 +1,16 @@
+units:
+  apps/agent: Added
+body: "The agent runs editor sessions, the second workload kind: under the feature
+  `sessions` it takes `session` items and `sessionBaseDomain`, makes each session's
+  workload — on systemd the unit `telo-session-<id>.service`, isolated as an
+  application's instance, its journal namespace `telo-session-<id>` — drives the
+  session's front over one control connection (its apps, runs by run id with their
+  sealed environment opened and host values over it, reloads), relays the front's events
+  until a report carrying them is answered, adopts running fronts after a restart
+  without touching a run, suspends a front whose six hours are over or that is two
+  protocol generations behind, removes an absent session with its storage, and reports
+  `sessions`, `facts.isolated`, `facts.sessions` and capabilities `sessions` and
+  `desktopHost`. The executable is also the session supervisor (`telo-agent supervisor
+  …`). `config.yaml` gains `sessions: { user, resources, containers }`, read again when
+  the file changes; a driver refuses what it does not honour (systemd honours
+  `resources`). Session hosts are reported pending until a session router runs."

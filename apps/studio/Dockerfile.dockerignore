@@ -33,8 +33,6 @@
 !analyzer/nodejs/package.json
 # Studio and the workspace packages it builds from (`pnpm --filter "@telorun/studio..."`).
 !apps/studio
-# Studio names the docker runner image it starts by that package's version.
-!apps/docker-runner/package.json
 !packages/language-server
 !packages/ide-support
 !packages/language-host
@@ -42,6 +40,8 @@
 !packages/debug-ui
 !packages/debug-wire
 !packages/runner-protocol
+!packages/deploy-protocol/nodejs
+!packages/application-archive/nodejs
 !packages/glob/nodejs
 !analyzer/nodejs
 !templating/nodejs

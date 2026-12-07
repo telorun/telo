@@ -44,17 +44,13 @@ export function carrierExtension(platform: PlatformLike): string {
   return CARRIER_TARGETS[carrierTarget(platform)]?.exe ?? "";
 }
 
-/** Refuse a platform no carrier exists for, naming the reason rather than
- *  letting the download decide. */
+/** Refuse a platform no carrier exists for, naming the published ones rather
+ *  than letting the download decide. */
 export function assertCarrierExists(platform: PlatformLike): void {
   const target = carrierTarget(platform);
   if (CARRIER_TARGETS[target]) return;
-  const musl = platform.os === "linux" && platform.libc === "musl";
   throw new Error(
-    `no telo binary is published for ${target}.` +
-      (musl
-        ? " nodejs.org publishes no musl runtime for this architecture, so there is nothing to build one from."
-        : ` Published platforms: ${Object.keys(CARRIER_TARGETS).join(", ")}.`),
+    `no telo binary is published for ${target}. Published platforms: ${Object.keys(CARRIER_TARGETS).join(", ")}.`,
   );
 }
 

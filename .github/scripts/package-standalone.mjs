@@ -45,6 +45,7 @@ const TARGET_ARCH = {
   "linux-amd64-gnu": { deb: "amd64", rpm: "x86_64" },
   "linux-amd64-musl": { deb: null, rpm: null },
   "linux-arm64-gnu": { deb: "arm64", rpm: "aarch64" },
+  "linux-arm64-musl": { deb: null, rpm: null },
   "darwin-amd64": {},
   "darwin-arm64": {},
   "windows-amd64": { msi: "x64" },

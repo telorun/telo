@@ -1,0 +1,4 @@
+units:
+  cli: Added
+body: telo deploy targets enroll prints one install line for each way to run the agent
+  (docker, systemd, kubernetes) beside the single-use enrollment token.

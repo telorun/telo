@@ -1,0 +1,10 @@
+units:
+  apps/agent: Added
+body: "Off the control plane's machine, the edge makes a key for an intermediate, asks
+  the control plane to sign it, and issues certificates for hosts below the target's
+  base domains from that intermediate of the pinned authority, so clients that pin the
+  control plane verify them; addresses and other names keep the machine's own authority.
+  No certificate the edge issues from an authority it holds is a wildcard any more: each
+  host of a family gets its own at its first handshake, a session host only while its
+  session is served there. Where the control plane pins an authority, capability
+  `sessions` counts only an intermediate covering the base domain."

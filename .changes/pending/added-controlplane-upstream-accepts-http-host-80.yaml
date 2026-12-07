@@ -1,0 +1,4 @@
+units:
+  apps/agent: Added
+body: controlPlane.upstream accepts http://<host>:80 and refuses a URL that carries a
+  user name or password.

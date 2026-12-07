@@ -157,6 +157,17 @@ pub(crate) fn verified(
     Ok((release, keys.learned.map(|envelope| serialize_envelope(&envelope))))
 }
 
+/// The deploy contract generations a release answers, read from the envelope held for it; `None` where none is
+/// held, or it does not verify under the keys in force: only resolving it will tell.
+pub(crate) async fn held_contracts(tx: &Tx<'_>, version: &str) -> Result<Option<Vec<u64>>, Failure> {
+    let row: Option<TeloReleaseRow> = select_one(tx, "WHERE version = ?", values![version]).await?;
+    let Some(envelope) = row.and_then(|row| row.envelope) else { return Ok(None) };
+    let accepted = accepted_keys(tx).await?;
+    Ok(verified(&envelope, ReleaseProduct::Telo, version, None, accepted.as_deref())
+        .ok()
+        .map(|(release, _)| release.contracts.map(|contracts| contracts.deploy).unwrap_or_default()))
+}
+
 /// Keeps a keys set that is higher than the one kept, whatever another replica kept meanwhile.
 pub(crate) async fn learn(store: &Store, learned: &str) -> Result<(), Failure> {
     use telorun_release_signature::stated_keys_version;

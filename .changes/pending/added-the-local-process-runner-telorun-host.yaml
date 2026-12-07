@@ -1,0 +1,6 @@
+units:
+  apps/studio: Added
+body: The local-process runner (@telorun/host-runner) and the runner core
+  (@telorun/runner-core) are removed; the desktop build runs applications through the
+  telo-studio-server sidecar, which the release stages from the published
+  apps/studio-server release.

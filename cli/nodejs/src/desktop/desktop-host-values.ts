@@ -15,8 +15,8 @@ function isNamed(env: NodeJS.ProcessEnv, name: string): boolean {
 /**
  * What the desktop host (holding the single-instance lock) gives the kernel
  * unless the environment, env files included, names it: the per-user `state/`
- * as `TELO_HOST_STATE_DIR` and the seed kept in `desktop-host/secret-seed`,
- * created on the first start. A seed file that does not hold a seed refuses,
+ * as `TELO_HOST_STATE_DIR` and the seed kept in the desktop host's directory
+ * (`secret-seed`), created on the first start. A seed file that does not hold a seed refuses,
  * naming the file and never its contents, and is never regenerated.
  */
 export function applyDesktopHostValues(appDirectory: string, env: NodeJS.ProcessEnv): void {

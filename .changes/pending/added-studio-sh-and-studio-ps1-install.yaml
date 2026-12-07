@@ -1,0 +1,13 @@
+units:
+  apps/studio-server: Added
+body: "studio.sh and studio.ps1 install and start telo-studio-server from a GitHub
+  release: one command downloads the executable for this machine into its root, holds it
+  to checksums.txt and starts it, and a second run downloads only a newer release. The
+  release ships executables for linux (amd64 and arm64, on glibc and on musl, the script
+  picking the build of the system's libc), darwin and windows (amd64 and arm64). The
+  scripts' only setting is --state-dir <dir> (or --state-dir=<dir>), read as the install
+  root and passed to the server unchanged; TELO_STUDIO_SERVER_ROOT and
+  TELO_STUDIO_SERVER_URL are not read. studio.ps1 refuses, naming the cause, to replace
+  an executable that is running. telo-studio-server version prints the version alone,
+  and the line that starts it again names --state-dir whenever the root is not the
+  per-user one."

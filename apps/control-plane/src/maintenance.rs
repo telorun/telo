@@ -61,6 +61,18 @@ impl Maintenance {
                 if let Err(failure) = Box::pin(crate::model::forwards::tend(&self.host, &self.holder)).await {
                     tracing::error!(error = %failure, "forwarded names could not be checked");
                 }
+                if let Err(failure) = Box::pin(crate::model::sessions::tend(&self.host, &self.holder)).await {
+                    tracing::error!(error = %failure, "sessions could not be tended");
+                }
+                if let Err(failure) = Box::pin(crate::runner::runtimes::tend_agents(&self.host, &self.holder)).await {
+                    tracing::error!(error = %failure, "sessions' agents' telo could not be asked for again");
+                }
+                if let Err(failure) = Box::pin(crate::model::shares::tend(&self.host, &self.holder)).await {
+                    tracing::error!(error = %failure, "shares could not be tended");
+                }
+                if let Err(failure) = Box::pin(crate::edge_intermediates::tend(&self.host, &self.holder)).await {
+                    tracing::error!(error = %failure, "edges' intermediates could not be tended");
+                }
             }
         }
     }
@@ -144,6 +156,8 @@ impl Maintenance {
             tx.run("DELETE FROM idempotency_keys WHERE created_at <= ?", values![tx.now - IDEMPOTENCY_KEPT]).await?;
             tx.run(&format!("DELETE FROM tokens WHERE NOT ({LIVING})"), living_values(tx.now)).await?;
             tx.run("DELETE FROM sign_in_codes WHERE expires_at <= ?", values![tx.now - HOUR]).await?;
+            crate::identity::refresh_grants::forget_ended(&tx).await?;
+            crate::identity::authorizations::forget_ended(&tx).await?;
             let unused = "DELETE FROM enrollments WHERE expires_at <= ? AND used_at IS NULL";
             tx.run(unused, values![tx.now - HOUR]).await?;
             Ok(())

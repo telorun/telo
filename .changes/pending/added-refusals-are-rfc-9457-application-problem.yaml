@@ -1,0 +1,10 @@
+units:
+  packages/runner-protocol: Added
+body: "Refusals are RFC 9457 application/problem+json, the deploy protocol's Problem:
+  type, title, status, code, optional detail and errors with pointers beginning /body,
+  /query/<name> or /path/<parameter>. This breaks every client that reads error and
+  message: read code and detail instead; session_exists (sessionId),
+  telo_version_unavailable and terms_required (terms) are Problem extensions, and the
+  byte channel's in-band refusal carries code instead of error. Adds the front's
+  refusals payload_too_large (413, bodies are bounded at 64 MiB), storage_full (507),
+  workspace_failed and ticket_failed (500), use_dpop_nonce and upgrade_required."

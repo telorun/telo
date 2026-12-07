@@ -1,0 +1,24 @@
+{{- $name := include "telo-control-plane.name" . -}}
+{{- $address := include "telo-control-plane.address" . -}}
+The control plane answers at {{ $address }}.
+{{- if not .Values.agent.enabled }}
+Route Service {{ $name }} (port 80) to {{ $address }} yourself: this release runs no agent, so nothing here routes it.
+{{- else }}
+This cluster is its target `local` (apps at <label>.{{ .Values.baseDomain }}, the base domain you installed with); its agent routes {{ include "telo-control-plane.host" . }}{{ with .Values.studio.host }} and {{ . }}{{ end }} to the control plane.
+{{- end }}
+{{- if .Values.studio.enabled }}
+Studio: {{ include "telo-control-plane.studioUrl" . | default (printf "%s/" $address) }}
+{{- else }}
+Studio is not served here. Connect Studio desktop to {{ $address }} (Add control plane…).
+{{- end }}
+
+Sign in the first time with a single-use code, which makes the owner account:
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ $name }} -c control-plane -- /telo-control-plane sign-in
+{{- if .Values.agent.enabled }}
+
+Sessions are off until you give the target room:
+  telo deploy targets update local --max-sessions <n>
+
+baseDomain seeds the target `local` once, when it is first made; a later change of the value does not move it. Change the target's domain with:
+  telo deploy targets update local --base-domain <domain>
+{{- end }}

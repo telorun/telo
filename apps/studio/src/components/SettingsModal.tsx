@@ -1,5 +1,17 @@
+import { useState } from 'react'
 import type { AppSettings } from '../model'
-import { RunSettingsSection } from '../run'
+import { usePageControlPlane } from '../control-plane/context'
+import type { DesktopControlPlanes } from '../control-plane/use-desktop-control-planes'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog'
 import { Button } from './ui/button'
 import {
   Dialog,
@@ -17,27 +29,16 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ open, onOpenChange, settings, onChange }: SettingsModalProps) {
+  const { desktop } = usePageControlPlane()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-120">
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>Choose where applications run and how Studio behaves.</DialogDescription>
+          <DialogDescription>Choose where Studio finds modules and starters.</DialogDescription>
         </DialogHeader>
 
-        <div className="mb-6">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Run
-          </p>
-          <RunSettingsSection
-            runners={settings.runners}
-            activeRunnerId={settings.activeRunnerId}
-            onChangeRunners={(runners) => onChange((s) => ({ ...s, runners }))}
-            onChangeActiveRunner={(id) => onChange((s) => ({ ...s, activeRunnerId: id }))}
-          />
-        </div>
-
-        <div className="mt-6">
+        <div>
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Manifest Cache
           </p>
@@ -96,7 +97,58 @@ export function SettingsModal({ open, onOpenChange, settings, onChange }: Settin
             className="w-full rounded border border-zinc-300 bg-white px-3 py-1 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400"
           />
         </div>
+
+        {desktop && <RemoveLocalData desktop={desktop} />}
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** **Remove local data…**: what Studio keeps on this computer, deleted before
+ *  Studio itself is removed. */
+function RemoveLocalData({ desktop }: { desktop: DesktopControlPlanes }) {
+  const [confirming, setConfirming] = useState(false)
+  const [removal, setRemoval] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null })
+  const remove = () => {
+    setRemoval({ busy: true, problem: null })
+    desktop.removeLocalData().then(
+      () => setRemoval({ busy: false, problem: null }),
+      (err: unknown) => setRemoval({ busy: false, problem: err instanceof Error ? err.message : String(err) }),
+    )
+  }
+  return (
+    <div className="mt-6">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+        Local data
+      </p>
+      <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
+        Remove local data…
+      </Button>
+      <AlertDialog open={confirming} onOpenChange={(open) => !removal.busy && setConfirming(open)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove local data?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Studio stops what runs on this computer, deletes everything it keeps for it here — its sessions and
+              their files included — and the list of servers, forgets every sign-in it keeps in this
+              computer&apos;s credential store, and quits. Use this before removing Studio from this computer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {removal.problem && <p className="text-sm whitespace-pre-wrap text-destructive">{removal.problem}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removal.busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={removal.busy}
+              onClick={(event) => {
+                event.preventDefault()
+                remove()
+              }}
+            >
+              {removal.busy ? 'Removing…' : 'Remove and quit'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   )
 }

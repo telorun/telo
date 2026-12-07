@@ -1,5 +1,6 @@
-//! The target of the machine the control plane runs on: made once by the install, and its agent's enrollment
-//! token kept valid in a file while it has no agent. No Node twin.
+//! The target of the machine the control plane runs on: made once, at the start that names it
+//! (`TELO_CONTROL_PLANE_LOCAL_TARGET`), and its agent's enrollment token kept valid in a file while it has no agent.
+//! No Node twin.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -28,7 +29,7 @@ pub fn enrollment_token_file(state_dir: &Path) -> PathBuf {
     state_dir.join("run").join("enrollment-token")
 }
 
-/// What `targets create-local` did.
+/// What making the local target did.
 #[derive(Debug, PartialEq, Eq)]
 pub enum CreatedLocal {
     Created {
@@ -44,6 +45,16 @@ pub enum CreatedLocal {
 /// Makes the machine's own target, unless one is local already: `prepare` granted, the base domain when one is
 /// named.
 pub async fn create_local(store: &Store, name: &str, base_domain: Option<&str>) -> Result<CreatedLocal, Failure> {
+    create_local_hosting_sessions(store, name, base_domain, 0).await
+}
+
+/// [`create_local`], taking up to `sessions_max` sessions (`Target.sessions.max`): `telo-studio-server`'s own target.
+pub async fn create_local_hosting_sessions(
+    store: &Store,
+    name: &str,
+    base_domain: Option<&str>,
+    sessions_max: i64,
+) -> Result<CreatedLocal, Failure> {
     in_write!(store, tx => {
         if let Some(row) = local(&tx).await? {
             return Ok(CreatedLocal::There { id: row.id, name: row.name });
@@ -80,6 +91,7 @@ pub async fn create_local(store: &Store, name: &str, base_domain: Option<&str>) 
             drain_started_at: None,
             drain_started_by_json: None,
             drain_attempt_at: None,
+            sessions_max,
             version: 1,
             created_at: tx.now,
             updated_at: tx.now,
@@ -89,8 +101,12 @@ pub async fn create_local(store: &Store, name: &str, base_domain: Option<&str>) 
         }
         insert(&tx, &row, "").await?;
         set_base_domains(&tx, &row.id, &base_domains).await?;
+        crate::model::edge_hosts::ensure(&tx, &row.id).await?;
         let actor = system();
-        let metadata = json!({ "name": row.name, "baseDomains": base_domains, "grants": grants, "local": true });
+        let mut metadata = json!({ "name": row.name, "baseDomains": base_domains, "grants": grants, "local": true });
+        if sessions_max > 0 {
+            metadata["sessions"] = json!({ "max": sessions_max });
+        }
         let entry =
             Audited { actor: &actor, action: "target.created", target: Some(("target", &row.id)), project: None, metadata };
         audit(&tx, entry, &Origin::default()).await?;

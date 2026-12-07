@@ -1,0 +1,19 @@
+{
+  "rows": [
+    { "id": "localhost", "name": "localhost", "addresses": ["127.0.0.1", "::1"] },
+    { "id": "one-label-beneath", "name": "app.localhost", "addresses": ["127.0.0.1", "::1"] },
+    { "id": "two-labels-beneath", "name": "8080-s1.app.localhost", "addresses": ["127.0.0.1", "::1"] },
+    { "id": "upper-case", "name": "LOCALHOST", "addresses": ["127.0.0.1", "::1"] },
+    { "id": "mixed-case-beneath", "name": "App.LocalHost", "addresses": ["127.0.0.1", "::1"] },
+    { "id": "trailing-dot", "name": "localhost.", "addresses": ["127.0.0.1", "::1"] },
+    { "id": "trailing-dot-beneath", "name": "app.localhost.", "addresses": ["127.0.0.1", "::1"] },
+    { "id": "two-trailing-dots", "name": "localhost..", "addresses": null },
+    { "id": "empty-label", "name": ".localhost", "addresses": null },
+    { "id": "suffix-without-dot", "name": "notlocalhost", "addresses": null },
+    { "id": "localhost-as-first-label", "name": "localhost.example.com", "addresses": null },
+    { "id": "localhost-domain", "name": "localhost.localdomain", "addresses": null },
+    { "id": "loopback-literal", "name": "127.0.0.1", "addresses": null },
+    { "id": "other-name", "name": "example.com", "addresses": null },
+    { "id": "empty", "name": "", "addresses": null }
+  ]
+}

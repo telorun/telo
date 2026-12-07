@@ -9,9 +9,10 @@ use telorun_deploy_protocol::{
     MatchedRequest, ProblemCode, RequestDefinition, TokenKind, Violation,
 };
 use telorun_http_transport::http::header::{CONTENT_TYPE, ETAG};
-use telorun_http_transport::http::HeaderMap;
+use telorun_http_transport::http::request;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
+use super::discovery::GENERATION_PATH;
 use super::features::advertised;
 use super::handlers::{again, check, mode_of, read, stream, write, writes_first, Answer, Call, Mode};
 use super::idempotency::{body_fingerprint, key_of, record_key, used_for, KeyUse};
@@ -22,18 +23,20 @@ use super::scope::{permit_in_scope, permit_on_host, resolve_scope, Scope};
 use crate::bounds::JSON_BODY_BYTES;
 use crate::error::Failure;
 use crate::host::Host;
-use crate::identity::caller::{Caller, Origin};
-use crate::identity::tokens::{caller_of, hash_of_ours, is_living, record_use};
+use crate::identity::access_tokens::{account_caller, Presented};
+use crate::identity::caller::{still_works, Caller, Origin};
+use crate::identity::tokens::{caller_of, hash_of_ours, record_use};
 use crate::store::Tx;
 use crate::{in_read, in_write};
 
 pub fn unauthorized() -> Refusal {
-    Refusal::new(ProblemCode::Unauthorized).detail("Send a deploy token of this control plane.")
+    Refusal::new(ProblemCode::Unauthorized)
+        .detail("Send a deploy token of this control plane, or an access token of its sign-in with a DPoP proof.")
 }
 
 /// A request below the generation's `url`: `path` is relative to it, as it was sent.
 pub async fn dispatch(host: &Arc<Host>, incoming: Incoming, path: &str) -> Result<Outgoing, Failure> {
-    let caller = authenticate(host, &incoming.head.headers).await?;
+    let caller = authenticate(host, &incoming.head).await?;
     let method = incoming.head.method.as_str().to_owned();
     let not_found = || Failure::from(Refusal::new(ProblemCode::NotFound));
     let MatchedRequest { request: definition, parameters } = match_request(&method, path).ok_or_else(not_found)?;
@@ -84,7 +87,7 @@ pub async fn dispatch(host: &Arc<Host>, incoming: Incoming, path: &str) -> Resul
             let request = format!("{method} {path}");
             let fingerprint = body_fingerprint(&body);
             let (answer, scope) = in_write!(&host.store, tx => {
-                if !is_living(&tx, &asked.caller.token_id).await? {
+                if !still_works(&tx, asked.caller.credential, &asked.caller.token_id).await? {
                     return Err(unauthorized().into());
                 }
                 let call = asked.judged(&tx).await?;
@@ -112,7 +115,7 @@ pub async fn dispatch(host: &Arc<Host>, incoming: Incoming, path: &str) -> Resul
             let fingerprint = body_fingerprint(&body);
             let answer = in_write!(&host.store, tx => {
                 // What it is about to decide is decided by a credential that still works.
-                if !is_living(&tx, &asked.caller.token_id).await? {
+                if !still_works(&tx, asked.caller.credential, &asked.caller.token_id).await? {
                     return Err(unauthorized().into());
                 }
                 let call = asked.judged(&tx).await?;
@@ -187,11 +190,25 @@ impl Asked<'_> {
     }
 }
 
-async fn authenticate(host: &Host, headers: &HeaderMap) -> Result<Caller, Failure> {
-    let hash = header(headers, "authorization")
-        .and_then(|value| value.split_once(' '))
-        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
-        .and_then(|(_, token)| hash_of_ours(token.trim(), TokenKind::Deploy, &host.address))
+/// Whether a path below the address is below the generation's `url`.
+pub fn below_generation(below: &str) -> bool {
+    below.strip_prefix(GENERATION_PATH).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// A deploy token as `Bearer`, or an account's access token as `DPoP` with its proof.
+async fn authenticate(host: &Host, head: &request::Parts) -> Result<Caller, Failure> {
+    let headers = &head.headers;
+    let (scheme, token) =
+        header(headers, "authorization").and_then(|value| value.split_once(' ')).ok_or_else(unauthorized)?;
+    if scheme.eq_ignore_ascii_case("dpop") {
+        let url = format!("{}{}", host.origins.own(), head.uri.path());
+        let presented =
+            Presented { method: head.method.as_str(), url: &url, token: token.trim(), proof: header(headers, "dpop") };
+        return account_caller(&host.store, &host.address, &host.nonces, presented).await;
+    }
+    let hash = Some(token)
+        .filter(|_| scheme.eq_ignore_ascii_case("bearer"))
+        .and_then(|token| hash_of_ours(token.trim(), TokenKind::Deploy, &host.address))
         .ok_or_else(unauthorized)?;
     let found = in_read!(&host.store, tx => caller_of(&tx, &hash).await)?;
     let (caller, use_is_recorded) = found.ok_or_else(unauthorized)?;

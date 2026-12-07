@@ -43,7 +43,7 @@ export function TermsGateDialog({ terms, onAccept, onDecline }: TermsGateDialogP
         <AlertDialogHeader>
           <AlertDialogTitle>{terms?.title ?? "Before you run"}</AlertDialogTitle>
           <AlertDialogDescription>
-            This runner requires accepting the following before a session can start.
+            Accept the following before a session can start here.
           </AlertDialogDescription>
         </AlertDialogHeader>
 

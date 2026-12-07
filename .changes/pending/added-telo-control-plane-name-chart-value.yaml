@@ -1,0 +1,10 @@
+units:
+  apps/control-plane: Added
+body: "TELO_CONTROL_PLANE_NAME (chart value name) sets the name discovery and the runner
+  capabilities give the control plane, the address's host where unset, so people see
+  Telo Cloud or their organization rather than a fixed string. An authorization request
+  goes straight to the identity provider, with no sign-in page, while one is set, no
+  account signs in with a password and no sign-in code waits to be redeemed. The runner
+  protocol's resume-secret credential is no longer served: POST
+  /runner/v1/sessions/:id/owner is a 404 and a create carrying resumeSecret is
+  validation_failed."

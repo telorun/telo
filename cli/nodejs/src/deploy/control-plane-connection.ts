@@ -1,4 +1,5 @@
 import { decodeToken, decodeTokens, normalizeAddress, TokenError, type IssuedToken } from "@telorun/deploy-protocol";
+import type { BrowserOpener } from "../sign-in/authorization-flows.js";
 import type { RunnerSignIn } from "../sign-in/runner-sign-in.js";
 import { caFingerprintFromEnvironment, pinnedAuthority, pinnedFingerprint } from "./control-plane-authority.js";
 import { ControlPlane, discover, type ControlPlaneCredential, type DiscoveredHost } from "./control-plane-client.js";
@@ -18,6 +19,8 @@ export interface DeployAccess {
   /** The sign-in `credentials.json` keeps, which an `oauth` host may reuse. */
   readonly signIn: RunnerSignIn;
   readonly fetch?: typeof fetch;
+  /** Opens an authorization page; the system browser when absent. */
+  readonly openBrowser?: BrowserOpener;
 }
 
 /** The environment and what this machine keeps, `deploy-credentials.json` beside the sign-in's `credentials.json`. */

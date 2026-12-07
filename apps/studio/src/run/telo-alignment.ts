@@ -38,7 +38,7 @@ export function describeTeloAlignment(alignment: TeloAlignment): string {
       return `Running on telo ${alignment.version}, the version this module is edited against.`;
     case "mismatch":
       return (
-        `This module is edited against telo ${alignment.requested}, but the runtime the runner ` +
+        `This module is edited against telo ${alignment.requested}, but the runtime the server ` +
         `started reports telo ${alignment.reported}. What you see here was produced by ` +
         `${alignment.reported}.`
       );
@@ -48,7 +48,7 @@ export function describeTeloAlignment(alignment: TeloAlignment): string {
         `so that is not confirmed.`
       );
     case "runner-chosen":
-      return `Running on telo ${alignment.version}, chosen by the runner: it does not align versions.`;
+      return `Running on telo ${alignment.version}, chosen by the server: it does not align versions.`;
   }
 }
 

@@ -1,26 +1,6 @@
 import type { DirectoryEntryKind } from "@telorun/editor-protocol";
 import type { AstDocument, LoadedFile, Range, SiblingSchema } from "@telorun/analyzer";
-import { DEFAULT_RUNNER } from "./run/adapters/http-runner/default-runner";
 import type { WorkspaceDiagnostics } from "./language/engine-diagnostics";
-
-/** A user-configured runner: an instance of an adapter *type* (`adapterId`)
- *  with that adapter's opaque config. The user manages a list of these (add /
- *  edit / remove / switch). */
-export interface RunnerInstance {
-  id: string;
-  /** Display label. Captured from the runner's advertised `displayName` (or the
-   *  adapter's generic name when the runner doesn't advertise one). */
-  name: string;
-  /** The runner's advertised description, shown under the name. */
-  description?: string;
-  /** Which adapter type drives this runner: "http-runner" | "local-cli" |
-   *  "local-docker". */
-  adapterId: string;
-  /** The adapter's opaque config (baseUrl, …). */
-  config: unknown;
-  /** Seeded, non-removable runner (the two local singletons). */
-  builtIn?: boolean;
-}
 
 export interface AppSettings {
   /** Base URL of the hub's static manifest cache used to resolve `oci://`
@@ -37,19 +17,11 @@ export interface AppSettings {
    *  Empty/undefined: the build's `VITE_TELO_STARTERS_URL`, else the
    *  gallery of the telo version the workspace is edited against. */
   startersBaseUrl?: string;
-  /** The user's runners. A run uses the one whose id is
-   *  `activeRunnerId` (a single global selection). */
-  runners: RunnerInstance[];
-  activeRunnerId: string;
   /** Chosen topology view per candidate-set key (see `viewChoiceKey`). A
    *  preference rather than per-module state: answering "which of these views do
    *  I want" once per module would be a chore. */
   topologyViewByChoiceKey?: Record<string, string>;
 }
-
-export const TELO_CLOUD_RUNNER_ID = "telo-cloud";
-export const LOCAL_DOCKER_RUNNER_ID = "local-docker";
-export const LOCAL_CLI_RUNNER_ID = "local-cli";
 
 export interface AvailableKind {
   fullKind: string;
@@ -67,17 +39,7 @@ export interface AvailableKind {
   builtin?: true;
 }
 
-export const DEFAULT_SETTINGS: AppSettings = {
-  runners: [
-    {
-      id: TELO_CLOUD_RUNNER_ID,
-      name: DEFAULT_RUNNER.name,
-      adapterId: "http-runner",
-      config: { baseUrl: DEFAULT_RUNNER.baseUrl },
-    },
-  ],
-  activeRunnerId: TELO_CLOUD_RUNNER_ID,
-};
+export const DEFAULT_SETTINGS: AppSettings = {};
 
 export type ModuleKind = "Application" | "Library";
 
@@ -281,8 +243,9 @@ export interface DirEntry {
 
 /** `run` is an application's variables, read from and written to the
  *  workspace's env files; `cloud` is where it runs in Telo Cloud, offered while
- *  a Cloud project is open. */
-export type ViewId = "topology" | "outline" | "source" | "run" | "cloud";
+ *  a Cloud project is open; `deployments` is what it runs in each environment of
+ *  the workspace's control planes, offered while one is there. */
+export type ViewId = "topology" | "outline" | "source" | "run" | "cloud" | "deployments";
 
 /** An entry in the unified open-editors tab strip. A `module` tab hosts the
  *  structured `ViewContainer` (graph/outline/run/source) for a

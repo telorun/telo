@@ -19,6 +19,8 @@ export interface HelperInit {
   hostOrigin: string;
   /** Absolute; the webview data store on Windows and Linux. */
   webviewDirectory: string;
+  /** What the macOS data store's identifier is derived from in place of `identifier`. */
+  dataStoreName?: string;
   showInDock: boolean;
   /** Absolute path of a PNG: the application's icon (windows). Absent: the helper's Telo icon. */
   icon?: string;

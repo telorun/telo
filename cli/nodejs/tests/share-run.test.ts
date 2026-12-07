@@ -3,10 +3,9 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PassThrough } from "node:stream";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ShareTunnel, ShareTunnelEnding, ShareTunnelOptions, SharePort } from "@telorun/share-tunnel";
 
-import { main } from "../src/cli.js";
 import { run, type RunArgv } from "../src/commands/run.js";
 import { createLogger } from "../src/logger.js";
 import { createOpenUrlHook } from "../src/open-url-hook.js";
@@ -14,12 +13,14 @@ import { Output, installOutput } from "../src/output.js";
 import { defaultCliServices, type StartShareTunnel } from "../src/share/cli-services.js";
 import { userAppDirectory } from "../src/desktop/desktop-app-directory.js";
 import { SHARE_NAMES_FILE } from "../src/share/share-names.js";
-import { resolveRunnerUrl } from "../src/share/share-runner-url.js";
+import { controlPlaneCredentials } from "../src/share/control-plane-credentials.js";
+import { defaultDeployAccess } from "../src/deploy/control-plane-connection.js";
+import { accountAddressesOf, DEFAULT_SHARE_CONTROL_PLANE, selectShareControlPlane } from "../src/share/share-control-plane-address.js";
 import { ShareSession } from "../src/share/share-session.js";
 import { takeShare } from "../src/share/take-share.js";
 import { RunnerSignIn } from "../src/sign-in/runner-sign-in.js";
 import { terminalSignInOffer } from "../src/sign-in/sign-in-offer.js";
-import { FakeRunner, runnerIdentity, TestCredentialProvider } from "./__fixtures__/share/fake-runner.js";
+import { FakeRunner, TestCredentialProvider } from "./__fixtures__/share/fake-runner.js";
 import { FakeAccounts } from "./__fixtures__/sign-in/fake-accounts.js";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__/share");
@@ -69,7 +70,7 @@ beforeEach(() => {
     new Output({ format: "text", stdout: { write: () => true }, stderr: { write: (c: string) => stderr.push(c) }, env: {} }),
   );
   state = fs.mkdtempSync(path.join(os.tmpdir(), "telo-share-"));
-  for (const name of ["XDG_DATA_HOME", "HOME", "LOCALAPPDATA", "TELO_NEED_SITE__URL", "TELO_RUNNER_URL", "TELO_ACCOUNTS_URL", ...HOST_VALUES]) {
+  for (const name of ["XDG_DATA_HOME", "HOME", "LOCALAPPDATA", "TELO_NEED_SITE__URL", "TELO_RUNNER_URL", "TELO_SHARE_CONTROL_PLANE", "TELO_ACCOUNTS_URL", ...HOST_VALUES]) {
     saved.set(name, process.env[name]);
     delete process.env[name];
   }
@@ -111,66 +112,63 @@ async function sharingRunner(onShare?: (name: string) => void) {
 }
 
 describe("telo run --share before boot", () => {
-  it("refuses a runner that offers no shares before it asks for any credential", async () => {
+  it("refuses a control plane that offers no shares before it asks for any credential", async () => {
     const runner = await FakeRunner.start();
     const credentials = new TestCredentialProvider();
-    const taken = await takeShare({ manifest: APP, name: "", runner: runner.url, env: process.env, services: { ...defaultCliServices(), credentials }, log: createLogger(false) });
+    const taken = await takeShare({ manifest: APP, name: "", controlPlane: runner.url, env: process.env, services: { ...defaultCliServices(), credentialsFor: () => credentials }, log: createLogger(false) });
     await runner.close();
     expect(taken).toBe("refused");
     expect(credentials.requests).toEqual([]);
-    expect(text()).toContain(`ERR_SHARE_RUNNER_UNSUPPORTED: ${runner.url} offers no shares`);
+    expect(text()).toContain(`ERR_SHARE_CONTROL_PLANE_UNSUPPORTED: ${runner.url} offers no shares`);
     expect(process.exitCode).toBe(1);
   });
 
   it("refuses a root declaring Telo.DesktopHost", async () => {
-    const taken = await takeShare({ manifest: path.join(FIXTURES, "desktop"), name: "", runner: undefined, env: process.env, services: defaultCliServices(), log: createLogger(false) });
+    const taken = await takeShare({ manifest: path.join(FIXTURES, "desktop"), name: "", controlPlane: undefined, env: process.env, services: defaultCliServices(), log: createLogger(false) });
     expect(taken).toBe("refused");
     expect(text()).toContain("ERR_SHARE_APP_UNSUPPORTED: Hello declares Telo.DesktopHost, whose window admission answers every visitor 403");
   });
 
   it("refuses a root with no tcp port", async () => {
-    const taken = await takeShare({ manifest: path.join(FIXTURES, "no-ports"), name: "", runner: undefined, env: process.env, services: defaultCliServices(), log: createLogger(false) });
+    const taken = await takeShare({ manifest: path.join(FIXTURES, "no-ports"), name: "", controlPlane: undefined, env: process.env, services: defaultCliServices(), log: createLogger(false) });
     expect(taken).toBe("refused");
     expect(text()).toContain("ERR_SHARE_APP_UNSUPPORTED: CliTool declares no tcp port");
   });
 
   it.each(HOST_VALUES)("refuses a run with %s set", async (name) => {
     process.env[name] = "https://{label}.dev.acme.test";
-    const taken = await takeShare({ manifest: APP, name: "", runner: undefined, env: process.env, services: defaultCliServices(), log: createLogger(false) });
+    const taken = await takeShare({ manifest: APP, name: "", controlPlane: undefined, env: process.env, services: defaultCliServices(), log: createLogger(false) });
     expect(taken).toBe("refused");
     expect(text()).toContain(`ERR_SHARE_HOST_VALUE_CONFLICT: ${name} is set; --share is the host of this run's public addresses`);
   });
 
   it("answers sign-in required with the default wiring, naming the command", async () => {
     const runner = await FakeRunner.start({ shares: LIMITS });
-    const taken = await takeShare({ manifest: APP, name: "", runner: runner.url, env: process.env, services: defaultCliServices(), log: createLogger(false) });
+    const taken = await takeShare({ manifest: APP, name: "", controlPlane: runner.url, env: process.env, services: defaultCliServices(), log: createLogger(false) });
     await runner.close();
     expect(taken).toBe("refused");
-    expect(text()).toContain(`ERR_RUNNER_SIGN_IN_REQUIRED: sharing needs a sign-in to ${runner.url}\n  run: telo auth login --runner ${runner.url}\n`);
+    expect(text()).toContain(`ERR_SHARE_SIGN_IN_REQUIRED: sharing through ${runner.url} needs an account sign-in there\n  run: telo auth login ${runner.url}\n`);
   });
 
   it("offers to sign in at a terminal, and creates the share once signed in, before any kernel is built", async () => {
     const accounts = await FakeAccounts.start();
-    process.env.TELO_ACCOUNTS_URL = accounts.url;
     const identified = await FakeRunner.start({
       shares: LIMITS,
-      identity: (url) => runnerIdentity(url, accounts.url),
+      issuer: accounts.url,
       respond: (request) => (request.method === "POST" && request.url === "/v1/shares" ? { status: 201, body: { ...SHARE, name: "demo" } } : undefined),
     });
-    const signIn = new RunnerSignIn({
-      env: { TELO_ACCOUNTS_URL: accounts.url, DISPLAY: ":0" },
-      directory: path.join(state, "sign-in"),
-      signInCommand: () => "telo auth login",
-      openBrowser: (url) => void fetch(url).then((response) => response.text()),
-    });
+    const env = { TELO_ACCOUNTS_URL: accounts.url, DISPLAY: ":0" };
+    const signIn = new RunnerSignIn({ env, directory: path.join(state, "sign-in") });
+    // A browser that follows the authorization redirect, on every OS.
+    const access = { ...defaultDeployAccess(env, signIn), openBrowser: (url: string) => void fetch(url).then((response) => response.text()) };
     const stdin = Object.assign(new PassThrough(), { isTTY: true });
     stdin.write("\n");
-    const services = { ...defaultCliServices(), signIn, credentials: signIn, loadTunnel: fakeTunnel().loadTunnel };
+    const services = { ...defaultCliServices(), signIn, access, credentialsFor: (controlPlane: Parameters<typeof controlPlaneCredentials>[0]) => controlPlaneCredentials(controlPlane, access), loadTunnel: fakeTunnel().loadTunnel };
 
     const taken = await takeShare({
       manifest: APP,
       name: "demo",
-      runner: identified.url,
+      controlPlane: identified.url,
       env: process.env,
       services,
       log: createLogger(false),
@@ -180,18 +178,18 @@ describe("telo run --share before boot", () => {
     await identified.close();
     await accounts.close();
 
-    expect(text()).toContain("Sign in to Telo now? [Y/n] ");
-    expect(text()).toContain(`Signed in to ${accounts.url} as alice`);
+    expect(text()).toContain(`Sign in to ${identified.url} now? [Y/n] `);
+    expect(text()).toContain(`Signed in to ${identified.url} as alice (admin)`);
     expect(taken).toBeInstanceOf(ShareSession);
     expect(created!.headers.authorization).toMatch(/^DPoP /);
     expect(process.exitCode).toBeUndefined();
     await (taken as ShareSession).close();
-  });
+  }, 60_000);
 
   it("refuses with the provider's own words when it cannot answer", async () => {
     const runner = await FakeRunner.start({ shares: LIMITS });
     const credentials = { credential: async () => ({ outcome: "unavailable" as const, message: "the token endpoint answered 503" }) };
-    const taken = await takeShare({ manifest: APP, name: "", runner: runner.url, env: process.env, services: { ...defaultCliServices(), credentials }, log: createLogger(false) });
+    const taken = await takeShare({ manifest: APP, name: "", controlPlane: runner.url, env: process.env, services: { ...defaultCliServices(), credentialsFor: () => credentials }, log: createLogger(false) });
     await runner.close();
     expect(taken).toBe("refused");
     expect(text()).toMatch(/error: the token endpoint answered 503\n$/);
@@ -200,32 +198,40 @@ describe("telo run --share before boot", () => {
   it("surfaces the runner's own refusal of a share", async () => {
     const runner = await FakeRunner.start({
       shares: LIMITS,
-      respond: () => ({ status: 429, body: { error: "too_many_shares", message: "this runner keeps at most 10 shares per owner; delete one with telo shares delete <id>" } }),
+      respond: () => ({ status: 429, body: { type: "about:blank", title: "Too many shares", status: 429, code: "too_many_shares", detail: "this control plane keeps at most 10 shares per owner; delete one with telo shares delete <id>" } }),
     });
-    const services = { ...defaultCliServices(), credentials: new TestCredentialProvider() };
-    const taken = await takeShare({ manifest: APP, name: "", runner: runner.url, env: process.env, services, log: createLogger(false) });
+    const services = { ...defaultCliServices(), credentialsFor: () => new TestCredentialProvider() };
+    const taken = await takeShare({ manifest: APP, name: "", controlPlane: runner.url, env: process.env, services, log: createLogger(false) });
     await runner.close();
     expect(taken).toBe("refused");
-    expect(text()).toContain("too_many_shares: this runner keeps at most 10 shares per owner");
+    expect(text()).toContain("too_many_shares: this control plane keeps at most 10 shares per owner");
   });
 
-  it("refuses --share-runner without --share as a usage error", () => {
-    // The parser's middleware swaps the ambient Output for one over the process streams.
-    const written: string[] = [];
-    const write = vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string) => written.push(chunk)) as never);
-    try {
-      main(["run", "--share-runner", "https://runner.acme.internal", APP]);
-    } finally {
-      write.mockRestore();
-    }
-    expect(process.exitCode).toBe(2);
-    expect(written.join("")).toMatch(/--share-runner needs --share\n$/);
+  it("chooses the control plane by flag, then TELO_SHARE_CONTROL_PLANE, then the only non-loopback account sign-in, then the public one", () => {
+    const pick = (flag: string | undefined, env: NodeJS.ProcessEnv, accountAddresses: string[]) =>
+      selectShareControlPlane({ flag, flagName: "--share-control-plane", env, accountAddresses });
+    const env = { TELO_SHARE_CONTROL_PLANE: "https://env.test" };
+    expect(pick("https://FLAG.test/", env, ["https://held.test"])).toEqual({ address: "https://flag.test", source: "flag" });
+    expect(pick(undefined, env, ["https://held.test"])).toEqual({ address: "https://env.test", source: "environment" });
+    expect(pick(undefined, {}, ["https://held.test", "https://held.test/"])).toEqual({ address: "https://held.test", source: "sign-in" });
+    expect(pick(undefined, {}, [])).toEqual({ address: DEFAULT_SHARE_CONTROL_PLANE, source: "default" });
+    expect(DEFAULT_SHARE_CONTROL_PLANE).toBe("https://cp.telo.run");
+    // A sign-in to this computer's own control plane is no place to share through.
+    const loopback = ["http://localhost:7600", "http://dev.localhost:7600", "http://127.0.0.1:7600", "http://127.8.0.2", "http://[::1]:7600"];
+    expect(pick(undefined, {}, loopback)).toEqual({ address: DEFAULT_SHARE_CONTROL_PLANE, source: "default" });
+    expect(pick(undefined, {}, [...loopback, "https://held.test"])).toEqual({ address: "https://held.test", source: "sign-in" });
+    expect(() => pick(undefined, {}, ["https://a.test", "https://b.test"])).toThrow(/signed in to more than one control plane \(https:\/\/a.test, https:\/\/b.test\).*--share-control-plane <address> or TELO_SHARE_CONTROL_PLANE/);
   });
 
-  it("chooses the runner by flag, then TELO_RUNNER_URL, then the hosted one", () => {
-    expect(resolveRunnerUrl("https://flag.test/", { TELO_RUNNER_URL: "https://env.test" })).toBe("https://flag.test");
-    expect(resolveRunnerUrl(undefined, { TELO_RUNNER_URL: "https://env.test" })).toBe("https://env.test");
-    expect(resolveRunnerUrl(undefined, {})).toBe("https://runner.telo.run");
+  it("counts only an OAuth grant as an account sign-in, never a deploy token", () => {
+    const grant = { issuer: "https://accounts.test", clientId: "telo-cli", resources: { "http://127.0.0.1:7600": "http://127.0.0.1:7600" } };
+    const document = {
+      version: 1 as const,
+      controlPlanes: { "http://127.0.0.1:7601": { token: "tsc_x", expiresAt: null, signedInAt: "" } },
+      grants: {},
+    };
+    expect(accountAddressesOf(document)).toEqual([]);
+    expect(accountAddressesOf({ ...document, grants: { k: grant as never } })).toEqual(["http://127.0.0.1:7600"]);
   });
 });
 
@@ -234,8 +240,8 @@ describe("telo run --share", () => {
   it("lists a Telo.PublicUrl the environment sets as not shared, and keeps its value", async () => {
     process.env.TELO_NEED_SITE__URL = "https://hooks.acme.test";
     const runner = await sharingRunner();
-    const services = { ...defaultCliServices(), credentials: new TestCredentialProvider(), loadTunnel: fakeTunnel().loadTunnel };
-    await run(runArgv({ share: "", shareRunner: runner.url }), services);
+    const services = { ...defaultCliServices(), credentialsFor: () => new TestCredentialProvider(), loadTunnel: fakeTunnel().loadTunnel };
+    await run(runArgv({ share: "", shareControlPlane: runner.url }), services);
     await runner.close();
     expect(text()).toContain(
       [
@@ -252,7 +258,7 @@ describe("telo run --share", () => {
     const runner = await sharingRunner((name) => names.push(name));
     const tunnel = fakeTunnel();
     const credentials = new TestCredentialProvider();
-    await run(runArgv({ share: "", shareRunner: runner.url }), { ...defaultCliServices(), credentials, loadTunnel: tunnel.loadTunnel });
+    await run(runArgv({ share: "", shareControlPlane: runner.url }), { ...defaultCliServices(), credentialsFor: () => credentials, loadTunnel: tunnel.loadTunnel });
     await runner.close();
 
     expect(text()).toContain(
@@ -263,26 +269,28 @@ describe("telo run --share", () => {
         "  stats  8125/udp  not shared: udp",
       ].join("\n"),
     );
-    expect(tunnel.started[0]).toMatchObject({ tunnelUrl: SHARE.tunnelUrl, runnerUrl: runner.url });
-    expect(tunnel.ports).toEqual([[{ name: "http", port: 8080 }, { name: "admin", port: 9090 }]]);
+    expect(tunnel.started[0]).toMatchObject({ tunnelUrl: SHARE.tunnelUrl, resource: runner.url });
+    expect(tunnel.ports).toEqual([[{ name: "http", port: 8080, hosts: [] }, { name: "admin", port: 9090, hosts: [] }]]);
 
-    const [capabilities, created] = runner.requests;
+    const [discovery, capabilities, created] = runner.requests;
+    expect(discovery!.path).toBe("/.well-known/telo-deploy");
+    expect(capabilities!.path).toBe("/runner/v1/capabilities");
     expect(capabilities!.headers.authorization).toBeUndefined();
     expect(created!.body).toEqual({ name: names[0], application: "WebhookDemo" });
     expect(names[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(created!.headers.authorization).toBe("DPoP test-access-token");
     const proof = JSON.parse(Buffer.from(String(created!.headers.dpop).split(".")[1]!, "base64url").toString());
-    expect(proof).toMatchObject({ htm: "POST", htu: `${runner.url}/v1/shares` });
+    expect(proof).toMatchObject({ htm: "POST", htu: `${runner.url}/runner/v1/shares` });
   }, 60_000);
 
   it("mints one name per real manifest path, and sends --share=<name> as given", async () => {
     const names: string[] = [];
     const runner = await sharingRunner((name) => names.push(name));
-    const services = { ...defaultCliServices(), credentials: new TestCredentialProvider(), loadTunnel: fakeTunnel().loadTunnel };
+    const services = { ...defaultCliServices(), credentialsFor: () => new TestCredentialProvider(), loadTunnel: fakeTunnel().loadTunnel };
     const copy = path.join(state, "copy");
     fs.cpSync(APP, copy, { recursive: true });
     const take = (manifest: string, name: string) =>
-      takeShare({ manifest, name, runner: runner.url, env: process.env, services, log: createLogger(false) });
+      takeShare({ manifest, name, controlPlane: runner.url, env: process.env, services, log: createLogger(false) });
     for (const [manifest, name] of [[APP, ""], [APP, ""], [copy, ""], [APP, "demo"]] as const) {
       const taken = await take(manifest, name);
       expect(taken).not.toBe("refused");
@@ -301,7 +309,7 @@ describe("telo run --share", () => {
     const tunnel = fakeTunnel();
     const services = {
       ...defaultCliServices(),
-      credentials: new TestCredentialProvider(),
+      credentialsFor: () => new TestCredentialProvider(),
       loadTunnel: async (): Promise<StartShareTunnel> => (options) => {
         const started = tunnel.startTunnel(options);
         queueMicrotask(() => tunnel.end({ outcome: "lost", reason: "superseded", code: 4409, detail: "" }));
@@ -309,7 +317,7 @@ describe("telo run --share", () => {
       },
     };
     try {
-      await run(runArgv({ share: "", shareRunner: runner.url }), services);
+      await run(runArgv({ share: "", shareControlPlane: runner.url }), services);
     } finally {
       await runner.close();
     }
@@ -330,7 +338,7 @@ describe("the share session", () => {
     const tunnel = fakeTunnel();
     const session = new ShareSession({ ...SHARE, name: "n" }, "https://runner.test", LIMITS, { credentials: new TestCredentialProvider(), startTunnel: tunnel.startTunnel });
     session.loaded(kernelOf([{ name: "http", port: 8080 }, { name: "admin", port: 9090, exposure: "local" }]));
-    expect(tunnel.ports).toEqual([[{ name: "http", port: 8080 }]]);
+    expect(tunnel.ports).toEqual([[{ name: "http", port: 8080, hosts: [] }]]);
     expect(text()).toContain("  admin  9090  not shared: local");
   });
 
@@ -339,7 +347,7 @@ describe("the share session", () => {
     const session = new ShareSession({ ...SHARE, name: "n" }, "https://runner.test", LIMITS, { credentials: new TestCredentialProvider(), startTunnel: tunnel.startTunnel });
     session.loaded(kernelOf([{ name: "http", port: 8080 }]));
     session.loaded(kernelOf([{ name: "http", port: 8080 }, { name: "metrics", port: 9100 }]));
-    expect(tunnel.ports).toEqual([[{ name: "http", port: 8080 }], [{ name: "http", port: 8080 }, { name: "metrics", port: 9100 }]]);
+    expect(tunnel.ports).toEqual([[{ name: "http", port: 8080, hosts: [] }], [{ name: "http", port: 8080, hosts: [] }, { name: "metrics", port: 9100, hosts: [] }]]);
     expect(text()).toBe(
       [
         "Shared through https://runner.test (share k3xqz2m7ahc4):",
@@ -363,7 +371,7 @@ describe("the share session", () => {
     expect(text()).toBe(
       [
         "warning: https://runner.test refused the share's credential; visitors get 503 until you run:",
-        "  telo auth login --runner https://runner.test",
+        "  telo auth login https://runner.test",
         "Share k3xqz2m7ahc4 reconnected.",
         "warning: you already have 3 shares connected on https://runner.test; retrying (visitors get 503 meanwhile)",
         "warning: https://runner.test is at its connected-share capacity; retrying (visitors get 503 meanwhile)",
@@ -373,7 +381,7 @@ describe("the share session", () => {
     );
   });
 
-  it("turns a relay with no generation we offer into ERR_SHARE_RUNNER_UNSUPPORTED", async () => {
+  it("turns a relay with no generation we offer into ERR_SHARE_CONTROL_PLANE_UNSUPPORTED", async () => {
     const tunnel = fakeTunnel();
     const session = new ShareSession({ ...SHARE, name: "n" }, "https://runner.test", LIMITS, { credentials: new TestCredentialProvider(), startTunnel: tunnel.startTunnel });
     const refusals: string[] = [];
@@ -381,7 +389,7 @@ describe("the share session", () => {
     tunnel.end({ outcome: "runner-unsupported", offered: ["telo-share-1"], cause: "no-subprotocol", detail: "" });
     await Promise.resolve();
     await Promise.resolve();
-    expect(refusals).toEqual(["ERR_SHARE_RUNNER_UNSUPPORTED: https://runner.test speaks no tunnel generation this telo offers (telo-share-1)"]);
+    expect(refusals).toEqual(["ERR_SHARE_CONTROL_PLANE_UNSUPPORTED: https://runner.test speaks no tunnel generation this telo offers (telo-share-1)"]);
   });
 
   it("words a protocol error as one and carries the cause, never a generation mismatch", async () => {
@@ -393,7 +401,7 @@ describe("the share session", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(lines).toEqual([
-      "error ERR_SHARE_RUNNER_UNSUPPORTED: the tunnel to https://runner.test ended on a protocol error",
+      "error ERR_SHARE_CONTROL_PLANE_UNSUPPORTED: the tunnel to https://runner.test ended on a protocol error",
       "  a binary message over 1048576 bytes",
     ]);
   });
@@ -415,6 +423,30 @@ describe("the share session", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("announces the secondary hosts of each shared port, and none the environment supplies", () => {
+    const tunnel = fakeTunnel();
+    const session = new ShareSession({ ...SHARE, name: "n" }, "https://runner.test", LIMITS, { credentials: new TestCredentialProvider(), startTunnel: tunnel.startTunnel }, { CUSTOM_URL: "https://app.acme.test" });
+    session.loaded({
+      getResolvedPorts: () => [
+        {
+          name: "http",
+          port: 8080,
+          protocol: "http",
+          transport: "tcp" as const,
+          exposure: "network" as const,
+          publicUrls: [
+            { need: "site", host: "8080-k3xqz2m7ahc4.telorun.test" },
+            { need: "admin", host: "admin--8080-k3xqz2m7ahc4.telorun.test" },
+            { need: "again", host: "admin--8080-k3xqz2m7ahc4.telorun.test" },
+            { need: "custom", host: "app.acme.test" },
+          ],
+        },
+      ],
+      needTable: { environment: [{ path: ["custom"], fields: { url: { env: "CUSTOM_URL" } } }] } as never,
+    });
+    expect(tunnel.ports).toEqual([[{ name: "http", port: 8080, hosts: ["admin--8080-k3xqz2m7ahc4.telorun.test"] }]]);
   });
 
   describe("opening the application's pages", () => {

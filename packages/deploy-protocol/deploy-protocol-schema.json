@@ -7,6 +7,7 @@
   "x-telo-media-types": {
     "problem": "application/problem+json",
     "archive": "application/vnd.telo.application-archive.v1.tar+gzip",
+    "source": "application/vnd.telo.source-archive.v1.tar+gzip",
     "events": "text/event-stream"
   },
   "x-telo-features": {
@@ -15,7 +16,7 @@
     "stages.order": "reordering stages",
     "stages.protected": "protected stages",
     "apps.create": "creating, changing and deleting apps, and adding one to a stage or taking it out",
-    "archives": "versions of type `archive`: uploading, asking for and reading archives",
+    "archives": "versions of type `archive`, and of type `source` where `versionTypes` holds it: uploading, asking for and reading archives",
     "teloVersions": "listing telo releases, and the registry mirror holding them",
     "variables": "variables",
     "variables.erase": "erasing recorded values",
@@ -39,6 +40,7 @@
     "baseDomains": "base domains",
     "targets": "targets and their agents",
     "targets.drain": "draining a target: moving everything that runs there to another",
+    "sessions": "editor sessions: the runner protocol at `Discovery.runner`, how many each target takes, and those placed on it",
     "tokens": "deploy tokens",
     "trusts": "identity token trusts",
     "defaultPlacement": "the default placement",
@@ -1119,7 +1121,7 @@
         "200": "Environment"
       },
       "refusals": [],
-      "description": "Runs no instance until resumed; a queued deployment is canceled. A suspended environment stays so."
+      "description": "Runs no instance until resumed; a queued deployment is canceled. A suspended environment stays so; one suspended as `finished` becomes `requested`."
     },
     {
       "id": "resume",
@@ -1138,8 +1140,10 @@
       "responses": {
         "200": "Environment"
       },
-      "refusals": [],
-      "description": "Runs the current deployment again; where nothing is left to start, a deployment of it is made (trigger `resume`). One that is not suspended stays so."
+      "refusals": [
+        "recorded_value_erased"
+      ],
+      "description": "Runs the current deployment again; where nothing is left to start, or the target reports the app finished, a deployment of it is made (trigger `resume`). One that is not suspended stays so."
     },
     {
       "id": "scale",
@@ -1838,7 +1842,7 @@
         "200": null
       },
       "refusals": [],
-      "description": "Whether the project holds the archive; 404 when not."
+      "description": "Whether the project holds the archive, an application or a source one; 404 when not."
     },
     {
       "id": "putArchive",
@@ -1865,7 +1869,7 @@
         "archive_too_large",
         "storage_full"
       ],
-      "description": "Stores an archive under its digest; 201 when new, 200 when the project holds it. Nothing is kept of a refused or cut-off upload."
+      "description": "Stores an archive under its digest, read as its media type says: an application archive, or a source archive (`source`, where `versionTypes` holds it); 201 when new, 200 when the project holds it. Nothing is kept of a refused or cut-off upload."
     },
     {
       "id": "getArchive",
@@ -1890,7 +1894,7 @@
         }
       },
       "refusals": [],
-      "description": "The archive's bytes; `Range` is honoured."
+      "description": "The archive's bytes, as the media type it was stored as; `Range` is honoured."
     },
     {
       "id": "listTeloVersions",
@@ -2245,6 +2249,45 @@
       },
       "refusals": [],
       "description": "The addresses the target answers for environments that run elsewhere now, each handed to the edge of the target it runs on, with the DNS record that leads it there and whether it still does."
+    },
+    {
+      "id": "listTargetSessions",
+      "area": "Administration",
+      "method": "GET",
+      "path": "targets/{target}/sessions",
+      "feature": "sessions",
+      "role": "admin",
+      "scope": "host",
+      "protectedStage": false,
+      "query": [
+        {
+          "name": "cursor",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "description": "The cursor of an earlier page."
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "description": "At most this many; 50 when left out."
+        }
+      ],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "200": "TargetSessionPage"
+      },
+      "refusals": [],
+      "description": "The editor sessions placed on the target, oldest first, each with its owner: what deleting the target deletes with it."
     },
     {
       "id": "listBaseDomains",
@@ -2636,6 +2679,16 @@
     },
     {
       "requests": [
+        "createDeployment"
+      ],
+      "at": "/body/version",
+      "when": {
+        "type": "source"
+      },
+      "feature": "archives"
+    },
+    {
+      "requests": [
         "writeVariables"
       ],
       "at": "/body/eraseRecorded",
@@ -2656,6 +2709,13 @@
       ],
       "at": "/query/purge",
       "feature": "purge"
+    },
+    {
+      "requests": [
+        "updateTarget"
+      ],
+      "at": "/body/sessions",
+      "feature": "sessions"
     }
   ],
   "x-telo-problems": {
@@ -2693,6 +2753,14 @@
         "requiredRole": "the role that may",
         "stageId": "the protected or excluded stage, null otherwise"
       },
+      "retry": "no"
+    },
+    "origin_not_allowed": {
+      "status": [
+        403
+      ],
+      "meaning": "The request came from a page whose `Origin` the host does not admit.",
+      "extensions": {},
       "retry": "no"
     },
     "not_found": {
@@ -2753,7 +2821,7 @@
       "status": [
         409
       ],
-      "meaning": "The environment is suspended and takes no deployment.",
+      "meaning": "The environment was suspended by `suspend` or a restore and takes no deployment; one the user closed (`finished`) takes it and opens.",
       "extensions": {},
       "retry": "no"
     },
@@ -2884,7 +2952,7 @@
       "status": [
         409
       ],
-      "meaning": "The project does not hold the archive: upload it and send the request again.",
+      "meaning": "The project does not hold the archive, or the source archive, a version names: upload it and send the request again.",
       "extensions": {
         "digest": "the archive"
       },
@@ -2938,7 +3006,7 @@
       "status": [
         422
       ],
-      "meaning": "The host cannot run this telo.",
+      "meaning": "The host cannot run this telo, or the version is a source and the telo answers no deploy contract that builds one.",
       "extensions": {
         "minimum": "the lowest it can, null when that is not the reason"
       },
@@ -3053,6 +3121,11 @@
       "meaning": "The telo release cannot be obtained.",
       "example": "The telo version of this deployment could not be obtained."
     },
+    "telo_version_unsupported": {
+      "side": "app",
+      "meaning": "The version is a source, and its telo answers no deploy contract that builds one (generation 2). Told before anything is prepared.",
+      "example": "The telo of this deployment cannot build the app from its source."
+    },
     "target_unreachable": {
       "side": "placement",
       "meaning": "Where it runs does not answer.",
@@ -3107,6 +3180,21 @@
       "side": "placement",
       "meaning": "A public address cannot be routed there.",
       "example": "The app declares a public address, and it cannot be routed where this environment runs."
+    },
+    "sessions_unavailable": {
+      "side": "placement",
+      "meaning": "The target takes no editor sessions: it has no base domain, or no certificate that covers every host below it.",
+      "example": "This target cannot take editor sessions."
+    },
+    "shares_unavailable": {
+      "side": "placement",
+      "meaning": "The target serves no shares: it has no base domain, no certificate that covers every host below it, or runs no share relay.",
+      "example": "This target cannot serve shared runs."
+    },
+    "desktop_host_unavailable": {
+      "side": "placement",
+      "meaning": "The app opens windows, and the target runs no desktop apps.",
+      "example": "This app opens windows, and the place it would run shows none."
     },
     "public_url_unreachable": {
       "side": "placement",
@@ -3226,6 +3314,10 @@
           "minItems": 1,
           "description": "Every generation served."
         },
+        "runner": {
+          "type": "string",
+          "description": "Where the host serves the runner protocol (editor sessions), of the address's origin and ending in `/`; with the feature `sessions`."
+        },
         "name": {
           "type": "string",
           "description": "What to call the host."
@@ -3268,6 +3360,7 @@
               "baseDomains",
               "targets",
               "targets.drain",
+              "sessions",
               "tokens",
               "trusts",
               "defaultPlacement",
@@ -3284,7 +3377,8 @@
             "type": "string",
             "x-telo-known": [
               "archive",
-              "oci"
+              "oci",
+              "source"
             ]
           },
           "minItems": 1,
@@ -4793,6 +4887,18 @@
         "suspended": {
           "type": "boolean"
         },
+        "suspendedReason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-telo-known": [
+            "requested",
+            "restored",
+            "finished"
+          ],
+          "description": "Why it is suspended: `requested` by `suspend`, `restored` by a restore, `finished` because its app ended by itself on a desktop and the user closed it. Null exactly when `suspended` is false."
+        },
         "health": {
           "type": "string",
           "x-telo-known": [
@@ -4908,6 +5014,7 @@
         "memoryMiB",
         "timeouts",
         "suspended",
+        "suspendedReason",
         "health",
         "healthCheckedAt",
         "scaleStatus",
@@ -5245,6 +5352,36 @@
           ]
         },
         {
+          "title": "SourceVersion",
+          "type": "object",
+          "description": "A source archive of the project, built by the deployment's telo.",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "source"
+            },
+            "digest": {
+              "$ref": "#/$defs/Digest"
+            },
+            "archive": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Digest"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The application archive built from it, null until it is built."
+            }
+          },
+          "required": [
+            "type",
+            "digest",
+            "archive"
+          ]
+        },
+        {
           "x-telo-unknown": true,
           "type": "object",
           "properties": {
@@ -5253,7 +5390,8 @@
               "not": {
                 "enum": [
                   "archive",
-                  "oci"
+                  "oci",
+                  "source"
                 ]
               }
             }
@@ -5317,6 +5455,24 @@
             "version"
           ],
           "additionalProperties": false
+        },
+        {
+          "title": "SourceVersionChoice",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "source"
+            },
+            "digest": {
+              "$ref": "#/$defs/Digest"
+            }
+          },
+          "required": [
+            "type",
+            "digest"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -5366,7 +5522,7 @@
         {
           "title": "BinaryArtifact",
           "type": "object",
-          "description": "An executable of the signed release.",
+          "description": "The `cli` file of the signed release for one operating system, one per file it lists.",
           "properties": {
             "type": {
               "type": "string",
@@ -5385,7 +5541,8 @@
               "type": [
                 "string",
                 "null"
-              ]
+              ],
+              "description": "`gnu` or `musl` for linux, null for any other operating system."
             },
             "sha256": {
               "type": "string",
@@ -5613,6 +5770,22 @@
         },
         "message": {
           "type": "string"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "description": "Where it is: a `/`-separated path relative to the version's tree as the build was given it, never absolute and never holding `..`. With `line` and `column`, or none of them."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based."
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based."
         }
       },
       "required": [
@@ -7669,6 +7842,13 @@
           ],
           "description": "Null until an agent enrolled or one was named."
         },
+        "isolated": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether its driver keeps each environment and session apart from every other and from the machine; null until an agent said."
+        },
         "settings": {
           "type": "object",
           "description": "Validated by the driver's `settingsSchema`."
@@ -7748,7 +7928,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/TargetCapability"
           },
-          "description": "By name: `logs`, `routing`, `storage`."
+          "description": "By name: `logs`, `routing`, `storage`, `sessions` (whether it takes editor sessions; `sessions_unavailable`), `shares` (whether it routes the hosts of shared runs to a share relay; `shares_unavailable`), `desktopHost` (whether it runs desktop apps; `desktop_host_unavailable`), `machinePorts` (whether a need with no base domain is given a port of the machine; unavailable where only hosts are answered, its message saying what to configure)."
         },
         "platform": {
           "type": [
@@ -7880,12 +8060,17 @@
         "forwarding": {
           "type": "integer",
           "description": "Addresses it still forwards, what `listForwards` lists: each until it has led elsewhere for longer than the longest time an answer for it may be kept, plus 30 seconds, and a port of the machine until the target is deleted."
+        },
+        "sessions": {
+          "$ref": "#/$defs/TargetSessions",
+          "description": "With the feature `sessions`."
         }
       },
       "required": [
         "id",
         "name",
         "driver",
+        "isolated",
         "settings",
         "facts",
         "credentialsSetAt",
@@ -8052,6 +8237,10 @@
             "automatic",
             "manual"
           ]
+        },
+        "sessions": {
+          "$ref": "#/$defs/SetTargetSessions",
+          "description": "Needs the feature `sessions`."
         }
       },
       "additionalProperties": false,
@@ -8576,9 +8765,8 @@
                 "maxItems": 32,
                 "uniqueItems": true
               },
-              "minProperties": 1,
               "maxProperties": 16,
-              "description": "Each claim and the values it may have, exactly."
+              "description": "Each claim and the values it may have, exactly; with none, every token of the issuer."
             },
             "jwks": {
               "type": "object",
@@ -8598,9 +8786,8 @@
                 "$ref": "#/$defs/Id"
               },
               "uniqueItems": true,
-              "minItems": 1,
               "maxItems": 100,
-              "description": "Every project when left out."
+              "description": "Every project when left out; none when empty."
             },
             "stages": {
               "type": "array",
@@ -8948,6 +9135,104 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/Forward"
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The cursor of the next page, null on the last."
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor"
+      ]
+    },
+    "TargetSessions": {
+      "type": "object",
+      "description": "How many editor sessions a target takes.",
+      "properties": {
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The most that run there at once; 0 takes none. Lowering it stops none."
+        },
+        "running": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Those running there now."
+        }
+      },
+      "required": [
+        "max",
+        "running"
+      ]
+    },
+    "SetTargetSessions": {
+      "type": "object",
+      "properties": {
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "The most that run there at once; 0 takes none, and lowering it stops none."
+        }
+      },
+      "required": [
+        "max"
+      ],
+      "additionalProperties": false
+    },
+    "TargetSession": {
+      "type": "object",
+      "description": "An editor session placed on a target.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The session's id, the first label of its hosts."
+        },
+        "workspace": {
+          "type": "string"
+        },
+        "owner": {
+          "$ref": "#/$defs/Principal",
+          "description": "The account that holds it."
+        },
+        "status": {
+          "type": "string",
+          "x-telo-known": [
+            "starting",
+            "running",
+            "suspended",
+            "failed"
+          ]
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "lastActiveAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "workspace",
+        "owner",
+        "status",
+        "createdAt",
+        "lastActiveAt"
+      ]
+    },
+    "TargetSessionPage": {
+      "type": "object",
+      "description": "Sessions on a target.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TargetSession"
           }
         },
         "nextCursor": {

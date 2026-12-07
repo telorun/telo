@@ -1,0 +1,286 @@
+{
+  "generation": 2,
+  "agent": {
+    "valid": [
+      {
+        "name": "attach",
+        "message": {
+          "type": "attach",
+          "generation": 2,
+          "lastSeq": 0
+        }
+      },
+      {
+        "name": "desired",
+        "message": {
+          "type": "desired",
+          "sessionId": "k3x9q2",
+          "owner": "u_7f2a",
+          "origin": "https://k3x9q2.apps.example.com",
+          "issuer": "https://telo.apps.example.com",
+          "keys": "$keys",
+          "origins": [
+            "https://telo.apps.example.com"
+          ],
+          "reloadsPerMinute": 60,
+          "apps": [
+            {
+              "name": "shop",
+              "entry": "telo.yaml",
+              "command": [
+                "/bin/sh",
+                "-c",
+                "exit 3",
+                "telo"
+              ],
+              "inspectPort": 9230
+            }
+          ],
+          "agent": null
+        }
+      },
+      {
+        "name": "desired with no apps",
+        "message": {
+          "type": "desired",
+          "sessionId": "k3x9q2",
+          "owner": "u_7f2a",
+          "origin": "https://k3x9q2.apps.example.com",
+          "issuer": "https://telo.apps.example.com",
+          "keys": "$keys",
+          "origins": [
+            "https://telo.apps.example.com"
+          ],
+          "reloadsPerMinute": 60,
+          "apps": [],
+          "agent": null
+        }
+      },
+      {
+        "name": "run on a terminal",
+        "message": {
+          "type": "run",
+          "app": "shop",
+          "runId": "r1",
+          "env": {
+            "PORT": "8080"
+          },
+          "io": "tty",
+          "cols": 80,
+          "rows": 24
+        }
+      },
+      {
+        "name": "run on streams",
+        "message": {
+          "type": "run",
+          "app": "shop",
+          "runId": "r1",
+          "env": {},
+          "io": "streams"
+        }
+      },
+      {
+        "name": "stop",
+        "message": {
+          "type": "stop",
+          "app": "shop",
+          "runId": "r1",
+          "graceMs": 5000
+        }
+      },
+      {
+        "name": "reload",
+        "message": {
+          "type": "reload",
+          "app": "shop"
+        }
+      },
+      {
+        "name": "desired with remote slots and a session agent",
+        "message": {
+          "type": "desired",
+          "sessionId": "k3x9q2",
+          "owner": "u_7f2a",
+          "origin": "https://k3x9q2.apps.example.com",
+          "issuer": "https://telo.apps.example.com",
+          "keys": "$keys",
+          "origins": [
+            "https://telo.apps.example.com"
+          ],
+          "reloadsPerMinute": 60,
+          "apps": [
+            {
+              "name": "shop",
+              "entry": "telo.yaml",
+              "command": [
+                "/runtimes/0.150.0/telo"
+              ],
+              "inspectPort": 9230,
+              "slot": {
+                "address": "telo-run-k3x9q2-app-shop:9330",
+                "token": "Zm9vYmFyYmF6cXV4"
+              }
+            }
+          ],
+          "agent": {
+            "name": "assistant",
+            "source": "oci://ghcr.io/acme/assistant:1.0.0",
+            "port": 8090,
+            "command": [
+              "/runtimes/0.150.0/telo"
+            ],
+            "env": {
+              "PORT": "8090",
+              "HOME": "/home/telo"
+            },
+            "slot": {
+              "address": "[fd00::4]:9330",
+              "token": "YWdlbnQtdG9rZW4"
+            }
+          }
+        }
+      },
+      {
+        "name": "desired with a session agent in the front's own process",
+        "message": {
+          "type": "desired",
+          "sessionId": "k3x9q2",
+          "owner": "u_7f2a",
+          "origin": "https://k3x9q2.apps.example.com",
+          "issuer": "https://telo.apps.example.com",
+          "keys": "$keys",
+          "origins": [
+            "https://telo.apps.example.com"
+          ],
+          "reloadsPerMinute": 60,
+          "apps": [],
+          "agent": {
+            "name": "assistant",
+            "source": "oci://ghcr.io/acme/assistant:1.0.0",
+            "port": 8090,
+            "command": [
+              "/runtimes/0.150.0/telo"
+            ],
+            "env": {
+              "PORT": "8090",
+              "HOME": "/home/telo"
+            }
+          }
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "attach of another generation",
+        "text": "{\"type\": \"attach\", \"generation\": 1, \"lastSeq\": 0, \"later\": true}",
+        "close": 4426
+      },
+      {
+        "name": "not JSON",
+        "text": "{",
+        "close": 4400
+      },
+      {
+        "name": "unknown type",
+        "text": "{\"type\": \"hello\"}",
+        "close": 4400
+      },
+      {
+        "name": "unknown member",
+        "text": "{\"type\": \"reload\", \"app\": \"shop\", \"now\": true}",
+        "close": 4400
+      },
+      {
+        "name": "an app name that is not a DNS label",
+        "text": "{\"type\": \"reload\", \"app\": \"Shop\"}",
+        "close": 4400
+      },
+      {
+        "name": "run with cols alone",
+        "text": "{\"type\": \"run\", \"app\": \"shop\", \"runId\": \"r1\", \"env\": {}, \"io\": \"tty\", \"cols\": 80}",
+        "close": 4400
+      },
+      {
+        "name": "run with another io",
+        "text": "{\"type\": \"run\", \"app\": \"shop\", \"runId\": \"r1\", \"env\": {}, \"io\": \"pipe\"}",
+        "close": 4400
+      },
+      {
+        "name": "stop past an hour's grace",
+        "text": "{\"type\": \"stop\", \"app\": \"shop\", \"runId\": \"r1\", \"graceMs\": 3600001}",
+        "close": 4400
+      },
+      {
+        "name": "desired origin with a path",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com/x\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [], \"agent\": null}",
+        "close": 4400
+      },
+      {
+        "name": "desired entry leaving the workspace",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [{\"name\": \"shop\", \"entry\": \"../telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}], \"agent\": null}",
+        "close": 4400
+      },
+      {
+        "name": "desired with nine apps",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [{\"name\": \"a0\", \"entry\": \"telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}, {\"name\": \"a1\", \"entry\": \"telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}, {\"name\": \"a2\", \"entry\": \"telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}, {\"name\": \"a3\", \"entry\": \"telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}, {\"name\": \"a4\", \"entry\": \"telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}, {\"name\": \"a5\", \"entry\": \"telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}, {\"name\": \"a6\", \"entry\": \"telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}, {\"name\": \"a7\", \"entry\": \"telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}, {\"name\": \"a8\", \"entry\": \"telo.yaml\", \"command\": [\"/bin/sh\", \"-c\", \"exit 3\", \"telo\"], \"inspectPort\": 9230}], \"agent\": null}",
+        "close": 4400
+      },
+      {
+        "name": "desired without agent",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": []}",
+        "close": 4400
+      },
+      {
+        "name": "a slot with an unknown member",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [{\"name\": \"shop\", \"entry\": \"telo.yaml\", \"command\": [\"/runtimes/0.150.0/telo\"], \"inspectPort\": 9230, \"slot\": {\"address\": \"app-shop:9330\", \"token\": \"t\", \"tls\": true}}], \"agent\": null}",
+        "close": 4400
+      },
+      {
+        "name": "a slot address without a port",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [{\"name\": \"shop\", \"entry\": \"telo.yaml\", \"command\": [\"/runtimes/0.150.0/telo\"], \"inspectPort\": 9230, \"slot\": {\"address\": \"app-shop\", \"token\": \"t\"}}], \"agent\": null}",
+        "close": 4400
+      },
+      {
+        "name": "a slot address with port 0",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [{\"name\": \"shop\", \"entry\": \"telo.yaml\", \"command\": [\"/runtimes/0.150.0/telo\"], \"inspectPort\": 9230, \"slot\": {\"address\": \"10.88.0.3:0\", \"token\": \"t\"}}], \"agent\": null}",
+        "close": 4400
+      },
+      {
+        "name": "a slot token holding a space",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [{\"name\": \"shop\", \"entry\": \"telo.yaml\", \"command\": [\"/runtimes/0.150.0/telo\"], \"inspectPort\": 9230, \"slot\": {\"address\": \"app-shop:9330\", \"token\": \"a b\"}}], \"agent\": null}",
+        "close": 4400
+      },
+      {
+        "name": "an agent with an empty source",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [], \"agent\": {\"name\": \"assistant\", \"source\": \"\", \"port\": 8090, \"command\": [\"/runtimes/0.150.0/telo\"], \"env\": {\"PORT\": \"8090\", \"HOME\": \"/home/telo\"}}}",
+        "close": 4400
+      },
+      {
+        "name": "an agent with no command",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [], \"agent\": {\"name\": \"assistant\", \"source\": \"oci://ghcr.io/acme/assistant:1.0.0\", \"port\": 8090, \"command\": [], \"env\": {\"PORT\": \"8090\", \"HOME\": \"/home/telo\"}}}",
+        "close": 4400
+      },
+      {
+        "name": "an agent name that is not a DNS label",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [], \"agent\": {\"name\": \"Assistant\", \"source\": \"oci://ghcr.io/acme/assistant:1.0.0\", \"port\": 8090, \"command\": [\"/runtimes/0.150.0/telo\"], \"env\": {\"PORT\": \"8090\", \"HOME\": \"/home/telo\"}}}",
+        "close": 4400
+      },
+      {
+        "name": "an agent with no port",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [], \"agent\": {\"name\": \"assistant\", \"source\": \"oci://ghcr.io/acme/assistant:1.0.0\", \"command\": [\"/runtimes/0.150.0/telo\"], \"env\": {\"PORT\": \"8090\"}}}",
+        "close": 4400
+      },
+      {
+        "name": "an agent on port 0",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [], \"agent\": {\"name\": \"assistant\", \"source\": \"oci://ghcr.io/acme/assistant:1.0.0\", \"port\": 0, \"command\": [\"/runtimes/0.150.0/telo\"], \"env\": {\"PORT\": \"8090\"}}}",
+        "close": 4400
+      },
+      {
+        "name": "an agent that is a string",
+        "text": "{\"type\": \"desired\", \"sessionId\": \"k3x9q2\", \"owner\": \"u_7f2a\", \"origin\": \"https://k3x9q2.apps.example.com\", \"issuer\": \"https://telo.apps.example.com\", \"keys\": [], \"origins\": [\"https://telo.apps.example.com\"], \"reloadsPerMinute\": 60, \"apps\": [], \"agent\": \"assistant\"}",
+        "close": 4400
+      }
+    ]
+  }
+}

@@ -97,7 +97,12 @@ export function CommitDialog({ open, onOpenChange }: CommitDialogProps) {
         )}
 
         {!signedIn && (
-          <p className="text-sm text-muted-foreground">Sign in to Telo Cloud to commit.</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">Sign in to Telo Cloud to commit.</p>
+            <Button variant="outline" size="sm" onClick={cloud.signIn}>
+              Sign in to Telo Cloud
+            </Button>
+          </div>
         )}
         {error && <p className="text-sm text-destructive">{error}</p>}
 

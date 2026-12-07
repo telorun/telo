@@ -1,0 +1,5 @@
+units:
+  apps/studio-server: Added
+body: telo-studio-server removes the programs an earlier release laid down once the new
+  release's are in place, and holds an installed program to its SHA-256 rather than its
+  length.

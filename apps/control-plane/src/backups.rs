@@ -4,9 +4,8 @@
 //! machine; a key the operator supplied is theirs, and the daily ones hold none. Blobs are in none of them:
 //! what is restored without its content says so.
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{self, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use bytes::Bytes;
@@ -20,6 +19,7 @@ use crate::error::{Failure, StartRefusal};
 use crate::host::Host;
 use crate::instants;
 use crate::model::deployments::finish;
+use crate::platform;
 use crate::random::{new_own_id, random_hex};
 use crate::sealing::encryption_keys::generated_key_file;
 use crate::start::{open_blobs, store_settings};
@@ -53,7 +53,7 @@ impl Temporary {
         private_directory(directory).map_err(failed)?;
         let file = directory.join(format!("backup-{}.sqlite", random_hex()?));
         // Made here, so that nobody else reads it while it is written.
-        OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file).map_err(failed)?;
+        platform::create_new(&file, 0o600).map_err(failed)?;
         Ok(Self(file))
     }
 }
@@ -85,7 +85,7 @@ async fn copy(store: &Store, file: &Path) -> Result<(), Failure> {
     }
     let copy = Store::sqlite(SqliteStore::open(file)?, None);
     let trimmed: Result<(), Failure> = in_write!(&copy, tx => {
-        for table in ["log_pieces", "log_tails"] {
+        for table in ["log_pieces", "log_tails", "store_hints", "share_relays"] {
             tx.run(&format!("DELETE FROM {table}"), values![]).await?;
         }
         Ok(())
@@ -187,7 +187,7 @@ pub async fn write_backup(config: &Config, output: &Path) -> Result<bool, StartR
         return Err(StartRefusal::other(format!("{} is there already", output.display())));
     }
     let file = directory.join(format!(".backup-{}.sqlite", random_hex()?));
-    OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file).map_err(failed)?;
+    platform::create_new(&file, 0o600).map_err(failed)?;
     let temporary = Temporary(file);
     let store = open_running_store(&store_settings(config, None)?).await?;
     let copied = copy(&store, &temporary.0).await;
@@ -207,8 +207,8 @@ pub async fn write_backup(config: &Config, output: &Path) -> Result<bool, StartR
         copy.close().await;
         kept?;
     }
-    fs::set_permissions(&temporary.0, fs::Permissions::from_mode(0o600)).map_err(failed)?;
-    fs::File::open(&temporary.0).and_then(|file| file.sync_all()).map_err(failed)?;
+    platform::set_mode(&temporary.0, 0o600).map_err(failed)?;
+    platform::sync_path(&temporary.0).map_err(failed)?;
     fs::hard_link(&temporary.0, output).map_err(failed)?;
     Ok(holds_key)
 }
@@ -279,8 +279,8 @@ pub async fn restore(config: &Config, input: &Path) -> Result<Restored, StartRef
             // Beside where it belongs, and then there at once.
             let beside = file.with_extension(random_hex()?);
             fs::copy(&temporary.0, &beside).map_err(failed)?;
-            fs::set_permissions(&beside, fs::Permissions::from_mode(0o600)).map_err(failed)?;
-            fs::File::open(&beside).and_then(|file| file.sync_all()).map_err(failed)?;
+            platform::set_mode(&beside, 0o600).map_err(failed)?;
+            platform::sync_path(&beside).map_err(failed)?;
             fs::rename(&beside, &file).map_err(failed)?;
         }
     }
@@ -300,7 +300,7 @@ fn write_key(file: &Path, key: &str) -> io::Result<bool> {
     if let Some(directory) = file.parent() {
         private_directory(directory)?;
     }
-    let mut made = OpenOptions::new().write(true).create_new(true).mode(0o600).open(file)?;
+    let mut made = platform::create_new(file, 0o600)?;
     made.write_all(key.as_bytes())?;
     made.sync_all()?;
     Ok(true)
@@ -377,7 +377,7 @@ async fn prepare(config: &Config, store: &Store, input: &Path) -> Result<(Option
 async fn without_content(config: &Config, store: &Store) -> Result<u64, StartRefusal> {
     let blobs = open_blobs(config, &config.blobs)?;
     let mut gone = 0;
-    for table in ["archives", "closures", "mirror_entries"] {
+    for table in ["archives", "source_archives", "closures", "mirror_entries"] {
         let sql = format!("SELECT blob_key FROM {table} WHERE blob_key <> '' ORDER BY blob_key");
         let keys = in_read!(store, tx => tx.all(&sql, values![]).await)?;
         for mut row in keys {

@@ -1,22 +1,25 @@
 #!/bin/sh
-# Installs Telo's control plane, and this machine's deploy agent, on a machine with Docker:
+# Installs Telo's control plane, and this machine's agent, on a machine with Docker:
 #
 #   curl -fsSL https://telo.sh/control-plane.sh | sudo sh -s -- <domain | IP address> [options]
 #
 # The release this file belongs to is written into it when it is published (the @…@ words below). It needs
 # `sh` and `docker` alone. Running it again with the same arguments changes nothing; a refusal changes nothing.
-# It never writes /etc/telo-deploy-agent.
+# It never writes /etc/telo-agent.
 set -eu
 
 VERSION='@TELO_CONTROL_PLANE_VERSION@'
 IMAGE='@TELO_CONTROL_PLANE_IMAGE@'
-AGENT_IMAGE='@TELO_DEPLOY_AGENT_IMAGE@'
+AGENT_IMAGE='@TELO_AGENT_IMAGE@'
 
 # Every path the install writes is below this; only a test sets it.
 ROOT="${TELO_CONTROL_PLANE_TEST_ROOT:-}"
 OPT=/opt/telo-control-plane
 STATE=/var/lib/telo-control-plane
-AGENT_STATE=/var/lib/telo-deploy-agent
+AGENT_STATE=/var/lib/telo-agent
+# An install made before the agent was called so keeps its state, and so its identity and its volumes, where it is.
+LEGACY_AGENT_STATE=/var/lib/telo-deploy-agent
+LEGACY_AGENT=telo-deploy-agent
 BIN=/usr/local/bin/telo-control-plane
 # The control plane's user, and the group the machine's proxy and agent reach its socket by.
 OWNER=65532:0
@@ -264,9 +267,12 @@ directory "$STATE" 0700 "$OWNER"
 # The machine's proxy dials the socket in run/ (group 0), the agent reads ca/ and the enrollment token.
 directory "$STATE/run" 0750 "$OWNER"
 directory "$STATE/ca" 0700 "$OWNER"
+if [ ! -e "$ROOT$AGENT_STATE" ] && [ -d "$ROOT$LEGACY_AGENT_STATE" ]; then
+  AGENT_STATE=$LEGACY_AGENT_STATE
+fi
 directory "$AGENT_STATE" 0700 ''
 
-agent_config="{controlPlane: {host: \"$host\", upstream: $STATE/run/control-plane.sock}, update: manual"
+agent_config="{controlPlane: {upstream: $STATE/run/control-plane.sock}, update: manual"
 trusted_by_control_plane=''
 if [ -n "$behind" ]; then
   list=''
@@ -279,6 +285,12 @@ if [ -n "$behind" ]; then
 fi
 agent_config="$agent_config}"
 
+# The machine's own target, which the control plane makes at its first start; one made before stays as it is.
+name=$(uname -n | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-' | sed 's/^-*//; s/-*$//' | cut -c 1-63 | sed 's/-*$//')
+[ -n "$name" ] || name=local
+local_base_domain=''
+[ "$mode" != domain ] || local_base_domain="$address"
+
 # Docker keeps no digest of an image it loads, so one from a bundle is named by the tag the bundle gives it,
 # and an install from a bundle keeps those names while both images are there.
 loaded_image=''
@@ -287,7 +299,7 @@ if [ -n "$bundle" ]; then
   loaded_image="${IMAGE%@*}:$VERSION"
   loaded_agent_image="${AGENT_IMAGE%@*}:$VERSION"
 elif [ "$(installed TELO_CONTROL_PLANE_IMAGE)" = "${IMAGE%@*}:$VERSION" ] \
-  && [ "$(installed TELO_DEPLOY_AGENT_IMAGE)" = "${AGENT_IMAGE%@*}:$VERSION" ] \
+  && [ "$(installed TELO_AGENT_IMAGE)" = "${AGENT_IMAGE%@*}:$VERSION" ] \
   && docker image inspect "${IMAGE%@*}:$VERSION" >/dev/null 2>&1 \
   && docker image inspect "${AGENT_IMAGE%@*}:$VERSION" >/dev/null 2>&1; then
   loaded_image="${IMAGE%@*}:$VERSION"
@@ -302,11 +314,21 @@ INSTALL_BEHIND_PROXY='$behind'
 INSTALL_TRUSTED_PROXIES='$trusted'
 TELO_CONTROL_PLANE_PUBLIC_URL='$public_url'
 TELO_CONTROL_PLANE_TRUSTED_PROXIES='$trusted_by_control_plane'
-TELO_DEPLOY_AGENT_CONFIG='$agent_config'
+TELO_CONTROL_PLANE_LOCAL_TARGET='$name'
+TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN='$local_base_domain'
+TELO_AGENT_CONFIG='$agent_config'
+TELO_AGENT_STATE='$AGENT_STATE'
 TELO_CONTROL_PLANE_IMAGE='$loaded_image'
-TELO_DEPLOY_AGENT_IMAGE='$loaded_agent_image'
+TELO_AGENT_IMAGE='$loaded_agent_image'
 EOF
 )
+# What the operator set beside these, as the session agent or the package upstream, is theirs and stays.
+if [ -f "$ROOT$OPT/.env" ]; then
+  kept=$(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$ROOT$OPT/.env" \
+    | grep -Ev '^(INSTALL_ADDRESS|INSTALL_BEHIND_PROXY|INSTALL_TRUSTED_PROXIES|TELO_CONTROL_PLANE_PUBLIC_URL|TELO_CONTROL_PLANE_TRUSTED_PROXIES|TELO_CONTROL_PLANE_LOCAL_TARGET|TELO_CONTROL_PLANE_LOCAL_TARGET_BASE_DOMAIN|TELO_AGENT_CONFIG|TELO_AGENT_STATE|TELO_CONTROL_PLANE_IMAGE|TELO_AGENT_IMAGE|TELO_DEPLOY_AGENT_[A-Za-z0-9_]*)=' || true)
+  [ -z "$kept" ] || env_text="$env_text
+$kept"
+fi
 if [ ! -f "$ROOT$OPT/.env" ] || [ "$(cat "$ROOT$OPT/.env")" != "$env_text" ]; then
   umask 077
   printf '%s\n' "$env_text" > "$ROOT$OPT/.env.next"
@@ -365,16 +387,16 @@ elif [ -n "$behind_given" ] && [ -z "$behind" ]; then
   compose exec -T control-plane /telo-control-plane ca unset
 fi
 
-name=$(uname -n | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-' | sed 's/^-*//; s/-*$//' | cut -c 1-63)
-[ -n "$name" ] || name=local
-if [ "$mode" = domain ]; then
-  compose exec -T control-plane /telo-control-plane targets create-local --name "$name" --base-domain "$address" >/dev/null
-else
-  compose exec -T control-plane /telo-control-plane targets create-local --name "$name" >/dev/null
-fi
+# The share relay serves this machine's target, which the control plane made as it started.
+compose up --detach --quiet-pull relay
 
-say "Starting this machine's deploy agent."
-compose up --detach --quiet-pull deploy-agent
+say "Starting this machine's agent."
+if [ "$AGENT_STATE" = "$LEGACY_AGENT_STATE" ] && [ -n "$(docker ps --all --quiet --filter "name=^$LEGACY_AGENT\$")" ]; then
+  # The agent of the install before: this one takes its place, on the state it left.
+  docker stop --time 30 "$LEGACY_AGENT" >/dev/null
+  docker rm "$LEGACY_AGENT" >/dev/null
+fi
+compose up --detach --quiet-pull agent
 
 line=$(compose exec -T control-plane /telo-control-plane sign-in)
 say ''

@@ -1,5 +1,3 @@
-import type { RunnerCredentialAnswer, RunnerCredentialRequest } from "@telorun/share-tunnel";
-
 import { userAppDirectory } from "../desktop/desktop-app-directory.js";
 import { LockFileBusy, takeLockFile, type LockHold } from "../lock-file.js";
 import { openBrowser } from "../open-browser.js";
@@ -14,9 +12,9 @@ import {
 } from "./authorization-flows.js";
 import { CredentialsFile, type CredentialsDocument, type SignInAccount, type SignInRecord, type SignInResources, type StoredAccessToken } from "./credentials-file.js";
 import { DpopKey } from "./dpop-key.js";
-import { readIssuerEndpoints, type IssuerEndpoints } from "./issuer-metadata.js";
+import { endpointOf, readIssuerEndpoints, type IssuerEndpoints } from "./issuer-metadata.js";
 import { failureCause } from "./request-failure.js";
-import { normalizeResourceUrl, readProtectedResourceMetadata, runnerIdentityMismatch, sameResource } from "./runner-identity.js";
+import { sameResource } from "./runner-identity.js";
 import { CLI_CLIENT_ID, CLI_SCOPES, resolveAccountsIssuer, resolveCloudApiUrl } from "./sign-in-config.js";
 import { SignInError } from "./sign-in-error.js";
 import { refusalText, TOKEN_REQUEST_TIMEOUT_MS, TokenEndpoint, type TokenAnswer } from "./token-endpoint.js";
@@ -30,23 +28,13 @@ const LOCK_WAIT_MS = 30_000;
 const REPRESENT_WITHIN_MS = 28_000;
 const MIN_REPRESENT_BUDGET_MS = 2_000;
 
-/** The CLI's answer: the port's, a sign-in-required one also saying why when the
- *  reason is more than "no sign-in" (a sign-in covering another runner). */
-export type SignInCredentialAnswer =
-  | Exclude<RunnerCredentialAnswer, { outcome: "sign-in-required" }>
-  | (Extract<RunnerCredentialAnswer, { outcome: "sign-in-required" }> & { message?: string });
-
-export interface SignInCredentialProvider {
-  credential(request: RunnerCredentialRequest): Promise<SignInCredentialAnswer>;
-}
-
 /** What `telo auth status` and `telo auth login` answer. */
 export interface SignInStatus {
   ok: boolean;
   signedIn: boolean;
   issuer: string;
   account: SignInAccount | null;
-  resources: SignInResources | null;
+  resources: { cloud: string } | null;
   /** Whether accounts confirmed the sign-in just now. */
   verified: boolean;
   problem?: { code: string | null; message: string };
@@ -59,8 +47,6 @@ export type LogoutResult =
   | { outcome: "revoke-failed"; issuer: string; account: SignInAccount; error: SignInError };
 
 export interface LoginOptions {
-  /** The runner the grant names beside the Cloud API, resolved by the caller. */
-  runnerUrl: string;
   /** `--device-code`: never the browser. */
   deviceCode?: boolean;
   signal: AbortSignal;
@@ -71,8 +57,6 @@ export interface LoginOptions {
 export interface RunnerSignInOptions {
   /** Where `TELO_ACCOUNTS_URL`, `TELO_CLOUD_API_URL`, the display and the state directory are read from. */
   env: NodeJS.ProcessEnv;
-  /** The command a person runs to sign in for `runnerUrl`. */
-  signInCommand: (runnerUrl: string) => string;
   /** `credentials.json`'s directory; telo's per-user state directory when absent. */
   directory?: string;
   fetch?: typeof fetch;
@@ -82,13 +66,10 @@ export interface RunnerSignInOptions {
   loopbackWaitMs?: number;
 }
 
-/** Which of a grant's resources a request is for: its runner, or any it names. */
-type Covers = "runner" | "any";
-
 /** A DPoP-bound access token a stored sign-in gave, or why it gave none. */
 export type GrantCredential =
   | { kind: "credential"; accessToken: string; expiresAt: Date; proof: (request: { htm: string; htu: string; nonce?: string }) => string }
-  | { kind: "problem"; message: string };
+  | { kind: "problem"; message: string; /** accounts could not be asked just now; asking again may help */ unavailable?: boolean };
 
 /** What one look at the store and, if need be, accounts gave. */
 type Obtained =
@@ -101,27 +82,18 @@ type Obtained =
   | { kind: "refused"; reason: string }
   | { kind: "unavailable"; message: string };
 
-/** What a joined caller shares: one refresh per audience, its lock wait ended
- *  only when every caller waiting on it has given up. */
-interface Flight {
-  promise: Promise<Obtained>;
-  waiters: number;
-  lockWait: AbortController;
-}
-
 /** A signal nothing aborts: a refresh holding the lock runs to its own deadlines,
  *  since a rotated refresh token that is not written is lost for good. */
 const UNCANCELLED = new AbortController().signal;
 
 /**
- * The CLI's sign-in to Telo accounts: one grant naming the Cloud API and a
- * runner, its DPoP key, and the runner tokens refreshed from it. The file is the
+ * The CLI's sign-in to Telo accounts: one grant naming the Cloud API, its DPoP key,
+ * and the tokens refreshed from it, which a control plane offering `oauth` may reuse. The file is the
  * only source of truth: every call reads `credentials.json` again, and every
  * refresh or change happens under `credentials.json.lock`.
  */
-export class RunnerSignIn implements SignInCredentialProvider {
+export class RunnerSignIn {
   private readonly fetchImpl: typeof fetch;
-  private readonly flights = new Map<string, Flight>();
   private endpointsRead: { issuer: string; read: Promise<IssuerEndpoints> } | undefined;
   private tokenEndpoint: TokenEndpoint | undefined;
 
@@ -145,50 +117,13 @@ export class RunnerSignIn implements SignInCredentialProvider {
     return resolveCloudApiUrl(this.options.env);
   }
 
-  /** A runner token and its proofs, refreshed under the lock when the stored one
-   *  does not outlive `minLifetimeMs`. Rejects only with the signal's reason. A
-   *  caller that gives up stops waiting; a refresh under way still completes and
-   *  is written, for the callers that remain and the next one. */
-  async credential(request: RunnerCredentialRequest): Promise<SignInCredentialAnswer> {
-    const key = normalizeResourceUrl(request.runnerUrl);
-    for (;;) {
-      let flight = this.flights.get(key);
-      const own = flight === undefined;
-      if (flight === undefined) {
-        const lockWait = new AbortController();
-        const started: Flight = { promise: this.obtain(request.runnerUrl, request.minLifetimeMs, lockWait.signal, false, "runner"), waiters: 0, lockWait };
-        flight = started;
-        this.flights.set(key, started);
-        const landed = (): void => {
-          if (this.flights.get(key) === started) this.flights.delete(key);
-        };
-        started.promise.then(landed, landed);
-      }
-      flight.waiters++;
-      let obtained: Obtained;
-      try {
-        obtained = await untilAborted(flight.promise, request.signal);
-      } catch (error) {
-        if (request.signal.aborted && --flight.waiters === 0) {
-          // Nobody waits for the lock any more; a refresh already holding it is not touched.
-          if (this.flights.get(key) === flight) this.flights.delete(key);
-          flight.lockWait.abort(request.signal.reason);
-        }
-        throw error;
-      }
-      if (!own && obtained.kind === "token" && Date.parse(obtained.token.expiresAt) - Date.now() <= request.minLifetimeMs) continue;
-      return this.answer(request.runnerUrl, obtained);
-    }
-  }
-
   /** Whether `credentials.json` holds a sign-in for the issuer; nothing is asked of accounts. */
   async hasSignIn(): Promise<boolean> {
     return (await this.readOrRefuse(this.file())).signIns[this.issuer] !== undefined;
   }
 
   /**
-   * Signs this machine in: checks the runner's RFC 9728 identity, authorizes one
-   * grant naming the Cloud API and the runner, bound to a fresh ES256 key, and
+   * Signs this machine in: authorizes one grant naming the Cloud API, bound to a fresh ES256 key, and
    * writes it to `credentials.json` in place of any earlier one for the issuer.
    * The browser flow, or a device code when no browser can reach the person.
    * Throws a {@link SignInError}, or the signal's reason.
@@ -197,26 +132,22 @@ export class RunnerSignIn implements SignInCredentialProvider {
     const { signal } = options;
     const issuer = this.issuer;
     const cloudResource = this.cloudResource;
-    const runner = normalizeResourceUrl(options.runnerUrl);
     const file = this.file();
     // A store that cannot be read is refused before a grant is created that could not be kept.
     await this.readOrRefuse(file);
-    const identity = await readProtectedResourceMetadata(runner, { fetch: this.fetchImpl, signal, timeoutMs: TOKEN_REQUEST_TIMEOUT_MS });
-    const mismatch = runnerIdentityMismatch(runner, identity, issuer);
-    if (mismatch !== undefined || identity === undefined) throw new SignInError("ERR_RUNNER_IDENTITY_MISMATCH", mismatch ?? `${runner} advertises no identity`);
     const endpoints = await this.endpoints(signal).catch((error: unknown) => {
       signal.throwIfAborted();
       throw new SignInError(undefined, failureCause(error));
     });
     const tokens = this.tokens(endpoints);
-    // The runner's own spelling of itself is what the grant names and covers.
-    const resources: SignInResources = { cloud: cloudResource, runner: identity.resource };
+    // `runner` repeats the Cloud API: a telo that predates control-plane shares reads the file only when the key is there.
+    const resources: SignInResources = { cloud: cloudResource, runner: cloudResource };
     const request: GrantRequest = {
       endpoints,
       clientId: CLI_CLIENT_ID,
       scopes: CLI_SCOPES,
-      resources: [resources.cloud, resources.runner],
-      tokenResource: resources.runner,
+      resources: [resources.cloud],
+      tokenResource: resources.cloud,
       key: DpopKey.generate(),
     };
 
@@ -247,7 +178,7 @@ export class RunnerSignIn implements SignInCredentialProvider {
       refreshToken: body.refresh_token,
       resources,
       account,
-      accessTokens: { [resources.runner]: { token: body.access_token, expiresAt: new Date(sentAt + body.expires_in * 1000).toISOString() } },
+      accessTokens: { [resources.cloud]: { token: body.access_token, expiresAt: new Date(sentAt + body.expires_in * 1000).toISOString() } },
       signedInAt: new Date().toISOString(),
     };
     // The record in the file when the new one is written — the latest rotated
@@ -269,7 +200,7 @@ export class RunnerSignIn implements SignInCredentialProvider {
           : `the new sign-in at ${issuer} could not be revoked (${failure}); it stays valid until revoked under Apps and devices at ${issuer}`;
       throw new SignInError("ERR_SIGN_IN_FAILED", `${error.message}; ${outcome}`, error.hints);
     }
-    const status: SignInStatus = { ok: true, signedIn: true, issuer, account, resources, verified: true };
+    const status: SignInStatus = { ok: true, signedIn: true, issuer, account, resources: { cloud: resources.cloud }, verified: true };
     if (replaced === undefined) return status;
     const failure = await this.revoke(replaced, signal);
     if (failure === undefined) return status;
@@ -310,7 +241,7 @@ export class RunnerSignIn implements SignInCredentialProvider {
     });
   }
 
-  /** The stored sign-in, confirmed by refreshing the runner audience under the
+  /** The stored sign-in, confirmed by refreshing the Cloud API audience under the
    *  lock; `invalid_grant` deletes it and reports signed out. */
   async status(options: { signal: AbortSignal }): Promise<SignInStatus> {
     const signedOut = (problem?: SignInStatus["problem"]): SignInStatus => ({
@@ -331,26 +262,25 @@ export class RunnerSignIn implements SignInCredentialProvider {
     if (record === undefined) return signedOut();
     let obtained: Obtained;
     try {
-      obtained = await untilAborted(this.obtain(record.resources.runner, Number.POSITIVE_INFINITY, options.signal, true, "runner"), options.signal);
+      obtained = await untilAborted(this.obtain(record.resources.cloud, Number.POSITIVE_INFINITY, options.signal, true), options.signal);
     } catch (error) {
       options.signal.throwIfAborted();
       throw error;
     }
     if (obtained.kind === "token") {
-      const { account, resources } = obtained.record;
-      return { ok: true, signedIn: true, issuer: this.issuer, account, resources, verified: true };
+      return { ok: true, signedIn: true, issuer: this.issuer, account: obtained.record.account, resources: { cloud: obtained.record.resources.cloud }, verified: true };
     }
     if (obtained.kind === "signed-out") return signedOut();
-    if (obtained.kind === "revoked" || obtained.kind === "refused") return signedOut({ code: "ERR_RUNNER_SIGN_IN_REQUIRED", message: obtained.reason });
+    if (obtained.kind === "revoked" || obtained.kind === "refused") return signedOut({ code: null, message: obtained.reason });
     if (obtained.kind === "not-covered") {
-      return signedOut({ code: "ERR_RUNNER_SIGN_IN_REQUIRED", message: `the sign-in at ${this.issuer} was replaced while it was confirmed` });
+      return signedOut({ code: null, message: `the sign-in at ${this.issuer} was replaced while it was confirmed` });
     }
     return {
       ok: false,
       signedIn: true,
       issuer: this.issuer,
       account: record.account,
-      resources: record.resources,
+      resources: { cloud: record.resources.cloud },
       verified: false,
       problem: { code: null, message: obtained.message },
     };
@@ -366,7 +296,8 @@ export class RunnerSignIn implements SignInCredentialProvider {
     const record = (await this.readOrRefuse(this.file())).signIns[this.issuer];
     if (record === undefined || record.clientId !== request.clientId) return undefined;
     if (!Object.values(record.resources).some((resource) => sameResource(resource, request.resource))) return undefined;
-    const obtained = await this.obtain(request.resource, request.minLifetimeMs, request.signal, false, "any");
+    // A caller that gives up stops waiting; a refresh under way still completes and is written.
+    const obtained = await untilAborted(this.obtain(request.resource, request.minLifetimeMs, request.signal, false), request.signal);
     switch (obtained.kind) {
       case "signed-out":
       case "not-covered":
@@ -375,7 +306,7 @@ export class RunnerSignIn implements SignInCredentialProvider {
       case "refused":
         return { kind: "problem", message: obtained.reason };
       case "unavailable":
-        return { kind: "problem", message: obtained.message };
+        return { kind: "problem", message: obtained.message, unavailable: true };
       case "token": {
         const key = DpopKey.fromJwk(obtained.record.dpopKey);
         const accessToken = obtained.token.token;
@@ -389,56 +320,19 @@ export class RunnerSignIn implements SignInCredentialProvider {
     }
   }
 
-  private answer(runnerUrl: string, obtained: Obtained): SignInCredentialAnswer {
-    const signInRequired = (message?: string): SignInCredentialAnswer => ({
-      outcome: "sign-in-required",
-      runnerUrl,
-      command: this.options.signInCommand(runnerUrl),
-      ...(message === undefined ? {} : { message }),
-    });
-    switch (obtained.kind) {
-      case "signed-out":
-        return signInRequired();
-      case "not-covered":
-        return signInRequired(`the sign-in at ${this.issuer} covers ${obtained.resource}, not ${runnerUrl}`);
-      case "revoked":
-      case "refused":
-        return signInRequired(obtained.reason);
-      case "unavailable":
-        return { outcome: "unavailable", message: obtained.message };
-      case "token": {
-        let key: DpopKey;
-        try {
-          key = DpopKey.fromJwk(obtained.record.dpopKey);
-        } catch (error) {
-          return { outcome: "unavailable", message: `the sign-in's DPoP key in ${this.file().file} is unusable: ${(error as Error).message}` };
-        }
-        const accessToken = obtained.token.token;
-        return {
-          outcome: "credential",
-          credential: {
-            accessToken,
-            expiresAt: new Date(obtained.token.expiresAt),
-            proof: async ({ htm, htu, nonce }) => key.proof({ htm, htu, accessToken, ...(nonce === undefined ? {} : { nonce }) }),
-          },
-        };
-      }
-    }
-  }
-
   /**
-   * The runner token for `runnerUrl`: the stored one when it outlives
+   * The token for the resource `wanted`: the stored one when it outlives
    * `minLifetimeMs` (no lock), else under the lock, a token another process just
    * wrote or a refresh written before the lock is released. `force` refreshes
    * whatever is stored. `lockWait` ends only the wait for the lock: once it is
    * held the refresh and its write are bound by the request deadlines alone.
    * Rejects only with `lockWait`'s reason.
    */
-  private async obtain(runnerUrl: string, minLifetimeMs: number, lockWait: AbortSignal, force: boolean, covers: Covers): Promise<Obtained> {
+  private async obtain(wanted: string, minLifetimeMs: number, lockWait: AbortSignal, force: boolean): Promise<Obtained> {
     let waitAborted = false;
     try {
       const file = this.file();
-      const first = this.covering(await file.read(), runnerUrl, minLifetimeMs, force, covers);
+      const first = this.covering(await file.read(), wanted, minLifetimeMs, force);
       if (first.kind !== "refresh") return first;
       let lock: LockHold;
       try {
@@ -455,7 +349,7 @@ export class RunnerSignIn implements SignInCredentialProvider {
       }
       try {
         const document = await file.read();
-        const settled = this.covering(document, runnerUrl, minLifetimeMs, force, covers);
+        const settled = this.covering(document, wanted, minLifetimeMs, force);
         if (settled.kind !== "refresh") return settled;
         return await this.refresh(file, document, settled.record, settled.resource, lock);
       } finally {
@@ -468,17 +362,16 @@ export class RunnerSignIn implements SignInCredentialProvider {
   }
 
   /** What the stored document says for `wanted` before asking accounts: the
-   *  runner the grant names, or (`any`) any resource it names. */
+   *  resource the grant names. */
   private covering(
     document: CredentialsDocument,
     wanted: string,
     minLifetimeMs: number,
     force: boolean,
-    covers: Covers,
   ): Obtained | { kind: "refresh"; record: SignInRecord; resource: string } {
     const record = document.signIns[this.issuer];
     if (record === undefined) return { kind: "signed-out" };
-    const resource = covers === "runner" ? record.resources.runner : Object.values(record.resources).find((named) => sameResource(named, wanted));
+    const resource = Object.values(record.resources).find((named) => sameResource(named, wanted));
     if (resource === undefined) return { kind: "not-covered", resource: Object.values(record.resources).join(", ") };
     if (!sameResource(resource, wanted)) return { kind: "not-covered", resource };
     const token = record.accessTokens[resource];
@@ -536,8 +429,8 @@ export class RunnerSignIn implements SignInCredentialProvider {
   /** Revokes the record's refresh token; the reason it could not, else `undefined`. */
   private async revoke(record: SignInRecord, signal: AbortSignal): Promise<string | undefined> {
     try {
-      const endpoints = await this.endpoints(signal);
-      const response = await this.fetchImpl(endpoints.revocationEndpoint, {
+      const revocationEndpoint = endpointOf(await this.endpoints(signal), "revocationEndpoint");
+      const response = await this.fetchImpl(revocationEndpoint, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ token: record.refreshToken, token_type_hint: "refresh_token", client_id: record.clientId }).toString(),
@@ -552,7 +445,7 @@ export class RunnerSignIn implements SignInCredentialProvider {
       } catch {
         error = undefined;
       }
-      return `${endpoints.revocationEndpoint} answered ${response.status}${error ? ` ${error}` : ""}`;
+      return `${revocationEndpoint} answered ${response.status}${error ? ` ${error}` : ""}`;
     } catch (error) {
       if (signal.aborted) return "cancelled before accounts answered";
       return failureCause(error);

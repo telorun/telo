@@ -1,5 +1,5 @@
 import type { ModuleFileClaim } from "@telorun/analyzer";
-import { BROWSER_SIBLINGS_SUFFIX, buildBrowserEntries, readBrowserSiblings } from "@telorun/kernel";
+import { BROWSER_SIBLINGS_SUFFIX, buildBrowserEntries, readBrowserSiblings, type PackageSupply } from "@telorun/kernel";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -59,7 +59,7 @@ export async function buildBrowserClaims(
   moduleDir: string,
   claims: readonly ModuleFileClaim[],
   cacheRoot: string,
-  options: { portable?: boolean } = {},
+  options: { portable?: boolean; packages?: PackageSupply } = {},
 ): Promise<BuiltBrowserEntries> {
   const entries = claims.filter(
     (claim): claim is Extract<ModuleFileClaim, { role: "browser" }> => claim.role === "browser",
@@ -85,6 +85,7 @@ export async function buildBrowserClaims(
         moduleDir,
         external: group[0]!.external,
         ...(options.portable ? { portable: true } : {}),
+        ...(options.packages ? { packages: options.packages } : {}),
         entries: group.map((entry) => ({
           specifier: entry.specifier,
           source: path.resolve(moduleDir, entry.localPath!),

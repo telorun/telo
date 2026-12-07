@@ -1,0 +1,9 @@
+units:
+  apps/studio: Added
+body: "Studio desktop now works with a control plane pinned to a private CA: every
+  request its window makes to that control plane and to its sessions — runs, terminals,
+  debug streams, deploys and the Agent panel — is carried by Studio's own process and
+  verified against the pinned CA alone, while the window still signs each request
+  itself. Large uploads and endless log or debug streams are held in bounded memory. A
+  certificate the pinned CA does not vouch for is refused, naming the host and the
+  control plane."

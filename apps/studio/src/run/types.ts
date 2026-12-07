@@ -1,6 +1,5 @@
 import type { DebugFrame } from "@telorun/debug-wire";
 import type { RunEvent as ProtocolRunEvent } from "@telorun/runner-protocol";
-import type { JSONSchema7 } from "json-schema";
 export {
   isTerminal,
   type AppRunEnding,
@@ -44,52 +43,6 @@ import type {
 } from "@telorun/runner-protocol";
 import type { RunnerCredentials } from "./runner-credentials";
 
-export interface RunAdapter<Config = unknown> {
-  id: string;
-  displayName: string;
-  description: string;
-
-  configSchema: JSONSchema7;
-  defaultConfig: Config;
-
-  validateConfig(config: Config): ConfigIssue[];
-
-  /** Fetch the runner's advertised capabilities (display name + editable config
-   *  schema) for the given config. Returns `null` only when the endpoint is
-   *  legitimately absent (HTTP 404 — an older runner), so the caller falls back
-   *  to the static `configSchema`. THROWS for a real fault — unreachable host,
-   *  non-404 HTTP status, or a malformed document — so a misconfiguration is
-   *  surfaced rather than masked as "no endpoint". Only adapters that talk to a
-   *  self-describing runner implement this. */
-  fetchCapabilities?(config: Config): Promise<RunnerCapabilities | null>;
-
-  isAvailable(config: Config): Promise<AvailabilityReport>;
-
-  /** The base URL the runner's HTTP contract is reachable on right now, or
-   *  `null` when it isn't. For most adapters this is a config field; the
-   *  local-docker adapter resolves it from its supervisor. */
-  resolveBaseUrl?(config: Config): Promise<string | null>;
-
-  /** The runner's session surface, at the address it answers on now. Throws,
-   *  saying why, when the runner cannot be reached; an adapter whose runner the
-   *  editor may start (the local CLI runner) starts it here. */
-  connect(config: Config): Promise<RunnerConnection>;
-
-  /** Whether an editor-MANAGED runner is up right now — a separate question
-   *  from `isAvailable`, which answers whether this runner can run anything (a
-   *  runner the editor starts on demand is available while stopped). Only the
-   *  adapters that supervise a local runner implement it; the settings row uses
-   *  it to decide whether there is anything to stop. */
-  isRunning?(config: Config): Promise<boolean>;
-
-  /** Stop the editor-managed runner, which stops every session it holds. Absent
-   *  for a runner the editor does not own: an adapter that dials somebody
-   *  else's infrastructure has nothing to tear down. */
-  teardown?(config: Config): Promise<void>;
-}
-
-;
-
 /** A runner's refusal of one request, in its own words: `code` is the wire
  *  `error`, `message` what the runner said. */
 export class RunnerRefusal extends Error {
@@ -124,7 +77,7 @@ export class TeloVersionRefusedError extends Error {
  *  the caller can surface the gate and retry. */
 export class TermsRequiredError extends Error {
   constructor(readonly terms: RunnerTerms) {
-    super("Runner requires accepting its terms before running.");
+    super("Its terms must be accepted before running.");
     this.name = "TermsRequiredError";
   }
 }
@@ -135,8 +88,30 @@ export class TermsRequiredError extends Error {
  *  new session and seeds it. */
 export class SessionGoneError extends Error {
   constructor() {
-    super("The runner no longer holds this session.");
+    super("The server no longer holds this session.");
     this.name = "SessionGoneError";
+  }
+}
+
+/** A route family the session's front does not serve (`sessionFeatures`
+ *  leaves it out): a front built before the feature shipped. */
+export class SessionFrontUnavailableError extends Error {
+  constructor(readonly family: string) {
+    super(`This session's front does not serve '${family}'; suspend and resume the session to get a current one.`);
+    this.name = "SessionFrontUnavailableError";
+  }
+}
+
+/** A resume refused `409 session_target_unavailable`: the target the session
+ *  lives on no longer takes sessions. Starting the workspace's session anew is
+ *  the way out; `session` is the stranded one, deleted first. */
+export class SessionTargetUnavailableError extends Error {
+  constructor(
+    readonly session: RunnerSession,
+    message: string,
+  ) {
+    super(message);
+    this.name = "SessionTargetUnavailableError";
   }
 }
 
@@ -145,11 +120,9 @@ export type AvailabilityReport =
   | { status: "needs-setup"; issues: ConfigIssue[] }
   | { status: "unavailable"; message: string; remediation?: string; action?: AvailabilityAction };
 
-/** A user-invocable remedy carried on an `unavailable` report — e.g. starting
- *  the editor-managed local runner. `description` spells out the consequences
- *  of invoking it, shown beside the button before the user commits. Surfaces
- *  that render availability reports offer the action generically; no adapter
- *  special-casing. */
+/** A user-invocable remedy carried on an `unavailable` report — signing in, or
+ *  starting a session anew. `description` spells out the consequences of
+ *  invoking it, shown beside the button before the user commits. */
 export interface AvailabilityAction {
   label: string;
   description: string;
@@ -157,32 +130,29 @@ export interface AvailabilityAction {
 }
 
 export type CreatedSession =
-  /** `resumeSecret` is answered once, to a create carrying no identity. */
-  | { kind: "created"; sessionId: string; resumeSecret?: string }
-  /** The owner already has a session for this workspace. */
+  | { kind: "created"; sessionId: string }
+  /** The account already has a session for this workspace. */
   | { kind: "exists"; sessionId: string };
 
-/** What adopting a resume-secret session for the identity came to. */
-export type AdoptedSession =
-  | { kind: "adopted"; sessionId: string }
-  /** The identity already holds a session for that workspace. */
-  | { kind: "exists"; sessionId: string }
-  /** The secret opens no session: wrong, or the session is gone. */
-  | { kind: "gone" };
-
-/** A runner's session surface, at one address. */
+/** A control plane's runner protocol, at one address. */
 export interface RunnerConnection {
+  /** Where the `/v1` routes are: `<baseUrl>/v1/…`. */
   baseUrl: string;
-  /** `credentials` names the owner: an identity's create carries it; a create
-   *  with none is answered a resume secret. */
+  /** The control plane's address: the audience a sign-in token is asked for. */
+  audience: string;
+  /** The fetch the control plane and its session fronts are reached through:
+   *  its pinned transport, else native. */
+  fetch?: typeof fetch;
+  /** What the runner protocol says of itself; null for one too old to say
+   *  (HTTP 404). Throws for an unreachable host or a malformed answer. */
+  capabilities(): Promise<RunnerCapabilities | null>;
+  /** A session created for the account `credentials` names. */
   createSession(
     request: CreateSessionRequest,
-    options: { acceptedTermsVersion?: string; withheldConfig?: string[]; credentials?: RunnerCredentials },
+    options: { acceptedTermsVersion?: string; credentials: RunnerCredentials },
   ): Promise<CreatedSession>;
-  /** The identity's sessions for `workspace`, most recently active first. */
+  /** The account's sessions for `workspace`, most recently active first. */
   listSessions(workspace: string, credentials: RunnerCredentials): Promise<ListedSession[]>;
-  /** Make a resume-secret session the identity's. */
-  adoptSession(sessionId: string, resumeSecret: string, credentials: RunnerCredentials): Promise<AdoptedSession>;
   /** The routes of one session, authorized by `credentials`. */
   session(sessionId: string, credentials: RunnerCredentials): RunnerSession;
 }
@@ -197,6 +167,9 @@ export interface RunnerSession {
   read(): Promise<SessionDocument>;
   resume(): Promise<void>;
   suspend(): Promise<void>;
+  /** Deletes the session, its workload and storage; one already gone is
+   *  deleted too. */
+  delete(): Promise<void>;
   setApps(apps: SessionAppSpec[]): Promise<void>;
   setAgent(name: string | null): Promise<void>;
   /** Starts one app; resolves with the run's id. */
@@ -215,6 +188,10 @@ export interface RunnerSession {
   subscribe(onEvent: (event: RunEvent) => void, onClosed: (reason: string) => void): () => void;
   /** One app's byte channel, from the output after `fromSeq`. */
   io(app: string, fromSeq: number): SequencedRunIo;
+  /** One app's kernel debug stream at the session's front, carrying on from
+   *  where the last one this front served ended. `onClosed` reports a stream
+   *  that ended without being closed, in words. */
+  debug(app: string, onFrame: (frame: DebugFrame) => void, onClosed: (reason: string) => void): () => void;
 }
 
 export interface RunIoHandlers {
@@ -242,5 +219,14 @@ export interface SequencedRunIo extends RunIo {
   lastSeq(): number;
 }
 
-/** The runner's event stream, carrying the kernel's own debug frame type. */
-export type RunEvent = ProtocolRunEvent<DebugFrame>;
+/** One frame of an app's kernel debug stream, read at the session's front
+ *  (`GET …/apps/:app/debug`) and delivered beside the session's own events. */
+export interface DebugFrameEvent {
+  type: "debug";
+  app: string;
+  frame: DebugFrame;
+}
+
+/** What a session reports: the runner's event stream, plus each app's debug
+ *  frames read at the session's front. */
+export type RunEvent = ProtocolRunEvent | DebugFrameEvent;
