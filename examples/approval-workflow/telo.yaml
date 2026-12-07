@@ -11,16 +11,16 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Durable: ../../modules/durable
-  Local: ../../modules/durable-local
-  Journal: ../../modules/durable-journal-file
-  Http: ../../modules/http-server
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  Sql: ../../modules/sql
-  SQLite: ../../modules/sqlite
-  Run: ../../modules/run
-  Timer: ../../modules/timer
+  Durable: oci://ghcr.io/telorun/durable@0.4.6#sha256-kZndEWFvSm-8CMrn3DPukDdiAEXBHVtYKtZoYf-ulDc
+  Local: oci://ghcr.io/telorun/durable-local@0.7.4#sha256-v-r4GQjRCybyEHaZ4VNyMpAZmi5bT7Ypn0R2VuO6DUQ
+  Journal: oci://ghcr.io/telorun/durable-journal-file@0.9.6#sha256-hjglvlG7nFD7GYpTssFtsOmF1F9LLImdMPUk-BaH3c0
+  Http: oci://ghcr.io/telorun/http-server@0.49.0#sha256-dZ2i-dgyk9wSkrQfneWAo-b-cnJYae0UEAsPlm0Zerg
+  Ui: oci://ghcr.io/telorun/ui@0.20.0#sha256-EhcHRc2wn9maEdlqYCvQ56njqIW_8qJkelaZar-4BwU
+  UiReact: oci://ghcr.io/telorun/ui-react@0.21.0#sha256-5jQsF77J_VhF8P636VSBLOB_J4oUoMy7-3Icu_NlSO0
+  Sql: oci://ghcr.io/telorun/sql@0.32.0#sha256--k8lTV3LGJ_SfD9JFugkRSwPJP9fRFunKL-ylWPSbds
+  SQLite: oci://ghcr.io/telorun/sqlite@0.17.0#sha256-FuxxfBBHFqPSzddCgJH4uL2E_RzvpRcrm5yI4Wpb0wk
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Timer: oci://ghcr.io/telorun/timer@0.10.2#sha256-lvr37Gwu_KwkdbYQcA9tytLCYRhieu9aWouRGsyilaQ
 targets:
   - !ref migrate
   - !ref server

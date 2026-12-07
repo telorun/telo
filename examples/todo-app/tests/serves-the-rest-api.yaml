@@ -11,9 +11,9 @@ metadata:
     — and that the first page's filter policy and the surfaces its buttons open in, and the second
     page's presets, pinned filter and plain presses, reach the browser as declared.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.8.0#sha256-DZUEPNwNFhLn98wHtl8yr663tJsC4ii2DpFMkD-eEs0
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  Assert: oci://ghcr.io/telorun/assert@0.23.2#sha256-02SPo-WGHZwrzQUTZ0FYGy6nSQg_gooH5Teh-3VPF3Y
 targets:
   - !ref test
 ---

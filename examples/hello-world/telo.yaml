@@ -10,7 +10,7 @@ metadata:
     a return value.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
-imports: { Console: ../../modules/console }
+imports: { Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY }
 targets:
   - invoke: !ref Console.writeLine
     inputs: { output: "Hello from Telo!" }

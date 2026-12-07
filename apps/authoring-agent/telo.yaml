@@ -67,17 +67,17 @@ imports:
       maxCheckpointBytes: !cel "variables.maxCheckpointBytes"
       maxCheckpointFiles: !cel "variables.maxCheckpointFiles"
       maxAttachmentBytes: !cel "variables.maxAttachmentBytes"
-  Http: ../../modules/http-server
+  Http: oci://ghcr.io/telorun/http-server@0.49.0#sha256-dZ2i-dgyk9wSkrQfneWAo-b-cnJYae0UEAsPlm0Zerg
   # `Mcp` and `Run` come from where the chat library takes them, so every
   # module in this graph has one origin. The hub's `retry:` needs the next
   # release; the import sync moves this pin to it.
-  Mcp: ../../modules/mcp-client
-  Octet: ../../modules/octet-codec
-  Sse: ../../modules/sse-codec
-  Stream: ../../modules/stream
-  Scheduler: ../../modules/scheduler
-  Log: ../../modules/log
-  Otlp: ../../modules/otlp
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.19.0#sha256-FjfxV63UyDjMN3oCQLLmuXZa2X8ZPKKHn44fNuDH7oE
+  Octet: oci://ghcr.io/telorun/octet-codec@0.13.0#sha256-YscAdbXjQtDd0i3O4VUkKofhg8JHOgKPz4O2D6mNM8M
+  Sse: oci://ghcr.io/telorun/sse-codec@0.16.0#sha256-85lupB_xSq3P5u1POAj8nkutHVAX1ap5kZMm3xcFqkI
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  Scheduler: oci://ghcr.io/telorun/scheduler@0.12.5#sha256-9GUIC8KdvN-61z0P1Vz1lNLpOwLMerJnr-NLLhRb4hc
+  Log: oci://ghcr.io/telorun/log@0.3.3#sha256-w2FiIti-YcWN1wCam-Cam5hadfjiexRzhknFsnIpjj4
+  Otlp: oci://ghcr.io/telorun/otlp@0.9.0#sha256-fERyXf1LVaqC_1Y3ZW1JMtDCGUBEBUeWtWDeJ0IkiRc
 ports: { http: { env: PORT, default: 8080, protocol: http } }
 # Where the agent keeps its own state: `agent.sqlite`, the turns' checkpoints
 # and the attachments. Outside the workspace, so nothing syncs it and SQLite

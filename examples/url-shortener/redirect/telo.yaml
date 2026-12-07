@@ -18,13 +18,13 @@ variables:
     x-telo-type: { name: Telo.HostPath, entry: file }
     description: Path to the shared SQLite database file.
 imports:
-  Http: ../../../modules/http-server
-  SqlRepository: ../../../modules/sql-repository
-  Sql: ../../../modules/sql
-  Run: ../../../modules/run
-  Cache: ../../../modules/cache
-  CacheMemory: ../../../modules/cache-memory
-  RateLimit: ../../../modules/rate-limit
+  Http: oci://ghcr.io/telorun/http-server@0.49.0#sha256-dZ2i-dgyk9wSkrQfneWAo-b-cnJYae0UEAsPlm0Zerg
+  SqlRepository: oci://ghcr.io/telorun/sql-repository@0.22.0#sha256-xHGmqXGhhgjaZ2tQPGJ9xU83VA8BIn-r-9BzcslyZw0
+  Sql: oci://ghcr.io/telorun/sql@0.32.0#sha256--k8lTV3LGJ_SfD9JFugkRSwPJP9fRFunKL-ylWPSbds
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Cache: oci://ghcr.io/telorun/cache@0.15.2#sha256-PsFuvcOCMKfgDbqjy2XvNqFlcl6UsUyS26Cq2igqyCs
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.12.2#sha256-CIG9d_09eOrSaigycv038uqxhYjKLheCGHeX-4s3th4
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.15.2#sha256-JrH5e7M247WrcEug7pE3E1EtvsB6EhHrkDzLfqLz9cw
   Database:
     source: ../database
     variables:

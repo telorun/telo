@@ -15,18 +15,18 @@ metadata:
 lang: en
 requires: { telo: ">=0.133.0" }
 imports:
-  App: ../../modules/app
-  Http: ../../modules/http-server
-  HttpDispatch: ../../modules/http-dispatch
-  HttpClient: ../../modules/http-client
-  Session: ../../modules/session
-  Sql: ../../modules/sql
-  SQLite: ../../modules/sqlite
-  Crud: ../../modules/crud
-  DataModel: ../../modules/data-model
-  KvStoreSql: ../../modules/kv-store-sql
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  App: oci://ghcr.io/telorun/app@0.8.0#sha256-DZUEPNwNFhLn98wHtl8yr663tJsC4ii2DpFMkD-eEs0
+  Http: oci://ghcr.io/telorun/http-server@0.49.0#sha256-dZ2i-dgyk9wSkrQfneWAo-b-cnJYae0UEAsPlm0Zerg
+  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@0.23.0#sha256-STiKbLDyg--lK8eXx5NH5zHtVEwjsRxa1IQrKIafX8M
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  Session: oci://ghcr.io/telorun/session@0.3.1#sha256-DyG6idyJIVHubYqGbnt4O08mmLPhLLrmra92rWiw3RU
+  Sql: oci://ghcr.io/telorun/sql@0.32.0#sha256--k8lTV3LGJ_SfD9JFugkRSwPJP9fRFunKL-ylWPSbds
+  SQLite: oci://ghcr.io/telorun/sqlite@0.17.0#sha256-FuxxfBBHFqPSzddCgJH4uL2E_RzvpRcrm5yI4Wpb0wk
+  Crud: oci://ghcr.io/telorun/crud@0.42.0#sha256-3ZUfwCVCxqqQdkOhVeEc7wxTEw9ORCWc7hBM9Dpe-UM
+  DataModel: oci://ghcr.io/telorun/data-model@0.6.0#sha256-R6VfqWtbZonW26duY6YCWPpWiHQlMtIqeicUxd0G9bs
+  KvStoreSql: oci://ghcr.io/telorun/kv-store-sql@0.18.0#sha256-H8qLD28GfhltLriZtlrcwuOe384Q0sEMUwvi55OwkcA
+  Ui: oci://ghcr.io/telorun/ui@0.20.0#sha256-EhcHRc2wn9maEdlqYCvQ56njqIW_8qJkelaZar-4BwU
+  UiReact: oci://ghcr.io/telorun/ui-react@0.21.0#sha256-5jQsF77J_VhF8P636VSBLOB_J4oUoMy7-3Icu_NlSO0
 variables:
   providerUrl:
     env: PROVIDER_URL

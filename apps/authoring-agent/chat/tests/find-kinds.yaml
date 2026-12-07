@@ -13,7 +13,7 @@ metadata:
     the second agent's two included: with 15 tokens a call, naming (15), the
     agent's two calls (30) and the search's two (30) are 75.
 imports:
-  Mcp: ../../../../modules/mcp-client
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.19.0#sha256-FjfxV63UyDjMN3oCQLLmuXZa2X8ZPKKHn44fNuDH7oE
   Chat:
     source: ../
     resources:
@@ -25,10 +25,10 @@ imports:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
       modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       hubPublisher: example.test
-  App: ../../../../modules/app
-  Stream: ../../../../modules/stream
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.8.0#sha256-DZUEPNwNFhLn98wHtl8yr663tJsC4ii2DpFMkD-eEs0
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  Assert: oci://ghcr.io/telorun/assert@0.23.2#sha256-02SPo-WGHZwrzQUTZ0FYGy6nSQg_gooH5Teh-3VPF3Y
 variables:
   scratch:
     env: CHAT_TEST_FIND_KINDS_SCRATCH

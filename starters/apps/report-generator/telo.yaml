@@ -32,18 +32,18 @@ metadata:
 requires: { telo: ">=0.128.0" }
 lang: en
 imports:
-  Http: ../../../modules/http-server
-  Ui: ../../../modules/ui
-  UiReact: ../../../modules/ui-react
-  Sql: ../../../modules/sql
-  SQLite: ../../../modules/sqlite
-  Collection: ../../../modules/collection
-  SvgChart: ../../../modules/svg-chart
-  Blob: ../../../modules/blob
-  BlobFs: ../../../modules/blob-fs
-  Octet: ../../../modules/octet-codec
-  Schedule: ../../../modules/scheduler
-  Console: ../../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.49.0#sha256-dZ2i-dgyk9wSkrQfneWAo-b-cnJYae0UEAsPlm0Zerg
+  Ui: oci://ghcr.io/telorun/ui@0.20.0#sha256-EhcHRc2wn9maEdlqYCvQ56njqIW_8qJkelaZar-4BwU
+  UiReact: oci://ghcr.io/telorun/ui-react@0.21.0#sha256-5jQsF77J_VhF8P636VSBLOB_J4oUoMy7-3Icu_NlSO0
+  Sql: oci://ghcr.io/telorun/sql@0.32.0#sha256--k8lTV3LGJ_SfD9JFugkRSwPJP9fRFunKL-ylWPSbds
+  SQLite: oci://ghcr.io/telorun/sqlite@0.17.0#sha256-FuxxfBBHFqPSzddCgJH4uL2E_RzvpRcrm5yI4Wpb0wk
+  Collection: oci://ghcr.io/telorun/collection@0.9.3#sha256-YJF3R0Djr9KCbp-_2t5ZG6oZHhhEZKWfsY-n_ILL0yY
+  SvgChart: oci://ghcr.io/telorun/svg-chart@0.3.4#sha256-eLGMUdbM6_p2-Q9SWWmGLIUpVv-Tob7LKAc1dDc6LTk
+  Blob: oci://ghcr.io/telorun/blob@0.2.4#sha256-PTx-oftyWyFvIt8vq1kgBP5IaxFpcayC_-VMxzABZko
+  BlobFs: oci://ghcr.io/telorun/blob-fs@0.3.5#sha256-DVA-kelsj73jNjSaUZdZmJf0pkeI7WDff0oxtQOulBc
+  Octet: oci://ghcr.io/telorun/octet-codec@0.13.0#sha256-YscAdbXjQtDd0i3O4VUkKofhg8JHOgKPz4O2D6mNM8M
+  Schedule: oci://ghcr.io/telorun/scheduler@0.12.5#sha256-9GUIC8KdvN-61z0P1Vz1lNLpOwLMerJnr-NLLhRb4hc
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
 targets:
   - !ref migrate
   - name: firstReport

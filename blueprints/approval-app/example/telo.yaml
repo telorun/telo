@@ -20,7 +20,7 @@ requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
-imports: { ApprovalApp: .., Console: ../../../modules/console }
+imports: { ApprovalApp: .., Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY }
 targets:
   - !ref approvals
 ports: { http: { env: PORT, protocol: http, default: 8850 } }

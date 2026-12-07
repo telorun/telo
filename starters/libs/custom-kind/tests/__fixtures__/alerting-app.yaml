@@ -6,7 +6,7 @@ metadata:
     An application that uses the library's two kinds exactly like built-ins:
     one `Alerts.Webhook`, one `Alerts.PagerDuty`, each behind a route.
 imports:
-  Http: ../../../../../modules/http-server
+  Http: oci://ghcr.io/telorun/http-server@0.49.0#sha256-dZ2i-dgyk9wSkrQfneWAo-b-cnJYae0UEAsPlm0Zerg
   Alerts:
     source: ../..
     variables:

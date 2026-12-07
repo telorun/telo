@@ -13,20 +13,20 @@ metadata:
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
-  Http: ../../modules/http-server
-  HttpDispatch: ../../modules/http-dispatch
-  Sql: ../../modules/sql
-  SQLite: ../../modules/sqlite
-  Crud: ../../modules/crud
-  CrudUi: ../../modules/crud-ui
-  DataModel: ../../modules/data-model
-  Font: ../../modules/font
-  I18n: ../../modules/i18n
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  Radix: ../../modules/ui-react-radix
-  UiLucide: ../../modules/ui-lucide
-  TextDiff: ../../modules/text-diff
+  Http: oci://ghcr.io/telorun/http-server@0.49.0#sha256-dZ2i-dgyk9wSkrQfneWAo-b-cnJYae0UEAsPlm0Zerg
+  HttpDispatch: oci://ghcr.io/telorun/http-dispatch@0.23.0#sha256-STiKbLDyg--lK8eXx5NH5zHtVEwjsRxa1IQrKIafX8M
+  Sql: oci://ghcr.io/telorun/sql@0.32.0#sha256--k8lTV3LGJ_SfD9JFugkRSwPJP9fRFunKL-ylWPSbds
+  SQLite: oci://ghcr.io/telorun/sqlite@0.17.0#sha256-FuxxfBBHFqPSzddCgJH4uL2E_RzvpRcrm5yI4Wpb0wk
+  Crud: oci://ghcr.io/telorun/crud@0.42.0#sha256-3ZUfwCVCxqqQdkOhVeEc7wxTEw9ORCWc7hBM9Dpe-UM
+  CrudUi: oci://ghcr.io/telorun/crud-ui@0.14.0#sha256-yhnEuuQ7wizTio48gF52HMB6NIGv4BmF9DHtB2jzWek
+  DataModel: oci://ghcr.io/telorun/data-model@0.6.0#sha256-R6VfqWtbZonW26duY6YCWPpWiHQlMtIqeicUxd0G9bs
+  Font: oci://ghcr.io/telorun/font@0.3.3#sha256-_mGemtgIBiPHMwu5m8VIKpQHDFZlx_fc1acWXaJZyf4
+  I18n: oci://ghcr.io/telorun/i18n@0.3.2#sha256-_nGStGSQ57X9gDdsvCz-JYvzuz7NMZuoNIIMdHN6sAg
+  Ui: oci://ghcr.io/telorun/ui@0.20.0#sha256-EhcHRc2wn9maEdlqYCvQ56njqIW_8qJkelaZar-4BwU
+  UiReact: oci://ghcr.io/telorun/ui-react@0.21.0#sha256-5jQsF77J_VhF8P636VSBLOB_J4oUoMy7-3Icu_NlSO0
+  Radix: oci://ghcr.io/telorun/ui-react-radix@0.17.0#sha256-G3EHS0JENkuk4gLNeyk1OzoLCtn879cv7UFrG6jnbtY
+  UiLucide: oci://ghcr.io/telorun/ui-lucide@0.17.0#sha256-FmAWbDI5KMq6KBUOIllVzTqM4vKIEsa9uLwRY2wzcv0
+  TextDiff: oci://ghcr.io/telorun/text-diff@0.4.2#sha256-StBNds6rdM8BNwW5jQTBerUNikY5NfE8eD7xxNgZSyU
   # Two libraries of the example's own: its browser components, and the theme
   # the `/brand` mount draws with.
   Components: ./components

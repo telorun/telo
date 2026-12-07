@@ -8,9 +8,9 @@ metadata:
     the sitemap index, shard 0, and `robots.txt`. Assert only on the seeded refs
     (docker-compose `SEED_REFS`), never on a ref some other test registers.
 imports:
-  HttpClient: ../../../../modules/http-client
-  Html: ../../../../modules/html
-  Assert: ../../../../modules/assert
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  Html: oci://ghcr.io/telorun/html@0.4.0#sha256-dhuQuwMeecm3VoVYPm4nzqmObUaEdtbsE6rFJC0_qKM
+  Assert: oci://ghcr.io/telorun/assert@0.23.2#sha256-02SPo-WGHZwrzQUTZ0FYGy6nSQg_gooH5Teh-3VPF3Y
 targets:
   - !ref sitemapIndex_ListsShardZero
   - !ref sitemapShard_ListsSeededOciRefs

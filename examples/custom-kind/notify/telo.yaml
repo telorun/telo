@@ -8,7 +8,7 @@ metadata:
     a webhook URL, or send a message to a Slack incoming webhook. Declared
     entirely in the manifest — the kinds are built from an HTTP request, with no
     controller code to write, load or publish.
-imports: { Http: ../../../modules/http-client }
+imports: { Http: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU }
 exports: { kinds: [Webhook, Slack] }
 ---
 # A new kind, defined with nothing but YAML. `resources:` is the body it stands

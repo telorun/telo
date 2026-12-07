@@ -26,10 +26,10 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
 imports:
-  Sql: ../../modules/sql
-  Run: ../../modules/run
-  Console: ../../modules/console
-  Osv: ../../modules/osv
+  Sql: oci://ghcr.io/telorun/sql@0.32.0#sha256--k8lTV3LGJ_SfD9JFugkRSwPJP9fRFunKL-ylWPSbds
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Console: oci://ghcr.io/telorun/console@0.19.7#sha256-R-iKD2CkbaiIOVRFQtmN-XW8-4yhpekYl3EOpbiOVjY
+  Osv: oci://ghcr.io/telorun/osv@0.2.1#sha256-d9VmqgErS7h43O0RuCOukaQW8SLLJYP_0A8ivqffxC4
 resources:
   connection: { kind: Sql.Connection, description: The database holding components and advisories. }
   osvQuery: { kind: Osv.Query, description: The advisory database lookup. }

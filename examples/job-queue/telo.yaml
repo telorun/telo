@@ -10,13 +10,13 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Queue: ../../modules/queue
-  QueueSqlite: ../../modules/queue-sqlite
-  Http: ../../modules/http-server
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
-  SQLite: ../../modules/sqlite
-  Timer: ../../modules/timer
+  Queue: oci://ghcr.io/telorun/queue@0.6.0#sha256-5s7B1YZDJUluk-zs-5jVFqQXGwFGVT-Ycnl0LmceAig
+  QueueSqlite: oci://ghcr.io/telorun/queue-sqlite@0.8.0#sha256-R0JHfA3LBvhgVUWayeEEcwYY4_vOJtUzdVYz-Ae-ZFM
+  Http: oci://ghcr.io/telorun/http-server@0.49.0#sha256-dZ2i-dgyk9wSkrQfneWAo-b-cnJYae0UEAsPlm0Zerg
+  Ui: oci://ghcr.io/telorun/ui@0.20.0#sha256-EhcHRc2wn9maEdlqYCvQ56njqIW_8qJkelaZar-4BwU
+  UiReact: oci://ghcr.io/telorun/ui-react@0.21.0#sha256-5jQsF77J_VhF8P636VSBLOB_J4oUoMy7-3Icu_NlSO0
+  SQLite: oci://ghcr.io/telorun/sqlite@0.17.0#sha256-FuxxfBBHFqPSzddCgJH4uL2E_RzvpRcrm5yI4Wpb0wk
+  Timer: oci://ghcr.io/telorun/timer@0.10.2#sha256-lvr37Gwu_KwkdbYQcA9tytLCYRhieu9aWouRGsyilaQ
 targets:
   - !ref migrate
   - !ref worker

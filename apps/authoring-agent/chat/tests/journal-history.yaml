@@ -15,15 +15,15 @@ metadata:
     the stub was sent. The conversation's first turn names it, so its second
     record is the `conversation-title` record.
 imports:
-  App: ../../../../modules/app
-  Fs: ../../../../modules/fs
-  HttpClient: ../../../../modules/http-client
-  Sse: ../../../../modules/sse-codec
-  Stream: ../../../../modules/stream
-  SQLite: ../../../../modules/sqlite
-  RecordStream: ../../../../modules/record-stream
-  RecordStreamSql: ../../../../modules/record-stream-sql
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.8.0#sha256-DZUEPNwNFhLn98wHtl8yr663tJsC4ii2DpFMkD-eEs0
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  Sse: oci://ghcr.io/telorun/sse-codec@0.16.0#sha256-85lupB_xSq3P5u1POAj8nkutHVAX1ap5kZMm3xcFqkI
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  SQLite: oci://ghcr.io/telorun/sqlite@0.17.0#sha256-FuxxfBBHFqPSzddCgJH4uL2E_RzvpRcrm5yI4Wpb0wk
+  RecordStream: oci://ghcr.io/telorun/record-stream@0.21.3#sha256-cMtkvSasKoE5VbhtLtiCV6rxLNrjpVX0d2zMTVTiR9E
+  RecordStreamSql: oci://ghcr.io/telorun/record-stream-sql@0.12.0#sha256-bZUPTd7gU1Y3L4BYxNZdsYwPkDYgj6QNmTJO32xKHZ8
+  Assert: oci://ghcr.io/telorun/assert@0.23.2#sha256-02SPo-WGHZwrzQUTZ0FYGy6nSQg_gooH5Teh-3VPF3Y
 variables:
   # This test's own workspace, emptied before each run.
   scratch:
