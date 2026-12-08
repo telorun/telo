@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata:
+  name: SuiteReporters
+  version: 1.0.0
+  description: |
+    A suite hands the finished run to each of its reporters in order, also when it
+    finds no tests; one that fails does not stop the next, and the suite then fails
+    with ERR_TEST_REPORTER_FAILED even when every test passed.
+imports: { Assert: ../../assert }
+targets: [!ref receivesResult, !ref reporterFails, !ref emptyRun, !ref refusesNonReporter]
+---
+kind: Assert.Manifest
+metadata: { name: receivesResult }
+source: ./__fixtures__/reporters/receives-result.yaml
+expect: { runFails: "reporters[0] (Probes.Expect) failed: the run matched" }
+---
+kind: Assert.Manifest
+metadata: { name: reporterFails }
+source: ./__fixtures__/reporters/reporter-fails.yaml
+expect: { runFails: "reporters[1] (Probes.Fail) failed: probe reporter failed" }
+---
+kind: Assert.Manifest
+metadata: { name: emptyRun }
+source: ./__fixtures__/reporters/empty-run.yaml
+expect: { runFails: "reporters[0] (Probes.Expect) failed: the run matched" }
+---
+kind: Assert.Manifest
+metadata: { name: refusesNonReporter }
+source: ./__fixtures__/reporter-slot/not-a-reporter.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "Test.Suite" }

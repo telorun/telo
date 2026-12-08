@@ -1,0 +1,12 @@
+units:
+  modules/test: Added
+body: "A suite takes reporters, called once each when the run ends, also when no tests
+  are found or the run is cancelled, with the run as a Test.SuiteResult: the tests, each
+  failed one with its failure, one-line cause and the last 64 KiB of its output.
+  Test.JUnitReporter writes one JUnit XML file per run (file, a host path or null for
+  none) that GitLab, Jenkins and others show; Test.GitHubActionsReporter annotates
+  failed tests at the failing line, within GitHub's ten annotations per step, and fills
+  the job summary, and writes nothing outside GitHub Actions. A FAIL line carries its
+  cause, a multi-test run repeats every failure under the counts, a failing reporter
+  fails the suite with ERR_TEST_REPORTER_FAILED, and a cancelled suite cancels its
+  running tests and still reports."

@@ -7,16 +7,22 @@ metadata:
   categories: [Testing]
   description: >-
     Finds test manifests by glob pattern and runs each one in its own fresh runtime,
-    several at a time, reporting pass and failure per test. The entry point for a
-    project's test suite.
-exports: { kinds: [Suite] }
+    several at a time, reporting pass and failure per test. Hands the finished run to
+    reporters that write a JUnit XML file or show failures in a GitHub Actions job, so
+    failed tests are found without scrolling the log.
+requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: The controller imports formatRuntimeFailure and runtimeFailureCause from @telorun/sdk, which a runtime without them fails to load.
+exports: { kinds: [GitHubActionsReporter, JUnitReporter, Reporter, Suite], resources: [SuiteResult] }
 ---
 kind: Telo.Definition
 metadata:
   name: Suite
   description: >-
     Discovers test manifests by include and exclude globs, optionally narrowed by a
-    substring filter, and runs them with a bounded number in flight at once.
+    substring filter, and runs them with a bounded number in flight at once. Prints pass
+    or fail with the cause per test, exits non-zero on a failure, and hands the run to its reporters.
 capability: Telo.Runnable
 controllers: [pkg:telo/local/js?path=./nodejs/test.mjs&local_path=./nodejs/src/index.ts#Suite]
 schema:
@@ -27,41 +33,152 @@ schema:
       type: array
       items: { type: string }
       x-telo-eval: compile
-      description: >
-        Glob patterns to discover test manifests, resolved relative to this
-        manifest's directory.
+      description: Glob patterns that discover test manifests, relative to this manifest's directory.
     exclude:
       type: array
       items: { type: string }
       x-telo-eval: compile
-      description: >
-        Glob patterns to exclude from discovery. Defaults to ["**/__fixtures__/**"].
+      description: Glob patterns excluded from discovery. Defaults to ["**/__fixtures__/**"].
     filter:
       type: string
       x-telo-eval: compile
-      description: >
-        Optional substring filter applied to each discovered path. Only matching
-        tests are executed.
+      description: Substring a discovered path must contain to run.
     concurrency:
       type: integer
       minimum: 1
       x-telo-eval: compile
-      description: >
-        Maximum number of tests to run in parallel. Defaults to 3. Set to 1
-        to force sequential execution.
+      description: Most tests run at once. Defaults to 3; 1 runs them one at a time.
     allowEmpty:
       type: boolean
       x-telo-eval: compile
-      description: >
-        Accept a run that discovers no tests. Defaults to false: a suite that
-        finds nothing fails, so a mistyped include or filter cannot pass as green.
+      description: Accept a run that finds no tests. Defaults to false, so a mistyped include cannot pass as green.
     env:
       type: object
       additionalProperties: { type: string }
       x-telo-eval: compile
-      description: >
-        Environment variables every test manifest runs with, winning over the
-        host environment the suite forwards and over the tests' .env files.
-        Evaluated at startup, so a value may be computed from another
-        resource — the address of a database the suite started for its tests.
+      description: >-
+        Environment variables every test runs with, winning over the host environment and
+        the tests' .env files. Evaluated at startup, so a value may be computed from another resource.
+    reporters:
+      type: array
+      items: { x-telo-ref: { kind: Self.Reporter, use: call } }
+      description: >-
+        Reporters called once each, in order, when the run ends, also when it finds no tests
+        or is cancelled. One that fails does not stop the next; the suite then fails with ERR_TEST_REPORTER_FAILED.
   required: [metadata]
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SuiteResult
+  description: >-
+    One finished test run: the suite's name, when it started and how long it took,
+    each test with its status, one-line cause and retained output, and, for a
+    cancelled run, the reason and how many tests never started.
+schema:
+  type: object
+  additionalProperties: false
+  required: [suite, startedAt, duration, tests]
+  $defs:
+    Failure:
+      type: object
+      additionalProperties: false
+      required: [message]
+      description: A failure as a tree; each entry of `diagnostics` is one it carries.
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: string }
+        location:
+          type: object
+          additionalProperties: false
+          required: [source, line, column]
+          properties:
+            source: { type: string, description: URL of the manifest the failure is located in. }
+            line: { type: integer, minimum: 1 }
+            column: { type: integer, minimum: 1 }
+        diagnostics: { type: array, items: { $ref: "#/$defs/Failure" } }
+  properties:
+    suite: { type: string, description: The Test.Suite's name. }
+    startedAt: { x-telo-type: Telo.Timestamp }
+    duration: { x-telo-type: Telo.Duration }
+    tests:
+      type: array
+      description: Every test that ran or was cancelled, sorted by name.
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, file, status, duration]
+        properties:
+          name: { type: string, description: POSIX path relative to the suite's module directory. }
+          file: { type: string, description: Absolute path of the test manifest on this machine. }
+          status: { enum: [passed, failed] }
+          duration: { x-telo-type: Telo.Duration }
+          failure: { $ref: "#/$defs/Failure" }
+          cause:
+            type: string
+            description: The failure's one-line cause; present exactly when `failure` is.
+          output:
+            type: object
+            additionalProperties: false
+            required: [text, droppedBytes]
+            description: The last 64 KiB of the failed test's output, stdout and stderr in arrival order.
+            properties:
+              text: { type: string }
+              droppedBytes: { type: integer, minimum: 0, description: Bytes cut from the front. }
+    cancelled:
+      type: object
+      additionalProperties: false
+      required: [reason, notStarted]
+      description: Present when the run was cancelled.
+      properties:
+        reason: { type: string }
+        notStarted: { type: integer, minimum: 0, description: Tests that never started. }
+---
+kind: Telo.Abstract
+metadata:
+  name: Reporter
+  description: >-
+    Receives a finished test run — every test with its status, one-line cause and
+    output — and writes it somewhere: a file, a CI system's summary, a chat channel.
+    Returns nothing; a failure is reported by the suite without stopping the reporters after it.
+capability: Telo.Invocable
+inputType: !ref SuiteResult
+---
+kind: Telo.Definition
+metadata:
+  name: JUnitReporter
+  description: >-
+    Writes a finished test run to a JUnit XML file, the report format GitLab, Jenkins,
+    Azure DevOps, CircleCI and Buildkite show as a test tab. Failed tests carry their
+    one-line cause and retained output. Suites of one run naming the same file share one
+    document; a later run replaces it. A null file writes nothing.
+extends: Self.Reporter
+controllers: [pkg:telo/local/js?path=./nodejs/test.mjs&local_path=./nodejs/src/index.ts#JUnitReporter]
+schema:
+  type: object
+  additionalProperties: false
+  required: [file]
+  properties:
+    file:
+      description: >-
+        Absolute path of the report, its missing directories created; null writes no file,
+        so one manifest serves a local and a CI run through a variable defaulting to null.
+        It comes from an Application variable declared `x-telo-type: Telo.HostPath`.
+      anyOf:
+        - { x-telo-type: { name: Telo.HostPath, entry: file } }
+        - { type: "null" }
+      x-telo-eval: compile
+  examples:
+    - { file: !cel "variables.junitFile" }
+---
+kind: Telo.Definition
+metadata:
+  name: GitHubActionsReporter
+  description: >-
+    Shows failed tests in a GitHub Actions job without a token or extra permissions:
+    an error annotation on the run page and the diff for each failure, with the file and
+    line of the failed assertion, and a table of them in the job summary. Writes nothing
+    outside GitHub Actions.
+extends: Self.Reporter
+controllers: [pkg:telo/local/js?path=./nodejs/test.mjs&local_path=./nodejs/src/index.ts#GitHubActionsReporter]
+schema: { type: object, additionalProperties: false }

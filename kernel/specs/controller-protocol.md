@@ -99,8 +99,8 @@ written into a native controller's PURL as `abi=telo-<n>`.
 - **Generation `11` is the generation this specification defines.** It is `10`'s
   message set plus the six meter messages (§9.5), `Schema.Synthesized`
   (§7.2), `Declaration.Prepare` / `Declaration.Release` (§7.9), the listener
-  claim answering who holds the socket, with its datagram form (§9.4), and
-  `Runtime.PortsResolved` (§9.2), its zone entry keyed by a `keys` list where `10`'s had one `key`
+  claim answering who holds the socket, with its datagram form (§9.4),
+  `Runtime.PortsResolved` and `Runtime.Exited`'s `failure` (§9.2), its zone entry keyed by a `keys` list where `10`'s had one `key`
   (§6.4), with the same value encoding:
   `durable-execution.md` §6's typed frame, whose timestamp payload is RFC 3339
   with a trimmed nanosecond fraction. No carrier speaks it yet, so it grows
@@ -1393,22 +1393,35 @@ a cancel, by which time both output channels have closed. `Runtime.Cancel` stops
 it and tears it down; it is idempotent and safe after the child has finished.
 
 **A child that is refused — its load fails, or it fails before it finishes
-starting — writes the refusal to its stderr channel and exits non-zero.** The
-text is the refusal's own message, then one line per diagnostic the refusal
-carries: two spaces, then `[<CODE>] <message>` (`<message>` alone for a
-diagnostic with no code). A diagnostic's further message lines and its `details`
-lines follow it, two spaces further in; a nested context's diagnostics (an
-import's own failed resources) follow their entry, two spaces further in; an
-entry that failed only because another did (`derived`) writes no line of its
-own, while its nested diagnostics still do. A failure that left a dispatch the
-kernel located in a written manifest (its `location`, provably the place written)
-is preceded on its line — the refusal's own when the refusal is that failure —
-by `<file>:<line>:<col>` and two spaces, 1-based, the file shown as the host's
-`telo run` shows it. No other source location is written — a static diagnostic's
-located, structured form is `Runtime.Check`'s answer. A code is written as the
-refusal carries it: a diagnostic of the load's static analysis keeps the
-analyzer's unprefixed code, so a caller matching `[<CODE>] <message>` can tell a
-refusal by analysis from the same mistake refused by a guard (`ERR_<CODE>`).
+starting — writes the refusal to its stderr channel and exits non-zero**, and
+`Runtime.Exited` carries the refusal as `failure`: `code`, `message`, `details`,
+`location` and `diagnostics`, each diagnostic a failure of the same shape. The
+stderr text is a rendering of that `failure`, written before `Runtime.Exited` is
+sent, so the two never disagree. A child that exits through a bare non-zero exit
+request, or exits cleanly, sends no `failure`.
+
+The tree holds the refusal's own code and message, then each diagnostic the
+refusal carries, with a nested context's diagnostics (an import's own failed
+resources) under their entry; an entry that failed only because another did
+(`derived`) is left out, its nested diagnostics in its place. A failure that left
+a dispatch the kernel located in a written manifest (provably the place written)
+carries `location`: `source` the manifest's URL, `line` and `column` 1-based. No
+other entry carries one — a static diagnostic's located, structured form is
+`Runtime.Check`'s answer. A code is carried as the refusal carries it: a
+diagnostic of the load's static analysis keeps the analyzer's unprefixed code, so
+a caller matching `[<CODE>] <message>` can tell a refusal by analysis from the
+same mistake refused by a guard (`ERR_<CODE>`).
+
+The text is the failure's own message as written, its `details` lines two spaces in, then one line per diagnostic:
+two spaces, then `[<CODE>] <message>` (`<message>` alone for a diagnostic with no
+code). A diagnostic's further message lines and its `details` lines follow it,
+two spaces further in, and its own diagnostics follow those, two spaces further
+in. A located entry — the failure's own line when the failure is that entry — is
+preceded on its line by `<source>:<line>:<column>` and two spaces, `<source>`
+shown as the host's `telo run` shows it (relative to the working directory). The
+text ends with a newline. The Node SDK's `formatRuntimeFailure` is this
+rendering; every reader of a `failure` calls it with its own way of showing a
+`source`.
 
 `Runtime.Check` runs the static-analysis pass over a manifest and its import
 graph. **It is answered by the analyzer of the kernel's own telo generation**, and
@@ -1648,7 +1661,10 @@ Conformance vectors live at **`sdk/controller-protocol/vectors/`** — `framing.
 normative**. Each opens with a `$comment` declaring its tables so, as
 `kernel/specs/durable-execution.md` §6.6 does for the typed frame. A runtime's
 tests MUST execute all four, with no skip path: a row class a runner cannot
-execute is a failing test, never a silent zero.
+execute is a failing test, never a silent zero. A `Runtime.Exited` row's
+`rendered` text (§9.2) is executed by every SDK that renders a `failure`; the
+Rust SDK renders none yet and owes it with the first Rust kernel serving child
+manifests.
 
 A conforming runtime:
 

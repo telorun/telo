@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata: { name: TwoSuitesInline, version: 1.0.0 }
+imports: { Test: ../../.., Probes: ./lib }
+variables:
+  junitFile:
+    env: TELO_TEST_JUNIT_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: ./.telo/test-junit/two-suites-inline.xml
+targets: [!ref first, !ref second]
+---
+kind: Test.Suite
+metadata: { name: first }
+include: ["cases/orders/*.yaml"]
+exclude: []
+reporters:
+  - { kind: Test.JUnitReporter, file: !cel "variables.junitFile" }
+---
+kind: Test.Suite
+metadata: { name: second }
+include: ["cases/billing/*.yaml"]
+exclude: []
+reporters:
+  - { kind: Test.JUnitReporter, file: !cel "variables.junitFile" }
+  - kind: Probes.ExpectReport
+    file: !cel "variables.junitFile"
+    expected:
+      root: ["name=first, second", tests=3, failures=2, errors=0, skipped=0]
+      suites:
+        - attrs: [name=first:cases/orders, tests=2, failures=1, errors=0, skipped=0]
+          cases:
+            - attrs: [classname=cases/orders, name=fails.yaml, file=cases/orders/fails.yaml]
+              failures:
+                - attrs: ['message=[ERR_ASSERTION_FAILED] Assert.Equals "check": expected 2, got 1', type=ERR_ASSERTION_FAILED]
+                  firstLine: "Assert.Equals.check: assertion failed"
+            - { attrs: [classname=cases/orders, name=passes.yaml, file=cases/orders/passes.yaml], failures: [] }
+        - attrs: [name=second:cases/billing, tests=1, failures=1, errors=0, skipped=0]
+          cases:
+            - attrs: [classname=cases/billing, name=broken.yaml, file=cases/billing/broken.yaml]
+              failures:
+                - attrs: ["message=[SCHEMA_VIOLATION] Telo.Application/Broken: /targets/0 matches no alternative — expected a string, or one with 'kind', or one with 'name', or one with 'ref', or one with 'invoke' (+1 more)", type=ERR_MANIFEST_VALIDATION_FAILED]
+                  firstLine: Manifest validation failed

@@ -1,12 +1,33 @@
-import type { ResourceContext, RuntimeRun, Runnable, Stream } from "@telorun/sdk";
-import { integerInput } from "@telorun/sdk";
+import type {
+  InvokeContext,
+  KindRef,
+  ResourceContext,
+  RuntimeFailure,
+  RuntimeRun,
+  Runnable,
+  Stream,
+} from "@telorun/sdk";
+import {
+  ERR_INVOKE_CANCELLED,
+  RuntimeError,
+  celDurationFromNanos,
+  formatRuntimeFailure,
+  integerInput,
+  isCancellationError,
+  isSuspension,
+  runtimeFailureCause,
+  timestampMillis,
+} from "@telorun/sdk";
 import { Static, Type } from "@sinclair/typebox";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
+import { OutputTail, droppedMarker, type RetainedOutput } from "./output-tail.js";
 import { discoverTests } from "./test-discovery.js";
 
 const DEFAULT_CONCURRENCY = 3;
+/** How long the reporters of a cancelled run have, all of them together. */
+export const CANCELLED_REPORTERS_BUDGET_MS = 5000;
 
 const schema = Type.Object({
   metadata: Type.Object({
@@ -22,17 +43,42 @@ const schema = Type.Object({
   concurrency: Type.Optional(Type.Integer({ minimum: 1 })),
   allowEmpty: Type.Optional(Type.Boolean()),
   env: Type.Optional(Type.Record(Type.String(), Type.String())),
+  reporters: Type.Optional(Type.Array(Type.Unknown())),
 });
 
 type SuiteManifest = Static<typeof schema>;
 
-interface TestResult {
-  path: string;
-  label: string;
-  passed: boolean;
+/** One finished test: what the console prints and the reporters receive. */
+interface TestRecord {
+  name: string;
+  file: string;
   durationMs: number;
-  error?: string;
-  output?: string;
+  failure?: RuntimeFailure;
+  /** The failure came from the child's own stderr rather than from the suite. */
+  failureFromChild: boolean;
+  output?: RetainedOutput;
+}
+
+/** A test in flight, until it settles or the run is cancelled. */
+interface RunningTest {
+  name: string;
+  file: string;
+  startMs: number;
+  tail: OutputTail;
+  run?: RuntimeRun;
+  finalized: boolean;
+}
+
+interface Outcome {
+  failure?: RuntimeFailure;
+  failureFromChild: boolean;
+}
+
+interface ReporterFailure {
+  index: number;
+  kind: string;
+  code?: string;
+  message: string;
 }
 
 function createColors(stream: NodeJS.WritableStream) {
@@ -107,70 +153,70 @@ export function buildEnvForManifest(
 }
 
 /**
- * Drain one of a run's output streams, optionally forwarding each chunk on as it
- * arrives.
+ * Drain one of a run's output streams into the test's retained tail, optionally
+ * forwarding each chunk on as it arrives.
  *
  * Both at once is the point: with several tests in flight their output has to be
  * withheld until the test finishes, or two workers interleave mid-line; with a
  * single test there is nothing to interleave with and the author wants to watch
- * it happen. The seam returns streams rather than captured text precisely so this
- * is the caller's choice.
+ * it happen — and a report still wants its tail. The seam returns streams rather
+ * than captured text precisely so this is the caller's choice.
  */
 async function collect(
   stream: Stream<string>,
+  tail: OutputTail,
   forwardTo: NodeJS.WritableStream | undefined,
-): Promise<string> {
-  let text = "";
+): Promise<void> {
   for await (const chunk of stream) {
     if (forwardTo) forwardTo.write(chunk);
-    else text += chunk;
+    tail.push(chunk);
   }
-  return text;
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function durationOfMillis(ms: number) {
+  return celDurationFromNanos(BigInt(Math.max(0, Math.round(ms))) * 1_000_000n);
 }
 
 async function runOneTest(
-  testPath: string,
-  captureOutput: boolean,
+  test: RunningTest,
+  forwardOutput: boolean,
   parentStdout: NodeJS.WritableStream,
   parentStderr: NodeJS.WritableStream,
   hostEnv: Record<string, string | undefined>,
   suiteEnv: Record<string, string>,
   runtime: ResourceContext["runtime"],
-): Promise<TestResult> {
-  const start = Date.now();
+  cancelledReason: () => string | undefined,
+): Promise<Outcome> {
   let run: RuntimeRun;
   try {
     // The host's own manifest machinery, reached through the SDK rather than by
     // importing the kernel — so a published `test` module binds to a versioned
     // contract instead of to whatever kernel happens to load it. Isolation is the
     // kernel's to choose; this side only says "run this manifest".
-    run = await runtime.run(testPath, { env: buildEnvForManifest(testPath, hostEnv, suiteEnv) });
+    run = await runtime.run(test.file, { env: buildEnvForManifest(test.file, hostEnv, suiteEnv) });
   } catch (err) {
-    return {
-      path: testPath,
-      label: "",
-      passed: false,
-      durationMs: Date.now() - start,
-      error: err instanceof Error ? err.message : String(err),
-    };
+    return { failure: { message: messageOf(err) }, failureFromChild: false };
   }
+  test.run = run;
+  // The run was cancelled while the child was starting.
+  if (test.finalized) void run.cancel(cancelledReason());
 
   // Drain both streams concurrently with waiting for the exit code. A stream
   // left unread stalls the child once its channel fills — the same backpressure
   // a pipe has — so neither may be skipped.
-  const [stdout, stderr, exitCode] = await Promise.all([
-    collect(run.stdout, captureOutput ? undefined : parentStdout),
-    collect(run.stderr, captureOutput ? undefined : parentStderr),
+  const [, , exitCode, failure] = await Promise.all([
+    collect(run.stdout, test.tail, forwardOutput ? parentStdout : undefined),
+    collect(run.stderr, test.tail, forwardOutput ? parentStderr : undefined),
     run.exitCode,
+    run.failure,
   ]);
-
-  return {
-    path: testPath,
-    label: "",
-    passed: exitCode === 0,
-    durationMs: Date.now() - start,
-    output: captureOutput ? stdout + stderr : undefined,
-  };
+  if (exitCode === 0) return { failureFromChild: false };
+  if (failure) return { failure, failureFromChild: true };
+  return { failure: { message: `exited with code ${exitCode}` }, failureFromChild: false };
 }
 
 export async function create(
@@ -178,108 +224,300 @@ export async function create(
   ctx: ResourceContext,
 ): Promise<Runnable> {
   const { bold, red, green, yellow, dim } = createColors(ctx.stderr);
+  const reporters: KindRef[] = (manifest.reporters ?? []).map((entry) => ctx.ensureKindRef(entry));
+  const suiteName = String(manifest.metadata.name);
 
   return {
-    run: async () => {
-      // The suite discovers test manifests by walking the declaring module's own
-      // directory. `resolveModuleFile` is what knows where that is (an artifact
-      // directory for a published module, the manifest's directory locally), so
-      // discovery never silently falls back to the process working directory.
-      const baseUri = await ctx.resolveModuleFile("./");
-      if (!baseUri.startsWith("file://")) {
-        throw new Error(
-          `Test.Suite cannot discover tests: the declaring module resolved to '${baseUri}', ` +
-            `which is not a local directory.`,
-        );
-      }
-      const baseDir = path.resolve(fileURLToPath(baseUri));
-
-      const include = manifest.include ?? ["**/tests/*.yaml"];
-      const exclude = manifest.exclude ?? ["**/__fixtures__/**"];
-      const filter = manifest.filter || undefined;
+    run: async (invokeCtx?: InvokeContext) => {
       const requestedConcurrency =
         manifest.concurrency === undefined
           ? DEFAULT_CONCURRENCY
           : integerInput(manifest.concurrency);
       if (requestedConcurrency === undefined) {
         throw new Error(
-          `Test.Suite.${manifest.metadata.name}: 'concurrency' must be an integer a number can hold, got ${String(manifest.concurrency)}.`,
+          `Test.Suite.${suiteName}: 'concurrency' must be an integer a number can hold, got ${String(manifest.concurrency)}.`,
         );
       }
 
-      const tests = discoverTests(baseDir, include, exclude, filter);
+      const startedAt = ctx.now();
+      const startMs = timestampMillis(startedAt);
 
-      if (tests.length === 0) {
-        if (manifest.allowEmpty) {
-          ctx.stderr.write(bold(yellow(`Test.Suite.${manifest.metadata.name}: no tests found`)) + "\n");
-          return;
+      // The suite discovers test manifests by walking the declaring module's own
+      // directory. `resolveModuleFile` is what knows where that is (an artifact
+      // directory for a published module, the manifest's directory locally), so
+      // discovery never silently falls back to the process working directory.
+      let baseDir = "";
+      let tests: string[] = [];
+      let discoveryError: unknown;
+      try {
+        const baseUri = await ctx.resolveModuleFile("./");
+        if (!baseUri.startsWith("file://")) {
+          throw new Error(
+            `Test.Suite cannot discover tests: the declaring module resolved to '${baseUri}', ` +
+              `which is not a local directory.`,
+          );
         }
-        ctx.stderr.write(
-          bold(red(`Test.Suite.${manifest.metadata.name}: no tests found`)) +
-            dim(" — nothing matched include/exclude/filter; set allowEmpty to accept an empty run") +
-            "\n",
+        baseDir = path.resolve(fileURLToPath(baseUri));
+        tests = discoverTests(
+          baseDir,
+          manifest.include ?? ["**/tests/*.yaml"],
+          manifest.exclude ?? ["**/__fixtures__/**"],
+          manifest.filter || undefined,
         );
-        ctx.requestExit(1);
-        return;
+      } catch (err) {
+        discoveryError = err;
+        tests = [];
       }
 
       const singleTest = tests.length === 1;
-      const results: TestResult[] = [];
-
+      const records: TestRecord[] = [];
+      const running = new Set<RunningTest>();
       const concurrency = singleTest ? 1 : Math.max(1, Math.min(requestedConcurrency, tests.length));
+      let cancelReason: string | undefined;
+      let started = 0;
+
+      const finish = (test: RunningTest, outcome: Outcome): void => {
+        test.finalized = true;
+        running.delete(test);
+        const durationMs = timestampMillis(ctx.now()) - test.startMs;
+        // A failure that did not come from the child adds its own line to the tail.
+        if (outcome.failure && !outcome.failureFromChild) {
+          const text = test.tail.snapshot().text;
+          if (text !== "" && !text.endsWith("\n")) test.tail.push("\n");
+          test.tail.push(`${outcome.failure.message}\n`);
+        }
+        const tail = test.tail.snapshot();
+        const record: TestRecord = {
+          name: test.name,
+          file: test.file,
+          durationMs,
+          failureFromChild: outcome.failureFromChild,
+          ...(outcome.failure ? { failure: outcome.failure } : {}),
+          ...(outcome.failure && (tail.text !== "" || tail.droppedBytes > 0) ? { output: tail } : {}),
+        };
+        records.push(record);
+
+        if (!record.failure) {
+          ctx.stdout.write(green("PASS") + " " + dim(record.name) + " " + dim(`(${durationMs}ms)`) + "\n");
+          return;
+        }
+        // Compose the whole FAIL block into one write so a parallel worker's
+        // output can't interleave between the header and the output tail. A
+        // one-test run has streamed its output already, so it prints no block.
+        let block =
+          red("FAIL") + " " + record.name + " " + dim(`(${durationMs}ms)`) + " " + runtimeFailureCause(record.failure) + "\n";
+        if (!singleTest && record.output) {
+          if (record.output.droppedBytes > 0) block += droppedMarker(record.output.droppedBytes);
+          block += record.output.text;
+          if (!record.output.text.endsWith("\n")) block += "\n";
+        }
+        if (singleTest && !record.failureFromChild) block += dim(`  ${record.failure.message}`) + "\n";
+        ctx.stderr.write(block);
+      };
+
+      const cancelRunning = (reason: string | undefined): void => {
+        cancelReason = reason ?? "cancelled";
+        for (const test of [...running]) {
+          // Not awaited: the child's teardown is its own.
+          void test.run?.cancel(cancelReason);
+          finish(test, {
+            failure: { code: ERR_INVOKE_CANCELLED, message: `cancelled before it finished: ${cancelReason}` },
+            failureFromChild: false,
+          });
+        }
+      };
 
       let nextIdx = 0;
       const worker = async () => {
-        while (true) {
+        while (cancelReason === undefined) {
           const i = nextIdx++;
           if (i >= tests.length) return;
-          const testPath = tests[i];
-          const label = labelFor(testPath, baseDir);
-          const result = await runOneTest(
-            testPath,
-            !singleTest,
+          const file = tests[i]!;
+          const test: RunningTest = {
+            name: labelFor(file, baseDir),
+            file,
+            startMs: timestampMillis(ctx.now()),
+            tail: new OutputTail(),
+            finalized: false,
+          };
+          started++;
+          running.add(test);
+          const outcome = await runOneTest(
+            test,
+            singleTest,
             ctx.stdout,
             ctx.stderr,
             ctx.env,
             manifest.env ?? {},
             ctx.runtime,
+            () => cancelReason,
           );
-          result.label = label;
-          results.push(result);
-
-          if (result.passed) {
-            ctx.stdout.write(green("PASS") + " " + dim(label) + " " + dim(`(${result.durationMs}ms)`) + "\n");
-          } else {
-            // Compose the whole FAIL block into one write so a parallel
-            // worker's output can't interleave between the header, captured
-            // output, and error line on stderr.
-            let block = red("FAIL") + " " + label + " " + dim(`(${result.durationMs}ms)`) + "\n";
-            if (result.output) block += result.output;
-            if (result.error) block += dim(`  ${result.error}`) + "\n";
-            ctx.stderr.write(block);
-          }
+          // A cancelled run recorded this test when it was cancelled.
+          if (!test.finalized) finish(test, outcome);
         }
       };
 
-      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      const token = invokeCtx?.cancellation;
+      let release: (() => void) | undefined;
+      const cancelled = new Promise<void>((resolve) => {
+        release = token?.onCancelled((reason) => {
+          cancelRunning(reason);
+          resolve();
+        });
+      });
+      try {
+        await Promise.race([
+          Promise.all(Array.from({ length: concurrency }, () => worker())),
+          cancelled,
+        ]);
+      } finally {
+        release?.();
+      }
 
-      const passed = results.filter((r) => r.passed);
-      const failed = results.filter((r) => !r.passed);
+      const durationMs = timestampMillis(ctx.now()) - startMs;
+      records.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      const notStarted = tests.length - started;
+      const result = {
+        suite: suiteName,
+        startedAt,
+        duration: durationOfMillis(durationMs),
+        tests: records.map((r) => ({
+          name: r.name,
+          file: r.file,
+          status: r.failure ? "failed" : "passed",
+          duration: durationOfMillis(r.durationMs),
+          ...(r.failure ? { failure: r.failure, cause: runtimeFailureCause(r.failure) } : {}),
+          ...(r.output ? { output: r.output } : {}),
+        })),
+        ...(cancelReason !== undefined ? { cancelled: { reason: cancelReason, notStarted } } : {}),
+      };
 
-      if (!singleTest) {
+      const reporterFailures = await callReporters(result, cancelReason !== undefined, invokeCtx);
+
+      const failed = records.filter((r) => r.failure);
+      if (tests.length === 0 && !discoveryError) {
+        if (manifest.allowEmpty) {
+          ctx.stderr.write(bold(yellow(`Test.Suite.${suiteName}: no tests found`)) + "\n");
+        } else {
+          ctx.stderr.write(
+            bold(red(`Test.Suite.${suiteName}: no tests found`)) +
+              dim(" — nothing matched include/exclude/filter; set allowEmpty to accept an empty run") +
+              "\n",
+          );
+          ctx.requestExit(1);
+        }
+      }
+
+      if (!singleTest && records.length > 0) {
         ctx.stdout.write("\n" + bold("Test Suite Results") + "\n");
         ctx.stdout.write(
-          green(`  Passed: ${passed.length}`) +
+          green(`  Passed: ${records.length - failed.length}`) +
             (failed.length > 0 ? "  " + red(`Failed: ${failed.length}`) : "") +
             "  " +
-            dim(`Total: ${results.length}`) +
+            dim(`Total: ${records.length}`) +
+            (cancelReason !== undefined ? dim(` (cancelled: ${cancelReason}, ${notStarted} not started)`) : "") +
             "\n",
         );
+        for (const r of failed) {
+          ctx.stdout.write(
+            red("FAIL") + " " + r.name + " " + dim(`(${r.durationMs}ms)`) + " " + runtimeFailureCause(r.failure!) + "\n",
+          );
+        }
       }
 
-      if (failed.length > 0) {
-        ctx.requestExit(1);
+      if (failed.length > 0) ctx.requestExit(1);
+
+      if (reporterFailures.length > 0) {
+        const failure = reporterFailure(reporterFailures);
+        if (cancelReason !== undefined || discoveryError) {
+          ctx.stderr.write(
+            formatRuntimeFailure({ ...failure, message: `${failure.code}: ${failure.message}` }, (source) => source),
+          );
+        } else {
+          throw new RuntimeError(
+            "ERR_TEST_REPORTER_FAILED",
+            failure.message,
+            failure.diagnostics!.map((d) => ({ ...(d.code ? { code: d.code } : {}), message: d.message })),
+          );
+        }
       }
+      if (discoveryError) throw discoveryError;
+      if (cancelReason !== undefined) token?.throwIfCancelled();
     },
   };
+
+  function reporterFailure(failures: ReporterFailure[]): RuntimeFailure {
+    return {
+      code: "ERR_TEST_REPORTER_FAILED",
+      message:
+        `Test.Suite/${suiteName}: ${failures.length} ` +
+        `reporter${failures.length === 1 ? "" : "s"} failed`,
+      diagnostics: failures.map((f) => ({
+        ...(f.code ? { code: f.code } : {}),
+        message: `reporters[${f.index}] (${f.kind}) failed: ${f.message}`,
+      })),
+    };
+  }
+
+  /**
+   * Hands `result` to each reporter in order. One failing does not stop the next;
+   * a cancelled run calls them through an uncancelled context, all of them within
+   * {@link CANCELLED_REPORTERS_BUDGET_MS}.
+   */
+  async function callReporters(
+    result: Record<string, unknown>,
+    cancelledRun: boolean,
+    invokeCtx: InvokeContext | undefined,
+  ): Promise<ReporterFailure[]> {
+    const failures: ReporterFailure[] = [];
+    const done = new Set<number>();
+    let abandoned = false;
+    const pass = async (): Promise<void> => {
+      for (let index = 0; index < reporters.length && !abandoned; index++) {
+        const ref = reporters[index]!;
+        try {
+          await ctx.invoke(ref.kind, ref.name, result, {
+            ctx: cancelledRun ? ctx.rootContext() : invokeCtx,
+          });
+        } catch (err) {
+          // A reporter finishing after the budget is already named as not finished.
+          if (abandoned) return;
+          if (isSuspension(err) || (!cancelledRun && isCancellationError(err))) throw err;
+          const code = (err as { code?: unknown } | null)?.code;
+          failures.push({
+            index,
+            kind: ref.kind,
+            ...(typeof code === "string" && code ? { code } : {}),
+            message: messageOf(err),
+          });
+        }
+        done.add(index);
+      }
+    };
+    if (!cancelledRun) {
+      await pass();
+      return failures;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<"expired">((resolve) => {
+      timer = setTimeout(() => resolve("expired"), CANCELLED_REPORTERS_BUDGET_MS);
+    });
+    let outcome: "done" | "expired";
+    try {
+      outcome = await Promise.race([pass().then(() => "done" as const), expired]);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (outcome === "expired") {
+      abandoned = true;
+      const seconds = CANCELLED_REPORTERS_BUDGET_MS / 1000;
+      reporters.forEach((ref, index) => {
+        if (!done.has(index)) {
+          failures.push({ index, kind: ref.kind, message: `did not finish within ${seconds}s` });
+        }
+      });
+      failures.sort((a, b) => a.index - b.index);
+    }
+    return failures;
+  }
 }

@@ -1,4 +1,5 @@
 import type { ListenerSupplier } from "./host-listener.js";
+import type { RuntimeFailure } from "./runtime-failure.js";
 import type { Stream } from "./stream.js";
 import type { TextChannelInput } from "./text-channel.js";
 
@@ -32,12 +33,10 @@ export interface RuntimeSeam {
    * a child is reachable without polling it. A child that fails to load, or one
    * that exits before it finishes starting, is not an exception here — it
    * settles `exitCode` with the failure written to `stderr`, so a caller handles
-   * both failure modes in one place. That text is the failure's own message,
-   * then one `  [<CODE>] <message>` line per diagnostic it carries (`details`
-   * and further message lines beneath it, a nested context's diagnostics one
-   * level further in, `derived` entries left out), a failure the kernel located
-   * in a written manifest preceded by its `<file>:<line>:<col>` — the form
-   * `kernel/specs/controller-protocol.md` §9.2 fixes for every kernel.
+   * both failure modes in one place. That text is {@link formatRuntimeFailure}
+   * of {@link RuntimeRun.failure}, each source shown relative to the working
+   * directory — the form `kernel/specs/controller-protocol.md` §9.2 fixes for
+   * every kernel.
    *
    * **The caller owns the child's lifetime.** Drain both streams, or stop it with
    * {@link RuntimeRun.cancel}; a child nobody reads and nobody stops keeps
@@ -171,6 +170,13 @@ export interface RuntimeRun {
   /** Settles when the child has finished — including after {@link cancel}. Both
    *  streams have ended by then. */
   readonly exitCode: Promise<number>;
+  /**
+   * Settles with {@link exitCode}: the failure that ended the child, whose
+   * {@link formatRuntimeFailure} rendering it wrote to {@link stderr} before
+   * `exitCode` settled; `undefined` when it exited without one — a clean exit,
+   * or a bare non-zero exit request. Rejects only when {@link exitCode} does.
+   */
+  readonly failure: Promise<RuntimeFailure | undefined>;
   /**
    * Stop the child and tear it down.
    *

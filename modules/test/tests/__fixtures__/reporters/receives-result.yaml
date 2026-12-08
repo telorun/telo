@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: ReceivesResult, version: 1.0.0 }
+imports: { Test: ../../.., Probes: ./lib }
+targets: [!ref suite]
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["cases/*.yaml"]
+exclude: []
+reporters:
+  - kind: Probes.Expect
+    expected:
+      suite: suite
+      cancelled: null
+      tests:
+        - { name: cases/fails.yaml, status: failed, fileEndsWithName: true, failureCode: ERR_ASSERTION_FAILED, cause: '[ERR_ASSERTION_FAILED] Assert.Equals "check": expected 2, got 1', hasOutput: true }
+        - { name: cases/passes.yaml, status: passed, fileEndsWithName: true, failureCode: "", cause: "", hasOutput: false }

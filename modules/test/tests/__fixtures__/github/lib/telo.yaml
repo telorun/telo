@@ -1,0 +1,54 @@
+kind: Telo.Library
+metadata:
+  name: GitHubProbes
+  version: 1.0.0
+  description: Reporters for tests of the GitHub Actions reporter — one starts an empty file, one asserts a file's whole text.
+imports: { Test: ../../../.., Assert: ../../../../../assert, Fs: ../../../../../fs }
+exports: { kinds: [Reset, ExpectText] }
+---
+kind: Telo.Definition
+metadata:
+  name: Reset
+  description: Leaves an empty file at `file`, as a job's step summary starts.
+capability: Telo.Invocable
+extends: Test.Reporter
+schema:
+  type: object
+  additionalProperties: false
+  required: [file]
+  properties: { file: { type: string, x-telo-eval: compile } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: reset }
+    steps:
+      - name: write
+        invoke: { kind: Fs.FileWrite }
+        inputs: { path: !cel "self.file", content: "", createParents: true }
+invoke: !ref reset
+inputs: !cel "inputs"
+---
+kind: Telo.Definition
+metadata:
+  name: ExpectText
+  description: Asserts the file at `file` holds exactly `text`.
+capability: Telo.Invocable
+extends: Test.Reporter
+schema:
+  type: object
+  additionalProperties: false
+  required: [file, text]
+  properties:
+    file: { type: string, x-telo-eval: compile }
+    text: { type: string, x-telo-eval: compile }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: check }
+    steps:
+      - name: read
+        invoke: { kind: Fs.File }
+        inputs: { path: !cel "self.file" }
+      - name: assertText
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "steps.read.result.content", expected: !cel "self.text" }
+invoke: !ref check
+inputs: !cel "inputs"

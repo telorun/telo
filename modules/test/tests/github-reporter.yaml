@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata:
+  name: GitHubReporterTests
+  version: 1.0.0
+  description: |
+    Under GITHUB_ACTIONS the reporter appends a heading to the step summary; without it, it
+    writes nothing. Each case is a suite run with the environment of a job.
+imports: { Test: .. }
+targets: [!ref enabled, !ref disabled]
+---
+kind: Test.Suite
+metadata: { name: enabled }
+include: ["__fixtures__/github/cases/enabled.yaml"]
+exclude: []
+env:
+  GITHUB_ACTIONS: "true"
+  GITHUB_STEP_SUMMARY: ./.telo/test-github/summary.md
+  RUNNER_TEMP: ./.telo/test-github/runner
+---
+kind: Test.Suite
+metadata: { name: disabled }
+include: ["__fixtures__/github/cases/disabled.yaml"]
+exclude: []
+env:
+  GITHUB_ACTIONS: ""
+  GITHUB_STEP_SUMMARY: ./.telo/test-github/summary-disabled.md
+  RUNNER_TEMP: ./.telo/test-github/runner

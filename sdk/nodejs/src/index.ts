@@ -58,6 +58,7 @@ export * from "./meter.js";
 export * from "./span-error-type.js";
 export * from "./step-predicate.js";
 export * from "./record-buffer.js";
+export * from "./runtime-failure.js";
 export * from "./runtime-seam.js";
 export * from "./text-channel.js";
 export * from "./text-record.js";

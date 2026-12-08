@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: "The authoring agent knows a Test.Suite's reporters: Test.JUnitReporter writing a
+  JUnit file from a Telo.HostPath variable defaulting to null, and
+  Test.GitHubActionsReporter annotating failures and filling the job summary."

@@ -1,5 +1,5 @@
 {
-  "$comment": "Conformance vectors for the message bodies, normative in kernel/specs/controller-protocol.md §11. Every table here is normative. A `valid` row's `body` MUST satisfy the `request` or `response` schema of sdk/controller-protocol/messages/<message>, and every message in that directory has a `valid` request row, and a `valid` response row wherever its `response` is not null. An `invalid` row MUST be refused, and `pointer` is the RFC 6901 pointer INTO THE BODY that the refusal names — never a pointer into the schema — so two validators in two languages report the same place. Every body is written with plain JSON nodes, so a payload's decoded value and its frame text coincide; the typed frame's tagged forms are vectored by kernel/specs/durable-execution-typed-frame-vectors.json.",
+  "$comment": "Conformance vectors for the message bodies, normative in kernel/specs/controller-protocol.md §11. Every table here is normative. A `valid` row's `body` MUST satisfy the `request` or `response` schema of sdk/controller-protocol/messages/<message>, and every message in that directory has a `valid` request row, and a `valid` response row wherever its `response` is not null. An `invalid` row MUST be refused, and `pointer` is the RFC 6901 pointer INTO THE BODY that the refusal names — never a pointer into the schema — so two validators in two languages report the same place. Every body is written with plain JSON nodes, so a payload's decoded value and its frame text coincide; the typed frame's tagged forms are vectored by kernel/specs/durable-execution-typed-frame-vectors.json. A `Runtime.Exited` row whose body carries a `failure` also carries `rendered`: `text` is the child stderr text §9.2 fixes for that failure, each location's `source` written as `display` maps it.",
   "valid": [
     {
       "message": "Callable.Call",
@@ -1149,6 +1149,60 @@
         "session": "s2",
         "run": "run1",
         "exitCode": 0
+      }
+    },
+    {
+      "message": "Runtime.Exited",
+      "part": "request",
+      "body": {
+        "session": "s3",
+        "run": "run2",
+        "exitCode": 1,
+        "failure": {
+          "code": "ERR_RESOURCE_INITIALIZATION_FAILED",
+          "message": "2 resources failed to initialize (1 root cause, rest blocked):\n  Telo.Import Payments: 1 resource failed to initialize [ERR_RESOURCE_INITIALIZATION_FAILED]\n    Payments.Gateway gateway: connect ECONNREFUSED 127.0.0.1:443 [ERR_EXECUTION_FAILED]\n      host: gateway.internal\n  1 resource blocked by Payments: checkout",
+          "diagnostics": [
+            {
+              "code": "ERR_RESOURCE_INITIALIZATION_FAILED",
+              "message": "1 resource failed to initialize",
+              "diagnostics": [
+                {
+                  "code": "ERR_EXECUTION_FAILED",
+                  "message": "connect ECONNREFUSED 127.0.0.1:443",
+                  "details": "host: gateway.internal"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "rendered": {
+        "display": {},
+        "text": "2 resources failed to initialize (1 root cause, rest blocked):\n  Telo.Import Payments: 1 resource failed to initialize [ERR_RESOURCE_INITIALIZATION_FAILED]\n    Payments.Gateway gateway: connect ECONNREFUSED 127.0.0.1:443 [ERR_EXECUTION_FAILED]\n      host: gateway.internal\n  1 resource blocked by Payments: checkout\n  [ERR_RESOURCE_INITIALIZATION_FAILED] 1 resource failed to initialize\n    [ERR_EXECUTION_FAILED] connect ECONNREFUSED 127.0.0.1:443\n      host: gateway.internal\n"
+      }
+    },
+    {
+      "message": "Runtime.Exited",
+      "part": "request",
+      "body": {
+        "session": "s3",
+        "run": "run3",
+        "exitCode": 1,
+        "failure": {
+          "code": "ERR_ASSERTION_FAILED",
+          "message": "Acme.Equals \"refund\": expected 200, got 409\nstatus: 409",
+          "location": {
+            "source": "file:///work/acme/orders/tests/refund.yaml",
+            "line": 41,
+            "column": 9
+          }
+        }
+      },
+      "rendered": {
+        "display": {
+          "file:///work/acme/orders/tests/refund.yaml": "orders/tests/refund.yaml"
+        },
+        "text": "orders/tests/refund.yaml:41:9  Acme.Equals \"refund\": expected 200, got 409\nstatus: 409\n"
       }
     },
     {
@@ -2372,6 +2426,25 @@
         "exitCode": "0"
       },
       "pointer": "/exitCode"
+    },
+    {
+      "name": "a child's failure located at line 0, where lines count from 1",
+      "message": "Runtime.Exited",
+      "part": "request",
+      "body": {
+        "session": "s2",
+        "run": "run1",
+        "exitCode": 1,
+        "failure": {
+          "message": "expected 200, got 409",
+          "location": {
+            "source": "file:///work/acme/refund.yaml",
+            "line": 0,
+            "column": 9
+          }
+        }
+      },
+      "pointer": "/failure/location/line"
     },
     {
       "name": "a child's port announced as 0, which is never a resolved number",

@@ -6069,6 +6069,14 @@ the suite would run ITSELF — which runs itself again. And declaring `exclude`
 at all REPLACES its default, so `__fixtures__` has to be restated or fixture
 manifests get executed as tests.
 
+A suite takes `reporters:` — `Test.JUnitReporter` writes a JUnit XML file at
+`file` (a `Telo.HostPath`, so read from an Application variable typed
+`x-telo-type: { name: Telo.HostPath, entry: file }` with `default: null`, which
+writes nothing) and `Test.GitHubActionsReporter` (no keys) annotates failed
+tests and fills the job summary when `GITHUB_ACTIONS` is set. Each runs once
+when the run ends, also when it was cancelled; every suite of one run naming
+the same `file` shares one JUnit document.
+
 A test imports the FEATURE LIBRARY it exercises — never the application:
 
     # apps/todo/tests/place-order.yaml
