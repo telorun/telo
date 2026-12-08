@@ -40,7 +40,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $liveRelease := get $annotations "deploy.telo.run/release" -}}
 {{- $liveImage := get $annotations "deploy.telo.run/image" -}}
 {{- if and $liveRelease $liveImage -}}
-{{- if semverCompare (printf ">%s-0" $release) $liveRelease -}}
+{{- if eq ((semver $liveRelease).Compare (semver $release)) 1 -}}
 {{- $image = $liveImage -}}
 {{- $release = $liveRelease -}}
 {{- end -}}
@@ -100,7 +100,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
      `controlPlane`. */}}
 {{- define "telo-agent.config" -}}
 {{- $v := .Values -}}
-{{- $kubernetes := dict "namespacePrefix" $v.namespacePrefix "relayService" (printf "%s-relay" .Release.Name) "namespaceRole" (printf "%s-namespace" .Release.Name) "confinementPolicy" (printf "%s-confinement" .Release.Name) -}}
+{{- $kubernetes := dict "namespacePrefix" $v.namespacePrefix "install" .Release.Name "relayService" (printf "%s-relay" .Release.Name) "namespaceRole" (printf "%s-namespace" .Release.Name) "confinementPolicy" (printf "%s-confinement" .Release.Name) -}}
 {{- $sections := dict
   "image" (dict "pullSecrets" $v.image.pullSecrets)
   "instances" (dict "architecture" $v.instances.architecture "nodeSelector" $v.instances.nodeSelector "tolerations" $v.instances.tolerations "runtimeClassName" $v.instances.runtimeClassName)
@@ -126,6 +126,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "telo-agent.allowedNamespace" -}}
 {{- $prefix := .root.Values.namespacePrefix -}}
 ({{ .var }} in [{{ range $index, $suffix := list "state" "closures" "edge" "check-a" "check-b" "check-c" }}{{ if $index }}, {{ end }}'{{ $prefix }}-{{ $suffix }}'{{ end }}] || {{ .var }}.startsWith('{{ $prefix }}-app-') || {{ .var }}.startsWith('{{ $prefix }}-session-'))
+{{- end -}}
+
+{{/* A CEL test that the namespace object `var` carries this install's label: the Helm release name. */}}
+{{- define "telo-agent.installed" -}}
+(has({{ .var }}.metadata.labels) && 'deploy.telo.run/install' in {{ .var }}.metadata.labels && {{ .var }}.metadata.labels['deploy.telo.run/install'] == '{{ .root.Release.Name }}')
 {{- end -}}
 
 {{/* A CEL test that field `field` of `new` and `old` is the same, absent in both or equal. */}}

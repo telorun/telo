@@ -57,6 +57,8 @@ pub const FIELD_MANAGER: &str = "telo-agent";
 pub const APPLIED_HASH: &str = "deploy.telo.run/applied-hash";
 /// Everything the agent makes carries it, its value the machine's id.
 pub const MACHINE_LABEL: &str = "deploy.telo.run/machine";
+/// On every namespace the agent makes and on its own pod: the Helm release name, which says whose a namespace is.
+pub const INSTALL_LABEL: &str = "deploy.telo.run/install";
 /// What an applied object belongs to (`app-<release>`, `check`), which pruning goes by.
 pub const SCOPE_LABEL: &str = "deploy.telo.run/scope";
 /// What a thing is, as on a machine.

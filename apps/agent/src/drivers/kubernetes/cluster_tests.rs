@@ -143,11 +143,11 @@ async fn a_real_clusters_secrets_keep_documents_whole_and_refuse_a_stale_writer(
     let Some(cluster) = cluster() else { return };
     let namespace = unique("e2e-state-");
     let machine = unique("e2e");
-    let store = SecretStore::open(Rc::clone(&cluster), &namespace, &machine, Faults::default()).await.unwrap();
+    let store = SecretStore::open(Rc::clone(&cluster), &namespace, &machine, "acme", Faults::default()).await.unwrap();
     let large: Vec<u8> = (0..5 * 1024 * 1024).map(|at: usize| (at.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
     store.write("environments", "env_0000000000000001", &large).await.unwrap();
     assert_eq!(store.read("environments", "env_0000000000000001").await.unwrap().unwrap(), large);
-    let holder = SecretStore::open(Rc::clone(&cluster), &namespace, &machine, Faults::default()).await.unwrap();
+    let holder = SecretStore::open(Rc::clone(&cluster), &namespace, &machine, "acme", Faults::default()).await.unwrap();
     holder.write("environments", "env_0000000000000001", b"{}").await.unwrap();
     assert!(store.write("environments", "env_0000000000000001", b"[]").await.is_err());
     assert_eq!(holder.ids("environments").await.unwrap(), vec!["env_0000000000000001".to_owned()]);
@@ -204,7 +204,7 @@ async fn a_real_clusters_closure_store_binds_its_claim_and_answers() {
             let applier = applier(&cluster, &machine).await;
             let _watching = applier.watch();
             let key = closure_objects::store_key(&cluster, &settings).await.unwrap();
-            let agent = closure_objects::AgentPlace { namespace: "default", relay_port: 8443 };
+            let agent = closure_objects::AgentPlace { namespace: "default", relay_port: 8443, install: "acme" };
             let objects = closure_objects::closure_store_objects(&settings, &machine, &agent, &image, &key, &[]);
             applier.want(closure_objects::SCOPE, &kinds, objects).await.unwrap();
             let namespace = settings.closures_namespace();
@@ -236,10 +236,10 @@ async fn a_real_clusters_volume_claim_is_provisioned_and_its_files_written_by_th
     tokio::task::LocalSet::new()
         .run_until(async {
             let machine = unique("e2e");
-            let text = format!("kubernetes: {{ namespacePrefix: {machine} }}");
+            let text = format!("kubernetes: {{ namespacePrefix: {machine}, install: acme }}");
             let settings = Settings::of(&crate::config::Config::load(Some(&text)).unwrap()).unwrap();
             let within = settings.app_namespace("volumes");
-            cluster.create(&Resource::namespaces(), None, &namespace(&within, &machine, "environment", None)).await.unwrap();
+            cluster.create(&Resource::namespaces(), None, &namespace(&settings, &within, &machine, "environment", None)).await.unwrap();
             let volume = VolumeClaim { volume_id: "vol_e2e".into(), access: telo_agent_protocol::VolumeAccess::SingleWriter, size_mib: 64 };
             let claim = volume_claim(&settings, &within, &volume);
             cluster.create(&Resource::persistent_volume_claims(), Some(&within), &claim).await.unwrap();
@@ -301,7 +301,7 @@ async fn a_real_clusters_proxy_runs_the_pinned_caddy_under_restricted_with_its_c
         .run_until(async {
             use crate::machine::caddy::configuration::{plan, Asked, EdgeOptions, RoutingLayer};
             let machine = unique("e2e");
-            let text = format!("kubernetes: {{ namespacePrefix: {machine} }}");
+            let text = format!("kubernetes: {{ namespacePrefix: {machine}, install: acme }}");
             let settings = Settings::of(&crate::config::Config::load(Some(&text)).unwrap()).unwrap();
             let behind = crate::config::Behind { listen: "0.0.0.0:8080".parse().unwrap(), ..Default::default() };
             let config = crate::config::Config {
@@ -413,7 +413,7 @@ async fn a_real_clusters_session_runs_its_front_and_a_slot_on_the_claim_s_node_u
     tokio::task::LocalSet::new()
         .run_until(async {
             let machine = unique("e2e");
-            let text = format!("kubernetes: {{ namespacePrefix: {machine} }}");
+            let text = format!("kubernetes: {{ namespacePrefix: {machine}, install: acme }}");
             let settings = Settings::of(&crate::config::Config::load(Some(&text)).unwrap()).unwrap();
             let place = SessionPlace {
                 settings: &settings,
@@ -424,7 +424,7 @@ async fn a_real_clusters_session_runs_its_front_and_a_slot_on_the_claim_s_node_u
                 storage_class: None,
                 size: Some("64Mi"),
             };
-            let agent = AgentPlace { namespace: "default", relay_port: 8095 };
+            let agent = AgentPlace { namespace: "default", relay_port: 8095, install: "acme" };
             let applier = applier(&cluster, &machine).await;
             let _watching = applier.watch();
             applier.want(&scope("e2e"), &session_kinds(), session_objects(&place, &agent, &[], &SessionPorts { routed: vec![8080], probed: vec![] })).await.unwrap();

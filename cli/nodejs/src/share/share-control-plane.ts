@@ -17,7 +17,7 @@ export interface ReachedControlPlane {
   /** Normalized. */
   readonly address: string;
   readonly host: DiscoveredHost;
-  /** The runner protocol's base, ending in `/`. */
+  /** The runner protocol's `/v1` base, ending in `/v1/`. */
   readonly runner: string;
   readonly oauth: OAuthAuthorization;
   readonly shares: SharesFeature;
@@ -46,8 +46,8 @@ export async function reachControlPlane(address: string, access: DeployAccess, s
   }
   const runner = host.discovery.runner;
   if (runner === undefined) throw new ShareRefusal("ERR_SHARE_CONTROL_PLANE_UNSUPPORTED", `${host.address} serves no runner protocol, so it offers no shares`);
-  if (typeof runner !== "string" || !runner.endsWith("/") || !sharesOrigin(host.address, runner)) {
-    throw unrecognized(host.address, `its runner protocol is at ${String(runner)}, off the address's origin or not a base ending in /`);
+  if (typeof runner !== "string" || !runner.endsWith("/v1/") || !sharesOrigin(host.address, runner)) {
+    throw unrecognized(host.address, `its runner protocol is at ${String(runner)}, off the address's origin or not a base ending in /v1/`);
   }
   const capabilities = await readCapabilities(host, runner);
   if (!capabilities.features?.shares) throw new ShareRefusal("ERR_SHARE_CONTROL_PLANE_UNSUPPORTED", `${host.address} offers no shares`);
@@ -64,7 +64,7 @@ export async function reachControlPlane(address: string, access: DeployAccess, s
 }
 
 async function readCapabilities(host: DiscoveredHost, runner: string): Promise<RunnerCapabilities> {
-  const url = `${runner}v1/capabilities`;
+  const url = `${runner}capabilities`;
   const answer = await exchange(host, "GET", url, { accept: "application/json" });
   if (answer.status !== 200) throw await refusalOf(host.address, url, answer);
   try {

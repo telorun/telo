@@ -277,6 +277,10 @@ impl Kubernetes {
             *self.edge.hosts.borrow_mut() = proxy.slots;
             return Ok(());
         }
+        let namespace = self.settings.edge_namespace();
+        if let Some(why) = self.another_installs(&namespace).await.map_err(|error| format!("{namespace} cannot be read: {}", error.why()))? {
+            return Err(why);
+        }
         let mut objects = edge_namespace_objects(&self.settings, &self.machine, &self.copied_into_applications());
         let proxied = !proxy.objects.is_empty();
         objects.extend(proxy.objects);
@@ -425,7 +429,10 @@ impl Kubernetes {
         let failed = |error: ApiError| format!("the session router's objects cannot be read: {}", error.why());
         let namespace = self.settings.edge_namespace();
         let (mut token, mut image) = (None, None);
-        if self.cluster.read(&Resource::namespaces(), None, &namespace).await.map_err(failed)?.is_some() {
+        if let Some(there) = self.cluster.read(&Resource::namespaces(), None, &namespace).await.map_err(failed)? {
+            if let Some(why) = self.settings.foreign(&there) {
+                return Err(why);
+            }
             self.bindings.ensure(&namespace).await.map_err(failed)?;
             let secret = self.cluster.read(&Resource::secrets(), Some(&namespace), ROUTER).await.map_err(failed)?;
             token = secret.and_then(|secret| String::from_utf8(STANDARD.decode(secret["data"][TOKEN_ENTRY].as_str()?).ok()?).ok());

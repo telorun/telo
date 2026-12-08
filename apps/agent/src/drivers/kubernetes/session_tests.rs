@@ -154,6 +154,26 @@ fn pod(fake: &FakeCluster, name: &str) -> Value {
 }
 
 #[tokio::test]
+async fn a_session_whose_namespace_another_install_owns_fails_naming_both() {
+    let world = world(true).await;
+    let foreign = json!({ "metadata": { "name": NAMESPACE, "labels": { "deploy.telo.run/install": "acme-app" } } });
+    world.fake.put(&Resource::namespaces(), None, foreign);
+    LocalSet::new()
+        .run_until(async {
+            let (driver, _) = agent(&world, AGENT_IMAGE).await;
+            until("the network check passed", || matches!(driver.gate(), super::driver::Gate::Passed(_))).await;
+            let sessions = ClusterSessions(Rc::downgrade(&driver));
+            let spec = WorkloadSpec { session_id: SESSION, created_at: CREATED_AT, token: "front-token" };
+            let Err(WorkloadError::Refused(why)) = sessions.start(&spec).await else { panic!("the session is refused") };
+            for named in [NAMESPACE, "acme-app", "namespacePrefix"] {
+                assert!(why.contains(named), "{named}: {why}");
+            }
+            assert!(world.fake.names(&Resource::pods(), Some(NAMESPACE)).is_empty());
+        })
+        .await;
+}
+
+#[tokio::test]
 async fn a_session_is_its_namespace_claim_front_and_slots_and_a_restarted_agent_adopts_it() {
     let world = world(true).await;
     let runtime = runtime();
@@ -172,6 +192,7 @@ async fn a_session_is_its_namespace_claim_front_and_slots_and_a_restarted_agent_
             let labels = &namespace["metadata"]["labels"];
             let pair = (labels["deploy.telo.run/role"].as_str(), labels["pod-security.kubernetes.io/enforce"].as_str());
             assert_eq!(pair, (Some("session"), Some("restricted")));
+            assert_eq!(labels["deploy.telo.run/install"], "acme");
             let claim = fake.object(&Resource::persistent_volume_claims(), Some(NAMESPACE), "storage").unwrap();
             assert_eq!(claim["spec"]["accessModes"], json!(["ReadWriteOnce"]));
             assert_eq!(claim["spec"]["resources"]["requests"]["storage"], "10Gi");

@@ -126,7 +126,7 @@ pub struct Parts {
     pub ask_edge: AskEdge,
     /// The agent's state directory, where what the control plane says of the authority its clients pin is kept.
     pub state: Option<std::path::PathBuf>,
-    /// The agent's own pod (`HOSTNAME`), which the relay's EndpointSlice leads to; `None` leads it nowhere.
+    /// The agent's own pod (`HOSTNAME`), which the relay's EndpointSlice it writes leads to; `None` leads it nowhere.
     pub pod: Option<String>,
     /// The session router this agent carries, which its router pods run; `None` for a build that carries none.
     pub router: Option<RouterProgram>,
@@ -159,6 +159,8 @@ pub struct Kubernetes {
     pub(super) applier: Rc<Applier>,
     pub(super) watches: Rc<WatchConnections>,
     pub(super) bindings: Rc<Bindings>,
+    /// The namespaces read as this install's, which are not read again.
+    own_namespaces: RefCell<BTreeSet<String>>,
     watching: RefCell<Option<Watching>>,
     pub(super) context: OnceCell<Context>,
     preparer: OnceCell<Preparer>,
@@ -301,7 +303,10 @@ impl Parts {
     async fn store_key(cluster: &Cluster, settings: &Settings, bindings: &Bindings) -> Result<Vec<u8>, super::api::ApiError> {
         let namespace = settings.closures_namespace();
         match cluster.read(&Resource::namespaces(), None, &namespace).await? {
-            Some(_) => {
+            Some(there) => {
+                if let Some(why) = settings.foreign(&there) {
+                    return Err(super::api::ApiError::Unavailable(why));
+                }
                 bindings.ensure(&namespace).await?;
                 store_key(cluster, settings).await
             }
@@ -324,6 +329,7 @@ impl Kubernetes {
             applier,
             watches,
             bindings: parts.bindings,
+            own_namespaces: RefCell::default(),
             cluster: parts.cluster,
             settings: parts.settings,
             machine: parts.machine,
@@ -419,7 +425,7 @@ impl Kubernetes {
 
     /// Where the agent's pod is reached by its Jobs' pods.
     pub(super) fn agent_place(&self) -> AgentPlace<'_> {
-        AgentPlace { namespace: &self.own_namespace, relay_port: self.relay.target_port }
+        AgentPlace { namespace: &self.own_namespace, relay_port: self.relay.target_port, install: &self.settings.install }
     }
 
     pub(super) fn agent_image(&self) -> &str {
@@ -581,6 +587,21 @@ impl Kubernetes {
         self.wake_all();
     }
 
+    /// Why `namespace`, where it is there, is another install's (or no install's) though it is named as this one's.
+    /// Read until it is known to be this install's: the policy forbids relabelling, so that stays.
+    pub(super) async fn another_installs(&self, namespace: &str) -> Result<Option<String>, super::api::ApiError> {
+        if self.own_namespaces.borrow().contains(namespace) {
+            return Ok(None);
+        }
+        let there = self.cluster.read(&Resource::namespaces(), None, namespace).await?;
+        let Some(there) = there else { return Ok(None) };
+        let why = self.settings.foreign(&there);
+        if why.is_none() {
+            self.own_namespaces.borrow_mut().insert(namespace.to_owned());
+        }
+        Ok(why)
+    }
+
     /// The namespace an environment the ledger holds runs in.
     pub(super) fn namespace_of(&self, id: &str) -> Option<String> {
         let head = self.holdings().ok()?.environments.get(id).filter(|head| head.present)?;
@@ -631,8 +652,8 @@ impl Kubernetes {
         Ok(())
     }
 
-    /// Leads the relay Service to this agent's pod, the one that holds the Lease, where it leads elsewhere: written
-    /// only where it differs, so an idle cluster is written nothing.
+    /// Leads the relay Service to this agent's pod, the one that holds the Lease, through the EndpointSlice it makes and
+    /// owns: written where it is absent or differs, so an idle cluster is written nothing.
     async fn keep_relay_endpoint(&self) -> Result<(), String> {
         let Some(pod) = &self.pod else { return Ok(()) };
         let (namespace, slices) = (self.own_namespace.as_str(), Resource::endpoint_slices());
@@ -649,11 +670,14 @@ impl Kubernetes {
         let name = cluster_relay::relay_endpoint_name(service, address);
         let there = self.cluster.read(&slices, Some(namespace), &name).await;
         let there = there.map_err(|error| format!("EndpointSlice {name} cannot be read: {}", error.why()))?;
-        let there = there.ok_or_else(|| format!("EndpointSlice {name} of {namespace} is not there: the telo-agent chart makes it"))?;
-        if cluster_relay::leads_to(&there, address, self.relay.target_port) {
+        let owner = self.cluster.read(&Resource::services(), Some(namespace), service).await;
+        let owner = owner.map_err(|error| format!("Service {service} cannot be read: {}", error.why()))?;
+        let owner = owner.ok_or_else(|| format!("Service {service} of {namespace} (kubernetes.relayService) is not there"))?;
+        let uid = owner["metadata"]["uid"].as_str().ok_or_else(|| format!("Service {service} of {namespace} has no uid"))?;
+        let wanted = cluster_relay::relay_endpoint(service, uid, namespace, pod, address, self.relay.target_port);
+        if there.is_some_and(|there| cluster_relay::is_kept(&there, &wanted, address, self.relay.target_port)) {
             return Ok(());
         }
-        let wanted = cluster_relay::relay_endpoint(service, namespace, pod, address, self.relay.target_port);
         self.cluster.apply(&slices, &wanted).await.map(drop).map_err(|error| format!("EndpointSlice {name} cannot be written: {}", error.why()))?;
         tracing::info!(pod = %pod, %address, "the relay leads to this agent's pod");
         Ok(())
@@ -661,7 +685,7 @@ impl Kubernetes {
 
     /// The closure store's objects, as they are to be.
     async fn keep_closure_store(&self) -> Result<(), String> {
-        let place = AgentPlace { namespace: &self.own_namespace, relay_port: self.relay.target_port };
+        let place = AgentPlace { namespace: &self.own_namespace, relay_port: self.relay.target_port, install: &self.settings.install };
         let copied = self.copies.borrow().closures.clone();
         let objects = closure_store_objects(&self.settings, &self.machine, &place, self.agent_image(), &self.key, &copied);
         let kinds = [

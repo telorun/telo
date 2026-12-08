@@ -249,7 +249,8 @@ jobs:
   # TLS terminator of the script's whose certificate its own authority issued). The stack configurations of
   # telo-control-plane run on `ingress` (`stack-sqlite`: sign-in, Studio, sessions, shares, reinstall, upgrade;
   # `stack-no-studio`) and `gateway` (`stack-postgres`: PostgreSQL, MinIO, two replicas, Studio at a host of its
-  # own). `stack-sqlite` also runs on an IPv6-only cluster. Port 443 of the runner leads to the script's port-forward,
+  # own). `stack-sqlite` also runs on an IPv6-only cluster, which reaches the IPv4 internet through NAT64 and DNS64 on
+  # the runner, as such clusters do. Port 443 of the runner leads to the script's port-forward,
   # and the hosts the configurations answer at resolve to it.
   charts:
     name: Charts (kind, ${{ matrix.shape }}${{ matrix.ipFamily == 'ipv6' && ', ipv6' || '' }})
@@ -400,6 +401,90 @@ jobs:
             kubectl -n kube-system rollout restart deploy/coredns
             kubectl -n kube-system rollout status deploy/coredns --timeout=120s
           fi
+
+      # An IPv6-only cluster reaches the IPv4 internet through NAT64 and DNS64 on the runner: Unbound, on the kind
+      # network's IPv6 gateway, answers every name with an address under 64:ff9b::/96 (even one with an AAAA of its
+      # own, which the runner cannot route), and tayga translates that prefix to IPv4, masqueraded out of the runner.
+      - name: Give the IPv6-only cluster NAT64 and DNS64
+        if: steps.changed.outputs.run == 'true' && matrix.ipFamily == 'ipv6'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q tayga unbound
+          sudo systemctl disable --now unbound tayga || true
+          node=$(kind get nodes --name telo | head -1)
+          gateway=$(docker exec "$node" ip -6 route show default | awk '{ print $3; exit }')
+          [ -n "$gateway" ] || { echo "the kind nodes have no IPv6 default route"; exit 1; }
+          echo "the nodes route IPv6 through $gateway"
+          # Unbound under its AppArmor profile reads only below /etc/unbound and writes its pid only in /run.
+          sudo mkdir -p /var/lib/tayga
+          printf '%s\n' "tun-device e2e-nat64" "ipv4-addr 192.168.64.1" "ipv6-addr fd64:ffff::2" "prefix 64:ff9b::/96" "dynamic-pool 192.168.64.0/24" "data-dir /var/lib/tayga" | sudo tee /etc/tayga-e2e.conf >/dev/null
+          sudo tayga -c /etc/tayga-e2e.conf --mktun
+          sudo ip link set e2e-nat64 up
+          sudo ip addr add 192.168.63.1 dev e2e-nat64
+          sudo ip addr add fd64:ffff::1/64 dev e2e-nat64
+          sudo ip route add 192.168.64.0/24 dev e2e-nat64
+          sudo ip route add 64:ff9b::/96 dev e2e-nat64
+          sudo tayga -c /etc/tayga-e2e.conf
+          sudo iptables -t nat -A POSTROUTING -s 192.168.64.0/24 -j MASQUERADE
+          sudo iptables -I FORWARD -s 192.168.64.0/24 -j ACCEPT
+          sudo iptables -I FORWARD -d 192.168.64.0/24 -j ACCEPT
+          sudo ip6tables -I FORWARD -d 64:ff9b::/96 -j ACCEPT
+          sudo ip6tables -I FORWARD -s 64:ff9b::/96 -j ACCEPT
+          sudo ip6tables -I INPUT -d "$gateway" -p udp --dport 53 -j ACCEPT
+          sudo ip6tables -I INPUT -d "$gateway" -p tcp --dport 53 -j ACCEPT
+          sudo tee /etc/unbound/e2e-dns64.conf >/dev/null <<CONF
+          server:
+            interface: $gateway
+            access-control: ::/0 allow
+            do-not-query-localhost: no
+            module-config: "dns64 iterator"
+            dns64-prefix: 64:ff9b::/96
+            dns64-synthall: yes
+            username: ""
+            chroot: ""
+            directory: "/etc/unbound"
+            pidfile: "/run/unbound.pid"
+            use-syslog: yes
+          forward-zone:
+            name: "."
+            forward-addr: 127.0.0.53
+          CONF
+          sudo unbound-checkconf /etc/unbound/e2e-dns64.conf
+          sudo unbound -c /etc/unbound/e2e-dns64.conf || { sudo journalctl -t unbound --no-pager | tail -50; exit 1; }
+          corefile=$(kubectl -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}')
+          grep -q 'forward \. /etc/resolv\.conf' <<<"$corefile" || { echo "the Corefile forwards elsewhere:"; echo "$corefile"; exit 1; }
+          corefile=$(sed "s|forward \. /etc/resolv\.conf|forward . [$gateway]:53|" <<<"$corefile")
+          echo "$corefile"
+          kubectl -n kube-system patch configmap coredns --type merge -p "$(jq -n --arg corefile "$corefile" '{data: {Corefile: $corefile}}')"
+          kubectl -n kube-system rollout restart deploy/coredns
+          kubectl -n kube-system rollout status deploy/coredns --timeout=120s
+          # The runner, then a pod, reach the hosts the control plane fetches from at their addresses under the prefix
+          # (the literal: a client may try the A records first, which an IPv6-only pod cannot reach), or the job ends
+          # here rather than at the first deployment.
+          translation() {
+            sudo journalctl -t unbound -t tayga --no-pager | tail -50 || true
+            ip -s link show e2e-nat64 || true
+            sudo ip6tables -L FORWARD -v -n | head -20 || true
+            sudo iptables -L FORWARD -v -n | head -20 || true
+            sudo iptables -t nat -L POSTROUTING -v -n || true
+            exit 1
+          }
+          for host in registry.npmjs.org ghcr.io; do
+            address=$(dig +short AAAA "$host" "@$gateway" | grep '^64:ff9b::' | head -1 || true)
+            [ -n "$address" ] || { echo "$host has no address under 64:ff9b::/96"; translation; }
+            curl -sS -m 15 -o /dev/null --resolve "$host:443:[$address]" "https://$host/" || { echo "the runner cannot reach $host at $address"; translation; }
+            echo "the runner reaches $host at $address"
+          done
+          kubectl run nat64-check --image=busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec \
+            --restart=Never --rm -i --pod-running-timeout=3m --command -- sh -c '
+              for host in registry.npmjs.org ghcr.io; do
+                address=$(nslookup -type=AAAA "$host" | awk "/^Address: 64:ff9b::/ { print \$2; exit }")
+                [ -n "$address" ] || { nslookup -type=AAAA "$host"; exit 1; }
+                nc -z -w 10 "$address" 443 || { echo "$host:443 cannot be reached at $address"; exit 1; }
+                echo "a pod reaches $host at $address"
+              done' || translation
 
       # The agent and the control plane from this tree (able to run a telo that is no release, and, on `ingress`,
       # trusting the committed test roots so the script can sign the releases of the self-update), the kernel

@@ -116,7 +116,7 @@ impl Readiness {
 async fn look(sources: Sources, lease: Rc<Cell<Leased>>, answer: Arc<Mutex<Result<(), Vec<String>>>>) {
     let mut control_plane: Result<(), String> = Err("the control plane was not asked yet".to_owned());
     let mut asked: Option<Instant> = None;
-    let reader = SecretStore::unopened(Rc::clone(&sources.cluster), &sources.namespace, "", Faults::default());
+    let reader = SecretStore::unopened(Rc::clone(&sources.cluster), &sources.namespace, "", "", Faults::default());
     loop {
         let cluster = match sources.cluster.get("/version").await {
             Ok(_) => Ok(()),

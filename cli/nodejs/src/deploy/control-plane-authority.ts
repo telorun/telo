@@ -1,7 +1,7 @@
 import { certificatesUrl, MAX_CERTIFICATES_BYTES, readCertificates } from "@telorun/deploy-protocol";
 import { createHash } from "node:crypto";
 import { DeployError } from "./deploy-error.js";
-import { openRequest, readBody, WireUnreachable } from "./control-plane-wire.js";
+import { askAgainWhileLost, openRequest, readBody, WireUnreachable } from "./control-plane-wire.js";
 
 /** The variable naming the authority to pin for a control plane whose credential names none. */
 export const CA_SHA256_ENV = "TELO_DEPLOY_CA_SHA256";
@@ -57,12 +57,17 @@ export function pinnedAuthority(address: string, fingerprint: string, signal?: A
   return found;
 }
 
+/** As many tries as any other repeatable request of the deploy client. */
+const AUTHORITY_ATTEMPTS = 5;
+
 async function fetchAuthority(address: string, fingerprint: string, signal: AbortSignal | undefined): Promise<string> {
   const url = certificatesUrl(address);
   let text: string;
   try {
-    const answer = await openRequest({ method: "GET", url, unverified: true, ...(signal ? { signal } : {}) });
-    const body = await readBody(answer, MAX_CERTIFICATES_BYTES + 1);
+    const { answer, body } = await askAgainWhileLost(async () => {
+      const opened = await openRequest({ method: "GET", url, unverified: true, ...(signal ? { signal } : {}) });
+      return { answer: opened, body: await readBody(opened, MAX_CERTIFICATES_BYTES + 1) };
+    }, AUTHORITY_ATTEMPTS, signal);
     if (answer.status !== 200) {
       throw new DeployError(
         "ERR_DEPLOY_CONTROL_PLANE_UNRECOGNIZED",

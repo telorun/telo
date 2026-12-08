@@ -94,7 +94,7 @@ pub fn session_objects(
 ) -> Vec<(Resource, Value)> {
     let name = place.namespace();
     let mut objects = vec![
-        (Resource::namespaces(), namespace(&name, place.machine, SESSION_ROLE, None)),
+        (Resource::namespaces(), namespace(place.settings, &name, place.machine, SESSION_ROLE, None)),
         (Resource::persistent_volume_claims(), claim(place, &name)),
     ];
     objects.extend(policies(place.settings, &name, agent, ports).into_iter().map(|policy| (Resource::network_policies(), policy)));

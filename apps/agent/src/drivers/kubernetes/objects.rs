@@ -12,7 +12,7 @@ use super::closure_objects::{agent_peer, AgentPlace};
 use super::closure_store::{FETCH_TREE, READ_PORT};
 use super::routing::{route_objects, Layer, RoutedPort};
 use super::settings::Settings;
-use super::{COPY_ROLE, ENVIRONMENT_ANNOTATION, MACHINE_LABEL, PROXY_ROLE, ROLE_LABEL, STORE_ROLE};
+use super::{COPY_ROLE, ENVIRONMENT_ANNOTATION, INSTALL_LABEL, MACHINE_LABEL, PROXY_ROLE, ROLE_LABEL, STORE_ROLE};
 use crate::bounds::HEALTHY_FOR;
 use crate::machine::environment::CLOSURE_ROOT;
 
@@ -174,13 +174,14 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// The namespace of an environment: what is allowed of a pod is the `restricted` standard's, whatever it asks.
-pub fn namespace(name: &str, machine: &str, role: &str, environment_id: Option<&str>) -> Value {
+pub fn namespace(settings: &Settings, name: &str, machine: &str, role: &str, environment_id: Option<&str>) -> Value {
     let mut namespace = json!({
         "apiVersion": "v1", "kind": "Namespace",
         "metadata": {
             "name": name,
             "labels": {
                 MACHINE_LABEL: machine,
+                INSTALL_LABEL: settings.install,
                 ROLE_LABEL: role,
                 "pod-security.kubernetes.io/enforce": "restricted",
                 "pod-security.kubernetes.io/enforce-version": "latest",
@@ -532,7 +533,7 @@ pub fn environment_objects(
     let namespace_name = settings.app_namespace(&workload_of.names.label);
     let mut objects = vec![(
         Resource::namespaces(),
-        namespace(&namespace_name, machine, "environment", Some(workload_of.environment_id)),
+        namespace(settings, &namespace_name, machine, "environment", Some(workload_of.environment_id)),
     )];
     let (values, secret) = values_secret(&namespace_name, workload_of.deployment_id, workload_of.values);
     objects.push((Resource::secrets(), secret));
@@ -633,7 +634,7 @@ mod tests {
                 routes: &routes,
                 copied: &[],
                 pull_secrets: &pull,
-                agent: &AgentPlace { namespace: "telo-agent", relay_port: 8443 },
+                agent: &AgentPlace { namespace: "telo-agent", relay_port: 8443, install: "acme" },
                 withheld: &Default::default(),
             },
         )
@@ -724,7 +725,7 @@ mod tests {
         let copies = &of_kind(&rendered, "NetworkPolicy", "copies")["spec"];
         assert_eq!(copies["podSelector"]["matchLabels"][ROLE_LABEL], COPY_ROLE);
         assert_eq!(copies["policyTypes"], json!(["Ingress", "Egress"]));
-        let agent = agent_peer(&AgentPlace { namespace: "telo-agent", relay_port: 8443 });
+        let agent = agent_peer(&AgentPlace { namespace: "telo-agent", relay_port: 8443, install: "acme" });
         assert_eq!(copies["egress"], json!([{ "to": [agent], "ports": [{ "protocol": "TCP", "port": 8443 }] }]));
         // The closure store's read port, and nothing else of it.
         assert_eq!(egress[1]["to"][0]["podSelector"]["matchLabels"][ROLE_LABEL], STORE_ROLE);

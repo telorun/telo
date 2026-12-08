@@ -109,7 +109,7 @@ export class FakeRunner {
               protocol: "telo-deploy",
               address: url,
               generations: [{ generation: 1, url: `${url}/deploy/v1/` }],
-              ...(options.noRunner ? {} : { runner: `${url}/runner/` }),
+              ...(options.noRunner ? {} : { runner: `${url}/runner/v1/` }),
               name: "fake",
               version: "0.0.0",
               features: [],

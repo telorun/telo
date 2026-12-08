@@ -1,0 +1,5 @@
+units:
+  apps/control-plane: Added
+body: The chart's NetworkPolicy admits the agent's pod and the session routers of the
+  edge namespace only where they carry deploy.telo.run/install with this release's name,
+  so another install's pods in the same cluster are not admitted.

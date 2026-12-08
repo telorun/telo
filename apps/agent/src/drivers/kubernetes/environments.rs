@@ -338,7 +338,7 @@ impl ClusterEnvironment {
         }
         let driver = &self.driver;
         let namespace = driver.settings.app_namespace(label);
-        let mut objects = vec![(Resource::namespaces(), namespace_object(&namespace, &driver.machine, "environment", Some(&self.id)))];
+        let mut objects = vec![(Resource::namespaces(), namespace_object(&driver.settings, &namespace, &driver.machine, "environment", Some(&self.id)))];
         objects.extend(volume_claims(&driver.settings, &namespace, &claims));
         objects.extend(copies(&namespace, &driver.copied_into_applications()));
         objects.extend(copy_policies(&namespace, &driver.agent_place()));
@@ -634,6 +634,12 @@ impl ClusterEnvironment {
             return Ok(());
         }
         let label = run.label.clone().unwrap_or_default();
+        let namespace = self.driver.settings.app_namespace(&label);
+        let owner = self.driver.another_installs(&namespace).await;
+        let owner = owner.map_err(|error| Failure::Stopped(format!("{namespace} cannot be read: {}", error.why())))?;
+        if let Some(why) = owner {
+            return Err(failed(OutcomeCode::ApplyFailed, PUT_IN_PLACE, why));
+        }
         let (scope, objects, slots) = self.render(run, &label, version, replicas, beside).await?;
         let wanted = self.driver.applier.want(&scope, &self.driver.application_kinds(), objects).await;
         wanted.map_err(|error| Failure::Stopped(format!("its objects are not applied: {}", error.why())))?;

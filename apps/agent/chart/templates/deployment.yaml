@@ -21,6 +21,7 @@ spec:
       labels:
         {{- include "telo-agent.labels" . | nindent 8 }}
         deploy.telo.run/role: agent
+        deploy.telo.run/install: {{ .Release.Name }}
       annotations:
         deploy.telo.run/image: {{ $pin.image | quote }}
         deploy.telo.run/release: {{ $pin.release | quote }}

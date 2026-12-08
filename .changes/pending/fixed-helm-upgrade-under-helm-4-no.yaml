@@ -1,0 +1,7 @@
+units:
+  apps/agent: Fixed
+body: "`helm upgrade` under Helm 4 no longer fails with a conflict over the relay
+  EndpointSlice's `endpoints`: the agent that holds the Lease now creates and solely
+  owns the relay's EndpointSlices, owned by the relay Service, and the chart renders
+  only the Service. The agent's Role gains `create` on endpointslices and the
+  confinement policy holds the slices it writes to the relay's own."

@@ -1,4 +1,4 @@
-# The control plane is reached by the local agent and by the routing data plane (namespaces none of the agent made);
+# The control plane is reached by the local agent (the pod of this release's install) and by the routing data plane (namespaces none of the agent made);
 # the share relay by the session routers alone.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -16,7 +16,7 @@ spec:
     - ports: [{ port: 8080, protocol: TCP }]
       from:
         - podSelector:
-            matchLabels: { deploy.telo.run/role: agent }
+            matchLabels: { deploy.telo.run/role: agent, deploy.telo.run/install: {{ .Release.Name }} }
         - namespaceSelector:
             matchExpressions: [{ key: deploy.telo.run/role, operator: DoesNotExist }]
     {{- if .Values.agent.enabled }}
@@ -25,6 +25,7 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ printf "%s-edge" (.Values.agent.namespacePrefix | default "telo") }}
+              deploy.telo.run/install: {{ .Release.Name }}
           podSelector:
             matchLabels: { deploy.telo.run/role: router }
     {{- end }}

@@ -19,7 +19,7 @@ use base64::Engine;
 use serde_json::{json, Value};
 
 use super::api::{ApiError, Cluster, Resource};
-use super::{MACHINE_LABEL, ROLE_LABEL};
+use super::{INSTALL_LABEL, MACHINE_LABEL, ROLE_LABEL};
 use crate::bounds::SECRET_PART_BYTES;
 use crate::driver::Faults;
 use crate::ledger::{Kind, Ledger, LedgerError};
@@ -53,6 +53,7 @@ pub struct SecretStore {
     cluster: Rc<Cluster>,
     namespace: String,
     machine: String,
+    install: String,
     faults: Faults,
     /// Each pointer's `resourceVersion` as this store last saw it.
     versions: RefCell<BTreeMap<String, String>>,
@@ -62,8 +63,8 @@ pub struct SecretStore {
 
 impl SecretStore {
     /// The store in `namespace`, made where it is not there, with what a kill left unnamed collected.
-    pub async fn open(cluster: Rc<Cluster>, namespace: &str, machine: &str, faults: Faults) -> Result<Self, ApiError> {
-        let store = Self::unopened(cluster, namespace, machine, faults);
+    pub async fn open(cluster: Rc<Cluster>, namespace: &str, machine: &str, install: &str, faults: Faults) -> Result<Self, ApiError> {
+        let store = Self::unopened(cluster, namespace, machine, install, faults);
         store.ensure_namespace().await?;
         store.collect_all().await?;
         Ok(store)
@@ -71,11 +72,12 @@ impl SecretStore {
 
     /// The store as it is, with nothing made or collected: what reads a document before it is known whose the
     /// store is.
-    pub fn unopened(cluster: Rc<Cluster>, namespace: &str, machine: &str, faults: Faults) -> Self {
+    pub fn unopened(cluster: Rc<Cluster>, namespace: &str, machine: &str, install: &str, faults: Faults) -> Self {
         Self {
             cluster,
             namespace: namespace.to_owned(),
             machine: machine.to_owned(),
+            install: install.to_owned(),
             faults,
             versions: RefCell::default(),
             turn: tokio::sync::Mutex::default(),
@@ -88,7 +90,7 @@ impl SecretStore {
             "metadata": {
                 "name": self.namespace,
                 "labels": {
-                    MACHINE_LABEL: self.machine, ROLE_LABEL: "state",
+                    MACHINE_LABEL: self.machine, INSTALL_LABEL: self.install, ROLE_LABEL: "state",
                     "pod-security.kubernetes.io/enforce": "restricted",
                 },
             },
@@ -374,7 +376,7 @@ mod tests {
     }
 
     async fn open(fake: &FakeCluster, faults: Faults) -> SecretStore {
-        SecretStore::open(fake.cluster(), NAMESPACE, "m1", faults).await.unwrap()
+        SecretStore::open(fake.cluster(), NAMESPACE, "m1", "acme", faults).await.unwrap()
     }
 
     fn contents(fake: &FakeCluster) -> BTreeSet<String> {

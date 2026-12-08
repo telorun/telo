@@ -5,7 +5,8 @@
 //! replayed from a version, and pods' logs as a test writes them. Its RBAC is what the driver's tests need of one:
 //! access reviews refused as a test says, who the account is, a namespace refusing everything (403) while it holds
 //! no RoleBinding `agent` of the namespace role once that is enforced, server-side dry runs, and an admission policy
-//! refusing the binding outside the agent's namespaces and the deletion of a namespace no machine labelled. No Node
+//! refusing the binding outside the agent's namespaces and, as the ownership rules are enforced, what a namespace of
+//! another install (or of none) is written, deleted or bound in. No Node
 //! twin.
 
 use std::collections::BTreeMap;
@@ -19,7 +20,7 @@ use telorun_http_transport::{serve, Body, IncomingBody, Listener, Peer, Request,
 use tokio::sync::mpsc;
 
 use super::api::{Cluster, Endpoint, Resource, Token};
-use super::{FIELD_MANAGER, MACHINE_LABEL};
+use super::{FIELD_MANAGER, INSTALL_LABEL};
 
 type Key = (String, String, Option<String>, String);
 
@@ -58,6 +59,10 @@ struct State {
     /// `(policy, namespace)`: a RoleBinding written there is refused by that admission policy.
     confined: Vec<(String, String)>,
     route_confined: Vec<(String, String)>,
+    /// `(policy, namespace, service)`: an EndpointSlice written there for any other Service is refused by that policy.
+    slice_confined: Vec<(String, String, String)>,
+    /// `(policy, install, rules)`: the ownership rules the policy holds, which compare namespaces' install label.
+    owned: Option<(String, String, Vec<Ownership>)>,
     /// Tokens whose requests reach nothing: no answer comes.
     cut: Vec<String>,
     /// Requests still to be answered 429, `Retry-After: 1`, before any is answered.
@@ -65,6 +70,19 @@ struct State {
     /// Each pod's log, a line each after its time, by namespace and name.
     logs: BTreeMap<(String, String), Vec<String>>,
     log_followers: Vec<((String, String), mpsc::UnboundedSender<Vec<u8>>)>,
+}
+
+/// The four rules of the chart's policy that decide whose a namespace is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Ownership {
+    Create,
+    Update,
+    Delete,
+    Binding,
+}
+
+impl Ownership {
+    pub const ALL: [Self; 4] = [Self::Create, Self::Update, Self::Delete, Self::Binding];
 }
 
 pub struct FakeCluster {
@@ -248,19 +266,21 @@ impl State {
                 return status(StatusCode::FORBIDDEN, "Forbidden", &message);
             }
         }
-        let dry_run = query.get("dryRun").map(String::as_str) == Some("All");
-        if let ("namespaces", None, Some(name)) = (plural, namespace.as_deref(), name) {
-            let stored = self.objects.get(&(api_version.clone(), plural.to_owned(), None, name.to_owned()));
-            // A namespace the agent did not make: there, and not labelled with a machine.
-            let foreign = stored.is_some_and(|namespace| namespace["metadata"]["labels"].get(MACHINE_LABEL).is_none());
-            let policy = self.confined.first().map(|(policy, _)| policy.clone());
-            if let Some(policy) = policy.filter(|_| *method == Method::DELETE && foreign) {
+        if let (true, "endpointslices", Some(within)) = (writes, plural, namespace.as_deref()) {
+            let of = body["metadata"]["labels"]["kubernetes.io/service-name"].as_str();
+            let found = self.slice_confined.iter().find(|(_, refused, service)| refused == within && of != Some(service.as_str()));
+            if let Some((policy, ..)) = found {
                 let message = format!(
-                    "namespaces \"{name}\" is forbidden: ValidatingAdmissionPolicy '{policy}' with binding '{policy}' \
-                     denied request: the agent deletes only a namespace it made"
+                    "endpointslices.discovery.k8s.io \"{}\" is forbidden: ValidatingAdmissionPolicy '{policy}' with binding \
+                     '{policy}' denied request: an EndpointSlice the agent writes is labelled kubernetes.io/service-name of the relay",
+                    name.unwrap_or_default()
                 );
                 return status(StatusCode::FORBIDDEN, "Forbidden", &message);
             }
+        }
+        let dry_run = query.get("dryRun").map(String::as_str) == Some("All");
+        if let Some(refused) = self.not_owned(method, plural, namespace.as_deref(), name, &body) {
+            return refused;
         }
         let key = |name: &str| (api_version.clone(), plural.to_owned(), namespace.clone(), name.to_owned());
         match (method.clone(), name) {
@@ -428,6 +448,44 @@ impl State {
             user: "system:serviceaccount:telo-agent:telo-agent".to_owned(),
             ..Self::default()
         }
+    }
+
+    /// What the policy's ownership rules refuse: a namespace written, or deleted, that does not carry the install
+    /// they hold (a write also needs the stored one to), and a RoleBinding written in one that does not.
+    fn not_owned(
+        &self,
+        method: &Method,
+        plural: &str,
+        namespace: Option<&str>,
+        name: Option<&str>,
+        body: &Value,
+    ) -> Option<(StatusCode, Value)> {
+        let (policy, install, rules) = self.owned.as_ref()?;
+        let mine = |object: &Value| object["metadata"]["labels"][INSTALL_LABEL].as_str() == Some(install.as_str());
+        let at = |namespace: &str| self.objects.get(&("v1".to_owned(), "namespaces".to_owned(), None, namespace.to_owned()));
+        let writes = matches!(*method, Method::POST | Method::PUT | Method::PATCH);
+        let (denied, what, about) = match (plural, namespace) {
+            ("namespaces", None) => {
+                let target = name.or_else(|| body["metadata"]["name"].as_str()).unwrap_or_default();
+                let denied = match (method.clone(), at(target)) {
+                    (Method::DELETE, stored) => rules.contains(&Ownership::Delete) && stored.is_some_and(|old| !mine(old)),
+                    (Method::POST, _) | (_, None) if writes => rules.contains(&Ownership::Create) && !mine(body),
+                    (_, Some(old)) if writes => rules.contains(&Ownership::Update) && (!mine(body) || !mine(old)),
+                    _ => false,
+                };
+                (denied, format!("namespaces \"{target}\""), "a namespace the agent writes or deletes is this install's")
+            }
+            ("rolebindings", Some(within)) if writes => {
+                let denied = rules.contains(&Ownership::Binding) && at(within).is_some_and(|stored| !mine(stored));
+                (denied, format!("rolebindings.rbac.authorization.k8s.io \"{}\"", name.unwrap_or_default()), "the agent binds its role only in a namespace of this install")
+            }
+            _ => return None,
+        };
+        let message = format!(
+            "{what} is forbidden: ValidatingAdmissionPolicy '{policy}' with binding '{policy}' denied request: {about} \
+             (labelled {INSTALL_LABEL}: {install})"
+        );
+        denied.then(|| status(StatusCode::FORBIDDEN, "Forbidden", &message))
     }
 
     /// A refusal of what is asked in a namespace that holds no RoleBinding `agent` of the role enforced, where one
@@ -619,16 +677,28 @@ impl FakeCluster {
         self.state.lock().unwrap().throttled = requests;
     }
 
-    /// A RoleBinding written in `namespace`, a dry run too, is refused by the admission policy `policy`; so is, once
-    /// any policy is, deleting a namespace no machine labelled.
+    /// A RoleBinding written in `namespace`, a dry run too, is refused by the admission policy `policy`.
     pub fn confine(&self, policy: &str, namespace: &str) {
         self.state.lock().unwrap().confined.push((policy.to_owned(), namespace.to_owned()));
+    }
+
+    /// The admission policy `policy` holds these ownership rules for `install`: a namespace is written only with its
+    /// label `deploy.telo.run/install` (and, to update one, carrying it already), deleted only carrying it, and
+    /// bound in only carrying it.
+    pub fn enforce_install(&self, policy: &str, install: &str, rules: &[Ownership]) {
+        self.state.lock().unwrap().owned = Some((policy.to_owned(), install.to_owned(), rules.to_vec()));
     }
 
     /// An Ingress written in `namespace` whose name does not begin `control-plane-`, a dry run too, is refused by the
     /// admission policy `policy`.
     pub fn confine_routes(&self, policy: &str, namespace: &str) {
         self.state.lock().unwrap().route_confined.push((policy.to_owned(), namespace.to_owned()));
+    }
+
+    /// An EndpointSlice written in `namespace`, a dry run too, that is not labelled for Service `service` is refused
+    /// by the admission policy `policy`.
+    pub fn confine_slices(&self, policy: &str, namespace: &str, service: &str) {
+        self.state.lock().unwrap().slice_confined.push((policy.to_owned(), namespace.to_owned(), service.to_owned()));
     }
 
     /// A line a pod's container wrote at `time` (RFC 3339), as its log has it.

@@ -10,7 +10,7 @@
 //! (`sessions/container_engine.rs`), the session decided by the slot's address and the bearer checked by that
 //! session's engine; any other path, and anything from the session agent's slot, is 403. The credential is added
 //! from `relay.rs`'s `Onward` alone. The Service selects no pod: the agent that holds the Lease leads it to its own pod
-//! through the chart's EndpointSlice of the Service's address family (`relay_endpoint`), so a second agent waiting for
+//! through its own EndpointSlice of the Service's address family (`relay_endpoint`), so a second agent waiting for
 //! the Lease, ready as it is, is sent nothing of the relay. No Node twin.
 
 use std::collections::BTreeMap;
@@ -284,17 +284,26 @@ async fn relayed_record(body: IncomingBody, records: mpsc::UnboundedSender<Repor
     empty(answered.await.unwrap_or(StatusCode::SERVICE_UNAVAILABLE))
 }
 
-/// The chart's EndpointSlice of relay Service `service` for an address like `address` (the Service's own), named
+/// The EndpointSlice of relay Service `service` for an address like `address` (the Service's own), named
 /// `<service>-ipv4` or `-ipv6`.
 pub fn relay_endpoint_name(service: &str, address: IpAddr) -> String {
     format!("{service}-{}", if address.is_ipv4() { "ipv4" } else { "ipv6" })
 }
 
-/// That EndpointSlice leading the relay to this agent's pod `pod` at `address`, on `port`: what is applied of it.
-pub fn relay_endpoint(service: &str, namespace: &str, pod: &str, address: IpAddr, port: u16) -> serde_json::Value {
+const SERVICE_NAME_LABEL: &str = "kubernetes.io/service-name";
+const MANAGED_BY_LABEL: &str = "endpointslice.kubernetes.io/managed-by";
+const MANAGER: &str = "telo-agent";
+
+/// That EndpointSlice leading the relay to this agent's pod `pod` at `address`, on `port`, owned by the Service
+/// `service` of uid `service_uid` alone: what is applied of it.
+pub fn relay_endpoint(service: &str, service_uid: &str, namespace: &str, pod: &str, address: IpAddr, port: u16) -> serde_json::Value {
     serde_json::json!({
         "apiVersion": "discovery.k8s.io/v1", "kind": "EndpointSlice",
-        "metadata": { "name": relay_endpoint_name(service, address), "namespace": namespace },
+        "metadata": {
+            "name": relay_endpoint_name(service, address), "namespace": namespace,
+            "labels": { SERVICE_NAME_LABEL: service, MANAGED_BY_LABEL: MANAGER },
+            "ownerReferences": [{ "apiVersion": "v1", "kind": "Service", "name": service, "uid": service_uid, "controller": true }],
+        },
         "addressType": if address.is_ipv4() { "IPv4" } else { "IPv6" },
         "ports": [{ "name": "relay", "port": port, "protocol": "TCP" }],
         "endpoints": [{
@@ -311,6 +320,15 @@ pub fn leads_to(slice: &serde_json::Value, address: IpAddr, port: u16) -> bool {
     let address = address.to_string();
     matches!(endpoints, [only] if only["addresses"] == serde_json::json!([address]) && only["conditions"]["ready"] != false)
         && slice["ports"][0]["port"].as_u64() == Some(u64::from(port))
+}
+
+/// Whether an EndpointSlice as the API server has it is as `wanted` says: led to its address alone, owned by the
+/// Service of its uid and carrying its two labels.
+pub fn is_kept(slice: &serde_json::Value, wanted: &serde_json::Value, address: IpAddr, port: u16) -> bool {
+    let labelled = [SERVICE_NAME_LABEL, MANAGED_BY_LABEL]
+        .iter()
+        .all(|label| slice["metadata"]["labels"][label] == wanted["metadata"]["labels"][label]);
+    leads_to(slice, address, port) && labelled && slice["metadata"]["ownerReferences"] == wanted["metadata"]["ownerReferences"]
 }
 
 /// Answers the Jobs' pods and the sessions' slots at `listener` for as long as it runs.
