@@ -11,25 +11,25 @@ metadata:
     input, extended thinking that survives a tool loop, and prompt caching at
     declared breakpoints with a five-minute or one-hour lifetime. The API key and
     base URL live on a configurable HTTP client.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.114.0" }
     reason: "Declared by hand: 0.114.0 is the release this module was first checked against, and measurement cannot confirm an older one runs it."
 imports:
-  Ai: ../ai
+  Ai: { source: ../ai, reexport: true }
   Http: ../http-client
   # For its code entry: the stream kind's controller reads event-stream frames
   # with the reader `SseCodec.Decoder` runs.
   SseCodec: ../sse-codec
 exports:
-  resources: [AcceptedContent]
+  resources: [AnthropicAcceptedContent]
   kinds: [Client, MessagesModel, MessagesModelStream]
 ---
 # What the Messages API can carry at all: four image types, PDF and plain text.
 # Audio and video have no input block.
 kind: Telo.JsonSchema
 metadata:
-  name: AcceptedContent
+  name: AnthropicAcceptedContent
   description: The media a Messages model can be declared to take — JPEG, PNG, GIF and WebP images, PDF and plain-text files, each with an optional size bound. Audio and video cannot be carried by this API.
 schema:
   type: array
@@ -314,7 +314,7 @@ schema:
         The media this model takes beside text: JPEG, PNG, GIF and WebP images, and PDF
         and plain-text files. Absent means text only; a part outside it is refused
         before anything is sent.
-      $ref: "telo://Self/AcceptedContent"
+      $ref: "telo://Self/AnthropicAcceptedContent"
       x-telo-eval: compile
     options:
       title: Options
@@ -570,7 +570,7 @@ schema:
         The media this model takes beside text: JPEG, PNG, GIF and WebP images, and PDF
         and plain-text files. Absent means text only; a part outside it is refused
         before anything is sent.
-      $ref: "telo://Self/AcceptedContent"
+      $ref: "telo://Self/AnthropicAcceptedContent"
       x-telo-eval: compile
     options:
       title: Options

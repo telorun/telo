@@ -1,0 +1,8 @@
+kind: Telo.Library
+metadata: { name: QueueSql, version: 0.6.0, description: Queues in SQL tables. }
+exports: { kinds: [TransactionalEnqueue] }
+---
+kind: Telo.Definition
+metadata: { name: TransactionalEnqueue, description: Adds a message inside the caller's transaction. }
+capability: Telo.Invocable
+schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }

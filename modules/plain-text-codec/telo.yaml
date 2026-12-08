@@ -9,7 +9,8 @@ metadata:
     Plain UTF-8 text on the wire: a stream of text pieces — including the delta
     records a model emits while streaming — becomes bytes, and a byte stream is
     collected back into one string. The simplest way to serve or read a text payload.
-imports: { Codec: ../codec }
+requires: { telo: ">=unreleased" }
+imports: { Codec: { source: ../codec, reexport: true } }
 exports: { kinds: [Encoder, Decoder] }
 ---
 # Encoder: records → UTF-8 bytes. Accepts `{delta: string}`, bare strings,

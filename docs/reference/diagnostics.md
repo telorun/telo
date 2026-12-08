@@ -9,6 +9,12 @@ description: The diagnostic codes the Telo analyzer, runtime and release tooling
 The diagnostic codes Telo emits, with what triggers each and what to do. Look a code up
 here — the message text contains your resource names, but the code is stable.
 
+A message names a kind as your file spells it, followed by its owner's canonical name in
+parentheses where the two differ: `Postgres.Query (Sql.Query)` for a kind written through
+the `Postgres` import that the `sql` module declares. A kind your file did not write — the
+kind a slot expects, an implementation it could take — is spelled through the first import,
+in `imports:` order, that exports it, and canonically when none does.
+
 Telo reports problems in two places:
 
 - **Static diagnostics** come from the analyzer — `telo check`, the
@@ -62,8 +68,8 @@ how to read a failure, and the debugging flags — see
 | `BASE_WITH_TEMPLATE_BODY` | A definition declares `base:` alongside `resources:` / `controllers:` / a dispatch slot. `base:` is read only on the inherited-controller path, which a body switches off — so it would never be evaluated. Drop one or the other. |
 | `EXPORT_KIND_UNKNOWN` | A `Telo.Library`'s `exports.kinds` entry names no kind the library declares. A bare name that is an IMPORTED kind is called out separately: re-export it as `Alias.Kind`, or declare a local kind that extends it. |
 | `EXPORT_RESOURCE_UNKNOWN` | A `Telo.Library`'s `exports.resources` entry names no resource the library declares, or an instance the aliased import does not export. |
-| `EXPORT_KIND_DUPLICATE` | A `Telo.Library`'s `exports.kinds` lists one exported name twice (`A.Table` beside `B.Table`, `Table` twice, a local kind beside a re-export of it), reported at the later entry naming both — even when both lead to one owner. Remove one of the two entries. |
-| `EXPORT_RESOURCE_DUPLICATE` | The same for `exports.resources`: one instance or shape name exported twice. A kind and a shape may share a name. |
+| `EXPORT_KIND_DUPLICATE` | A `Telo.Library`'s `exports.kinds` lists one exported name twice (`A.Table` beside `B.Table`, `Table` twice, a local kind beside a re-export of it), reported at the later entry naming both — even when both lead to one owner. A name a `reexport: true` import brings is reported at that import, naming both owners; unmark the import or rename the kind. Remove one of the two entries. |
+| `EXPORT_RESOURCE_DUPLICATE` | The same for `exports.resources`: one instance or shape name exported twice. A kind and a shape may share a name. Also raised for a name a `reexport: true` import brings. |
 | `DEPRECATED_KIND` ⚠️ | A resource's kind carries `metadata.deprecated`. Reported at its `kind:` line with the reason and, when the kind names one, its `replacedBy`; editors strike the kind through. The resource still runs. Move to the replacement, or — for `JavaScript.Script`, which has no single successor — to the step grammar with CEL, or a new kind. |
 | `DEPRECATED_FUNCTION` ⚠️ | A call of a deprecated CEL function — `now()`, `today()`, `nowIso()`, `nowMillis()`, `nowSeconds()`. The message names the replacement written over `clock.now` (`today(z)` → `dateIn(clock.now, z)`), and the editor offers it as a fix wherever `clock` is in scope. |
 | `INVALID_DEPRECATION` ⚠️ | A `metadata.deprecated` block on a module or kind doc is not an object, carries a key other than `reason` / `replacedBy`, or has an empty `reason`. A bare `true` says a thing is deprecated without saying what to do instead. |

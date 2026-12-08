@@ -1,0 +1,11 @@
+# An instance a backend re-exports from a `lifecycle: shared` contract resolves
+# under the backend's alias, at check and at run.
+kind: Telo.Application
+metadata: { name: SharedReexportTest, version: 1.0.0 }
+imports: { Assert: ../modules/assert }
+targets: [!ref reexportedInstanceRuns]
+---
+kind: Assert.Manifest
+metadata: { name: reexportedInstanceRuns }
+source: ./__fixtures__/shared-reexport/app.yaml
+expect: { runs: true }

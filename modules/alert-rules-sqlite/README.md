@@ -4,7 +4,7 @@ Scheduled alerting and recording rules kept in the SQLite database beside the ap
 
 ## Why use this
 
-- **One import** — `RuleGroup`, `AlertingRule`, `RecordingRule`, `Ruler`, `Evaluator`, `SaveGroup`, `RemoveGroup`, `Enable`, `Disable`, `Preview`, `ListGroups`, `GetRuleVersion` and `GetGroup` are re-exported, with the shapes and events.
+- **One import** — its imports of `alert-rules` and `alert-rules-sql` are marked `reexport: true`, so `RuleGroup`, `AlertingRule`, `RecordingRule`, `Ruler`, `Evaluator`, `SaveGroup`, `RemoveGroup`, `Enable`, `Disable`, `Preview`, `ListGroups`, `GetRuleVersion` and `GetGroup` come along, with the shapes they take (`Sample`, `PostableAlert`, `Actor`, `RuleDefinition`, `GroupDefinition`, `PreviewInput`) and every event.
 - **Your own database** — two tables you declare and list in the `SQLite.Schema`, which creates and migrates them.
 - **Any number of replicas** — groups are leased under fenced tokens; one writer at a time: a transaction takes the write lock when it opens.
 

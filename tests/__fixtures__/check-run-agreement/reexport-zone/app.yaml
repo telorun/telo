@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: ReexportZone }
+imports: { Engine: ./engine }
+targets: [!ref place]
+---
+kind: Engine.Connection
+metadata: { name: db }
+---
+kind: Telo.Sequence
+metadata: { name: place }
+steps:
+  - name: send
+    invoke: { kind: Engine.Submit, connection: !ref db }

@@ -11,11 +11,11 @@ metadata:
     the rows it is about. Workers on many machines claim messages concurrently,
     skipping each other's locked rows, and wake promptly on new work; with
     leases, retries with backoff, delays, deduplication and per-group ordering.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "Before 0.129.0, the table kind's duplicate-name rule binds `coReferrers:`, which an older analyzer evaluates unbound and reports as a defect in this module."
-imports: { QueueSql: ../queue-sql, Postgres: ../postgres }
+imports: { Queues: { source: ../queue, reexport: true }, QueueSql: { source: ../queue-sql, reexport: true }, Postgres: ../postgres }
 exports: { kinds: [Table, Queue] }
 ---
 # QueuePostgres.Table — a `Postgres.Table` holding the messages of every queue that

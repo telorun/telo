@@ -1,0 +1,10 @@
+{
+  "entries": [
+    { "list": "kinds", "name": "Notifier", "alias": "Alarm", "owner": "AcmeAlarm" },
+    { "list": "kinds", "name": "Raise", "alias": "Alarm", "owner": "AcmeAlarm" },
+    { "list": "kinds", "name": "Relay", "alias": "Alarm", "owner": "AcmeAlarm" },
+    { "list": "resources", "name": "Notice", "alias": "Alarm", "owner": "AcmeAlarm" },
+    { "list": "resources", "name": "Receipt", "alias": "Alarm", "owner": "AcmeAlarm" }
+  ],
+  "duplicates": []
+}

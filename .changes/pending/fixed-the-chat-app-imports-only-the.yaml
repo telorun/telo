@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Fixed
+body: The chat app imports only the SQLite, journal and blob backends it configures and
+  writes the contract kinds under their aliases.

@@ -1,0 +1,27 @@
+# An application importing the SQL conversation store alone writes the conversation operations' kinds under its alias.
+kind: Telo.Application
+metadata: { name: AiConversationSqlReexportedContract, version: 1.0.0 }
+imports: { AiConversationSql: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: created
+    invoke: { kind: AiConversationSql.Create, store: !ref store }
+    inputs: { id: cnv_0000000000000000000001, title: First }
+  - name: listed
+    invoke: { kind: AiConversationSql.List, store: !ref store }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { id: !cel "steps.created.result.id", total: !cel "steps.listed.result.total" }
+      expected: { id: cnv_0000000000000000000001, total: 1 }

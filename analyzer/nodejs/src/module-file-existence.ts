@@ -13,6 +13,7 @@ import { isNeverInstantiated } from "./validate-include-placement.js";
 import { httpManifestUrl } from "./sources/http-source.js";
 import { isOciRef } from "./sources/oci-ref.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic, type ManifestSource } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 /**
  * File-claim diagnostics for the entry and every module it reaches through a
@@ -288,7 +289,7 @@ export async function collectModuleFileDiagnostics(
           code: "MODULE_FILE_UNREADABLE",
           source: "telo-analyzer",
           message:
-            `${manifest.kind}${name ? `/${name}` : ""}: \`!${engine} ${written}\` names '${relative}', ` +
+            `${printedKindOf(manifest)}${name ? `/${name}` : ""}: \`!${engine} ${written}\` names '${relative}', ` +
             `and checking it failed${absolute ? ` (${absolute})` : ""}: ` +
             `${error instanceof Error ? error.message : String(error)}`,
           data: {
@@ -318,7 +319,7 @@ export async function collectModuleFileDiagnostics(
         code,
         source: "telo-analyzer",
         message:
-          `${manifest.kind}${name ? `/${name}` : ""}: \`!${engine} ${written}\` ` +
+          `${printedKindOf(manifest)}${name ? `/${name}` : ""}: \`!${engine} ${written}\` ` +
           `names '${relative}', and there is nothing there${absolute ? ` (${absolute})` : ""}.` +
           (hint ? ` ${hint.text}` : "") +
           ` The path is relative to the module root — the directory holding telo.yaml. ` +

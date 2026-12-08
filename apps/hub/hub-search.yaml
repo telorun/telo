@@ -565,6 +565,17 @@ steps:
              (SELECT COALESCE(json_agg(json_build_object('slug', s, 'label', l) ORDER BY s), '[]'::json)
               FROM unnest(mv.categories, mv.category_labels) AS t(s, l)) AS module_categories,
              CASE WHEN e.entry = 'kind' THEN kind_instance_count(m.ref, e.name) ELSE 0 END AS instances,
+             /* The modules re-exporting this kind or instance, at their latest
+                version: the same entry, never a second hit. */
+             (SELECT COALESCE(json_agg(json_build_object('ref', b.ref, 'name', b.name)
+                                       ORDER BY b.ref), '[]'::json)
+              FROM (SELECT DISTINCT bm.ref, COALESCE(bv.module_name, '') AS name
+                    FROM module_reexported_kinds rx
+                    JOIN modules bm ON bm.id = rx.module_id AND bm.latest_version = rx.version
+                    JOIN module_versions bv ON bv.module_id = bm.id AND bv.version = bm.latest_version
+                    WHERE e.entry IN ('kind', 'instance') AND rx.kind_ref = m.ref AND rx.name = e.name
+                      AND rx.list = CASE WHEN e.entry = 'kind' THEN 'kinds' ELSE 'resources' END
+                      AND bm.id <> e.module_id) b) AS reexported_by,
              CASE WHEN e.entry = 'application' THEN application_contract(e.module_id, e.version) END
                AS application,
              /* Instances of one kind are siblings (every language model of a
@@ -729,6 +740,7 @@ outputs:
            'instances': r.instances > 0 ? dyn(r.instances) : dyn(null),
            'siblings': size(r.siblings) == 0 ? dyn(null)
              : dyn(r.siblings.map(s, {'name': s.name, 'ref': s.module.ref})),
+           'reexportedBy': size(r.reexported_by) == 0 ? dyn(null) : dyn(r.reexported_by),
            'matchedImplementations': size(r.implementations) == 0 ? dyn(null)
              : dyn(r.implementations.map(i, compact({
                  'name': i.name, 'ref': i.ref,

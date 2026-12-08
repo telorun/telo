@@ -1,6 +1,6 @@
 # Vector Store Memory
 
-`VectorStoreMemory.Store` — an in-process implementation of the [`VectorStore.Store`](https://hub.telo.run/module/oci/ghcr.io/telorun/vector-store/) abstract. Cosine / dot / euclidean similarity over a `Map`; zero external dependencies. Ideal for development, tests, and small single-instance indexes.
+`VectorStoreMemory.Store` — an in-process implementation of the [`VectorStore.Store`](https://hub.telo.run/module/oci/ghcr.io/telorun/vector-store/) abstract. Cosine / dot / euclidean similarity over a `Map`; zero external dependencies. Ideal for development, tests, and small single-instance indexes. The operations (`Record`, `Match`, `Removal`) are re-exported, so an application imports this module alone and writes `VectorStoreMemory.Record`.
 
 ## Why use this
 
@@ -40,7 +40,6 @@ An unsupported operator throws rather than silently matching.
 
 ```yaml
 imports:
-  VectorStore: oci://ghcr.io/telorun/vector-store@0.4.0
   VectorStoreMemory: oci://ghcr.io/telorun/vector-store-memory@0.4.0
 ---
 kind: VectorStoreMemory.Store
@@ -49,11 +48,11 @@ metric: cosine
 dimensions: 1536
 maxEntries: 100000
 ---
-kind: VectorStore.Record
+kind: VectorStoreMemory.Record
 metadata: { name: Write }
 store: !ref Index
 ---
-kind: VectorStore.Match
+kind: VectorStoreMemory.Match
 metadata: { name: Search }
 store: !ref Index
 topK: 5

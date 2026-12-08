@@ -142,6 +142,7 @@ import {
   resolveContextAnnotations,
   type MatchedContext,
 } from "./validate-cel-context.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 /** Build a closed JSON Schema for the `self` CEL variable available inside a
  *  `Telo.Definition` template body. Mirrors the runtime template controller's
@@ -1081,7 +1082,7 @@ export class CelScopeResolver {
     try {
       const distinct = new Map<string, ReferrerTyping & { referrers: ReferrerVariant["referrers"][number][] }>();
       for (const { referrer, slot, sub, site } of this.referrerSites(subject, mode)) {
-        const label = `${referrer.kind}/${String(referrer.metadata?.name ?? "")}`;
+        const label = `${printedKindOf(referrer)}/${String(referrer.metadata?.name ?? "")}`;
         for (const variant of sub.siteVariants(site)) {
           let schema: unknown = sub.resolveContextFor({ ...site, variant }, false);
           for (const step of path) {

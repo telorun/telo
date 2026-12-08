@@ -1,0 +1,22 @@
+kind: Telo.Library
+metadata: { name: ReexportJobs }
+exports: { kinds: [Lane, Submit], resources: [Packet] }
+---
+kind: Telo.Abstract
+metadata: { name: Lane }
+capability: Telo.Invocable
+---
+kind: Telo.Definition
+metadata: { name: Submit }
+capability: Telo.Invocable
+inputType: !ref Packet
+schema:
+  type: object
+  properties: { lane: { x-telo-ref: { kind: Self.Lane, use: dependency } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: queued }, value: queued }
+invoke: !ref queued
+---
+kind: Telo.JsonSchema
+metadata: { name: Packet }
+schema: { type: object }

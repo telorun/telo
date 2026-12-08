@@ -28,10 +28,12 @@ pub fn parse_export_entry(entry: &str) -> ParsedExportEntry<'_> {
 }
 
 /// One library's name and its raw `exports.kinds` — `None` when it declares none, which exports
-/// every kind it defines.
+/// every kind it defines — and the `Alias.Kind` entries its `reexport: true` imports bring, which
+/// join the table without making an ungated module gated.
 pub struct KindModule<'a> {
     pub module: &'a str,
     pub exports_kinds: Option<Vec<&'a str>>,
+    pub reexported_kinds: Vec<String>,
 }
 
 /// Every library's `exports.kinds` as `suffix → canonical <owningModule>.<Kind>`, re-exports
@@ -47,9 +49,9 @@ pub fn resolve_exported_kinds(
     let ungated: HashSet<&str> = modules.iter().filter(|m| m.exports_kinds.is_none()).map(|m| m.module).collect();
     for _ in 0..=modules.len() {
         let mut changed = false;
-        for KindModule { module, exports_kinds } in modules {
+        for KindModule { module, exports_kinds, reexported_kinds } in modules {
             out.entry(module.to_string()).or_default();
-            for entry in exports_kinds.iter().flatten() {
+            for entry in exports_kinds.iter().flatten().copied().chain(reexported_kinds.iter().map(String::as_str)) {
                 let ParsedExportEntry { name: suffix, alias } = parse_export_entry(entry);
                 if out[*module].contains_key(suffix) {
                     continue;
@@ -122,11 +124,11 @@ mod tests {
     #[test]
     fn follows_re_exports_to_their_owner_whatever_the_order() {
         let modules = [
-            KindModule { module: "outer", exports_kinds: Some(vec!["Mid.Thing", "Own"]) },
-            KindModule { module: "mid", exports_kinds: Some(vec!["Base.Thing"]) },
-            KindModule { module: "base", exports_kinds: Some(vec!["Thing"]) },
-            KindModule { module: "legacy", exports_kinds: None },
-            KindModule { module: "wrapper", exports_kinds: Some(vec!["Old.Widget", "Gone.Missing"]) },
+            KindModule { module: "outer", exports_kinds: Some(vec!["Mid.Thing", "Own"]), reexported_kinds: Vec::new() },
+            KindModule { module: "mid", exports_kinds: Some(vec!["Base.Thing"]), reexported_kinds: Vec::new() },
+            KindModule { module: "base", exports_kinds: Some(vec!["Thing"]), reexported_kinds: Vec::new() },
+            KindModule { module: "legacy", exports_kinds: None, reexported_kinds: Vec::new() },
+            KindModule { module: "wrapper", exports_kinds: Some(vec!["Old.Widget", "Gone.Missing"]), reexported_kinds: Vec::new() },
         ];
         let aliases: HashMap<(&str, &str), &str> =
             [(("outer", "Mid"), "mid"), (("mid", "Base"), "base"), (("wrapper", "Old"), "legacy")].into();

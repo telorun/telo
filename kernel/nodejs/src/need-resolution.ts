@@ -1,5 +1,6 @@
 import {
   needFeatures,
+  quoteKind,
   needVersionRange,
   parseModuleVersion,
   rangeAccepts,
@@ -158,7 +159,7 @@ export function compareObservation(
     .join(", and ");
   const error = new RuntimeError(
     "ERR_NEED_UNMET",
-    `Need '${path}' (type '${type}') is not met: the fulfilment supplied from ${text} has ${what}.`,
+    `Need '${path}' (type ${quoteKind(type, undefined, outermost.need.kind)}) is not met: the fulfilment supplied from ${text} has ${what}.`,
   );
   Object.assign(error, { data: { need: path, type, source, required, actual } });
   throw error;

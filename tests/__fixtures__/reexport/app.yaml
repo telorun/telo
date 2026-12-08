@@ -1,0 +1,24 @@
+# Imports the backend alone: the contract's operation and its input shape are
+# written under the backend's alias.
+kind: Telo.Application
+metadata: { name: ReexportApp, version: 1.0.0 }
+imports: { Memory: ./backend, Assert: ../../../modules/assert }
+targets: [!ref main]
+---
+kind: Memory.MemoryStore
+metadata: { name: store }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: put
+    invoke: { kind: Memory.Put, store: !ref store }
+    inputs: { name: one }
+  - name: echo
+    invoke: { kind: Telo.Value, inputType: !ref Memory.Item, value: !cel "inputs.name" }
+    inputs: { name: two }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { put: !cel "steps.put.result", echo: !cel "steps.echo.result" }
+      expected: { put: { stored: true }, echo: two }

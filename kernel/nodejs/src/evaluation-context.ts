@@ -122,7 +122,7 @@ import {
   buildPublishedProps,
   diagnoseObservedStateAccess,
 } from "./observed-state.js";
-import { isResolvedReference } from "@telorun/analyzer";
+import { isResolvedReference, printKind } from "@telorun/analyzer";
 import { handleOfInstance } from "./resource-handle.js";
 
 export { resourceKey };
@@ -1957,7 +1957,7 @@ export class EvaluationContext implements IEvaluationContext {
   ): ScopeHandle {
     const parent = this;
     const holderLabel = (): string =>
-      `${holder ? parent.resolveKindSafe(holder.kind as string) : "<unknown kind>"} '${String(holder?.metadata?.name ?? "<unnamed>")}'`;
+      `${holder ? parent.shownKind(holder.kind as string) : "<unknown kind>"} '${String(holder?.metadata?.name ?? "<unnamed>")}'`;
     // An open names its inputs as the kind declares: an object on a scope
     // opened by dispatch, `null` on any other. A legacy one-argument open (a
     // controller published before the argument existed) reads as `null`.
@@ -2575,7 +2575,7 @@ export class EvaluationContext implements IEvaluationContext {
         );
         throw new RuntimeError(
           "ERR_INVOKE_CANCELLED",
-          `Invoke ${kind}.${name} was cancelled: ${reason} and the resource has already ` +
+          `Invoke ${this.shownInvokeKind(kind, name)}.${name} was cancelled: ${reason} and the resource has already ` +
             `been torn down.`,
         );
       }
@@ -2916,7 +2916,7 @@ export class EvaluationContext implements IEvaluationContext {
       finish("cancelled", { cancellationReason: token.reason ?? "cancelled" });
       throw new RuntimeError(
         "ERR_INVOKE_CANCELLED",
-        `Invoke ${kind}.${name} was cancelled${token.reason ? `: ${token.reason}` : ""}`,
+        `Invoke ${this.shownInvokeKind(kind, name)}.${name} was cancelled${token.reason ? `: ${token.reason}` : ""}`,
       );
     }
 
@@ -2942,7 +2942,7 @@ export class EvaluationContext implements IEvaluationContext {
       const produced = await cancellationStore.run(invokeCtx, call);
       // Only a dispatch still owning a held stream looks at what it returns.
       const outputs = own.ownsLive()
-        ? holdReturned(produced, own, callerOwner, `${kind} '${name}'`, boundOutputOf(instance)?.walkGuide())
+        ? holdReturned(produced, own, callerOwner, `${this.shownInvokeKind(kind, name)} '${name}'`, boundOutputOf(instance)?.walkGuide())
         : produced;
       own.produce();
       settleNeedObservations(instance, typeof instance.invoke === "function" ? "invoke" : "run");
@@ -2989,7 +2989,7 @@ export class EvaluationContext implements IEvaluationContext {
               err,
               this.effectiveKindOf(kind),
               this.errorDataValidator,
-              `${kind} '${name}'`,
+              `${this.shownInvokeKind(kind, name)} '${name}'`,
             )
           : err;
         const detail = { inputs, code: settled.code, message: settled.message, data: settled.data };
@@ -3094,6 +3094,24 @@ export class EvaluationContext implements IEvaluationContext {
    *  `traceRootScope()` pattern, rather than reaching across the boundary. */
   protected resolveKindSafe(kind: string): string {
     return this.kindResolver?.(kind) ?? kind;
+  }
+
+  /** `canonical` as this module spells it through an import; only a
+   *  `ModuleContext` holds the table, so the base spells nothing. */
+  spellKind(canonical: string): string | undefined {
+    return undefined;
+  }
+
+  /** `written`, a kind spelled in this module's scope, named in a message: as
+   *  written, then its canonical name where the two differ. */
+  protected shownKind(written: string): string {
+    return printKind(this.resolveKindSafe(written), this, written);
+  }
+
+  /** The kind of the resource `name` dispatched under `kind`, named in a message. */
+  private shownInvokeKind(kind: string, name: string): string {
+    const declared = (this.resourceInstances.get(name) ?? this.createdInstances.get(name))?.resource.kind;
+    return this.shownKind(typeof declared === "string" ? declared : kind);
   }
 
   /** Alias-kind resolver inherited from the context that spawned this one. A
@@ -3354,7 +3372,7 @@ export class EvaluationContext implements IEvaluationContext {
       finish("cancelled", { cancellationReason: token.reason ?? "cancelled" });
       throw new RuntimeError(
         "ERR_INVOKE_CANCELLED",
-        `Run ${kind}.${name} was cancelled${token.reason ? `: ${token.reason}` : ""}`,
+        `Run ${this.shownInvokeKind(kind, name)}.${name} was cancelled${token.reason ? `: ${token.reason}` : ""}`,
       );
     }
 

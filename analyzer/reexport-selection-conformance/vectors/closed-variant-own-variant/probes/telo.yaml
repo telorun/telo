@@ -1,0 +1,21 @@
+kind: Telo.Library
+metadata: { name: AcmeProbes, version: 1.0.0 }
+exports: { kinds: [Host, Check, LogCheck, PortCheck] }
+---
+kind: Telo.Abstract
+metadata: { name: Host }
+capability: Telo.Provider
+---
+kind: Telo.Abstract
+metadata: { name: Check }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: LogCheck }
+capability: Telo.Provider
+extends: Self.Check
+---
+kind: Telo.Definition
+metadata: { name: PortCheck }
+capability: Telo.Provider
+extends: Self.Check

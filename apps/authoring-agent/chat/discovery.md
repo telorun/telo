@@ -29,6 +29,11 @@ How to search:
   abstract's `ref` and `kind` and choose one concrete row the same way — the
   simplest. A hit carrying `extends` and no controllers of its own that has no
   `matchedImplementations` is also often an abstract: do the same.
+- A kind hit with `reexportedBy` is also written under each module it lists.
+  When the need names one of those backends (an outbox on PostgreSQL), answer
+  the kind under that backend's `ref` and do not name the contract module: the
+  application imports what it configures. `find_implementations` rows carry
+  `reexportsFrom`, the contract modules that backend already brings.
 - A kind hit with an `instances` count has ready-made instances: call
   `find_instances` and name the ones the need asks for.
 - If a need has no good hit, search for it once more with different words.

@@ -14,6 +14,7 @@ import { matchOverlap, schemaNodesAt, type MatchOverlap, type OverlapNote } from
 import { isMigrationMap, isOpaqueMigrationValue, type MigrationMatch } from "./library-migrations/match.js";
 import { nearestName } from "./nearest-name.js";
 import { isRefSlot } from "./ref-slot.js";
+import { stampedReexports } from "./reexport-selection.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 
 const SOURCE = "telo-analyzer";
@@ -87,9 +88,10 @@ export function validateLibraryMigrations(
       }
     }
     const exportedKinds = (lib as { exports?: { kinds?: unknown } }).exports?.kinds;
-    const reExported = new Set(
-      Array.isArray(exportedKinds) ? exportedKinds.filter((k): k is string => typeof k === "string" && k.includes(".")) : [],
-    );
+    const reExported = new Set([
+      ...(Array.isArray(exportedKinds) ? exportedKinds.filter((k): k is string => typeof k === "string" && k.includes(".")) : []),
+      ...stampedReexports(lib).kinds,
+    ]);
     const imports = (lib as { imports?: unknown }).imports;
     const importAliases = new Set(isMigrationMap(imports) ? Object.keys(imports) : []);
     const migrations = readLibraryMigrations(lib);

@@ -11,10 +11,8 @@ metadata:
     Handles display names, copies, reply-to, plain-text and HTML bodies, custom
     headers and file attachments, and tells a refused message apart from an
     unreachable or failing service.
-requires:
-  # 0.128.0: the body is a built-in `Telo.Sequence`, which 0.127.0 does not know.
-  telo: ">=0.144.0"
-imports: { Mail: ../mail, Http: ../http-client }
+requires: { telo: ">=unreleased" }
+imports: { Mail: { source: ../mail, reexport: true }, Http: ../http-client }
 exports: { kinds: [Transport] }
 ---
 # Resend takes each address as one string, so `{ name, address }` is written as
@@ -25,13 +23,7 @@ metadata:
   description: One address as the single string Resend takes, with its display name when it has one.
 params:
   - name: address
-    schema:
-      anyOf:
-        - { type: string, minLength: 1 }
-        - type: object
-          additionalProperties: false
-          required: [name, address]
-          properties: { name: { type: string }, address: { type: string, minLength: 1 } }
+    schema: !ref Mail.Address
 returns: { schema: { type: string } }
 body: !cel >-
   type(address) == type('') ? address :
@@ -45,15 +37,7 @@ metadata:
   description: One address or a list of them as the list of strings Resend takes.
 params:
   - name: addresses
-    schema:
-      anyOf:
-        - { type: string, minLength: 1 }
-        - { type: object, additionalProperties: false, required: [name, address], properties: { name: { type: string }, address: { type: string, minLength: 1 } } }
-        - type: array
-          items:
-            anyOf:
-              - { type: string, minLength: 1 }
-              - { type: object, additionalProperties: false, required: [name, address], properties: { name: { type: string }, address: { type: string, minLength: 1 } } }
+    schema: !ref Mail.Recipients
 returns: { schema: { type: array, items: { type: string } } }
 body: !cel "type(addresses) == type([]) ? addresses.map(a, Self.mailbox(a)) : [Self.mailbox(addresses)]"
 ---
@@ -65,15 +49,7 @@ metadata:
   description: One address or a list of them as the bare email addresses they name.
 params:
   - name: addresses
-    schema:
-      anyOf:
-        - { type: string, minLength: 1 }
-        - { type: object, additionalProperties: false, required: [name, address], properties: { name: { type: string }, address: { type: string, minLength: 1 } } }
-        - type: array
-          items:
-            anyOf:
-              - { type: string, minLength: 1 }
-              - { type: object, additionalProperties: false, required: [name, address], properties: { name: { type: string }, address: { type: string, minLength: 1 } } }
+    schema: !ref Mail.Recipients
 returns: { schema: { type: array, items: { type: string } } }
 body: !cel >-
   (type(addresses) == type([]) ? addresses : [addresses]).map(a,
@@ -109,14 +85,7 @@ schema:
       title: Default sender
       x-telo-eval: compile
       description: The sender of every message that names none, on a domain verified with Resend.
-      anyOf:
-        - { type: string, minLength: 1, description: An email address. }
-        - type: object
-          additionalProperties: false
-          required: [name, address]
-          properties:
-            name: { type: string, description: The display name. }
-            address: { type: string, minLength: 1, description: The email address. }
+      $ref: "telo://Mail/Address"
     baseUrl:
       title: Base URL
       type: string

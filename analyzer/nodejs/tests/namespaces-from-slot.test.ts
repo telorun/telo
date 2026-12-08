@@ -21,10 +21,10 @@ async function findings(codes: readonly string[]): Promise<string[]> {
 describe("x-telo-namespaces-from", () => {
   it("refuses each prefix a selector names that the map does not declare, at every depth, once per selector", async () => {
     expect(await findings(["XPATH_PREFIX_UNDECLARED"])).toEqual([
-      "XPATH_PREFIX_UNDECLARED fields.images.fields.url.select: Self.Feed/undeclared: 'fields.images.fields.url.select: image:loc/image:caption | ac:key' names the namespace prefix 'image', which 'namespaces' does not declare. Bind 'image' to its namespace URI in 'namespaces'.",
-      "XPATH_PREFIX_UNDECLARED fields.images.select: Self.Feed/undeclared: 'fields.images.select: image:image' names the namespace prefix 'image', which 'namespaces' does not declare. Bind 'image' to its namespace URI in 'namespaces'.",
-      "XPATH_PREFIX_UNDECLARED match: Self.Feed/omitted: 'match: ac:row' names the namespace prefix 'ac', which 'namespaces' does not declare. Bind 'ac' to its namespace URI in 'namespaces'.",
-      "XPATH_PREFIX_UNDECLARED match: Self.Feed/undeclared: 'match: ac:row | blog:entry' names the namespace prefix 'blog', which 'namespaces' does not declare. Bind 'blog' to its namespace URI in 'namespaces'.",
+      "XPATH_PREFIX_UNDECLARED fields.images.fields.url.select: Self.Feed (Acme.Feed)/undeclared: 'fields.images.fields.url.select: image:loc/image:caption | ac:key' names the namespace prefix 'image', which 'namespaces' does not declare. Bind 'image' to its namespace URI in 'namespaces'.",
+      "XPATH_PREFIX_UNDECLARED fields.images.select: Self.Feed (Acme.Feed)/undeclared: 'fields.images.select: image:image' names the namespace prefix 'image', which 'namespaces' does not declare. Bind 'image' to its namespace URI in 'namespaces'.",
+      "XPATH_PREFIX_UNDECLARED match: Self.Feed (Acme.Feed)/omitted: 'match: ac:row' names the namespace prefix 'ac', which 'namespaces' does not declare. Bind 'ac' to its namespace URI in 'namespaces'.",
+      "XPATH_PREFIX_UNDECLARED match: Self.Feed (Acme.Feed)/undeclared: 'match: ac:row | blog:entry' names the namespace prefix 'blog', which 'namespaces' does not declare. Bind 'blog' to its namespace URI in 'namespaces'.",
     ]);
   }, 120_000);
 

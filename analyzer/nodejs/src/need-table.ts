@@ -75,6 +75,7 @@ import { canonicalJson } from "./canonical-json.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
 import { referenceLookup, type ReferenceName } from "./scoped-name-resolver.js";
 import { isScopeMember } from "./scope-declarations.js";
+import { printedKindOf, printKind, quoteKind } from "./kind-spelling.js";
 
 /**
  * THE NEED TABLE — every need of a loaded application, where it sits in the
@@ -92,6 +93,11 @@ import { isScopeMember } from "./scope-declarations.js";
  *
  * Browser-safe.
  */
+
+/** A need's type, quoted as the need writes it, then its canonical name where the two differ. */
+export function quotedNeedType(need: { kind: string; type?: string }): string {
+  return quoteKind(need.type ?? need.kind, undefined, need.kind);
+}
 
 /** One `needs:` entry, its kind canonicalized in the declaring module's scope. */
 export interface NeedGraphNeed {
@@ -440,9 +446,9 @@ function checkRootSupplyReached(
     report(
       root,
       "NEED_ROOT_SUPPLY_REQUIRED",
-      `Need '${entry.path.join(".")}' is of type '${entry.need.type}', which is supplied only ` +
+      `Need '${entry.path.join(".")}' is of type ${quotedNeedType(entry.need)}, which is supplied only ` +
         `through a root need forwarded whole, and nothing forwards it — it would be read from ` +
-        `its derived environment name. Declare a need of type '${entry.need.kind}' in this ` +
+        `its derived environment name. Declare a need of type ${quotedNeedType(entry.need)} in this ` +
         `application and supply it at the import: 'needs: { ${entry.need.name}: !ref <that need> }'.`,
       {
         manifest: entry.via.manifest,
@@ -465,13 +471,13 @@ function checkLibraryAddressNeeds(graph: NeedGraph, report: Report): void {
         module,
         "NEED_PARAMETERS_INVALID",
         need.type === DESKTOP_HOST_TYPE
-          ? `Need '${need.name}' (type '${need.type}') states parameters, and a library's ` +
+          ? `Need '${need.name}' (type ${quotedNeedType(need)}) states parameters, and a library's ` +
             `desktop host states none: the identity, the icon and the port are the ` +
             `application's to say. Drop 'parameters:'; the application declares its own ` +
-            `'${need.kind}' and forwards it at the import.`
-          : `Need '${need.name}' (type '${need.type}') states parameters, and a library's address ` +
+            `${quotedNeedType(need)} and forwards it at the import.`
+          : `Need '${need.name}' (type ${quotedNeedType(need)}) states parameters, and a library's address ` +
             `need states none: the port, the primary and custom domains are the application's to ` +
-            `say. Drop 'parameters:'; the application declares its own '${need.kind}' naming a ` +
+            `say. Drop 'parameters:'; the application declares its own ${quotedNeedType(need)} naming a ` +
             `port and forwards it at the import.`,
         { path: `needs.${need.name}.parameters` },
       );
@@ -500,7 +506,7 @@ function checkAddressNeeds(root: NeedGraphModule, report: Report): void {
       report(
         root,
         "NEED_PARAMETERS_INVALID",
-        `Need '${need.name}' (type '${need.type}') names no port. It is served on a ` +
+        `Need '${need.name}' (type ${quotedNeedType(need)}) names no port. It is served on a ` +
           `port of this application: write 'parameters: { port: <key of ports:> }'. Ports: ` +
           `${list([...declaredPorts.keys()])}.`,
         { path },
@@ -528,7 +534,7 @@ function checkAddressNeeds(root: NeedGraphModule, report: Report): void {
       report(
         root,
         "NEED_PARAMETERS_INVALID",
-        `Need '${need.name}' (type '${need.type}') names port '${port}', which declares ` +
+        `Need '${need.name}' (type ${quotedNeedType(need)}) names port '${port}', which declares ` +
           `'exposure: local' — it is never reachable from another machine, so it has no public ` +
           `address. Name a port with 'exposure: network', or drop the need.`,
         { path: `${path}.port` },
@@ -657,7 +663,7 @@ function checkModule(graph: NeedGraph, module: NeedGraphModule, report: Report, 
         report(
           module,
           "NEED_DUPLICATE",
-          `Needs '${first.name}' and '${need.name}' are both ${need.kind}, which a module ` +
+          `Needs '${first.name}' and '${need.name}' are both ${printKind(need.type ?? need.kind, undefined, need.kind)}, which a module ` +
             `declares at most once. Keep one need of the type and reference it wherever both ` +
             `were used.`,
           { path: `needs.${need.name}` },
@@ -671,9 +677,9 @@ function checkModule(graph: NeedGraph, module: NeedGraphModule, report: Report, 
         module,
         "NEED_TYPE_UNRESOLVED",
         need.type && graph.isKind(need.type)
-          ? `Need '${need.name}' names kind '${need.kind}', which is not a need type. A need ` +
+          ? `Need '${need.name}' names kind ${quotedNeedType(need)}, which is not a need type. A need ` +
             `names a kind a Telo.NeedType document declares.`
-          : `Need '${need.name}' names kind '${need.kind}', which does not resolve to a need ` +
+          : `Need '${need.name}' names kind ${quotedNeedType(need)}, which does not resolve to a need ` +
             `type in this module's scope. Write it alias-qualified — '<Alias>.<Kind>' for a ` +
             `need type an import exports, or 'Self.<Kind>' for one this module declares.`,
         at,
@@ -740,7 +746,7 @@ function checkModule(graph: NeedGraph, module: NeedGraphModule, report: Report, 
     report(
       module,
       "RESOURCE_INPUT_NEED_TYPE",
-      `Resource input '${input.name}' is constrained to need type '${input.kind}'. A resource ` +
+      `Resource input '${input.name}' is constrained to need type ${quotedNeedType(input)}. A resource ` +
         `input is a live instance the importer must hand over; a value any level up to the ` +
         `environment may supply is a need — declare it under 'needs:'.`,
       { path: `resources.${input.name}.kind` },
@@ -755,7 +761,7 @@ function checkModule(graph: NeedGraph, module: NeedGraphModule, report: Report, 
     const resource = { kind: declaration.kind, name: declaration.name };
     if (shape.supply === "root") {
       const message = (kind: string, name: string) =>
-        `${kind}/${name}: need type '${declaration.type}' is supplied only ` +
+        `${kind}/${name}: need type ${quoteKind(declaration.type!, undefined, declaration.kind)} is supplied only ` +
         `through a root need forwarded whole, so a fulfilment of it cannot be written in a ` +
         `manifest. Declare a need of the type under the application's 'needs:' and let whoever ` +
         `runs the application supply it.`;
@@ -777,7 +783,7 @@ function checkModule(graph: NeedGraph, module: NeedGraphModule, report: Report, 
         ),
       );
     const findings = (kind: string, name: string) =>
-      fieldsFindingsHeld(keys, shape, `${kind}/${name}`, declaration.type!, "fields", logic);
+      fieldsFindingsHeld(keys, shape, `${kind}/${name}`, declaration.type!, "fields", logic, quoteKind(declaration.type!, undefined, declaration.kind));
     findings(declaration.kind, declaration.name).forEach((finding, i) => {
       report(module, finding.code, finding.message, {
         manifest: declaration.manifest,
@@ -829,7 +835,7 @@ function checkParameters(
     report(
       module,
       "NEED_PARAMETERS_INVALID",
-      `Need '${need.name}' states parameters, but need type '${need.kind}' declares none.`,
+      `Need '${need.name}' states parameters, but need type ${quotedNeedType(need)} declares none.`,
       { path },
     );
     return;
@@ -858,7 +864,7 @@ function checkParameters(
         module,
         "NEED_PARAMETERS_INVALID",
         `${where}: a !module-path names a location on the host, and this parameter of need ` +
-          `type '${need.kind}' is not a Telo.HostPath.`,
+          `type ${quotedNeedType(need)} is not a Telo.HostPath.`,
         { path: where },
       );
       tagRefused = true;
@@ -925,7 +931,7 @@ function checkParameters(
     report(
       module,
       "NEED_PARAMETERS_INVALID",
-      `Need '${need.name}': parameters do not satisfy need type '${need.kind}' — ` +
+      `Need '${need.name}': parameters do not satisfy need type ${quotedNeedType(need)} — ` +
         `${issue.path ? `at '${issue.path}': ` : ""}${issue.message}.`,
       { path: issue.path ? `${path}.${issue.path}` : path },
     );
@@ -986,7 +992,7 @@ function checkConstraints(
       report(
         module,
         "NEED_PARAMETERS_INVALID",
-        `Need '${need.name}' states a version, but need type '${need.kind}' is not versioned ` +
+        `Need '${need.name}' states a version, but need type ${quotedNeedType(need)} is not versioned ` +
           `(it declares no 'version: semver'). Drop 'version:'.`,
         { path },
       );
@@ -1023,7 +1029,7 @@ function checkConstraints(
         module,
         "NEED_PARAMETERS_INVALID",
         `Need '${need.name}': feature ${JSON.stringify(feature)} is not one need type ` +
-          `'${need.kind}' lists. Features: ${list(listed)}.`,
+          `${quotedNeedType(need)} lists. Features: ${list(listed)}.`,
         { path: `${path}[${i}]` },
       );
     });
@@ -1058,7 +1064,7 @@ function checkEnvBindings(
     report(
       module,
       "NEED_FIELD_UNDECLARED",
-      `Need '${need.name}': 'env:' binds field '${field}', which need type '${need.kind}' does ` +
+      `Need '${need.name}': 'env:' binds field '${field}', which need type ${quotedNeedType(need)} does ` +
         `not declare. Fields: ${list(Object.keys(shape.fields))}.`,
       { path: `${path}.${field}` },
     );
@@ -1069,7 +1075,7 @@ function checkEnvBindings(
     module,
     "NEED_SLOT_MISMATCH",
     `Need '${need.name}': 'env:' does not bind ${unbound.length === 1 ? "the required field" : "the required fields"} ` +
-      `${unbound.map((f) => `'${f}'`).join(", ")} of need type '${need.kind}' — an 'env:' map ` +
+      `${unbound.map((f) => `'${f}'`).join(", ")} of need type ${quotedNeedType(need)} — an 'env:' map ` +
       `names the variable of every required field.`,
     { path },
   );
@@ -1160,6 +1166,7 @@ function fieldsFindings(
   subject: string,
   type: string,
   at: string,
+  shown: string,
 ): SupplyFinding[] {
   return fieldsFindingsHeld(
     new Map(Object.keys(written).map((key) => [key, true] as const)),
@@ -1168,6 +1175,7 @@ function fieldsFindings(
     type,
     at,
     ONE_CONFIGURATION,
+    shown,
   ).map(({ code, message, path }) => ({ code, message, path }));
 }
 
@@ -1181,6 +1189,7 @@ function fieldsFindingsHeld<T>(
   type: string,
   at: string,
   logic: NeedLogic<T>,
+  shown: string,
 ): (SupplyFinding & { held: T })[] {
   const out: (SupplyFinding & { held: T })[] = [];
   for (const [key, held] of keys) {
@@ -1188,7 +1197,7 @@ function fieldsFindingsHeld<T>(
     out.push({
       code: "NEED_FIELD_UNDECLARED",
       message:
-        `${subject}: field '${key}' is not declared by need type '${type}'. Fields: ` +
+        `${subject}: field '${key}' is not declared by need type ${shown}. Fields: ` +
         `${list(Object.keys(shape.fields))}.`,
       path: `${at}.${key}`,
       held,
@@ -1202,7 +1211,7 @@ function fieldsFindingsHeld<T>(
       code: "NEED_SLOT_MISMATCH",
       message:
         `${subject} does not yield ${missing.length === 1 ? "the required field" : "the required fields"} ` +
-        `${missing.map((f) => `'${f}'`).join(", ")} of need type '${type}' — a fulfilment is every ` +
+        `${missing.map((f) => `'${f}'`).join(", ")} of need type ${shown} — a fulfilment is every ` +
         `required field of its type.`,
       path: at,
       held: atom,
@@ -1228,10 +1237,11 @@ export function fieldSupplyFindings(
   path: string,
   parameters?: unknown,
   hostPathSubject: string = subject,
+  shown: string = quoteKind(type),
 ): SupplyFinding[] {
-  const out = fieldsFindings(fields, shape, subject, type, path);
+  const out = fieldsFindings(fields, shape, subject, type, path, shown);
   out.push(
-    ...generatedValueFindings(fields, shape, subject, type, path, parameters, (field) => `field '${field}'`),
+    ...generatedValueFindings(fields, shape, subject, type, path, parameters, (field) => `field '${field}'`, shown),
   );
   for (const [field, written] of Object.entries(fields)) {
     const schema = shape.fields[field];
@@ -1280,7 +1290,7 @@ export function fieldSupplyFindings(
     out.push({
       code: "SCHEMA_VIOLATION",
       message:
-        `${subject}: field '${field}' does not match need type '${type}' — ` +
+        `${subject}: field '${field}' does not match need type ${shown} — ` +
         `${issue.message.replace(/^\/\s*/, "")}.`,
       path: `${path}.${field}`,
     });
@@ -1302,6 +1312,7 @@ export function generatedValueFindings(
   path: string,
   parameters: unknown,
   describe: (field: string) => string,
+  shown: string = quoteKind(type),
 ): SupplyFinding[] {
   if (!isGeneratedSecretType(type)) return [];
   const filled = needParametersWithDefaults(shape, parameters);
@@ -1312,7 +1323,7 @@ export function generatedValueFindings(
     if (!rule) continue;
     out.push({
       code: "NEED_VALUE_INVALID",
-      message: `${subject} (type '${type}'): ${describe(field)} ${rule}.`,
+      message: `${subject} (type ${shown}): ${describe(field)} ${rule}.`,
       path: `${path}.${field}`,
     });
   }
@@ -1332,6 +1343,7 @@ export function fulfilmentValueFindings(
   path: string,
   parameters: unknown,
   source: string,
+  shown: string = quoteKind(type),
 ): SupplyFinding[] {
   const written = (fulfilment as Record<string, unknown>).fields;
   if (!written || typeof written !== "object" || Array.isArray(written)) return [];
@@ -1343,6 +1355,7 @@ export function fulfilmentValueFindings(
     path,
     parameters,
     (field) => `'${source}' field '${field}'`,
+    shown,
   ).map((finding) => ({ ...finding, path }));
 }
 
@@ -1497,7 +1510,7 @@ function checkSupply(
         module,
         "NEED_SLOT_MISMATCH",
         `Import '${imp.alias}': need '${key}' must be a '!ref' to a need or fulfilment this ` +
-          `module declares, or a map of the fields of need type '${need.kind}'.`,
+          `module declares, or a map of the fields of need type ${quotedNeedType(need)}.`,
         { ...anchor, path },
       );
       continue;
@@ -1508,7 +1521,7 @@ function checkSupply(
         report(
           module,
           "NEED_ROOT_SUPPLY_REQUIRED",
-          `Import '${imp.alias}': need '${key}' is of type '${need.type}', which is supplied only ` +
+          `Import '${imp.alias}': need '${key}' is of type ${quotedNeedType(need)}, which is supplied only ` +
             `through a root need forwarded whole, so it cannot be supplied field by field. ` +
             `Declare a need of the type in this module and supply it whole: ` +
             `'needs: { ${key}: !ref <that need> }'.`,
@@ -1524,6 +1537,7 @@ function checkSupply(
         path,
         need.parameters,
         `Telo.Import/${imp.alias}: the imported library's need '${key}'`,
+        quotedNeedType(need),
       )) {
         report(module, finding.code, finding.message, { ...anchor, path: finding.path });
       }
@@ -1537,8 +1551,8 @@ function checkSupply(
       report(
         module,
         "REFERENCE_KIND_MISMATCH",
-        `Import '${imp.alias}': need '${key}' is need type '${need.type}', and '${source}' is ` +
-          `'${suppliedKind}' (resolved: '${suppliedType}'). A need is supplied by a need or ` +
+        `Import '${imp.alias}': need '${key}' is need type ${quotedNeedType(need)}, and '${source}' is ` +
+          `${quoteKind(suppliedType, undefined, suppliedKind)}. A need is supplied by a need or ` +
           `fulfilment of its own type.`,
         { ...anchor, path, held },
       );
@@ -2061,7 +2075,7 @@ function moduleUnit(
     }
     if (isNeedTypeDoc(m)) needTypes.push(m);
     if (isKindDocument(m)) {
-      otherNames.set(declared, `${m.kind} '${declared}'`);
+      otherNames.set(declared, `${printedKindOf(m)} '${declared}'`);
       const entries = templateBodyEntries(m);
       const holder = { name: declared, kind: m.kind as string, manifest: m };
       const siblings = new Set(

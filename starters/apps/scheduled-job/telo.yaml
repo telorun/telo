@@ -39,7 +39,6 @@ imports:
   Schedule: ../../../modules/scheduler
   Lease: ../../../modules/lease
   KvStore: ../../../modules/kv-store-memory
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
   Fs: ../../../modules/fs
   Run: ../../../modules/run
@@ -103,7 +102,7 @@ connection: !ref db
 tables:
   - !ref jobRuns
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref db
 ---
@@ -185,7 +184,7 @@ when: !cel "variables.scheduleEnabled"
 invoke: !ref runExclusively
 inputs: { key: scheduled-job, holder: schedule, inputs: {} }
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: recentRuns }
 connection: !ref db
 outputType:

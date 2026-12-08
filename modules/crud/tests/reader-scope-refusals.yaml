@@ -25,4 +25,4 @@ source: ./__fixtures__/reader-scope/wrong-type/telo.yaml
 expect:
   errors:
     - code: CEL_TYPE_ERROR
-      message: "returns 'int' but the inline Crud.Reader's declared inputType expects 'string'"
+      message: "returns 'int' but the inline Crud.Reader (CRUD.Reader)'s declared inputType expects 'string'"

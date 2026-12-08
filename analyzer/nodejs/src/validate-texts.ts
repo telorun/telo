@@ -123,6 +123,7 @@ import {
 import { textParametersOf, type LibraryTextParameter } from "./text-parameter.js";
 import { importTextParameters } from "./import-inputs.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -266,7 +267,7 @@ function diagnostic(
     severity,
     code,
     source: SOURCE,
-    message: `${manifest.kind}/${manifest.metadata?.name}: ${message}`,
+    message: `${printedKindOf(manifest)}/${manifest.metadata?.name}: ${message}`,
     data: {
       resource: { kind: manifest.kind, name: manifest.metadata?.name },
       filePath: (manifest.metadata as { source?: string } | undefined)?.source,

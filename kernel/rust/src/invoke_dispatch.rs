@@ -26,7 +26,7 @@ pub fn invoke(
         let mut err = settle_display_message(
             err,
             &instance.definition.declared_display_messages,
-            &format!("{} '{}'", instance.kind, instance.name),
+            &format!("{} '{}'", instance.shown_kind, instance.name),
         );
         record_dispatch_exit(&mut err, instance, caller);
         err
@@ -34,7 +34,7 @@ pub fn invoke(
 }
 
 fn dispatch(instance: &ResourceInstance, inputs: &Value) -> Result<Value, KernelError> {
-    let target = format!("{}/{}", instance.kind, instance.name);
+    let target = format!("{}/{}", instance.shown_kind, instance.name);
     let prepared = instance.contract.prepare_inputs(inputs, &target)?;
     let host = host_vtable();
     let result = instance.handle.invoke(&prepared, &host)?;

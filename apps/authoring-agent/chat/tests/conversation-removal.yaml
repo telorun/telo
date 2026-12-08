@@ -43,9 +43,7 @@ imports:
   HttpClient: ../../../../modules/http-client
   Sse: ../../../../modules/sse-codec
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
-  RecordStream: ../../../../modules/record-stream
   RecordStreamSql: ../../../../modules/record-stream-sql
   Timer: ../../../../modules/timer
   Assert: ../../../../modules/assert
@@ -239,7 +237,7 @@ with:
   - kind: SQLite.Connection
     metadata: { name: agentDb }
     file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-  - kind: Sql.Query
+  - kind: SQLite.Query
     metadata: { name: agentQuery }
     connection: !ref agentDb
 steps:
@@ -278,7 +276,7 @@ with:
   - kind: SQLite.Connection
     metadata: { name: agentDb }
     file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-  - kind: Sql.Query
+  - kind: SQLite.Query
     metadata: { name: agentQuery }
     connection: !ref agentDb
 steps:
@@ -826,15 +824,15 @@ kind: SQLite.Connection
 metadata: { name: libraryDb }
 file: !cel "variables.libraryScratch.joinPath('state').joinPath('agent.sqlite')"
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: libraryCommand }
 connection: !ref libraryDb
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: libraryQuery }
 connection: !ref libraryDb
 ---
-kind: RecordStream.Journal
+kind: RecordStreamSql.Journal
 metadata: { name: libraryJournal }
 store:
   kind: RecordStreamSql.JournalStore
@@ -842,15 +840,15 @@ store:
   table: turn_journal
 markerRetention: 1h
 ---
-kind: RecordStream.JournalClaim
+kind: RecordStreamSql.JournalClaim
 metadata: { name: libraryClaim }
 journal: !ref libraryJournal
 ---
-kind: RecordStream.JournalSink
+kind: RecordStreamSql.JournalSink
 metadata: { name: librarySink }
 journal: !ref libraryJournal
 ---
-kind: RecordStream.JournalRead
+kind: RecordStreamSql.JournalRead
 metadata: { name: libraryRead }
 journal: !ref libraryJournal
 ---

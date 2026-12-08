@@ -1,0 +1,5 @@
+units:
+  modules/alerting-sqlite: Added
+body: "The module marks its `alerting` and `alerting-sql` imports `reexport: true` in
+  place of hand-written `Alerting.*` export entries; one import still gives the manager,
+  its operations, receivers, time intervals, escalation, shapes and events."

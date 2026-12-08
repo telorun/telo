@@ -167,6 +167,10 @@ exports:
 Re-export is transitive to any depth, and every hop resolves to the **same
 instance** — not a copy.
 
+A library implementing a contract (a store over a SQL engine) does not list the
+contract's kinds by hand: it marks the import `reexport: true`. See
+[Re-exporting a contract](/extend/library-exports).
+
 ### One router, mounted twice
 
 An exported instance is one resource, so an importer can mount it in as many

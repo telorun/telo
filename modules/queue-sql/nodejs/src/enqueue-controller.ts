@@ -4,7 +4,7 @@ import { ZonedEnqueue } from "./zoned-enqueue.js";
 
 export function register(): void {}
 
-/** QueueSql.Enqueue — `Queue.Enqueue` inside the caller's transaction. */
+/** QueueSql.TransactionalEnqueue — `Queue.Enqueue` inside the caller's transaction. */
 export async function create(
   resource: Parameters<typeof Enqueue.create>[0],
   ctx: ResourceContext,

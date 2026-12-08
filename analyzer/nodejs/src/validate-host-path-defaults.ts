@@ -2,6 +2,7 @@ import { hostAnchorOf, isAbsoluteHostPath, valueTypeOf, type ResourceManifest } 
 import { isHoistedFragmentDefKey } from "./manifest-schemas.js";
 import { hostPathRelativeMessage } from "./value-type-keyword.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -65,7 +66,7 @@ function hostPathDefaults(
         code: "HOST_PATH_RELATIVE",
         source: SOURCE,
         message:
-          `${manifest.kind}/${name}: default '${value}' at '${path}' ` +
+          `${printedKindOf(manifest)}/${name}: default '${value}' at '${path}' ` +
           `${hostPathRelativeMessage(valueTypeOf(schema)!)}. ${why}`,
         data: {
           resource: { kind: manifest.kind, name },

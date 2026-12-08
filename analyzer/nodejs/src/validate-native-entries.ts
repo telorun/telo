@@ -5,6 +5,7 @@ import { moduleDocumentClaims } from "./module-file-claims.js";
 import { describeClaim, nativeClaimConflicts } from "./module-named-files.js";
 import { readNativeEntries, type NativeEntry } from "./native-entries.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -35,7 +36,7 @@ export function validateNativeEntries(
         : name === undefined || entryModules.has(name));
     if (!owned) continue;
 
-    const label = `${manifest.kind}/${name ?? "(unnamed)"}`;
+    const label = `${printedKindOf(manifest)}/${name ?? "(unnamed)"}`;
     const report = (code: string, path: string, message: string) =>
       out.push({
         severity: DiagnosticSeverity.Error,

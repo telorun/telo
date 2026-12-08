@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Fixed
+body: The primer names the transactional outbox kinds `QueueSql.TransactionalEnqueue` /
+  `QueueSql.TransactionalEnqueueMany`, renamed from `QueueSql.Enqueue` / `EnqueueMany`.

@@ -169,7 +169,7 @@ inputs:
 kind: Domain.Handler
 metadata: { name: enqueuePurge }
 event: !ref Metrics.PointsPurged
-invoke: { kind: QueueSql.Enqueue, queue: !ref purgeOutbox }
+invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref purgeOutbox }
 inputs:
   id: !interpolate "${{ event.tier }}-${{ event.points }}"
   message: { tier: !cel "event.tier", points: !cel "event.points" }

@@ -50,7 +50,7 @@ requires:
   # 0.117.0: the database is a `needs:` entry of the application, a key an older
   # analyzer refuses on a `Telo.Application`, and `postgres@0.9.0` opens a
   # connection over it.
-  telo: ">=0.144.0"
+  telo: ">=unreleased"
 imports:
   Http: ../../modules/http-server
   Sql: ../../modules/sql
@@ -156,7 +156,7 @@ variables:
   # due exactly once — the whole-registry re-ingest control, and what a change to
   # what ingest EXTRACTS is deployed with. Per-version and per-module re-ingest
   # is a write to `version_ingest.ingest_rev` instead; see the README.
-  ingestRev: { env: INGEST_REV, type: integer, default: 13 }
+  ingestRev: { env: INGEST_REV, type: integer, default: 14 }
   # Where the built-in vocabulary is published — one version per telo release,
   # the module every `Telo.<Kind>` names. Registered on every boot, so a
   # deployment tracks it whatever SEED_REFS says, and the one ref a
@@ -1208,7 +1208,10 @@ entries:
       `deprecated` when they apply (a kind is marked when it or its module
       is deprecated; `replacedBy.kind` is absent when only a module is named) — so a search for a backend lands on the
       contract to declare and the backends to choose from; `category`,
-      `publisher` and `runtime` filter each hit on its own row.
+      `publisher` and `runtime` filter each hit on its own row. A kind or
+      instance hit carries `reexportedBy: [{ ref, name }]` when backends
+      re-export it: import the backend you chose and write the kind under its
+      alias, not the contract's module.
       Follow up with `get_kinds` for the exact schemas of the kinds you chose.
     argumentsSchema:
       type: object
@@ -1352,6 +1355,11 @@ entries:
       one: each document then keeps `base:`, `controllers:` and its template
       body, and the parent of a `base:` kind is returned too — where an
       expression named in a runtime error is usually written.
+      A kind a backend re-exports is answered under the backend's own ref and
+      import line, after `# <Kind>: re-exported from <Owner> (<ref>@<version>)`
+      (suffixed `, definition not indexed` while that version is not indexed);
+      on a contract's kind, `# <Kind>: re-exported by <Name> (<ref>)` names the
+      backends through which to write it.
     argumentsSchema:
       type: object
       properties:
@@ -1582,7 +1590,10 @@ entries:
       the `replacedBy` kind, or when only a `ref` is named (the module is
       superseded) a non-deprecated row of that module, never a deprecated one.
       Call it
-      once per abstract you chose, in one turn, to pick a backend.
+      once per abstract you chose, in one turn, to pick a backend. A row's
+      `reexportsFrom: [{ ref, name }]` names the modules the backend re-exports
+      from: the kinds of the contract's operations are written under the
+      backend's alias, with no import of those modules.
     argumentsSchema:
       type: object
       properties:

@@ -16,9 +16,7 @@ metadata:
     execution-zone diagnostic can be seen rather than described.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
-imports:
-  Sql: ../../modules/sql
-  SQLite: ../../modules/sqlite
+imports: { SQLite: ../../modules/sqlite }
 targets:
   - !ref payout
 ---
@@ -26,7 +24,7 @@ kind: SQLite.Connection
 metadata: { name: db }
 file: ":memory:"
 ---
-kind: Sql.Transaction
+kind: SQLite.Transaction
 metadata: { name: transferTx }
 connection: !ref db
 steps: !ref transferWrites
@@ -44,7 +42,7 @@ steps:
     inputs:
       sql: !sql "UPDATE accounts SET balance_cents = balance_cents - ${{ inputs.amountCents }} WHERE id = 1"
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: moveMoney }
 transaction: !ref transferTx
 ---

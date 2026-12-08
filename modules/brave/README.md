@@ -23,6 +23,8 @@ paging with an opaque cursor over Brave's first ten pages.
 | --- | --- |
 | `Brave.WebSearchEngine` | Search the web through the Brave API. |
 
+The contract's request and result shapes are re-exported (`Brave.Query`, `Brave.Results`), so typing a search call needs no import of `web-search`.
+
 ## Example
 
 The API key is a credential on the HTTP client the engine is reached through:

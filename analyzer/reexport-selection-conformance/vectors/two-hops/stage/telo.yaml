@@ -1,0 +1,31 @@
+kind: Telo.Library
+metadata: { name: AcmeStaged, version: 1.0.0 }
+imports: { Base: ../base }
+exports: { kinds: [Trail, Plan, Phase, Restart] }
+---
+kind: Telo.Abstract
+metadata: { name: Trail }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Plan }
+capability: Telo.Invocable
+extends: Base.Batch
+schema:
+  type: object
+  properties: { trail: { x-telo-ref: { kind: Self.Trail, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Phase }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { trail: { x-telo-ref: { kind: Self.Trail, use: dependency } } }
+---
+# Joins through the plan, which joined through the trail.
+kind: Telo.Definition
+metadata: { name: Restart }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { plan: { x-telo-ref: { kind: Self.Plan, use: call } } }

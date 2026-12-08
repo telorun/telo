@@ -281,6 +281,54 @@ steps:
           layers: [{ role: sbom, blob: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", integrity: "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }]
         integrity: sha256-Lq3J8nR2xT5mL9cK1wF7hD4pZ6sA0eY2uG8bN3iQ5oE
         runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+      oci://example.test/queue@0.6.0:
+        ref: oci://example.test/queue@0.6.0
+        cacheKey: oci/example.test/queue/0.6.0/telo.yaml
+        manifest: !include-text reexport-queue-0.6.0.yaml
+        integrity: sha256-Rxqueue060aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+        reexports: []
+      oci://example.test/queue-sql@0.6.0:
+        ref: oci://example.test/queue-sql@0.6.0
+        cacheKey: oci/example.test/queue-sql/0.6.0/telo.yaml
+        manifest: !include-text reexport-queue-sql-0.6.0.yaml
+        integrity: sha256-Rxqueuesql060aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+        reexports: []
+      oci://example.test/queue-pg@0.7.0:
+        ref: oci://example.test/queue-pg@0.7.0
+        cacheKey: oci/example.test/queue-pg/0.7.0/telo.yaml
+        manifest: !include-text reexport-queue-pg-0.7.0.yaml
+        integrity: sha256-Rxqueuepg070aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+        reexports:
+          - { name: Enqueue, list: kinds, owner: { ref: "oci://example.test/queue", name: Queues, version: 0.6.0 } }
+          - { name: TransactionalEnqueue, list: kinds, owner: { ref: "oci://example.test/queue-sql", name: QueueSql, version: 0.6.0 } }
+          - { name: EnqueueItem, list: resources, owner: { ref: "oci://example.test/queue", name: Queues, version: 0.6.0 } }
+      oci://example.test/durable@1.0.0:
+        ref: oci://example.test/durable@1.0.0
+        cacheKey: oci/example.test/durable/1.0.0/telo.yaml
+        manifest: !include-text reexport-durable-1.0.0.yaml
+        integrity: sha256-Rxdurable100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+        reexports: []
+      oci://example.test/durable-local@1.0.0:
+        ref: oci://example.test/durable-local@1.0.0
+        cacheKey: oci/example.test/durable-local/1.0.0/telo.yaml
+        manifest: !include-text reexport-durable-local-1.0.0.yaml
+        integrity: sha256-Rxdurablelocal100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+        reexports:
+          - { name: Sleep, list: kinds, owner: { ref: "oci://example.test/durable", name: Durable, version: 1.0.0 } }
+      oci://example.test/journal@1.0.0:
+        ref: oci://example.test/journal@1.0.0
+        cacheKey: oci/example.test/journal/1.0.0/telo.yaml
+        manifest: !include-text reexport-journal-1.0.0.yaml
+        integrity: sha256-Rxjournal100aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        runtime: { runtimes: {}, languages: [], portable: true, kinds: [] }
+        reexports:
+          - { name: Sleep, list: kinds, owner: { ref: "oci://example.test/durable", name: Durable, version: 1.0.0 } }
+          - { name: Workflow, list: kinds, owner: { ref: "oci://example.test/durable-local", name: DurableLocal, version: 1.0.0 } }
   # What `module manifest` prints in its text form, for a module nested in an
   # artifact, keyed by its identity.
   - name: nestedManifests

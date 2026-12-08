@@ -27,7 +27,6 @@ imports:
   Fs: ../../../../modules/fs
   HttpClient: ../../../../modules/http-client
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Run: ../../../../modules/run
   Assert: ../../../../modules/assert
@@ -236,7 +235,7 @@ steps:
         - kind: SQLite.Connection
           metadata: { name: agentDb }
           file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-        - kind: Sql.Query
+        - kind: SQLite.Query
           metadata: { name: agentQuery }
           connection: !ref agentDb
         - kind: App.Instance

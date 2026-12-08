@@ -1,0 +1,34 @@
+kind: Telo.Application
+metadata:
+  name: MailResendReexportsTheMessageShape
+  version: 1.0.0
+  description: |
+    An application importing only `mail-resend` types a message with the
+    contract's `Message` shape, written under the `MailResend` alias: a complete
+    message passes, and one without a subject is refused by `telo check`.
+imports: { MailResend: ../, Assert: ../../assert }
+targets:
+  - !ref complete
+  - !ref withoutSubject
+---
+kind: Telo.Sequence
+metadata: { name: complete }
+steps:
+  - name: message
+    invoke:
+      kind: Telo.Value
+      outputType: !ref MailResend.Message
+      value: { to: ada@example.com, subject: Welcome, text: Your account is ready. }
+  - name: verdict
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.message.result"
+      expected: { to: ada@example.com, subject: Welcome, text: Your account is ready. }
+---
+kind: Assert.Manifest
+metadata: { name: withoutSubject }
+source: ./__fixtures__/message-without-subject.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: "is missing required property 'subject'"

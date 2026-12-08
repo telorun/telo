@@ -2,7 +2,7 @@
 
 `Postgres.Connection` — a PostgreSQL backend for the [`sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/sql/) module's `Sql.Connection` abstract. Backed by a `pg` connection pool and Kysely; the `sql` core itself depends on no driver.
 
-Every `sql` operation (`Sql.Query`, `Sql.Command`, `Sql.Selection`, `Sql.Transaction`) and this module's own `Schema` kind references the connection driver-agnostically via `x-telo-ref: Sql.Connection`; this module satisfies that ref.
+Every `sql` operation (`Query`, `Command`, `Selection`, `Transaction`) and this module's own `Schema` kind references the connection driver-agnostically via `x-telo-ref: Sql.Connection`; this module satisfies that ref. An application imports this module alone: the `sql` operations are re-exported, written `Postgres.Query`, `Postgres.Command`, `Postgres.Selection` and `Postgres.Transaction`.
 
 ## Usage
 
@@ -12,7 +12,6 @@ An application asks for the database it needs and connects over that need:
 kind: Telo.Application
 metadata: { name: Shop, version: 1.0.0 }
 imports:
-  Sql: oci://ghcr.io/telorun/sql@0.13.0
   Postgres: oci://ghcr.io/telorun/postgres@0.9.0
 needs:
   databaseAccess:
@@ -26,7 +25,7 @@ metadata: { name: Db }
 access: !ref databaseAccess
 pool: { min: 2, max: 20, idleTimeoutMs: 10000 }
 ---
-kind: Sql.Query
+kind: Postgres.Query
 metadata: { name: GetUser }
 connection: !ref Db
 inputs:
@@ -249,8 +248,8 @@ the driver returns exactly that type. Six do not today:
 A consumer typed from the projection refuses such a value with its own contract
 error rather than pass on something its contract does not describe, so a column
 of one of these classes cannot be a graph node's key or a relationship's
-endpoint, and a typed read of one as a property fails the same way. `Sql.Query`
-and `Sql.Command` return rows as the driver hands them over and are unaffected;
+endpoint, and a typed read of one as a property fails the same way. `Postgres.Query`
+and `Postgres.Command` return rows as the driver hands them over and are unaffected;
 cast in the statement (`::int`, `::text`) where a typed consumer needs the
 projected type.
 

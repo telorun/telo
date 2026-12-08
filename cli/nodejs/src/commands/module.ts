@@ -36,11 +36,12 @@ import {
   moduleRuntimeReport,
   nativeReach,
 } from "../controller-runtime.js";
-import { loadAnalyzedGraph, printRefusals } from "../analyzed-graph.js";
+import { loadAnalyzedGraph, loadCheckedGraph, printRefusals } from "../analyzed-graph.js";
 import { createLogger, type Logger } from "../logger.js";
 import { outErrLine, outLine, output } from "../output.js";
 import { fetchManifestHash } from "../manifest-hash.js";
 import { findModuleDoc } from "./manifest-imports.js";
+import { readLibraryReexports, readsImportClosure, type ReexportEntry } from "../library-reexports.js";
 import { composeModuleDocument } from "../bill-of-materials/composed-document.js";
 import { SBOM_INCOMPLETE } from "../bill-of-materials/incomplete-records.js";
 import { describeUnattributed, readArtifactBillOfMaterials } from "../bundle/module-bill-of-materials.js";
@@ -416,6 +417,11 @@ export interface ManifestJsonPayload {
    *  each with the configurations requiring it, and the dimensions those are
    *  keyed by; `null` for a library. No secret's value is ever carried. */
   application: ApplicationContract | null;
+  /** Every kind (`list: kinds`) and shape or instance (`list: resources`) a
+   *  library re-exports, computed through a `reexport: true` import or written
+   *  as an `Alias.Name` export, each with the module declaring it; `[]` when it
+   *  re-exports nothing. Absent for an Application and the built-in vocabulary. */
+  reexports?: ReexportEntry[];
 }
 
 /**
@@ -436,6 +442,23 @@ export async function analysedRequirements(ref: string, log: Logger): Promise<Co
   return requirements;
 }
 
+/**
+ * A library's re-exports, from its import closure loaded as an Application's is.
+ * Undefined when the closure does not load: the refusal is printed on stderr and
+ * `process.exitCode` is set, so the command prints no payload.
+ */
+export async function loadedReexports(ref: string, log: Logger): Promise<ReexportEntry[] | undefined> {
+  const loaded = await loadCheckedGraph(ref, log);
+  if (!loaded) return undefined;
+  try {
+    return readLibraryReexports(loaded.graph);
+  } catch (err) {
+    output().errLine(`${log.err.error("error")}  ${err instanceof Error ? err.message : String(err)}`);
+    process.exitCode = 1;
+    return undefined;
+  }
+}
+
 /** Build the `--json` payload for an already-resolved manifest — undefined
  *  when the manifest is an Application whose analysis refused it, which
  *  `requirementsOf` has reported (an Application's contract is a verdict over
@@ -452,6 +475,7 @@ export async function buildManifestJsonPayload(
   text: string,
   log: Logger,
   requirementsOf: () => Promise<ContractRequirements | undefined>,
+  reexportsOf: () => Promise<ReexportEntry[] | undefined> = () => loadedReexports(ref, log),
 ): Promise<ManifestJsonPayload | undefined> {
   // A local module has neither: no cache location, and no transport whose
   // verification a pin would be checked against.
@@ -467,6 +491,11 @@ export async function buildManifestJsonPayload(
     migrateManifests({ source: ref, manifests: [moduleDoc as ResourceManifest] });
     application = readApplicationContract(moduleDoc, requirements);
   }
+  let reexports: ReexportEntry[] | undefined;
+  if (!builtins && moduleDoc?.kind === "Telo.Library") {
+    reexports = readsImportClosure(moduleDoc) ? await reexportsOf() : [];
+    if (!reexports) return undefined;
+  }
   return {
     ref,
     cacheKey: local ? null : cacheKeyForRef(ref, text),
@@ -474,6 +503,7 @@ export async function buildManifestJsonPayload(
     integrity: local ? null : await integrityForRef(ref, log),
     runtime: builtins ? null : extractKindRuntimes(docs, log),
     application,
+    ...(reexports ? { reexports } : {}),
   };
 }
 

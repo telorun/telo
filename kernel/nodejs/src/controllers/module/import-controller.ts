@@ -16,6 +16,8 @@ import {
   exportDuplicateSentence,
   parseExportEntry,
   readLibraryLifecycle,
+  reexportDuplicateCode,
+  reexportDuplicateSentence,
   readNeeds,
   readResourceInputs,
   readSuppliedNeeds,
@@ -25,6 +27,7 @@ import {
   isResolvedReference,
   runtimeCodeOf,
   moduleLangOf,
+  quoteKind,
   textParametersOfBlock,
 } from "@telorun/analyzer";
 import type { AnalysisDiagnostic, OwnValuePositions, ParsedExportEntry } from "@telorun/analyzer";
@@ -545,8 +548,14 @@ export async function create(
   // manifests can no longer gain an `exports.kinds` block, stay importable. Flipping this
   // to a gated `[]` makes kinds private by default and is a breaking change for every such
   // version; it needs the ecosystem republished with explicit exports first.
+  // The entries its `reexport: true` imports bring join both tables, keeping each
+  // owner's kind identity; they gate nothing a library without `exports.kinds` declares.
+  const computed = scope.reexports.entries;
   const declaredKinds = moduleManifest.exports?.kinds as string[] | undefined;
-  const kindEntries = (declaredKinds ?? []).map(parseExportEntry);
+  const kindEntries = [
+    ...(declaredKinds ?? []).map(parseExportEntry),
+    ...computed.filter((e) => e.list === "kinds").map((e) => ({ name: e.name, alias: e.alias })),
+  ];
   const exportedKindSuffixes =
     declaredKinds === undefined ? undefined : kindEntries.map((k) => k.name);
   // `exports.resources` entries are a bare name (`Db`, a locally-owned export) or a dotted
@@ -562,6 +571,9 @@ export async function create(
     }
     return parseExportEntry(e);
   });
+  exportEntries.push(
+    ...computed.filter((e) => e.list === "resources").map((e) => ({ name: e.name, alias: e.alias })),
+  );
   const exportedResourceNames = exportEntries.map((e) => e.name);
   for (const name of exportedResourceNames) {
     if (name === "variables" || name === "secrets") {
@@ -577,6 +589,13 @@ export async function create(
     throw new RuntimeError(
       `ERR_${exportDuplicateCode(duplicate)}`,
       `Library '${targetModule}' exports.${duplicate.list}[${duplicate.index}]: ${exportDuplicateSentence(duplicate)}`,
+    );
+  }
+  const [reexportDuplicate] = scope.reexports.duplicates;
+  if (reexportDuplicate) {
+    throw new RuntimeError(
+      `ERR_${reexportDuplicateCode(reexportDuplicate)}`,
+      `Library '${targetModule}' imports.${reexportDuplicate.entry.alias}: ${reexportDuplicateSentence(reexportDuplicate)}`,
     );
   }
   /** Build this library's resources and its export tables — the work an
@@ -1177,6 +1196,7 @@ function bindNeedSupplies(
   }
   for (const need of needs) {
     const type = libraryRegistry.resolveKind(need.kind) ?? need.kind;
+    const shownType = quoteKind(type, undefined, need.kind);
     const shape = needTypeOf(libraryRegistry.resolveDefinition(type));
     if (!shape) {
       throw new RuntimeError(
@@ -1206,7 +1226,7 @@ function bindNeedSupplies(
       }
       throw new RuntimeError(
         "ERR_NEED_UNMET",
-        `Need '${path.join(".")}' (type '${type}', declared by module '${targetModule}') is ` +
+        `Need '${path.join(".")}' (type ${shownType}, declared by module '${targetModule}') is ` +
           `required and nothing supplies it. Supply it at the import ('needs: { ${need.name}: … }'), ` +
           `or mark it 'optional: true'.`,
       );
@@ -1227,8 +1247,9 @@ function bindNeedSupplies(
       if (supply.fulfilment.type !== type) {
         throw new RuntimeError(
           "ERR_REFERENCE_KIND_MISMATCH",
-          `Import '${alias}': need '${need.name}' is need type '${type}', and '${supply.source}' ` +
-            `is '${supply.fulfilment.type}'.`,
+          `Import '${alias}': need '${need.name}' is need type ` +
+            `${quoteKind(type, ctx.moduleContext as ModuleContext)}, and '${supply.source}' ` +
+            `is ${quoteKind(supply.fulfilment.type, ctx.moduleContext as ModuleContext)}.`,
         );
       }
       refuseGeneratedValue(
@@ -1238,6 +1259,7 @@ function bindNeedSupplies(
         need.parameters,
         supply.fulfilment.fields,
         (field) => `'${supply.source}' field '${field}'`,
+        shownType,
       );
       out.set(need.name, { manifest, fulfilment: supply.fulfilment });
       continue;
@@ -1247,7 +1269,7 @@ function bindNeedSupplies(
       throw new RuntimeError(
         "ERR_NEED_FIELD_UNDECLARED",
         `Import '${alias}': need '${need.name}': field '${key}' is not declared by need type ` +
-          `'${type}'. Fields: ${Object.keys(shape.fields).join(", ") || "(none)"}.`,
+          `${shownType}. Fields: ${Object.keys(shape.fields).join(", ") || "(none)"}.`,
       );
     }
     const missing = shape.required.filter((field) => supply.values[field] === undefined);
@@ -1255,7 +1277,7 @@ function bindNeedSupplies(
       throw new RuntimeError(
         "ERR_NEED_SLOT_MISMATCH",
         `Import '${alias}': need '${need.name}' does not yield the required field(s) ` +
-          `${missing.map((f) => `'${f}'`).join(", ")} of need type '${type}'.`,
+          `${missing.map((f) => `'${f}'`).join(", ")} of need type ${shownType}.`,
       );
     }
     // A field of a type with members (a URL) reads its text, or an object of its
@@ -1286,7 +1308,7 @@ function bindNeedSupplies(
     } catch (err) {
       throw new RuntimeError(
         "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED",
-        `Import '${alias}': need '${need.name}' does not match need type '${type}': ` +
+        `Import '${alias}': need '${need.name}' does not match need type ${shownType}: ` +
           `${err instanceof Error ? err.message : String(err)}`,
       );
     }
@@ -1297,6 +1319,7 @@ function bindNeedSupplies(
       need.parameters,
       values,
       (field) => `field '${field}'`,
+      shownType,
     );
     if (type === DURABLE_DIRECTORY_TYPE) {
       refuseUnusableDirectories([

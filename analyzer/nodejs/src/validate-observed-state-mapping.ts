@@ -14,6 +14,7 @@ import {
 import { templateBodies } from "./template-body.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { reportsFromInit } from "./validate-observed-state.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -41,7 +42,7 @@ export function validateObservedStateMapping(
     if (!name || !isEntryOwned(m, rootModules)) continue;
     const filePath = (m.metadata as { source?: string } | undefined)?.source;
     const resource = { kind: m.kind, name };
-    const label = `${m.kind}/${name}`;
+    const label = `${printedKindOf(m)}/${name}`;
     const definition = m as unknown as ResourceDefinition;
 
     const facts = observedStateFactsOf(definition, resolveDef);

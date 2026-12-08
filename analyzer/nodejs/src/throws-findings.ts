@@ -89,6 +89,7 @@ import {
   type ThrowsPlacement,
 } from "./validate-throws-coverage.js";
 import type { DeadBranchRun, WorldReader } from "./world-reader.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 type Key = string | number;
 type Keys = readonly Key[];
@@ -932,9 +933,14 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
     // --- Findings -----------------------------------------------------------------
     const found: { held: T; render: Found<T>["render"]; rank: number[] }[] = [];
     /** Where a run's own finding about node `id` stands, at `path` of it. */
-    const ownPlace = (id: string, path: string, read: WorldReader<T>): ThrowsPlacement => {
+    const ownPlace = (id: string, path: string, read: WorldReader<T>): ThrowsPlacement & { kindLabel: string } => {
       const { kind, name, manifest } = graph.identityBy(id, read);
-      return { resource: { kind, name }, filePath: (manifest.metadata as { source?: string } | undefined)?.source, path };
+      return {
+        resource: { kind, name },
+        filePath: (manifest.metadata as { source?: string } | undefined)?.source,
+        path,
+        kindLabel: printedKindOf(manifest),
+      };
     };
     const placed = (id: string, keys: Keys, read: WorldReader<T>, suffix = ""): ThrowsPlacement => {
       // A list a run judges absent is named where it would be written.
@@ -1134,7 +1140,7 @@ export function throwsFindings(inputs: ThrowsInputs): PassTable {
               return about(
                 id,
                 collectCelStrings(retryAfter.value, place.path).flatMap((entry) =>
-                  checkCelChainAgainstDataSchema(entry, dataSchema, place.resource, place.filePath, env),
+                  checkCelChainAgainstDataSchema(entry, dataSchema, place.resource, place.filePath, env, place.resource, place.kindLabel),
                 ),
               );
             },

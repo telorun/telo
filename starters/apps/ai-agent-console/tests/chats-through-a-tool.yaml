@@ -11,7 +11,6 @@ metadata:
 imports:
   Run: ../../../../modules/run
   App: ../../../../modules/app
-  Channel: ../../../../modules/channel
   Http: ../../../../modules/http-server
   Assert: ../../../../modules/assert
 variables:
@@ -121,11 +120,11 @@ with:
     secrets: { openaiApiKey: not-a-real-key }
     # It blocks on its first prompt, so its targets never all finish dispatching.
     awaitStart: false
-  - kind: Channel.ReadUntil
+  - kind: App.ReadUntil
     metadata: { name: read }
     channel: !ref app
     timeout: "15s"
-  - kind: Channel.SendLine
+  - kind: App.SendLine
     metadata: { name: send }
     channel: !ref app
 targets:

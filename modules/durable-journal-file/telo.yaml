@@ -11,13 +11,8 @@ metadata:
     finished on disk. Single-machine storage for one process at a time, and genuinely
     durable — the development path and the production path differ in scale rather than
     in guarantee.
-requires:
-  # 0.98.0: `Journal.directory` is a `Telo.HostPath`, which an older analyzer
-  # rejects as X_TELO_TYPE_UNKNOWN.
-  # 0.121.0: `Journal.directory` declares `entry: directory`, which 0.120.1 rejects as
-  # X_TELO_TYPE_ARGUMENT_UNKNOWN (verified by execution).
-  telo: ">=0.136.0"
-imports: { DurableLocal: ../durable-local }
+requires: { telo: ">=unreleased" }
+imports: { DurableLocal: { source: ../durable-local, reexport: true }, Durable: { source: ../durable, reexport: true } }
 exports: { kinds: [Journal] }
 ---
 # A file journal, and NOT a memory one.

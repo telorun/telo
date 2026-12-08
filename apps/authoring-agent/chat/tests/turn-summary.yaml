@@ -49,7 +49,6 @@ imports:
   Fs: ../../../../modules/fs
   HttpClient: ../../../../modules/http-client
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Assert: ../../../../modules/assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
@@ -297,7 +296,7 @@ steps:
   # ── a turn from before checkpoints ─────────────────────────────────────────
   - name: legacy
     invoke:
-      kind: Sql.Command
+      kind: SQLite.Command
       connection: !ref libraryDb
     inputs:
       sql: "UPDATE turns SET checkpointed = 0 WHERE turn_id = ?"

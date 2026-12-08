@@ -73,7 +73,7 @@ for (const tracing of [false, true]) {
     it("names the correlation target in the failure, not an opaque id", async () => {
       const kernel = await bootKernel(tracing);
       await expect(kernel.invoke("ZoneFixture.Enqueue.insideA", {})).rejects.toThrow(
-        /ZoneFixture\.Session 'sessionA'/,
+        /Zone\.Session \(ZoneFixture\.Session\) 'sessionA'/,
       );
       await kernel.teardown();
     });
@@ -157,7 +157,7 @@ describe("execution zones — a requirement at the schema root", () => {
     await expect(kernel.invoke("ZoneFixture.RootEnqueue.rootInsideA", {})).rejects.toMatchObject({
       code: "ERR_ZONE_REQUIRED",
       message: expect.stringMatching(
-        /no ZoneFixture\.Batch zone open on ZoneFixture\.Session 'sessionA': the root message would be written outside its batch/,
+        /no Zone\.Batch \(ZoneFixture\.Batch\) zone open on Zone\.Session \(ZoneFixture\.Session\) 'sessionA': the root message would be written outside its batch/,
       ),
     });
     await kernel.teardown();

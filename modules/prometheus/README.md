@@ -8,9 +8,11 @@ from any server that speaks it.
 - `Prometheus.Source` — a metric source reading a Prometheus-compatible server:
   see [docs/source.md](docs/source.md).
 
-One import also gives the instruments, `Record` and every query kind of
-[`metrics`](https://hub.telo.run/module/oci/ghcr.io/telorun/metrics/), so a
-metrics front end needs one import.
+Its import of [`metrics`](https://hub.telo.run/module/oci/ghcr.io/telorun/metrics/)
+is marked `reexport: true`, so one import also gives the instruments, `Record`,
+`Write`, every query kind, the `Expression` shape and the runtime's own
+instruments (`dispatchDuration`, `dispatchActive`, `sinkDropped`): a metrics
+front end needs one import.
 
 ```yaml
 imports:

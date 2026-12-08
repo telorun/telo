@@ -75,7 +75,7 @@ describe("a native function's data site", () => {
 describe("a native function in a template body", () => {
   it("is refused a sibling whose reference names a resource of the module defining the template", async () => {
     await expect(boot(path.resolve(here, "__fixtures__/callable-data-views-template"))).rejects.toThrow(
-      "CallableDataViewsTemplateLib.Read/read: holds 'peer' at 'source' as data, but 'base' is a resource of the module defining the template",
+      "Self.Read (CallableDataViewsTemplateLib.Read)/read: holds 'peer' at 'source' as data, but 'base' is a resource of the module defining the template",
     );
   });
 

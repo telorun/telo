@@ -10,11 +10,11 @@ metadata:
     Docker or Podman daemon, or a runner that serves one per session — reached
     over a unix socket or HTTP(S) with an optional bearer token. Each published
     port is bound to the engine's loopback interface.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.82.0" }
     reason: "Its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind; everything newer the module relies on arrives through its `container` import."
-imports: { Container: ../container }
+imports: { Container: { source: ../container, reexport: true } }
 exports: { kinds: [Engine] }
 ---
 # Docker.Engine — a Container.Engine over the Docker Engine API 1.41. The exact

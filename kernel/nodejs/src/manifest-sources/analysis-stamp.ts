@@ -5,7 +5,12 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import type { Logger } from "@telorun/sdk";
-import { readCacheKeyVersion, readKernelVersion, reportUndeterminableVersion } from "../runtime-versions.js";
+import {
+  readCacheKeyVersion,
+  readCheckoutFingerprint,
+  readKernelVersion,
+  reportUndeterminableVersion,
+} from "../runtime-versions.js";
 
 /**
  * Hash-keyed analysis cache: a tiny JSON sidecar under `.telo/cache/analysis/`
@@ -39,7 +44,9 @@ import { readCacheKeyVersion, readKernelVersion, reportUndeterminableVersion } f
  *  handled by baking the resolved `@telorun/analyzer` / `@telorun/kernel`
  *  package versions into the signature itself, so any pnpm/npm install
  *  that bumps either package automatically invalidates every stamp on
- *  disk. A hand-maintained integer for that purpose would silently mask
+ *  disk; in a source checkout, whose versions never move, a fingerprint of
+ *  the linked Telo packages' code does the same on every edit. A
+ *  hand-maintained integer for that purpose would silently mask
  *  newly-stricter validation until the next manifest edit. */
 const ANALYSIS_STAMP_FORMAT_VERSION = 1;
 
@@ -73,7 +80,8 @@ function analysisCacheKeyable(log?: Logger): boolean {
  *  `@telorun/kernel` and `@telorun/analyzer` versions into one content
  *  signature. Two loads of the same manifest set under the same package
  *  versions produce the same signature; any edit to any reachable file —
- *  or any pnpm/npm install that bumps the kernel or analyzer — flips it.
+ *  any pnpm/npm install that bumps the kernel or analyzer, or in a checkout
+ *  any edit to the linked Telo packages' code — flips it.
  *  This is what the kernel uses to decide whether the previous analyzer
  *  run's verdict still applies. */
 export function computeAnalysisSignature(
@@ -125,6 +133,7 @@ export function computeAnalysisSignature(
       JSON.stringify({
         kernel: KERNEL_VERSION,
         analyzer: ANALYZER_VERSION,
+        checkout: readCheckoutFingerprint() ?? null,
         ...(appKey !== undefined ? { app: appKey } : {}),
         files: entries,
       }),

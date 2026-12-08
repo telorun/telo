@@ -24,6 +24,7 @@ use crate::need_type::{is_at_or_beneath_path, need_parameters_paths};
 use crate::system_kinds::{is_module_document, APPLICATION, LIBRARY};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_requires::SourcedDocument;
+use crate::kind_spelling::printed_kind_in;
 
 /// Docs that resolve no tag outside the positions [`resolved_positions`] names: the module
 /// declarations and the dependency edges. `Telo.Definition` is deliberately absent: a
@@ -66,7 +67,7 @@ pub fn validate_include_placement(documents: &[SourcedDocument]) -> Vec<Analysis
             if is_at_or_beneath_path(path, &resolved) {
                 return;
             }
-            let subject = if name.is_empty() { kind.to_string() } else { format!("{kind}/{name}") };
+            let subject = if name.is_empty() { printed_kind_in(kind, None) } else { format!("{}/{name}", printed_kind_in(kind, None)) };
             let remedy = if embed {
                 "a file embed is resolved when the resource holding it is created. Move it onto the resource that needs the file, or read the file at runtime with a file-reading kind."
             } else {

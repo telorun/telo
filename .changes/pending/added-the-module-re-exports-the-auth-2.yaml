@@ -1,0 +1,5 @@
+units:
+  modules/auth-bearer: Added
+body: The module re-exports the `auth` contract's shapes its verifiers name
+  (`TokenPresentation`, `VerifierOutput`, …), so typing against them needs no import of
+  `auth`.

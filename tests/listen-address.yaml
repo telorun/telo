@@ -78,7 +78,7 @@ source: ./__fixtures__/listen-address/template-forward.yaml
 expect:
   errors:
     - code: PORT_LOCAL_BIND_EXPOSED
-      message: "Self.Front/front: 'port' (forwarded to Acme.Server/server's 'listen') binds '0.0.0.0' (its default, the address left unset)"
+      message: "Self.Front (TemplateForward.Front)/front: 'port' (forwarded to Acme.Server/server's 'listen') binds '0.0.0.0' (its default, the address left unset)"
   runFails: "ERR_PORT_LOCAL_BIND_EXPOSED"
 ---
 # The variable's `default:` is `0.0.0.0`; a loopback `HOST` supplied by name (the

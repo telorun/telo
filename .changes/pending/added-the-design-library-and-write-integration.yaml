@@ -1,0 +1,5 @@
+units:
+  apps/hub: Added
+body: "The design-library and write-integration-tests guides teach reexport: true: a
+  backend re-exports its contracts' selection instead of hand-listing kinds, and tests
+  import the backend alone."

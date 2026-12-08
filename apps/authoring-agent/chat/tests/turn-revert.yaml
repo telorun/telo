@@ -51,7 +51,6 @@ imports:
   HttpClient: ../../../../modules/http-client
   Stream: ../../../../modules/stream
   Shell: ../../../../modules/shell
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Assert: ../../../../modules/assert
 variables:
@@ -284,7 +283,7 @@ with:
   - kind: SQLite.Connection
     metadata: { name: legacyDb }
     file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-  - kind: Sql.Command
+  - kind: SQLite.Command
     metadata: { name: legacyCommand }
     connection: !ref legacyDb
 steps:
@@ -310,7 +309,7 @@ with:
   - kind: SQLite.Connection
     metadata: { name: stoppedDb }
     file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-  - kind: Sql.Command
+  - kind: SQLite.Command
     metadata: { name: stoppedCommand }
     connection: !ref stoppedDb
 steps:
@@ -679,7 +678,7 @@ steps:
               - kind: SQLite.Connection
                 metadata: { name: sealedDb }
                 file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-              - kind: Sql.Command
+              - kind: SQLite.Command
                 metadata: { name: sealedCommand }
                 connection: !ref sealedDb
             steps:
@@ -721,7 +720,7 @@ steps:
               - kind: SQLite.Connection
                 metadata: { name: endedDb }
                 file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-              - kind: Sql.Query
+              - kind: SQLite.Query
                 metadata: { name: endedQuery }
                 connection: !ref endedDb
             steps:
@@ -1051,7 +1050,7 @@ steps:
               - kind: SQLite.Connection
                 metadata: { name: rebootedDb }
                 file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-              - kind: Sql.Query
+              - kind: SQLite.Query
                 metadata: { name: rebootedQuery }
                 connection: !ref rebootedDb
             steps:

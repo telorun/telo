@@ -8,7 +8,9 @@ metadata: { name: runs }
 connection: !ref db
 ```
 
-Point a [`DurableLocal.Workflow`](https://hub.telo.run/module/oci/ghcr.io/telorun/durable-local/) at it and its runs survive the process *and* the machine.
+Point a `Journal.Workflow` at it and its runs survive the process *and* the machine.
+
+One import covers a durable application: this module re-exports `durable-local`'s workflow kinds (`Workflow`, `Deliver`, `Status`, `Result`, `Cancel`, `Resumer`, `Schedule`, `Resume`) and `durable`'s `Sleep`, `Await` and `Value`, so `Journal.Workflow`, `Journal.Journal` and `Journal.Sleep` are all written under the alias the journal is imported as. `Durable.Idempotent` is not re-exported — an application using it imports `durable`.
 
 ## Why a second journal, rather than options on the first
 

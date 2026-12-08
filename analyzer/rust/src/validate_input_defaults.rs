@@ -20,6 +20,7 @@ use crate::schema_validation::{schema_nesting_exceeded_message, validate_against
 use crate::types::{AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_requires::SourcedDocument;
 use crate::value_type_defaults::decode_plain_literal;
+use crate::kind_spelling::printed_kind_in;
 
 const APPLICATION: &str = "Telo.Application";
 const LIBRARY: &str = "Telo.Library";
@@ -68,6 +69,7 @@ pub fn validate_input_defaults(documents: &[SourcedDocument], root_modules: &Has
         let manifest = document.manifest;
         let Some(kind) = manifest.get("kind").and_then(Value::as_str).filter(|k| *k == APPLICATION || *k == LIBRARY) else { continue };
         let name = manifest.pointer("/metadata/name").and_then(Value::as_str).unwrap_or("");
+        let shown = printed_kind_in(kind, None);
         if !root_modules.contains(name) {
             continue;
         }
@@ -99,7 +101,7 @@ pub fn validate_input_defaults(documents: &[SourcedDocument], root_modules: &Has
                         out.push(AnalysisDiagnostic::error(
                             SCHEMA_NESTING_EXCEEDED,
                             schema_nesting_exceeded_message(
-                                &format!("{kind}/{name}"),
+                                &format!("{}/{name}", printed_kind_in(kind, None)),
                                 &format!("the default of {block}.{key}"),
                                 ValidationUnfinished::of(&error),
                             ),
@@ -113,7 +115,7 @@ pub fn validate_input_defaults(documents: &[SourcedDocument], root_modules: &Has
                     out.push(AnalysisDiagnostic::error(
                         value_type_refusal_code(&issue).as_deref().unwrap_or("DEFAULT_INVALID"),
                         format!(
-                            "{kind}/{name}: the default of {block}.{key} {text}. A default is the value the input holds when nothing supplies one, so it must satisfy the input's own declaration."
+                            "{shown}/{name}: the default of {block}.{key} {text}. A default is the value the input holds when nothing supplies one, so it must satisfy the input's own declaration."
                         ),
                         at(format!("{block}.{key}.default")),
                     ));
@@ -132,7 +134,7 @@ pub fn validate_input_defaults(documents: &[SourcedDocument], root_modules: &Has
             out.push(AnalysisDiagnostic::error(
                 "DEFAULT_INVALID",
                 format!(
-                    "{kind}/{name}: the default of ports.{key} is null, but a port never admits absence — every declared port is assigned wherever the application runs. Give it a port number, or leave 'default:' out to require one."
+                    "{shown}/{name}: the default of ports.{key} is null, but a port never admits absence — every declared port is assigned wherever the application runs. Give it a port number, or leave 'default:' out to require one."
                 ),
                 at(format!("ports.{key}.default")),
             ));

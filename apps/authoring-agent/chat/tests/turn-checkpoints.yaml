@@ -74,7 +74,6 @@ imports:
   HttpClient: ../../../../modules/http-client
   Stream: ../../../../modules/stream
   Shell: ../../../../modules/shell
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Assert: ../../../../modules/assert
 ports:
@@ -103,7 +102,7 @@ kind: SQLite.Connection
 metadata: { name: agentDb }
 file: !cel "variables.scratch.joinPath('.telo-agent').joinPath('agent.sqlite')"
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: agentQuery }
 connection: !ref agentDb
 ---
@@ -335,7 +334,7 @@ steps:
     inputs: { text: STUB_SLOW too late, count: 1 }
   - name: markRemoved
     invoke:
-      kind: Sql.Command
+      kind: SQLite.Command
       connection: !ref agentDb
     inputs:
       sql: "UPDATE turns SET removed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE turn_id = ?"
@@ -383,7 +382,7 @@ steps:
     inputs: { text: STUB_SLOW cut it, count: 2 }
   - name: cutUnconfirm
     invoke:
-      kind: Sql.Command
+      kind: SQLite.Command
       connection: !ref agentDb
     inputs:
       sql: "UPDATE checkpoint_entries SET confirmed = 0 WHERE turn_id = ?"

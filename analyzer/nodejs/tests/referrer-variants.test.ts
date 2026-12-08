@@ -16,7 +16,7 @@ describe("bindings typed from referrers", () => {
       .filter((d) => d.code === "CEL_UNKNOWN_FIELD")
       .map((d) => ({ message: d.message, path: (d.data as { path?: string }).path }));
     expect(findings).toEqual([
-      { message: expect.stringMatching(/'to\.a' .*\(as Self\.Lister\/betas references it\)$/), path: "inputs.shown" },
+      { message: expect.stringMatching(/'to\.a' .*\(as Self\.Lister \(ReferrerVariants\.Lister\)\/betas references it\)$/), path: "inputs.shown" },
     ]);
   }, 120_000);
 });

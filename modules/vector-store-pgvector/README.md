@@ -1,6 +1,6 @@
 # Vector Store pgvector
 
-`VectorStorePgvector.Store` — a Postgres/[pgvector](https://github.com/pgvector/pgvector) implementation of the [`VectorStore.Store`](https://hub.telo.run/module/oci/ghcr.io/telorun/vector-store/) abstract. Cosine / dot / euclidean similarity via pgvector distance operators over a dedicated table inside an existing [`Sql.Connection`](https://hub.telo.run/module/oci/ghcr.io/telorun/sql/), so vectors live in the same database as your relational data.
+`VectorStorePgvector.Store` — a Postgres/[pgvector](https://github.com/pgvector/pgvector) implementation of the [`VectorStore.Store`](https://hub.telo.run/module/oci/ghcr.io/telorun/vector-store/) abstract. Cosine / dot / euclidean similarity via pgvector distance operators over a dedicated table inside an existing [`Sql.Connection`](https://hub.telo.run/module/oci/ghcr.io/telorun/sql/), so vectors live in the same database as your relational data. The operations (`Record`, `Match`, `Removal`) are re-exported, so an application imports this module and its Postgres connection alone and writes `VectorStorePgvector.Record`.
 
 ## Why use this
 
@@ -51,9 +51,7 @@ The walk is bounded by `hnsw.max_scan_tuples` (20,000 by default): a filter so s
 
 ```yaml
 imports:
-  Sql: oci://ghcr.io/telorun/sql@0.13.0
   Postgres: oci://ghcr.io/telorun/postgres@0.9.0
-  VectorStore: oci://ghcr.io/telorun/vector-store@0.4.0
   VectorStorePgvector: oci://ghcr.io/telorun/vector-store-pgvector@0.3.0
 needs:
   databaseAccess:
@@ -72,11 +70,11 @@ metric: cosine
 dimensions: 768
 table: resource_vectors
 ---
-kind: VectorStore.Record
+kind: VectorStorePgvector.Record
 metadata: { name: Write }
 store: !ref Index
 ---
-kind: VectorStore.Match
+kind: VectorStorePgvector.Match
 metadata: { name: Search }
 store: !ref Index
 topK: 5

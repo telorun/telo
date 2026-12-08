@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: SpellingApp }
+imports: { Eng: ./engine, Store: ./store }
+---
+kind: Eng.Connection
+metadata: { name: db }
+---
+kind: Eng.Legacy
+metadata: { name: old }
+connection: !ref db
+---
+kind: Eng.Internal
+metadata: { name: hidden }
+---
+kind: Store.Connection
+metadata: { name: contract }

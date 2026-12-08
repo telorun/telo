@@ -48,6 +48,7 @@ import { decodePlainLiterals } from "./plain-literal-decoding.js";
 import { findZoneRegions, type DefinitionLookup, type KindSchemaOf } from "./resolve-zone-containment.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { readViolatesZone } from "./zone-slot.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo";
 
@@ -207,7 +208,7 @@ export function retryViolationDiagnostic(args: { step: string; path: string; own
       `Step '${step}' declares a retry ` +
       `whose last backoff reaches ${SUSPENDING_BACKOFF_MS}ms, at which point a ` +
       `re-attempt waits by PARKING the run rather than by sleeping — but it is ` +
-      `inside a ${provider.kind} ` +
+      `inside a ${printedKindOf(provider.manifest)} ` +
       `${labelled(provider)} region that declares 'noSuspend' ` +
       `(${reason}). Shorten the backoff, or move the retry outside the ` +
       `region so it re-attempts the region as a whole.`,
@@ -236,7 +237,7 @@ export function violationDiagnostic(args: {
     message:
       `${labelled(contained)} is inside a ` +
       `${labelled(provider)} region that declares ` +
-      `'${attribute}' (${reason}), but ${contained.kind} cannot honour ` +
+      `'${attribute}' (${reason}), but ${printedKindOf(contained.manifest)} cannot honour ` +
       `it: ${rebuttal}. Reached by ${path}. Move it outside the region, or use a ` +
       `region that does not make that promise.`,
     data: {
@@ -248,5 +249,5 @@ export function violationDiagnostic(args: {
 
 /** A resource as a message names it: the kind and its name, or "the inline <Kind>" when an extraction generated the name. */
 function labelled(node: { kind: string; name: string; manifest: ResourceManifest }): string {
-  return isGeneratedDeclaration(node.manifest) ? `the inline ${node.kind}` : `${node.kind} '${node.name}'`;
+  return isGeneratedDeclaration(node.manifest) ? `the inline ${printedKindOf(node.manifest)}` : `${printedKindOf(node.manifest)} '${node.name}'`;
 }

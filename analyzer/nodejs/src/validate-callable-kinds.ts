@@ -62,6 +62,7 @@ import { readStepSlot } from "./step-slot.js";
 import { untypedCallableSlotIssues } from "./validate-ref-slots.js";
 import { inPlaceCycleMessage, SCHEMA_IN_PLACE_CYCLE } from "./schema-in-place-cycle.js";
 import { callableInstanceSchemaDocuments, localInPlaceCycles } from "./validated-schemas.js";
+import { printedKindOf, quoteKindFor } from "./kind-spelling.js";
 
 export interface CallableKindIssue {
   readonly code:
@@ -189,7 +190,7 @@ function callableIssuesOf(
         severity: DiagnosticSeverity.Error,
         code: SCHEMA_IN_PLACE_CYCLE,
         source: SOURCE,
-        message: inPlaceCycleMessage(`${m.kind} '${name}'`, cycle, (document) => document),
+        message: inPlaceCycleMessage(`${printedKindOf(m)} '${name}'`, cycle, (document) => document),
         data: {
           resource: { kind: m.kind, name },
           filePath: (m.metadata as { source?: string } | undefined)?.source,
@@ -397,7 +398,7 @@ function inheritedDataSlotIssues(
         code: "CALLABLE_DEFINITION_INVALID",
         path,
         message:
-          `${label(definition)}: inherits '${path}', which holds '${kind}' (capability ` +
+          `${label(definition)}: inherits '${path}', which holds ${quoteKindFor(definition, kind)} (capability ` +
           `'${capability}') as data. Only a native function receives a dependency's configuration ` +
           `at creation; this kind computes its result from a body, which is evaluated over its ` +
           `arguments and receives nothing a referent holds. Redeclare the slot naming another ` +
@@ -437,7 +438,7 @@ function inheritedSignatureIssues(
       path: half,
       message:
         `${label(definition)}: declares \`${half}:\` but inherits the controller of ` +
-        `'${ancestorKind}'. A callable has no \`inputs:\` / \`result:\` bridge — \`call(args)\` ` +
+        `${ancestor ? quoteKindFor(definition, ancestorKind) : `'${ancestorKind}'`}. A callable has no \`inputs:\` / \`result:\` bridge — \`call(args)\` ` +
         `reaches the inherited instance directly — so there is no mapping that could make the ` +
         `replaced signature true. Give this kind its own \`controllers:\`, or drop \`${half}:\` to ` +
         `inherit the signature unchanged.`,
@@ -446,7 +447,7 @@ function inheritedSignatureIssues(
 
 /** The kind's own label, as a diagnostic names it. */
 function label(manifest: ResourceManifest): string {
-  return `${manifest.kind}/${(manifest.metadata?.name as string | undefined) ?? "<unnamed>"}`;
+  return `${printedKindOf(manifest)}/${(manifest.metadata?.name as string | undefined) ?? "<unnamed>"}`;
 }
 
 /**
@@ -697,7 +698,7 @@ function collectNodeIssues(
             code: "CALLABLE_DEFINITION_INVALID",
             path,
             message:
-              `${label(definition)}: holds the need type '${kind}' at '${path}'. A function's ` +
+              `${label(definition)}: holds the need type ${quoteKindFor(definition, kind)} at '${path}'. A function's ` +
               `\`use: dependency\` slot receives the referent's configuration as data, and a need ` +
               `has none — it is supplied when the application loads, from outside the manifest. ` +
               `Read the fulfilment's fields in a compile-eval field instead ` +
@@ -712,7 +713,7 @@ function collectNodeIssues(
         code: "CALLABLE_DEFINITION_INVALID",
         path,
         message:
-          `${label(definition)}: holds '${kind}' at '${path}', whose capability is ` +
+          `${label(definition)}: holds ${quoteKindFor(definition, kind)} at '${path}', whose capability is ` +
           `'${capability}'. A callable's \`call(args)\` receives no context — no cancellation, no ` +
           `zone, no trace and nothing to await — so it can do nothing with a held resource. A ` +
           `callable kind's reference slots may name only another callable or a ` +

@@ -105,8 +105,8 @@ describe("a resource declared with an abstract kind", () => {
     expect(diagnostic?.message).toContain("Sql.Connection");
   });
 
-  // Alias form, never canonical: `sqlite.Connection` is what the registry is
-  // keyed on and is not something anyone can type.
+  // Alias form first: `sqlite.Connection` is what the registry is keyed on and
+  // is not something anyone can type, so it only follows in parentheses.
   it("names its implementations as the author would spell them", () => {
     const [diagnostic] = analyze([
       app,
@@ -116,8 +116,7 @@ describe("a resource declared with an abstract kind", () => {
       sqliteConnection,
       { kind: "Sql.Connection", metadata: { name: "conn" } } as unknown as ResourceManifest,
     ]);
-    expect(diagnostic?.message).toContain("Sqlite.Connection");
-    expect(diagnostic?.message).not.toContain("sqlite.Connection");
+    expect(diagnostic?.message).toContain("instantiate a concrete implementation: Sqlite.Connection (sqlite.Connection).");
   });
 
   it("is rejected when written inline at a reference slot", () => {

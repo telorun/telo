@@ -46,6 +46,9 @@
           },
           "logging": {
             "$ref": "telo://manifest#/$defs/LoggingScope"
+          },
+          "reexport": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

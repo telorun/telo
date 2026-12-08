@@ -8,6 +8,7 @@ import { importAnchoredDiagnostic, type ImportReach } from "./reaching-import.js
 import { isResolvedReference } from "./resolved-reference.js";
 import { pointerToPath } from "./resource-rule.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 export const CO_REFERRER_SCOPED = "CO_REFERRER_SCOPED";
 
@@ -82,7 +83,7 @@ export function coReferrerScopedDiagnostics(
       report(
         node,
         coReferrerScopedMessage({
-          kind: node.kind,
+          kind: printedKindOf(node.manifest),
           name: node.name,
           target: target.shown,
           slot,
@@ -107,7 +108,7 @@ export function coReferrerScopedDiagnostics(
       const slot = pointerToPath(call.slot);
       const owner = node.scopeOwner ? graph.nodes.get(node.scopeOwner) : undefined;
       const message = coReferrerScopedMessage({
-        kind: node.kind,
+        kind: printedKindOf(node.manifest),
         name: node.name,
         target: written.get(slot)!,
         slot,

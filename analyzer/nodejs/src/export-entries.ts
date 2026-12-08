@@ -27,11 +27,17 @@ export function parseExportEntry(entry: string): ParsedExportEntry {
 
 /** Resolve every library's `exports.kinds` to a per-module map `suffix → canonical
  *  <owningModule>.<Kind>`, following re-exports (`Alias.Kind`) transitively via a fixpoint.
- *  `modules` lists each library's name + its raw `exports.kinds`; `aliasToModule(module, alias)`
- *  maps one of that module's import aliases to the imported module's name. Graph-agnostic —
- *  shared by the CLI graph path and the editor's workspace projection. */
+ *  `modules` lists each library's name + its raw `exports.kinds`, and the `Alias.Kind` entries
+ *  its `reexport: true` imports bring (`reexportedKinds`), which join the table without making
+ *  an ungated module gated; `aliasToModule(module, alias)` maps one of that module's import
+ *  aliases to the imported module's name. Graph-agnostic — shared by the CLI graph path and
+ *  the editor's workspace projection. */
 export function resolveExportedKinds(
-  modules: ReadonlyArray<{ module: string; exportsKinds: readonly string[] | undefined }>,
+  modules: ReadonlyArray<{
+    module: string;
+    exportsKinds: readonly string[] | undefined;
+    reexportedKinds?: readonly string[];
+  }>,
   aliasToModule: (module: string, alias: string) => string | undefined,
 ): Map<string, Map<string, string>> {
   const out = new Map<string, Map<string, string>>();
@@ -48,9 +54,9 @@ export function resolveExportedKinds(
   };
   for (let pass = 0; pass <= modules.length; pass++) {
     let changed = false;
-    for (const { module, exportsKinds } of modules) {
+    for (const { module, exportsKinds, reexportedKinds } of modules) {
       const table = tableFor(module);
-      for (const entry of exportsKinds ?? []) {
+      for (const entry of [...(exportsKinds ?? []), ...(reexportedKinds ?? [])]) {
         const { name: suffix, alias } = parseExportEntry(entry);
         if (table.has(suffix)) continue;
         if (!alias) {
@@ -59,10 +65,9 @@ export function resolveExportedKinds(
           continue;
         }
         const source = aliasToModule(module, alias);
-        // Re-exporting FROM an ungated module resolves straight to it: the kernel derives
-        // the gate from the raw entry list and allows this, so dropping it here would make
-        // the analyzer reject a manifest the runtime accepts — the exact shape the migration
-        // path relies on (a gated wrapper over an already-published, ungated module).
+        // Re-exporting FROM an ungated module resolves straight to it: every kind such a
+        // module declares is reachable, and the kernel's export table agrees — the shape the
+        // migration path relies on (a gated wrapper over an already-published, ungated module).
         const canonical = source
           ? (out.get(source)?.get(suffix) ??
             (ungated.has(source) ? `${source}.${suffix}` : undefined))

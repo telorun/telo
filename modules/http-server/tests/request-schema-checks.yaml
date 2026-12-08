@@ -16,5 +16,5 @@ source: ./__fixtures__/route-schema-pattern.yaml
 expect:
   errors:
     - code: DEPENDENT_SCHEMA_MISMATCH
-      message: "Http.Api/api: 'routes[0].request' does not match schema from 'HttpDispatch.Request/$defs/Matcher': /schema/body/properties/code/pattern invalid RE2 pattern \"^(?!tmp$)[a-z]+$\": invalid or unsupported Perl syntax"
-  runFails: "[DEPENDENT_SCHEMA_MISMATCH] Http.Api/api: 'routes[0].request' does not match schema from 'HttpDispatch.Request/$defs/Matcher': /schema/body/properties/code/pattern invalid RE2 pattern \"^(?!tmp$)[a-z]+$\": invalid or unsupported Perl syntax"
+      message: "Http.Api (HttpServer.Api)/api: 'routes[0].request' does not match schema from 'HttpDispatch.Request/$defs/Matcher': /schema/body/properties/code/pattern invalid RE2 pattern \"^(?!tmp$)[a-z]+$\": invalid or unsupported Perl syntax"
+  runFails: "[DEPENDENT_SCHEMA_MISMATCH] Http.Api (HttpServer.Api)/api: 'routes[0].request' does not match schema from 'HttpDispatch.Request/$defs/Matcher': /schema/body/properties/code/pattern invalid RE2 pattern \"^(?!tmp$)[a-z]+$\": invalid or unsupported Perl syntax"

@@ -1,0 +1,22 @@
+# Only `app` is imported: the channel operations are written under its alias.
+kind: Telo.Application
+metadata: { name: AppReexportedChannelKinds, version: 1.0.0 }
+imports: { App: ../.. }
+targets: [!ref talk]
+---
+kind: App.Instance
+metadata: { name: child }
+source: ./echo-api/telo.yaml
+awaitStart: false
+---
+kind: Telo.Sequence
+metadata: { name: talk }
+steps:
+  - name: send
+    invoke: { kind: App.SendLine, channel: !ref child }
+    inputs: { text: hello }
+  - name: read
+    invoke: { kind: App.ReadUntil, channel: !ref child, timeout: 1s }
+    inputs: { until: "\n" }
+  - name: close
+    invoke: { kind: App.End, channel: !ref child }

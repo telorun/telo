@@ -10,7 +10,8 @@ metadata:
     JSON document per line, the usual shape for line-oriented log and event feeds that
     a consumer can read incrementally. Encoding only for now; decoding is not yet
     implemented.
-imports: { Codec: ../codec }
+requires: { telo: ">=unreleased" }
+imports: { Codec: { source: ../codec, reexport: true } }
 exports: { kinds: [Encoder] }
 ---
 # Encoder: any JSON-serializable record → NDJSON line bytes. If the upstream

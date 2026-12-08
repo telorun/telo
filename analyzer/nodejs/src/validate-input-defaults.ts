@@ -9,6 +9,7 @@ import { canonicalShapeSchema, withCanonicalRefSentinels } from "./resolve-schem
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, validateAgainstSchemaWithShapes } from "./schema-validation.js";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 type Schema = Record<string, any>;
 
@@ -92,7 +93,7 @@ export function validateInputDefaults(
             severity: DiagnosticSeverity.Error,
             code: SCHEMA_NESTING_EXCEEDED,
             source: SOURCE,
-            message: schemaNestingExceededMessage(`${manifest.kind}/${name}`, `the default of ${block}.${key}`, outcome),
+            message: schemaNestingExceededMessage(`${printedKindOf(manifest)}/${name}`, `the default of ${block}.${key}`, outcome),
             data: { ...at },
           });
           continue;
@@ -105,7 +106,7 @@ export function validateInputDefaults(
             code: valueTypeRefusalCode(issue) ?? "DEFAULT_INVALID",
             source: SOURCE,
             message:
-              `${manifest.kind}/${name}: the default of ${block}.${key} ${text}. ` +
+              `${printedKindOf(manifest)}/${name}: the default of ${block}.${key} ${text}. ` +
               `A default is the value the input holds when nothing supplies one, so it must ` +
               `satisfy the input's own declaration.`,
             data: { ...at },
@@ -123,7 +124,7 @@ export function validateInputDefaults(
           code: "DEFAULT_INVALID",
           source: SOURCE,
           message:
-            `${manifest.kind}/${name}: the default of ports.${key} is null, but a port never admits ` +
+            `${printedKindOf(manifest)}/${name}: the default of ports.${key} is null, but a port never admits ` +
             `absence — every declared port is assigned wherever the application runs. Give it a port ` +
             `number, or leave 'default:' out to require one.`,
           data: {

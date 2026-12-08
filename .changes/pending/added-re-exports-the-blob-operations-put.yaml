@@ -1,0 +1,4 @@
+units:
+  modules/blob-fs: Added
+body: Re-exports the blob operations (Put, Get, Head, Delete), so an application imports
+  this module alone and writes them under its alias.

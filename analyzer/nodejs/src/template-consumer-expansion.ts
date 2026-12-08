@@ -73,6 +73,7 @@ import {
 } from "./template-expansion.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { BindingOutcome, ViewBinding } from "./view-binding.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -233,7 +234,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       severity: DiagnosticSeverity.Error,
       code,
       source: SOURCE,
-      message: `${at.holder.kind}/${String(meta?.name)}: ${message}`,
+      message: `${printedKindOf(at.holder)}/${String(meta?.name)}: ${message}`,
       data: {
         resource: { kind: at.holder.kind, name: meta?.name },
         ...(typeof meta?.source === "string" ? { filePath: meta.source } : {}),
@@ -871,7 +872,7 @@ function duplicateSplicedKeys(
       code: "REPEAT_KEY_DUPLICATE",
       source: SOURCE,
       message:
-        `${at.holder.kind}/${String(meta?.name)}: this element is spliced under the key '${spliced.key}', ` +
+        `${printedKindOf(at.holder)}/${String(meta?.name)}: this element is spliced under the key '${spliced.key}', ` +
         `which another entry of the same mapping already holds. Each element's key must be unique, and ` +
         `differ from every key written beside the splice.`,
       data: {

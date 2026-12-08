@@ -1,0 +1,52 @@
+kind: Telo.Application
+metadata:
+  name: VectorStorePgvectorReexportedContract
+  version: 1.0.0
+  description: |
+    An application importing VectorStorePgvector alone writes the vector-store
+    contract's kinds under its alias, against a real PostgreSQL with pgvector.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL with pgvector, which is why it is under
+    `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Postgres: ../../../postgres
+  VectorStorePgvector: ../..
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets: [!ref test]
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: VectorStorePgvector.Store
+metadata: { name: index }
+connection: !ref db
+dimensions: 2
+metric: cosine
+table: reexported_vectors
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: write
+    invoke: { kind: VectorStorePgvector.Record, store: !ref index }
+    inputs: { items: [{ id: a, vector: [1, 0] }, { id: b, vector: [0, 1] }] }
+  - name: search
+    invoke: { kind: VectorStorePgvector.Match, store: !ref index, topK: 1 }
+    inputs: { vector: [1, 0] }
+  - name: drop
+    invoke: { kind: VectorStorePgvector.Removal, store: !ref index }
+    inputs: { ids: [a] }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.search.result.matches.map(m, m.id)"
+      expected: [a]

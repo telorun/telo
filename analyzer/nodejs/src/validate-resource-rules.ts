@@ -70,6 +70,7 @@ import {
   resourceRuleBindings,
 } from "./resource-rule.js";
 import { resolveSchemaReference } from "./schema-reference.js";
+import { printedKindOf, quotedKindOf } from "./kind-spelling.js";
 
 export interface ResourceRuleIssue {
   /** The family's own refusal, or the engine's verdict on a condition under its code. */
@@ -1056,7 +1057,7 @@ export function reportResourceRules(
   named?: (manifest: ResourceManifest) => string | undefined,
 ): ResourceRuleDiagnostic[] {
   const name = (manifest.metadata?.name as string | undefined) ?? "<unnamed>";
-  const subject = named?.(manifest) ?? `${manifest.kind}/${name}`;
+  const subject = named?.(manifest) ?? `${printedKindOf(manifest)}/${name}`;
   const out: ResourceRuleDiagnostic[] = [];
 
   for (const finding of findings) {
@@ -1171,7 +1172,7 @@ export function reportResourceRules(
       // `telo check` on a line the consumer cannot change.
       severity: declarationIsOurs ? "error" : "warning",
       message:
-        `Rule '${finding.rule.code}' on kind '${manifest.kind}' ${because} ` +
+        `Rule '${finding.rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
         `This is a defect in the rule, not in the manifest it ran against (first seen at ` +
         `${subject}${at ? ` at '${at}'` : ""})` +
         (declarationIsOurs ? "." : " — it is declared by a module this workspace does not own.") +

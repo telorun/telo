@@ -4,7 +4,7 @@
       "severity": 1,
       "code": "EXTENDS_UNKNOWN_TARGET",
       "source": "telo-analyzer",
-      "message": "Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' (resolved: 'Telo.Nothing') is not a registered definition.",
+      "message": "Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' is not a registered definition.",
       "data": {
         "resource": {
           "kind": "Telo.Abstract",
@@ -28,7 +28,7 @@
       "severity": 1,
       "code": "EXTENDS_UNKNOWN_TARGET",
       "source": "telo-analyzer",
-      "message": "Telo.Definition/Absent: 'extends' target 'Self.Absent2' (resolved: 'ExtendsTargetApp.Absent2') is not a registered definition.",
+      "message": "Telo.Definition/Absent: 'extends' target 'Self.Absent2' (ExtendsTargetApp.Absent2) is not a registered definition.",
       "data": {
         "resource": {
           "kind": "Telo.Definition",
@@ -97,5 +97,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Absent: 'extends' target 'Self.Absent2' (resolved: 'ExtendsTargetApp.Absent2') is not a registered definition.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Withheld: 'extends' target 'Lib.Hidden' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Undeclared: 'extends' target 'Lib.Nowhere' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' (resolved: 'Telo.Nothing') is not a registered definition."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Absent: 'extends' target 'Self.Absent2' (ExtendsTargetApp.Absent2) is not a registered definition.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Withheld: 'extends' target 'Lib.Hidden' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition/Undeclared: 'extends' target 'Lib.Nowhere' is not an exported kind of alias 'Lib'.\n  [EXTENDS_UNKNOWN_TARGET] Telo.Abstract/AbstractAbsent: 'extends' target 'Telo.Nothing' is not a registered definition."
 }

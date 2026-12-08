@@ -1,4 +1,5 @@
-import { readFileSync } from "fs";
+import { createHash } from "crypto";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "fs";
 import { createRequire } from "module";
 import * as path from "path";
 import { fileURLToPath } from "url";
@@ -133,6 +134,95 @@ export function readKernelVersion(): string | undefined {
     // Not on disk — a bundled kernel bakes the value instead.
   }
   return undefined;
+}
+
+/**
+ * A digest of the code of every Telo package this kernel runs from a source
+ * checkout, or `undefined` when it runs from an install or a baked build.
+ *
+ * A checkout's package versions stay fixed while its code changes, so a key of
+ * versions alone serves a verdict that the edited code would no longer give. In a
+ * checkout the key also covers the kernel and every `@telorun/*` package it
+ * reaches through a link rather than an install: each one's `package.json`,
+ * `src/` and `dist/`, by path, size and modification time.
+ */
+let checkoutFingerprint: { value: string | undefined } | undefined;
+export function readCheckoutFingerprint(): string | undefined {
+  if (Object.keys(baked).length > 0) return undefined;
+  checkoutFingerprint ??= {
+    value: checkoutFingerprintOf(realpathSync(fileURLToPath(new URL("..", import.meta.url)))),
+  };
+  return checkoutFingerprint.value;
+}
+
+/** {@link readCheckoutFingerprint} for the package at `root`, unmemoized. */
+export function checkoutFingerprintOf(root: string): string | undefined {
+  if (!inCheckout(root)) return undefined;
+  const roots = new Set([root]);
+  for (const each of roots) {
+    for (const name of telorunDependencies(each)) {
+      const found = installedRoot(each, name);
+      if (found && inCheckout(found)) roots.add(found);
+    }
+  }
+  const hash = createHash("sha256");
+  for (const each of [...roots].sort()) {
+    hash.update(`${packageName(each)}\0`);
+    const files: string[] = [];
+    for (const top of ["package.json", "src", "dist"]) collectFiles(each, top, files);
+    for (const file of files.sort()) {
+      const stat = statSync(path.join(each, file));
+      hash.update(`${file}\0${stat.size}\0${stat.mtimeMs}\0`);
+    }
+  }
+  return hash.digest("hex");
+}
+
+function inCheckout(root: string): boolean {
+  return !root.split(path.sep).includes("node_modules");
+}
+
+function readPackageJson(root: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(path.join(root, "package.json"), "utf-8")) as Record<string, unknown>;
+}
+
+function packageName(root: string): string {
+  const name = readPackageJson(root).name;
+  return typeof name === "string" ? name : root;
+}
+
+function telorunDependencies(root: string): string[] {
+  const pkg = readPackageJson(root);
+  const names = new Set<string>();
+  for (const field of ["dependencies", "peerDependencies", "optionalDependencies"]) {
+    const deps = pkg[field];
+    if (deps && typeof deps === "object") {
+      for (const name of Object.keys(deps)) if (name.startsWith("@telorun/")) names.add(name);
+    }
+  }
+  return [...names];
+}
+
+/** Where `name` resolves from `root`, by Node's `node_modules` walk. */
+function installedRoot(root: string, name: string): string | undefined {
+  for (let dir = root; ; dir = path.dirname(dir)) {
+    const candidate = path.join(dir, "node_modules", name);
+    if (existsSync(path.join(candidate, "package.json"))) return realpathSync(candidate);
+    if (dir === path.dirname(dir)) return undefined;
+  }
+}
+
+function collectFiles(root: string, relative: string, into: string[]): void {
+  const full = path.join(root, relative);
+  if (!existsSync(full)) return;
+  if (!statSync(full).isDirectory()) {
+    into.push(relative);
+    return;
+  }
+  for (const entry of readdirSync(full)) {
+    if (entry === "node_modules") continue;
+    collectFiles(root, path.join(relative, entry), into);
+  }
 }
 
 /**

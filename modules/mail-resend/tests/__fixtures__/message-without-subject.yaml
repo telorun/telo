@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata: { name: MessageWithoutSubject, version: 1.0.0 }
+imports: { MailResend: ../../ }
+targets:
+  - !ref compose
+---
+kind: Telo.Sequence
+metadata: { name: compose }
+steps:
+  - name: message
+    invoke:
+      kind: Telo.Value
+      outputType: !ref MailResend.Message
+      value: { to: ada@example.com, text: Your account is ready. }

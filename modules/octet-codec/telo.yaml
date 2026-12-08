@@ -9,7 +9,8 @@ metadata:
     Raw binary on the wire: bytes pass through untouched on the way out, and on the
     way in every chunk is collected into one contiguous buffer. The codec to use for
     files, images and any payload that is already in its final byte form.
-imports: { Codec: ../codec }
+requires: { telo: ">=unreleased" }
+imports: { Codec: { source: ../codec, reexport: true } }
 exports: { kinds: [Encoder, Decoder] }
 ---
 # Encoder: byte stream → byte stream (identity).

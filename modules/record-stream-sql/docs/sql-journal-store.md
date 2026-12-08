@@ -64,7 +64,7 @@ kind: SQLite.Connection
 metadata: { name: db }
 file: /var/lib/app/app.db
 ---
-kind: RecordStream.Journal
+kind: RecordStreamSql.Journal
 metadata: { name: turns }
 store:
   kind: RecordStreamSql.JournalStore

@@ -1,0 +1,5 @@
+units:
+  modules/api-key-postgres: Added
+body: Re-exports the key operations (Issue, List, Revoke, Rotate) and the shapes they
+  read, so an application imports this module alone to write them; the verifier stays
+  api-key's.

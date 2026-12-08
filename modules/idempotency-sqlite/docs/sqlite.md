@@ -5,7 +5,7 @@ sidebar_label: Idempotency — SQLite
 
 # `IdempotencySqlite`
 
-> Examples assume this module is imported under alias `Idempotency`, `idempotency-sql` under `IdempotencySql` and `sqlite` under `SQLite`.
+> Examples assume this module is imported under alias `Idempotency` and `sqlite` under `SQLite`. `Once` is re-exported from `idempotency-sql`, so it is written `Idempotency.Once` with no import of that module.
 
 What a ledger guarantees, `Once`, fingerprints, retention and the sweep are [`idempotency-sql`'s](https://hub.telo.run/module/oci/ghcr.io/telorun/idempotency-sql/); this page is what is particular to SQLite.
 

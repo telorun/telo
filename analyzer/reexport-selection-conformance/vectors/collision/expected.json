@@ -1,0 +1,19 @@
+{
+  "entries": [
+    { "list": "kinds", "name": "Submit", "alias": "Jobs", "owner": "AcmeJobs" }
+  ],
+  "duplicates": [
+    {
+      "entry": { "list": "kinds", "name": "Ledger", "alias": "Jobs", "owner": "AcmeJobs" },
+      "first": { "by": "own", "owner": "AcmeBoth" }
+    },
+    {
+      "entry": { "list": "kinds", "name": "Submit", "alias": "Outbox", "owner": "AcmeOutbox" },
+      "first": { "by": "import", "owner": "AcmeJobs", "alias": "Jobs" }
+    },
+    {
+      "entry": { "list": "resources", "name": "Packet", "alias": "Outbox", "owner": "AcmeOutbox" },
+      "first": { "by": "entry", "owner": "AcmeJobs", "index": 0, "entry": "Jobs.Packet" }
+    }
+  ]
+}

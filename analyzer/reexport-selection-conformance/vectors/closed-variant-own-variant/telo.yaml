@@ -1,0 +1,18 @@
+# The library declares a variant of its own, so the contract's are not brought.
+kind: Telo.Library
+metadata: { name: AcmeEngine, version: 1.0.0 }
+imports: { Probes: { source: ./probes, reexport: true } }
+exports: { kinds: [Driver, ScriptCheck] }
+---
+kind: Telo.Definition
+metadata: { name: Driver }
+capability: Telo.Provider
+extends: Probes.Host
+schema:
+  type: object
+  properties: { readiness: { x-telo-ref: { kind: Probes.Check, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: ScriptCheck }
+capability: Telo.Provider
+extends: Probes.Check

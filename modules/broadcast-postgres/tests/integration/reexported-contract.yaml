@@ -1,0 +1,41 @@
+kind: Telo.Application
+metadata:
+  name: BroadcastPostgresReexportedContract
+  version: 1.0.0
+  description: |
+    An application importing BroadcastPostgres alone writes the broadcast contract's
+    kinds under its alias: a message is published on a channel through the
+    contract's own kind.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  BroadcastPostgres: ../..
+  Postgres: ../../../postgres
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets: [!ref test]
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: BroadcastPostgres.Channel
+metadata: { name: bus }
+connection: !ref db
+name: reexported_it
+messageType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string } } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: publish
+    invoke: { kind: BroadcastPostgres.Publish, channel: !ref bus }
+    inputs: { message: { text: hello } }

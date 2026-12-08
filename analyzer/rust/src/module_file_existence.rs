@@ -39,6 +39,7 @@ use crate::types::{
     HostEntryKind, LoadError, ManifestSource, ANALYZER_SOURCE,
 };
 use crate::validate_include_placement::is_never_instantiated;
+use crate::kind_spelling::printed_kind_in;
 
 /// The key the loader stamps on a tagged value whose one file claim names something: what it
 /// found there, `file` or `directory` — what analysis holds the value to where its slot says
@@ -204,7 +205,7 @@ pub fn collect_module_file_diagnostics(
             let kind = kind_of(manifest).unwrap_or("undefined");
             let name = name_of(manifest).filter(|name| !name.is_empty());
             let subject = match name {
-                Some(name) => format!("{kind}/{name}"),
+                Some(name) => format!("{}/{name}", printed_kind_in(kind, None)),
                 None => kind.to_string(),
             };
             let resource = DiagnosticResource { kind: kind.to_string(), name: name.unwrap_or_default().to_string() };

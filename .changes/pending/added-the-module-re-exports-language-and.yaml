@@ -1,0 +1,5 @@
+units:
+  modules/tesseract: Added
+body: The module re-exports `Language` and `OrientationModel` by marking its
+  `tesseract-model` import, replacing the hand-written qualified entries in
+  `exports.kinds`.

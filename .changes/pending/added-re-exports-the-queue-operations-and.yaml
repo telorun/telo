@@ -1,0 +1,5 @@
+units:
+  modules/queue-postgres: Added
+body: Re-exports the queue operations and the transactional enqueue, so an application
+  imports this module alone and writes Enqueue, Worker, Stats, TransactionalEnqueue and
+  the rest under its alias.

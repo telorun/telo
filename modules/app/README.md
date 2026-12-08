@@ -17,6 +17,7 @@ Run another Telo application as a resource of this one. `App.Instance` starts th
 | Kind | Purpose |
 | --- | --- |
 | `App.Instance` | Another application, started when this resource runs and stopped when its scope ends. |
+| `App.SendLine`, `App.ReadUntil`, `App.End` | Talk to the child through its channel (re-exported from `channel`, so no second import). |
 
 ## Example
 

@@ -3,6 +3,7 @@ import { writtenPlaceOf } from "./diagnostic-identity.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { importAnchoredDiagnostic, type ImportReach } from "./reaching-import.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -19,7 +20,7 @@ export function writtenKindDocumentProblem(m: ResourceManifest, problem: KindDoc
     severity: DiagnosticSeverity.Error,
     code: problem.code,
     source: SOURCE,
-    message: `${m.kind} ${problem.message}`,
+    message: `${printedKindOf(m)} ${problem.message}`,
     data: {
       resource: { kind: m.kind, name: m.metadata?.name as string },
       filePath: (m.metadata as { source?: string } | undefined)?.source,

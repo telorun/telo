@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata: { name: AcmeStore, version: 1.0.0 }
+exports: { kinds: [Put] }
+---
+kind: Telo.Definition
+metadata: { name: Put }
+capability: Telo.Invocable
+controllers: [pkg:cargo/telorun-console?local_path=../../../../../../modules/console/rust#writeline_controller]
+schema: { type: object }
+inputType: { type: object, properties: { output: { type: string } }, required: [output] }

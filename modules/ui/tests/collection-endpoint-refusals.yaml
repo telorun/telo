@@ -78,7 +78,7 @@ source: ./__fixtures__/endpoints/source-at-endpoint/lib/telo.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.CollectionSource/posts: reference at 'relations.authorId.endpoint' → 'Ui.CollectionSource' (resolved: 'Ui.CollectionSource') does not match required 'Ui.CollectionEndpoint'"
+      message: "Ui.CollectionSource/posts: reference at 'relations.authorId.endpoint' → 'Ui.CollectionSource' does not match required 'Ui.CollectionEndpoint'"
 ---
 kind: Assert.Manifest
 metadata: { name: computedSource }

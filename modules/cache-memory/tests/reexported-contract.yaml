@@ -1,0 +1,23 @@
+# An application importing the in-memory cache alone writes the cache contract's kinds under its alias.
+kind: Telo.Application
+metadata: { name: CacheMemoryReexportedContract, version: 1.0.0 }
+imports: { CacheMemory: ../, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: CacheMemory.Store
+metadata: { name: mem }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: write
+    invoke: { kind: CacheMemory.Entry, store: !ref mem, ttl: 60s }
+    inputs: { key: greeting, value: { hello: world } }
+  - name: read
+    invoke: { kind: CacheMemory.Lookup, store: !ref mem }
+    inputs: { key: greeting }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { state: !cel "steps.read.result.state", hello: !cel "steps.read.result.value.hello" }
+      expected: { state: fresh, hello: world }

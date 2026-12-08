@@ -1,3 +1,4 @@
+import { printedKindOf } from "./kind-spelling.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isKindDocument } from "./kind-declaration.js";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -382,9 +383,9 @@ export function dependencyParityLines(
  */
 export function formatCycle(cycle: ReadonlyArray<ResourceNode>): string {
   const lines = ["Circular dependency detected:"];
-  lines.push(`  ${cycle[0].kind} "${cycle[0].name}"`);
+  lines.push(`  ${printedKindOf(cycle[0].manifest)} "${cycle[0].name}"`);
   for (const node of cycle.slice(1)) {
-    lines.push(`    → ${node.kind} "${node.name}"`);
+    lines.push(`    → ${printedKindOf(node.manifest)} "${node.name}"`);
   }
   const through = cycle.find((node) => node.kind === "Telo.Import");
   if (through) {

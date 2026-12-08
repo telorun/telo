@@ -41,11 +41,16 @@ export function reExportSpecsFromExports(
  *  additional copy stamped under each re-exporting module (a declaration behind `!if`/`!switch`
  *  is forwarded as its choice, see `reExportedChoice`). A fixpoint loop forwards chains of arbitrary depth (`app → api → domain → …`): each pass can
  *  resolve a re-export whose source was emitted in a prior pass. Graph-agnostic: `aliasToModule`
- *  maps `(module, alias)` to the imported module's name. Mutates `result` in place. */
+ *  maps `(module, alias)` to the imported module's name; `instancePaths` the import paths the
+ *  re-exporting module's own instances are reached by, so a copy another module's instance of the
+ *  same alias made is not taken. A `lifecycle: shared` source is one instance
+ *  named by its module, so its copy is taken whatever path reaches the re-exporter. Mutates `result` in place. */
 export function forwardReExportManifests(
   result: ResourceManifest[],
   specs: readonly ReExportSpec[],
   aliasToModule: (module: string, alias: string) => string | undefined,
+  instancePaths?: (module: string) => readonly (readonly string[])[] | undefined,
+  isShared?: (module: string) => boolean,
 ): void {
   // Index forwarded instances by `module\0name` (only re-export TARGETS are
   // forwarded) — one per module instance, where flatten forwarded one per import.
@@ -75,6 +80,7 @@ export function forwardReExportManifests(
       if (forwarded.has(key)) continue;
       const sourceModule = aliasToModule(spec.module, spec.alias);
       if (!sourceModule) continue;
+      const ownerPaths = instancePaths?.(spec.module);
       const sources = forwarded.get(`${sourceModule}\0${spec.name}`);
       if (!sources) continue; // source not forwarded yet — a later pass may satisfy it
       // A copy per instance of the re-exporting module: the source instance it
@@ -87,33 +93,45 @@ export function forwardReExportManifests(
         // A re-exported choice keeps its own stamps for deciding; the path its
         // instance is reached by is the re-export's.
         const sourcePath = sourceMeta.reExport ? sourceMeta.reExport.importPath : sourceMeta.importPath;
-        if (sourcePath && sourcePath[sourcePath.length - 1] !== spec.alias) continue;
-        if (isExpansionSentinel(src)) {
-          const manifest = reExportedChoice(src, spec, sourceModule, sourcePath, canonicalKind);
+        // A shared source is one instance named by its module, so no alias or
+        // owner path ends its path; an isolated one is taken only when its path
+        // is `<own instance path>/<alias>`.
+        let reached: readonly (readonly string[] | undefined)[];
+        if (sourcePath && isShared?.(sourceModule)) {
+          reached = [sourcePath.slice(0, -1)];
+        } else {
+          if (sourcePath && sourcePath[sourcePath.length - 1] !== spec.alias) continue;
+          if (sourcePath && ownerPaths && !ownerPaths.some((own) => own.length === sourcePath.length - 1 && own.every((segment, i) => sourcePath[i] === segment))) continue;
+          reached = [sourcePath ? sourcePath.slice(0, -1) : undefined];
+        }
+        for (const importPath of reached) {
+          if (isExpansionSentinel(src)) {
+            const manifest = reExportedChoice(src, spec, sourceModule, importPath, canonicalKind);
+            result.push(manifest);
+            add(key, manifest);
+            added = true;
+            continue;
+          }
+          const kind = canonicalKind(src.kind as string, sourceModule);
+          const manifest: ResourceManifest = {
+            ...src,
+            kind,
+            metadata: {
+              ...src.metadata,
+              name: spec.name,
+              module: spec.module,
+              forwardedExport: true,
+              // The module that DECLARED it, whose scope its own references are
+              // written in — a projection hop through the copy resolves there.
+              declaringModule:
+                (src.metadata as { declaringModule?: string }).declaringModule ?? sourceModule,
+              ...(importPath ? { importPath } : {}),
+            } as ResourceManifest["metadata"],
+          };
           result.push(manifest);
           add(key, manifest);
           added = true;
-          continue;
         }
-        const kind = canonicalKind(src.kind as string, sourceModule);
-        const manifest: ResourceManifest = {
-          ...src,
-          kind,
-          metadata: {
-            ...src.metadata,
-            name: spec.name,
-            module: spec.module,
-            forwardedExport: true,
-            // The module that DECLARED it, whose scope its own references are
-            // written in — a projection hop through the copy resolves there.
-            declaringModule:
-              (src.metadata as { declaringModule?: string }).declaringModule ?? sourceModule,
-            ...(sourcePath ? { importPath: sourcePath.slice(0, -1) } : {}),
-          } as ResourceManifest["metadata"],
-        };
-        result.push(manifest);
-        add(key, manifest);
-        added = true;
       }
     }
     if (!added) break;
@@ -132,7 +150,7 @@ function reExportedChoice(
   src: ResourceManifest,
   spec: ReExportSpec,
   sourceModule: string,
-  sourcePath: readonly string[] | undefined,
+  importPath: readonly string[] | undefined,
   canonicalKind: (kind: string, ownerModule: string) => string,
 ): ResourceManifest {
   const meta = src.metadata as {
@@ -163,7 +181,7 @@ function reExportedChoice(
         name: spec.name,
         module: spec.module,
         declaringModule: previous?.declaringModule ?? meta.declaringModule ?? sourceModule,
-        ...(sourcePath ? { importPath: sourcePath.slice(0, -1) } : {}),
+        ...(importPath ? { importPath } : {}),
       },
     } as ResourceManifest["metadata"],
   };

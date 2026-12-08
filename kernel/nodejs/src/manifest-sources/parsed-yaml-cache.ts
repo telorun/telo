@@ -8,7 +8,11 @@ import { createHash } from "crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import * as path from "path";
 import { deserialize, serialize } from "v8";
-import { readCacheKeyVersion, reportUndeterminableVersion } from "../runtime-versions.js";
+import {
+  readCacheKeyVersion,
+  readCheckoutFingerprint,
+  reportUndeterminableVersion,
+} from "../runtime-versions.js";
 
 /**
  * YAML parses on disk, under `<cache-root>/yaml-parses/`, one file per source.
@@ -52,6 +56,7 @@ export function createParsedYamlCache(
     format: YAML_PARSE_CACHE_FORMAT,
     runtime: process.versions.bun ? `bun@${process.versions.bun}` : `node@${process.version}`,
     ...versions,
+    checkout: readCheckoutFingerprint() ?? null,
   });
   const entryPath = (source: string) =>
     path.join(

@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata:
+  name: ReexportApp
+  version: 1.0.0
+  description: Imports the backend alone and declares the contract's operation under the backend's alias.
+imports: { Memory: ./backend }
+targets:
+  - invoke: !ref put
+    inputs: { output: "Stored through the backend's alias" }
+---
+kind: Memory.Put
+metadata: { name: put }

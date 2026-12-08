@@ -12,6 +12,7 @@ import { navigateJsonPointer } from "./schema-compat.js";
 import { resolveTypeFieldToSchema } from "./validate-cel-context.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { schemaAtPointer } from "./schema-at-pointer.js";
+import { printedKindOf, quoteKind, quoteKindFor } from "./kind-spelling.js";
 
 /** An `x-telo-schema-from` slot resolved to the schema it derives. */
 export interface SchemaFromSite {
@@ -106,7 +107,7 @@ export function schemaFromSites(
 ): Array<SchemaFromSite | SchemaFromFailure> {
   const { fieldPath } = slot;
   const out: Array<SchemaFromSite | SchemaFromFailure> = [];
-  const label = `${resource.kind}/${resource.metadata?.name as string}`;
+  const label = `${printedKindOf(resource)}/${resource.metadata?.name as string}`;
   const anchor = readSchemaFrom(schemaFrom);
   if (!anchor) {
     out.push({
@@ -138,7 +139,7 @@ export function schemaFromSites(
     if (!targetSchema) {
       out.push({
         code: "SCHEMA_FROM_MISSING_PATH",
-        message: `${label}: x-telo-schema-from at '${fieldPath}' → kind '${targetKind}' has no schema`,
+        message: `${label}: x-telo-schema-from at '${fieldPath}' → kind ${quoteKindFor(resource, targetKind)} has no schema`,
         path: fieldPath,
       });
       return out;
@@ -147,7 +148,7 @@ export function schemaFromSites(
     if (subSchema === undefined) {
       out.push({
         code: "SCHEMA_FROM_MISSING_PATH",
-        message: `${label}: x-telo-schema-from at '${fieldPath}' → kind '${targetKind}' has no schema path '${jsonPointer}'`,
+        message: `${label}: x-telo-schema-from at '${fieldPath}' → kind ${quoteKindFor(resource, targetKind)} has no schema path '${jsonPointer}'`,
         path: fieldPath,
       });
       return out;
@@ -201,7 +202,7 @@ export function schemaFromSites(
   if (!refSchema) {
     out.push({
       code: "SCHEMA_FROM_MISSING_PATH",
-      message: `${label}: x-telo-schema-from at '${path}' → kind '${ref.kind}' has no schema`,
+      message: `${label}: x-telo-schema-from at '${path}' → kind ${quoteKind(refResolvedKind, ctx.aliases, ref.kind)} has no schema`,
       path,
     });
     return out;
@@ -210,7 +211,7 @@ export function schemaFromSites(
   if (subSchema === undefined) {
     out.push({
       code: "SCHEMA_FROM_MISSING_PATH",
-      message: `${label}: x-telo-schema-from at '${path}' → kind '${ref.kind}' has no schema path '${jsonPointer}'`,
+      message: `${label}: x-telo-schema-from at '${path}' → kind ${quoteKind(refResolvedKind, ctx.aliases, ref.kind)} has no schema path '${jsonPointer}'`,
       path,
     });
     return out;

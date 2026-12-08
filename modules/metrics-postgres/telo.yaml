@@ -11,11 +11,9 @@ metadata:
     once, query with PromQL semantics, roll old points up into coarser
     resolutions and expire them past retention. One import gives the instruments,
     the store, the queries and the maintenance service.
-requires: { telo: ">=0.144.0" }
-imports: { MetricsSql: ../metrics-sql, Metrics: ../metrics, Postgres: ../postgres }
-exports:
-  kinds: [SeriesTable, PointTable, Store, Metrics.Counter, Metrics.UpDownCounter, Metrics.Histogram, Metrics.Gauge, Metrics.ObservableCounter, Metrics.ObservableUpDownCounter, Metrics.ObservableGauge, Metrics.Record, Metrics.StoreSink, Metrics.Query, Metrics.Evaluate, Metrics.EvaluateRange, Metrics.Series, Metrics.LabelNames, Metrics.LabelValues, Metrics.Metadata, Metrics.Exemplars, Metrics.Write, MetricsSql.Maintenance]
-  resources: [Metrics.Expression, Metrics.dispatchDuration, Metrics.dispatchActive, Metrics.sinkDropped, Metrics.PointsPurged]
+requires: { telo: ">=unreleased" }
+imports: { MetricsSql: { source: ../metrics-sql, reexport: true }, Metrics: { source: ../metrics, reexport: true }, Postgres: ../postgres }
+exports: { kinds: [SeriesTable, PointTable, Store] }
 ---
 # The identity of every series a store has seen: the author names only the physical
 # table; every column and index is the store's own, added by `base:` as internal.

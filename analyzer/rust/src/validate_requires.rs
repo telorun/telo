@@ -30,6 +30,7 @@ use crate::system_kinds::is_module_document;
 use crate::telo_version::TELO_RUNNING_SURFACE;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource, DiagnosticSeverity, ResourceManifest};
 use crate::version_range::VersionRange;
+use crate::kind_spelling::printed_kind_in;
 
 /// The gate's codes: a module this runtime is outside the range of. Each suppresses every
 /// other analysis diagnostic from that module's files.
@@ -93,7 +94,7 @@ pub fn judge_requires(documents: &[SourcedDocument], options: &ValidateRequiresO
         }
         let Some(name) = name_of(document.manifest) else { continue };
         let file_path = document.source;
-        let label = format!("{kind}/{name}");
+        let label = format!("{}/{name}", printed_kind_in(kind, None));
         let at = |path: &str| DiagnosticData {
             resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
             file_path: Some(file_path.to_string()),

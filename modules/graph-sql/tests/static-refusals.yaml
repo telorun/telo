@@ -116,8 +116,8 @@ metadata: { name: wrappedTableNotInSchema }
 source: ./__fixtures__/rules/wrapped-table-not-in-schema-app.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: "Lib.Ledger/ledger: `Lib.Ledger` body entry `store`: lists a node or relationship type whose table its schema does not list in 'tables:'." }
-  runFails: "[RESOURCE_RULE_VIOLATED] Lib.Ledger/ledger: `Lib.Ledger` body entry `store`: lists a node or relationship type whose table its schema does not list in 'tables:'."
+    - { code: RESOURCE_RULE_VIOLATED, message: "Lib.Ledger (WrappedGraph.Ledger)/ledger: `Lib.Ledger` body entry `store`: lists a node or relationship type whose table its schema does not list in 'tables:'." }
+  runFails: "[RESOURCE_RULE_VIOLATED] Lib.Ledger (WrappedGraph.Ledger)/ledger: `Lib.Ledger` body entry `store`: lists a node or relationship type whose table its schema does not list in 'tables:'."
 ---
 # The bookkeeping field forwarded whole and written in part, declared inside a
 # library so the run reaches the template: the defaults the kind's schema
@@ -127,7 +127,7 @@ metadata: { name: wrappedWholeTableNotInSchema }
 source: ./__fixtures__/rules/wrapped-whole-table-not-in-schema-app.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: "Self.Ledger/ledger: `Self.Ledger` body entry `store`: lists a node or relationship type whose table its schema does not list in 'tables:'." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Self.Ledger (WrappedWholeGraph.Ledger)/ledger: `Self.Ledger` body entry `store`: lists a node or relationship type whose table its schema does not list in 'tables:'." }
   runFails: "GRAPH_TABLE_NOT_IN_SCHEMA: GraphSql.Store \"store\" lists 'entry' at 'nodes[0]', whose table 'book' schema 'appSchema' does not list in 'tables:'."
 ---
 # The same field typed by the library's named shape: its defaults fill it too.
@@ -136,7 +136,7 @@ metadata: { name: wrappedShapeTableNotInSchema }
 source: ./__fixtures__/rules/wrapped-shape-table-not-in-schema-app.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: "Self.Ledger/ledger: `Self.Ledger` body entry `store`: lists a node or relationship type whose table its schema does not list in 'tables:'." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Self.Ledger (WrappedShapeGraph.Ledger)/ledger: `Self.Ledger` body entry `store`: lists a node or relationship type whose table its schema does not list in 'tables:'." }
   runFails: "GRAPH_TABLE_NOT_IN_SCHEMA: GraphSql.Store \"store\" lists 'entry' at 'nodes[0]', whose table 'book' schema 'appSchema' does not list in 'tables:'."
 ---
 kind: Assert.Manifest

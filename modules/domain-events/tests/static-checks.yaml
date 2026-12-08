@@ -35,16 +35,16 @@ metadata: { name: unknownFieldSameModule }
 source: ./__fixtures__/unknown-field-same-module.yaml
 expect:
   errors:
-    - { code: CEL_UNKNOWN_FIELD, message: "Domain.Handler/misspelledWhen" }
-    - { code: CEL_UNKNOWN_FIELD, message: "Domain.Handler/misspelledInput" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Domain.Handler (DomainEvents.Handler)/misspelledWhen" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Domain.Handler (DomainEvents.Handler)/misspelledInput" }
 ---
 kind: Assert.Manifest
 metadata: { name: unknownFieldImported }
 source: ./__fixtures__/unknown-field-imported.yaml
 expect:
   errors:
-    - { code: CEL_UNKNOWN_FIELD, message: "Domain.Handler/misspelledWhen" }
-    - { code: CEL_UNKNOWN_FIELD, message: "Domain.Handler/misspelledInput" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Domain.Handler (DomainEvents.Handler)/misspelledWhen" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Domain.Handler (DomainEvents.Handler)/misspelledInput" }
 ---
 kind: Assert.Manifest
 metadata: { name: inputsOmitted }
@@ -70,8 +70,8 @@ metadata: { name: plainSchema }
 source: ./__fixtures__/plain-schema.yaml
 expect:
   errors:
-    - { code: REFERENCE_KIND_MISMATCH, message: "Domain.Emit/announce" }
-    - { code: REFERENCE_KIND_MISMATCH, message: "Domain.Handler/handle" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Domain.Emit (DomainEvents.Emit)/announce" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Domain.Handler (DomainEvents.Handler)/handle" }
 ---
 kind: Assert.Manifest
 metadata: { name: nonExportedEvent }

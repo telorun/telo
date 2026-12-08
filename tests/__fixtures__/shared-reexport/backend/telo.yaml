@@ -1,0 +1,7 @@
+kind: Telo.Library
+metadata:
+  name: AcmeBackend
+  version: 1.0.0
+  description: Fixture backend re-exporting an instance of the shared contract it imports.
+imports: { Contract: ../contract, Leaf: ../leaf }
+exports: { resources: [Contract.event] }

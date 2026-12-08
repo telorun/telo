@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata:
+  name: KagiReexportsTheSearchShapes
+  version: 1.0.0
+  description: |
+    An application importing only `kagi` types a search call with the contract's
+    request and result shapes, written under the `Kagi` alias.
+imports: { Kagi: ../, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: results
+    invoke:
+      kind: Telo.Value
+      inputType: !ref Kagi.Query
+      outputType: !ref Kagi.Results
+      value: !cel "{'results': [{'title': inputs.query, 'url': 'https://example.com/', 'snippet': ''}]}"
+    inputs: { query: found }
+  - name: verdict
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.results.result"
+      expected: { results: [{ title: found, url: "https://example.com/", snippet: "" }] }

@@ -5,10 +5,7 @@ metadata:
   description: >-
     Supplies the starter's name and greeting by name, as its command line would:
     it must greet without asking and go straight to the command prompt.
-imports:
-  App: ../../../../modules/app
-  Channel: ../../../../modules/channel
-  Assert: ../../../../modules/assert
+imports: { App: ../../../../modules/app, Assert: ../../../../modules/assert }
 targets:
   - !ref app
   - !ref test
@@ -19,12 +16,12 @@ source: ../telo.yaml
 variables: { name: Grace, greeting: Welcome }
 awaitStart: false
 ---
-kind: Channel.ReadUntil
+kind: App.ReadUntil
 metadata: { name: read }
 channel: !ref app
 timeout: "10s"
 ---
-kind: Channel.SendLine
+kind: App.SendLine
 metadata: { name: send }
 channel: !ref app
 ---

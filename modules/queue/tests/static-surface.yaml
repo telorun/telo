@@ -47,7 +47,7 @@ source: ./__fixtures__/status-base-queue/telo.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "does not implement 'Queues.AddressableQueue'"
+      message: "does not implement 'Queue.AddressableQueue' (Queues.AddressableQueue)"
 ---
 kind: Assert.Manifest
 metadata: { name: enqueueCallSite }

@@ -30,17 +30,20 @@ export interface AnalyzedGraph {
   errors: AnalysisDiagnostic[];
 }
 
+/** A manifest's graph, loaded and not analyzed. */
+export type LoadedManifestGraph = Pick<AnalyzedGraph, "input" | "entryPath" | "graph">;
+
 /**
- * Load `manifest`'s graph through the check session and analyze it, as `telo
- * check` does. A graph that does not load — or a packaged executable that
- * cannot be unpacked — is refused here: its failures are printed on stderr,
- * `process.exitCode` is set, and the result is `undefined`.
+ * Load `manifest`'s graph through the check session, as `telo check` does. A
+ * graph that does not load — or a packaged executable that cannot be unpacked —
+ * is refused here: its failures are printed on stderr, `process.exitCode` is
+ * set, and the result is `undefined`.
  */
-export async function loadAnalyzedGraph(
+export async function loadCheckedGraph(
   manifest: string,
   log: Logger,
   out: Output = output(),
-): Promise<AnalyzedGraph | undefined> {
+): Promise<LoadedManifestGraph | undefined> {
   let input: ManifestInput;
   try {
     input = await resolveManifestInput(manifest);
@@ -78,6 +81,18 @@ export async function loadAnalyzedGraph(
     return undefined;
   }
 
+  return { input, entryPath, graph };
+}
+
+/** {@link loadCheckedGraph}, then analyzed as `telo check` analyzes it. */
+export async function loadAnalyzedGraph(
+  manifest: string,
+  log: Logger,
+  out: Output = output(),
+): Promise<AnalyzedGraph | undefined> {
+  const loaded = await loadCheckedGraph(manifest, log, out);
+  if (!loaded) return undefined;
+  const { input, entryPath, graph } = loaded;
   // Library verdicts persist as `telo check` persists them; a describe-like
   // command is read-only toward the cache, so it only reads.
   const store = verdictStoreFor(input, false, log);

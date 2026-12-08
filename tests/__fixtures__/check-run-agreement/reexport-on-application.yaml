@@ -1,0 +1,4 @@
+# An Application re-exports nothing, so its import takes no `reexport` key.
+kind: Telo.Application
+metadata: { name: ReexportOnApplication }
+imports: { Memory: { source: ../reexport/backend, reexport: true } }

@@ -35,6 +35,7 @@ import {
   type KindSchemaOf,
   type ZoneRegion,
 } from "./resolve-zone-containment.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo";
 
@@ -337,8 +338,8 @@ function checkMissingContracts(
 export function contractRequiredDiagnostic(args: {
   step: string;
   path: string;
-  target: { kind: string; name: string };
-  provider: { kind: string; name: string };
+  target: Shown;
+  provider: Shown;
   anchor: Named;
   takesOutputType: boolean;
 }): AnalysisDiagnostic {
@@ -346,7 +347,7 @@ export function contractRequiredDiagnostic(args: {
   const remedy = takesOutputType
     ? `Declare an outputType on the target or its kind; a value that cannot be recorded ` +
       `still fails at runtime with ERR_DURABLE_UNJOURNALABLE_VALUE.`
-    : `${target.kind} does not take an outputType, so the value is checked at runtime: ` +
+    : `${kindOf(target)} does not take an outputType, so the value is checked at runtime: ` +
       `a value that cannot be recorded fails with ERR_DURABLE_UNJOURNALABLE_VALUE at ` +
       `the step that produced it.`;
   return stampedIn("durableContracts", {
@@ -354,8 +355,8 @@ export function contractRequiredDiagnostic(args: {
     code: "DURABLE_CONTRACT_REQUIRED",
     source: SOURCE,
     message:
-      `Step '${step}' invokes ${target.kind} '${target.name}', which declares no outputType, inside a durable ` +
-      `region (${provider.kind} '${provider.name}'). The step's result is ` +
+      `Step '${step}' invokes ${kindOf(target)} '${target.name}', which declares no outputType, inside a durable ` +
+      `region (${kindOf(provider)} '${provider.name}'). The step's result is ` +
       `recorded and replayed, and without a declared output nothing can check statically ` +
       `that it is a value that can be written down. ${remedy}`,
     data: {
@@ -409,6 +410,10 @@ function owned(manifest: ResourceManifest, reportModules: ReadonlySet<string>): 
 }
 
 type Named = { kind: string; name: string; manifest: ResourceManifest };
+type Shown = { kind: string; name: string; manifest?: ResourceManifest };
+
+/** A node's kind as its file spells it. */
+const kindOf = (node: Shown): string => (node.manifest ? printedKindOf(node.manifest) : node.kind);
 
 /** Impure CEL inside an `idempotent` region. */
 export function nondeterminismDiagnostic(args: { fn: string; provider: Named; reason: string; anchor: Named; path: string }): AnalysisDiagnostic {
@@ -419,7 +424,7 @@ export function nondeterminismDiagnostic(args: { fn: string; provider: Named; re
     source: SOURCE,
     message:
       `'${fn}' is evaluated inside a region declared idempotent by ` +
-      `${provider.kind} '${provider.name}' — "${reason}". A ` +
+      `${kindOf(provider)} '${provider.name}' — "${reason}". A ` +
       `region with that claim re-runs on a resume with its earlier effects intact, ` +
       `so an expression that produces a different value each time makes the ` +
       `re-run something other than a no-op and the claim false. Pin the value ` +
@@ -441,8 +446,8 @@ export function detachDiagnostic(args: { from: Named; slot: string; path: string
     code: "DURABLE_DETACH_FORBIDDEN",
     source: SOURCE,
     message:
-      `${from.kind} '${from.name}' dispatches '${slot}' ` +
-      `detached inside a durable region (${provider.kind} ` +
+      `${kindOf(from)} '${from.name}' dispatches '${slot}' ` +
+      `detached inside a durable region (${kindOf(provider)} ` +
       `'${provider.name}'). Progress is recorded when a step COMPLETES, so a ` +
       `detached dispatch would be recorded as done while its work was still running — ` +
       `a resume would skip it and a crash would lose it, which is the opposite of what ` +
@@ -466,8 +471,8 @@ export function unjournalableDiagnostic(args: { step: string; path: string; targ
     source: SOURCE,
     message:
       `Step '${step}' invokes ` +
-      `${target.kind} '${target.name}', whose declared output holds a live value, inside a ` +
-      `durable region (${provider.kind} '${provider.name}'). A live handle ` +
+      `${kindOf(target)} '${target.name}', whose declared output holds a live value, inside a ` +
+      `durable region (${kindOf(provider)} '${provider.name}'). A live handle ` +
       `is produced by consuming it, so it cannot be recorded and replayed — the run will ` +
       `fail at this step with ERR_DURABLE_UNJOURNALABLE_VALUE. Collect what you need ` +
       `from it into a plain value inside the step, or move the streaming work outside ` +

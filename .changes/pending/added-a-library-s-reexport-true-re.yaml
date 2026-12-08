@@ -1,0 +1,6 @@
+units:
+  analyzer: Added
+body: "A library's `reexport: true` re-exports are read by every reader of its export
+  lists: kind resolution over a loaded graph (library migrations written through a
+  backend's alias fire), boot targets, declaration crossing, and the module documents,
+  which carry them as `reexportedResources`."

@@ -66,6 +66,7 @@ import { failedOnRefusedData, typedElementAt, type DeclarationTyping, type RuleR
 import type { DiagnosticFix } from "./types.js";
 import { ruleIdentity } from "./rule-inheritance.js";
 import { inheritedCodeMessage, resolvedRuleView } from "./validate-resource-rules.js";
+import { printedKindOf, quotedKindOf } from "./kind-spelling.js";
 
 export interface ReferrerRuleIssue {
   /** The family's own refusal, or the engine's verdict on a condition under its code. */
@@ -723,9 +724,9 @@ export function reportReferrerRules(
   /** How a message names a referrer, where not as `<kind>/<name>`. */
   named?: (manifest: ResourceManifest) => string | undefined,
 ): ReferrerRuleDiagnostic[] {
-  const declaringKind = manifest.kind;
+  const declaringKind = printedKindOf(manifest);
   const referrerOf = (referrer: { readonly kind: string; readonly manifest: ResourceManifest }): string =>
-    named?.(referrer.manifest) ?? `${referrer.kind}/${nameOf(referrer.manifest)}`;
+    named?.(referrer.manifest) ?? `${printedKindOf(referrer.manifest)}/${nameOf(referrer.manifest)}`;
   const out: ReferrerRuleDiagnostic[] = [];
 
   for (const finding of findings) {
@@ -789,7 +790,7 @@ export function reportReferrerRules(
       // consumer cannot change.
       severity: declarationIsOurs ? "error" : "warning",
       message:
-        `Referrer rule '${finding.rule.code}' on kind '${declaringKind}' ${because} ` +
+        `Referrer rule '${finding.rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
         "This is a defect in the rule, not in the manifest it ran against" +
         (finding.referrer
           ? ` (first seen at ${referrerOf(finding.referrer)} at ` +

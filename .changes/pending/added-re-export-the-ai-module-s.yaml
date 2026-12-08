@@ -1,0 +1,9 @@
+units:
+  modules/openai: Added
+body: Re-export the ai module's operations and shapes (Text, TextStream, Agent,
+  AgentStream, Image, Buffered, Tools, StructuredOutput, Message, ContentPart,
+  AcceptedContent and more) under this module's alias, so an application calling an
+  OpenAI model imports this module alone. The provider's own ceiling shape is renamed
+  OpenAIAcceptedContent, so that AcceptedContent under this alias is ai's shape; a
+  manifest naming OpenAI.AcceptedContent for the provider ceiling now writes
+  OpenAI.OpenAIAcceptedContent.

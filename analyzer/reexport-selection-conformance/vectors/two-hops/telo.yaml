@@ -1,0 +1,13 @@
+# The trail's slot brings the plan; the plan extends the base's batch,
+# which brings the base's zone-requiring wait.
+kind: Telo.Library
+metadata: { name: AcmeRunFile, version: 1.0.0 }
+imports:
+  Stage: { source: ./stage, reexport: true }
+  Base: { source: ./base, reexport: true }
+exports: { kinds: [FileTrail] }
+---
+kind: Telo.Definition
+metadata: { name: FileTrail }
+capability: Telo.Provider
+extends: Stage.Trail

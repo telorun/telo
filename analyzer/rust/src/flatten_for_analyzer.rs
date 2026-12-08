@@ -6,7 +6,10 @@
 //! library as the entry's import edges first reach it. The flatten of the instances
 //! (`flattenForAnalyzer`, `selectModuleManifestsForAnalysis`: exported instances, the internal
 //! resources they call, the shapes a contract names, per-import-path copies) is owed to
-//! `3b-7`, and a scope member's `Telo.Import` has no twin, since this loader walks none.
+//! `3b-7`, and a scope member's `Telo.Import` has no twin, since this loader walks none. What a
+//! library's `reexport: true` imports bring joins its kind entries and its gate; the resource
+//! entries they bring join nothing here, since no resource-owner table or re-export forwarding is
+//! ported.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -20,6 +23,7 @@ use crate::inline_imports::IMPORT;
 use crate::kind_declaration::is_kind_document;
 use crate::loaded_types::{ImportEdge, LoadedGraph};
 use crate::module_documents::{collect_module_manifests, StampedDocument};
+use crate::reexport_selection::{graph_reexports, reexport_entry_texts};
 use crate::system_kinds::{is_module_document, LIBRARY};
 use crate::types::{kind_of, name_of};
 
@@ -75,11 +79,13 @@ fn library_document<'g>(graph: &'g LoadedGraph, source: &str) -> Option<&'g Valu
 }
 
 /// Each plane import's resolved identity and its target's export gates, read off the graph's
-/// edges and every library's `exports.kinds`.
+/// edges and every library's `exports.kinds`, joined by the kinds its `reexport: true` imports
+/// bring.
 fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g>]) {
     let mut owner_source_of: HashMap<&str, &str> = HashMap::new();
     let mut kind_modules: Vec<KindModule> = Vec::new();
     let mut declared_kinds: HashMap<String, Vec<String>> = HashMap::new();
+    let reexports = graph_reexports(graph);
     for (source, module) in &graph.modules {
         if *source == graph.root_source {
             continue;
@@ -92,10 +98,14 @@ fn stamp_imports<'g>(graph: &'g LoadedGraph, manifests: &mut [StampedDocument<'g
         owner_source_of.insert(name, &module.owner.source);
         let kinds = library.get("exports").and_then(|exports| exports.get("kinds"));
         let entries = kinds.map(|kinds| kinds.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>());
+        let computed = reexports.get(source).map(|computed| reexport_entry_texts(computed, "kinds")).unwrap_or_default();
         if let Some(entries) = &entries {
-            declared_kinds.insert(name.to_string(), entries.iter().map(|entry| parse_export_entry(entry).name.to_string()).collect());
+            declared_kinds.insert(
+                name.to_string(),
+                entries.iter().copied().chain(computed.iter().map(String::as_str)).map(|entry| parse_export_entry(entry).name.to_string()).collect(),
+            );
         }
-        kind_modules.push(KindModule { module: name, exports_kinds: entries });
+        kind_modules.push(KindModule { module: name, exports_kinds: entries, reexported_kinds: computed });
     }
     let alias_to_module = |module: &str, alias: &str| {
         let owner = owner_source_of.get(module)?;

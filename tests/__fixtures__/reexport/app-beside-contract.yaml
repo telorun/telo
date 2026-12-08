@@ -1,0 +1,30 @@
+# Imports the contract as well, under the alias the backend imports it by: the
+# shape read through either alias is the contract's one shape.
+kind: Telo.Application
+metadata: { name: ReexportBesideContractApp, version: 1.0.0 }
+imports: { Memory: ./backend, Store: ./contract, Assert: ../../../modules/assert }
+targets: [!ref main]
+---
+kind: Memory.MemoryStore
+metadata: { name: store }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: put
+    invoke: { kind: Store.Put, store: !ref store }
+    inputs: { name: one, tags: [{ label: a }] }
+  - name: viaBackend
+    invoke: { kind: Telo.Value, inputType: !ref Memory.Item, value: !cel "inputs.tags[0].label" }
+    inputs: { name: two, tags: [{ label: b }] }
+  - name: viaContract
+    invoke: { kind: Telo.Value, inputType: !ref Store.Item, value: !cel "inputs.tags[0].label" }
+    inputs: { name: three, tags: [{ label: c }] }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        put: !cel "steps.put.result"
+        viaBackend: !cel "steps.viaBackend.result"
+        viaContract: !cel "steps.viaContract.result"
+      expected: { put: { stored: true }, viaBackend: b, viaContract: c }

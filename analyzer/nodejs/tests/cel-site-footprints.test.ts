@@ -556,7 +556,7 @@ describe("a value held to its slot", () => {
       [
         "CEL_TYPE_ERROR",
         "payload",
-        "Self.Op/op: CEL at 'payload' produces 'Self.pick()', declared 'string', but the field expects 'integer'. (when variables.flag1 is false)",
+        "Self.Op (CallSlot.Op)/op: CEL at 'payload' produces 'Self.pick()', declared 'string', but the field expects 'integer'. (when variables.flag1 is false)",
       ],
     ]);
   }, 120_000);

@@ -1,0 +1,11 @@
+# A third-party kind extending the old name: a migration reaches declarations, not `extends:`.
+kind: Telo.Library
+metadata: { name: AcmeOutbox, version: 1.0.0 }
+imports: { Jobs: ../../../.. }
+exports: { kinds: [AcmeEnqueue] }
+---
+kind: Telo.Definition
+metadata: { name: AcmeEnqueue }
+capability: Telo.Invocable
+extends: Jobs.Enqueue
+schema: { type: object, properties: {} }

@@ -15,9 +15,99 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The SMTP controller reads `timeout` through the value domain (`isCelDuration`, `durationNanos`), which SDKs before 0.108.0 do not export; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
-exports: { kinds: [Transport, Smtp, Capture, CaptureRead] }
+exports:
+  kinds: [Transport, Smtp, Capture, CaptureRead]
+  resources: [Message, Address, Recipients, Attachment, SendResult]
 ---
-# Shapes are written inline (and in `$defs`) so a consumer's CEL is typed by them.
+kind: Telo.JsonSchema
+metadata:
+  name: Address
+  description: One email address, as a bare string or as an object with a display name and the address.
+schema:
+  anyOf:
+    - { type: string, minLength: 1, description: An email address. }
+    - type: object
+      additionalProperties: false
+      required: [name, address]
+      properties:
+        name: { type: string, description: The display name. }
+        address: { type: string, minLength: 1, description: The email address. }
+---
+kind: Telo.JsonSchema
+metadata: { name: Recipients, description: One address or a non-empty list of them. }
+schema:
+  anyOf:
+    - { $ref: "telo://Self/Address" }
+    - { type: array, minItems: 1, items: { $ref: "telo://Self/Address" } }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Attachment
+  description: A file attached to a message, with its name, its bytes and optionally its media type.
+schema:
+  type: object
+  additionalProperties: false
+  required: [filename, content]
+  properties:
+    filename: { type: string, minLength: 1, description: The file name shown to the recipient. }
+    content: { x-telo-type: Telo.Bytes, description: The file's bytes. }
+    contentType:
+      type: string
+      description: The media type. Omitted, it is derived from the file name.
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Message
+  description: >-
+    One email to send: an optional sender, recipients in to, cc and bcc, a
+    reply-to, a subject, a plain-text and/or HTML body, extra headers and
+    attachments. At least one of text and html is required.
+schema:
+  type: object
+  additionalProperties: false
+  required: [to, subject]
+  anyOf: [{ required: [text] }, { required: [html] }]
+  examples:
+    - { to: ada@example.com, subject: Welcome, text: Your account is ready. }
+  properties:
+    from:
+      description: The sender. Omitted, the transport's own default sender is used.
+      $ref: "telo://Self/Address"
+    to: { description: The primary recipients., $ref: "telo://Self/Recipients" }
+    cc: { description: Recipients receiving a visible copy., $ref: "telo://Self/Recipients" }
+    bcc: { description: Recipients receiving a hidden copy., $ref: "telo://Self/Recipients" }
+    replyTo: { description: Where replies are addressed., $ref: "telo://Self/Address" }
+    subject: { type: string, description: The subject line. }
+    text: { type: string, description: The plain-text body. }
+    html: { type: string, description: The HTML body. }
+    headers:
+      type: object
+      additionalProperties: { type: string }
+      description: Extra message headers, by name.
+    attachments:
+      type: array
+      items: { $ref: "telo://Self/Attachment" }
+      description: Files attached to the message, in order.
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SendResult
+  description: The message id a transport assigned, with the addresses it accepted the message for and those it refused while accepting the rest.
+schema:
+  type: object
+  additionalProperties: false
+  required: [messageId, accepted, rejected]
+  properties:
+    messageId: { type: string, description: The message id the transport assigned. }
+    accepted:
+      type: array
+      items: { type: string }
+      description: The email addresses the transport accepted the message for.
+    rejected:
+      type: array
+      items: { type: string }
+      description: The email addresses the transport refused while accepting the rest.
+---
 kind: Telo.Abstract
 metadata:
   name: Transport
@@ -38,74 +128,8 @@ throws:
       description: >-
         The transport could not be reached, timed out, or failed on its own side,
         including a temporary refusal. The same message may succeed if retried.
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [to, subject]
-    anyOf: [{ required: [text] }, { required: [html] }]
-    examples:
-      - { to: ada@example.com, subject: Welcome, text: Your account is ready. }
-    properties:
-      from:
-        description: The sender. Omitted, the transport's own default sender is used.
-        $ref: "#/$defs/Address"
-      to: { description: The primary recipients., $ref: "#/$defs/Addresses" }
-      cc: { description: Recipients receiving a visible copy., $ref: "#/$defs/Addresses" }
-      bcc: { description: Recipients receiving a hidden copy., $ref: "#/$defs/Addresses" }
-      replyTo: { description: Where replies are addressed., $ref: "#/$defs/Address" }
-      subject: { type: string, description: The subject line. }
-      text: { type: string, description: The plain-text body. }
-      html: { type: string, description: The HTML body. }
-      headers:
-        type: object
-        additionalProperties: { type: string }
-        description: Extra message headers, by name.
-      attachments:
-        type: array
-        items: { $ref: "#/$defs/Attachment" }
-        description: Files attached to the message, in order.
-    $defs:
-      Address:
-        anyOf:
-          - { type: string, minLength: 1, description: An email address. }
-          - type: object
-            additionalProperties: false
-            required: [name, address]
-            properties:
-              name: { type: string, description: The display name. }
-              address: { type: string, minLength: 1, description: The email address. }
-      Addresses:
-        anyOf:
-          - { $ref: "#/$defs/Address" }
-          - { type: array, minItems: 1, items: { $ref: "#/$defs/Address" } }
-      Attachment:
-        type: object
-        additionalProperties: false
-        required: [filename, content]
-        properties:
-          filename: { type: string, minLength: 1, description: The file name shown to the recipient. }
-          content: { x-telo-type: Telo.Bytes, description: The file's bytes. }
-          contentType:
-            type: string
-            description: The media type. Omitted, it is derived from the file name.
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [messageId, accepted, rejected]
-    properties:
-      messageId: { type: string, description: The message id the transport assigned. }
-      accepted:
-        type: array
-        items: { type: string }
-        description: The email addresses the transport accepted the message for.
-      rejected:
-        type: array
-        items: { type: string }
-        description: The email addresses the transport refused while accepting the rest.
+inputType: !ref Message
+outputType: !ref SendResult
 ---
 kind: Telo.Definition
 metadata:
@@ -174,14 +198,7 @@ schema:
       title: Default sender
       x-telo-eval: compile
       description: The sender of every message that names none.
-      anyOf:
-        - { type: string, minLength: 1, description: An email address. }
-        - type: object
-          additionalProperties: false
-          required: [name, address]
-          properties:
-            name: { type: string, description: The display name. }
-            address: { type: string, minLength: 1, description: The email address. }
+      $ref: "telo://Self/Address"
     pool:
       title: Pool
       type: object
@@ -264,36 +281,16 @@ outputType:
           required: [messageId, to, subject]
           properties:
             messageId: { type: string, description: The id the capture answered the send with. }
-            from: { $ref: "#/$defs/Address" }
-            to: { $ref: "#/$defs/Addresses" }
-            cc: { $ref: "#/$defs/Addresses" }
-            bcc: { $ref: "#/$defs/Addresses" }
-            replyTo: { $ref: "#/$defs/Address" }
+            from: { $ref: "telo://Self/Address" }
+            to: { $ref: "telo://Self/Recipients" }
+            cc: { $ref: "telo://Self/Recipients" }
+            bcc: { $ref: "telo://Self/Recipients" }
+            replyTo: { $ref: "telo://Self/Address" }
             subject: { type: string }
             text: { type: string }
             html: { type: string }
             headers: { type: object, additionalProperties: { type: string } }
-            attachments: { type: array, items: { $ref: "#/$defs/Attachment" } }
-    $defs:
-      Address:
-        anyOf:
-          - { type: string, minLength: 1 }
-          - type: object
-            additionalProperties: false
-            required: [name, address]
-            properties: { name: { type: string }, address: { type: string, minLength: 1 } }
-      Addresses:
-        anyOf:
-          - { $ref: "#/$defs/Address" }
-          - { type: array, minItems: 1, items: { $ref: "#/$defs/Address" } }
-      Attachment:
-        type: object
-        additionalProperties: false
-        required: [filename, content]
-        properties:
-          filename: { type: string, minLength: 1 }
-          content: { x-telo-type: Telo.Bytes }
-          contentType: { type: string }
+            attachments: { type: array, items: { $ref: "telo://Self/Attachment" } }
 schema:
   type: object
   additionalProperties: false

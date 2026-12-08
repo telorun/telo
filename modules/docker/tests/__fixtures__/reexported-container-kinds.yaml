@@ -1,0 +1,25 @@
+# Only `docker` is imported: the container contract's kinds are written under its alias.
+kind: Telo.Application
+metadata: { name: DockerReexportedKinds, version: 1.0.0 }
+imports: { Docker: ../.. }
+---
+kind: Docker.Engine
+metadata: { name: docker }
+endpoint: unix:///nonexistent/telo-test/docker.sock
+---
+kind: Docker.LogReady
+metadata: { name: ready }
+text: ready to accept connections
+---
+kind: Docker.Instance
+metadata: { name: server }
+engine: !ref docker
+image: example/server:1
+lifetime: 10m
+ports: [5432]
+readiness: !ref ready
+---
+kind: Docker.Port
+metadata: { name: serverPort }
+container: !ref server
+port: 5432

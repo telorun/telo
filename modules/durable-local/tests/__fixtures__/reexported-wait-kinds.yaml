@@ -1,0 +1,27 @@
+# Imports the local engine and a journal: the wait and value kinds a workflow
+# body uses are written under the engine's alias, not under `durable`'s.
+kind: Telo.Application
+metadata: { name: DurableLocalReexportedWaitKinds, version: 1.0.0 }
+imports: { Local: ../.., Journal: ../../../durable-journal-file }
+variables:
+  journalDir: { env: DURABLE_REEXPORT_TEST_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo/durable-reexport-test }
+---
+kind: Journal.Journal
+metadata: { name: journal }
+directory: !cel "variables.journalDir"
+---
+kind: Local.Workflow
+metadata: { name: approval }
+journal: !ref journal
+steps:
+  - { name: pause, invoke: { kind: Local.Sleep, for: 1s } }
+  - name: id
+    invoke:
+      kind: Local.Value
+      value: !cel "uuidv4()"
+      outputType: { kind: Telo.JsonSchema, schema: { type: string } }
+  - name: decision
+    invoke:
+      kind: Local.Await
+      timeout: 1h
+      outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true } }

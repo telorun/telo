@@ -248,7 +248,7 @@ properties:
   it("refuses an expression no branch accepts, and accepts one a branch does", async () => {
     const found = await flow(produced, slot, "true");
     expect(found).toEqual([
-      "CEL_TYPE_ERROR: Self.Sequence/main: CEL at 'steps[1].inputs.arg' returns 'bool' " +
+      "CEL_TYPE_ERROR: Self.Sequence (Refs.Sequence)/main: CEL at 'steps[1].inputs.arg' returns 'bool' " +
         "but take's declared inputType expects 'integer | string | null'.",
     ]);
     expect(await flow(produced, slot, "1")).toEqual([]);
@@ -271,7 +271,7 @@ properties:
   count: { type: integer }
 `;
     expect(await flow("type: object", slot, "'abc'")).toEqual([
-      "CEL_TYPE_ERROR: Self.Sequence/main: CEL at 'steps[1].inputs.arg' returns 'string' " +
+      "CEL_TYPE_ERROR: Self.Sequence (Refs.Sequence)/main: CEL at 'steps[1].inputs.arg' returns 'string' " +
         "but take's declared inputType expects 'object'.",
     ]);
   });
@@ -303,7 +303,7 @@ steps:
           - !cel "1"
 `;
     expect(await declared("type: object", slot, rest)).toEqual([
-      "CEL_TYPE_ERROR: Self.Sequence/main: CEL at 'steps[0].inputs.arg.stack[0]' returns 'int' " +
+      "CEL_TYPE_ERROR: Self.Sequence (Refs.Sequence)/main: CEL at 'steps[0].inputs.arg.stack[0]' returns 'int' " +
         "but take's declared inputType expects 'string | object'.",
     ]);
   });

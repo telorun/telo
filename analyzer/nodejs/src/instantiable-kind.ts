@@ -1,5 +1,5 @@
-import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
+import { printKind, type KindSpeller } from "./kind-spelling.js";
 
 /**
  * "Can this kind be written as a resource?" — asked in one place.
@@ -17,13 +17,9 @@ export function isInstantiableDefinition(def: { kind?: string } | undefined): bo
 }
 
 /**
- * The alias-form kinds an author could write in place of an abstract one: every
- * instantiable definition that extends it, spelled with the aliases the scope
- * that wrote the declaration actually has.
- *
- * Alias form, never canonical. `postgres.Connection` is what the registry is
- * keyed on and is not something anyone can type, so a message listing it sends
- * the reader to a spelling that resolves nowhere.
+ * The kinds an author could write in place of an abstract one: every
+ * instantiable definition that extends it, each named as the scope that wrote
+ * the declaration spells it (`printKind`).
  *
  * The subtree is walked, not just its first level: an abstract extending an
  * abstract (`Telo.Runnable` under `Telo.Executable`) contributes its own
@@ -31,7 +27,7 @@ export function isInstantiableDefinition(def: { kind?: string } | undefined): bo
  */
 export function userFacingImplementationsOf(
   kind: string,
-  aliases: Pick<AliasResolver, "aliasesFor">,
+  scope: KindSpeller,
   defs: Pick<DefinitionRegistry, "getByExtends">,
 ): string[] {
   const out = new Set<string>();
@@ -40,7 +36,7 @@ export function userFacingImplementationsOf(
     const module = (def.metadata as { module?: string } | undefined)?.module;
     const name = def.metadata?.name as string | undefined;
     if (!module || !name) continue;
-    for (const alias of aliases.aliasesFor(module)) out.add(`${alias}.${name}`);
+    out.add(printKind(`${module}.${name}`, scope));
   }
   return [...out].sort();
 }
@@ -53,9 +49,9 @@ export function userFacingImplementationsOf(
  * static check exists to predict that refusal: a reader who hits one and then
  * the other must not have to work out that they are the same fact.
  */
-export function abstractKindMessage(kind: string, implementations: string[]): string {
+export function abstractKindMessage(quotedKind: string, implementations: string[]): string {
   const hint = implementations.length
     ? `instantiate a concrete implementation: ${implementations.join(", ")}`
     : "no concrete implementations are registered — import a module that provides one";
-  return `Kind '${kind}' is abstract and cannot be instantiated directly; ${hint}.`;
+  return `Kind ${quotedKind} is abstract and cannot be instantiated directly; ${hint}.`;
 }

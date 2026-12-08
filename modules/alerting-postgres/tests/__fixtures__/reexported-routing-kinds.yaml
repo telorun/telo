@@ -1,0 +1,96 @@
+kind: Telo.Application
+metadata:
+  name: AlertingPostgresRoutingKinds
+  version: 1.0.0
+  description: What a route names and the events an operation announces, declared through the one import of this module.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Alerting: ../../
+  Postgres: ../../../postgres
+  QueuePostgres: ../../../queue-postgres
+  Domain: ../../../domain-events
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets: [!ref schema, !ref test]
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Alerting.AlertTable
+metadata: { name: alerts }
+table: alerting_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: groups }
+table: alerting_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: silences }
+table: alerting_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: notifications }
+table: alerting_notifications
+---
+kind: QueuePostgres.Table
+metadata: { name: deliveries }
+table: alerting_deliveries
+---
+kind: Postgres.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref alerts, !ref groups, !ref silences, !ref notifications, !ref deliveries]
+---
+kind: Alerting.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+alerts: !ref alerts
+groups: !ref groups
+silences: !ref silences
+notifications: !ref notifications
+deliveries: !ref deliveries
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page:
+    invoke: { kind: Telo.Value, value: !cel "{}" }
+    inputs: {}
+---
+kind: Alerting.TimeInterval
+metadata: { name: maintenance }
+weekdays: [sunday]
+times: [{ start: "02:00", end: "04:00" }]
+---
+kind: Alerting.EscalationPolicy
+metadata: { name: escalation }
+steps: [{ after: 30m, receivers: [!ref oncall] }]
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route:
+  receiver: !ref oncall
+  groupWait: 1h
+  muteTimeIntervals: [!ref maintenance]
+  escalation: !ref escalation
+---
+kind: Domain.Handler
+metadata: { name: onFired }
+event: !ref Alerting.AlertFired
+invoke: { kind: Telo.Value, value: !cel "{}" }
+inputs: { service: !cel "event.labels.service" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: posted
+    invoke: { kind: Alerting.PostAlerts, manager: !ref manager }
+    inputs: { alerts: [{ labels: { alertname: Down, service: api }, endsAt: "2999-01-01T00:00:00Z" }] }

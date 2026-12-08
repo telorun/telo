@@ -1,0 +1,8 @@
+# `Durable.Idempotent` requires no zone and names no slot, so the journal does not
+# re-export it: an application that uses it imports `durable`.
+kind: Telo.Application
+metadata: { name: IdempotentNotReexported, version: 1.0.0 }
+imports: { Durable: ../.. }
+---
+kind: Durable.Idempotent
+metadata: { name: once }

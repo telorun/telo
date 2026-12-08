@@ -1,0 +1,9 @@
+units:
+  analyzer: Added
+body: "A library's `imports:` entry may be marked `reexport: true`: the library then
+  re-exports the kinds of that contract its own kinds work with — operations taking
+  them, the contract's only variants of an abstract they take, kinds requiring a zone
+  they provide — and the shapes those kinds name, so an application importing the
+  backend alone writes them under its alias. A name two marked imports both bring is
+  `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE` at the later import, naming both
+  owners, and `reexport` on an Application's import is `SCHEMA_VIOLATION`."

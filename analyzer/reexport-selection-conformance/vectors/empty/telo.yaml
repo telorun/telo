@@ -1,0 +1,10 @@
+# No kind of this library extends anything of the marked import, so it is no
+# contract and nothing is brought.
+kind: Telo.Library
+metadata: { name: AcmeStandalone, version: 1.0.0 }
+imports: { Store: { source: ./contract, reexport: true } }
+exports: { kinds: [Widget] }
+---
+kind: Telo.Definition
+metadata: { name: Widget }
+capability: Telo.Invocable

@@ -1,0 +1,17 @@
+# The backend: implements the store and re-exports what its contract offers for it.
+kind: Telo.Library
+metadata:
+  name: AcmeMemory
+  version: 1.0.0
+  description: Fixture backend implementing the store contract in memory.
+imports: { Store: { source: ../contract, reexport: true } }
+exports: { kinds: [MemoryStore] }
+---
+kind: Telo.Definition
+metadata: { name: MemoryStore, description: Keeps items in memory. }
+capability: Telo.Invocable
+extends: Store.Store
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Telo.Value, metadata: { name: kept }, value: { kept: true } }
+invoke: !ref kept

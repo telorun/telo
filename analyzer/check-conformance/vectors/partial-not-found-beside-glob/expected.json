@@ -23,7 +23,7 @@
       "severity": 1,
       "code": "UNTAGGED_INTERPOLATION",
       "source": "telo-analyzer",
-      "message": "Self.Greeter/greeting: 'metadata.description' is a plain string holding '${{', which is never evaluated. Untagged interpolation is a legacy spelling the 'untagged-interpolation' migration rewrites (a lone hole to !cel, text with holes to !interpolate); run 'telo migrate' to apply it, or tag the value !literal if the text is meant literally.",
+      "message": "Self.Greeter (PartialMissingBesideGlobApp.Greeter)/greeting: 'metadata.description' is a plain string holding '${{', which is never evaluated. Untagged interpolation is a legacy spelling the 'untagged-interpolation' migration rewrites (a lone hole to !cel, text with holes to !interpolate); run 'telo migrate' to apply it, or tag the value !literal if the text is meant literally.",
       "data": {
         "resource": {
           "kind": "Self.Greeter",

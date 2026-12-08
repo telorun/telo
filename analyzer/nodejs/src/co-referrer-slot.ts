@@ -4,6 +4,7 @@ import { declaredReach } from "./reference-reach.js";
 import { pointerToPath } from "./resource-rule.js";
 import { readRefSlot } from "./ref-slot.js";
 import { forEachRefSlotNode } from "./validate-ref-slots.js";
+import { printKindFor, quoteKindFor } from "./kind-spelling.js";
 
 /**
  * The strict half of `x-telo-ref`'s `callsCoReferrers: { kind, slot }` —
@@ -134,7 +135,7 @@ export function coReferrerCallProblems(
       const shown = canonicalKindOf(target);
       const slotKinds = coReferrerSlotKinds(target, slot, resolve);
       if (!slotKinds) {
-        refuse(at, slotPath, `and '${shown}' declares no reference slot at '${slot}'.`);
+        refuse(at, slotPath, `and ${quoteKindFor(definition, shown)} declares no reference slot at '${slot}'.`);
         continue;
       }
       const ownKinds = readRefSlot(node as Record<string, any>)?.kinds ?? [];
@@ -151,8 +152,9 @@ export function coReferrerCallProblems(
         refuse(
           at,
           slotPath,
-          `but the slot of '${shown}' at '${slot}' takes ${slotKinds.join(", ")}, which cannot ` +
-            `hold this slot's target (${ownKinds.join(", ")}).`,
+          `but the slot of ${quoteKindFor(definition, shown)} at '${slot}' takes ` +
+            `${slotKinds.map((each) => printKindFor(definition, each)).join(", ")}, which cannot ` +
+            `hold this slot's target (${ownKinds.map((each) => printKindFor(definition, each)).join(", ")}).`,
         );
       }
     }

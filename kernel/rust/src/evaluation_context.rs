@@ -25,6 +25,8 @@ pub struct ResourceInstance {
     /// Source of the module declaring the resource.
     pub module: String,
     pub kind: String,
+    /// The kind as the declaring file spells it, its canonical name after where they differ.
+    pub shown_kind: String,
     pub definition: Rc<Definition>,
     pub contract: InvocationContract,
     pub handle: ControllerHandle,

@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: AcmeStore, version: 1.0.0 }
+exports: { kinds: [Store, Put] }
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Put }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }

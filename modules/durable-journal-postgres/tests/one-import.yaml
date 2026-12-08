@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: DurableJournalPostgresOneImport
+  version: 1.0.0
+  description: |
+    An application importing only the Postgres journal (and the connection it
+    configures) writes the workflow, its wait and its result under the journal's alias.
+imports: { Assert: ../../assert }
+targets:
+  - !ref oneImport
+---
+kind: Assert.Manifest
+metadata: { name: oneImport }
+source: ./__fixtures__/one-import.yaml
+expect: { errors: [] }

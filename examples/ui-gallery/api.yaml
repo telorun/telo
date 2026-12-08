@@ -641,11 +641,11 @@ routes:
       outputType: !ref Team
       steps:
         - name: team
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: SELECT name, homepage, guide, handbook, contact, mirror, founded_on, updated_at, hiring, plan FROM team ORDER BY id LIMIT 1
         - name: projects
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: >-
               SELECT id, code, name, status, lead_email, budget, velocity, featured, open, brief, started_on
@@ -686,7 +686,7 @@ routes:
       outputType: !ref ProjectSummary
       steps:
         - name: project
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT p.code, p.name, p.status, p.velocity, p.note, p.codename,
@@ -699,11 +699,11 @@ routes:
             - name: unknown
               throw: { code: PROJECT_UNKNOWN, displayMessage: "There is no project '{$code}'.", data: { code: !cel "inputs.code" } }
         - name: members
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT COUNT(*) AS n FROM project_members WHERE project_code = ${{ inputs.code }}"
         - name: tags
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT tag FROM project_tags WHERE project_code = ${{ inputs.code }} ORDER BY tag"
       outputs: !cel >-
@@ -741,7 +741,7 @@ routes:
       outputType: !ref ProjectPeople
       steps:
         - name: project
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT code FROM projects WHERE code = ${{ inputs.code }}"
         - name: known
@@ -750,7 +750,7 @@ routes:
             - name: unknown
               throw: { code: PROJECT_UNKNOWN, displayMessage: "There is no project '{$code}'.", data: { code: !cel "inputs.code" } }
         - name: people
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT pe.name, pe.email, m.role FROM project_members m
@@ -784,7 +784,7 @@ routes:
       outputType: !ref TagAnswer
       steps:
         - name: existing
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT tag FROM project_tags WHERE project_code = 'TEL-42' AND tag = ${{ inputs.tag }}"
         - name: fresh
@@ -793,11 +793,11 @@ routes:
             - name: duplicate
               throw: { code: TAG_EXISTS, displayMessage: "TEL-42 is already tagged '{$tag}'.", data: { tag: !cel "inputs.tag" } }
         - name: insert
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql "INSERT INTO project_tags (project_code, tag) VALUES ('TEL-42', ${{ inputs.tag }})"
         - name: count
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs: { sql: SELECT COUNT(*) AS n FROM project_tags WHERE project_code = 'TEL-42' }
       outputs:
         tag: !cel "inputs.tag"
@@ -847,7 +847,7 @@ routes:
             next: { type: [ string, "null" ] }
       steps:
         - name: page
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT t.id, t.title, pe.name AS assignee_name, pe.email AS assignee_email,
@@ -856,7 +856,7 @@ routes:
               LEFT JOIN people pe ON pe.email = t.assignee_email
               ORDER BY t.id LIMIT ${{ inputs.limit }} OFFSET ${{ inputs.offset }}
         - name: count
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: SELECT COUNT(*) AS n FROM tasks t JOIN projects pr ON pr.code = t.project_code
       outputs:
@@ -902,7 +902,7 @@ routes:
       outputType: !ref Session
       steps:
         - name: session
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT token FROM sessions WHERE token = ${{ inputs.token }}"
       outputs:
@@ -937,7 +937,7 @@ routes:
           properties: { token: { type: string, x-telo-sensitive: true } }
       steps:
         - name: person
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT email, active FROM people WHERE email = ${{ inputs.email }}"
         - name: member
@@ -953,7 +953,7 @@ routes:
         - name: token
           value: !cel "uuidv4()"
         - name: open
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql "INSERT INTO sessions (token, person_email) VALUES (${{ steps.token.result }}, ${{ inputs.email }})"
       outputs:
@@ -981,7 +981,7 @@ routes:
       inputType: *tokenInput
       steps:
         - name: close
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql "DELETE FROM sessions WHERE token = ${{ inputs.token }}"
     returns:
@@ -1023,7 +1023,7 @@ routes:
         schema: { type: object, required: [id], properties: { id: { type: integer } } }
       steps:
         - name: same
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT id FROM requests WHERE title = ${{ inputs.title }}"
         - name: fresh
@@ -1032,7 +1032,7 @@ routes:
             - name: taken
               throw: { code: TITLE_TAKEN, displayMessage: "Another request is already titled '{$title}'.", data: { title: !cel "inputs.title" } }
         - name: insert
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               INSERT INTO requests (title, kind, seats, budget, start_on, kickoff_at, call_at, details, urgent, channels, keywords, access_code)
@@ -1063,7 +1063,7 @@ routes:
       outputType: !ref RequestList
       steps:
         - name: latest
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: SELECT id, title, kind, seats, start_on, urgent, received_at FROM requests ORDER BY received_at DESC, id DESC LIMIT 5
       outputs:
@@ -1108,7 +1108,7 @@ routes:
       outputType: *createdAnswer
       steps:
         - name: project
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT code FROM projects WHERE code = ${{ inputs.projectCode }}"
         - name: known
@@ -1127,7 +1127,7 @@ routes:
             - name: tooLong
               throw: { code: PERIOD_TOO_LONG, displayMessage: "The period must end within a year of its start." }
         - name: insert
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               INSERT INTO bookings (project_code, lead_role, lead_email, reviewer_emails, sponsor_email, helper_emails, period_from, period_to, on_site, site, notes)
@@ -1160,7 +1160,7 @@ routes:
       outputType: !ref BookingList
       steps:
         - name: latest
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: >-
               SELECT b.id, p.name AS project, l.name AS lead, s.name AS sponsor, b.period_from, b.period_to
@@ -1185,7 +1185,7 @@ routes:
       path: /unblock
       schema: { body: { type: object, additionalProperties: false, properties: {} } }
     handler:
-      kind: Sql.Command
+      kind: SQLite.Command
       connection: !ref db
     inputs:
       sql: UPDATE tasks SET blocked = 0 WHERE project_code = 'TEL-42' AND blocked = 1
@@ -1214,7 +1214,7 @@ routes:
       outputType: !ref EstimateAnswer
       steps:
         - name: project
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT code FROM projects WHERE code = ${{ inputs.projectCode }}"
         - name: known
@@ -1223,7 +1223,7 @@ routes:
             - name: unknown
               throw: { code: PROJECT_UNKNOWN, displayMessage: "There is no project '{$code}'.", data: { code: !cel "inputs.projectCode" } }
         - name: open
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT COALESCE(label, 'none') AS label, COUNT(*) AS tasks, COALESCE(SUM(estimate), 0) AS hours
@@ -1280,7 +1280,7 @@ routes:
             - name: nobody
               throw: { code: ASSIGNEE_MISSING, displayMessage: "Name someone to give the task to." }
         - name: task
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT id, title FROM tasks WHERE id = ${{ inputs.id }}"
         - name: taskKnown
@@ -1289,7 +1289,7 @@ routes:
             - name: noTask
               throw: { code: TASK_UNKNOWN, displayMessage: "There is no task {$id}.", data: { id: !cel "string(inputs.id)" } }
         - name: person
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT name, active FROM people WHERE email = ${{ inputs.assigneeEmail }}"
         - name: member
@@ -1303,7 +1303,7 @@ routes:
             - name: left
               throw: { code: ASSIGNEE_INACTIVE, displayMessage: "{$name} has left the team.", data: { name: !cel "steps.person.result.rows[0].name" } }
         - name: assign
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql "UPDATE tasks SET assignee_email = ${{ inputs.assigneeEmail }} WHERE id = ${{ inputs.id }}"
       outputs:
@@ -1346,7 +1346,7 @@ routes:
       outputType: !ref StatusAnswer
       steps:
         - name: task
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT id, title, status FROM tasks WHERE id = ${{ inputs.id }}"
         - name: taskKnown
@@ -1360,7 +1360,7 @@ routes:
             - name: unchanged
               throw: { code: STATUS_UNCHANGED, displayMessage: "Task {$id} is already {$status}.", data: { id: !cel "string(inputs.id)", status: !cel "inputs.status" } }
         - name: move
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql "UPDATE tasks SET status = ${{ inputs.status }} WHERE id = ${{ inputs.id }}"
       outputs:
@@ -1398,7 +1398,7 @@ routes:
       outputType: !ref PostMove
       steps:
         - name: post
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT id FROM posts WHERE id = ${{ inputs.id }}"
         - name: postKnown
@@ -1407,7 +1407,7 @@ routes:
             - name: noPost
               throw: { code: POST_UNKNOWN, displayMessage: "There is no post {$id}.", data: { id: !cel "string(inputs.id)" } }
         - name: move
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql "UPDATE posts SET status = ${{ inputs.status }} WHERE id = ${{ inputs.id }}"
       outputs: { id: !cel "inputs.id", status: !cel "inputs.status" }
@@ -1437,7 +1437,7 @@ routes:
       outputType: !ref TaskCounts
       steps:
         - name: counts
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT COALESCE(SUM(status = 'todo'), 0) AS todo, COALESCE(SUM(status = 'doing'), 0) AS doing,
@@ -1469,7 +1469,7 @@ routes:
       outputType: !ref ProjectPage
       steps:
         - name: project
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT code, name FROM projects WHERE code = ${{ inputs.code }}"
         - name: known
@@ -1498,7 +1498,7 @@ routes:
       outputType: !ref Homepage
       steps:
         - name: team
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs: { sql: SELECT homepage FROM team ORDER BY id LIMIT 1 }
       outputs:
         homepage: !cel "steps.team.result.rows[0].homepage"
@@ -1518,7 +1518,7 @@ routes:
       outputType: !ref TeamLinks
       steps:
         - name: team
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs: { sql: "SELECT handbook, mirror FROM team ORDER BY id LIMIT 1" }
       outputs:
         handbook: !cel "steps.team.result.rows[0].handbook"
@@ -1546,7 +1546,7 @@ routes:
       outputType: !ref CommentList
       steps:
         - name: latest
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: >-
               SELECT c.id, c.task_id, t.title, c.body, c.pinned, c.created_at FROM comments c
@@ -1581,7 +1581,7 @@ routes:
       outputType: !ref CommentAnswer
       steps:
         - name: task
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT id, title FROM tasks WHERE id = ${{ inputs.taskId }}"
         - name: taskKnown
@@ -1590,11 +1590,11 @@ routes:
             - name: noTask
               throw: { code: TASK_UNKNOWN, displayMessage: "There is no task {$id}.", data: { id: !cel "string(inputs.taskId)" } }
         - name: insert
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "INSERT INTO comments (task_id, body) VALUES (${{ inputs.taskId }}, ${{ inputs.body }}) RETURNING id"
         - name: count
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT COUNT(*) AS n FROM comments WHERE task_id = ${{ inputs.taskId }}"
       outputs:
@@ -1627,7 +1627,7 @@ routes:
       outputType: *createdAnswer
       steps:
         - name: pin
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "UPDATE comments SET pinned = 1 WHERE id = ${{ inputs.id }} RETURNING id"
         - name: known
@@ -1661,7 +1661,7 @@ routes:
       outputType: *createdAnswer
       steps:
         - name: remove
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "DELETE FROM comments WHERE id = ${{ inputs.id }} RETURNING id"
         - name: known
@@ -1703,7 +1703,7 @@ routes:
             - name: empty
               throw: { code: COMMENT_EMPTY, displayMessage: "Write the new text of the comment." }
         - name: edit
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "UPDATE comments SET body = ${{ inputs.body }} WHERE id = ${{ inputs.id }} RETURNING id"
         - name: known
@@ -1847,7 +1847,7 @@ routes:
       outputType: !ref Account
       steps:
         - name: person
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT p.name, p.email, p.joined_on FROM sessions s
@@ -1892,7 +1892,7 @@ routes:
       outputType: !ref ProjectStatus
       steps:
         - name: person
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT p.role FROM sessions s JOIN people p ON p.email = s.person_email
@@ -1908,7 +1908,7 @@ routes:
             - name: forbidden
               throw: { code: FORBIDDEN, displayMessage: Only a manager may pause a project. }
         - name: project
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT code, name, status FROM projects WHERE code = ${{ inputs.code }}"
         - name: known
@@ -1924,7 +1924,7 @@ routes:
                 code: PROJECT_NOT_ACTIVE
                 message: !cel "I18n.translate('{$code} is not running, so it cannot be paused.', inputs.lang, {'code': inputs.code})"
         - name: pause
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql "UPDATE projects SET status = 'paused' WHERE code = ${{ inputs.code }}"
       outputs:
@@ -2166,7 +2166,7 @@ routes:
       outputType: !ref ReviewDetail
       steps:
         - name: review
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT id, title, state, worker FROM reviews WHERE id = ${{ inputs.id }}"
         - name: known
@@ -2175,13 +2175,13 @@ routes:
             - name: unknown
               throw: { code: ERR_REVIEW_NOT_FOUND, displayMessage: "There is no review '{$id}'.", data: { id: !cel "inputs.id" } }
         - name: latest
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT seq, hash, body, created_at FROM review_revisions
               WHERE review_id = ${{ inputs.id }} ORDER BY seq DESC LIMIT 1
         - name: items
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT i.item, i.line,
@@ -2191,7 +2191,7 @@ routes:
               WHERE i.review_id = ${{ inputs.id }} AND i.revision = ${{ steps.latest.result.rows[0].seq }}
               ORDER BY i.line
         - name: events
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT id, type, author, created_at FROM review_events
@@ -2241,7 +2241,7 @@ routes:
       outputType: !ref ReviewComparison
       steps:
         - name: review
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT last_reviewed FROM reviews WHERE id = ${{ inputs.id }}"
         - name: known
@@ -2250,7 +2250,7 @@ routes:
             - name: unknown
               throw: { code: ERR_REVIEW_NOT_FOUND, displayMessage: "There is no review '{$id}'.", data: { id: !cel "inputs.id" } }
         - name: revisions
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT seq, body, created_at FROM review_revisions WHERE review_id = ${{ inputs.id }} ORDER BY seq"
         - name: chosen
@@ -2325,7 +2325,7 @@ routes:
       outputType: !ref ReviewDecisionAnswer
       steps:
         - name: review
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT id FROM reviews WHERE id = ${{ inputs.id }}"
         - name: known
@@ -2334,7 +2334,7 @@ routes:
             - name: unknown
               throw: { code: ERR_REVIEW_NOT_FOUND, displayMessage: "There is no review '{$id}'.", data: { id: !cel "inputs.id" } }
         - name: latest
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT seq, hash FROM review_revisions
@@ -2350,13 +2350,13 @@ routes:
         - name: state
           value: !cel "{'approve': 'approved', 'request_changes': 'changes_requested', 'reject': 'rejected'}[inputs.decision]"
         - name: decide
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql >-
               UPDATE reviews SET state = ${{ steps.state.result }}, last_reviewed = ${{ inputs.revision }}
               WHERE id = ${{ inputs.id }}
         - name: record
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql >-
               INSERT INTO review_events (review_id, type, author, note)
@@ -2409,7 +2409,7 @@ routes:
       outputType: !ref ReviewCommentAnswer
       steps:
         - name: revision
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT seq FROM review_revisions WHERE review_id = ${{ inputs.id }} AND seq = ${{ inputs.revision }}"
         - name: knownRevision
@@ -2424,7 +2424,7 @@ routes:
           if: !cel "inputs.item != null"
           then:
             - name: item
-              invoke: { kind: Sql.Query, connection: !ref db }
+              invoke: { kind: SQLite.Query, connection: !ref db }
               inputs:
                 sql: !sql >-
                   SELECT item FROM review_items
@@ -2438,13 +2438,13 @@ routes:
                     displayMessage: "Revision {$revision} has no item {$item}."
                     data: { revision: !cel "inputs.revision", item: !cel "inputs.item" }
         - name: insert
-          invoke: { kind: Sql.Command, connection: !ref db }
+          invoke: { kind: SQLite.Command, connection: !ref db }
           inputs:
             sql: !sql >-
               INSERT INTO review_comments (review_id, revision, item, author, body)
               VALUES (${{ inputs.id }}, ${{ inputs.revision }}, ${{ inputs.item }}, ${{ inputs.author }}, ${{ inputs.body }})
         - name: count
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql >-
               SELECT COUNT(*) AS n FROM review_comments

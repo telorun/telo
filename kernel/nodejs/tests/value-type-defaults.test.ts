@@ -48,7 +48,7 @@ describe("a value-type default", () => {
     expect(error?.diagnostics).toContainEqual(
       expect.objectContaining({
         code: "URL_INVALID",
-        message: "Self.Probe/probe: /endpoint is not a Telo.Url: its scheme must be one of http, https",
+        message: "Self.Probe (RefusedValueTypeDefault.Probe)/probe: /endpoint is not a Telo.Url: its scheme must be one of http, https",
       }),
     );
   });

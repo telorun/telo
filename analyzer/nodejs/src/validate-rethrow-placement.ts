@@ -5,6 +5,7 @@ import type { CallGraph } from "./call-graph.js";
 import { collectErrorContextScopes, errorContextForPath } from "./cel-scope.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -72,7 +73,7 @@ export function rethrowPlacement(
         severity: DiagnosticSeverity.Error,
         code: "RETHROW_WITHOUT_CAUGHT_ERROR",
         source: SOURCE,
-        message: `${owner.kind}/${owner.name}: ` + (error
+        message: `${printedKindOf(owner.manifest)}/${owner.name}: ` + (error
           ? `Step '${step.name ?? step.path}' re-raises a caught failure where the failure may be absent: in a finally: branch nothing has failed when the try succeeded. Move the rethrow into a catch: branch.`
           : `Step '${step.name ?? step.path}' re-raises a caught failure outside every catch: branch, where there is none to re-raise. Move it into a catch: branch, or throw a new error with throw:.`),
         data: {

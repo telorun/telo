@@ -1,0 +1,17 @@
+# A library marking its contract's import `reexport: true` re-exports the
+# operations that take its kinds and the shapes they name, so an application
+# importing the backend alone writes them under the backend's alias.
+kind: Telo.Application
+metadata: { name: ReexportImportsTest, version: 1.0.0 }
+imports: { Assert: ../modules/assert }
+targets: [!ref reexportedKindRuns, !ref reexportBesideContractRuns]
+---
+kind: Assert.Manifest
+metadata: { name: reexportedKindRuns }
+source: ./__fixtures__/reexport/app.yaml
+expect: { runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: reexportBesideContractRuns }
+source: ./__fixtures__/reexport/app-beside-contract.yaml
+expect: { runs: true }

@@ -1,0 +1,8 @@
+kind: Telo.Library
+metadata: { name: Durable, version: 1.0.0, description: Durable workflows. }
+exports: { kinds: [Sleep] }
+---
+kind: Telo.Definition
+metadata: { name: Sleep, description: Parks a workflow for a duration. }
+capability: Telo.Invocable
+schema: { type: object, properties: { duration: { type: string } } }

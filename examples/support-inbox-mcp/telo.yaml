@@ -17,7 +17,6 @@ requires:
 imports:
   Http: ../../modules/http-server
   Mcp: ../../modules/mcp-server
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
@@ -63,7 +62,7 @@ migrations:
 ---
 # The two operations. Each is a plain Telo.Invocable — nothing about them knows
 # whether the caller is a browser or a language model.
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: searchTickets }
 connection: !ref db
 outputType:
@@ -89,7 +88,7 @@ inputType:
 steps:
   - name: close
     invoke:
-      kind: Sql.Command
+      kind: SQLite.Command
       connection: !ref db
     inputs:
       sql: !sql "UPDATE tickets SET status = 'closed' WHERE id = ${{ inputs.id }}"

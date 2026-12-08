@@ -11,8 +11,8 @@ metadata:
     publication date for a query, with location, recency and content-moderation
     settings. Up to 100 results per query, sliced with an opaque cursor.
     Authenticated with an API key on a configurable HTTP client.
-requires: { telo: ">=0.144.0" }
-imports: { WebSearch: ../web-search, Http: ../http-client }
+requires: { telo: ">=unreleased" }
+imports: { WebSearch: { source: ../web-search, reexport: true }, Http: ../http-client }
 exports: { kinds: [WebSearchEngine] }
 ---
 # A templated engine over `POST /search`. Exa returns one ranked list of at most

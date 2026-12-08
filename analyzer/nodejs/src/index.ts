@@ -80,6 +80,27 @@ export {
     type ExportList,
 } from "./export-duplicates.js";
 export {
+    exportOwner,
+    exportReach,
+    importTarget,
+    kindDocumentIn,
+    type KindDeclaration,
+    type LoadedKindScope,
+    type ReachedOwner,
+} from "./loaded-kind-scope.js";
+export {
+    graphReexports,
+    libraryReexports,
+    markedImports,
+    reexportDuplicateCode,
+    reexportDuplicateSentence,
+    reexportEntryTexts,
+    type ComputedReexport,
+    type LibraryReexports,
+    type ReexportDuplicate,
+    type ReexportHolder,
+} from "./reexport-selection.js";
+export {
     collectModuleDocuments,
     flattenForAnalyzer,
     flattenLoadedModule,
@@ -954,6 +975,7 @@ export type {
 export { textSlotAccessorProblems } from "./text-slot-accessor.js";
 export { evalModeBranchConflicts } from "./eval-paths.js";
 export { removedKindReason, undeclaredKindMessage } from "./undeclared-kind.js";
+export { printKind, quoteKind, type KindSpelling } from "./kind-spelling.js";
 export type { EvalModeBranchConflict } from "./eval-paths.js";
 export { conflictShape, evalModeBranchConflictMessage } from "./eval-mode-branch-conflict.js";
 export {

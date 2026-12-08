@@ -5,7 +5,7 @@ sidebar_label: Graph layers — revisions (PostgreSQL)
 
 # `GraphLayersRevisionsPostgres`
 
-> Examples assume this module is imported under alias `Layers` and `postgres` under `Postgres`.
+> Examples assume this module is imported under alias `Layers` and `postgres` under `Postgres`. The `graph` and `graph-layers` operations are re-exported, so they are written under `Layers` with no import of either.
 
 ## Declaring storage
 
@@ -21,7 +21,7 @@ The typed table kinds offer no `seeds`, `foreignKeys` or `internalColumns`: writ
 
 - **`Layers.Node`** — `table` (a `NodeTable`) and `key`, the table's own key.
 - **`Layers.Relationship`** — `table` (a `RelationshipTable`), `source` / `target` node types, and `sourceColumn` / `targetColumn`, the table's own.
-- **`Layers.Store`** — `connection`, `schema`, `layer`, `nodes`, optional `relationships`, and `layers` / `changesets` / `changesetBases`, the three bookkeeping tables, all required. There is no `bases` (writing one is a `SCHEMA_VIOLATION`): what a revisioned layer is built on is pinned at run time with `GraphLayers.PinBase` and kept in the `changesetBases` table. Every layer of a stack is a store over the same three bookkeeping tables and the same typed tables.
+- **`Layers.Store`** — `connection`, `schema`, `layer`, `nodes`, optional `relationships`, and `layers` / `changesets` / `changesetBases`, the three bookkeeping tables, all required. There is no `bases` (writing one is a `SCHEMA_VIOLATION`): what a revisioned layer is built on is pinned at run time with `Layers.PinBase` and kept in the `changesetBases` table. Every layer of a stack is a store over the same three bookkeeping tables and the same typed tables.
 
 The slots name this module's own kinds: a plain `Postgres.Table`, or a table or node type of another strategy's module, is a `REFERENCE_KIND_MISMATCH` — the static guarantee that the bookkeeping a revision needs exists. The store's own rules are [`graph-layers-sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/graph-layers-sql/).
 

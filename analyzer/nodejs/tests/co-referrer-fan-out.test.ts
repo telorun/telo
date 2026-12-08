@@ -51,13 +51,13 @@ describe("the co-referrer fan-out at the assembly root", () => {
 
   it("refuses the same emit when the export opens no transaction", async () => {
     expect(await zoneFindings("internal-emit/outside.yaml")).toEqual([
-      `ZONE_REQUIREMENT_UNSATISFIED InternalEmitOutside targets[0].invoke: the inline Z.Op requires a ZoneKinds.Tx zone on Z.Conn 'db', and the path the inline Z.Op → onCreated → announce → create → InternalEmitOutside.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
+      `ZONE_REQUIREMENT_UNSATISFIED InternalEmitOutside targets[0].invoke: the inline Z.Op (ZoneKinds.Op) requires a Z.Tx (ZoneKinds.Tx) zone on Z.Conn (ZoneKinds.Conn) 'db', and the path the inline Z.Op (ZoneKinds.Op) → onCreated → announce → create → InternalEmitOutside.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
     ]);
   }, 120_000);
 
   it("reports a library's handler at the importer's emit outside the transaction", async () => {
     expect(await zoneFindings("library-handler/outside.yaml")).toEqual([
-      `ZONE_REQUIREMENT_UNSATISFIED LibraryHandlerOutside targets[0].invoke: the inline Z.Op requires a ZoneKinds.Tx zone on Z.Conn 'db', and the path the inline Z.Op → audit → emitCreated → LibraryHandlerOutside.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
+      `ZONE_REQUIREMENT_UNSATISFIED LibraryHandlerOutside targets[0].invoke: the inline Z.Op (ZoneKinds.Op) requires a Z.Tx (ZoneKinds.Tx) zone on Z.Conn (ZoneKinds.Conn) 'db', and the path the inline Z.Op (ZoneKinds.Op) → audit → emitCreated → LibraryHandlerOutside.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
     ]);
   }, 120_000);
 
@@ -67,14 +67,14 @@ describe("the co-referrer fan-out at the assembly root", () => {
 
   it("reports a defect wholly inside one library once, at that library's own check", async () => {
     expect(await zoneFindings("wholly-inside/lib/telo.yaml")).toEqual([
-      `ZONE_REQUIREMENT_UNSATISFIED run body: the inline Z.Op requires a ZoneKinds.Tx zone on Z.Conn 'conn', and the path the inline Z.Op → onDone → announce → run.body detaches there — the runtime guarantees the detached work a fresh context, outside every zone its caller was in. ${REASON}`,
+      `ZONE_REQUIREMENT_UNSATISFIED run body: the inline Z.Op (ZoneKinds.Op) requires a Z.Tx (ZoneKinds.Tx) zone on Z.Conn (ZoneKinds.Conn) 'conn', and the path the inline Z.Op (ZoneKinds.Op) → onDone → announce → run.body detaches there — the runtime guarantees the detached work a fresh context, outside every zone its caller was in. ${REASON}`,
     ]);
     expect(await zoneFindings("wholly-inside/telo.yaml")).toEqual([]);
   }, 120_000);
 
   it("reports at the importer what only its composition of two libraries makes", async () => {
     expect(await zoneFindings("composed/telo.yaml")).toEqual([
-      `ZONE_REQUIREMENT_UNSATISFIED - imports.Audit: Imported library 'ComposedAudit', reached through import 'Audit': the inline Z.Op requires a ZoneKinds.Tx zone on Z.Conn 'db', and the path the inline Z.Op → audit → announce → relay.body detaches there — the runtime guarantees the detached work a fresh context, outside every zone its caller was in. ${REASON}`,
+      `ZONE_REQUIREMENT_UNSATISFIED - imports.Audit: Imported library 'ComposedAudit', reached through import 'Audit': the inline Z.Op (ZoneKinds.Op) requires a Z.Tx (ZoneKinds.Tx) zone on Z.Conn (ZoneKinds.Conn) 'db', and the path the inline Z.Op (ZoneKinds.Op) → audit → announce → relay.body detaches there — the runtime guarantees the detached work a fresh context, outside every zone its caller was in. ${REASON}`,
     ]);
     expect(await zoneFindings("composed/audit/telo.yaml")).toEqual([]);
     expect(await zoneFindings("composed/relay/telo.yaml")).toEqual([]);

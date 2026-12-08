@@ -33,7 +33,6 @@ requires:
 imports:
   Http: ../../../modules/http-server
   Mcp: ../../../modules/mcp-server
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
 targets:
   - !ref migrate
@@ -83,7 +82,7 @@ tables:
   - !ref notes
 ---
 # The operations, as plain resources. Nothing here knows a model is calling.
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: searchNotes }
 connection: !ref db
 outputType:
@@ -100,8 +99,8 @@ outputType:
           properties: { id: { type: integer }, title: { type: string }, body: { type: string } }
 ---
 # `RETURNING` makes the insert a read, so the new id can be reported back to the
-# model — `Sql.Command` reports only how many rows it affected.
-kind: Sql.Query
+# model — `SQLite.Command` reports only how many rows it affected.
+kind: SQLite.Query
 metadata: { name: addNote }
 connection: !ref db
 outputType:
@@ -124,7 +123,7 @@ inputType:
 steps:
   - name: removed
     invoke:
-      kind: Sql.Command
+      kind: SQLite.Command
       connection: !ref db
     inputs:
       sql: "DELETE FROM notes WHERE id = ?"

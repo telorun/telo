@@ -35,7 +35,7 @@ source: ./__fixtures__/wrong-language-kind.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "reference at 'languages[0]' → 'TesseractModel.OrientationModel'"
+      message: "reference at 'languages[0]' → 'Tesseract.OrientationModel' (TesseractModel.OrientationModel)"
 ---
 kind: Assert.Manifest
 metadata: { name: orientationSlotTakesOrientationModel }
@@ -43,7 +43,7 @@ source: ./__fixtures__/wrong-orientation-kind.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "reference at 'orientationModel' → 'TesseractModel.Language'"
+      message: "reference at 'orientationModel' → 'Tesseract.Language' (TesseractModel.Language)"
 ---
 kind: Assert.Manifest
 metadata: { name: languageListedOnce }

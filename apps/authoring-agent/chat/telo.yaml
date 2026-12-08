@@ -9,7 +9,7 @@ metadata:
     diffs and revertible; conversations, turns and their journal are durable and
     resumable. Parameterized by the model credential, endpoint, workspace and state directory.
 # A module this library, the application and its tests all import comes from
-# ONE origin everywhere — `Ai`, `Anthropic`, `AiMcp`, `Mcp`, `Run`, `Stream` and
+# ONE origin everywhere — `Anthropic`, `AiMcp`, `Mcp`, `Run`, `Stream` and
 # `HttpClient` in particular, since `ai` and `anthropic` reach the last three: one
 # module loaded from two origins is two identities for one kind. When a change
 # needs one from the checkout, the whole set moves to the checkout together.
@@ -18,7 +18,6 @@ metadata:
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.128.0" }
 imports:
-  Ai: ../../../modules/ai
   Anthropic: ../../../modules/anthropic
   HttpClient: ../../../modules/http-client
   AiMcp: ../../../modules/ai-mcp
@@ -26,7 +25,6 @@ imports:
   Fs: ../../../modules/fs
   TextDiff: ../../../modules/text-diff
   Shell: ../../../modules/shell
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
   RecordStream: ../../../modules/record-stream
   RecordStreamSql: ../../../modules/record-stream-sql
@@ -42,7 +40,6 @@ imports:
   SecretScan: ../../../modules/secret-scan
   Log: ../../../modules/log
   Timer: ../../../modules/timer
-  Blob: ../../../modules/blob
   BlobFs: ../../../modules/blob-fs
   MediaType: ../../../modules/media-type
   Multipart: ../../../modules/multipart
@@ -426,7 +423,7 @@ migrations:
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
         PRIMARY KEY (conversation_id, id)
       )
-  # A projected upload becomes an `Ai.ContentPart` reference (`attachment:<id>`)
+  # A projected upload becomes an `Anthropic.ContentPart` reference (`attachment:<id>`)
   # rather than a part of this library's own shape. Clearing the projection
   # makes every live turn's unprojected, so `catchUpProjections` folds each one
   # again from the journal at boot, and its `messages` rows are rewritten.
@@ -1049,7 +1046,7 @@ kind: Fs.DirectoryListing
 metadata: { name: listBlobs }
 cwd: !cel "resources.agentState.path.joinPath('checkpoints')"
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: checkpointCommand }
 connection: !ref chatDb
 ---
@@ -3198,7 +3195,7 @@ outputs:
   next: !cel "steps.plan.result.next"
 ---
 # Reads over the agent's own database.
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: historyRows }
 connection: !ref chatDb
 ---
@@ -3653,7 +3650,7 @@ steps:
         then:
           - name: reverted
             invoke:
-              kind: Sql.Transaction
+              kind: SQLite.Transaction
               connection: !ref chatDb
               steps:
                 kind: Telo.Sequence
@@ -3994,7 +3991,7 @@ steps:
           }))))
   - name: write
     invoke:
-      kind: Sql.Transaction
+      kind: SQLite.Transaction
       connection: !ref chatDb
       steps:
         kind: Telo.Sequence
@@ -4023,14 +4020,14 @@ steps:
               summaryThrough: { type: [string, "null"] }
         steps:
           - name: clear
-            invoke: { kind: Sql.Command, connection: !ref chatDb }
+            invoke: { kind: SQLite.Command, connection: !ref chatDb }
             inputs:
               sql: "DELETE FROM messages WHERE turn_id = ?"
               bindings: [ !cel "inputs.turnId" ]
           # One statement for every row: the folded list crosses as one JSON
           # document and SQLite takes it apart.
           - name: insert
-            invoke: { kind: Sql.Command, connection: !ref chatDb }
+            invoke: { kind: SQLite.Command, connection: !ref chatDb }
             inputs:
               sql: |
                 INSERT INTO messages (turn_id, seq, conversation_id, role, content, tool_calls, tool_call_id)
@@ -4060,7 +4057,7 @@ steps:
                 - !cel "inputs.turnId"
                 - !cel "inputs.changes"
           - name: projection
-            invoke: { kind: Sql.Command, connection: !ref chatDb }
+            invoke: { kind: SQLite.Command, connection: !ref chatDb }
             inputs:
               sql: |
                 INSERT INTO turn_projections (turn_id, conversation_id, through_id, provider_state, provider_model,
@@ -4377,7 +4374,7 @@ inputType:
     properties: { conversationId: { type: string } }
 steps:
   - name: current
-    invoke: { kind: Sql.Query, connection: !ref chatDb }
+    invoke: { kind: SQLite.Query, connection: !ref chatDb }
     inputs:
       sql: "SELECT removed_at, archived FROM conversations WHERE id = ? AND assembling = 0"
       bindings: [ !cel "inputs.conversationId" ]
@@ -4413,7 +4410,7 @@ steps:
   - name: id
     value: !cel "uuidv7()"
   - name: insert
-    invoke: { kind: Sql.Command, connection: !ref chatDb }
+    invoke: { kind: SQLite.Command, connection: !ref chatDb }
     inputs:
       sql: "INSERT INTO conversations (id) VALUES (?)"
       bindings: [ !cel "steps.id.result" ]
@@ -4529,7 +4526,7 @@ steps:
     inputs:
       conversationId: !cel "inputs.conversationId"
   - name: write
-    invoke: { kind: Sql.Command, connection: !ref chatDb }
+    invoke: { kind: SQLite.Command, connection: !ref chatDb }
     inputs:
       sql: |
         UPDATE conversations
@@ -4578,7 +4575,7 @@ steps:
             delete: !cel "[item]"
         - name: removeRows
           invoke:
-            kind: Sql.Transaction
+            kind: SQLite.Transaction
             connection: !ref chatDb
             steps:
               kind: Telo.Sequence
@@ -4591,32 +4588,32 @@ steps:
                   properties: { turnId: { type: string } }
               steps:
                 - name: messages
-                  invoke: { kind: Sql.Command, connection: !ref chatDb }
+                  invoke: { kind: SQLite.Command, connection: !ref chatDb }
                   inputs:
                     sql: "DELETE FROM messages WHERE turn_id = ?"
                     bindings: [ !cel "inputs.turnId" ]
                 - name: projection
-                  invoke: { kind: Sql.Command, connection: !ref chatDb }
+                  invoke: { kind: SQLite.Command, connection: !ref chatDb }
                   inputs:
                     sql: "DELETE FROM turn_projections WHERE turn_id = ?"
                     bindings: [ !cel "inputs.turnId" ]
                 - name: changes
-                  invoke: { kind: Sql.Command, connection: !ref chatDb }
+                  invoke: { kind: SQLite.Command, connection: !ref chatDb }
                   inputs:
                     sql: "DELETE FROM turn_changes WHERE turn_id = ?"
                     bindings: [ !cel "inputs.turnId" ]
                 - name: entries
-                  invoke: { kind: Sql.Command, connection: !ref chatDb }
+                  invoke: { kind: SQLite.Command, connection: !ref chatDb }
                   inputs:
                     sql: "DELETE FROM checkpoint_entries WHERE turn_id = ?"
                     bindings: [ !cel "inputs.turnId" ]
                 - name: reverts
-                  invoke: { kind: Sql.Command, connection: !ref chatDb }
+                  invoke: { kind: SQLite.Command, connection: !ref chatDb }
                   inputs:
                     sql: "DELETE FROM turn_reverts WHERE turn_id = ?"
                     bindings: [ !cel "inputs.turnId" ]
                 - name: turn
-                  invoke: { kind: Sql.Command, connection: !ref chatDb }
+                  invoke: { kind: SQLite.Command, connection: !ref chatDb }
                   inputs:
                     sql: "DELETE FROM turns WHERE turn_id = ?"
                     bindings: [ !cel "inputs.turnId" ]
@@ -4667,7 +4664,7 @@ steps:
           inputs:
             key: !cel "Self.attachmentKey(inputs.conversationId, item)"
         - name: row
-          invoke: { kind: Sql.Command, connection: !ref chatDb }
+          invoke: { kind: SQLite.Command, connection: !ref chatDb }
           inputs:
             sql: "DELETE FROM attachments WHERE conversation_id = ? AND id = ?"
             bindings:
@@ -4726,7 +4723,7 @@ steps:
     then:
       - name: tombstone
         invoke:
-          kind: Sql.Transaction
+          kind: SQLite.Transaction
           connection: !ref chatDb
           steps:
             kind: Telo.Sequence
@@ -4746,7 +4743,7 @@ steps:
                 properties: { tombstoned: { type: boolean } }
             steps:
               - name: stamp
-                invoke: { kind: Sql.Command, connection: !ref chatDb }
+                invoke: { kind: SQLite.Command, connection: !ref chatDb }
                 inputs:
                   sql: |
                     UPDATE conversations
@@ -4760,19 +4757,19 @@ steps:
                 if: !cel "steps.stamp.result.rowCount > 0"
                 then:
                   - name: markTurns
-                    invoke: { kind: Sql.Command, connection: !ref chatDb }
+                    invoke: { kind: SQLite.Command, connection: !ref chatDb }
                     inputs:
                       sql: |
                         UPDATE turns SET removed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                         WHERE conversation_id = ? AND removed_at IS NULL
                       bindings: [ !cel "inputs.conversationId" ]
                   - name: dropMessages
-                    invoke: { kind: Sql.Command, connection: !ref chatDb }
+                    invoke: { kind: SQLite.Command, connection: !ref chatDb }
                     inputs:
                       sql: "DELETE FROM messages WHERE conversation_id = ?"
                       bindings: [ !cel "inputs.conversationId" ]
                   - name: dropProjections
-                    invoke: { kind: Sql.Command, connection: !ref chatDb }
+                    invoke: { kind: SQLite.Command, connection: !ref chatDb }
                     inputs:
                       sql: "DELETE FROM turn_projections WHERE conversation_id = ?"
                       bindings: [ !cel "inputs.conversationId" ]
@@ -4896,7 +4893,7 @@ steps:
             activeTurnId: !cel "string(steps.turns.result.rows[size(steps.turns.result.rows) - 1].turn_id)"
   - name: mark
     invoke:
-      kind: Sql.Transaction
+      kind: SQLite.Transaction
       connection: !ref chatDb
       steps:
         kind: Telo.Sequence
@@ -4923,7 +4920,7 @@ steps:
               revision: { type: [integer, "null"] }
         steps:
           - name: stamp
-            invoke: { kind: Sql.Command, connection: !ref chatDb }
+            invoke: { kind: SQLite.Command, connection: !ref chatDb }
             inputs:
               sql: |
                 UPDATE conversations
@@ -4936,13 +4933,13 @@ steps:
             if: !cel "steps.stamp.result.rowCount == 0"
             then:
               - name: current
-                invoke: { kind: Sql.Query, connection: !ref chatDb }
+                invoke: { kind: SQLite.Query, connection: !ref chatDb }
                 inputs:
                   sql: "SELECT revision FROM conversations WHERE id = ?"
                   bindings: [ !cel "inputs.conversationId" ]
             else:
               - name: markTurns
-                invoke: { kind: Sql.Query, connection: !ref chatDb }
+                invoke: { kind: SQLite.Query, connection: !ref chatDb }
                 inputs:
                   sql: |
                     UPDATE turns SET removed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -4952,14 +4949,14 @@ steps:
                     - !cel "inputs.conversationId"
                     - !cel "inputs.fromTurnId"
               - name: dropMessages
-                invoke: { kind: Sql.Command, connection: !ref chatDb }
+                invoke: { kind: SQLite.Command, connection: !ref chatDb }
                 inputs:
                   sql: "DELETE FROM messages WHERE conversation_id = ? AND turn_id >= ?"
                   bindings:
                     - !cel "inputs.conversationId"
                     - !cel "inputs.fromTurnId"
               - name: dropProjections
-                invoke: { kind: Sql.Command, connection: !ref chatDb }
+                invoke: { kind: SQLite.Command, connection: !ref chatDb }
                 inputs:
                   sql: "DELETE FROM turn_projections WHERE conversation_id = ? AND turn_id >= ?"
                   bindings:
@@ -5087,7 +5084,7 @@ steps:
   # Only under the branch's own conversation, while it is still being assembled
   # and not removed: a branch the sweep or a deletion took copies nothing more.
   - name: row
-    invoke: { kind: Sql.Command, connection: !ref chatDb }
+    invoke: { kind: SQLite.Command, connection: !ref chatDb }
     inputs:
       sql: |
         INSERT INTO turns (turn_id, conversation_id, started_at, aborted_at, checkpointed, reverted_at)
@@ -5270,7 +5267,7 @@ steps:
       sources: !cel "steps.turns.result.rows.map(r, string(r.turn_id))"
       copies: !cel "sort(steps.turns.result.rows.map(r, uuidv7()))"
   - name: create
-    invoke: { kind: Sql.Command, connection: !ref chatDb }
+    invoke: { kind: SQLite.Command, connection: !ref chatDb }
     inputs:
       sql: "INSERT INTO conversations (id, title, assembling) VALUES (?, ?, 1)"
       bindings:
@@ -5321,7 +5318,7 @@ steps:
                 content: !cel "steps.source.result.output"
                 contentType: !cel "steps.source.result.contentType"
             - name: row
-              invoke: { kind: Sql.Command, connection: !ref chatDb }
+              invoke: { kind: SQLite.Command, connection: !ref chatDb }
               inputs:
                 sql: "INSERT INTO attachments (conversation_id, id, name, media_type, size, sha256) VALUES (?, ?, ?, ?, ?, ?)"
                 bindings:
@@ -5336,7 +5333,7 @@ steps:
           conversationId: !cel "steps.ids.result.conversation"
           rows: !cel "steps.uploads.result.rows"
       - name: reveal
-        invoke: { kind: Sql.Command, connection: !ref chatDb }
+        invoke: { kind: SQLite.Command, connection: !ref chatDb }
         inputs:
           sql: |
             UPDATE conversations SET assembling = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -5378,7 +5375,7 @@ inputType:
 steps:
   - name: mark
     invoke:
-      kind: Sql.Transaction
+      kind: SQLite.Transaction
       connection: !ref chatDb
       steps:
         kind: Telo.Sequence
@@ -5391,7 +5388,7 @@ steps:
             properties: { conversationId: { type: string } }
         steps:
           - name: tombstone
-            invoke: { kind: Sql.Command, connection: !ref chatDb }
+            invoke: { kind: SQLite.Command, connection: !ref chatDb }
             inputs:
               sql: |
                 UPDATE conversations
@@ -5400,7 +5397,7 @@ steps:
                 WHERE id = ? AND assembling = 1
               bindings: [ !cel "inputs.conversationId" ]
           - name: markTurns
-            invoke: { kind: Sql.Command, connection: !ref chatDb }
+            invoke: { kind: SQLite.Command, connection: !ref chatDb }
             inputs:
               sql: |
                 UPDATE turns SET removed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
@@ -5426,15 +5423,15 @@ kind: BlobFs.Store
 metadata: { name: attachmentStore }
 root: !cel "resources.agentState.path.joinPath('attachments')"
 ---
-kind: Blob.Put
+kind: BlobFs.Put
 metadata: { name: putAttachment }
 store: !ref attachmentStore
 ---
-kind: Blob.Get
+kind: BlobFs.Get
 metadata: { name: getAttachment }
 store: !ref attachmentStore
 ---
-kind: Blob.Delete
+kind: BlobFs.Delete
 metadata: { name: deleteAttachment }
 store: !ref attachmentStore
 ---
@@ -5543,7 +5540,7 @@ outputType:
     additionalProperties: false
     required: [part]
     properties:
-      part: !ref Ai.ContentPart
+      part: !ref Anthropic.ContentPart
 steps:
   - name: row
     invoke: !ref historyRows
@@ -5604,7 +5601,7 @@ params:
 returns:
   schema:
     type: array
-    items: !ref Ai.Message
+    items: !ref Anthropic.Message
 body: !cel "rows.map(r, parseJson(r.message))"
 ---
 # One part of an upload, stored: identified from its own bytes, refused when
@@ -5674,7 +5671,7 @@ steps:
       contentType: !cel "steps.sniffed.result.mediaType"
       maxBytes: !cel "int(variables.maxAttachmentBytes)"
   - name: record
-    invoke: { kind: Sql.Command, connection: !ref chatDb }
+    invoke: { kind: SQLite.Command, connection: !ref chatDb }
     inputs:
       sql: |
         INSERT INTO attachments (conversation_id, id, name, media_type, size, sha256)
@@ -6230,7 +6227,7 @@ outputs:
 # result record (`output`) for clients. The tools that change files read the
 # turn they serve from the agent's caller — never from the model — and
 # checkpoint under it.
-kind: Ai.Tools
+kind: Anthropic.Tools
 metadata: { name: workspaceTools }
 contextType:
   kind: Telo.JsonSchema
@@ -6732,7 +6729,7 @@ tools:
       properties: { path: { type: string } }
     result: !cel "Self.renderCheck(result.checkExitCode, result.checkReport, result.checkMessages)"
 ---
-kind: Ai.AgentStream
+kind: Anthropic.AgentStream
 metadata: { name: author }
 model: !ref model
 # The primer is a file of its own: it is prose, it is hashed as the agent's
@@ -6801,7 +6798,7 @@ resolver:
 # declares it. On the low-effort model, with a short prompt of its own: a
 # search result read here is read once, at this call's price, instead of
 # riding the author's context for the rest of the turn.
-kind: Ai.Agent
+kind: Anthropic.Agent
 metadata: { name: discoverer }
 model: !ref bufferedModel
 system: !include-text ./discovery.md
@@ -6905,7 +6902,7 @@ outputs:
             + '). Call get_kinds for the kinds listed under FOUND.\n'
       : '')
 ---
-kind: Ai.Tools
+kind: Anthropic.Tools
 metadata: { name: discoveryTools }
 tools:
   - tool: !ref findKinds
@@ -6986,7 +6983,7 @@ maxTokens: 24000
 options: { thinking: { type: disabled }, outputConfig: { effort: low } }
 ---
 # What the title and summary calls run on.
-kind: Ai.Buffered
+kind: Anthropic.Buffered
 metadata: { name: bufferedModel }
 model: !ref lowEffortModel
 ---
@@ -7062,7 +7059,7 @@ steps:
           ending: true
     finally:
       - name: ended
-        invoke: { kind: Sql.Command, connection: !ref chatDb }
+        invoke: { kind: SQLite.Command, connection: !ref chatDb }
         inputs:
           sql: |
             UPDATE conversations
@@ -7298,7 +7295,7 @@ steps:
           # is already claimed, so the row is never visible before its key.
           - name: recordTurn
             invoke:
-              kind: Sql.Transaction
+              kind: SQLite.Transaction
               connection: !ref chatDb
               steps:
                 kind: Telo.Sequence
@@ -7311,7 +7308,7 @@ steps:
                     properties: { conversationId: { type: string }, turnId: { type: string } }
                 steps:
                   - name: insert
-                    invoke: { kind: Sql.Command, connection: !ref chatDb }
+                    invoke: { kind: SQLite.Command, connection: !ref chatDb }
                     inputs:
                       sql: |
                         INSERT INTO turns (turn_id, conversation_id, checkpointed)
@@ -7328,7 +7325,7 @@ steps:
                         inputs:
                           conversationId: !cel "inputs.conversationId"
                   - name: admitted
-                    invoke: { kind: Sql.Command, connection: !ref chatDb }
+                    invoke: { kind: SQLite.Command, connection: !ref chatDb }
                     inputs:
                       sql: |
                         UPDATE conversations
@@ -7358,7 +7355,7 @@ steps:
                 writer: !cel "inputs.writer"
         catch:
           - name: forgetFailedTurn
-            invoke: { kind: Sql.Command, connection: !ref chatDb }
+            invoke: { kind: SQLite.Command, connection: !ref chatDb }
             inputs:
               sql: "DELETE FROM turns WHERE turn_id = ?"
               bindings: [ !cel "inputs.turnId" ]
@@ -7399,7 +7396,7 @@ steps:
           amount: 0
           reserved: !cel "steps.reserve.result.reserved"
       - name: forgetTurn
-        invoke: { kind: Sql.Command, connection: !ref chatDb }
+        invoke: { kind: SQLite.Command, connection: !ref chatDb }
         inputs:
           sql: "DELETE FROM turns WHERE turn_id = ?"
           bindings: [ !cel "inputs.turnId" ]
@@ -7470,7 +7467,7 @@ steps:
   # turn is stamped, and only a stamp this request wrote is cleared again when
   # nothing was running — an earlier abort's stays.
   - name: stamp
-    invoke: { kind: Sql.Command, connection: !ref chatDb }
+    invoke: { kind: SQLite.Command, connection: !ref chatDb }
     inputs:
       sql: "UPDATE turns SET aborted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE turn_id = ? AND aborted_at IS NULL"
       bindings: [ !cel "inputs.turnId" ]
@@ -7488,7 +7485,7 @@ steps:
     if: !cel "!steps.cancelled.result && steps.stamp.result.rowCount > 0"
     then:
       - name: unstamp
-        invoke: { kind: Sql.Command, connection: !ref chatDb }
+        invoke: { kind: SQLite.Command, connection: !ref chatDb }
         inputs:
           sql: "UPDATE turns SET aborted_at = NULL WHERE turn_id = ?"
           bindings: [ !cel "inputs.turnId" ]
@@ -7702,7 +7699,7 @@ steps:
           # marked removed.
           - name: touch
             invoke:
-              kind: Sql.Transaction
+              kind: SQLite.Transaction
               connection: !ref chatDb
               steps:
                 kind: Telo.Sequence
@@ -7715,7 +7712,7 @@ steps:
                     properties: { conversationId: { type: string }, turnId: { type: string } }
                 steps:
                   - name: bump
-                    invoke: { kind: Sql.Command, connection: !ref chatDb }
+                    invoke: { kind: SQLite.Command, connection: !ref chatDb }
                     inputs:
                       sql: |
                         UPDATE conversations
@@ -7730,7 +7727,7 @@ steps:
                         inputs:
                           conversationId: !cel "inputs.conversationId"
                   - name: unmark
-                    invoke: { kind: Sql.Command, connection: !ref chatDb }
+                    invoke: { kind: SQLite.Command, connection: !ref chatDb }
                     inputs:
                       sql: "UPDATE turns SET aborted_at = NULL WHERE turn_id = ? AND removed_at IS NULL"
                       bindings: [ !cel "inputs.turnId" ]
@@ -7947,7 +7944,7 @@ steps:
   # A tombstone answers 410 for the retention window, then is forgotten and
   # the conversation answers 404.
   - name: forget
-    invoke: { kind: Sql.Command, connection: !ref chatDb }
+    invoke: { kind: SQLite.Command, connection: !ref chatDb }
     inputs:
       sql: "DELETE FROM conversations WHERE removed_at IS NOT NULL AND julianday(removed_at) < julianday(?)"
       bindings: [ !cel "string(inputs.idleBefore)" ]
@@ -8107,7 +8104,7 @@ steps:
         try:
           - name: call
             invoke:
-              kind: Ai.Text
+              kind: Anthropic.Text
               model: !ref bufferedModel
               system: >-
                 You name conversations. Reply with a title of at most six words for
@@ -8134,7 +8131,7 @@ steps:
               - name: refuseEmpty
                 throw: { code: ERR_TITLE_EMPTY, message: The model's reply held no usable title. }
           - name: apply
-            invoke: { kind: Sql.Command, connection: !ref chatDb }
+            invoke: { kind: SQLite.Command, connection: !ref chatDb }
             inputs:
               sql: |
                 UPDATE conversations
@@ -8279,7 +8276,7 @@ steps:
         try:
           - name: call
             invoke:
-              kind: Ai.Text
+              kind: Anthropic.Text
               model: !ref bufferedModel
               system: >-
                 You summarize conversations for an assistant that authors Telo

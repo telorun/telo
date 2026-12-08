@@ -1,0 +1,10 @@
+units:
+  analyzer: Added
+  kernel: Added
+body: "A `reexport: true` import also brings what its contract's kinds reach through the
+  named shapes they take: a reference slot inside a shape a kind's schema names counts
+  as the kind's own (single-valued only when its whole path is), a kind brought for a
+  slot brings the kinds its own slots declare, every `$ref` or `!ref` in a brought
+  kind's schema, status, contract and template bodies brings that shape or instance, and
+  an instance the contract exports comes with its kind, whether or not that kind is
+  exported."

@@ -1,0 +1,5 @@
+units:
+  cli: Added
+body: "telo module manifest --json reports reexports for a library: every kind, shape
+  and instance it re-exports, computed through a reexport: true import or written as an
+  Alias.Name export, each with its declaring module's ref, name and version."

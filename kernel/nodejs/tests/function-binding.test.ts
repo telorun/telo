@@ -116,13 +116,13 @@ describe("a native function", () => {
 
   it("refuses a controller with no create, or an instance with no synchronous call, naming the function", async () => {
     await expect(boot("no-create.yaml")).rejects.toThrow(
-      /Function 'NativeFunctionNoCreateApp.NoCreate\/broken': .*exports neither create\(\) nor register\(\)/,
+      /Function 'Self\.NoCreate \(NativeFunctionNoCreateApp\.NoCreate\)\/broken': .*exports neither create\(\) nor register\(\)/,
     );
     await expect(boot("no-call.yaml")).rejects.toThrow(
-      /Function 'NativeFunctionNoCallApp.NoCall\/broken': its controller's create\(\) returned an instance with no call/,
+      /Function 'Self\.NoCall \(NativeFunctionNoCallApp\.NoCall\)\/broken': its controller's create\(\) returned an instance with no call/,
     );
     await expect(boot("async-call.yaml")).rejects.toThrow(
-      /Function 'NativeFunctionAsyncCallApp.AsyncCall\/broken': its call\(args\) is declared async/,
+      /Function 'Self\.AsyncCall \(NativeFunctionAsyncCallApp\.AsyncCall\)\/broken': its call\(args\) is declared async/,
     );
   });
 });

@@ -25,6 +25,7 @@ import {
   type AnalysisDiagnostic,
   type DiagnosticFix,
 } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -101,7 +102,7 @@ export function validateTemplateBody(
     const bodies = (m as Record<string, unknown>).resources;
     const resourceRef = { kind: m.kind, name };
     const filePath = meta?.source;
-    const label = `${m.kind}/${name}`;
+    const label = `${printedKindOf(m)}/${name}`;
     const report = (code: string, path: string, message: string, fix?: DiagnosticFix) =>
       out.push({
         severity: DiagnosticSeverity.Error,
@@ -230,8 +231,8 @@ export function validateTemplateBody(
 export function templateEntryLabel(entry: ResourceManifest, prefix: string): string {
   const metadata = entry.metadata as { name?: unknown; xTeloOrigin?: unknown } | undefined;
   return typeof metadata?.name === "string" && metadata.xTeloOrigin
-    ? `the inline ${entry.kind}`
-    : `the ${entry.kind} entry '${(metadata?.name as string | undefined) ?? prefix}'`;
+    ? `the inline ${printedKindOf(entry)}`
+    : `the ${printedKindOf(entry)} entry '${(metadata?.name as string | undefined) ?? prefix}'`;
 }
 
 /**

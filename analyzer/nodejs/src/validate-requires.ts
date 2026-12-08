@@ -62,6 +62,7 @@ import {
 import { TELO_RUNNING_SURFACE } from "./telo-version.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { VersionRange } from "./version-range.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -99,7 +100,7 @@ export function validateRequires(
     const metadata = (manifest.metadata ?? {}) as Record<string, unknown>;
     const name = typeof metadata.name === "string" ? metadata.name : undefined;
     const filePath = typeof metadata.source === "string" ? metadata.source : undefined;
-    const label = `${manifest.kind}/${name ?? "(unnamed)"}`;
+    const label = `${printedKindOf(manifest)}/${name ?? "(unnamed)"}`;
     const resource = { kind: manifest.kind, name };
     const at = (path: string) => ({ resource, filePath, path });
 

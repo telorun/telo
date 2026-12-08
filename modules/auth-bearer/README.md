@@ -11,6 +11,8 @@ Access-token verification for resource servers: the OAuth 2.0 tokens a client pr
 | `AuthBearer.Introspection` | Verifies an opaque token by asking the issuer's endpoint (RFC 7662). See [introspection](./docs/introspection.md). |
 | `AuthBearer.Revoke` | Invocable `{ jti, until }` → `{ revoked }`: adds a `jti` to the denylist. See [revocation](./docs/revocation.md). |
 
+The `auth` contract's shapes the verifiers name (`AuthBearer.TokenPresentation`, `AuthBearer.VerifierOutput`, …) are re-exported, so typing against them needs no import of `auth`.
+
 ```yaml
 imports:
   AuthBearer: oci://ghcr.io/telorun/auth-bearer@<version>

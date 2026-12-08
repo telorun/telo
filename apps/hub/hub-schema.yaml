@@ -1100,6 +1100,24 @@ migrations:
           FROM module_versions mv
           WHERE mv.module_id = mid AND mv.version = ver
         $$
+  # What a library re-exports, as `telo module manifest --json` reports it in
+  # `reexports`: one row per name and list (`kinds`, `resources`), with the
+  # module declaring it (`kind_ref` the ref, `owner_name`, `owner_version` the
+  # version the library pins). The CLI resolves the entries, hand-written and
+  # computed, so the hub keeps no alias and no declared text. The rows an older
+  # ingest wrote carried neither list nor owner detail and are dropped: the
+  # ingest revision that writes these re-ingests every version.
+  "20261208090000_ReexportsFromPayload":
+    statements:
+      - DELETE FROM module_reexported_kinds
+      - ALTER TABLE module_reexported_kinds DROP COLUMN declared
+      - |
+        ALTER TABLE module_reexported_kinds
+          ADD COLUMN list TEXT NOT NULL DEFAULT 'kinds' CHECK (list IN ('kinds', 'resources')),
+          ADD COLUMN owner_name TEXT NOT NULL DEFAULT '',
+          ADD COLUMN owner_version TEXT NOT NULL DEFAULT '',
+          ADD UNIQUE (module_id, version, list, name)
+      - CREATE INDEX module_reexported_kinds_owner ON module_reexported_kinds (kind_ref, name)
 ---
 # CLAIM — the single statement that decides a version is due and mints the
 # identity of the attempt that will ingest it.

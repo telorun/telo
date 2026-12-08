@@ -35,31 +35,31 @@ describe("zones opened on a library resource input", () => {
 
   it("refuses the same requirement reached outside the library's transaction", async () => {
     expect(await zoneFindings("outside.yaml")).toEqual([
-      `ZONE_REQUIREMENT_UNSATISFIED LentOutside targets[1].invoke: the inline Z.Op requires a ZoneKinds.Tx zone on Z.Conn 'db', and the path the inline Z.Op → onCreated → reannounce → LentOutside.targets[1].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
+      `ZONE_REQUIREMENT_UNSATISFIED LentOutside targets[1].invoke: the inline Z.Op (ZoneKinds.Op) requires a Z.Tx (ZoneKinds.Tx) zone on Z.Conn (ZoneKinds.Conn) 'db', and the path the inline Z.Op (ZoneKinds.Op) → onCreated → reannounce → LentOutside.targets[1].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
     ]);
   }, 120_000);
 
   it("refuses a requirement on another declaration than the one lent", async () => {
     expect(await zoneFindings("other.yaml")).toEqual([
-      `ZONE_REQUIREMENT_UNSATISFIED LentOther targets[0].invoke: the inline Z.Op requires a ZoneKinds.Tx zone on Z.Conn 'other', and the path the inline Z.Op → onCreated → the inline Co.Announce → create → LentOther.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
+      `ZONE_REQUIREMENT_UNSATISFIED LentOther targets[0].invoke: the inline Z.Op (ZoneKinds.Op) requires a Z.Tx (ZoneKinds.Tx) zone on Z.Conn (ZoneKinds.Conn) 'other', and the path the inline Z.Op (ZoneKinds.Op) → onCreated → the inline Co.Announce (CoKinds.Announce) → create → LentOther.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
     ]);
   }, 120_000);
 
   it("discharges in each isolated instance only what that instance was lent", async () => {
     expect(await zoneFindings("isolated.yaml")).toEqual([
-      `ZONE_REQUIREMENT_UNSATISFIED LentIsolated targets[0].invoke: the inline Z.Op requires a ZoneKinds.Tx zone on Z.Conn 'secondDb', and the path the inline Z.Op → onFirstCrossed → announce → create → runFirst → LentIsolated.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
+      `ZONE_REQUIREMENT_UNSATISFIED LentIsolated targets[0].invoke: the inline Z.Op (ZoneKinds.Op) requires a Z.Tx (ZoneKinds.Tx) zone on Z.Conn (ZoneKinds.Conn) 'secondDb', and the path the inline Z.Op (ZoneKinds.Op) → onFirstCrossed → announce → create → runFirst → LentIsolated.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
     ]);
   }, 120_000);
 
   it("discharges nothing on an optional input left unlent", async () => {
     expect(await zoneFindings("absent.yaml")).toEqual([
-      `ZONE_REQUIREMENT_UNSATISFIED LentAbsent targets[0].invoke: the inline Z.Op requires a ZoneKinds.Tx zone on Z.Conn 'db', and the path the inline Z.Op → onCreated → the inline Co.Announce → create → LentAbsent.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
+      `ZONE_REQUIREMENT_UNSATISFIED LentAbsent targets[0].invoke: the inline Z.Op (ZoneKinds.Op) requires a Z.Tx (ZoneKinds.Tx) zone on Z.Conn (ZoneKinds.Conn) 'db', and the path the inline Z.Op (ZoneKinds.Op) → onCreated → the inline Co.Announce (CoKinds.Announce) → create → LentAbsent.targets[0].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
     ]);
   }, 120_000);
 
   it("holds an exported requirement on an input to the importer's transaction on what it lent", async () => {
     expect(await zoneFindings("direct.yaml")).toEqual([
-      `ZONE_REQUIREMENT_UNSATISFIED LentDirect targets[1].invoke: Z.Op 'op' requires a ZoneKinds.Tx zone on Z.Conn 'db', and the path op → onOther → LentDirect.targets[1].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
+      `ZONE_REQUIREMENT_UNSATISFIED LentDirect targets[1].invoke: Z.Op (ZoneKinds.Op) 'op' requires a Z.Tx (ZoneKinds.Tx) zone on Z.Conn (ZoneKinds.Conn) 'db', and the path op → onOther → LentDirect.targets[1].invoke reaches the application's boot targets, which nothing encloses. ${REASON}`,
     ]);
   }, 120_000);
 

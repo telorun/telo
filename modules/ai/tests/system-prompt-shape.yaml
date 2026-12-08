@@ -22,29 +22,29 @@ source: ./__fixtures__/system-prompt-shape.yaml
 expect:
   errors:
     - code: SCHEMA_VIOLATION
-      message: "Ai.Text/textToolCall: /system/0/type must be equal to constant"
+      message: "Ai.Text (AI.Text)/textToolCall: /system/0/type must be equal to constant"
     - code: SCHEMA_VIOLATION
-      message: "Ai.Text/textEmpty: /system must NOT have fewer than 1 items"
+      message: "Ai.Text (AI.Text)/textEmpty: /system must NOT have fewer than 1 items"
     - code: SCHEMA_VIOLATION
-      message: "Ai.Text/textTypo: /system/0 must NOT have additional properties ('cacheBreakpiont' is not allowed)"
+      message: "Ai.Text (AI.Text)/textTypo: /system/0 must NOT have additional properties ('cacheBreakpiont' is not allowed)"
     - code: SCHEMA_VIOLATION
-      message: "Ai.TextStream/textStreamToolCall: /system/0/type must be equal to constant"
+      message: "Ai.TextStream (AI.TextStream)/textStreamToolCall: /system/0/type must be equal to constant"
     - code: SCHEMA_VIOLATION
-      message: "Ai.TextStream/textStreamEmpty: /system must NOT have fewer than 1 items"
+      message: "Ai.TextStream (AI.TextStream)/textStreamEmpty: /system must NOT have fewer than 1 items"
     - code: SCHEMA_VIOLATION
-      message: "Ai.TextStream/textStreamTypo: /system/0 must NOT have additional properties ('cacheBreakpiont' is not allowed)"
+      message: "Ai.TextStream (AI.TextStream)/textStreamTypo: /system/0 must NOT have additional properties ('cacheBreakpiont' is not allowed)"
     - code: SCHEMA_VIOLATION
-      message: "Ai.Agent/agentToolCall: /system/0/type must be equal to constant"
+      message: "Ai.Agent (AI.Agent)/agentToolCall: /system/0/type must be equal to constant"
     - code: SCHEMA_VIOLATION
-      message: "Ai.Agent/agentEmpty: /system must NOT have fewer than 1 items"
+      message: "Ai.Agent (AI.Agent)/agentEmpty: /system must NOT have fewer than 1 items"
     - code: SCHEMA_VIOLATION
-      message: "Ai.Agent/agentTypo: /system/0 must NOT have additional properties ('cacheBreakpiont' is not allowed)"
+      message: "Ai.Agent (AI.Agent)/agentTypo: /system/0 must NOT have additional properties ('cacheBreakpiont' is not allowed)"
     - code: SCHEMA_VIOLATION
-      message: "Ai.AgentStream/agentStreamToolCall: /system/0/type must be equal to constant"
+      message: "Ai.AgentStream (AI.AgentStream)/agentStreamToolCall: /system/0/type must be equal to constant"
     - code: SCHEMA_VIOLATION
-      message: "Ai.AgentStream/agentStreamEmpty: /system must NOT have fewer than 1 items"
+      message: "Ai.AgentStream (AI.AgentStream)/agentStreamEmpty: /system must NOT have fewer than 1 items"
     - code: SCHEMA_VIOLATION
-      message: "Ai.AgentStream/agentStreamTypo: /system/0 must NOT have additional properties ('cacheBreakpiont' is not allowed)"
+      message: "Ai.AgentStream (AI.AgentStream)/agentStreamTypo: /system/0 must NOT have additional properties ('cacheBreakpiont' is not allowed)"
     - code: CONTRACT_INPUTS_MISMATCH
       message: "steps[0].inputs.system[0].type' do not satisfy text's declared inputType: /system/0/type must be equal to constant"
     - code: CONTRACT_INPUTS_MISMATCH

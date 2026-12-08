@@ -23,6 +23,7 @@ import type { AnalysisRegistry } from "./analysis-registry.js";
 import type { DefResolver } from "./extends-resolution.js";
 import { definitionInScope } from "./module-alias-scope.js";
 import { readBaseMapping, selfForwardPath, templateRunnerOf } from "./template-forward.js";
+import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 
 type Schema = Record<string, unknown>;
 
@@ -301,8 +302,9 @@ export class BindReader {
       const entries: HeldMember[] = [{ declaration: entry, writtenIn: definition.metadata }, ...this.membersOf(entry, definition.metadata)];
       for (const held of entries) {
         const kind = String(held.declaration.kind);
+        const shown = printWrittenKind(kind, kindScopeOf(definition));
         const name = held.declaration.metadata?.name;
-        const entryName = typeof name === "string" ? `${kind}/${name}` : `the inline ${kind}`;
+        const entryName = typeof name === "string" ? `${shown}/${name}` : `the inline ${shown}`;
         const entryDefinition = this.scope.definitionOf(kind, definition.metadata);
         for (const endpoint of bindEndpointsOf(held.declaration, this.scope.schemaOf(entryDefinition))) {
           const port = selfForwardPath(endpoint.port);

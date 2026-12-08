@@ -23,6 +23,7 @@ import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { validateRefSlotDeclarations, type RefSlotIssue } from "./validate-ref-slots.js";
 import { scopeOpenedByProblems, scopeSlotProblems } from "./validate-scope-slots.js";
 import { validateZoneSlotDeclarations, type ZoneSlotIssue } from "./validate-zone-slots.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -59,6 +60,10 @@ export interface DefinitionRegistration {
   readonly libraries: LibraryDeclarations;
   /** `DUPLICATE_IMPORT_ALIAS`, at each repeat, in the order written. */
   readonly duplicateAliases: readonly AnalysisDiagnostic[];
+  /** `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE` for a name the entry
+   *  library's `reexport: true` imports bring twice, at the later import; read
+   *  off the loaded graph, so absent for a registration of manifests alone. */
+  readonly reexportDuplicates?: readonly AnalysisDiagnostic[];
   /** Every definition registered, need types and keyed declarations aside, in
    *  the order written. */
   readonly definitions: readonly RegisteredDefinition[];
@@ -282,13 +287,13 @@ export function registerDefinitions(
       slotDiagnostics.push(at("RETRY_FOR_INVALID", problem.message, problem.path));
     }
     for (const problem of scopeSlotProblems(def)) {
-      slotDiagnostics.push(at("SCOPE_SLOT_MISPLACED", `${m.kind} ${problem.message}`, problem.path));
+      slotDiagnostics.push(at("SCOPE_SLOT_MISPLACED", `${printedKindOf(m)} ${problem.message}`, problem.path));
     }
     // Read against what is registered so far, so a parent declared later in
     // the set is not yet known here.
     const capability = inheritedCapability(def, importerDefResolver(defs, scopeResolver));
     for (const problem of scopeOpenedByProblems(def, capability)) {
-      slotDiagnostics.push(at("SCOPE_OPENED_BY_INVALID", `${m.kind} ${problem.message}`, problem.path));
+      slotDiagnostics.push(at("SCOPE_OPENED_BY_INVALID", `${printedKindOf(m)} ${problem.message}`, problem.path));
     }
     const resolvedExtends = def.extends ? (scopeResolver.resolveKind(def.extends) ?? def.extends) : def.extends;
     // The registry holds the copy canonical in THIS module's scope, before a

@@ -12,17 +12,17 @@ metadata:
     completions, token streaming, tool calling, image and document input, reasoning
     that survives a tool loop, prompt-to-picture generation and editing, and text
     vectors.
-requires: { telo: ">=0.144.0" }
-imports: { Ai: ../ai, Embedding: ../embedding, Http: ../http-client }
+requires: { telo: ">=unreleased" }
+imports: { Ai: { source: ../ai, reexport: true }, Embedding: ../embedding, Http: ../http-client }
 exports:
-  resources: [AcceptedContent]
+  resources: [OpenAIAcceptedContent]
   kinds: [Client, ChatModel, ChatModelStream, Model, ModelStream, ResponsesModel, ResponsesModelStream, ImageModel, EmbeddingModel]
 ---
 # What these two APIs can carry at all: images and files. Audio and video have no
 # input shape on either, so they are outside the ceiling.
 kind: Telo.JsonSchema
 metadata:
-  name: AcceptedContent
+  name: OpenAIAcceptedContent
   description: The media a chat or responses model can be declared to take — images of any media type and files of any, each with an optional size bound. Audio and video cannot be carried by these APIs.
 schema:
   type: array
@@ -275,7 +275,7 @@ schema:
       description: >-
         The media this model takes beside text: images of any media type and files of
         any. Absent means text only; a part outside it is refused before anything is sent.
-      $ref: "telo://Self/AcceptedContent"
+      $ref: "telo://Self/OpenAIAcceptedContent"
       x-telo-eval: compile
     options:
       title: Options
@@ -479,7 +479,7 @@ schema:
       description: >-
         The media this model takes beside text: images of any media type and files of
         any. Absent means text only; a part outside it is refused before anything is sent.
-      $ref: "telo://Self/AcceptedContent"
+      $ref: "telo://Self/OpenAIAcceptedContent"
       x-telo-eval: compile
     options:
       title: Options
@@ -737,7 +737,7 @@ schema:
       description: >-
         The media this model takes beside text: images of any media type and files of
         any. Absent means text only; a part outside it is refused before anything is sent.
-      $ref: "telo://Self/AcceptedContent"
+      $ref: "telo://Self/OpenAIAcceptedContent"
       x-telo-eval: compile
     options:
       title: Options
@@ -950,7 +950,7 @@ schema:
       description: >-
         The media this model takes beside text: images of any media type and files of
         any. Absent means text only; a part outside it is refused before anything is sent.
-      $ref: "telo://Self/AcceptedContent"
+      $ref: "telo://Self/OpenAIAcceptedContent"
       x-telo-eval: compile
     options:
       title: Options

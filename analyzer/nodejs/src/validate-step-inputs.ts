@@ -28,6 +28,7 @@ import { isLiveSlot } from "@telorun/sdk";
 import { manifestFragmentOf } from "./manifest-schemas.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
 import { holderPassedNames, type SlotHolderInputs, type CallSite, type DerivedSlotContext } from "./derived-slots.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 export interface StepInputIssue {
   path: string;
@@ -142,7 +143,7 @@ export function checkCallSite(
   const { contract, invoke, invokedManifest, invokedDefinition } = site;
   if (!contract) return [];
   const targetLabel = invokedManifest && isGeneratedDeclaration(invokedManifest)
-    ? `the inline ${String(invoke.kind)}`
+    ? `the inline ${printedKindOf(invokedManifest)}`
     : ((invoke.name as string | undefined) ?? (invoke.kind as string | undefined) ?? "the invoked resource");
   // What the slot's holder passes itself is judged on its own, and the author's
   // map against the rest of the contract.

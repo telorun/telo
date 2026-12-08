@@ -1,0 +1,29 @@
+kind: Telo.Library
+metadata: { name: ZoneStore }
+exports: { kinds: [Connection, Transaction, Submit] }
+---
+kind: Telo.Abstract
+metadata: { name: Connection }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Transaction }
+capability: Telo.Invocable
+controllers: [pkg:cargo/acme-transaction?local_path=./rust]
+schema:
+  type: object
+  properties:
+    connection: { x-telo-ref: { kind: Self.Connection, use: dependency } }
+    steps:
+      type: array
+      items: { $ref: "telo://manifest#/$defs/Step" }
+      x-telo-provides-zone: /connection
+---
+kind: Telo.Definition
+metadata: { name: Submit }
+capability: Telo.Invocable
+controllers: [pkg:cargo/acme-submit?local_path=./rust]
+schema:
+  type: object
+  x-telo-requires-zone: { zone: Self.Transaction, key: [/connection], reason: the message would be stored apart from the data }
+  properties: { connection: { x-telo-ref: { kind: Self.Connection, use: dependency } } }

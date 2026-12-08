@@ -17,7 +17,6 @@ lang: en
 imports:
   Http: ../../modules/http-server
   HttpClient: ../../modules/http-client
-  Ai: ../../modules/ai
   Anthropic: ../../modules/anthropic
   AiMcp: ../../modules/ai-mcp
   Mcp: ../../modules/mcp-client
@@ -26,7 +25,6 @@ imports:
   # unreachable until that analyzer defect is fixed.
   Chat: ../../modules/ai-chat
   Conversation: ../../modules/conversation
-  RecordStream: ../../modules/record-stream
   RecordStreamSql: ../../modules/record-stream-sql
   Scheduler: ../../modules/scheduler
   BlobFs: ../../modules/blob-fs
@@ -78,7 +76,7 @@ file: !cel "variables.stateDir.joinPath('chat.sqlite')"
 ---
 # A finished turn replays for a week and a send is remembered as long, applied by
 # the hourly expiry below; a send's marker then lingers for a day.
-kind: RecordStream.Journal
+kind: RecordStreamSql.Journal
 metadata: { name: journal }
 store: { kind: RecordStreamSql.JournalStore, connection: !ref db, table: chat_journal }
 retention: 168h
@@ -87,7 +85,7 @@ markerRetention: 24h
 kind: Scheduler.Interval
 metadata: { name: journalExpiry }
 every: 1h
-invoke: { kind: RecordStream.JournalExpiry, journal: !ref journal }
+invoke: { kind: RecordStreamSql.JournalExpiry, journal: !ref journal }
 ---
 # Removes uploads no message sent within a day, and a deleted conversation's files.
 kind: Scheduler.Interval
@@ -99,7 +97,7 @@ invoke: { kind: Chat.AttachmentExpiry, conversation: !ref conversation }
 kind: Chat.Conversation
 metadata: { name: conversation }
 agent:
-  kind: Ai.AgentStream
+  kind: Anthropic.AgentStream
   system: |
     You are Telo Assistant, a friendly and concise helper.
     - Use your tools whenever a question needs live facts: weather, an encyclopedia
@@ -113,7 +111,7 @@ agent:
   maxSteps: 8
   toolProviders:
     - provider:
-        kind: Ai.Tools
+        kind: Anthropic.Tools
         tools:
           - name: get_weather
             description: Current weather and a 7-day forecast for a city, in metric units and the city's local time.

@@ -21,7 +21,6 @@ imports:
   Sse: ../../../../modules/sse-codec
   Stream: ../../../../modules/stream
   SQLite: ../../../../modules/sqlite
-  RecordStream: ../../../../modules/record-stream
   RecordStreamSql: ../../../../modules/record-stream-sql
   Assert: ../../../../modules/assert
 variables:
@@ -280,10 +279,10 @@ steps:
               - kind: SQLite.Connection
                 metadata: { name: agentDb }
                 file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-              - kind: RecordStream.JournalRemoval
+              - kind: RecordStreamSql.JournalRemoval
                 metadata: { name: removal }
                 journal:
-                  kind: RecordStream.Journal
+                  kind: RecordStreamSql.Journal
                   store:
                     kind: RecordStreamSql.JournalStore
                     connection: !ref agentDb

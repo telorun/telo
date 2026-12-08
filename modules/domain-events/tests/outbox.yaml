@@ -40,7 +40,7 @@ kind: Domain.Handler
 metadata: { name: queueWelcomeEmail }
 event: !ref UserCreated
 invoke:
-  kind: QueueSql.Enqueue
+  kind: QueueSql.TransactionalEnqueue
   queue:
     kind: QueueSqlite.Queue
     connection: !ref db

@@ -32,7 +32,6 @@ requires:
   telo: ">=0.128.0"
 imports:
   Http: ../../../modules/http-server
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
   Idempotency: ../../../modules/idempotency
   KvStoreSql: ../../../modules/kv-store-sql
@@ -103,7 +102,7 @@ inputType:
 steps:
   - name: insert
     invoke:
-      kind: Sql.Command
+      kind: SQLite.Command
       connection: !ref db
     inputs:
       sql: "INSERT INTO events (delivery_id, subject, payload) VALUES (?, ?, ?)"
@@ -130,7 +129,7 @@ metadata: { name: processPending }
 steps:
   - name: processed
     invoke:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref db
       outputType:
         kind: Telo.JsonSchema
@@ -226,7 +225,7 @@ routes:
 
   - request: { path: /events, method: GET }
     handler:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref db
       outputType:
         kind: Telo.JsonSchema

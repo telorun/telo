@@ -4,13 +4,13 @@ Versioned knowledge graphs in PostgreSQL: named layers over one set of tables, w
 
 ## Why use this
 
-- **History is kept** — every publish, and every write made outside a draft that changes what the layer states, is a numbered revision; what it replaces stays in the table. A write that changes nothing makes none, so delivering one twice adds nothing to the history. `GraphLayers.ListRevisions` lists them and serves as a change feed.
+- **History is kept** — every publish, and every write made outside a draft that changes what the layer states, is a numbered revision; what it replaces stays in the table. A write that changes nothing makes none, so delivering one twice adds nothing to the history. `Layers.ListRevisions` lists them and serves as a change feed.
 - **Parallel, isolated drafts** — any number of drafts are open on a layer at once. A session keeps reading the layer as it stood when its draft began, whatever siblings publish, until it is rebased.
 - **Three-way merge** — a rebase compares each side with the row the draft was written over: two sides changing different properties of one key merge by themselves, a conflict names only what clashed, and the ancestor is listed beside it.
 - **Reads that stay put** — a listing paged across other callers' publishes stays on the revision of its first page.
-- **Pinned stacks** — `GraphLayers.PinBase` builds a layer on a revision of each layer beneath, by number, by label or at its newest. What a base publishes afterwards changes nothing above until the pin is moved, and a diamond is upgraded in one call.
+- **Pinned stacks** — `Layers.PinBase` builds a layer on a revision of each layer beneath, by number, by label or at its newest. What a base publishes afterwards changes nothing above until the pin is moved, and a diamond is upgraded in one call.
 - **Upgrades that merge** — moving a pin merges what the base changed into what the layer states over it, lists what collides as conflicts, and publishes like any draft.
-- **Permanent labels** — `GraphLayers.LabelRevision` names a revision for good, so a layer can pin `"2026.10"` rather than a number.
+- **Permanent labels** — `Layers.LabelRevision` names a revision for good, so a layer can pin `"2026.10"` rather than a number.
 - **Declared storage** — every table, the three bookkeeping tables included, is a resource you declare and list in the `Postgres.Schema`. The module issues no DDL.
 
 ## Limits
@@ -48,8 +48,6 @@ Versioned knowledge graphs in PostgreSQL: named layers over one set of tables, w
 imports:
   Postgres: oci://ghcr.io/telorun/postgres@<version>
   Layers: oci://ghcr.io/telorun/graph-layers-revisions-postgres@<version>
-  Graph: oci://ghcr.io/telorun/graph@<version>
-  GraphLayers: oci://ghcr.io/telorun/graph-layers@<version>
 needs:
   databaseAccess: { kind: Postgres.DatabaseAccess, env: { url: DATABASE_URL } }
 ---
@@ -107,7 +105,7 @@ layers: !ref graphLayers
 changesets: !ref graphChangesets
 changesetBases: !ref graphChangesetBases
 ---
-kind: GraphLayers.ListRevisions
+kind: Layers.ListRevisions
 metadata: { name: teamHistory }
 store: !ref team
 ```
@@ -119,20 +117,20 @@ kind: Run.Sequence
 metadata: { name: addPerson }
 steps:
   - name: open
-    invoke: { kind: GraphLayers.OpenDraft, store: !ref team }
+    invoke: { kind: Layers.OpenDraft, store: !ref team }
     inputs: { message: add Ada }
   - name: stage
     inputs: { draft: !cel "steps.open.result.draft.id" }
     invoke:
-      kind: GraphLayers.DraftSession
+      kind: Layers.DraftSession
       store: !ref team
       inputs: { draft: !cel "inputs.draft" }
       steps:
         - name: add
-          invoke: { kind: Graph.CreateNode, store: !ref team, node: !ref person }
+          invoke: { kind: Layers.CreateNode, store: !ref team, node: !ref person }
           inputs: { key: ada, properties: { name: Ada } }
   - name: publish
-    invoke: { kind: GraphLayers.Publish, store: !ref team }
+    invoke: { kind: Layers.Publish, store: !ref team }
     inputs: { draft: !cel "steps.open.result.draft.id" }
   - name: news
     invoke: !ref teamHistory
@@ -148,10 +146,10 @@ kind: Run.Sequence
 metadata: { name: buildOnShared }
 steps:
   - name: pin
-    invoke: { kind: GraphLayers.PinBase, store: !ref team }
+    invoke: { kind: Layers.PinBase, store: !ref team }
     inputs: { bases: [{ layer: shared }] }
   - name: release
-    invoke: { kind: GraphLayers.LabelRevision, store: !ref shared }
+    invoke: { kind: Layers.LabelRevision, store: !ref shared }
     inputs: { revision: !cel "steps.pin.result.bases[0].revision", label: "2026.10" }
 ```
 

@@ -6,6 +6,7 @@ import type { ModuleDocuments } from "./module-documents.js";
 import { isModuleKind } from "./module-kinds.js";
 import { importAnchoredDiagnostic, type ImportReach } from "./reaching-import.js";
 import type { AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 export interface LibraryBrowserExportsInput {
   /** Every imported library's full documents (`AnalysisOptions.moduleDocuments`). */
@@ -49,7 +50,7 @@ export function validateLibraryBrowserExports(input: LibraryBrowserExportsInput)
       const sites = browserExportSites(schema, resource);
       if (sites.length === 0) continue;
       for (const problem of browserExportProblems(sites, entries)) {
-        const message = `${resource.kind}/${resource.metadata?.name as string}: ${problem.message}`;
+        const message = `${printedKindOf(resource)}/${resource.metadata?.name as string}: ${problem.message}`;
         const key = `${problem.code}\0${library.module}\0${message}`;
         if (reported.has(key)) continue;
         reported.add(key);

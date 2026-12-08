@@ -153,25 +153,24 @@ export class DefinitionSchemaStore {
     if (layer && !layer.shared(id)) {
       if (layer.registered.has(id)) return true;
       const store = this.layerStore(layer);
-      const registered = schemaWithTagsAsText(this.withFragments(schema)) as object;
-      try {
-        store.ajv.addSchema(registered, id, undefined, true);
-      } catch {
-        // Unregistered, as `tryAddSchema` leaves a schema AJV refuses.
-        return true;
-      }
+      const authored = schemaWithTagsAsText(this.withFragments(schema)) as object;
+      // A refused schema stands as the placeholder, as `tryAddSchema` registers it.
+      const registered = addSchemaOrPlaceholder(store.ajv, authored, id, true);
+      if (!registered) return true;
+      const held = registered === authored ? schema : registered;
       store.nodes?.ajv.addSchema(registered, id, undefined, false);
-      layer.registered.set(id, schema);
-      layer.shapes.set(id, schema);
+      layer.registered.set(id, held);
+      layer.shapes.set(id, held);
       this.onShapesChanged();
       return true;
     }
     if (this.registeredSchemaIds.has(id) || this.sharedStore.ajv.getSchema(id)) return true;
-    if (!this.tryAddSchema(schema, id)) return true;
+    const held = this.tryAddSchema(schema, id);
+    if (!held) return true;
     this.registeredSchemaIds.add(id);
     // The registered document supersedes the one announced before the passes
     // that resolve what it holds.
-    this.namedShapes.set(id, schema);
+    this.namedShapes.set(id, held);
     this.onShapesChanged();
     return true;
   }
@@ -324,8 +323,13 @@ export class DefinitionSchemaStore {
    * analyze pass: one author schema with `minimum: "3"` in it aborted the run
    * with AJV's own unanchored text and took every other diagnostic in the file
    * down with it — including the anchored one that says exactly which keyword is
-   * wrong. Registration is a lookup table for `$ref` resolution, so failing to
-   * fill one entry costs a reference that could not have resolved anyway.
+   * wrong. A refused entry resolves to a schema accepting anything — the error
+   * type a compiler recovers with — so nothing ever compiles the refused schema,
+   * and a value reaching it through a reference is still judged everywhere else.
+   *
+   * Answers the document now registered under `id` (the authored `schema`, or
+   * the placeholder), or `undefined` when `id` was already held and is left as it
+   * was.
    *
    * Nothing is swallowed: an unregisterable schema is invalid, and the two
    * checks that report it both run afterwards and both anchor on the offending
@@ -333,21 +337,18 @@ export class DefinitionSchemaStore {
    * slot points at, and `SCHEMA_COMPILE_ERROR` from {@link schemaCompileError},
    * which wraps `compile` for this same reason.
    */
-  private tryAddSchema(schema: Record<string, any>, id: string, trusted = false): boolean {
-    const registered = schemaWithTagsAsText(this.withFragments(schema)) as object;
-    try {
-      // `trusted` skips meta-validation; only for the built-ins, whose validity
-      // their own test asserts.
-      this.sharedStore.ajv.addSchema(registered, id, undefined, !trusted);
-    } catch {
-      return false;
-    }
+  private tryAddSchema(schema: Record<string, any>, id: string, trusted = false): Record<string, any> | undefined {
+    const authored = schemaWithTagsAsText(this.withFragments(schema)) as object;
+    // `trusted` skips meta-validation; only for the built-ins, whose validity
+    // their own test asserts.
+    const registered = addSchemaOrPlaceholder(this.sharedStore.ajv, authored, id, !trusted);
+    if (!registered) return undefined;
     this.registeredSchemas.push({ schema: registered, id });
     this.sharedStore.nodes?.ajv.addSchema(registered, id, undefined, false);
     const layered = this.layer?.store;
     layered?.ajv.addSchema(registered, id, undefined, false);
     layered?.nodes?.ajv.addSchema(registered, id, undefined, false);
-    return true;
+    return registered === authored ? schema : registered;
   }
 
   /**
@@ -670,14 +671,14 @@ export class DefinitionSchemaStore {
   }
 
   /** Registers a claimed kind id's effective schema, once it is looked up. A
-   *  schema AJV refuses is left unregistered rather than aborting the pass — see
-   *  {@link tryAddSchema}; the id stays claimed either way. */
+   *  schema AJV refuses stands as the placeholder rather than aborting the pass —
+   *  see {@link tryAddSchema}; the id stays claimed either way. */
   private materializeKindSchema(id: string): boolean {
     const key = this.kinds.pendingKindIds.get(id);
     if (key === undefined) return false;
     this.kinds.pendingKindIds.delete(id);
     const schema = this.ancestry.effectiveKind(key)?.schema;
-    const added = !!schema && this.tryAddSchema(schema, id, this.kinds.trustedKinds.has(key));
+    const added = !!schema && this.tryAddSchema(schema, id, this.kinds.trustedKinds.has(key)) !== undefined;
     this.kinds.materializedKindIds.set(id, added);
     if (added) this.registeredSchemaIds.add(id);
     return true;
@@ -737,4 +738,28 @@ function verboseCarvingAjv(): ReturnType<typeof createAjv> {
   const ajv = createAjv("analysis-verbose");
   registerSchemaCarveKeyword(ajv);
   return ajv;
+}
+
+/**
+ * Adds `schema` under `id`, or, when AJV refuses it, a schema accepting anything
+ * in its place: AJV keeps a refused schema resolvable by its id, and a later read
+ * of the id would compile it and throw with no place to point at. Answers the
+ * document registered, or `undefined` when `id` was already held.
+ */
+function addSchemaOrPlaceholder(
+  ajv: ReturnType<typeof createAjv>,
+  schema: object,
+  id: string,
+  validate: boolean,
+): Record<string, any> | undefined {
+  if (ajv.schemas[id] !== undefined || ajv.refs[id] !== undefined) return undefined;
+  try {
+    ajv.addSchema(schema, id, undefined, validate);
+    return schema as Record<string, any>;
+  } catch {
+    ajv.removeSchema(id);
+    const placeholder = {};
+    ajv.addSchema(placeholder, id, undefined, false);
+    return placeholder;
+  }
 }

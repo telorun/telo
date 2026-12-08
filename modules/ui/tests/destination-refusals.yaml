@@ -37,7 +37,7 @@ expect:
     - code: REFERENCE_KIND_MISMATCH
       message: "Ui.Page/homePage: reference at 'children[3].to' → 'Ui.Dialog' (capability 'Telo.Provider') does not implement 'Ui.Destination'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.Page/homePage: reference at 'children[1].to.page' → 'Telo.JsonSchema' (resolved: 'Telo.JsonSchema') does not match required 'Ui.Page'"
+      message: "Ui.Page/homePage: reference at 'children[1].to.page' → 'Telo.JsonSchema' does not match required 'Ui.Page'"
     - code: REFERENCE_KIND_MISMATCH
       message: "Ui.Page/homePage: reference at 'children[4].to.surface' → 'Ui.Navigate' (capability 'Telo.Provider') does not implement 'Ui.Surface'"
   runFails: "'row' is not available here — Ui.Page/homePage withholds it: a destination reads only the roots bound where it is written"

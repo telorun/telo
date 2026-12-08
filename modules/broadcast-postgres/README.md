@@ -3,14 +3,14 @@
 `broadcast-postgres` carries [`broadcast`](https://hub.telo.run/module/oci/ghcr.io/telorun/broadcast/) channels over
 PostgreSQL notifications, so a message published on one application instance
 reaches the live subscriptions of every instance on the same database. It is the
-PostgreSQL backend of the `Broadcast.Channel` abstract; the operations
-(`Broadcast.Publish`, `Broadcast.Subscription`) and the delivery contract are the
-`broadcast` module's.
+PostgreSQL backend of the `Broadcast.Channel` abstract; the operations and the
+delivery contract are the `broadcast` module's, re-exported so an application
+imports this module alone and writes `BroadcastPostgres.Publish` and
+`BroadcastPostgres.Subscription`.
 
 ```yaml
 imports:
   Postgres: oci://ghcr.io/telorun/postgres@<version>
-  Broadcast: oci://ghcr.io/telorun/broadcast@<version>
   BroadcastPostgres: oci://ghcr.io/telorun/broadcast-postgres@<version>
 ---
 kind: BroadcastPostgres.Channel
@@ -25,7 +25,7 @@ messageType: !ref CacheEvent
 
 - **Reaches every replica** without a message broker: the database the
   application already has is the transport.
-- **Delivered at commit.** A message published inside a `Sql.Transaction` on the
+- **Delivered at commit.** A message published inside a `Postgres.Transaction` on the
   channel's connection is delivered when the transaction commits and never when
   it rolls back, so a hint never announces a write that did not happen.
 - **One listening connection per replica**, however many subscriptions and topics

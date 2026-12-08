@@ -93,8 +93,8 @@ source: ./__fixtures__/invalid/query/telo.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "Ui.Page/report: reference at 'children[5].query' → 'Telo.JsonSchema' (resolved: 'Telo.JsonSchema') does not match required 'Ui.Query'"
-  runFails: "[REFERENCE_KIND_MISMATCH] Ui.Page/report: reference at 'children[5].query' → 'Telo.JsonSchema' (resolved: 'Telo.JsonSchema') does not match required 'Ui.Query'"
+      message: "Ui.Page/report: reference at 'children[5].query' → 'Telo.JsonSchema' does not match required 'Ui.Query'"
+  runFails: "[REFERENCE_KIND_MISMATCH] Ui.Page/report: reference at 'children[5].query' → 'Telo.JsonSchema' does not match required 'Ui.Query'"
 ---
 kind: Assert.Manifest
 metadata: { name: answerFieldTypo }
@@ -167,10 +167,10 @@ expect:
     - { code: CEL_UNKNOWN_FIELD, message: "Ui.Query/direct: !cel: 'query.termm' is not defined (available: term)" }
     - { code: CEL_UNKNOWN_FIELD, message: "Ui.Query/direct: !cel: 'params.idd2' is not defined (available: id)" }
     - { code: CEL_UNKNOWN_FIELD, message: "Ui.Query/direct: !cel: 'query.termm2' is not defined (available: term)" }
-    - { code: CEL_UNKNOWN_FIELD, message: "Self.Reading/narrowed: !cel: 'params.idd3' is not defined (available: id)" }
-    - { code: CEL_UNKNOWN_FIELD, message: "Self.Reading/narrowed: !cel: 'query.termm3' is not defined (available: term)" }
-    - { code: CEL_UNKNOWN_FIELD, message: "Self.Reading/narrowed: !cel: 'params.idd4' is not defined (available: id)" }
-    - { code: CEL_UNKNOWN_FIELD, message: "Self.Reading/narrowed: !cel: 'query.termm4' is not defined (available: term)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Self.Reading (QuerySites.Reading)/narrowed: !cel: 'params.idd3' is not defined (available: id)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Self.Reading (QuerySites.Reading)/narrowed: !cel: 'query.termm3' is not defined (available: term)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Self.Reading (QuerySites.Reading)/narrowed: !cel: 'params.idd4' is not defined (available: id)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Self.Reading (QuerySites.Reading)/narrowed: !cel: 'query.termm4' is not defined (available: term)" }
 ---
 kind: Assert.Manifest
 metadata: { name: querySitesHold }

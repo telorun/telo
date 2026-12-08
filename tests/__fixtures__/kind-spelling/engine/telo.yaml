@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: AcmeEngine }
+imports: { Store: { source: ../contract, reexport: true } }
+exports: { kinds: [Connection, Ledger] }
+---
+kind: Telo.Definition
+metadata: { name: Connection }
+extends: Store.Connection
+controllers: [pkg:cargo/acme-connection?local_path=./rust]
+---
+kind: Telo.Definition
+metadata: { name: Ledger }
+capability: Telo.Provider
+controllers: [pkg:cargo/acme-table?local_path=./rust]

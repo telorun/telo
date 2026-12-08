@@ -29,6 +29,7 @@ import {
 import { readTemplateConsumers } from "./template-consumers.js";
 import { holdsTemplateConstructs } from "./template-definition-check.js";
 import { buildTemplateForwardViews, formatPath, referenceBoundTo, type TemplateForwardViews } from "./template-forward.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 /**
  * THE analysis-side crossing: from a declaration of record, a self-relative
@@ -185,7 +186,7 @@ export class DeclarationCrossing {
     if (!this.holdsReference(writer, keysInWriter)) {
       return {
         kind: "malformed",
-        reason: `'${formatPath(keysInWriter)}' of ${writer.kind} '${String(writer.metadata?.name)}' is no reference slot of its kind`,
+        reason: `'${formatPath(keysInWriter)}' of ${printedKindOf(writer)} '${String(writer.metadata?.name)}' is no reference slot of its kind`,
       };
     }
     const reference = value === undefined || value === null ? undefined : referenceNameOf(value);
@@ -433,9 +434,10 @@ export class DeclarationCrossing {
 
   /** The instances `module` re-exports from its imports (`<Alias>.<name>`). */
   private reExports(module: string): { name: string; alias: string }[] {
-    const doc = this.documents.get(module)?.manifests.find((m) => isModuleKind(m.kind));
-    const entries = (doc as { exports?: { resources?: unknown } } | undefined)?.exports?.resources;
-    if (!Array.isArray(entries)) return [];
+    const documents = this.documents.get(module);
+    const doc = documents?.manifests.find((m) => isModuleKind(m.kind));
+    const written = (doc as { exports?: { resources?: unknown } } | undefined)?.exports?.resources;
+    const entries = [...(Array.isArray(written) ? written : []), ...(documents?.reexportedResources ?? [])];
     return entries.flatMap((entry) => {
       if (typeof entry !== "string") return [];
       const { name, alias } = parseExportEntry(entry);

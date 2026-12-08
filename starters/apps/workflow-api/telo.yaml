@@ -27,7 +27,6 @@ metadata:
 requires: { telo: ">=0.128.0" }
 imports:
   WorkflowApp: ../../../blueprints/workflow-app
-  Cache: ../../../modules/cache
   CacheMemory: ../../../modules/cache-memory
 targets:
   - !ref app
@@ -113,7 +112,7 @@ inputType:
 steps:
   - name: seen
     invoke:
-      kind: Cache.Lookup
+      kind: CacheMemory.Lookup
       store: !ref attempts
     inputs:
       key: !cel "inputs.orderId"
@@ -121,7 +120,7 @@ steps:
     value: !cel "(steps.seen.result.state == 'miss' ? 0 : int(steps.seen.result.value)) + 1"
   - name: count
     invoke:
-      kind: Cache.Entry
+      kind: CacheMemory.Entry
       store: !ref attempts
       ttl: 1m
     inputs:

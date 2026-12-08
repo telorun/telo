@@ -44,10 +44,8 @@ imports:
   DataModel: ../../../modules/data-model
   Ui: ../../../modules/ui
   UiReact: ../../../modules/ui-react
-  Durable: ../../../modules/durable
   DurableLocal: ../../../modules/durable-local
   Journal: ../../../modules/durable-journal-file
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
   Console: ../../../modules/console
 targets:
@@ -107,7 +105,7 @@ connection: !ref ledger
 tables:
   - !ref requests
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref ledger
 ---
@@ -117,7 +115,7 @@ directory: !cel "variables.journal"
 ---
 # The reviewer's answer. Approving and rejecting deliver to this one wait; the
 # payload says which.
-kind: Durable.Await
+kind: DurableLocal.Await
 metadata: { name: decision }
 token: !cel "'approval:' + inputs.id"
 timeout: !cel "duration(variables.reviewDeadline)"
@@ -260,7 +258,7 @@ inputType:
 steps:
   - name: page
     invoke:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref ledger
       outputType:
         kind: Telo.JsonSchema
@@ -296,7 +294,7 @@ steps:
         - !cel "inputs.offset"
   - name: count
     invoke:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref ledger
     inputs:
       sql: "SELECT COUNT(*) AS total FROM requests WHERE (? = '' OR status = ?)"

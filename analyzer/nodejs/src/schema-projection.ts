@@ -35,6 +35,7 @@
  * derivation can reach.
  */
 
+import { printedKindFor, quotedKindFor } from "./kind-spelling.js";
 import { SYNTHESIZED_SCHEMA } from "./synthesized-schema.js";
 import {
   isCompiledValue,
@@ -1062,18 +1063,20 @@ export type ProjectionFailure =
       readonly reason: "no-definition";
       readonly pointer: string;
       readonly kind: string;
+      readonly quotedKind: string;
       readonly via?: ProjectionHop;
     }
   /** The target's KIND declares no `x-telo-schema-projection` at all. */
-  | { readonly reason: "no-projection"; readonly pointer: string; readonly kind: string }
+  | { readonly reason: "no-projection"; readonly pointer: string; readonly kind: string; readonly quotedKind: string }
   /** It declares one, but the field it keys on carries no `x-telo-schema-map`. */
-  | { readonly reason: "no-projection-map"; readonly pointer: string; readonly kind: string }
+  | { readonly reason: "no-projection-map"; readonly pointer: string; readonly kind: string; readonly quotedKind: string }
   /** Both are declared and the DECLARATION holds no entry collection to project
    *  — an absent `columns:`, or a value that is not a collection. */
   | {
       readonly reason: "no-entries";
       readonly pointer: string;
       readonly kind: string;
+      readonly quotedKind: string;
       readonly entries: string;
     }
   /** The slot names a resource the module does not DECLARE — a library's
@@ -1497,7 +1500,7 @@ function referenceSlotsOf(
   return {
     reason: "no-definition",
     pointer: anchor,
-    kind: String(holder.declaration.kind),
+    ...shownKind(run.consumer, holder.declaration),
     ...(via ? { via } : {}),
   };
 }
@@ -1584,7 +1587,7 @@ function projectDeclaration(
   if (typeof declaration.kind !== "string") return { reason: "no-ref", pointer: "" };
   const kind = declaration.kind;
   const definition = run.scope.resolveDefinition(kind, holder.scope);
-  if (!definition) return { reason: "no-projection", pointer: anchor, kind };
+  if (!definition) return { reason: "no-projection", pointer: anchor, ...shownKind(run.consumer, declaration) };
   // A definition no registry holds means what it writes.
   const effective = run.scope.effectiveKind?.(definition) ?? {
     schema: definition.schema as Record<string, any> | undefined,
@@ -1626,9 +1629,10 @@ function projectDeclaration(
   // Three distinct omissions, three repairs by three different authors: the
   // kind declares no projection, the kind declares one the key field has no
   // vocabulary for, or this DECLARATION simply lists no entries.
-  if (!projection) return { reason: "no-projection", pointer: anchor, kind };
-  if (!map) return { reason: "no-projection-map", pointer: anchor, kind };
-  return { reason: "no-entries", pointer: anchor, kind, entries: projection.entries };
+  const shown = shownKind(run.consumer, declaration);
+  if (!projection) return { reason: "no-projection", pointer: anchor, ...shown };
+  if (!map) return { reason: "no-projection-map", pointer: anchor, ...shown };
+  return { reason: "no-entries", pointer: anchor, ...shown, entries: projection.entries };
 }
 
 /** The schema a consumer's derivation types its slot as. */
@@ -1655,6 +1659,11 @@ function projectDerivation(
   return entries[entry] as Record<string, unknown>;
 }
 
+/** A declaration's kind as the consumer's file reads it, bare and quoted. */
+function shownKind(consumer: Record<string, any>, declaration: Record<string, any>): { kind: string; quotedKind: string } {
+  return { kind: printedKindFor(consumer, declaration), quotedKind: quotedKindFor(consumer, declaration) };
+}
+
 export function describeProjectionFailure(failure: ProjectionFailure): string {
   const subject = (via: ProjectionHop | undefined): string =>
     via
@@ -1674,7 +1683,7 @@ export function describeProjectionFailure(failure: ProjectionFailure): string {
       return `${subject(failure.via)} references '${failure.name}', which resolves to no resource.`;
     case "no-definition":
       return (
-        `${subject(failure.via)} is a resource of kind '${failure.kind}', which resolves to no ` +
+        `${subject(failure.via)} is a resource of kind ${failure.quotedKind}, which resolves to no ` +
         `definition — so nothing says which of its fields hold references to continue through.`
       );
     case "injected":
@@ -1689,12 +1698,12 @@ export function describeProjectionFailure(failure: ProjectionFailure): string {
       );
     case "no-projection":
       return (
-        `'${failure.pointer}' references a resource of kind '${failure.kind}', which declares no ` +
+        `'${failure.pointer}' references a resource of kind ${failure.quotedKind}, which declares no ` +
         `'x-telo-schema-projection' — so there is nothing for this slot to be typed from.`
       );
     case "no-projection-map":
       return (
-        `kind '${failure.kind}' declares an 'x-telo-schema-projection' whose key field carries ` +
+        `kind ${failure.quotedKind} declares an 'x-telo-schema-projection' whose key field carries ` +
         `no 'x-telo-schema-map', so there is no vocabulary to project its entries through and ` +
         `'${failure.pointer || "this declaration"}' cannot be typed from it.`
       );

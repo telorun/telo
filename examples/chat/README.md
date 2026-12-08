@@ -22,19 +22,19 @@ The key is the only thing it asks for. State lives in `.data/chat`; `HUB_MCP_URL
 
 ## How it works
 
-A message starts a turn on `Chat.Conversation`, served under `/api/chat` and read by the page for what it offers. The turn runs an `Ai.AgentStream` on an Anthropic model, whose request carries the API key and base URL. The turn is written to a journal, so a closed page can reconnect, and the conversation's entries go to SQLite with uploads on disk.
+A message starts a turn on `Chat.Conversation`, served under `/api/chat` and read by the page for what it offers. The turn runs an `Anthropic.AgentStream` on an Anthropic model, whose request carries the API key and base URL. The turn is written to a journal, so a closed page can reconnect, and the conversation's entries go to SQLite with uploads on disk.
 
 The agent takes its tools from `toolProviders`, and the assistant sees one set:
 
-- `Ai.Tools` wraps what you write inline: a `Telo.Sequence` (weather, which geocodes then forecasts), plain HTTP requests whose `inputs:` and `result:` shape the call (Wikipedia, exchange rates), and a file write behind `approval: true`. The model produces the arguments; the `inputs:` mapping turns them into a request. Query values are strings on the wire, so a number is rendered with `string(...)`.
+- `Anthropic.Tools` wraps what you write inline: a `Telo.Sequence` (weather, which geocodes then forecasts), plain HTTP requests whose `inputs:` and `result:` shape the call (Wikipedia, exchange rates), and a file write behind `approval: true`. The model produces the arguments; the `inputs:` mapping turns them into a request. Query values are strings on the wire, so a number is rendered with `string(...)`.
 - `AiMcp.ToolProvider` over an `Mcp.HttpClient` lists the hub's tools when a turn starts, so the tool set is discovered at run time and the agent never learns it is MCP. `prefix: hub_` keeps a hub tool's name from clashing with one of the example's own. The endpoint is the `hubMcpUrl` variable, defaulting to the public hub.
 
 Both tools lists live inside the same `toolProviders` list, so the system prompt, the step limit (`maxSteps`) and the turn journal apply to every tool alike. The offline test stands in for both the model and the hub's MCP endpoint, so it needs no key and no network.
 
 ## Change it
 
-- Add a tool: one more entry under the `Ai.Tools` provider, with a `description` the model can choose by and a `parameters` schema.
+- Add a tool: one more entry under the `Anthropic.Tools` provider, with a `description` the model can choose by and a `parameters` schema.
 - Mount a different MCP server by changing `HUB_MCP_URL`, or add a second `AiMcp.ToolProvider` with its own `prefix`.
 - Offer only some of the hub's tools by listing them under `include:` on the provider.
 - Drop the title model and see conversations stay untitled.
-- Make a terminal chat instead: read lines with `Console.readLine`, keep history in a SQLite table, and print the reply from `Ai.Agent`'s result, or pipe `Ai.TextStream` through `RecordStream.ExtractText` into `Console.WriteStream` to stream it.
+- Make a terminal chat instead: read lines with `Console.readLine`, keep history in a SQLite table, and print the reply from `Anthropic.Agent`'s result, or pipe `Anthropic.TextStream` through `RecordStream.ExtractText` into `Console.WriteStream` to stream it.

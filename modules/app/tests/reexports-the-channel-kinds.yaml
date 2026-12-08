@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata:
+  name: AppReexportsTheChannelKinds
+  version: 1.0.0
+  description: |
+    An application importing only `app` writes the channel operations that talk
+    to a child (`SendLine`, `ReadUntil`, `End`) under the `App` alias.
+imports: { Assert: ../../assert }
+targets:
+  - !ref reexportedChannelKinds
+---
+kind: Assert.Manifest
+metadata: { name: reexportedChannelKinds }
+source: ./__fixtures__/reexported-channel-kinds.yaml
+expect:
+  errors: []

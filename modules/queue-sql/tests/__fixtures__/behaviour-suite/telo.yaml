@@ -56,13 +56,7 @@ resources:
     kind: QueueSql.Queue
     description: Named `shortLived`, retention 50ms, the `jobs` message type. No worker serves it.
 exports:
-  resources:
-    - jobScenarios
-    - groupScenarios
-    - typedValues
-    - invalidBody
-    - inspection
-    - dedupe
+  resources: [jobScenarios, groupScenarios, typedValues, invalidBody, inspection, dedupe]
 ---
 kind: Sql.Command
 metadata: { name: write }
@@ -110,14 +104,11 @@ steps:
   - name: fatal
     if: !cel "inputs.behaviour == 'fatal' || (inputs.behaviour == 'fatalOnce' && steps.prior.result.rows[0].n == 1)"
     then:
-      - name: never
-        throw: { code: FATAL, message: the job cannot be done }
+      - { name: never, throw: { code: FATAL, message: the job cannot be done } }
   - name: slow
     if: !cel "inputs.behaviour == 'slow'"
     then:
-      - name: wait
-        invoke: { kind: Timer.Delay }
-        inputs: { duration: 10s }
+      - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 10s } }
       - name: finished
         invoke: !ref write
         inputs:
@@ -166,9 +157,7 @@ inputType:
       messageId: { type: string }
       attempt: { type: integer }
       behaviour: { type: string }
-throws:
-  codes:
-    FATAL: { description: The step can never succeed. }
+throws: { codes: { FATAL: { description: The step can never succeed. } } }
 steps:
   - name: start
     invoke: !ref write
@@ -177,11 +166,8 @@ steps:
   - name: fatal
     if: !cel "inputs.behaviour == 'fatal'"
     then:
-      - name: never
-        throw: { code: FATAL, message: the step cannot be done }
-  - name: work
-    invoke: { kind: Timer.Delay }
-    inputs: { duration: 150ms }
+      - { name: never, throw: { code: FATAL, message: the step cannot be done } }
+  - { name: work, invoke: { kind: Timer.Delay }, inputs: { duration: 150ms } }
   - name: end
     invoke: !ref write
     inputs:
@@ -213,9 +199,7 @@ inputType:
     type: object
     additionalProperties: false
     required: [messageId, attempt]
-    properties:
-      messageId: { type: string }
-      attempt: { type: integer }
+    properties: { messageId: { type: string }, attempt: { type: integer } }
 steps:
   - name: record
     invoke: !ref write
@@ -229,10 +213,7 @@ schema:
   type: object
   additionalProperties: false
   required: [id, state]
-  properties:
-    id: { type: string }
-    state: { type: string }
-    attempts: { type: integer }
+  properties: { id: { type: string }, state: { type: string }, attempts: { type: integer } }
 ---
 # Polls a `jobs` message until it is in `state` (with `attempts`, when given),
 # for at most about fifteen seconds; answers its last status either way.
@@ -244,9 +225,7 @@ condition: !cel >-
   (!has(inputs.attempts) || previous.status.result.attempts == inputs.attempts))
 maxIterations: 600
 steps:
-  - name: pause
-    invoke: { kind: Timer.Delay }
-    inputs: { duration: 25ms }
+  - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 25ms } }
   - name: status
     invoke: { kind: Queues.Status, queue: !ref jobs }
     inputs: { id: !cel "inputs.id" }
@@ -259,9 +238,7 @@ inputType: !ref AwaitInput
 condition: !cel "previous == null || previous.status.result.state != inputs.state"
 maxIterations: 600
 steps:
-  - name: pause
-    invoke: { kind: Timer.Delay }
-    inputs: { duration: 25ms }
+  - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 25ms } }
   - name: status
     invoke: { kind: Queues.Status, queue: !ref grouped }
     inputs: { id: !cel "inputs.id" }
@@ -274,9 +251,7 @@ inputType: !ref AwaitInput
 condition: !cel "previous == null || previous.status.result.state != inputs.state"
 maxIterations: 600
 steps:
-  - name: pause
-    invoke: { kind: Timer.Delay }
-    inputs: { duration: 25ms }
+  - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 25ms } }
   - name: status
     invoke: { kind: Queues.Status, queue: !ref typed }
     inputs: { id: !cel "inputs.id" }
@@ -289,9 +264,7 @@ inputType: !ref AwaitInput
 condition: !cel "previous == null || previous.status.result.state != inputs.state"
 maxIterations: 600
 steps:
-  - name: pause
-    invoke: { kind: Timer.Delay }
-    inputs: { duration: 25ms }
+  - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 25ms } }
   - name: status
     invoke: { kind: Queues.Status, queue: !ref strict }
     inputs: { id: !cel "inputs.id" }
@@ -307,8 +280,7 @@ inputType:
     type: object
     additionalProperties: false
     required: [id]
-    properties:
-      id: { type: string }
+    properties: { id: { type: string } }
 steps:
   - name: rows
     invoke: !ref read
@@ -379,9 +351,7 @@ metadata: { name: completes }
 steps:
   - name: enqueue
     invoke: { kind: Queues.Enqueue, queue: !ref jobs }
-    inputs:
-      id: c-1
-      message: { key: c-1, behaviour: ok }
+    inputs: { id: c-1, message: { key: c-1, behaviour: ok } }
   - name: done
     invoke: !ref awaitJob
     inputs: { id: c-1, state: completed }
@@ -411,9 +381,7 @@ metadata: { name: retriesOnTheStoreClock }
 steps:
   - name: enqueue
     invoke: { kind: Queues.Enqueue, queue: !ref jobs }
-    inputs:
-      id: r-1
-      message: { key: r-1, behaviour: retryTwice }
+    inputs: { id: r-1, message: { key: r-1, behaviour: retryTwice } }
   - name: done
     invoke: !ref awaitJob
     inputs: { id: r-1, state: completed }
@@ -445,9 +413,7 @@ metadata: { name: deadLetters }
 steps:
   - name: enqueue
     invoke: { kind: Queues.Enqueue, queue: !ref jobs }
-    inputs:
-      id: d-1
-      message: { key: d-1, behaviour: fatal }
+    inputs: { id: d-1, message: { key: d-1, behaviour: fatal } }
   - name: dead
     invoke: !ref awaitJob
     inputs: { id: d-1, state: dead }
@@ -474,9 +440,7 @@ metadata: { name: requeueDeliversAgain }
 steps:
   - name: enqueue
     invoke: { kind: Queues.Enqueue, queue: !ref jobs }
-    inputs:
-      id: q-1
-      message: { key: q-1, behaviour: fatalOnce }
+    inputs: { id: q-1, message: { key: q-1, behaviour: fatalOnce } }
   - name: dead
     invoke: !ref awaitJob
     inputs: { id: q-1, state: dead }
@@ -515,10 +479,7 @@ metadata: { name: cancelsPending }
 steps:
   - name: enqueue
     invoke: { kind: Queues.Enqueue, queue: !ref jobs }
-    inputs:
-      id: x-1
-      message: { key: x-1, behaviour: ok }
-      after: 1h
+    inputs: { id: x-1, message: { key: x-1, behaviour: ok }, after: 1h }
   - name: cancel
     invoke: { kind: Queues.Cancel, queue: !ref jobs }
     inputs: { id: x-1, reason: no longer needed }
@@ -549,9 +510,7 @@ metadata: { name: cancelsRunning }
 steps:
   - name: enqueue
     invoke: { kind: Queues.Enqueue, queue: !ref jobs }
-    inputs:
-      id: x-2
-      message: { key: x-2, behaviour: slow }
+    inputs: { id: x-2, message: { key: x-2, behaviour: slow } }
   - name: running
     invoke: !ref awaitJob
     inputs: { id: x-2, state: running }
@@ -584,10 +543,7 @@ metadata: { name: delayedNotEarly }
 steps:
   - name: enqueue
     invoke: { kind: Queues.Enqueue, queue: !ref jobs }
-    inputs:
-      id: l-1
-      message: { key: l-1, behaviour: ok }
-      after: 1500ms
+    inputs: { id: l-1, message: { key: l-1, behaviour: ok }, after: 1500ms }
   - name: before
     invoke: { kind: Queues.Status, queue: !ref jobs }
     inputs: { id: l-1 }
@@ -596,10 +552,7 @@ steps:
     inputs: { id: l-1, state: completed }
   - name: atInstant
     invoke: { kind: Queues.Enqueue, queue: !ref jobs }
-    inputs:
-      id: l-2
-      message: { key: l-2, behaviour: ok }
-      after: "2100-01-01T00:00:00Z"
+    inputs: { id: l-2, message: { key: l-2, behaviour: ok }, after: "2100-01-01T00:00:00Z" }
   - name: instant
     invoke: { kind: Queues.Status, queue: !ref jobs }
     inputs: { id: l-2 }
@@ -613,10 +566,7 @@ steps:
         before: !cel "steps.before.result.state"
         notEarly: !cel "steps.done.result.status.settledAt - steps.done.result.status.enqueuedAt >= duration('1500ms')"
         instant: !cel "[steps.instant.result.state, steps.instant.result.visibleAt == timestamp('2100-01-01T00:00:00Z')]"
-      expected:
-        before: scheduled
-        notEarly: true
-        instant: [scheduled, true]
+      expected: { before: scheduled, notEarly: true, instant: [scheduled, true] }
 ---
 # The transactional outbox, rolled back: neither the order nor the message.
 kind: Sql.Transaction
@@ -627,13 +577,10 @@ steps:
   steps:
     - name: order
       invoke: !ref write
-      inputs:
-        sql: INSERT INTO queue_orders (order_id) VALUES ('o-1')
+      inputs: { sql: INSERT INTO queue_orders (order_id) VALUES ('o-1') }
     - name: enqueue
-      invoke: { kind: QueueSql.Enqueue, queue: !ref jobs }
-      inputs:
-        id: ob-1
-        message: { key: o-1, behaviour: outbox }
+      invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref jobs }
+      inputs: { id: ob-1, message: { key: o-1, behaviour: outbox } }
     - name: fail
       throw: { code: ORDER_REFUSED, message: the order is refused after both writes }
 ---
@@ -676,16 +623,11 @@ steps:
   steps:
     - name: order
       invoke: !ref write
-      inputs:
-        sql: INSERT INTO queue_orders (order_id) VALUES ('o-2')
+      inputs: { sql: INSERT INTO queue_orders (order_id) VALUES ('o-2') }
     - name: enqueue
-      invoke: { kind: QueueSql.Enqueue, queue: !ref jobs }
-      inputs:
-        id: ob-2
-        message: { key: o-2, behaviour: outbox }
-    - name: linger
-      invoke: { kind: Timer.Delay }
-      inputs: { duration: 700ms }
+      invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref jobs }
+      inputs: { id: ob-2, message: { key: o-2, behaviour: outbox } }
+    - { name: linger, invoke: { kind: Timer.Delay }, inputs: { duration: 700ms } }
 ---
 kind: Run.Sequence
 metadata: { name: outboxCommit }
@@ -721,9 +663,7 @@ with:
       messageId: !cel "delivery.messageId"
       attempt: !cel "delivery.attempt"
       behaviour: !cel "message.behaviour"
-    retry:
-      attempts: 1
-      nonRetryable: [FATAL]
+    retry: { attempts: 1, nonRetryable: [FATAL] }
 targets:
   - !ref groupedWorker
 steps:
@@ -805,9 +745,7 @@ steps:
     inputs: { id: p-c1, state: dead }
   - name: other
     invoke: { kind: Queues.Enqueue, queue: !ref grouped }
-    inputs:
-      id: p-d1
-      message: { customer: d, step: 1, behaviour: ok }
+    inputs: { id: p-d1, message: { customer: d, step: 1, behaviour: ok } }
   - name: otherDone
     invoke: !ref awaitGrouped
     inputs: { id: p-d1, state: completed }
@@ -944,10 +882,7 @@ targets:
 steps:
   - name: enqueue
     invoke: { kind: Queues.Enqueue, queue: !ref strict }
-    inputs:
-      id: m-1
-      message: { n: 1 }
-      after: 1s
+    inputs: { id: m-1, message: { n: 1 }, after: 1s }
   - name: corrupt
     invoke: !ref write
     inputs:

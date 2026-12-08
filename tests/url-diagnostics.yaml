@@ -32,13 +32,13 @@ source: ./__fixtures__/url/diagnostics/literals.yaml
 expect:
   errors:
     - code: URL_INVALID
-      message: "Fx.DatabaseAccess/notAUrl: /fields/url is not a Telo.Url: it does not begin with a scheme"
+      message: "Fx.DatabaseAccess (UrlFixtures.DatabaseAccess)/notAUrl: /fields/url is not a Telo.Url: it does not begin with a scheme"
     - code: URL_INVALID
-      message: "Fx.DatabaseAccess/wrongScheme: /fields/url is not a Telo.Url: its scheme must be one of postgres, postgresql"
+      message: "Fx.DatabaseAccess (UrlFixtures.DatabaseAccess)/wrongScheme: /fields/url is not a Telo.Url: its scheme must be one of postgres, postgresql"
     - code: URL_INVALID
-      message: "Fx.DatabaseAccess/badMember: /fields/url is not a Telo.Url: its 'port' member is not an integer from 0 to 65535"
+      message: "Fx.DatabaseAccess (UrlFixtures.DatabaseAccess)/badMember: /fields/url is not a Telo.Url: its 'port' member is not an integer from 0 to 65535"
     - code: URL_INVALID
-      message: "Fx.DatabaseAccess/literalBesideExpression: /fields/url is not a Telo.Url: its scheme must be one of postgres, postgresql"
+      message: "Fx.DatabaseAccess (UrlFixtures.DatabaseAccess)/literalBesideExpression: /fields/url is not a Telo.Url: its scheme must be one of postgres, postgresql"
 ---
 kind: Assert.Manifest
 metadata: { name: typing }
@@ -75,7 +75,7 @@ metadata: { name: computed }
 source: ./__fixtures__/url/diagnostics/computed.yaml
 expect:
   errors: []
-  runFails: "UrlFixtures.DatabaseAccess/database: /fields/url is not a Telo.Url: the WHATWG URL Standard does not read it as a URL (a host, a port or an IPv6 address it refuses, or no host after a scheme that needs one)"
+  runFails: "Fx.DatabaseAccess (UrlFixtures.DatabaseAccess)/database: /fields/url is not a Telo.Url: the WHATWG URL Standard does not read it as a URL (a host, a port or an IPv6 address it refuses, or no host after a scheme that needs one)"
 ---
 kind: Assert.Manifest
 metadata: { name: computedMember }
@@ -106,7 +106,7 @@ expect:
     - code: URL_INVALID
       message: "the default of variables.fallback is not a Telo.Url: its scheme must be one of postgres, postgresql"
     - code: URL_INVALID
-      message: "Fx.DatabaseAccess/database: /fields/url is not a Telo.Url: its scheme must be one of postgres, postgresql"
+      message: "Fx.DatabaseAccess (UrlFixtures.DatabaseAccess)/database: /fields/url is not a Telo.Url: its scheme must be one of postgres, postgresql"
     - code: URL_INVALID
       message: "inputs at 'steps[0].inputs.url' do not satisfy hostOf's declared inputType: /url is not a Telo.Url: its scheme must be one of postgres, postgresql"
     - code: CONTRACT_INPUTS_MISMATCH
@@ -120,4 +120,4 @@ source: ./__fixtures__/url/diagnostics/schema-from.yaml
 expect:
   errors:
     - code: URL_INVALID
-      message: "Self.Holder/holder: 'payload' does not match schema from 'Self.Carrier/$defs/Payload': /url is not a Telo.Url: its scheme must be one of postgres"
+      message: "Self.Holder (UrlSchemaFrom.Holder)/holder: 'payload' does not match schema from 'Self.Carrier/$defs/Payload': /url is not a Telo.Url: its scheme must be one of postgres"

@@ -1,0 +1,7 @@
+{
+  "entries": [
+    { "list": "kinds", "name": "Checkout", "alias": "Shop", "owner": "AcmeShop" },
+    { "list": "resources", "name": "OrderPlaced", "alias": "Shop", "owner": "AcmeShop" }
+  ],
+  "duplicates": []
+}

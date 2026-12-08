@@ -5,7 +5,7 @@
       "severity": 1,
       "file": "supplied-wrong-kind/telo.yaml",
       "path": "resources.data",
-      "message": "Import 'Panel': resource input 'data' is 'V.Page' (resolved: 'Views.Page'), which does not satisfy the declared constraint 'Views.View'."
+      "message": "Import 'Panel': resource input 'data' is 'V.Page' (Views.Page), which does not satisfy the declared constraint 'V.View' (Views.View)."
     },
     {
       "code": "VIEWS_DATA_REPLACED",

@@ -11,20 +11,8 @@ metadata:
     it relies on, each verified against the live server at start-up — with TLS
     modes and a pooled set of connections shared by every query, statement,
     transaction and migration the application runs.
-requires:
-  # Controllers return their effects from `init()` / `run()`; a runtime that does
-  # not execute a returned chain allocates nothing and undoes nothing.
-  # 0.82.1: a column's `type:` unions a storage class with a reference to a
-  # declared enum. An older analyzer reads a scalar at any slot carrying an
-  # `x-telo-ref` as the removed string-reference form, so it rejects every
-  # consumer's `type: text` and tells its author to write `!ref text`. Verified
-  # by execution against 0.82.0.
-  # 0.117.0: `DatabaseAccess` is a `Telo.NeedType` whose `url` is a `Telo.Url`, and
-  # `Connection.access` observes it (`observes:`). 0.116.0 rejects the document
-  # kind (`UNDEFINED_KIND`) and the `observes` key (`X_TELO_REF_UNKNOWN_KEY`).
-  # Verified by execution against 0.116.0.
-  telo: ">=0.138.0"
-imports: { Sql: ../sql }
+requires: { telo: ">=unreleased" }
+imports: { Sql: { source: ../sql, reexport: true } }
 exports: { kinds: [DatabaseAccess, Connection, Table, Enum, Schema] }
 migrations:
   SQL_BEFORE_MIGRATIONS_RENAMED:

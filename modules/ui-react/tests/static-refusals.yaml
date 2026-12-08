@@ -304,7 +304,7 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "UiReact.App/aliased: names a page the application does not list in its pages, so it leads nowhere"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Kit.Navbar/aliased_layout_header_0_ref at 'layout.header[0].ref.navigation.items[1]': names a page with no title"
+      message: "Kit.Navbar (Ui.Navbar)/aliased_layout_header_0_ref at 'layout.header[0].ref.navigation.items[1]': names a page with no title"
 ---
 # The navbar's and the column's unlisted page, and the untitled one.
 kind: Telo.Sequence

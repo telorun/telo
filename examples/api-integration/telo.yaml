@@ -16,7 +16,6 @@ imports:
   OAuth: ../../modules/oauth-client
   HttpClient: ../../modules/http-client
   KvStoreSql: ../../modules/kv-store-sql
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Console: ../../modules/console
 targets:

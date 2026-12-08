@@ -7,14 +7,15 @@ use std::collections::BTreeSet;
 use crate::alias_resolver::AliasResolver;
 use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::{Definition, ABSTRACT_KIND};
+use crate::kind_spelling::print_kind;
 
 pub fn is_instantiable_definition(definition: Option<&Definition>) -> bool {
     definition.is_some_and(|definition| definition.kind() != ABSTRACT_KIND)
 }
 
-/// The alias-form kinds an author could write in place of the abstract `kind`: every
-/// instantiable definition extending it, at any depth, spelled with the aliases the declaring
-/// scope has — never canonical, which nobody can type. Sorted.
+/// The kinds an author could write in place of the abstract `kind`: every instantiable
+/// definition extending it, at any depth, each named as the declaring scope spells it
+/// (`print_kind`). Sorted.
 pub fn user_facing_implementations_of(kind: &str, aliases: &AliasResolver, defs: &DefinitionRegistry) -> Vec<String> {
     let mut out = BTreeSet::new();
     for definition in defs.get_by_extends(kind) {
@@ -25,21 +26,19 @@ pub fn user_facing_implementations_of(kind: &str, aliases: &AliasResolver, defs:
         else {
             continue;
         };
-        for alias in aliases.aliases_for(module) {
-            out.insert(format!("{alias}.{name}"));
-        }
+        out.insert(print_kind(&format!("{module}.{name}"), Some(aliases), None));
     }
     out.into_iter().collect()
 }
 
 /// The sentence every abstract-instantiation site reports, worded as the kernel's own refusal.
-pub fn abstract_kind_message(kind: &str, implementations: &[String]) -> String {
+pub fn abstract_kind_message(quoted_kind: &str, implementations: &[String]) -> String {
     let hint = if implementations.is_empty() {
         "no concrete implementations are registered — import a module that provides one".to_string()
     } else {
         format!("instantiate a concrete implementation: {}", implementations.join(", "))
     };
-    format!("Kind '{kind}' is abstract and cannot be instantiated directly; {hint}.")
+    format!("Kind {quoted_kind} is abstract and cannot be instantiated directly; {hint}.")
 }
 
 #[cfg(test)]
@@ -61,7 +60,7 @@ mod tests {
         let mut aliases = AliasResolver::new();
         aliases.register_import("Kv", "kv", None);
         aliases.register_import("Caches", "cache", None);
-        assert_eq!(user_facing_implementations_of("kv.Store", &aliases, &defs), ["Caches.Lru", "Kv.Memory"]);
+        assert_eq!(user_facing_implementations_of("kv.Store", &aliases, &defs), ["Caches.Lru (cache.Lru)", "Kv.Memory (kv.Memory)"]);
         assert!(!is_instantiable_definition(defs.resolve("kv.Store")));
         assert!(is_instantiable_definition(defs.resolve("kv.Memory")));
         assert!(!is_instantiable_definition(None));
@@ -70,11 +69,11 @@ mod tests {
     #[test]
     fn words_the_refusal_as_the_kernel_does() {
         assert_eq!(
-            abstract_kind_message("Kv.Store", &["Kv.Memory".to_string()]),
+            abstract_kind_message("'Kv.Store'", &["Kv.Memory".to_string()]),
             "Kind 'Kv.Store' is abstract and cannot be instantiated directly; instantiate a concrete implementation: Kv.Memory."
         );
         assert_eq!(
-            abstract_kind_message("Kv.Store", &[]),
+            abstract_kind_message("'Kv.Store'", &[]),
             "Kind 'Kv.Store' is abstract and cannot be instantiated directly; no concrete implementations are registered — import a module that provides one."
         );
     }

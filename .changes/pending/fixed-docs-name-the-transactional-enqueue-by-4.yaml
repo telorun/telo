@@ -1,0 +1,4 @@
+units:
+  modules/queue: Fixed
+body: Docs name the transactional enqueue by its new kind,
+  `QueueSql.TransactionalEnqueue`, instead of the removed `QueueSql.Enqueue`.

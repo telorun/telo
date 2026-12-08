@@ -25,31 +25,31 @@ source: ./__fixtures__/invalid/spec-shapes/telo.yaml
 expect:
   errors:
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedSurface/overlayCompact: /spec/compact must NOT have additional properties ('address' is not allowed)"
+      message: "Echo.TypedSurface (UiSpecEcho.TypedSurface)/overlayCompact: /spec/compact must NOT have additional properties ('address' is not allowed)"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedSurface/panelCompact: /spec/type must be equal to one of the allowed values (dialog | drawer | popover)"
+      message: "Echo.TypedSurface (UiSpecEcho.TypedSurface)/panelCompact: /spec/type must be equal to one of the allowed values (dialog | drawer | popover)"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedSurface/panelCompact: /spec/compact/type must be equal to one of the allowed values (dialog | drawer)"
+      message: "Echo.TypedSurface (UiSpecEcho.TypedSurface)/panelCompact: /spec/compact/type must be equal to one of the allowed values (dialog | drawer)"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedNode/listingSurface: /node is missing required property 'show'"
+      message: "Echo.TypedNode (UiSpecEcho.TypedNode)/listingSurface: /node is missing required property 'show'"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedNode/listingSurface: /node is missing required property 'rowActionsDisplay'"
+      message: "Echo.TypedNode (UiSpecEcho.TypedNode)/listingSurface: /node is missing required property 'rowActionsDisplay'"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedNode/listingSurface: /node/sort must be object"
+      message: "Echo.TypedNode (UiSpecEcho.TypedNode)/listingSurface: /node/sort must be object"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedNode/listingSurface: /node/create/to/surface/size must be equal to one of the allowed values (sm | md | lg | full | )"
+      message: "Echo.TypedNode (UiSpecEcho.TypedNode)/listingSurface: /node/create/to/surface/size must be equal to one of the allowed values (sm | md | lg | full | )"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedNode/listingSurface: /node is missing required property 'edit'"
+      message: "Echo.TypedNode (UiSpecEcho.TypedNode)/listingSurface: /node is missing required property 'edit'"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedNode/listingSurface: /node is missing required property 'press'"
+      message: "Echo.TypedNode (UiSpecEcho.TypedNode)/listingSurface: /node is missing required property 'press'"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedPlacement/placementSurface: /spec/surface/type must be equal to one of the allowed values (dialog | drawer | popover)"
+      message: "Echo.TypedPlacement (UiSpecEcho.TypedPlacement)/placementSurface: /spec/surface/type must be equal to one of the allowed values (dialog | drawer | popover)"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedPlacement/placementCompact: /spec/compact/type must be equal to one of the allowed values (collapsible | overlay)"
+      message: "Echo.TypedPlacement (UiSpecEcho.TypedPlacement)/placementCompact: /spec/compact/type must be equal to one of the allowed values (collapsible | overlay)"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedNode/filtersPlacement: /node/placement/type must be equal to one of the allowed values (above | aside | collapsible | overlay | searchBox)"
+      message: "Echo.TypedNode (UiSpecEcho.TypedNode)/filtersPlacement: /node/placement/type must be equal to one of the allowed values (above | aside | collapsible | overlay | searchBox)"
     - code: SCHEMA_VIOLATION
-      message: "Echo.TypedNode/filtersStore: /node/state/store/type must be equal to one of the allowed values (memory | local | session)"
+      message: "Echo.TypedNode (UiSpecEcho.TypedNode)/filtersStore: /node/state/store/type must be equal to one of the allowed values (memory | local | session)"
 ---
 kind: Telo.Sequence
 metadata: { name: provided }

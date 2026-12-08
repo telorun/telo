@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata:
+  name: AiChatReexportsTheConversationShapes
+  version: 1.0.0
+  description: |
+    An application importing only `ai-chat` (and Assert) types a conversation
+    endpoint's spec with the contract's shape, written under the `AiChat` alias.
+imports: { AiChat: ../, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: spec
+    invoke:
+      kind: Telo.Value
+      outputType: !ref AiChat.Spec
+      value: { operations: [cancel] }
+  - name: verdict
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.spec.result"
+      expected: { operations: [cancel] }

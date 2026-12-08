@@ -28,6 +28,10 @@ delivers.
 The contract, the SMTP settings, how failures are classified and how to test
 with the capture pair: [docs/transports.md](docs/transports.md).
 
+## Shapes
+
+The contract's shapes are exported, so a library or application types a message without restating it: `Mail.Message` (the contract's input), `Mail.SendResult` (its output), and the pieces they are built from — `Mail.Address` (an address string or `{ name, address }`), `Mail.Recipients` (one address or a non-empty list) and `Mail.Attachment`. A transport module that re-exports this contract brings them under its own alias.
+
 ## Example
 
 ```yaml

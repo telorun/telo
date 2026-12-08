@@ -82,6 +82,7 @@ import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { readDeadBranches, type PassTable } from "./union-passes.js";
 import type { DeadBranchRun } from "./world-reader.js";
 import { readProvidesZone, readZoneEnlists } from "./zone-slot.js";
+import { entryKindScope, kindScopeOf, printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 type Keys = readonly (string | number)[];
@@ -166,7 +167,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
   };
   const labelOf = (id: string): string => {
     const node = resourceOf(id);
-    return shownAs(id) ?? (isGeneratedDeclaration(node.manifest) ? shownName(id) : `${node.kind} '${node.name}'`);
+    return shownAs(id) ?? (isGeneratedDeclaration(node.manifest) ? shownName(id) : `${printedKindOf(node.manifest)} '${node.name}'`);
   };
   /** A declaration site's identity: a scope member by its scope, an extracted
    *  declaration by where it is written, anything else by its file and name. */
@@ -419,7 +420,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
           // A dispatch into a body entry is written in no declaration.
           const relative = edge.target.form === "entry" ? edge.edge.path : graph.relativePathBy(edge.owner, edge.keys, read);
           const path = [...via, `${shownName(caller)}.${relative}`].join(" → ");
-          const message = requirementMessage(req, path, why);
+          const message = requirementMessage(req, path, why, anchor ? entryKindScope() : kindScopeOf(callerManifest));
           // Arising from what the consumer composes, no library's own check reports it.
           if (anchor) return { ...importAnchoredDiagnostic(code, anchor.module, anchor.via, message, null), severity };
           const identity = graph.identityBy(caller, read);
@@ -514,7 +515,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
           const inZone = L.and(at, discharged);
           if (!L.isFalse(inZone)) {
             if (missing.length > 0) {
-              emit(inZone, DiagnosticSeverity.Error, "ZONE_ATTRIBUTE_MISSING", edge, caller, req, via, attributesMissingWhy(canonicalOf(callerDef), missing));
+              emit(inZone, DiagnosticSeverity.Error, "ZONE_ATTRIBUTE_MISSING", edge, caller, req, via, attributesMissingWhy(canonicalOf(callerDef), missing, kindScopeOf(resourceOf(caller).manifest)));
             }
             at = L.and(at, L.not(discharged));
             if (L.isFalse(at)) continue;

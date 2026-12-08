@@ -5,7 +5,7 @@ sidebar_label: Idempotency — PostgreSQL
 
 # `IdempotencyPostgres`
 
-> Examples assume this module is imported under alias `Idempotency`, `idempotency-sql` under `IdempotencySql` and `postgres` under `Postgres`.
+> Examples assume this module is imported under alias `Idempotency` and `postgres` under `Postgres`. `Once` is re-exported from `idempotency-sql`, so it is written `Idempotency.Once` with no import of that module.
 
 What a ledger guarantees, `Once`, fingerprints, retention and the sweep are [`idempotency-sql`'s](https://hub.telo.run/module/oci/ghcr.io/telorun/idempotency-sql/); this page is what is particular to PostgreSQL.
 

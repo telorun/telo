@@ -1,0 +1,7 @@
+{
+  "entries": [
+    { "list": "kinds", "name": "LogCheck", "alias": "Probes", "owner": "AcmeProbes" },
+    { "list": "kinds", "name": "PortCheck", "alias": "Probes", "owner": "AcmeProbes" }
+  ],
+  "duplicates": []
+}

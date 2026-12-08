@@ -101,7 +101,7 @@ metadata: { name: unmetNested }
 source: ./__fixtures__/needs/unmet/nested.yaml
 expect:
   errors: []
-  runFails: "Need 'Wrapper.Orders.databaseAccess' (type 'NeedFixtures.DatabaseAccess', declared by module 'Orders') is required and nothing supplies it. Set TELO_NEED_WRAPPER__ORDERS__DATABASE_ACCESS__URL (optional: TELO_NEED_WRAPPER__ORDERS__DATABASE_ACCESS__SCHEMA)"
+  runFails: "Need 'Wrapper.Orders.databaseAccess' (type 'Fx.DatabaseAccess' (NeedFixtures.DatabaseAccess), declared by module 'Orders') is required and nothing supplies it. Set TELO_NEED_WRAPPER__ORDERS__DATABASE_ACCESS__URL (optional: TELO_NEED_WRAPPER__ORDERS__DATABASE_ACCESS__SCHEMA)"
 ---
 # A shared library's need sits beneath the library's own name, directly under
 # the root, whichever aliases reach it.

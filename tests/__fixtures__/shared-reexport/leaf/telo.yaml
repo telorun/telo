@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata:
+  name: AcmeLeaf
+  version: 1.0.0
+  description: Fixture library whose instance is reached through two imports.
+exports: { resources: [mark] }
+---
+kind: Telo.Value
+metadata: { name: mark }
+value: { marked: true }

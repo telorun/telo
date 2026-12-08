@@ -1,0 +1,6 @@
+units:
+  kernel: Fixed
+body: "A library re-exporting a kind of an import that declares no `exports.kinds`
+  (`exports.kinds: [Alias.Kind]`) now runs, as `telo check` already accepted it, instead
+  of failing with `ERR_INVALID_REEXPORT`: every kind such an import declares is
+  reachable."

@@ -6,6 +6,8 @@ Verifies signed requests: webhook deliveries (Stripe, GitHub, Slack, Shopify, St
 | --- | --- |
 | `AuthSignature.Verifier` | An `Auth.Verifier` taking `signature` presentations only. `keys`, `maxSignatureAge`, `clockTolerance`. See [verifier](./docs/verifier.md). |
 
+The `auth` contract's shapes the verifier names (`AuthSignature.SignaturePresentation`, `AuthSignature.VerifierOutput`, …) are re-exported, so typing against them needs no import of `auth`.
+
 ```yaml
 imports:
   AuthSignature: oci://ghcr.io/telorun/auth-signature@<version>

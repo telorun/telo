@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: DurableLocalReexportsTheWaitKinds
+  version: 1.0.0
+  description: |
+    A workflow body written against the local engine alone uses `Sleep`, `Await`
+    and `Value` under the engine's alias; the contract is not imported.
+imports: { Assert: ../../assert }
+targets:
+  - !ref reexportedWaitKinds
+---
+kind: Assert.Manifest
+metadata: { name: reexportedWaitKinds }
+source: ./__fixtures__/reexported-wait-kinds.yaml
+expect: { errors: [] }

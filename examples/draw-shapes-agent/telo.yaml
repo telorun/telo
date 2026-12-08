@@ -13,7 +13,6 @@ lang: en
 requires: { telo: ">=0.133.0" }
 imports:
   Http: ../../modules/http-server
-  Ai: ../../modules/ai
   OpenAI: ../../modules/openai
   HttpClient: ../../modules/http-client
   Image: ../../modules/image
@@ -89,7 +88,7 @@ value:
   documentId: !cel "inputs.seed + '.png'"
 ---
 # The composite tool the agent calls: render shapes → save → return the image. A
-# Telo.Sequence (a Telo.Runnable) wrapped as a single tool — the widened Ai.Tools slot.
+# Telo.Sequence (a Telo.Runnable) wrapped as a single tool — the widened OpenAI.Tools slot.
 kind: Telo.Sequence
 metadata: { name: drawTool }
 inputType:
@@ -129,10 +128,10 @@ outputs:
   image: !cel "steps.mark.result.image"
   mediaType: !cel "steps.mark.result.mediaType"
 ---
-# Independent reviewer for the validation loop. A vision Ai.Text that is shown the
+# Independent reviewer for the validation loop. A vision OpenAI.Text that is shown the
 # rendered image (in a multimodal user message) and the original request, and judges
 # whether they match — a second opinion the drawing agent must satisfy before finishing.
-kind: Ai.Text
+kind: OpenAI.Text
 metadata: { name: critic }
 model: !ref visionModel
 system: |
@@ -188,7 +187,7 @@ steps:
 outputs:
   verdict: !cel "steps.review.result.text"
 ---
-kind: Ai.Tools
+kind: OpenAI.Tools
 metadata: { name: drawTools }
 tools:
   - tool: !ref drawTool
@@ -249,7 +248,7 @@ tools:
               color: { type: string }
     result: !cel "result.verdict"
 ---
-kind: Ai.Agent
+kind: OpenAI.Agent
 metadata: { name: shapeArtist }
 model: !ref visionModel
 system: |

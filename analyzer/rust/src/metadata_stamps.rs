@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::types::{kind_of, name_of, ResourceManifest};
+use crate::kind_spelling::printed_kind_in;
 
 pub const METADATA_RESERVED_FIELD: &str = "METADATA_RESERVED_FIELD";
 
@@ -46,8 +47,8 @@ pub fn written_metadata_stamps(manifest: &ResourceManifest) -> Vec<&str> {
 pub fn metadata_stamp_message(manifest: &ResourceManifest, field: &str) -> String {
     let kind = kind_of(manifest).unwrap_or("undefined");
     let label = match name_of(manifest) {
-        Some(name) => format!("{kind}/{name}"),
-        None => kind.to_string(),
+        Some(name) => format!("{}/{name}", printed_kind_in(kind, None)),
+        None => printed_kind_in(kind, None),
     };
     let holds = stamps()
         .iter()

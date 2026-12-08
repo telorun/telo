@@ -1,0 +1,4 @@
+units:
+  modules/idempotency-postgres: Added
+body: Re-exports the Once guard, so an application imports this module alone and writes
+  it under its alias.

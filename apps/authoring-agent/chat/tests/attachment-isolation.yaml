@@ -15,11 +15,8 @@ imports:
   Fs: ../../../../modules/fs
   HttpClient: ../../../../modules/http-client
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
-  RecordStream: ../../../../modules/record-stream
   RecordStreamSql: ../../../../modules/record-stream-sql
-  Blob: ../../../../modules/blob
   BlobFs: ../../../../modules/blob-fs
   Assert: ../../../../modules/assert
 variables:
@@ -80,26 +77,26 @@ steps:
         - kind: SQLite.Connection
           metadata: { name: seedDb }
           file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-        - kind: Sql.Command
+        - kind: SQLite.Command
           metadata: { name: seedCommand }
           connection: !ref seedDb
-        - kind: RecordStream.Journal
+        - kind: RecordStreamSql.Journal
           metadata: { name: seedJournal }
           store:
             kind: RecordStreamSql.JournalStore
             connection: !ref seedDb
             table: turn_journal
           markerRetention: 1h
-        - kind: RecordStream.JournalClaim
+        - kind: RecordStreamSql.JournalClaim
           metadata: { name: claim }
           journal: !ref seedJournal
-        - kind: RecordStream.JournalSink
+        - kind: RecordStreamSql.JournalSink
           metadata: { name: sink }
           journal: !ref seedJournal
         - kind: BlobFs.Store
           metadata: { name: uploads }
           root: !cel "variables.scratch.joinPath('agent-state').joinPath('attachments')"
-        - kind: Blob.Put
+        - kind: BlobFs.Put
           metadata: { name: putUpload }
           store: !ref uploads
       steps:

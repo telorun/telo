@@ -18,6 +18,7 @@ use crate::native_entries::{read_native_entries, NativeEntry, NativeProblemKind}
 use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_requires::SourcedDocument;
+use crate::kind_spelling::printed_kind_in;
 
 /// Whether the entry owns `document`'s module: a dependency's block is not the consumer's.
 pub(crate) fn owned_by_entry(document: &SourcedDocument, name: &str, entry_modules: Option<&HashSet<String>>) -> bool {
@@ -35,7 +36,7 @@ pub fn validate_native_entries(
         if !owned_by_entry(document, name, entry_modules) {
             continue;
         }
-        let label = format!("{kind}/{name}");
+        let label = format!("{}/{name}", printed_kind_in(kind, None));
         let mut report = |code: &str, path: String, message: String| {
             out.push(AnalysisDiagnostic::error(
                 code,

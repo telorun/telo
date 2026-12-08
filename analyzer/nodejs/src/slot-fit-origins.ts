@@ -43,6 +43,7 @@ import {
 import { declared, mapJudgement, type Judgement, type SchemaComparison } from "./schema-comparison.js";
 import { producerAdmitsNull, slotAdmitsNull } from "./schema-nullability.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -163,7 +164,7 @@ function originMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagn
   const from = origin.text === fit.whole ? "" : ` from '${origin.text}'`;
   const expects = result ? `'${slot.schema[RETURNS_FROM_ANNOTATION]}' declares` : `${holder} expects`;
   const expected = describeSlotType(target);
-  const at = `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}'`;
+  const at = `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}'`;
   if (origin.type !== undefined && holdsOptional(origin.type)) {
     return {
       severity: DiagnosticSeverity.Error,
@@ -287,7 +288,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
       code: leading !== undefined ? "HOST_PATH_RELATIVE" : "HOST_PATH_UNTYPED_SOURCE",
       source: SOURCE,
       message:
-        `${slot.resource.kind}/${slot.resource.name}: '${slot.path}' is a Telo.HostPath, but ` +
+        `${printedKindOf(slot.manifest)}/${slot.resource.name}: '${slot.path}' is a Telo.HostPath, but ` +
         (leading !== undefined
           ? `this expression builds a path starting with '${leading}', which is relative.`
           : `this expression produces a plain '${type}'.`) +
@@ -302,14 +303,14 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
           severity: DiagnosticSeverity.Error,
           code: "FUNCTION_RETURN_MISMATCH",
           source: SOURCE,
-          message: `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' returns '${type}'${from} but '${slot.schema[RETURNS_FROM_ANNOTATION]}' declares '${expected}'.`,
+          message: `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}' returns '${type}'${from} but '${slot.schema[RETURNS_FROM_ANNOTATION]}' declares '${expected}'.`,
           data,
         }
       : {
           severity: DiagnosticSeverity.Error,
           code: "CEL_TYPE_ERROR",
           source: SOURCE,
-          message: `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' returns '${type}'${from} but ${holder} expects '${expected}'.`,
+          message: `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}' returns '${type}'${from} but ${holder} expects '${expected}'.`,
           data,
         };
   }
@@ -327,7 +328,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
       code: "HOST_PATH_RELATIVE",
       source: SOURCE,
       message:
-        `${slot.resource.kind}/${slot.resource.name}: '${slot.path}' is a Telo.HostPath, but ` +
+        `${printedKindOf(slot.manifest)}/${slot.resource.name}: '${slot.path}' is a Telo.HostPath, but ` +
         `this expression builds a path starting with '${leading}', which is relative. ` +
         `${HOST_PATH_SOURCES}${alsoAccepts(target)}`,
       data,
@@ -346,7 +347,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
       severity: DiagnosticSeverity.Error,
       code: "CEL_TYPE_ERROR",
       source: SOURCE,
-      message: `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}': '${expression.trim()}' ${formatMisfit}.`,
+      message: `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}': '${expression.trim()}' ${formatMisfit}.`,
       data,
     };
   }
@@ -362,7 +363,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
             code: "FUNCTION_RETURN_MISMATCH",
             source: SOURCE,
             message:
-              `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
+              `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
               `that disagrees with '${slot.schema[RETURNS_FROM_ANNOTATION]}': ${reasons}.`,
             data,
           }
@@ -372,7 +373,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
               code: "CEL_TYPE_ARGUMENT_MISMATCH",
               source: SOURCE,
               message:
-                `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
+                `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
                 `whose type arguments disagree with ${
                   slot.callTarget !== undefined ? holder : "the field's"
                 }: ${reasons}.`,
@@ -383,7 +384,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
               code: "CEL_TYPE_ERROR",
               source: SOURCE,
               message:
-                `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
+                `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
                 `that does not fit what ${holder} expects: ${reasons}.`,
               data,
             };
@@ -407,7 +408,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
       code: "HOST_PATH_UNTYPED_SOURCE",
       source: SOURCE,
       message:
-        `${slot.resource.kind}/${slot.resource.name}: '${slot.path}' is a Telo.HostPath, but ` +
+        `${printedKindOf(slot.manifest)}/${slot.resource.name}: '${slot.path}' is a Telo.HostPath, but ` +
         `the value it reads is declared '${produced["x-telo-type"] ?? produced.type ?? "a union with no host-path branch"}', so a ` +
         `relative path reaches it unresolved and is refused when the resource is created. ` +
         `Declare the source 'x-telo-type: Telo.HostPath' — a variable resolves a relative ` +
@@ -428,7 +429,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
         code: "HOST_PATH_ENTRY_MISMATCH",
         source: SOURCE,
         message:
-          `${slot.resource.kind}/${slot.resource.name}: '${slot.path}' takes the path of ` +
+          `${printedKindOf(slot.manifest)}/${slot.resource.name}: '${slot.path}' takes the path of ` +
           `${describeHostEntry(wanted)}, but '${expression.trim()}' is declared to name ` +
           `${describeHostEntry(declared)} (entry: ${declared}).`,
         data,
@@ -442,7 +443,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
         code: "HOST_PATH_CONTENT_MISMATCH",
         source: SOURCE,
         message:
-          `${slot.resource.kind}/${slot.resource.name}: '${slot.path}' takes a file of ${wantedMedia}, ` +
+          `${printedKindOf(slot.manifest)}/${slot.resource.name}: '${slot.path}' takes a file of ${wantedMedia}, ` +
           `but '${expression.trim()}' is declared to hold ${declaredMedia} (mediaType: ${declaredMedia}).`,
         data,
       };
@@ -465,7 +466,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
           code: "FUNCTION_RETURN_MISMATCH",
           source: SOURCE,
           message:
-            `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
+            `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
             `whose declared shape disagrees with '${slot.schema[RETURNS_FROM_ANNOTATION]}': ${issues.join("; ")}.`,
           data,
         }
@@ -477,7 +478,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
             code: "CEL_TYPE_ARGUMENT_MISMATCH",
             source: SOURCE,
             message:
-              `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
+              `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}' produces a value ` +
               `whose type arguments disagree with ${
                 slot.callTarget !== undefined ? holder : "the field's"
               }: ${issues.join("; ")}.`,
@@ -488,7 +489,7 @@ function valueMisfit(fit: SlotFit, origin: SlotOrigin): Judgement<AnalysisDiagno
             code: "CEL_TYPE_ERROR",
             source: SOURCE,
             message: nodeMisfitMessage(
-              `${slot.resource.kind}/${slot.resource.name}: CEL at '${slot.path}' ` +
+              `${printedKindOf(slot.manifest)}/${slot.resource.name}: CEL at '${slot.path}' ` +
                 `${PLAIN_CHAIN_TEXT.test(expression) ? "reads" : "produces"} '${expression.trim()}'`,
               holder,
               issues,

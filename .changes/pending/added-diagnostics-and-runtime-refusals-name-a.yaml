@@ -1,0 +1,10 @@
+units:
+  analyzer: Added
+  kernel: Added
+body: "Diagnostics and runtime refusals name a kind as the manifest spells it, followed
+  once by its owner's canonical name in parentheses where the two differ (`Eng.Query
+  (AcmeStore.Query)`, `Self.Thing (Acme.Thing)`); a kind the file did not write — the
+  kind a slot expects, an implementation, a zone — is spelled through the first import
+  in `imports:` order that exports it, and canonically when none does. This replaces the
+  `(resolved: …)` and `(resolved to …)` wordings, so a test pinning such a message text
+  changes with it; `data.resource` keeps the kind as written."

@@ -348,6 +348,30 @@ models of the `Language` kind it passes through. Every kind there carries `ref`,
 its owning module — the key `/instances` takes. Re-exports are never search
 hits: a kind is ranked once, under the module that declares it.
 
+**Re-exports are read, never computed.** Ingest takes the `reexports` member of
+`telo module manifest --json` (`{ name, list: kinds | resources, owner: { ref,
+name, version } }`, hand-written and computed entries alike, the owner being the
+module that declares the name) into `module_reexported_kinds`, and registers
+every owner ref it does not track, so the next reconcile pass indexes it. A
+library that marks an import `reexport: true` or exports `Alias.Kind` while the
+CLI reports no `reexports` fails that version's ingest with
+`INGEST_REEXPORTS_MISSING` in `last_error`; an import the CLI cannot read fails
+it with the CLI's own error. Ingest revision 14 re-reads every version.
+
+- `get_kinds` on a backend's ref answers a kind it re-exports under the
+  backend's header and import line, the definition read from the owner at the
+  version the backend pins, after
+  `# <Kind>: re-exported from <Owner> (<ref>@<version>)` — suffixed
+  `, definition not indexed` until that owner version is ingested. Its
+  `It exports:` list includes re-exports. On an owner's kind it adds
+  `# <Kind>: re-exported by <Name> (<ref>), …`, backends at their latest version.
+- `search_resources` kind and instance hits carry `reexportedBy: [{ ref, name }]`
+  (omitted when empty); there is no second hit and ranking is unchanged.
+- `find_implementations` rows carry `reexportsFrom: [{ ref, name }]`: the
+  distinct owners the backend re-exports from (the payload does not list marked
+  imports, only what they bring). `list_libraries` and the HTTP routes keep their
+  shape.
+
 **Browsing is searching with a filter, not a separate surface.** Both
 `/search/*` verbs take an optional `category`, and an empty `q` degrades to an
 unranked listing — so `?q=&category=storage` lists a category, and a second
@@ -1083,11 +1107,6 @@ next pass indexes it.
 
 ## Limitations & follow-ups
 
-- **Re-exported kinds are not indexed.** A library's `exports.kinds` may
-  re-export an imported kind (`Alias.Kind`, transitive); those entries name
-  another module's definition, so they produce no `resource_kinds` row for the
-  re-exporting library — the kind surfaces only under its defining module. A
-  chain-following indexer is a follow-up.
 - **Schema-derived passage enrichment is a follow-up.** The embedded passage is
   composed from the kind name, capability, and curated descriptions; pulling
   `title`/`description` strings out of each kind's `schema`/`inputType`/

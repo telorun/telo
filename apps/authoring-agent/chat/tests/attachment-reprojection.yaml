@@ -6,7 +6,7 @@ metadata:
     An agent database whose projection holds an upload in the shape the agent
     used to write — a `{ type: attachment }` part of its own — is re-projected
     when the agent boots, before any route is served: the turn's message names
-    the upload as an `Ai.ContentPart` reference, `attachment:<id>`, folded again
+    the upload as an `Anthropic.ContentPart` reference, `attachment:<id>`, folded again
     from the journal, though its old projection said the turn was taken whole.
     The next turn replays that history, and the model receives the image as its
     bytes. Offline and key-free.
@@ -15,11 +15,8 @@ imports:
   Fs: ../../../../modules/fs
   HttpClient: ../../../../modules/http-client
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
-  RecordStream: ../../../../modules/record-stream
   RecordStreamSql: ../../../../modules/record-stream-sql
-  Blob: ../../../../modules/blob
   BlobFs: ../../../../modules/blob-fs
   Assert: ../../../../modules/assert
 variables:
@@ -202,26 +199,26 @@ steps:
                   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
                   PRIMARY KEY (conversation_id, id)
                 )
-        - kind: Sql.Command
+        - kind: SQLite.Command
           metadata: { name: seedCommand }
           connection: !ref legacyDb
-        - kind: RecordStream.Journal
+        - kind: RecordStreamSql.Journal
           metadata: { name: legacyJournal }
           store:
             kind: RecordStreamSql.JournalStore
             connection: !ref legacyDb
             table: turn_journal
           markerRetention: 1h
-        - kind: RecordStream.JournalClaim
+        - kind: RecordStreamSql.JournalClaim
           metadata: { name: claim }
           journal: !ref legacyJournal
-        - kind: RecordStream.JournalSink
+        - kind: RecordStreamSql.JournalSink
           metadata: { name: sink }
           journal: !ref legacyJournal
         - kind: BlobFs.Store
           metadata: { name: uploads }
           root: !cel "variables.scratch.joinPath('agent-state').joinPath('attachments')"
-        - kind: Blob.Put
+        - kind: BlobFs.Put
           metadata: { name: putUpload }
           store: !ref uploads
       targets: [ !ref legacySchema ]
@@ -319,7 +316,7 @@ steps:
         - kind: SQLite.Connection
           metadata: { name: agentDb }
           file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-        - kind: Sql.Query
+        - kind: SQLite.Query
           metadata: { name: agentQuery }
           connection: !ref agentDb
       targets: [ !ref stub, !ref agent ]

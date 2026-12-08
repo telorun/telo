@@ -1,0 +1,95 @@
+kind: Telo.Application
+metadata:
+  name: AlertingSqliteRoutingKinds
+  version: 1.0.0
+  description: One import of this module declares what a route names — receivers, time intervals, an escalation — and handles the events its operations announce, with no import of the alerting module.
+imports:
+  Alerting: ../
+  SQLite: ../../sqlite
+  QueueSqlite: ../../queue-sqlite
+  Domain: ../../domain-events
+  Assert: ../../assert
+targets: [!ref schema, !ref test, !ref announced]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Alerting.AlertTable
+metadata: { name: alerts }
+table: alerting_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: groups }
+table: alerting_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: silences }
+table: alerting_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: notifications }
+table: alerting_notifications
+---
+kind: QueueSqlite.Table
+metadata: { name: deliveries }
+table: alerting_deliveries
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref alerts, !ref groups, !ref silences, !ref notifications, !ref deliveries]
+---
+kind: Alerting.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+alerts: !ref alerts
+groups: !ref groups
+silences: !ref silences
+notifications: !ref notifications
+deliveries: !ref deliveries
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  page:
+    invoke: { kind: Telo.Value, value: !cel "{}" }
+    inputs: {}
+---
+kind: Alerting.TimeInterval
+metadata: { name: maintenance }
+weekdays: [sunday]
+times: [{ start: "02:00", end: "04:00" }]
+---
+kind: Alerting.EscalationPolicy
+metadata: { name: escalation }
+steps: [{ after: 30m, receivers: [!ref oncall] }]
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route:
+  receiver: !ref oncall
+  groupWait: 1h
+  muteTimeIntervals: [!ref maintenance]
+  escalation: !ref escalation
+---
+kind: Domain.Handler
+metadata: { name: onFired }
+event: !ref Alerting.AlertFired
+invoke: { kind: Telo.Value, value: !cel "{}" }
+inputs: { service: !cel "event.labels.service" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: posted
+    invoke: { kind: Alerting.PostAlerts, manager: !ref manager }
+    inputs: { alerts: [{ labels: { alertname: Down, service: api }, endsAt: "2999-01-01T00:00:00Z" }] }
+---
+kind: Assert.Events
+metadata: { name: announced }
+filter: [{ type: "onFired.Invoked" }]
+expect:
+  - { event: onFired.Invoked, times: 1, payload: { inputs: { labels: { service: api } } } }

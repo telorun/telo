@@ -1,0 +1,42 @@
+# `QueueSql.Enqueue` / `EnqueueMany` were renamed `TransactionalEnqueue` /
+# `TransactionalEnqueueMany`. The library declares the rename, so a legacy
+# declaration loads migrated under any alias (the fixtures import it as `Jobs`)
+# and is still refused outside a transaction; `extends:` of the old name is not
+# migrated and stays unknown.
+kind: Telo.Application
+metadata:
+  name: QueueSqlManifestMigrations
+  version: 1.0.0
+  description: A legacy transactional enqueue loads migrated and keeps its transaction requirement.
+imports: { Assert: ../../assert }
+targets:
+  - !ref enqueueRenamed
+  - !ref enqueueRenamedOutsideTransaction
+  - !ref extendsOldEnqueue
+---
+kind: Assert.Manifest
+metadata: { name: enqueueRenamed }
+source: ./__fixtures__/manifest-migrations/queue-sql-enqueue-renamed/telo.yaml
+expect:
+  warnings:
+    - { code: QUEUE_SQL_ENQUEUE_RENAMED }
+    - { code: QUEUE_SQL_ENQUEUE_RENAMED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: enqueueRenamedOutsideTransaction }
+source: ./__fixtures__/manifest-migrations/queue-sql-enqueue-renamed-outside-transaction/telo.yaml
+expect:
+  warnings:
+    - { code: QUEUE_SQL_ENQUEUE_RENAMED }
+  errors:
+    - code: ZONE_REQUIREMENT_UNSATISFIED
+      message: "requires a zone declaring atomic on SQLite.Connection 'db'"
+  runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
+---
+kind: Assert.Manifest
+metadata: { name: extendsOldEnqueue }
+source: ./__fixtures__/manifest-migrations/extends-old-enqueue/telo.yaml
+expect:
+  errors:
+    - { code: EXTENDS_UNKNOWN_TARGET }

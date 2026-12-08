@@ -99,6 +99,7 @@ const sidebars: SidebarsConfig = {
           id: "docs/extend/library-resource-inputs",
           label: "Sharing Across Libraries",
         },
+        { type: "doc", id: "docs/extend/library-exports", label: "Re-exporting a Contract" },
         { type: "doc", id: "docs/extend/need-types", label: "Need Types" },
         { type: "doc", id: "docs/extend/consuming-needs", label: "Consuming Needs" },
         { type: "doc", id: "docs/extend/execution-zones", label: "Execution Zones" },

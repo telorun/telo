@@ -1,0 +1,10 @@
+# The checkout's template names the order event it announces.
+kind: Telo.Library
+metadata: { name: AcmeShopSql, version: 1.0.0 }
+imports: { Shop: { source: ./shop, reexport: true } }
+exports: { kinds: [SqlLedger] }
+---
+kind: Telo.Definition
+metadata: { name: SqlLedger }
+capability: Telo.Provider
+extends: Shop.Ledger

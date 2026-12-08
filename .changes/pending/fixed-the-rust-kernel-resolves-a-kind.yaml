@@ -1,0 +1,7 @@
+units:
+  kernel: Fixed
+body: "The Rust kernel resolves a kind an imported library re-exports — an
+  `exports.kinds` entry `<Alias>.<Kind>`, or one a `reexport: true` import brings — to
+  its owner's definition, where it refused it as undeclared; a re-export naming nothing
+  is `ERR_INVALID_REEXPORT`, and an instance or shape a marked import brings is refused
+  as `ERR_UNSUPPORTED_MANIFEST_FEATURE`, as a written resource re-export is."

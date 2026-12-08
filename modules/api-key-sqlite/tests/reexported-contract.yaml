@@ -1,0 +1,43 @@
+# An application importing the SQLite key store alone writes the key operations' kinds under its alias.
+kind: Telo.Application
+metadata: { name: ApiKeySqliteReexportedContract, version: 1.0.0 }
+imports: { Keys: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref appSchema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Keys.Table
+metadata: { name: keys }
+table: api_keys
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref keys]
+---
+kind: Keys.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref appSchema
+table: !ref keys
+name: main
+prefix: tk
+scopes: [read]
+retention: 1h
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: issued
+    invoke: { kind: Keys.Issue, store: !ref store }
+    inputs: { owner: { type: user, id: ada }, scopes: [read], label: ci }
+  - name: listed
+    invoke: { kind: Keys.List, store: !ref store }
+    inputs: { owner: { type: user, id: ada } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.listed.result.keys.map(k, k.label)"
+      expected: [ci]

@@ -79,8 +79,8 @@ outside.
 - **An application is stood up with `App.Instance`** in a `Telo.Sequence`'s
   `with:` and called over whatever it serves. Inputs are supplied by the
   starter's own names (`variables:`, `secrets:`, `ports:`), never by editing it.
-- **An interactive application is a conversation**: `Channel.ReadUntil` /
-  `Channel.SendLine` over the instance, declared in the same `with:`, with
+- **An interactive application is a conversation**: `App.ReadUntil` /
+  `App.SendLine` over the instance, declared in the same `with:`, with
   `awaitStart: false` because it blocks on its first prompt.
 - **A library is reached through an importer**: a small application under
   `tests/__fixtures__/` imports it (`source: ../..`), and the test stands that

@@ -20,7 +20,6 @@ imports:
   HttpDispatch: ../../modules/http-dispatch
   HttpClient: ../../modules/http-client
   Session: ../../modules/session
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Crud: ../../modules/crud
   DataModel: ../../modules/data-model
@@ -425,7 +424,7 @@ routes:
       outputType: !ref Note
       steps:
         - name: read
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "SELECT id, owner, text, updated_at AS updatedAt FROM notes WHERE id = ${{ inputs.id }} AND owner = ${{ inputs.owner }}"
         - &noteFound
@@ -450,7 +449,7 @@ routes:
       outputType: !ref Note
       steps:
         - name: insert
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "INSERT INTO notes (owner, text) VALUES (${{ inputs.owner }}, ${{ inputs.text }}) RETURNING id, owner, text, updated_at AS updatedAt"
       outputs: !cel "steps.insert.result.rows[0]"
@@ -479,7 +478,7 @@ routes:
             - name: textRequired
               throw: { code: NOTE_TEXT_REQUIRED, displayMessage: A note needs its text. }
         - name: read
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "UPDATE notes SET text = COALESCE(${{ inputs.text }}, text), updated_at = CASE WHEN ${{ inputs.text }} IS NULL THEN updated_at ELSE datetime('now') END WHERE id = ${{ inputs.id }} AND owner = ${{ inputs.owner }} RETURNING id, owner, text, updated_at AS updatedAt"
         - *noteFound
@@ -497,7 +496,7 @@ routes:
       inputType: !ref NoteKey
       steps:
         - name: read
-          invoke: { kind: Sql.Query, connection: !ref db }
+          invoke: { kind: SQLite.Query, connection: !ref db }
           inputs:
             sql: !sql "DELETE FROM notes WHERE id = ${{ inputs.id }} AND owner = ${{ inputs.owner }} RETURNING id"
         - *noteFound

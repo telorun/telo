@@ -1,0 +1,40 @@
+# An application importing the filesystem blob store alone writes the blob contract's kinds under its alias.
+kind: Telo.Application
+metadata: { name: BlobFsReexportedContract, version: 1.0.0 }
+imports: { BlobFs: ../, Assert: ../../assert }
+variables:
+  fixturesDir:
+    env: BLOB_FS_REEXPORTED_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: modules/blob-fs/tests/__fixtures__
+targets: [!ref test]
+---
+kind: BlobFs.Store
+metadata: { name: store }
+root: !cel "variables.fixturesDir.joinPath('scratch-reexported')"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: put
+    invoke: { kind: BlobFs.Put, store: !ref store }
+    inputs: { key: docs/hello.txt, content: !cel "bytes('hello')", contentType: text/plain }
+  - name: head
+    invoke: { kind: BlobFs.Head, store: !ref store }
+    inputs: { key: docs/hello.txt }
+  - name: get
+    invoke: { kind: BlobFs.Get, store: !ref store }
+    inputs: { key: docs/hello.txt }
+  - name: delete
+    invoke: { kind: BlobFs.Delete, store: !ref store }
+    inputs: { key: docs/hello.txt }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        head: !cel "steps.head.result"
+        got: !cel "steps.get.result.size"
+      expected:
+        head: { size: !cel "5", contentType: text/plain }
+        got: !cel "5"

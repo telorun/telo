@@ -24,6 +24,7 @@ import { templateBodyEntries } from "./template-body.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { scopeAddress } from "./scope-address.js";
 import { manifestNames } from "./scoped-name-resolver.js";
+import { kindScopeOf, printWrittenKind, printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 const CODE = "INVALID_REFERENCE_FORM";
@@ -138,7 +139,7 @@ export function validateInstanceReferenceForms(
         if (valueOutcome === "accepts") return;
 
         const r = e.source;
-        const resourceLabel = `${r.kind}/${r.metadata!.name as string}`;
+        const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
         const resourceData = { kind: r.kind, name: r.metadata!.name as string };
         const filePath = (r.metadata as { source?: string } | undefined)?.source;
         const path = e.concretePath;
@@ -249,7 +250,7 @@ export function validateTemplateBodyReferenceForms(
                 source: SOURCE,
                 message: schemaNestingExceededMessage(
                   `${definition.kind}/${meta.name}`,
-                  `the value at '${site.path}' on the ${entry.kind} entry`,
+                  `the value at '${site.path}' on the ${printWrittenKind(String(entry.kind), kindScopeOf(definition))} entry`,
                   valueOutcome,
                 ),
                 data: {
@@ -270,7 +271,7 @@ export function validateTemplateBodyReferenceForms(
             severity: DiagnosticSeverity.Error,
             code: CODE,
             source: SOURCE,
-            message: `${definition.kind}/${meta.name}: ${formMessage(form, site.path, `the ${entry.kind} entry`)}`,
+            message: `${definition.kind}/${meta.name}: ${formMessage(form, site.path, `the ${printWrittenKind(String(entry.kind), kindScopeOf(definition))} entry`)}`,
             data: {
               resource: { kind: definition.kind, name: meta.name },
               filePath: meta.source,

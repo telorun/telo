@@ -4,6 +4,7 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import { parseRedactionPath, RedactionPathError } from "./redaction-path.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -78,7 +79,7 @@ function validateRedactPaths(manifest: ResourceManifest, out: AnalysisDiagnostic
           severity: DiagnosticSeverity.Error,
           code: "INVALID_REDACTION_PATH",
           source: SOURCE,
-          message: `${manifest.kind}/${name ?? "(unnamed)"}: ${err.message}`,
+          message: `${printedKindOf(manifest)}/${name ?? "(unnamed)"}: ${err.message}`,
           data: { resource, filePath, path: `${prefix}redact.paths[${index}]` },
         });
       }
@@ -96,7 +97,7 @@ function validateOnFull(manifest: ResourceManifest, out: AnalysisDiagnostic[]): 
     code: "LOG_SINK_ON_FULL_UNSUPPORTED",
     source: SOURCE,
     message:
-      `${manifest.kind}/${name ?? "(unnamed)"}: on_full: block is not supported on a ` +
+      `${printedKindOf(manifest)}/${name ?? "(unnamed)"}: on_full: block is not supported on a ` +
       `single-threaded runtime — blocking the producer would stall the writer. ` +
       `Use drop_new or drop_old.`,
     data: { resource: { kind: manifest.kind, name }, filePath, path: "on_full" },

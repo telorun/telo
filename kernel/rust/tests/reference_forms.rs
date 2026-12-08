@@ -43,7 +43,7 @@ fn refuses_the_object_form_at_a_reference_slot() {
         refusal_findings("object-reference-form"),
         [(
             "INVALID_REFERENCE_FORM".to_string(),
-            "Self.Server/server: object reference '{ kind, name }' at 'mounts[0].mount' is not supported; write it as '!ref usersApi'".to_string()
+            "Self.Server (ObjectReferenceForm.Server)/server: object reference '{ kind, name }' at 'mounts[0].mount' is not supported; write it as '!ref usersApi'".to_string()
         )]
     );
 }
@@ -74,6 +74,6 @@ fn refuses_a_library_marker_when_the_import_loads_it() {
     assert_eq!(err.code, "ERR_INVALID_REFERENCE_FORM", "{err}");
     assert_eq!(
         err.message,
-        "Self.Server/server: '__ref' at 'mounts[0].mount' is not supported — it marks a reference the loader resolved; write a reference as '!ref usersApi'"
+        "Self.Server (LibraryMarkerForm.Server)/server: '__ref' at 'mounts[0].mount' is not supported — it marks a reference the loader resolved; write a reference as '!ref usersApi'"
     );
 }

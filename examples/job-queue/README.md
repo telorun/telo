@@ -28,14 +28,14 @@ The restart test starts the application twice over the same durable directory, w
 
 The form posts to `/api/jobs`. A route runs a sequence that enqueues the message `{ jobType, seconds, failFirst }` on a `QueueSqlite.Queue` under an id made of the job type and a random suffix. The queue is one named queue in a table the application declares and lists in its `SQLite.Schema`, which creates it. Its identity is its `name`, not the resource name.
 
-A `Queue.Worker` claims one message at a time and runs a sequence: it waits `seconds`, then throws while `delivery.attempt` is no greater than `failFirst`. The worker's `retry` policy decides what a failure means: three re-attempts after the first try, waiting 1s, 2s and 4s. The wait is stored as the message's visibility time, not slept, so any worker may run the retry. A job that fails the last allowed attempt is marked dead, which the page calls failed. Delivery is at least once, so a handler with effects outside the queue should record `delivery.messageId`.
+A `QueueSqlite.Worker` claims one message at a time and runs a sequence: it waits `seconds`, then throws while `delivery.attempt` is no greater than `failFirst`. The worker's `retry` policy decides what a failure means: three re-attempts after the first try, waiting 1s, 2s and 4s. The wait is stored as the message's visibility time, not slept, so any worker may run the retry. A job that fails the last allowed attempt is marked dead, which the page calls failed. Delivery is at least once, so a handler with effects outside the queue should record `delivery.messageId`.
 
-The page reads one route, `GET /api/jobs`. It combines `Queue.Stats` (queued, running and failed counts) with a `Queue.List` of each state. Cancel and Requeue post the job id to `Queue.Cancel` and `Queue.Requeue`. The page reads the store, not the process, so it stays right with any number of copies of the app. The done count and the list of finished jobs show at most the last 100.
+The page reads one route, `GET /api/jobs`. It combines `QueueSqlite.Stats` (queued, running and failed counts) with a `QueueSqlite.List` of each state. Cancel and Requeue post the job id to `QueueSqlite.Cancel` and `QueueSqlite.Requeue`. The page reads the store, not the process, so it stays right with any number of copies of the app. The done count and the list of finished jobs show at most the last 100.
 
 When the app stops, the worker lets a running job finish for `shutdownGrace` (2s here), then hands it back without counting the attempt. A queued job is a row in the database, so it waits for the next start.
 
 ## Change it
 
-- Run two workers: add a second `Queue.Worker` on the same queue, or raise `concurrency`, and add two slow jobs.
+- Run two workers: add a second `QueueSqlite.Worker` on the same queue, or raise `concurrency`, and add two slow jobs.
 - Change the retry policy: `attempts`, `initialDelay`, `factor`, or a `retryAfter` rule that reads the failure.
 - Move to PostgreSQL: import `queue-postgres` and `postgres` instead of the SQLite modules, and replace the connection, schema and table kinds with their PostgreSQL ones.

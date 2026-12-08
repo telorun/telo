@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata:
+  name: AcmeShared
+  version: 1.0.0
+  description: Fixture shared contract declaring an instance its backend re-exports.
+lifecycle: shared
+imports: { Leaf: ../leaf }
+exports: { resources: [event] }
+---
+kind: Telo.Value
+metadata: { name: event }
+value: { fired: true }

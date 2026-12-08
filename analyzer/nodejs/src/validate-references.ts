@@ -19,6 +19,7 @@ import { judgedBy } from "./schema-judge.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic, type AnalysisContext } from "./types.js";
 import type { AliasResolver } from "./alias-resolver.js";
+import { type KindSpeller, kindScopeOf, printKind, printedKindOf, quoteKind, quotedKindFor } from "./kind-spelling.js";
 import type { DefinitionLookup, DefinitionRegistry } from "./definition-registry.js";
 import { isModuleKind } from "./module-kinds.js";
 import { inheritedCapability } from "./extends-resolution.js";
@@ -58,8 +59,8 @@ const SOURCE = "telo-analyzer";
  *  so calling all three "resource name" describes two of them wrongly. */
 function describeNamed(m: ResourceManifest, name: string): string {
   if (m.kind === "Telo.Import") return `import alias '${name}'`;
-  if (isModuleKind(m.kind)) return `this module's own name (${m.kind} '${name}')`;
-  return `resource ${m.kind}/${name}`;
+  if (isModuleKind(m.kind)) return `this module's own name (${printedKindOf(m)} '${name}')`;
+  return `resource ${printedKindOf(m)}/${name}`;
 }
 
 /**
@@ -193,11 +194,11 @@ export function duplicateNameDiagnostic(
     code: "DUPLICATE_RESOURCE_NAME",
     source: SOURCE,
     message:
-      `${dup.kind}/${name}: ${describeNamed(dup, name)} collides with ` +
+      `${printedKindOf(dup)}/${name}: ${describeNamed(dup, name)} collides with ` +
       `${describeNamed(first, name)} declared earlier — ` +
       (dupScope
         ? `the kernel registers both under '${name}' in the '${dupScope.site.field}' scope ` +
-          `of ${isGeneratedDeclaration(dupScope.holder) ? `the inline ${dupScope.holder.kind}` : `${dupScope.holder.kind}/${dupScope.holder.metadata?.name as string}`}, so opening ` +
+          `of ${isGeneratedDeclaration(dupScope.holder) ? `the inline ${printedKindOf(dupScope.holder)}` : `${printedKindOf(dupScope.holder)}/${dupScope.holder.metadata?.name as string}`}, so opening ` +
           `that scope fails. `
         : `the kernel registers both under '${name}' in one namespace, so boot fails with ` +
           `ERR_DUPLICATE_RESOURCE. `) +
@@ -294,16 +295,9 @@ function acceptedAtSlot(
   registry: DefinitionLookup,
   scope: AliasResolver,
 ): string {
-  const spell = (canonical: string): string => {
-    const dot = canonical.lastIndexOf(".");
-    if (dot <= 0) return canonical;
-    const aliases = scope.aliasesFor(canonical.slice(0, dot));
-    const alias = aliases.find((a) => a !== "Self") ?? aliases[0];
-    return alias ? `${alias}${canonical.slice(dot)}` : canonical;
-  };
   const kinds = entry.refs.map((ref) => {
     const canonical = registry.resolveRef(ref) ?? ref;
-    return { written: spell(canonical), abstract: registry.resolve(canonical)?.kind === "Telo.Abstract" };
+    return { written: printKind(canonical, scope), abstract: registry.resolve(canonical)?.kind === "Telo.Abstract" };
   });
   const ofKinds = kinds
     .map((k) => (k.abstract ? `a kind extending ${k.written}` : `kind ${k.written} or one extending it`))
@@ -328,9 +322,15 @@ function checkKind(
   registry: DefinitionLookup,
   aliases: AliasResolver,
   /** See {@link kindSatisfies}: the referent is a `resources:` stand-in. */
-  isDeclaration = false,
+  isDeclaration: boolean,
+  /** The scope of the file reading the slot, which spells the kinds it expects. */
+  reader: KindSpeller | undefined,
+  /** The referent's kind as that file names it, where the caller holds the referent. */
+  referentShown?: string,
 ): string[] {
   const resolved = aliases.resolveKind(kind) ?? kind;
+  const referentKind = referentShown ?? quoteKind(resolved, aliases, kind);
+  const spell = (canonical: string) => printKind(canonical, reader);
   // A qualified kind whose prefix names no import in this scope is a bad NAME
   // rather than a bad type — `{kind: NotAnAlias.Script}` where only `Lib` is
   // imported — and this check is the only place it surfaces, so it is never
@@ -361,19 +361,19 @@ function checkKind(
       // read as fixes that cannot work.
       const concrete = subtypes
         .filter((d) => d.kind !== "Telo.Abstract")
-        .map((d) => `${d.metadata.module}.${d.metadata.name}`);
-      const options = concrete.length > 0 ? concrete : [...subtypeKinds];
+        .map((d) => spell(`${d.metadata.module}.${d.metadata.name}`));
+      const options = concrete.length > 0 ? concrete : [...subtypeKinds].map(spell);
       // What this kind IS, beside what would fit: its effective capability is
       // the half the author acts on ('Telo.Invocable' at a boot target points
       // at an invoke step), so it is stated whatever the list holds.
       const capability = inheritedCapability(registry.resolve(resolved), (k) => registry.resolve(k));
       errors.push(
-        `'${kind}'${capability ? ` (capability '${capability}')` : ""} does not implement '${targetKind}'` +
+        `${referentKind}${capability ? ` (capability '${capability}')` : ""} does not implement ${quoteKind(targetKind, reader)}` +
           (options.length > 0 ? ` (known implementations: ${options.join(", ")})` : ""),
       );
     } else {
-      const options = subtypeKinds.size > 0 ? ` or a subtype (${[...subtypeKinds].join(", ")})` : "";
-      errors.push(`'${kind}' (resolved: '${resolved}') does not match required '${targetKind}'${options}`);
+      const options = subtypeKinds.size > 0 ? ` or a subtype (${[...subtypeKinds].map(spell).join(", ")})` : "";
+      errors.push(`${referentKind} does not match required ${quoteKind(targetKind, reader)}${options}`);
     }
   }
   return errors;
@@ -446,10 +446,12 @@ export function referentKindErrors(
   registry: DefinitionRegistry,
   scope: AliasResolver,
   callableSlots: () => CallableSlotContext,
+  /** The scope of the file reading the slot. */
+  reader: KindSpeller | undefined,
 ): Judgement<string[]> {
   if (typeof referent.kind !== "string") return [];
   return callableKindVerdict(
-    checkKind(referent.kind, { refs: [...refs] }, registry, scope, isInjectedDeclaration(referent)),
+    checkKind(referent.kind, { refs: [...refs] }, registry, scope, isInjectedDeclaration(referent), reader),
     referent,
     label,
     refs,
@@ -746,7 +748,7 @@ export function referenceSiteDiagnostics(
   scope: ReferenceSiteScope,
 ): Judgement<AnalysisDiagnostic[]> {
   const { registry, aliases } = scope;
-  const resourceLabel = `${r.kind}/${r.metadata!.name as string}`;
+  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
   const resourceData = { kind: r.kind, name: r.metadata!.name as string };
   const filePath = (r.metadata as { source?: string } | undefined)?.source;
   const { value: val, concretePath, entry, within } = site;
@@ -797,7 +799,11 @@ export function referenceSiteDiagnostics(
     }
     if (isStandInDeclaration(target)) return [];
     return mapJudgement(
-      kindVerdict(checkKind(target.kind as string, entry, registry, aliases, isInjectedDeclaration(target)), target, refName),
+      kindVerdict(
+        checkKind(target.kind as string, entry, registry, aliases, isInjectedDeclaration(target), kindScopeOf(r), quotedKindFor(r, target)),
+        target,
+        refName,
+      ),
       (kindErrors) =>
         kindErrors.length > 0
           ? [found("REFERENCE_KIND_MISMATCH", `${resourceLabel}: reference at '${concretePath}' → ${kindErrors.join("; ")}`)]
@@ -833,7 +839,7 @@ function referenceObjectDiagnostics(
   kindVerdict: (kindErrors: string[], referent: ResourceManifest | undefined, label: string) => Judgement<string[]>,
 ): Judgement<AnalysisDiagnostic[]> {
   const { registry, aliases, aliasesByModule } = scope;
-  const resourceLabel = `${r.kind}/${r.metadata!.name as string}`;
+  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
   const { concretePath, entry, within } = site;
 
   // Inline resources are extracted by Phase 2 normalization.
@@ -884,7 +890,15 @@ function referenceObjectDiagnostics(
   // off what the name resolves to here, unless the reference is bound.
   const injected = lookup?.by === "bound" ? referent : scope.resolveLocal(refVal.name, moduleOfManifest(r), within);
   const kindJudgement = kindVerdict(
-    checkKind(refVal.kind, entry, registry, aliases, isInjectedDeclaration(injected)),
+    checkKind(
+      refVal.kind,
+      entry,
+      registry,
+      aliases,
+      isInjectedDeclaration(injected),
+      kindScopeOf(r),
+      referent ? quotedKindFor(r, referent) : undefined,
+    ),
     referent,
     lookup?.by === "bound" || refVal.alias === undefined || refVal.alias === "Self" ? refVal.name : `${refVal.alias}.${refVal.name}`,
   );
@@ -911,7 +925,7 @@ export function scopeEntryDiagnostics(
   r: ResourceManifest,
   entries: readonly { readonly path: string; readonly refName: string }[],
 ): AnalysisDiagnostic[] {
-  const resourceLabel = `${r.kind}/${r.metadata!.name as string}`;
+  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
   const resourceData = { kind: r.kind, name: r.metadata!.name as string };
   const filePath = (r.metadata as { source?: string } | undefined)?.source;
   return entries.map(({ path: concretePath, refName }) => {
@@ -991,7 +1005,7 @@ export function schemaFromSiteDiagnostics(
   registry: DefinitionLookup,
   ctx: DerivedSlotContext,
 ): Judgement<{ failures: SchemaFromFailure[]; diagnostics: AnalysisDiagnostic[] }> {
-  const resourceLabel = `${r.kind}/${r.metadata!.name as string}`;
+  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
   const resourceData = { kind: r.kind, name: r.metadata!.name as string };
   const filePath = (r.metadata as { source?: string } | undefined)?.source;
   const kindDecidable = schemaFromIsKindDecidable(e.entry.schemaFrom);

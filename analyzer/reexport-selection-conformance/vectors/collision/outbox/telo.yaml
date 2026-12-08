@@ -1,0 +1,19 @@
+kind: Telo.Library
+metadata: { name: AcmeOutbox, version: 1.0.0 }
+exports: { kinds: [Diary, Submit], resources: [Packet] }
+---
+kind: Telo.Abstract
+metadata: { name: Diary }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Submit }
+capability: Telo.Invocable
+inputType: !ref Packet
+schema:
+  type: object
+  properties: { diary: { x-telo-ref: { kind: Self.Diary, use: dependency } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Packet }
+schema: { type: object }

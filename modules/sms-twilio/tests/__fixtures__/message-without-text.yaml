@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata: { name: MessageWithoutText, version: 1.0.0 }
+imports: { SmsTwilio: ../../ }
+targets:
+  - !ref compose
+---
+kind: Telo.Sequence
+metadata: { name: compose }
+steps:
+  - name: message
+    invoke:
+      kind: Telo.Value
+      outputType: !ref SmsTwilio.Message
+      value: { to: "+15551234567" }

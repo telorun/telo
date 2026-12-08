@@ -74,7 +74,7 @@ steps:
   kind: Telo.Sequence
   steps:
     - name: enqueue
-      invoke: { kind: QueueSql.Enqueue, queue: !ref pings }
+      invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref pings }
       inputs: { id: w-1, message: { n: 1 } }
     - { name: linger, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
 ---

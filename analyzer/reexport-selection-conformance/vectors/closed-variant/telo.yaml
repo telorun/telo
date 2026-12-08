@@ -1,0 +1,14 @@
+# No kind of this library extends Probes.Check, so the contract's
+# variants of it are the only ones its engine's slot can take.
+kind: Telo.Library
+metadata: { name: AcmeEngine, version: 1.0.0 }
+imports: { Probes: { source: ./probes, reexport: true } }
+exports: { kinds: [Driver] }
+---
+kind: Telo.Definition
+metadata: { name: Driver }
+capability: Telo.Provider
+extends: Probes.Host
+schema:
+  type: object
+  properties: { readiness: { x-telo-ref: { kind: Probes.Check, use: dependency } } }

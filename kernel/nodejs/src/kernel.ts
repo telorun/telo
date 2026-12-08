@@ -151,7 +151,7 @@ import {
   stepValueSlots,
 } from "@telorun/analyzer";
 import { spanRecordOf } from "./span-export.js";
-import { metricViewProblems, type NativeEntry } from "@telorun/analyzer";
+import { metricViewProblems, printKind, quoteKind, type NativeEntry } from "@telorun/analyzer";
 import { fileURLToPath } from "node:url";
 import { KernelMeter } from "./metrics/kernel-meter.js";
 import { MetricExport, metricSinkSettings } from "./metrics/metric-export.js";
@@ -2522,7 +2522,7 @@ export class Kernel implements IKernel {
       if (!this.extendsTranslations(declaration)) {
         throw new RuntimeError(
           "ERR_REFERENCE_KIND_MISMATCH",
-          `${listed.entry} names '${written}', a ${String(declaration.kind)}: a catalog must be of a kind ` +
+          `${listed.entry} names '${written}', a ${this.printedKindOf(declaration)}: a catalog must be of a kind ` +
             `extending Telo.Translations, such as Telo.TextTranslations.`,
         );
       }
@@ -3436,6 +3436,13 @@ export class Kernel implements IKernel {
 
   /** `kind` resolved in `module`, a kind the import's module does not declare
    *  refused as undefined before the export gate is consulted. */
+  /** A declaration's kind as its file spells it, with its canonical name where they differ. */
+  private printedKindOf(declaration: ResourceManifest): string {
+    const written = String(declaration.kind);
+    const definition = this.registry.resolveDefinitionIn(written, (declaration.metadata as { module?: string } | undefined)?.module);
+    return printKind(definition ? `${definition.metadata.module}.${definition.metadata.name}` : written, undefined, written);
+  }
+
   private resolveDeclaredKind(module: ModuleContext, kind: string): string {
     try {
       return module.resolveKind(kind);
@@ -4138,7 +4145,7 @@ export class Kernel implements IKernel {
       !!definition && !mapper && isCallableKind(definition, this.scopedDefResolver());
     const nativeFunction =
       callable && callableBodyField(definition!, this.scopedDefResolver()) === undefined;
-    const resourceLabel = `${resolvedKind}/${(resource.metadata?.name as string | undefined) ?? "<unnamed>"}`;
+    const resourceLabel = `${printKind(resolvedKind, undefined, kind)}/${(resource.metadata?.name as string | undefined) ?? "<unnamed>"}`;
 
     const fingerprint = policyFingerprint(findEnclosingPolicy(evalContext));
     let controller = mapper ? undefined : this.controllers.getControllerOrUndefined(resolvedKind, fingerprint);
@@ -4163,13 +4170,12 @@ export class Kernel implements IKernel {
       }
     }
     if (!controller && !mapper) {
-      const kindInfo =
-        resolvedKind !== kind ? `'${kind}' (resolved to '${resolvedKind}')` : `'${kind}'`;
+      const kindInfo = quoteKind(resolvedKind, kindModule, kind);
       // An abstract kind has no controller by design — it's a contract for
       // `x-telo-ref` slots, not something you instantiate. Point at the concrete
       // implementations instead of the generic "no controller" message.
       if (this.registry.resolveDefinition(resolvedKind)?.kind === "Telo.Abstract") {
-        const impls = this.registry.implementationsOf(resolvedKind);
+        const impls = this.registry.implementationsOf(resolvedKind).map((each) => printKind(each, kindModule));
         const hint = impls.length
           ? `instantiate a concrete implementation: ${impls.join(", ")}`
           : "no concrete implementations are registered — import a module that provides one";
@@ -4335,7 +4341,7 @@ export class Kernel implements IKernel {
             : String(error);
         throw new RuntimeError(
           "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED",
-          `Resource does not match schema for kind ${kind}: ${reason}`,
+          `Resource does not match schema for kind ${printKind(resolvedKind, undefined, kind)}: ${reason}`,
         );
       }
     }
@@ -4657,6 +4663,7 @@ export class Kernel implements IKernel {
           ...(returnsWriter ? [{ path: "returns.schema", schema: signature.returns?.schema, writer: returnsWriter }] : []),
         ],
         schemaForRef,
+        (declaration) => this.printedKindOf(declaration),
       );
       bindFunction(
         instance,
@@ -4701,7 +4708,7 @@ export class Kernel implements IKernel {
       const observing = observingPointers(this.referenceSitesIn(kindModule, processedResource));
       if (observing.size > 0) {
         const tracker = new NeedObservations(
-          `${resolvedKind} '${(processedResource.metadata?.name as string | undefined) ?? "<unnamed>"}'`,
+          `${printKind(resolvedKind, undefined, String(processedResource.kind))} '${(processedResource.metadata?.name as string | undefined) ?? "<unnamed>"}'`,
           observationDeadline(
             this.registry.effectiveKindOf(definition)?.capability,
           ),
@@ -5096,7 +5103,7 @@ export class Kernel implements IKernel {
     const { factory, projections } = this.contractScope(ctx);
 
     refuseNonShapeReferences(
-      `${resolvedKind}/${resource.metadata?.name ?? "<unnamed>"}`,
+      `${printKind(resolvedKind, undefined, String(resource.kind))}/${resource.metadata?.name ?? "<unnamed>"}`,
       (["inputType", "outputType"] as const).flatMap((direction) => {
         const schema =
           (resource as unknown as Record<string, unknown>)[direction] ??
@@ -5105,6 +5112,7 @@ export class Kernel implements IKernel {
         return writer ? [{ path: direction, schema, writer }] : [];
       }),
       (ref) => impl.lookupSchema(ref),
+      (declaration) => this.printedKindOf(declaration),
     );
     const input = resolveBoundContract(
       "inputType",
@@ -5150,7 +5158,7 @@ export class Kernel implements IKernel {
     bindContract(instance, {
       input,
       output,
-      describeTarget: () => `${resolvedKind}/${resource.metadata?.name ?? "<unnamed>"}`,
+      describeTarget: () => `${printKind(resolvedKind, undefined, String(resource.kind))}/${resource.metadata?.name ?? "<unnamed>"}`,
     });
   }
 

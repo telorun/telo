@@ -1,0 +1,58 @@
+# An application importing the current-layer graph store alone writes the graph operations' and the retraction kinds under its alias.
+kind: Telo.Application
+metadata: { name: GraphLayersCurrentSqliteReexportedContract, version: 1.0.0 }
+imports: { Layers: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref appSchema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Layers.NodeTable
+metadata: { name: people }
+table: people
+key: id
+columns: { id: { type: text, nullable: false }, name: { type: text, nullable: false } }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref people]
+---
+kind: Layers.Node
+metadata: { name: person }
+table: !ref people
+key: id
+---
+kind: Layers.Store
+metadata: { name: shared }
+connection: !ref db
+schema: !ref appSchema
+layer: shared
+nodes: [!ref person]
+---
+kind: Layers.Store
+metadata: { name: team }
+connection: !ref db
+schema: !ref appSchema
+layer: team
+bases: [!ref shared]
+nodes: [!ref person]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: base
+    invoke: { kind: Layers.CreateNode, store: !ref shared, node: !ref person }
+    inputs: { key: a, properties: { name: Alice } }
+  - name: override
+    invoke: { kind: Layers.MergeNode, store: !ref team, node: !ref person }
+    inputs: { key: a, properties: { name: Alicia } }
+  - name: retract
+    invoke: { kind: Layers.RetractNode, store: !ref team, node: !ref person }
+    inputs: { key: a }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.retract.result.node.properties.name, steps.retract.result.node.origin]"
+      expected: [Alice, shared]

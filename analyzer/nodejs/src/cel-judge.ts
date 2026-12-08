@@ -77,6 +77,7 @@ import {
   type observedStateNames,
   type ScopedObservedResources,
 } from "./validate-observed-state.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -365,7 +366,7 @@ export class CelJudge {
           severity: DiagnosticSeverity.Error,
           code: "PATH_OUTSIDE_ACCESSOR",
           source: SOURCE,
-          message: `${m.kind}/${resource.name}: ${misplacedPathMessage(path, expr)}`,
+          message: `${printedKindOf(m)}/${resource.name}: ${misplacedPathMessage(path, expr)}`,
           data: { resource, filePath, path },
         });
       }
@@ -395,7 +396,7 @@ export class CelJudge {
         code: "CEL_IN_NON_EVAL_FIELD",
         source: SOURCE,
         ...quotedAt(
-          `${m.kind}/${resource.name}: '!${engineName}' at '`,
+          `${printedKindOf(m)}/${resource.name}: '!${engineName}' at '`,
           `' is never evaluated — the field is delegated, and whoever evaluates it evaluates one expression. Write '!cel' or '!interpolate'.`,
           { resource, filePath, path },
         ),
@@ -420,7 +421,7 @@ export class CelJudge {
         code: "CEL_IN_NON_EVAL_FIELD",
         source: SOURCE,
         ...quotedAt(
-          `${m.kind}/${resource.name}: CEL at '`,
+          `${printedKindOf(m)}/${resource.name}: CEL at '`,
           `' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !${engineName} tag.`,
           { resource, filePath, path },
         ),
@@ -484,7 +485,7 @@ export class CelJudge {
             code: "OBSERVED_STATE_IN_STARTUP_FIELD",
             source: SOURCE,
             ...quotedAt(
-              `${m.kind}/${resource.name}: '`,
+              `${printedKindOf(m)}/${resource.name}: '`,
               `' is resolved once at startup, so '${chain.join(".")}' does not exist yet — '${read.name}' reports it only while the application is running. Read reported values where the call happens: a step's inputs:, a request's url, a route handler, or a returns: expression.`,
               { resource, filePath, path },
             ),
@@ -500,7 +501,7 @@ export class CelJudge {
             severity: DiagnosticSeverity.Error,
             code: "OBSERVED_STATE_NEVER_RUN",
             source: SOURCE,
-            message: `${m.kind}/${resource.name}: '${startName}' reports '${read.field ?? OBSERVED_STATE_KEY}' only while it is running, and nothing starts it. Add '!ref ${startName}' to a targets: list, or invoke it from a step.`,
+            message: `${printedKindOf(m)}/${resource.name}: '${startName}' reports '${read.field ?? OBSERVED_STATE_KEY}' only while it is running, and nothing starts it. Add '!ref ${startName}' to a targets: list, or invoke it from a step.`,
             data: { resource, filePath, path },
           });
         }
@@ -534,7 +535,7 @@ export class CelJudge {
           severity: DiagnosticSeverity.Error,
           code: "UNKNOWN_ENGINE",
           source: SOURCE,
-          ...quotedAt(`${m.kind}/${resource.name}: no templating engine registered for '!${engineName}' at '`, `'.`, {
+          ...quotedAt(`${printedKindOf(m)}/${resource.name}: no templating engine registered for '!${engineName}' at '`, `'.`, {
             resource,
             filePath,
             path,
@@ -724,7 +725,7 @@ export class CelJudge {
             severity: DiagnosticSeverity.Error,
             code: "FUNCTION_CALL_UNBOUND",
             source: SOURCE,
-            message: `${m.kind}/${resource.name}: ${reason}.`,
+            message: `${printedKindOf(m)}/${resource.name}: ${reason}.`,
             data: { resource, filePath, path },
           });
         }
@@ -756,7 +757,7 @@ export class CelJudge {
             code: "CEL_NONDETERMINISTIC_IN_COMPILE_FIELD",
             source: SOURCE,
             ...quotedAt(
-              `${m.kind}/${resource.name}: '`,
+              `${printedKindOf(m)}/${resource.name}: '`,
               `' is evaluated once at startup, so ${volatile.map((n) => `\`${n}\``).join(", ")} ${volatile.length === 1 ? "is" : "are"} baked in at load and never re-evaluated. Move the expression to a field evaluated per call (x-telo-eval: runtime) if it should change over time.`,
               { resource, filePath, path },
             ),
@@ -774,7 +775,7 @@ export class CelJudge {
           severity: DiagnosticSeverity.Error,
           code: "ACCESSOR_NOT_PLAIN_CHAIN",
           source: SOURCE,
-          message: `${m.kind}/${resource.name}: ${unbound.message}`,
+          message: `${printedKindOf(m)}/${resource.name}: ${unbound.message}`,
           data: { resource, filePath, path },
         });
       }
@@ -799,7 +800,7 @@ export class CelJudge {
               severity: DiagnosticSeverity.Error,
               code: node.location.length === 1 || delegated && node.location[0] === "variables" ? "CEL_UNKNOWN_IDENTIFIER" : "CEL_UNKNOWN_FIELD",
               source: SOURCE,
-              message: `${m.kind}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
+              message: `${printedKindOf(m)}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
               data: { resource, filePath, path },
             };
             namesItsWithholder.add(finding);
@@ -828,7 +829,7 @@ export class CelJudge {
                   code: "CEL_UNKNOWN_IDENTIFIER",
                   source: SOURCE,
                   message:
-                    `${m.kind}/${resource.name}: !${engineName}: reads \`${root}\` as a whole; every value an expression delegated to ` +
+                    `${printedKindOf(m)}/${resource.name}: !${engineName}: reads \`${root}\` as a whole; every value an expression delegated to ` +
                     `'${delegatedTo ?? "its evaluator"}' reads is written into what it is handed, so name ` +
                     (root === "variables" ? "the variable (`variables.<name>`)." : `the member it reads (\`${root}.<member>\`).`),
                   data: { resource, filePath, path },
@@ -842,7 +843,7 @@ export class CelJudge {
                   severity: DiagnosticSeverity.Error,
                   code: "CEL_UNKNOWN_IDENTIFIER",
                   source: SOURCE,
-                  message: `${m.kind}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
+                  message: `${printedKindOf(m)}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
                   data: { resource, filePath, path },
                 };
                 namesItsWithholder.add(finding);
@@ -877,7 +878,7 @@ export class CelJudge {
             severity: DiagnosticSeverity.Error,
             code: "ENGINE_DIAGNOSTIC",
             source: SOURCE,
-            message: `${m.kind}/${resource.name}: !${engineName}: ${f.message}`,
+            message: `${printedKindOf(m)}/${resource.name}: !${engineName}: ${f.message}`,
             data,
           });
         } else {
@@ -891,7 +892,7 @@ export class CelJudge {
             code: f.code,
             source: SOURCE,
             message:
-              `${m.kind}/${resource.name}: !${engineName}: ${f.message}` +
+              `${printedKindOf(m)}/${resource.name}: !${engineName}: ${f.message}` +
               (f.code === "CEL_TYPE_ERROR" ? valueBrandHint(result.readCheckedTypes) : "") +
               (f.code === "CEL_UNKNOWN_IDENTIFIER" ? environmentHint(w.defs, typedEnv, expressions, siteModuleNames, delegatedTo) : "") +
               (f.code === "CEL_UNKNOWN_FIELD"
@@ -977,7 +978,7 @@ function withholderOf(variant: ReferrerVariant | undefined, node: WithheldNode):
       return;
     }
     const m = link.manifest;
-    labels.add(isGeneratedDeclaration(m) ? `the inline ${m.kind}` : `${m.kind}/${String(m.metadata?.name ?? "")}`);
+    labels.add(isGeneratedDeclaration(m) ? `the inline ${m.kind}` : `${printedKindOf(m)}/${String(m.metadata?.name ?? "")}`);
   };
   variant.referrers.forEach(outermost);
   return [...labels].join(", ");
@@ -1026,7 +1027,7 @@ function mergeVariantFindings(
               const data = { ...(finding.data as Record<string, unknown>) };
               delete data.quotedPlace;
               const quoted = quotingPath(
-                `${r.manifest.kind}/${String(r.manifest.metadata?.name ?? "")} at '`,
+                `${printedKindOf(r.manifest)}/${String(r.manifest.metadata?.name ?? "")} at '`,
                 r.path,
                 `': ${finding.message}`,
                 r.path,

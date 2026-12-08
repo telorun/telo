@@ -1,0 +1,6 @@
+units:
+  kernel: Fixed
+body: "Running Telo from a source checkout no longer reuses an analysis verdict or a
+  parsed manifest after Telo's own code is edited: the caches under `.telo/cache` are
+  now also keyed by the code of the linked Telo packages, not only by their versions,
+  which a checkout never changes."

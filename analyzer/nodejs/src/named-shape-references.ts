@@ -41,6 +41,7 @@ import type { ScopeSite } from "./scope-address.js";
 import { resolveReference, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { withQuotedPath } from "./quoted-place.js";
+import { printedKindFor, printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
@@ -251,9 +252,9 @@ function instanceSignatureHalves(
 /** A contract, signature or named shape naming a declaration that holds no
  *  named shape — the kernel's `ERR_REFERENCE_KIND_MISMATCH` says the same of a
  *  contract and a signature. */
-function notShapeMessage(label: string, at: string, source: string, found: ResourceManifest): string {
+function notShapeMessage(label: string, at: string, source: string, found: ResourceManifest, reader: ResourceManifest): string {
   return (
-    `${label}: '${at}' names '${source}', a ${String(found.kind)}, which is not a named shape, so it ` +
+    `${label}: '${at}' names '${source}', a ${printedKindFor(reader, found)}, which is not a named shape, so it ` +
     `constrains nothing. Reference a \`Telo.JsonSchema\` or another named shape, or write the schema inline.`
   );
 }
@@ -295,7 +296,7 @@ export function namedShapeReferenceFinding(
     (m.metadata as { module?: string } | undefined)?.module ?? (isModuleKind(m.kind) ? (m.metadata?.name as string | undefined) : undefined);
   const filePath = (m.metadata as { source?: string } | undefined)?.source;
   const resource = { kind: m.kind, name };
-  const label = `${m.kind}/${name}`;
+  const label = `${printedKindOf(m)}/${name}`;
   const within = scopeReadAt(m);
   const error = (code: string, message: string, path: string): AnalysisDiagnostic => ({
     severity: DiagnosticSeverity.Error,
@@ -337,7 +338,7 @@ export function namedShapeReferenceFinding(
       const found = shapeReferent(target, ownModule, within, moduleScope, scope);
       if (found && (declaresShape(found, scope) || (site.form === "shapeRef" && !atSchemaPosition(site.keys)))) return undefined;
       if (found) {
-        const refused = error("REFERENCE_KIND_MISMATCH", notShapeMessage(label, site.path, source, found), site.path);
+        const refused = error("REFERENCE_KIND_MISMATCH", notShapeMessage(label, site.path, source, found, m), site.path);
         return site.form === "contractRef" ? refused : withQuotedPath(refused, site.path);
       }
     }
@@ -366,7 +367,7 @@ export function namedShapeReferenceFinding(
   if (named === undefined) return undefined;
   const found = shapeReferent(isResolvedReference(value) ? value : { name: named }, ownModule, within, moduleScope, scope);
   if (found && (!isKindDocument(m) || declaresShape(found, scope))) return undefined;
-  if (found) return error("REFERENCE_KIND_MISMATCH", notShapeMessage(label, site.path, named, found), site.path);
+  if (found) return error("REFERENCE_KIND_MISMATCH", notShapeMessage(label, site.path, named, found, m), site.path);
   return error(
     "CONTRACT_TYPE_NOT_FOUND",
     `${label}: \`${site.path}\` names the type '${named}', which is not declared ` +

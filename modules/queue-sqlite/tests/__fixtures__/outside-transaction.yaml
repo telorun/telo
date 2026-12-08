@@ -1,13 +1,8 @@
 # The transactional enqueue as a boot target: nothing encloses `targets:`, so no
 # transaction is open on the queue's connection.
 kind: Telo.Application
-metadata:
-  name: EnqueueOutsideTransaction
-  version: 1.0.0
-imports:
-  QueueSql: ../../../queue-sql
-  Queue: ../..
-  SQLite: ../../../sqlite
+metadata: { name: EnqueueOutsideTransaction, version: 1.0.0 }
+imports: { QueueSql: ../../../queue-sql, Queue: ../.., SQLite: ../../../sqlite }
 targets:
   - !ref appSchema
   - invoke: !ref enqueue
@@ -35,11 +30,8 @@ name: jobs
 retention: 1h
 messageType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      n: { type: integer }
+  schema: { type: object, properties: { n: { type: integer } } }
 ---
-kind: QueueSql.Enqueue
+kind: QueueSql.TransactionalEnqueue
 metadata: { name: enqueue }
 queue: !ref jobs

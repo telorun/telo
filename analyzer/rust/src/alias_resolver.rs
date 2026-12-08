@@ -91,6 +91,17 @@ impl AliasResolver {
         }
     }
 
+    /// `canonical` as this scope spells it: through the first import, in registration order,
+    /// that resolves it — `None` when no import reaches it.
+    pub fn spell_kind(&self, canonical: &str) -> Option<String> {
+        let (_, name) = canonical.rsplit_once('.')?;
+        self.import_aliases
+            .keys()
+            .filter(|alias| !self.ungated.contains(*alias))
+            .map(|alias| format!("{alias}.{name}"))
+            .find(|spelled| self.resolve_kind(spelled).as_deref() == Some(canonical))
+    }
+
     pub fn has_alias(&self, alias: &str) -> bool {
         self.import_aliases.contains_key(alias)
     }

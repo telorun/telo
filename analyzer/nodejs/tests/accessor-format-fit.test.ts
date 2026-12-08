@@ -79,20 +79,20 @@ ${content}
 describe("format-aware accessor slot fit", () => {
   it("refuses a string with no format where the field takes one", async () => {
     expect(typeErrors(await analyze(show(`  at: !path "data.title"`)))).toEqual([
-      "content.at: Self.Show/page: 'content.at': 'data.title' is a string with no format; the field takes a string of format date-time.",
+      "content.at: Self.Show (Fmt.Show)/page: 'content.at': 'data.title' is a string with no format; the field takes a string of format date-time.",
     ]);
   });
 
   it("refuses a string of a format the field does not take", async () => {
     expect(typeErrors(await analyze(show(`  at: !path "data.email"`)))).toEqual([
-      "content.at: Self.Show/page: 'content.at': 'data.email' is a string of format email; the field takes a string of format date-time.",
+      "content.at: Self.Show (Fmt.Show)/page: 'content.at': 'data.email' is a string of format email; the field takes a string of format date-time.",
     ]);
   });
 
   it("admits a matching format, ignoring a null branch of the source", async () => {
     expect(typeErrors(await analyze(show(`  since: !path "data.maybeStamp"`)))).toEqual([]);
     expect(typeErrors(await analyze(show(`  since: !path "data.maybeTitle"`)))).toEqual([
-      "content.since: Self.Show/page: 'content.since': 'data.maybeTitle' is a string with no format; the field takes a string of format date-time.",
+      "content.since: Self.Show (Fmt.Show)/page: 'content.since': 'data.maybeTitle' is a string with no format; the field takes a string of format date-time.",
     ]);
   });
 
@@ -100,7 +100,7 @@ describe("format-aware accessor slot fit", () => {
     expect(typeErrors(await analyze(show(`  when: !path "data.day"`)))).toEqual([]);
     expect(typeErrors(await analyze(show(`  when: !path "data.stamp"`)))).toEqual([]);
     expect(typeErrors(await analyze(show(`  when: !path "data.email"`)))).toEqual([
-      "content.when: Self.Show/page: 'content.when': 'data.email' is a string of format email; the field takes a string of format date or date-time.",
+      "content.when: Self.Show (Fmt.Show)/page: 'content.when': 'data.email' is a string of format email; the field takes a string of format date or date-time.",
     ]);
   });
 
@@ -148,9 +148,9 @@ steps: []
 `);
     // Reported in source order; with no position table, by path text.
     expect(typeErrors(diagnostics)).toEqual([
-      "at: Self.Box/boxed: 'at' is forwarded into the Self.Show entry 'shown' as 'content.at', which checks it as its own field — 'at': 'data.title' is a string with no format; the field takes a string of format date-time.",
+      "at: Self.Box (Fmt.Box)/boxed: 'at' is forwarded into the Self.Show (Fmt.Show) entry 'shown' as 'content.at', which checks it as its own field — 'at': 'data.title' is a string with no format; the field takes a string of format date-time.",
       "resources[0].content.when: Telo.Definition/Box: 'resources[0].content.when': 'data.title' is a string with no format; the field takes a string of format date or date-time.",
-      "with[0].content.at: Self.Show/member: 'content.at': 'data.title' is a string with no format; the field takes a string of format date-time.",
+      "with[0].content.at: Self.Show (Fmt.Show)/member: 'content.at': 'data.title' is a string with no format; the field takes a string of format date-time.",
     ]);
   });
 });

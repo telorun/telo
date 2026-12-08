@@ -24,10 +24,10 @@ The test plays the model's side of the loop against a stand-in for the API, so i
 
 ## How it works
 
-The handler mints a document id, then invokes one `Ai.Agent` with the id and the request in its prompt. The agent has two tools:
+The handler mints a document id, then invokes one `OpenAI.Agent` with the id and the request in its prompt. The agent has two tools:
 
 - `draw` renders the shapes onto a blank 1024×768 canvas, saves the PNG under the document id, and returns the image straight back to the model as an image tool result. The model looks at what it drew and adjusts.
-- `validate` re-renders the same shapes and has `critic`, a separate `Ai.Text` shown the image and the original request, reply `PASS` or `FAIL` with concrete fixes. The agent may only finish on `PASS`.
+- `validate` re-renders the same shapes and has `critic`, a separate `OpenAI.Text` shown the image and the original request, reply `PASS` or `FAIL` with concrete fixes. The agent may only finish on `PASS`.
 
 The model only ever passes the document id and the shape list; the bytes never ride through it. The drawings directory is served at `/drawings`, so once the agent converges the handler returns that link. The vision model declares `accepts` for `image/png`: without it the model takes text only and the image result would be refused. If the agent cannot converge within `maxSteps`, the route answers 502 with the error code.
 

@@ -23,6 +23,10 @@ The contract, how failures are classified and how to test with the capture pair:
 [docs/transports.md](docs/transports.md). A provider ships as its
 own module extending `Sms.Transport`.
 
+## Shapes
+
+The contract's shapes are exported, so a library or application types a message without restating it: `Sms.Message` (the contract's input), `Sms.SendResult` (its output) and `Sms.PhoneNumber` (an E.164 number). A transport module that re-exports this contract brings them under its own alias.
+
 ## Example
 
 ```yaml

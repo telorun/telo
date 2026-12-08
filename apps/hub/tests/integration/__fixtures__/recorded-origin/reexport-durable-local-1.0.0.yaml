@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata: { name: DurableLocal, version: 1.0.0, description: Runs durable workflows in process. }
+imports:
+  Durable: { source: "oci://example.test/durable@1.0.0", reexport: true }
+exports: { kinds: [Workflow] }
+---
+kind: Telo.Definition
+metadata: { name: Workflow, description: A workflow run in this process. }
+capability: Telo.Runnable
+schema: { type: object }

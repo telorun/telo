@@ -24,14 +24,14 @@ metadata: { name: wrongPairing }
 source: ./__fixtures__/wrong-pairing.yaml
 expect:
   errors:
-    - { code: REFERENCE_KIND_MISMATCH, message: "Http.Api/resetRoutes: reference at 'routes[4].handler.tokens' → 'OneTime.Links' (resolved: 'OneTime.Links') does not match required 'OneTime.Codes'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Http.Api (HttpServer.Api)/resetRoutes: reference at 'routes[4].handler.tokens' → 'OneTime.Links' does not match required 'OneTime.Codes'" }
 ---
 kind: Assert.Manifest
 metadata: { name: dataMissing }
 source: ./__fixtures__/data-missing.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Http.Api/resetRoutes: inputs at 'routes[0].handler.steps[0].inputs.data' do not satisfy the inline OneTime.Issue's declared inputType: /data is missing required property 'returnTo'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Http.Api (HttpServer.Api)/resetRoutes: inputs at 'routes[0].handler.steps[0].inputs.data' do not satisfy the inline OneTime.Issue's declared inputType: /data is missing required property 'returnTo'" }
 ---
 kind: Assert.Manifest
 metadata: { name: nameDuplicate }

@@ -31,7 +31,7 @@ A handler failure leaves the emit as `ERR_DOMAIN_EVENT_HANDLER_FAILED` with `dat
 
 - **A handler holds the emitter's transaction open while it runs.** External I/O (sending an email, calling an API) goes through the outbox — see [work after commit](after-commit.md) — never inside a handler.
 - **A handler whose target requires a zone holds every emit of its event to it**, a test invoking `Domain.Emit` directly included. `telo check` reports an emit outside the zone as `ZONE_REQUIREMENT_UNSATISFIED`, naming the path through the emit. Such a test wraps the emit in a `Sql.Transaction`.
-- **A handler that must be atomic with the emitter uses a target that requires the transaction**, as `QueueSql.Enqueue` does. A plain `Sql.Command` joins a transaction when one is open and is not checked.
+- **A handler that must be atomic with the emitter uses a target that requires the transaction**, as `QueueSql.TransactionalEnqueue` does. A plain `Sql.Command` joins a transaction when one is open and is not checked.
 
 ## What `telo check` sees
 

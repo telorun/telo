@@ -18,6 +18,7 @@ import { isKindDocument } from "./kind-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
 import {
   fieldSupplyFindings,
+  quotedNeedType,
   fulfilmentValueFindings,
   wholeForwardRefusals,
   type ForwardedNeed,
@@ -32,6 +33,7 @@ import { declaringScopeOf, isScopeMemberDeclaration, scopeMemberOf } from "./sco
 import { MANIFEST_READING, ScopedNameResolver } from "./scoped-name-resolver.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { declaredInputFindings } from "./validate-import-inputs.js";
+import { printedKindOf, quoteKind } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -139,7 +141,7 @@ export function validateApplicationInputs(
     const record = file ? records[file]?.[source] : undefined;
     if (!record) return;
     const extracted = (node.metadata as { xTeloOrigin?: unknown } | undefined)?.xTeloOrigin !== undefined;
-    const label = extracted ? `the inline ${node.kind}` : `${node.kind}/${String(node.metadata?.name)}`;
+    const label = extracted ? `the inline ${printedKindOf(node)}` : `${printedKindOf(node)}/${String(node.metadata?.name)}`;
     const at = (path: string) => (prefix ? `${prefix}.${path}` : path);
     const report = (code: string, message: string, path: string, fix?: unknown, quotedPlace?: unknown) =>
       out.push({
@@ -213,7 +215,7 @@ export function validateApplicationInputs(
         if (!supplied.type || !scope.needType(supplied.type)) {
           report(
             "REFERENCE_KIND_MISMATCH",
-            `${label}: need '${key}' is need type '${need.type}', and '${written}' is ` +
+            `${label}: need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
               `'${supplied.kind}', which is no need or fulfilment. A need is supplied by a need or ` +
               `fulfilment of its own type, or a map of its fields.`,
             path,
@@ -223,8 +225,8 @@ export function validateApplicationInputs(
         if (supplied.type !== need.type) {
           report(
             "REFERENCE_KIND_MISMATCH",
-            `${label}: need '${key}' is need type '${need.type}', and '${written}' is ` +
-              `'${supplied.kind}' (resolved: '${supplied.type}'). A need is supplied by a need or ` +
+            `${label}: need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
+              `${quoteKind(supplied.type, undefined, supplied.kind)}. A need is supplied by a need or ` +
               `fulfilment of its own type.`,
             path,
           );
@@ -239,6 +241,7 @@ export function validateApplicationInputs(
             path,
             need.parameters,
             written,
+            quotedNeedType(need),
           )) {
             report(finding.code, finding.message, finding.path);
           }
@@ -253,7 +256,7 @@ export function validateApplicationInputs(
         return;
       }
       if (!wants("fed") || !isPlainObject(value) || !shape || !need.type) return;
-      for (const finding of fieldSupplyFindings(value, shape, `${label}: need '${key}'`, need.type, path, need.parameters)) {
+      for (const finding of fieldSupplyFindings(value, shape, `${label}: need '${key}'`, need.type, path, need.parameters, undefined, quotedNeedType(need))) {
         report(finding.code, finding.message, finding.path);
       }
     }

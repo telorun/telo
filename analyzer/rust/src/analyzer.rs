@@ -2,12 +2,14 @@
 //! `../../nodejs/src/analyzer.ts` this analyzer has: the declared runtime requirements of the
 //! entry's module documents and of every library its imports reach (`validate_requires`), the
 //! graph's registration (`graph_registration`, once per analysed root) with an alias repeated in
-//! one module scope and the capability roster over every kind document it registers (a
+//! one module scope, a name two of the entry library's `reexport: true` imports both bring, and
+//! the capability roster over every kind document it registers (a
 //! dependency's reported at the entry's import reaching it), the entry module's reference forms
 //! read through the registry, its own name, and a plain
 //! string left holding `${{` — the entry's own, and an imported library's at the entry's import
 //! reaching it, and the module documents' own blocks (`native:`, `sources:`, a library's
-//! `variables:` / `exports:`, the placement of file embeds), and the schemas a module input
+//! `variables:` / `exports:`, the placement of file embeds, `reexport` on an Application's
+//! import), and the schemas a module input
 //! or a kind document declares that recurse in place (a dependency's at the entry's import), and
 //! what each top-level declaration of the entry module says by its `kind:` — Node's
 //! `declarationKindFindings` — with a named type colliding with a kind's schema id and, for a
@@ -52,6 +54,7 @@ use crate::definition_kind_map::canonical_type_schema_id;
 use crate::deprecation::read_deprecation;
 use crate::extends_resolution::inherited_capability;
 use crate::graph_registration::RegisteredGraph;
+use crate::kind_spelling::{printed_kind_in, quote_kind, quote_kind_in, quoted_kind_in, with_kind_scopes, KindScopes};
 use crate::inline_imports::IMPORT;
 use crate::instantiable_kind::user_facing_implementations_of;
 use crate::kind_suggest::compute_suggest_kind;
@@ -78,8 +81,9 @@ use crate::validate_reference_forms::validate_reference_forms;
 use crate::validate_include_placement::validate_include_placement;
 use crate::validate_input_defaults::validate_input_defaults;
 use crate::validate_library_blocks::library_block_diagnostics;
+use crate::reexport_selection::application_reexport_diagnostics;
 use crate::validate_native_entries::validate_native_entries;
-use crate::validate_requires::{judge_requires, SourcedDocument, ValidateRequiresOptions};
+use crate::validate_requires::{judge_requires, SourcedDocument, UndecidedModule, ValidateRequiresOptions};
 use crate::validate_source_entries::validate_source_entries;
 
 /// What an analysis of a graph found: its diagnostics, and each module the requires gate left
@@ -106,23 +110,47 @@ pub fn analysis(graph: &LoadedGraph) -> Analysis {
         &requires_gate_input(&documents, graph),
         &ValidateRequiresOptions { entry_modules: Some(&root_modules), ..Default::default() },
     );
-    let mut diagnostics = judgement.diagnostics;
+    let diagnostics = judgement.diagnostics;
     let unreadable_files = files_of_unreadable_modules(&documents, &diagnostics);
     let registered = register_loaded_graph(graph);
     let registration = &registered.registration;
-    // An alias repeated in one module scope is the registration's, judged once.
+    let scopes = KindScopes {
+        aliases: registration.aliases.clone(),
+        aliases_by_module: registration.aliases_by_module.clone(),
+        root_modules: registration.root_modules.clone(),
+    };
+    let undecided = judgement.undecided;
+    with_kind_scopes(scopes, || {
+        registered_analysis(graph, &documents, &root_modules, &registered, diagnostics, undecided, unreadable_files)
+    })
+}
+
+/// [`analysis`] once the graph is registered, inside the analysis's kind scopes.
+fn registered_analysis(
+    graph: &LoadedGraph,
+    documents: &[SourcedDocument],
+    root_modules: &HashSet<String>,
+    registered: &RegisteredGraph,
+    mut diagnostics: Vec<AnalysisDiagnostic>,
+    undecided: Vec<UndecidedModule>,
+    unreadable_files: HashSet<String>,
+) -> Analysis {
+    let registration = &registered.registration;
+    // An alias repeated in one module scope, and a name two `reexport: true` imports both bring,
+    // are the registration's, judged once.
     diagnostics.extend(registration.duplicate_aliases.iter().cloned());
+    diagnostics.extend(registration.reexport_duplicates.iter().cloned());
     diagnostics.extend(capability_diagnostics(graph, registration));
     diagnostics.extend(validate_reference_forms(graph, registration));
-    diagnostics.extend(declaration_kind_findings(graph, &registered));
+    diagnostics.extend(declaration_kind_findings(graph, registered));
     diagnostics.extend(duplicate_schema_id_findings(graph, registration));
     diagnostics.extend(validate_identifier_names(graph));
     diagnostics.extend(validate_untagged_interpolation(graph));
     // The module documents' own blocks, in Node's order: native files, staged sources, the
     // inputs' defaults, the placement of file embeds, a library's variable and export blocks.
-    diagnostics.extend(validate_native_entries(&documents, Some(&root_modules)));
-    diagnostics.extend(validate_source_entries(&documents, Some(&root_modules)));
-    diagnostics.extend(validate_input_defaults(&documents, &root_modules));
+    diagnostics.extend(validate_native_entries(documents, Some(root_modules)));
+    diagnostics.extend(validate_source_entries(documents, Some(root_modules)));
+    diagnostics.extend(validate_input_defaults(documents, root_modules));
     diagnostics.extend(module_input_cycle_diagnostics(graph));
     let kinds: Vec<KindDocument> = registration
         .definitions
@@ -131,11 +159,12 @@ pub fn analysis(graph: &LoadedGraph) -> Analysis {
         .collect();
     let kind_scope = KindDocumentScope { defs: &registration.registry, aliases: &registration.aliases, root_modules: &registration.root_modules };
     diagnostics.extend(kind_document_findings(graph, &kinds, &kind_scope));
-    diagnostics.extend(validate_include_placement(&documents));
-    diagnostics.extend(library_block_diagnostics(&documents));
+    diagnostics.extend(validate_include_placement(documents));
+    diagnostics.extend(library_block_diagnostics(documents));
+    diagnostics.extend(application_reexport_diagnostics(documents));
     let refusals = unreadable_module_refusals(unreadable_files);
     let placement = Placement::new(PlacementWorld { refusals: Some(&refusals) });
-    let (placed, undecided) = hold_undecided(placement.place(diagnostics), &documents, judgement.undecided);
+    let (placed, undecided) = hold_undecided(placement.place(diagnostics), documents, undecided);
     let order = FindingOrder::new(graph);
     Analysis {
         diagnostics: order.sort(finish_findings(placed)),
@@ -189,7 +218,7 @@ fn capability_diagnostics(graph: &LoadedGraph, registration: &DefinitionRegistra
 fn capability_diagnostic(registered: &RegisteredDefinition, problem: &CapabilityProblem, reach: &ImportReach) -> AnalysisDiagnostic {
     let kind = kind_of(registered.manifest).unwrap_or_default();
     let name = name_of(registered.manifest).unwrap_or_default();
-    let message = format!("{kind} '{name}': {}", problem.message);
+    let message = format!("{} '{name}': {}", printed_kind_in(kind, registered.module), problem.message);
     let written = DiagnosticData {
         resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
         file_path: Some(registered.source.to_string()),
@@ -393,7 +422,7 @@ fn nesting_diagnostic(declaration: &EntryDeclaration, place: &str, error: &str) 
     let name = name_of(declaration.manifest).unwrap_or_default();
     AnalysisDiagnostic::error(
         SCHEMA_NESTING_EXCEEDED,
-        schema_nesting_exceeded_message(&format!("{kind}/{name}"), place, ValidationUnfinished::of(error)),
+        schema_nesting_exceeded_message(&format!("{}/{name}", printed_kind_in(kind, None)), place, ValidationUnfinished::of(error)),
         DiagnosticData {
             resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
             file_path: Some(declaration.source.to_string()),
@@ -439,7 +468,7 @@ fn own_schema_checks(declaration: &EntryDeclaration, declared: &DeclaredDefiniti
         Err(_) => return Vec::new(),
     };
     let name = name_of(m).unwrap_or_default();
-    let label = format!("{kind}/{name}: ");
+    let label = format!("{}/{name}: ", printed_kind_in(kind, None));
     let mut out = Vec::new();
     for issue in issues {
         if raised_above_stand_in(&issue, &stand_ins) {
@@ -503,10 +532,11 @@ fn declaration_kind_finding(
         DeclaredDefinition::Gated { module, exported } => {
             let suffix = kind.split_once('.').map_or(kind, |(_, suffix)| suffix);
             let exported = if exported.is_empty() { "(none)".to_string() } else { exported.join(", ") };
+            let quoted = quote_kind(&format!("{module}.{suffix}"), None, Some(kind));
             Some(AnalysisDiagnostic::error(
                 "KIND_NOT_EXPORTED",
                 format!(
-                    "Kind '{kind}' is not exported by module '{module}'. Add '{suffix}' to that module's exports.kinds to make it importable. Exported kinds: {exported}."
+                    "Kind {quoted} is not exported by module '{module}'. Add '{suffix}' to that module's exports.kinds to make it importable. Exported kinds: {exported}."
                 ),
                 at_kind(),
             ))
@@ -556,7 +586,7 @@ fn declaration_kind_finding(
         DeclaredDefinition::NotInstantiable { resolved_kind, scope_resolver, .. } => {
             let canonical = resolved_kind.as_deref().unwrap_or(kind);
             let implementations = user_facing_implementations_of(canonical, scope_resolver.unwrap_or(scope.aliases), scope.defs);
-            let kind_info = if canonical != kind { format!("'{kind}' (resolved to '{canonical}')") } else { format!("'{kind}'") };
+            let kind_info = quote_kind(canonical, None, Some(kind));
             let hint = if implementations.is_empty() {
                 "no concrete implementations are registered — import a module that provides one".to_string()
             } else {
@@ -574,20 +604,20 @@ fn declaration_kind_finding(
             if own_module.as_deref().is_some_and(|module| !scope.root_modules.contains(module)) {
                 return None;
             }
-            // Quoted canonically: `Self.Thing` means nothing where the warning lands.
+            // Resolved in the declaring library's scope, then spelled for the file the warning
+            // lands in: `Self.Thing` means nothing there.
             let declaring = scope_resolver_for_module(definition.module(), scope.root_modules, scope.aliases_by_module)
                 .unwrap_or(scope.aliases);
-            let replacement = deprecation
-                .replaced_by
-                .as_deref()
-                .map(|replaced_by| declaring.resolve_kind(replaced_by).unwrap_or_else(|| replaced_by.to_string()));
-            let instead = replacement.map(|replacement| format!(" Use '{replacement}' instead.")).unwrap_or_default();
+            let replacement = deprecation.replaced_by.as_deref().map(|replaced_by| {
+                quote_kind_in(&declaring.resolve_kind(replaced_by).unwrap_or_else(|| replaced_by.to_string()), declaration.module)
+            });
+            let instead = replacement.map(|replacement| format!(" Use {replacement} instead.")).unwrap_or_default();
             Some(AnalysisDiagnostic {
                 range: None,
                 severity: Some(DiagnosticSeverity::Warning),
                 code: Some("DEPRECATED_KIND".to_string()),
                 source: Some(ANALYZER_SOURCE.to_string()),
-                message: format!("Kind '{kind}' is deprecated: {}{instead}", deprecation.reason),
+                message: format!("Kind {} is deprecated: {}{instead}", quoted_kind_in(kind, declaration.module), deprecation.reason),
                 tags: Some(vec![DiagnosticTag::Deprecated]),
                 data: Some(at_kind()),
             })
@@ -679,7 +709,7 @@ mod tests {
         let app = "kind: Telo.Application\nmetadata: { name: App }\nimports: { Lib: ../lib }\n---\nkind: Lib.Gone\nmetadata: { name: gone }\n---\nkind: Lib.Blank\nmetadata: { name: blank }\n---\nkind: Lib.Flag\nmetadata: { name: flag }\n";
         let found = findings(&[("/app/telo.yaml", app), ("/lib/telo.yaml", DEPRECATED_LIB)], "DEPRECATED_KIND");
         let [warning] = found.as_slice() else { panic!("{found:?}") };
-        assert_eq!(warning.message, "Kind 'Lib.Gone' is deprecated: Superseded. Use 'Absent.Thing' instead.");
+        assert_eq!(warning.message, "Kind 'Lib.Gone' (LegacyLib.Gone) is deprecated: Superseded. Use 'Absent.Thing' instead.");
         assert_eq!((warning.severity, warning.tags.as_deref()), (Some(DiagnosticSeverity::Warning), Some(&[DiagnosticTag::Deprecated][..])));
     }
 
@@ -695,6 +725,45 @@ mod tests {
         );
         let data = duplicate.data.as_ref().unwrap();
         assert_eq!((data.resource.as_ref().map(|r| r.kind.as_str()), data.path.as_deref()), (Some("Telo.JsonSchema"), Some("metadata.name")));
+    }
+
+    const STORE_CONTRACT: &str = "kind: Telo.Library\nmetadata: { name: AcmeStore }\nexports: { kinds: [Store, Put] }\n---\nkind: Telo.Abstract\nmetadata: { name: Store }\ncapability: Telo.Invocable\n---\nkind: Telo.Definition\nmetadata: { name: Put }\ncapability: Telo.Invocable\nschema: { type: object, properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } } }\n";
+    const STORE_BACKEND: &str = "kind: Telo.Library\nmetadata: { name: AcmeMemory }\nimports: { Store: { source: ../contract, reexport: true } }\nexports: { kinds: [MemoryStore] }\n---\nkind: Telo.Definition\nmetadata: { name: MemoryStore }\ncapability: Telo.Invocable\nextends: Store.Store\n";
+
+    /// A kind a marked import brings resolves under the importing library's alias, past its
+    /// `exports.kinds` gate.
+    #[test]
+    fn resolves_a_kind_a_marked_import_brings_under_the_librarys_alias() {
+        let app = "kind: Telo.Application\nmetadata: { name: App }\nimports: { Memory: ../backend }\n---\nkind: Memory.Put\nmetadata: { name: put }\n";
+        let files = [("/app/telo.yaml", app), ("/backend/telo.yaml", STORE_BACKEND), ("/contract/telo.yaml", STORE_CONTRACT)];
+        assert_eq!(messages(&files, "UNDEFINED_KIND"), Vec::<String>::new());
+        assert_eq!(messages(&files, "KIND_NOT_EXPORTED"), Vec::<String>::new());
+    }
+
+    /// A name two marked imports both bring is refused at the later import, naming both owners.
+    #[test]
+    fn refuses_a_name_two_marked_imports_bring_at_the_later_one() {
+        let outbox = "kind: Telo.Library\nmetadata: { name: AcmeOutbox }\nexports: { kinds: [Log, Put] }\n---\nkind: Telo.Abstract\nmetadata: { name: Log }\ncapability: Telo.Invocable\n---\nkind: Telo.Definition\nmetadata: { name: Put }\ncapability: Telo.Invocable\nschema: { type: object, properties: { log: { x-telo-ref: { kind: Self.Log, use: dependency } } } }\n";
+        let library = "kind: Telo.Library\nmetadata: { name: AcmeBoth }\nimports:\n  Store: { source: ../contract, reexport: true }\n  Outbox: { source: ../outbox, reexport: true }\n---\nkind: Telo.Definition\nmetadata: { name: MemoryStore }\ncapability: Telo.Invocable\nextends: Store.Store\n---\nkind: Telo.Definition\nmetadata: { name: MemoryLog }\ncapability: Telo.Invocable\nextends: Outbox.Log\n";
+        let found = findings(&[("/app/telo.yaml", library), ("/contract/telo.yaml", STORE_CONTRACT), ("/outbox/telo.yaml", outbox)], "EXPORT_KIND_DUPLICATE");
+        let [duplicate] = found.as_slice() else { panic!("{found:?}") };
+        assert_eq!(
+            duplicate.message,
+            "Telo.Library imports.Outbox: 'Put' is re-exported from both AcmeStore (import Store) and AcmeOutbox (import Outbox). An importer names a kind by its exported name alone, so each name is exported once — remove 'reexport: true' from one of the imports, or rename one of the two."
+        );
+        let data = duplicate.data.as_ref().unwrap();
+        assert_eq!((data.file_path.as_deref(), data.path.as_deref()), (Some("/app/telo.yaml"), Some("imports.Outbox")));
+    }
+
+    /// An Application exports nothing, so its import takes no `reexport` key.
+    #[test]
+    fn refuses_reexport_on_an_application_import() {
+        let app = "kind: Telo.Application\nmetadata: { name: App }\nimports: { Memory: { source: ../backend, reexport: true } }\n";
+        let files = [("/app/telo.yaml", app), ("/backend/telo.yaml", STORE_BACKEND), ("/contract/telo.yaml", STORE_CONTRACT)];
+        let found = findings(&files, "SCHEMA_VIOLATION");
+        let [violation] = found.as_slice() else { panic!("{found:?}") };
+        assert_eq!(violation.message, "imports.Memory: property 'reexport' is not allowed on an Application import");
+        assert_eq!(violation.data.as_ref().unwrap().path.as_deref(), Some("imports.Memory.reexport"));
     }
 
     /// A kind a definition declares with neither a schema nor a parent claims no id.

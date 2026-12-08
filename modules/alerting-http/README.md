@@ -9,10 +9,15 @@ any server that speaks it.
 - `AlertingHttp.Manager` — an `Alerting.Manager` reached over that API, whether
   the server is Telo or a real Alertmanager: see [docs/manager.md](docs/manager.md).
 
-One import also gives the operations of [`alerting`](https://hub.telo.run/module/oci/ghcr.io/telorun/alerting/)
-(`PostAlerts`, `ListAlerts`, `ListAlertGroups`, `Silence`, `ExpireSilence`,
-`ListSilences`, `Acknowledge`, `Unacknowledge`) and its `PostableAlert` and
-`Matcher` instances, so an alert front end needs one import.
+Its import of [`alerting`](https://hub.telo.run/module/oci/ghcr.io/telorun/alerting/)
+is marked `reexport: true`, so one import also gives the operations a manager
+takes (`PostAlerts`, `ListAlerts`, `ListAlertGroups`, `Silence`,
+`ExpireSilence`, `ListSilences`, `Acknowledge`, `Unacknowledge`), the
+`PostableAlert` and `Matcher` shapes and the events those operations announce
+(`AlertFired`, `AlertResolved`, `AlertAcknowledged`, `SilenceCreated`,
+`SilenceExpired`): an alert front end needs one import. `Dispatcher` and
+`ListNotifications` take a stored manager, which a remote one is not, so they
+are not among them.
 
 ```yaml
 imports:

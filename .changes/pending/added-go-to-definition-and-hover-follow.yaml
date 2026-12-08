@@ -1,0 +1,4 @@
+units:
+  packages/ide-support: Added
+body: "Go-to-definition and hover follow the kinds and shapes a library re-exports
+  through an import marked `reexport: true`."

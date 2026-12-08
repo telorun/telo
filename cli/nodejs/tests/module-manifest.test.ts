@@ -77,7 +77,96 @@ const CONFIGURATIONS = path.resolve(
   "../../../tests/__fixtures__/configurations",
 );
 
+const REEXPORT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../tests/__fixtures__/reexport",
+);
+
+/** The payload of a library on disk, its import closure loaded as the command loads it. */
+async function libraryPayload(file: string) {
+  const text = fs.readFileSync(file, "utf8");
+  return buildManifestJsonPayload(file, text, log, NOT_ANALYSED);
+}
+
 describe("buildManifestJsonPayload", () => {
+  it("lists a library's computed re-exports with the module declaring each", async () => {
+    const payload = await libraryPayload(path.join(REEXPORT, "backend/telo.yaml"));
+
+    expect(payload!.reexports).toEqual([
+      { name: "Put", list: "kinds", owner: { ref: "../contract", name: "AcmeStore", version: "1.0.0" } },
+      { name: "Item", list: "resources", owner: { ref: "../contract", name: "AcmeStore", version: "1.0.0" } },
+    ]);
+  });
+
+  it("lists a hand-written Alias.Name export as a re-export", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-module-manifest-"));
+    temporary.push(dir);
+    const file = path.join(dir, "telo.yaml");
+    fs.writeFileSync(
+      file,
+      `kind: Telo.Library\nmetadata: { name: Wrapper, version: 0.1.0 }\nimports: { Store: ${path.join(REEXPORT, "contract")} }\nexports: { kinds: [Store.Put], resources: [Store.Item] }\n`,
+    );
+
+    const payload = await libraryPayload(file);
+
+    expect(payload!.reexports!.map((e) => `${e.list}:${e.name}:${e.owner.name}`)).toEqual([
+      "kinds:Put:AcmeStore",
+      "resources:Item:AcmeStore",
+    ]);
+  });
+
+  it("names the module declaring a kind, not a hop declaring a shape of the same name", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-module-manifest-"));
+    temporary.push(dir);
+    const write = (name: string, text: string) => {
+      fs.mkdirSync(path.join(dir, name), { recursive: true });
+      fs.writeFileSync(path.join(dir, name, "telo.yaml"), text);
+    };
+    write(
+      "base",
+      "kind: Telo.Library\nmetadata: { name: AcmeBase, version: 1.0.0 }\nexports: { kinds: [Thing] }\n---\nkind: Telo.Definition\nmetadata: { name: Thing }\ncapability: Telo.Invocable\nschema: { type: object }\n",
+    );
+    write(
+      "hop",
+      "kind: Telo.Library\nmetadata: { name: AcmeHop, version: 1.0.0 }\nimports: { Base: ../base }\nexports: { kinds: [Base.Thing], resources: [Thing] }\n---\nkind: Telo.JsonSchema\nmetadata: { name: Thing }\nschema: { type: object }\n",
+    );
+    write(
+      "top",
+      "kind: Telo.Library\nmetadata: { name: AcmeTop, version: 1.0.0 }\nimports: { Hop: ../hop }\nexports: { kinds: [Hop.Thing] }\n",
+    );
+
+    const payload = await libraryPayload(path.join(dir, "top", "telo.yaml"));
+
+    expect(payload!.reexports).toEqual([
+      { name: "Thing", list: "kinds", owner: { ref: "../base", name: "AcmeBase", version: "1.0.0" } },
+    ]);
+  });
+
+  it("reports an empty list for a library re-exporting nothing and none for an Application", async () => {
+    expect((await libraryPayload(path.join(REEXPORT, "contract/telo.yaml")))!.reexports).toEqual([]);
+    const application = await applicationPayload("kind: Telo.Application\nmetadata: { name: Plain, version: 1.0.0 }\n");
+    expect(application).not.toHaveProperty("reexports");
+  });
+
+  it("refuses a library whose marked import cannot be read", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-module-manifest-"));
+    temporary.push(dir);
+    const file = path.join(dir, "telo.yaml");
+    fs.writeFileSync(
+      file,
+      "kind: Telo.Library\nmetadata: { name: Broken, version: 1.0.0 }\nimports: { Gone: { source: ./missing, reexport: true } }\n",
+    );
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation((() => true) as typeof process.stderr.write);
+
+    const payload = await libraryPayload(file);
+
+    expect(payload).toBeUndefined();
+    expect(process.exitCode).toBe(1);
+    expect(stderr.mock.calls.map((c) => String(c[0])).join("")).toContain("missing");
+    stderr.mockRestore();
+    process.exitCode = 0;
+  });
+
   it("carries the import pin for a resolvable remote ref", async () => {
     stubFetch(() => ({ ok: true, body: MANIFEST }));
 

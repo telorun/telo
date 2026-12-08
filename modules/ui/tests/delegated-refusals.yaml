@@ -53,4 +53,4 @@ source: ./__fixtures__/invalid/delegated-third/telo.yaml
 expect:
   errors:
     - code: FUNCTION_CALL_UNBOUND
-      message: "Self.Gate/hashed: `sha256` belongs to the `hashing` library, which `Ui.Renderer` does not supply."
+      message: "Self.Gate (UiInvalidDelegatedThird.Gate)/hashed: `sha256` belongs to the `hashing` library, which `Ui.Renderer` does not supply."

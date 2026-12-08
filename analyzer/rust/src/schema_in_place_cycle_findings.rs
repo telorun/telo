@@ -12,6 +12,7 @@ use crate::reaching_import::{import_anchored_diagnostic, import_reach, module_na
 use crate::schema_in_place_cycle::{in_place_cycle_message, SCHEMA_IN_PLACE_CYCLE};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource, WrittenAt};
 use crate::validated_schemas::{definition_schema_documents, local_in_place_cycles, module_input_schema_documents};
+use crate::kind_spelling::printed_kind_in;
 
 /// The kind documents whose schemas are judged.
 const KIND_DOCUMENTS: &[&str] = &["Telo.Definition", "Telo.Abstract"];
@@ -50,7 +51,7 @@ fn cycle_diagnostics(graph: &LoadedGraph, kind_documents: bool) -> Vec<AnalysisD
                 let name = name_of(document).unwrap_or_default();
                 for cycle in local_in_place_cycles(&documents) {
                     let message =
-                        format!("{kind} {}", in_place_cycle_message(&format!("'{name}'"), &cycle.cycle, &|document| document.to_string()));
+                        format!("{} {}", printed_kind_in(kind, None), in_place_cycle_message(&format!("'{name}'"), &cycle.cycle, &|document| document.to_string()));
                     let written = DiagnosticData {
                         resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
                         file_path: Some(file.source.clone()),

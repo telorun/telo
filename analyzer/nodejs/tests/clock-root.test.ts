@@ -132,7 +132,7 @@ steps:
   - name: picked
     invoke: !ref chosen`);
     expect(found).toEqual([
-      ["CEL_UNKNOWN_IDENTIFIER", expect.stringMatching(/^Self\.Stamp\/atLoad: .*unknown identifier 'clock'/)],
+      ["CEL_UNKNOWN_IDENTIFIER", expect.stringMatching(/^Self\.Stamp \(Scoped\.Stamp\)\/atLoad: .*unknown identifier 'clock'/)],
       ["DEPRECATED_FUNCTION", expect.stringContaining("`now()` is deprecated: the current instant is a value rather than a call; write `clock.now` instead")],
       ["CEL_UNKNOWN_IDENTIFIER", expect.stringContaining("The condition of '!if': unknown identifier 'clock'")],
     ]);

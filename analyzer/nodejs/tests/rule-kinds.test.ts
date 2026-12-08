@@ -181,7 +181,7 @@ describe("satisfies in a kind document's rule condition", () => {
     const loaded = await loadFile(join(ROOT, "analyzer/nodejs/tests/__fixtures__/rule-kinds/telo.yaml"));
     const diagnostics = new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
     expect(diagnostics.filter((d) => d.severity === 1).map((d) => `${d.code} ${d.message}`)).toEqual([
-      "RESOURCE_RULE_VIOLATED Self.Selector/depthBuckets: reads a component of an instrument recording no distribution.",
+      "RESOURCE_RULE_VIOLATED Self.Selector (RuleKinds.Selector)/depthBuckets: reads a component of an instrument recording no distribution.",
     ]);
   }, 120_000);
 });

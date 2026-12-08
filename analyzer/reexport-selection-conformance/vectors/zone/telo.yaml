@@ -1,0 +1,9 @@
+kind: Telo.Library
+metadata: { name: AcmeEngine, version: 1.0.0 }
+imports: { Flows: { source: ./flows, reexport: true } }
+exports: { kinds: [Driver] }
+---
+kind: Telo.Definition
+metadata: { name: Driver }
+capability: Telo.Invocable
+extends: Flows.Batch

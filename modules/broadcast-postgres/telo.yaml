@@ -11,8 +11,8 @@ metadata:
     on the same database. A message published inside a transaction is delivered
     when it commits and dropped when it rolls back; a subscription is told when its
     database connection dropped and came back, so it can re-read what it missed.
-requires: { telo: ">=0.138.0" }
-imports: { Broadcast: ../broadcast, Postgres: ../postgres }
+requires: { telo: ">=unreleased" }
+imports: { Broadcast: { source: ../broadcast, reexport: true }, Postgres: ../postgres }
 exports: { kinds: [Channel] }
 ---
 kind: Telo.Definition

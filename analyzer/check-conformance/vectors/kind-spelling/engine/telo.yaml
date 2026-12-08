@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: AcmeEngine, version: 1.0.0 }
+imports: { Store: { source: ../store, reexport: true } }
+exports: { kinds: [Connection] }
+---
+kind: Telo.Definition
+metadata: { name: Connection }
+extends: Store.Connection
+controllers: [pkg:cargo/engine-connection?local_path=./rust]
+---
+kind: Telo.Definition
+metadata: { name: Internal }
+capability: Telo.Invocable
+controllers: [pkg:cargo/engine-internal?local_path=./rust]

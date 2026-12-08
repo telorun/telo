@@ -23,6 +23,7 @@ import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 /** The built-in kind whose run starts its start slots' targets in order. */
@@ -135,7 +136,10 @@ export function readBootTargets(input: BootTargetsInput): BootTargets {
         const list = (m as { exports?: { resources?: unknown } }).exports?.resources;
         libraries.set(doc.module, {
           shared: (m as { lifecycle?: unknown }).lifecycle === "shared",
-          exports: Array.isArray(list) ? list.filter((e): e is string => typeof e === "string") : [],
+          exports: [
+            ...(Array.isArray(list) ? list.filter((e): e is string => typeof e === "string") : []),
+            ...(doc.reexportedResources ?? []),
+          ],
         });
       } else if (isDeclaration(m)) declare(doc.module, m);
     }
@@ -212,9 +216,9 @@ export function readBootTargets(input: BootTargetsInput): BootTargets {
   const findings: AnalysisDiagnostic[] = [];
   const reportAt = (frames: readonly Frame[]): Frame =>
     [...frames].reverse().find((f) => rootModules.has(moduleOf(f.manifest) ?? appModule)) ?? frames[0]!;
-  const describe = (frame: Frame) => `${frame.manifest.kind}/${frame.manifest.metadata?.name} '${frame.path}'`;
+  const describe = (frame: Frame) => `${printedKindOf(frame.manifest)}/${frame.manifest.metadata?.name} '${frame.path}'`;
   const through = (frames: readonly Frame[], from: Frame) => {
-    const beyond = frames.slice(frames.indexOf(from) + 1).map((f) => `${f.manifest.kind}/${f.manifest.metadata?.name}`);
+    const beyond = frames.slice(frames.indexOf(from) + 1).map((f) => `${printedKindOf(f.manifest)}/${f.manifest.metadata?.name}`);
     return beyond.length > 0 ? ` through ${beyond.join(", ")}` : "";
   };
   const labelOf = (instance: Instance, name: string) =>

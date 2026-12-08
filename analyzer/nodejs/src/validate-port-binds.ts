@@ -28,6 +28,7 @@ import { suppliedAddress, variableDefaultOf, type ListenPortInput } from "./list
 import { isModuleKind } from "./module-kinds.js";
 import { importAnchoredDiagnostic } from "./reaching-import.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 export const PORT_LOOPBACK_BIND = "PORT_LOOPBACK_BIND";
 export const PORT_LOCAL_BIND_EXPOSED = "PORT_LOCAL_BIND_EXPOSED";
@@ -149,7 +150,7 @@ export function validatePortBinds(
         severity: DiagnosticSeverity.Error,
         code,
         source: SOURCE,
-        message: `${manifest.kind}/${name}: ${finding(code, port, endpoint.label, describeAddress(address, endpoint.address))}`,
+        message: `${printedKindOf(manifest)}/${name}: ${finding(code, port, endpoint.label, describeAddress(address, endpoint.address))}`,
         // An unset address has no node of its own: the field holding the endpoint stands for it.
         data: { resource: { kind: manifest.kind, name }, filePath, path: endpoint.anchor },
       });

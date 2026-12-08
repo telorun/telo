@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata: { name: UngatedOwn }
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+capability: Telo.Invocable
+schema: { type: object }
+resources:
+  - { kind: Telo.Value, metadata: { name: v }, value: thing }
+invoke: !ref v

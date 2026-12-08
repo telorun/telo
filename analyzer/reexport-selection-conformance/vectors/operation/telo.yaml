@@ -1,0 +1,9 @@
+kind: Telo.Library
+metadata: { name: AcmeMemory, version: 1.0.0 }
+imports: { Store: { source: ./contract, reexport: true } }
+exports: { kinds: [MemoryStore] }
+---
+kind: Telo.Definition
+metadata: { name: MemoryStore }
+capability: Telo.Provider
+extends: Store.Store

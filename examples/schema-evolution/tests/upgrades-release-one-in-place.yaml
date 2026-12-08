@@ -13,7 +13,6 @@ imports:
   Run: ../../../modules/run
   App: ../../../modules/app
   Timer: ../../../modules/timer
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
   Assert: ../../../modules/assert
 variables:
@@ -69,13 +68,13 @@ steps:
     invoke: !ref awaitReleases
   - name: rows
     invoke:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref db
     inputs: { sql: "SELECT id, contactEmail, plan FROM accounts ORDER BY id", bindings: [] }
   # The removed column is still in the table: tombstoned, not dropped.
   - name: kept
     invoke:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref db
     inputs: { sql: "SELECT id, signup_notes FROM accounts ORDER BY id", bindings: [] }
   - name: verifyEachRelease

@@ -1,0 +1,60 @@
+# An application importing the drafting graph store alone writes the graph operations' and the drafting kinds under its alias.
+kind: Telo.Application
+metadata: { name: GraphLayersDraftsSqliteReexportedContract, version: 1.0.0 }
+imports: { Layers: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref appSchema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Layers.NodeTable
+metadata: { name: people }
+table: people
+key: id
+columns: { id: { type: text, nullable: false }, name: { type: text, nullable: false } }
+---
+kind: Layers.LayersTable
+metadata: { name: graphLayers }
+table: graph_layers
+---
+kind: Layers.DraftsTable
+metadata: { name: graphDrafts }
+table: graph_drafts
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref people, !ref graphLayers, !ref graphDrafts]
+---
+kind: Layers.Node
+metadata: { name: person }
+table: !ref people
+key: id
+---
+kind: Layers.Store
+metadata: { name: team }
+connection: !ref db
+schema: !ref appSchema
+layer: team
+nodes: [!ref person]
+layers: !ref graphLayers
+drafts: !ref graphDrafts
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: write
+    invoke: { kind: Layers.CreateNode, store: !ref team, node: !ref person }
+    inputs: { key: a, properties: { name: Alice } }
+  - name: open
+    invoke: { kind: Layers.OpenDraft, store: !ref team }
+    inputs: {}
+  - name: drafts
+    invoke: { kind: Layers.ListDrafts, store: !ref team }
+    inputs: {}
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.drafts.result.drafts.size()"
+      expected: 1

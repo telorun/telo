@@ -6,15 +6,13 @@ A body of steps runs so that a crash and a restart continue where the work stopp
 
 ```yaml
 imports:
-  Durable: ../durable
-  Local: ../durable-local
   Journal: ../durable-journal-file
 ---
 kind: Journal.Journal
 metadata: { name: runs }
 directory: ./.telo/durable
 ---
-kind: Local.Workflow
+kind: Journal.Workflow
 metadata: { name: onboard }
 journal: !ref runs
 runId: !cel "'onboard:' + inputs.email"
@@ -28,10 +26,12 @@ steps:
       to: !cel "inputs.email"
       accountId: !cel "steps.createAccount.result.id"
 ---
-kind: Local.Resumer
+kind: Journal.Resumer
 metadata: { name: resumer }
 workflow: !ref onboard
 ```
+
+An application imports a journal, never this module: the journal re-exports every kind below, with `Sleep`, `Await` and `Value` from `durable`, so one import writes `Journal.Workflow`, `Journal.Journal` and `Journal.Sleep`. A journal module marks its `durable-local` import `reexport: true` to do the same. Below, kinds are written under this module's own alias, `Local`.
 
 ## What is here
 

@@ -36,6 +36,8 @@ import { scopesDeclaredBy } from "./scope-members.js";
 import { scopeMemberOf, walkOwnCelExpressions } from "./scope-members.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { observedStateOf } from "./capability-roster.js";
+import { printedKindOf } from "./kind-spelling.js";
+import { stampedReexports } from "./reexport-selection.js";
 
 /** A document that declares a kind, a module or an import — no resource. */
 const isSystemDocument = (m: { kind?: unknown }): boolean =>
@@ -64,7 +66,7 @@ export function validateObservedStateDeclarations(
       name,
       filePath: (m.metadata as { source?: string } | undefined)?.source,
       message:
-        `${m.kind}/${name}: 'status:' must not declare 'required:' — every field a kind declares ` +
+        `${printedKindOf(m)}/${name}: 'status:' must not declare 'required:' — every field a kind declares ` +
         `it reports is mandatory once the resource has run, so the list is either redundant or a ` +
         `lie. Declare a sometimes-absent field with a nullable type instead ` +
         `(e.g. type: [string, "null"]); CEL_NULLABLE_ACCESS then forces the reader to guard it.`,
@@ -573,8 +575,9 @@ function* importedExports(
   for (const m of declarations.moduleDocuments()) {
     if (m.kind !== "Telo.Library") continue;
     const libName = (m.metadata?.name ?? m.metadata?.module) as string | undefined;
-    const declared = (m as { exports?: { resources?: unknown[] } }).exports?.resources;
-    if (!libName || !Array.isArray(declared)) continue;
+    const written = (m as { exports?: { resources?: unknown[] } }).exports?.resources;
+    const declared = [...(Array.isArray(written) ? written : []), ...stampedReexports(m).resources];
+    if (!libName || declared.length === 0) continue;
     declaredByModule.set(
       libName,
       new Set(

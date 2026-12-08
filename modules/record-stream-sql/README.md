@@ -1,6 +1,6 @@
 # Record Stream SQL
 
-A durable store for `RecordStream.Journal`: a replay journal's records kept in two tables on a database you already run, so a reader can resume a detached stream after a restart, or from another process on the same database. Works on any `Sql.Connection` whose backend renders the database clock (`renderCurrentTimeMillis` on its dialect) and accepts `INSERT … ON CONFLICT … DO NOTHING`; a connection whose backend predates the clock member is refused at start-up with `ERR_INVALID_VALUE`.
+A durable store for `RecordStream.Journal`: a replay journal's records kept in two tables on a database you already run, so a reader can resume a detached stream after a restart, or from another process on the same database. The journal kinds (`Journal`, `JournalSink`, `JournalSource`, …) are re-exported, so an application imports this module alone and writes `RecordStreamSql.Journal`. Works on any `Sql.Connection` whose backend renders the database clock (`renderCurrentTimeMillis` on its dialect) and accepts `INSERT … ON CONFLICT … DO NOTHING`; a connection whose backend predates the clock member is refused at start-up with `ERR_INVALID_VALUE`.
 
 ## Kinds
 
@@ -23,7 +23,6 @@ A durable store for `RecordStream.Journal`: a replay journal's records kept in t
 kind: Telo.Application
 metadata: { name: Turns }
 imports:
-  RecordStream: oci://ghcr.io/telorun/record-stream@<version>
   RecordStreamSql: oci://ghcr.io/telorun/record-stream-sql@<version>
   SQLite: oci://ghcr.io/telorun/sqlite@<version>
 ---
@@ -31,7 +30,7 @@ kind: SQLite.Connection
 metadata: { name: db }
 file: /var/lib/app/turns.db
 ---
-kind: RecordStream.Journal
+kind: RecordStreamSql.Journal
 metadata: { name: turns }
 store:
   kind: RecordStreamSql.JournalStore

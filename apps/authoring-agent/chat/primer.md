@@ -1852,8 +1852,12 @@ rule compares.
 
 A body of steps whose progress is recorded as it runs, so a crash and a restart
 continue where the work stopped rather than repeating every effect or losing
-them all. Import `durable` for the backend-neutral pieces and a BACKEND for the
-engine; today that is `durable-local`, which needs nothing deployed.
+them all. Import the JOURNAL module you configure (`durable-journal-file` or
+`durable-journal-postgres`, both over `durable-local`, which needs nothing
+deployed): it re-exports the workflow, resumer and `Sleep` / `Await` / `Value`
+kinds, so write them under its alias (the `Durable.*` and `Local.*` names below are
+that one alias). Import `durable` only for what no journal
+re-exports (`Durable.Idempotent`).
 
     kind: Local.Workflow
     metadata: { name: onboard }
@@ -1876,7 +1880,7 @@ several machines record to one place, claiming an interrupted run is one
 conditional write and a delivery wakes a poller immediately.
 
 Point the Postgres journal at the SAME connection the body's own writes use and
-a region inside an `Sql.Transaction` is recorded step by step rather than
+a region inside an `Postgres.Transaction` is recorded step by step rather than
 collapsed to one entry — its records commit and roll back with the effects they
 describe. On any other journal that region re-runs whole on a resume, which the
 run reports as `collapsedRegions` rather than leaving to be inferred.
@@ -2091,7 +2095,7 @@ things. Import it as `Metrics`.
     `POST /v1/metrics` into a `Metrics.Store`; `Prometheus.QueryApi` (`source`; module `prometheus`) is a mount serving
     the Prometheus HTTP API (`/api/v1/query`, `query_range`, `series`, `labels`, …) for Grafana, with PromQL as text
     (`{"shop.orders"}` for a dotted name); `Prometheus.Source` (`client`, `url`) reads any Prometheus-API server as a
-    `Metrics.Source`. The `prometheus` module re-exports the instruments and query kinds, so it is one import.
+    `Metrics.Source`. The `prometheus` module re-exports the instruments and query kinds, so write them under its alias.
 
 ## Alerts and notifications — the `alerting` module
 
@@ -2174,11 +2178,11 @@ Which tool runs work off the request path:
     cache warming): nothing is stored, a crash loses it, a failure reaches no
     caller. Never for work that must happen.
 
-Modules: `queue` (its library is named `Queues`; import it as `Queue`, so its
-kinds read `Queue.Worker`, `Queue.Enqueue`, …), `queue-sql` (`QueueSql`) and
-one engine module, `queue-postgres` or `queue-sqlite`. The SQL modules' own
-docs import the queue module as `Queues` and the ENGINE as `Queue` — when you
-copy from them, keep one alias per module and rewrite the prefixes. Kinds:
+Modules: configure ONE engine module, `queue-postgres` or `queue-sqlite`, and
+import nothing else for the queue: it re-exports `queue` and `queue-sql`, so
+import it as `Queue` and every kind below reads `Queue.<Kind>`. (The SQL
+modules' own docs import `queue` as `Queues` and the ENGINE as `Queue` — when
+you copy from them, keep one alias per module.) Kinds:
 `Queue.Worker` (a Service — list it in `targets:`), `Queue.Enqueue` /
 `Queue.EnqueueMany`, `Queue.Stats`, and on an addressable queue (every SQL one)
 `Queue.Status` / `List` / `Cancel` / `Requeue`; `Queue.Drain` (a Runnable: the
@@ -2186,8 +2190,8 @@ worker's delivery rules until nothing is pending, scheduled or running, then it
 returns — a one-shot job or a test); `defer` on `Queue.Worker` / `Queue.Drain`
 (a CEL value over `result`, `message`, `delivery`: a duration or instant makes
 the message visible again then, without counting an attempt, null completes
-it); `QueueSql.Enqueue` /
-`QueueSql.EnqueueMany`; the engine's `Table` and `Queue`.
+it); `Queue.TransactionalEnqueue` /
+`Queue.TransactionalEnqueueMany` (the outbox pair, below); the engine's `Table` and `Queue`.
 
     kind: QueuePostgres.Table          # one field; every column is the queue's
     metadata: { name: queueMessages }
@@ -2227,8 +2231,8 @@ is `{ messageId, attempt, enqueuedAt }`; in `onDead`, `message` is nullable.
 List the schema and the worker in `targets:`. `queue-sqlite` is the same with
 `QueueSqlite.*` and `SQLite.*` kinds.
 
-**Outbox**: enqueue with `QueueSql.Enqueue` as a step INSIDE the
-`Sql.Transaction` that writes the data, on the queue's connection — the
+**Outbox**: enqueue with `Queue.TransactionalEnqueue` as a step INSIDE the
+`Postgres.Transaction` that writes the data, on the queue's connection — the
 message commits or rolls back with the rows, and an enqueue outside such a
 transaction is refused by `telo check`. Give it a deterministic `id`
 (`!interpolate "order-email-${{ inputs.orderId }}"`): an id the queue holds
@@ -2357,7 +2361,7 @@ refused by `telo check` and at run). A
 failure leaves the emit as `ERR_DOMAIN_EVENT_HANDLER_FAILED` with
 `data: { event, handler }` (in a `catch:` read it as `error.code` and
 `error.data`). Do no external I/O inside a handler — for work that must happen after
-commit, make the handler a `QueueSql.Enqueue` on an outbox queue (queue `name`
+commit, make the handler a `Queue.TransactionalEnqueue` on an outbox queue (queue `name`
 `^[A-Za-z_][A-Za-z0-9_]*$`, e.g. `welcome_emails`) and let a `Queue.Worker` do
 it. A library imported twice as `isolated` has two separate events, so an event
 a CONTRACT library declares for its implementations to announce (a metrics
@@ -3219,25 +3223,25 @@ how you write against them.
 
 Uploads, attachments and generated files that an application keeps are BLOBS:
 binary content under a key, in a store the manifest names by reference. Import
-`blob` for the operations and a storage module for the store — `blob-fs` keeps
-them under a directory several processes may share:
+a storage module — `blob-fs` keeps them under a directory several processes may
+share — and write the operations under its alias:
 
     kind: BlobFs.Store
     metadata: { name: attachments }
     root: !cel "variables.blobRoot"     # a variable typed Telo.HostPath
     ---
-    kind: Blob.Put
+    kind: BlobFs.Put
     metadata: { name: saveAttachment }
     store: !ref attachments
 
 Four invocables, each configured with the one required field `store`:
 
-  - `Blob.Put` — inputs `key`, `content` (bytes or a stream of bytes),
+  - `BlobFs.Put` — inputs `key`, `content` (bytes or a stream of bytes),
     `contentType` (required) and optional `maxBytes`; returns `{ key, size,
     sha256, contentType }`. It replaces atomically; content over `maxBytes` is
     `ERR_BLOB_TOO_LARGE` (`error.data` `{ key, maxBytes }`) with NOTHING stored
     and the previous blob still readable.
-  - `Blob.Get` — inputs `key` and optional `maxBytes`; returns `{ output, size,
+  - `BlobFs.Get` — inputs `key` and optional `maxBytes`; returns `{ output, size,
     contentType }`, `output` a stream of bytes to hand to a response body or a
     decoder. `output` holds nothing until it is first read, so a call that
     answers from `size` or `contentType` alone leaves nothing open; if the blob
@@ -3246,14 +3250,14 @@ Four invocables, each configured with the one required field `store`:
     with the blob it began with. `ERR_BLOB_NOT_FOUND` (`{ key }`) for a missing key;
     `ERR_BLOB_TOO_LARGE` (`{ key, size, maxBytes }`) before any content is read
     — pass `maxBytes` whenever the bytes will be held in memory.
-  - `Blob.Head` — input `key`; returns `{ size, contentType }` without reading
+  - `BlobFs.Head` — input `key`; returns `{ size, contentType }` without reading
     content. `ERR_BLOB_NOT_FOUND` for a missing key.
-  - `Blob.Delete` — input `key`; returns `{ key }`. A missing key SUCCEEDS.
+  - `BlobFs.Delete` — input `key`; returns `{ key }`. A missing key SUCCEEDS.
 
 A route whose handler is one of them covers its codes in `catches:` (404 for
 not found, 413 for too large) or `telo check` reports UNCOVERED_THROW_CODE.
 
-A key is a `Blob.Key`: `/`-separated segments, each starting with a letter or
+A key is a `BlobFs.Key`: `/`-separated segments, each starting with a letter or
 digit and continuing with letters, digits, `.`, `_` or `-`; 1–512 characters;
 case-sensitive. `../x`, a leading `/` and an empty segment are refused — a
 literal by `telo check`, a computed key with `ERR_INPUT_INVALID`. GENERATE keys
@@ -3261,12 +3265,12 @@ literal by `telo check`, a computed key with `ERR_INPUT_INVALID`. GENERATE keys
 your own records; never build a key from text a client sent. There is no
 listing: keep the keys you will need again.
 
-`contentType` on `Blob.Put` is a media type as lower-case `type/subtype` with
+`contentType` on `BlobFs.Put` is a media type as lower-case `type/subtype` with
 NO parameters (`image/png`, never `text/plain; charset=utf-8`), each side at
 most 127 characters. A request's `content-type` header may carry parameters,
-so do not pass it through unchanged. `Blob.Get` and `Blob.Head` always answer
+so do not pass it through unchanged. `BlobFs.Get` and `BlobFs.Head` always answer
 in that same form, `application/octet-stream` when the store recorded nothing
-usable. A stream handed to `Blob.Put` or `Fs.FileWrite` must yield BYTES: a
+usable. A stream handed to `BlobFs.Put` or `Fs.FileWrite` must yield BYTES: a
 chunk of anything else fails the call with `ERR_INPUT_INVALID` and nothing is
 stored or written.
 
@@ -4638,16 +4642,28 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   `telo://Backend/Item`) IS the owner's shape. Each name appears once per
   list — `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE`, even when both
   entries lead to one owner — while a kind and a shape may share a name.
-  A BACKEND re-exports its contracts (each module declaring an abstract one
-  of its kinds `extends`) so configuring it takes one import: every concrete
-  kind of the contract with a reference slot for a kind the backend declares
-  (a SQL engine re-exports `Sql.Query`), every shape those kinds' inputs or
-  outputs name and every instance the contract exports. Never re-export an
-  abstract, an in-memory variant, a utility with no slot for the backend, or
-  another backend's kinds; import each re-exported contract directly; a
-  shared half (`<name>-sql`) re-exports nothing. A library that configures
-  the backend itself and exports the INSTANCE stays the way to hand an
-  importer one import and no backend choice.
+  A BACKEND marks the imports of its contracts (each module declaring an
+  abstract one of its kinds `extends`) `reexport: true`
+  (`imports: { Sql: { source: ../sql, reexport: true } }`) instead of
+  hand-listing kinds: every load re-exports the contract's SELECTION — the
+  concrete kinds with a single-valued reference slot for a kind the backend
+  declares (a SQL engine brings `Sql.Query`), a closed variant, or a zone step
+  naming one — and every shape those kinds name. Abstracts and the contract's
+  other kinds never come. A computed name an own kind or another marked import
+  already exports is `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE` at
+  the import, naming both owners: unmark the import or rename the kind. A
+  shared half (`<name>-sql`) marks nothing; an Application's import has no
+  `reexport` key. A library that configures the backend itself and exports the
+  INSTANCE stays the way to hand an importer one import and no backend choice.
+  AS AN IMPORTER you import what you CONFIGURE, never the contract behind it:
+  an outbox on PostgreSQL imports `postgres` and `queue-postgres` and writes
+  `Postgres.Query`, `Queue.Enqueue`, `Queue.TransactionalEnqueue` under those
+  aliases. Before importing a contract for an operation, read the hit's
+  `reexportedBy` (`search_resources`) or the `# <Kind>: re-exported by …` line
+  of `get_kinds`, and write the kind under the chosen backend's alias;
+  `find_implementations` rows carry `reexportsFrom` (the backend's marked
+  imports). `# <Kind>: re-exported from <Owner>` on a backend's ref says the
+  kind is brought. `telo module manifest --json` lists them as `reexports`.
 - `resources:` (Library only, a TOP-LEVEL block — not the one under
   `exports:`) — the INSTANCES this library requires from whoever imports it.
   Each entry is constrained by kind alone:

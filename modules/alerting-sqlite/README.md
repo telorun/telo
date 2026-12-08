@@ -4,7 +4,7 @@ An alert manager kept in the SQLite database beside the application's own data: 
 
 ## Why use this
 
-- **One import** — `StoredManager`, `Dispatcher`, `PostAlerts`, `Silence`, `Acknowledge`, `Receiver`, `EscalationPolicy` and the rest are re-exported; import the queue module yourself, since the deliveries table is its kind.
+- **One import** — its imports of `alerting` and `alerting-sql` are marked `reexport: true`, so every kind a stored manager is configured with comes along: `StoredManager`, `Dispatcher`, the operations (`PostAlerts`, `Silence`, `Acknowledge`, `ListNotifications` and the rest), what a route names (`Receiver`, `TimeInterval`, `EscalationPolicy`), the shapes (`Route`, `Matcher`, `InhibitRule`, `PostableAlert`, `Notification`) and every event, from `AlertFired` to `AlertsPurged`. Import the queue module yourself, since the deliveries table is its kind.
 - **Your own database** — four tables you declare and list in the `SQLite.Schema`, which creates and migrates them, and one queue table for deliveries.
 - **Any number of replicas** — groups are leased and deliveries claimed under fenced tokens; one writer at a time: a transaction takes the write lock when it opens.
 

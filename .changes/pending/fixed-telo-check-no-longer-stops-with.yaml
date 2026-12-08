@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: "`telo check` no longer stops with an unlocated `items value must be
+  [\"object\",\"array\",\"boolean\"]` when an application imports a library and also a
+  module whose shapes that library re-exports; a re-exported shape keeps only its
+  owner's identity, so a kind of the re-exporting library sharing its name no longer
+  reports `DUPLICATE_SCHEMA_ID`."

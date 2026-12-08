@@ -18,6 +18,6 @@ source: ./__fixtures__/queue-name-duplicate/telo.yaml
 expect:
   errors:
     - code: REFERRER_RULE_VIOLATED
-      message: "Queue.Queue/emails at 'table': required by Queue.Table — claims a queue name"
+      message: "Queue.Queue (QueuePostgres.Queue)/emails at 'table': required by Queue.Table (QueuePostgres.Table) — claims a queue name"
     - code: REFERRER_RULE_VIOLATED
-      message: "Queue.Queue/emailsAgain at 'table'"
+      message: "Queue.Queue (QueuePostgres.Queue)/emailsAgain at 'table'"

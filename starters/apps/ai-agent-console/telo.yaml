@@ -4,7 +4,7 @@ metadata:
   version: 1.0.0
   categories: [ AI ]
   description: |
-    An interactive chat in the terminal, backed by an `Ai.Agent` that calls
+    An interactive chat in the terminal, backed by an `OpenAI.Agent` that calls
     tools before it answers:
 
       - two tools: `get_weather` is an HTTP request to open-meteo, `current_time`
@@ -29,11 +29,9 @@ requires:
   telo: ">=0.128.0"
 imports:
   OpenAI: ../../../modules/openai
-  Ai: ../../../modules/ai
   Http: ../../../modules/http-client
   Console: ../../../modules/console
   Run: ../../../modules/run
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
 targets:
   - !ref initSchema
@@ -107,7 +105,7 @@ metadata: { name: getWeather }
 client: !ref openMeteo
 throwOnHttpError: true
 ---
-kind: Ai.Tools
+kind: OpenAI.Tools
 metadata: { name: assistantTools }
 tools:
   - tool: !ref getWeather
@@ -138,7 +136,7 @@ tools:
     description: The current date and time, in UTC.
     parameters: { type: object, additionalProperties: false, properties: {} }
 ---
-kind: Ai.Agent
+kind: OpenAI.Agent
 metadata: { name: assistant }
 model: !ref chatModel
 system: |
@@ -148,11 +146,11 @@ maxSteps: 6
 toolProviders:
   - provider: !ref assistantTools
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref chatDb
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: readHistory }
 connection: !ref chatDb
 outputType:

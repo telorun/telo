@@ -7,7 +7,7 @@ A [`graph`](https://hub.telo.run/module/oci/ghcr.io/telorun/graph/) backend over
 - **Tables stay yours** — a node table is any table; a relationship table is one with two cascading foreign keys and a unique index. Migrate them, seed them and query them with every other SQL tool as usual.
 - **The database does the integrity** — deleting a node removes its relationships through the tables' `onDelete: cascade` keys, and at most one relationship per ordered pair is the unique index, so nothing is enforced twice or in the wrong place.
 - **One statement per operation** — `INSERT … ON CONFLICT … RETURNING`, `UPDATE` / `DELETE … RETURNING`, and a traversal as one `WITH RECURSIVE` query, in the SQL both engines speak. Identifiers come from declarations and are quoted by the connection's dialect; every value is bound.
-- **Joins your transactions** — inside a `Sql.Transaction` on the store's connection, every write is part of it.
+- **Joins your transactions** — inside a `SQLite.Transaction` (or `Postgres.Transaction`) on the store's connection, every write is part of it.
 - **Pages by seeking** — a listing resumes at its cursor through the key's index, so a page costs its `limit`, not its position; [which indexes that needs](docs/sql-graph.md#indexes-the-paging-promises-rest-on) is two lines on a relationship table.
 
 ## Kinds
@@ -22,9 +22,7 @@ A [`graph`](https://hub.telo.run/module/oci/ghcr.io/telorun/graph/) backend over
 
 ```yaml
 imports:
-  Sql: ../sql
   SQLite: ../sqlite
-  Graph: ../graph
   GraphSql: ../graph-sql
 ---
 kind: SQLite.Connection
@@ -78,7 +76,7 @@ nodes: [!ref person]
 relationships: [!ref knows]
 ```
 
-List the `Schema` in the application's `targets:` before anything that reads the graph. The operations are `graph`'s — `Graph.CreateNode`, `Graph.Traverse`, … with `store: !ref kb`.
+List the `Schema` in the application's `targets:` before anything that reads the graph. The operations are `graph`'s, re-exported — `GraphSql.CreateNode`, `GraphSql.Traverse`, … with `store: !ref kb` — so the application imports this module alone.
 
 ## Docs
 

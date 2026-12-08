@@ -1,0 +1,8 @@
+{
+  "entries": [
+    { "list": "kinds", "name": "CustomProbe", "alias": "Meter", "owner": "AcmeMeter" },
+    { "list": "kinds", "name": "Query", "alias": "Meter", "owner": "AcmeMeter" },
+    { "list": "resources", "name": "uptime", "alias": "Meter", "owner": "AcmeMeter" }
+  ],
+  "duplicates": []
+}

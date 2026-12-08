@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata:
+  name: AuthSignatureReexportsTheVerifierShapes
+  version: 1.0.0
+  description: |
+    An application importing only `auth-signature` types a verifier's answer with the
+    contract's shapes, written under the `AuthSignature` alias.
+imports: { AuthSignature: ../, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: refusal
+    invoke:
+      kind: Telo.Value
+      inputType: !ref AuthSignature.SignaturePresentation
+      outputType: !ref AuthSignature.VerifierOutput
+      value: !cel "{'refused': true, 'reason': 'no credential', 'challenge': null}"
+    inputs: { type: signature, base: !cel "bytes('signed')", signatures: !cel "[bytes('sig')]" }
+  - name: verdict
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.refusal.result"
+      expected: { refused: true, reason: no credential, challenge: null }

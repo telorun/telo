@@ -30,6 +30,7 @@ import { FALSE, TRUE } from "./presence-condition.js";
 import { canonicalShapeSchema } from "./resolve-schema-type-refs.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { ReadFinding } from "./union-passes.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -111,7 +112,7 @@ export function schemaCompileFindings(
         severity: DiagnosticSeverity.Error,
         code: "SCHEMA_COMPILE_ERROR",
         source: SOURCE,
-        message: `${m.kind}/${name}: definition schema failed to compile: ${text}`,
+        message: `${printedKindOf(m)}/${name}: definition schema failed to compile: ${text}`,
         data: {
           resource: { kind: m.kind, name },
           filePath: (m.metadata as { source?: string } | undefined)?.source,

@@ -1,0 +1,6 @@
+units:
+  kernel: Added
+body: "The kernel honours `reexport: true` on a library's import: the kinds and shapes
+  it re-exports resolve under the library's alias with their owner's identity, and a
+  name two marked imports both bring refuses the import as `ERR_EXPORT_KIND_DUPLICATE` /
+  `ERR_EXPORT_RESOURCE_DUPLICATE`."

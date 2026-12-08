@@ -27,6 +27,10 @@ answer that is not a 2xx, a 2xx without a message id, and a request that never
 got an answer are `ERR_MAIL_UNAVAILABLE`. The error message carries Resend's own
 explanation.
 
+## One import
+
+The `mail` import is re-exported: `MailResend.Message`, `MailResend.SendResult`, `MailResend.Address`, `MailResend.Recipients` and `MailResend.Attachment` are written under this module's alias, so an application sending through Resend imports this module alone.
+
 ## Example
 
 ```yaml

@@ -151,12 +151,28 @@ export function relabelled(
   d: AnalysisDiagnostic,
   from: { readonly kind?: string; readonly name?: string },
   to: { readonly kind?: string; readonly name?: string },
+  /** `to`'s kind as its file spells it. */
+  toKindLabel: string | undefined = to.kind,
 ): AnalysisDiagnostic {
   if (from.kind === undefined || from.name === undefined || to.kind === undefined || to.name === undefined) return d;
-  const was = `${from.kind}/${from.name}: `;
-  const now = `${to.kind}/${to.name}: `;
-  if (was === now) return d;
-  const swap = (text: string) => (text.startsWith(was) ? `${now}${text.slice(was.length)}` : text);
+  if (from.kind === to.kind && from.name === to.name) return d;
+  const now = `${toKindLabel}/${to.name}: `;
+  // A label names its kind as written, then its canonical name where they differ.
+  const labelEnd = (text: string): number | undefined => {
+    if (!text.startsWith(from.kind!)) return undefined;
+    let at = from.kind!.length;
+    if (text.startsWith(" (", at)) {
+      const close = text.indexOf(")", at);
+      if (close < 0) return undefined;
+      at = close + 1;
+    }
+    const rest = `/${from.name}: `;
+    return text.startsWith(rest, at) ? at + rest.length : undefined;
+  };
+  const swap = (text: string) => {
+    const end = labelEnd(text);
+    return end === undefined ? text : `${now}${text.slice(end)}`;
+  };
   const quotes = quotedPlacesOf(d);
   return {
     ...d,
@@ -178,8 +194,9 @@ export function reportedAtHolder(
   path: string,
   from: { readonly kind?: string; readonly name?: string },
   to: { readonly kind?: string; readonly name?: string },
+  toKindLabel?: string,
 ): AnalysisDiagnostic {
-  const labelled = relabelled(d, from, to);
+  const labelled = relabelled(d, from, to, toKindLabel);
   const quotes = quotedPlacesOf(labelled);
   const was = pathOf(labelled);
   if (!quotes || was === undefined || path === quotes[0]!.path) return labelled;

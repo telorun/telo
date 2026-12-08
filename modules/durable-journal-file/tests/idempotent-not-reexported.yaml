@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata:
+  name: DurableJournalFileIdempotentNotReexported
+  version: 1.0.0
+  description: |
+    The file journal re-exports what a workflow body needs a replaying region
+    for; `Idempotent` requires none, so an application using it imports `durable`.
+imports: { Assert: ../../assert }
+targets:
+  - !ref idempotentNeedsDurable
+---
+kind: Assert.Manifest
+metadata: { name: idempotentNeedsDurable }
+source: ./__fixtures__/idempotent-not-reexported.yaml
+expect:
+  errors:
+    - { code: UNDEFINED_KIND, message: "declares no kind 'Idempotent'" }

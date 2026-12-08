@@ -1,0 +1,54 @@
+kind: Telo.Library
+metadata: { name: AcmeStore, version: 1.0.0 }
+exports: { kinds: [Store, Put, PutAll, Probe, Compact], resources: [Item, Options] }
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+capability: Telo.Provider
+---
+# Joins: a single-valued slot typed by the abstract the library's store extends.
+# Names the shapes it takes, and one this module does not export.
+kind: Telo.Definition
+metadata: { name: Put }
+capability: Telo.Invocable
+inputType: !ref Item
+schema:
+  type: object
+  properties:
+    store: { x-telo-ref: { kind: Self.Store, use: dependency } }
+    options: { $ref: "telo://Self/Options" }
+    hidden: { $ref: "telo://Self/Hidden" }
+---
+# A list of stores is no single-valued slot.
+kind: Telo.Definition
+metadata: { name: PutAll }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    stores: { type: array, items: { x-telo-ref: { kind: Self.Store, use: dependency } } }
+---
+# A slot typed by a capability never counts.
+kind: Telo.Definition
+metadata: { name: Probe }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { target: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+---
+# Unrelated to the store: never brought.
+kind: Telo.Definition
+metadata: { name: Compact }
+capability: Telo.Invocable
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Options }
+schema: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Hidden }
+schema: { type: object }

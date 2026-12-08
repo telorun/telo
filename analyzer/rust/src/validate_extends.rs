@@ -19,6 +19,7 @@ use crate::extends_resolution::{
 };
 use crate::kind_declaration::Definition;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
+use crate::kind_spelling::{printed_kind_in, quote_kind, quote_kind_in, quote_written_kind};
 
 /// One kind document the kind stages judge, with the module declaring it.
 #[derive(Debug, Clone, Copy)]
@@ -58,7 +59,7 @@ pub fn validate_extends(kinds: &[KindDocument], registry: &DefinitionRegistry, a
         if !is_entry_owned(document.module, root_modules) {
             continue;
         }
-        let label = format!("{kind}/{name}");
+        let label = format!("{}/{name}", printed_kind_in(kind, None));
         let at = |path: String| DiagnosticData {
             resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
             file_path: Some(document.source.to_string()),
@@ -71,11 +72,11 @@ pub fn validate_extends(kinds: &[KindDocument], registry: &DefinitionRegistry, a
         // definition's own replaces.
         if is_definition && m.get("base").is_some_and(|base| !base.is_null()) && has_own_controller_or_template(m) {
             let body_key = BODY_KEYS.iter().find(|key| m.get(**key).is_some()).copied().unwrap_or("resources");
-            let parent = extends.and_then(Value::as_str).unwrap_or("<no extends>");
+            let parent = extends.and_then(Value::as_str).map_or_else(|| "'<no extends>'".to_string(), |parent| quote_written_kind(parent, Some(aliases)));
             out.push(AnalysisDiagnostic::error(
                 "BASE_WITH_TEMPLATE_BODY",
                 format!(
-                    "{label}: 'base:' maps this kind's config onto the inherited controller of '{parent}', so the definition may not also declare '{body_key}:'. With '{body_key}:' the kind is a template and 'base:' is never evaluated. Either drop 'base:' and dispatch to a 'resources:' entry with '!ref', or drop '{body_key}:' and build the parent's config in 'base:' alone."
+                    "{label}: 'base:' maps this kind's config onto the inherited controller of {parent}, so the definition may not also declare '{body_key}:'. With '{body_key}:' the kind is a template and 'base:' is never evaluated. Either drop 'base:' and dispatch to a 'resources:' entry with '!ref', or drop '{body_key}:' and build the parent's config in 'base:' alone."
                 ),
                 at(body_key.to_string()),
             ));
@@ -122,7 +123,7 @@ pub fn validate_extends(kinds: &[KindDocument], registry: &DefinitionRegistry, a
         let Some(target) = registry.resolve(&canonical) else {
             out.push(AnalysisDiagnostic::error(
                 "EXTENDS_UNKNOWN_TARGET",
-                format!("{label}: 'extends' target '{written}' (resolved: '{canonical}') is not a registered definition."),
+                format!("{label}: 'extends' target {} is not a registered definition.", quote_kind(&canonical, None, Some(written))),
                 at("extends".into()),
             ));
             continue;
@@ -137,7 +138,8 @@ pub fn validate_extends(kinds: &[KindDocument], registry: &DefinitionRegistry, a
                 out.push(AnalysisDiagnostic::error(
                     "EXTENDS_CAPABILITY_MISMATCH",
                     format!(
-                        "{label}: declares 'capability: {own}' but extends '{written}' whose inherited capability is '{ancestor}'. Capability is inherited and immutable — omit 'capability' or restate it identically."
+                        "{label}: declares 'capability: {own}' but extends {} whose inherited capability is '{ancestor}'. Capability is inherited and immutable — omit 'capability' or restate it identically.",
+                        quote_written_kind(written, Some(aliases))
                     ),
                     at("capability".into()),
                 ));
@@ -165,7 +167,7 @@ fn closed_parent_findings(
     if additional != Some(Value::Bool(false)) {
         return Vec::new();
     }
-    let ancestor_kind = format!("{}.{}", ancestor.module().unwrap_or("undefined"), ancestor.name().unwrap_or("undefined"));
+    let ancestor_kind = quote_kind_in(&format!("{}.{}", ancestor.module().unwrap_or("undefined"), ancestor.name().unwrap_or("undefined")), None);
     let own = m.pointer("/schema/properties").and_then(Value::as_object);
     own.into_iter()
         .flat_map(|own| own.keys())
@@ -174,7 +176,7 @@ fn closed_parent_findings(
             AnalysisDiagnostic::error(
                 "EXTENDS_CLOSED_PARENT_ADDS_FIELD",
                 format!(
-                    "{label}: declares '{prop}', but '{ancestor_kind}' closes its schema (additionalProperties: false) and a child without 'base:' forwards its whole config as that kind's config — so '{prop}' is rejected when the resource is created. Add a 'base:' mapping, which makes this kind's fields construction inputs and builds the parent's config explicitly."
+                    "{label}: declares '{prop}', but {ancestor_kind} closes its schema (additionalProperties: false) and a child without 'base:' forwards its whole config as that kind's config — so '{prop}' is rejected when the resource is created. Add a 'base:' mapping, which makes this kind's fields construction inputs and builds the parent's config explicitly."
                 ),
                 at(format!("schema.properties.{prop}")),
             )

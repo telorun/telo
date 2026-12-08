@@ -34,7 +34,7 @@ describe("a consumer's observation, compared by the kernel", () => {
     expect(failure).toBeInstanceOf(RuntimeError);
     const unmet = flatten(failure).find((e) => e.message.includes("ERR_NEED_UNMET") || e.code === "ERR_NEED_UNMET");
     expect(unmet?.message).toContain(
-      "Need 'databaseAccess' (type 'ConsumeKinds.DatabaseAccess') is not met: the fulfilment supplied from the environment (DATABASE_URL) has version 16.3.0, outside '>=17.0.0'.",
+      "Need 'databaseAccess' (type 'Kinds.DatabaseAccess' (ConsumeKinds.DatabaseAccess)) is not met: the fulfilment supplied from the environment (DATABASE_URL) has version 16.3.0, outside '>=17.0.0'.",
     );
   });
 

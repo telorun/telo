@@ -1,0 +1,26 @@
+# Both marked imports bring an operation named 'Submit' and a shape named
+# 'Packet': an importer could reach only one of each.
+kind: Telo.Library
+metadata: { name: ReexportDuplicate }
+imports:
+  Jobs: { source: ../jobs, reexport: true }
+  Outbox: { source: ../outbox, reexport: true }
+exports: { kinds: [MemoryLane, MemoryDiary] }
+---
+kind: Telo.Definition
+metadata: { name: MemoryLane }
+capability: Telo.Invocable
+extends: Jobs.Lane
+schema: { type: object }
+resources:
+  - { kind: Telo.Value, metadata: { name: kept }, value: kept }
+invoke: !ref kept
+---
+kind: Telo.Definition
+metadata: { name: MemoryDiary }
+capability: Telo.Invocable
+extends: Outbox.Diary
+schema: { type: object }
+resources:
+  - { kind: Telo.Value, metadata: { name: kept }, value: kept }
+invoke: !ref kept

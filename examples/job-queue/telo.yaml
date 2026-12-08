@@ -10,7 +10,6 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Queue: ../../modules/queue
   QueueSqlite: ../../modules/queue-sqlite
   Http: ../../modules/http-server
   Ui: ../../modules/ui
@@ -65,12 +64,12 @@ name: jobs
 retention: 168h
 messageType: !ref Job
 ---
-kind: Queue.List
+kind: QueueSqlite.List
 metadata: { name: listJobs }
 queue: !ref jobs
 ---
 # Four attempts in all: the first try and three retries, waiting 1s, 2s, then 4s.
-kind: Queue.Worker
+kind: QueueSqlite.Worker
 metadata: { name: worker }
 queue: !ref jobs
 concurrency: 1
@@ -254,7 +253,7 @@ routes:
       steps:
         - name: enqueue
           invoke:
-            kind: Queue.Enqueue
+            kind: QueueSqlite.Enqueue
             queue: !ref jobs
           inputs:
             id: !cel "inputs.jobType + '-' + uuidv4()"
@@ -277,7 +276,7 @@ routes:
       kind: Telo.Sequence
       steps:
         - name: stats
-          invoke: { kind: Queue.Stats, queue: !ref jobs }
+          invoke: { kind: QueueSqlite.Stats, queue: !ref jobs }
           inputs: {}
         - name: running
           invoke: !ref listJobs
@@ -326,7 +325,7 @@ routes:
           additionalProperties: false
           required: [id]
           properties: { id: { type: string, minLength: 1 } }
-    handler: { kind: Queue.Cancel, queue: !ref jobs }
+    handler: { kind: QueueSqlite.Cancel, queue: !ref jobs }
     inputs:
       id: !cel "request.body.id"
     returns:
@@ -344,7 +343,7 @@ routes:
           additionalProperties: false
           required: [id]
           properties: { id: { type: string, minLength: 1 } }
-    handler: { kind: Queue.Requeue, queue: !ref jobs }
+    handler: { kind: QueueSqlite.Requeue, queue: !ref jobs }
     inputs:
       id: !cel "request.body.id"
     returns:

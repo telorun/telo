@@ -1,0 +1,11 @@
+# The query's probe slot makes the built-in probe a closed variant; the
+# contract's ready-made instance of it comes along.
+kind: Telo.Library
+metadata: { name: AcmeGaugeStore, version: 1.0.0 }
+imports: { Meter: { source: ./meter, reexport: true } }
+exports: { kinds: [MemoryStore] }
+---
+kind: Telo.Definition
+metadata: { name: MemoryStore }
+capability: Telo.Provider
+extends: Meter.Store
