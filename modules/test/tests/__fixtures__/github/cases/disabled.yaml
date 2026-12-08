@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: GithubDisabled, version: 1.0.0 }
+imports: { Test: ../../../.., Probes: ../lib }
+targets: [!ref inner]
+---
+kind: Test.Suite
+metadata: { name: inner }
+include: ["passing/*.yaml"]
+exclude: []
+reporters:
+  - { kind: Probes.Reset, file: ./.telo/test-github/summary-disabled.md }
+  - { kind: Test.GitHubActionsReporter }
+  - { kind: Probes.ExpectText, file: ./.telo/test-github/summary-disabled.md, text: "" }

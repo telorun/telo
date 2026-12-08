@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: EmptyRun, version: 1.0.0 }
+imports: { Test: ../../.., Probes: ./lib }
+targets: [!ref suite]
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["nothing-matches-this/*.yaml"]
+exclude: []
+allowEmpty: true
+reporters:
+  - { kind: Probes.Expect, expected: { suite: suite, cancelled: null, tests: [] } }

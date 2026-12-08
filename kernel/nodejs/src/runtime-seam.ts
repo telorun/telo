@@ -12,9 +12,12 @@ import {
 } from "@telorun/analyzer";
 import {
   Stream,
+  formatRuntimeFailure,
   type RuntimeCheckOptions,
   type RuntimeCheckResult,
   type RuntimeDiagnostic,
+  type RuntimeFailure,
+  type RuntimeFailureLocation,
   type CheckDiagnostic,
   type CheckDiagnosticSeverity,
   type RuntimeRun,
@@ -180,56 +183,64 @@ function toCheckDiagnostic(diagnostic: AnalysisDiagnostic, graph: LoadedGraph): 
 }
 
 /**
- * What a refused child writes to its stderr (the `RuntimeSeam.run` contract):
- * the failure's own message, then one `  [<CODE>] <message>` line per
- * diagnostic it carries — `details` and further message lines beneath it, a
- * nested context's `children` one level further in, `derived` entries left out
- * as `telo run` leaves them out.
+ * The failure a refused child exits with (`RuntimeRun.failure`), built from the
+ * diagnostics the kernel classified: the failure's own message, then each
+ * diagnostic it carries — a nested context's `children` beneath their entry, a
+ * `derived` entry left out with its nested entries in its place.
  *
- * A failure that left a dispatch is written at the place it was caused,
- * `<file>:<line>:<col>  ` before its line, when `located` (the kernel's
- * `failureDiagnostics`) placed it and `position` resolves the place; a static
- * diagnostic's location stays `check()`'s.
+ * A failure that left a dispatch is given the place it was caused when `located`
+ * (the kernel's `failureDiagnostics`) placed it and `position` resolves the
+ * place; a static diagnostic's location stays `check()`'s.
  */
-export function refusedRunText(
+export function runtimeFailureOf(
   err: unknown,
   located?: readonly RuntimeDiagnostic[],
-  position?: (d: RuntimeDiagnostic) => string | undefined,
-): string {
+  position?: (d: RuntimeDiagnostic) => RuntimeFailureLocation | undefined,
+): RuntimeFailure {
   const carried = (err as { diagnostics?: RuntimeDiagnostic[] } | null)?.diagnostics;
-  const at = (d: RuntimeDiagnostic | undefined): string => {
-    const place = d?.location && d.origin ? position?.(d) : undefined;
-    return place ? `${place}  ` : "";
-  };
-  const headline = err instanceof Error ? err.message : String(err);
-  const lines = [Array.isArray(carried) ? headline : `${at(located?.[0])}${headline}`];
-  const write = (diagnostics: readonly RuntimeDiagnostic[], indent: string): void => {
-    for (const d of diagnostics) {
-      if (!d.derived) {
-        const [first, ...rest] = d.message.split("\n");
-        lines.push(`${indent}${at(d)}${d.code ? `[${d.code}] ` : ""}${first}`);
-        const beneath = [...rest, ...(d.details ? d.details.split("\n") : [])];
-        lines.push(...beneath.map((line) => `${indent}  ${line}`));
-      }
-      // A nested context's root causes are not shadows of a derived wrapper.
-      if (d.children?.length) write(d.children, `${indent}  `);
-    }
-  };
-  if (Array.isArray(carried)) write(located ?? carried, "  ");
-  return `${lines.join("\n")}\n`;
+  const code = (err as { code?: unknown } | null)?.code;
+  const at = (d: RuntimeDiagnostic | undefined) => (d?.location && d.origin ? position?.(d) : undefined);
+  const own = (location: RuntimeFailureLocation | undefined) => ({
+    ...(typeof code === "string" && code ? { code } : {}),
+    message: err instanceof Error ? err.message : String(err),
+    ...(location ? { location } : {}),
+  });
+  if (!Array.isArray(carried)) return own(at(located?.[0]));
+  const entries = (diagnostics: readonly RuntimeDiagnostic[]): RuntimeFailure[] =>
+    diagnostics.flatMap((d): RuntimeFailure[] => {
+      const nested = entries(d.children ?? []);
+      if (d.derived) return nested;
+      const location = at(d);
+      return [
+        {
+          ...(d.code ? { code: d.code } : {}),
+          message: d.message,
+          ...(d.details ? { details: d.details } : {}),
+          ...(location ? { location } : {}),
+          ...(nested.length ? { diagnostics: nested } : {}),
+        },
+      ];
+    });
+  const diagnostics = entries(located ?? carried);
+  return { ...own(undefined), ...(diagnostics.length ? { diagnostics } : {}) };
 }
 
-/** `file:line:col` of a located diagnostic, its file shown as `telo run` shows
- *  it: relative to the working directory, a module nested in an artifact by its
- *  parent as written. */
-function positionIn(graph: LoadedGraph, d: RuntimeDiagnostic): string | undefined {
+/** The written place of a located diagnostic, against the graph it was loaded in. */
+function writtenLocation(graph: LoadedGraph, d: RuntimeDiagnostic): RuntimeFailureLocation | undefined {
   const located = locateDiagnostic(graph, { message: d.message, data: d.origin });
   if (!located) return undefined;
   const source = located.file ?? d.origin?.filePath;
   if (source === undefined) return undefined;
-  const described = describeModuleSource(graph, source);
-  const file = described !== source ? described : displayedSource(source);
-  return `${file}:${located.range.start.line + 1}:${located.range.start.character + 1}`;
+  return { source, line: located.range.start.line + 1, column: located.range.start.character + 1 };
+}
+
+/** A source shown as `telo run` shows it: relative to the working directory, a
+ *  module nested in an artifact by its parent as written. */
+function sourceDisplay(graph: LoadedGraph | undefined): (source: string) => string {
+  return (source) => {
+    const described = graph ? describeModuleSource(graph, source) : source;
+    return described !== source ? described : displayedSource(source);
+  };
 }
 
 function displayedSource(source: string): string {
@@ -330,6 +341,8 @@ export class KernelRuntimeSeam implements RuntimeSeam {
     const ports = new Promise<Record<string, ResolvedPort | null> | undefined>((resolve) => {
       settlePorts = resolve;
     });
+    // Set before `exitCode` settles, once its rendering is on stderr.
+    let failure: RuntimeFailure | undefined;
     const exitCode = (async () => {
       try {
         // The child runs a manifest in the SAME workspace as its parent, so it
@@ -350,13 +363,12 @@ export class KernelRuntimeSeam implements RuntimeSeam {
         return child.exitCode;
       } catch (err) {
         const loaded = graph ?? child.getLoadedGraph();
-        stderr.writable.write(
-          refusedRunText(
-            err,
-            child.failureDiagnostics(err),
-            loaded ? (d) => positionIn(loaded, d) : undefined,
-          ),
+        failure = runtimeFailureOf(
+          err,
+          child.failureDiagnostics(err),
+          loaded ? (d) => writtenLocation(loaded, d) : undefined,
         );
+        stderr.writable.write(formatRuntimeFailure(failure, sourceDisplay(loaded)));
         return child.exitCode === 0 ? 1 : child.exitCode;
       } finally {
         settlePorts(undefined);
@@ -400,6 +412,7 @@ export class KernelRuntimeSeam implements RuntimeSeam {
       stderr: stderr.stream,
       stdin: { write: (text: string) => stdin.write(text), end: () => stdin.end() },
       exitCode,
+      failure: exitCode.then(() => failure),
       cancel,
     };
   }

@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: MissingFile, version: 1.0.0 }
+imports: { Test: ../../.. }
+targets: [!ref suite]
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["cases/orders/passes.yaml"]
+exclude: []
+reporters:
+  - { kind: Test.JUnitReporter }

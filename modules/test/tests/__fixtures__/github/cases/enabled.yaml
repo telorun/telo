@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: GithubEnabled, version: 1.0.0 }
+imports: { Test: ../../../.., Probes: ../lib }
+targets: [!ref inner]
+---
+kind: Test.Suite
+metadata: { name: inner }
+include: ["passing/*.yaml"]
+exclude: []
+reporters:
+  - { kind: Probes.Reset, file: ./.telo/test-github/summary.md }
+  - { kind: Test.GitHubActionsReporter }
+  - kind: Probes.ExpectText
+    file: ./.telo/test-github/summary.md
+    text: "### Test.Suite inner: 0 failed, 1 passed, 1 total\n\n\n"

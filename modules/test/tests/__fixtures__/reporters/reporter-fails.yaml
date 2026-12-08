@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: ReporterFails, version: 1.0.0 }
+imports: { Test: ../../.., Probes: ./lib }
+targets: [!ref suite]
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["cases/passes.yaml"]
+exclude: []
+reporters:
+  - { kind: Probes.Fail }
+  - { kind: Probes.Fail }

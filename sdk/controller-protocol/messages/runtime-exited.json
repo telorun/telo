@@ -4,6 +4,58 @@
   "spec": "9. Host facilities",
   "request": {
     "$schema": "http://json-schema.org/draft-07/schema#",
+    "definitions": {
+      "failure": {
+        "description": "A failure, and each one it carries under diagnostics. location is present only where the child's stderr text writes a position.",
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "location": {
+            "type": "object",
+            "required": [
+              "source",
+              "line",
+              "column"
+            ],
+            "properties": {
+              "source": {
+                "description": "The URL of the written manifest.",
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "column": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/failure"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "description": "The child has finished, including after a cancel. Both output channels have closed by now.",
     "type": "object",
     "properties": {
@@ -17,6 +69,10 @@
       },
       "exitCode": {
         "type": "integer"
+      },
+      "failure": {
+        "description": "The failure that ended the child, whose rendering the child wrote to its stderr channel. Absent for a child that exited without one, a bare non-zero exit request included.",
+        "$ref": "#/definitions/failure"
       }
     },
     "required": [

@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: NullFile, version: 1.0.0 }
+imports: { Test: ../../.., Probes: ./lib }
+variables:
+  junitFile:
+    env: TELO_TEST_JUNIT_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: ./.telo/test-junit/null-file.xml
+targets: [!ref suite]
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["cases/orders/passes.yaml"]
+exclude: []
+reporters:
+  - { kind: Test.JUnitReporter, file: null }
+  - { kind: Probes.ExpectNoReport, file: !cel "variables.junitFile" }

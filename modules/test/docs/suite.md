@@ -65,9 +65,10 @@ pnpm run test --include modules/sql/tests/query.yaml --include 'modules/sqlite/t
 | `include` | string[] | no | Glob patterns to discover test manifests. Resolved relative to this manifest's directory. Defaults to `["**/tests/*.yaml"]`. |
 | `exclude` | string[] | no | Glob patterns to exclude. Defaults to `["**/__fixtures__/**"]`. A pattern naming a directory's whole contents (`dir/**` or `dir/`) also stops discovery from descending into that directory, so a large excluded tree costs nothing to skip; `node_modules`, `.git` and `.telo` are never entered. |
 | `filter` | string | no | Substring filter applied to discovered paths. An empty string filters nothing. |
-| `concurrency` | integer | no | Maximum number of tests to run in parallel (minimum `1`). Defaults to `3` — small enough that Node's single JS thread isn't the bottleneck (which would inflate per-test wall-clock without meaningfully shortening the total), large enough to overlap I/O across a few tests. Each test still runs in its own isolated kernel. When more than one test is in the run, each test's stdout/stderr is buffered per-test and emitted only if the test fails (passing tests' output is dropped); single-test runs stream output live to the parent without buffering. |
+| `concurrency` | integer | no | Maximum number of tests to run in parallel (minimum `1`). Defaults to `3` — small enough that Node's single JS thread isn't the bottleneck (which would inflate per-test wall-clock without meaningfully shortening the total), large enough to overlap I/O across a few tests. Each test still runs in its own isolated kernel. When more than one test is in the run, each test's last 64 KiB of stdout/stderr is kept per-test and emitted only if the test fails (passing tests' output is dropped); single-test runs stream output live to the parent. |
 | `allowEmpty` | boolean | no | Accept a run that discovers no tests. Defaults to `false`: a suite that finds nothing prints `no tests found` and exits non-zero, so a mistyped `include` or `filter` cannot pass as green. |
 | `env` | map of string | no | Environment variables every test manifest runs with. Evaluated at startup, so a value may be computed from another resource — the address of a database the suite's application started for its tests. Wins over the host environment the suite forwards and over the tests' env files. |
+| `reporters` | list of reporters | no | [Reporters](reporters.md) called once each, in list order, when the run ends. Each entry is a kind that extends `Test.Reporter`, written inline or as a `!ref`. |
 
 ## Command-line arguments
 
@@ -79,7 +80,74 @@ pnpm run test --include modules/sql/tests/query.yaml --include 'modules/sqlite/t
 2. Applies the `filter` substring, when one is set.
 3. Runs up to `concurrency` tests in parallel (default `3`). Each test gets a fresh `Kernel` instance with `.env` file support (loads `.env` and `.env.local` from the test's directory). The host environment the suite forwards wins over those files, and the suite's `env` wins over both.
 4. Runs `kernel.load(testPath)` + `kernel.start()` on the child kernel.
-5. When more than one test is in the run, captures the child kernel's stdout/stderr per-test and emits it only on failure (passing tests' output is dropped). Single-test runs stream output live to the parent without buffering.
-6. Reports PASS/FAIL per test with timing **as each test completes** (so order is non-deterministic when `concurrency > 1`), and a summary at the end.
-7. Exits non-zero if any test fails, or if none were discovered and `allowEmpty` is not set.
+5. Keeps the last 64 KiB of each test's output, stdout and stderr in the order they reached the suite, and drops it when the test passes. When more than one test is in the run, that output is emitted only on failure, after a leading `[… N earlier bytes dropped …]` when it was cut; a single-test run streams its output live and prints no block.
+6. Reports PASS/FAIL per test with timing **as each test completes** (so order is non-deterministic when `concurrency > 1`). A `FAIL` line carries the test's one-line cause, `FAIL <name> (<ms>ms) [<code>] <first line of the message>`, followed by `(+N more)` when the failure has further causes.
+7. Prints `Passed / Failed / Total` and, in a run of several tests, repeats every `FAIL` line sorted by name under the counts, so a failure is found without scrolling.
+8. Calls each reporter once, in order, with the finished run.
+9. Exits non-zero if any test fails, if none were discovered and `allowEmpty` is not set, or if a reporter fails.
+
+A reporter that fails does not stop the ones after it. The suite then raises `ERR_TEST_REPORTER_FAILED` (`Test.Suite/<name>: N reporters failed`) with one diagnostic per failed reporter, `reporters[<i>] (<kind>) failed: <its message>`, keeping that reporter's code — also when every test passed.
+
+## A cancelled run
+
+A CI job cancelled or timed out on a hung test is when a report is wanted most. When the suite's run is cancelled it starts no further test, cancels each running child without waiting for its teardown, marks each of those tests failed with `ERR_INVOKE_CANCELLED` (`cancelled before it finished: <reason>`) and calls its reporters through an uncancelled context, all of them within 5 seconds; a reporter not finished by then is named `did not finish within 5s`. The counts line then ends `(cancelled: <reason>, N not started)` and the suite ends cancelled.
+
+GitHub sends SIGINT and waits 7.5 seconds before SIGTERM, so the reports land inside that window. GitLab discards a job's artifacts when the job itself hits its timeout: set `RUNNER_SCRIPT_TIMEOUT` below the job's `timeout` so the runner stops the script first and the artifacts are still uploaded.
+
+## Reports for CI
+
+Run locally with no flag and in CI with one, through an Application variable typed `Telo.HostPath` whose default is `null`:
+
+```yaml
+kind: Telo.Application
+metadata:
+  name: AcmeTests
+  version: 1.0.0
+imports:
+  Test: oci://ghcr.io/telorun/test@0.15.0
+variables:
+  junitFile:
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    arg: junit-file
+    description: Where to write the JUnit report; none is written when omitted.
+    default: null
+targets:
+  - !ref tests
+---
+kind: Test.Suite
+metadata: { name: tests }
+include: ["**/tests/*.yaml"]
+exclude: ["**/__fixtures__/**"]
+concurrency: 4
+reporters:
+  - kind: Test.JUnitReporter
+    file: !cel "variables.junitFile"
+  - { kind: Test.GitHubActionsReporter }
+```
+
+On GitHub Actions the reporter needs nothing but the step:
+
+```yaml
+# .github/workflows/test.yml (job steps)
+- run: telo run ./test-suite.yaml
+```
+
+On GitLab the JUnit file fills the pipeline's Tests tab and the merge-request widget:
+
+```yaml
+# .gitlab-ci.yml
+test:
+  timeout: 30m
+  variables:
+    RUNNER_SCRIPT_TIMEOUT: 25m
+  script:
+    - telo run ./test-suite.yaml --junit-file reports/junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: reports/junit.xml
+```
+
+The same JUnit file serves Jenkins, Azure DevOps, CircleCI and Buildkite. `Test.Suite` itself reads no CI environment variable.
 

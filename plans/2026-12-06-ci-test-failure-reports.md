@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: []
 packages: [modules/test, sdk, kernel, docs, apps/authoring-agent]

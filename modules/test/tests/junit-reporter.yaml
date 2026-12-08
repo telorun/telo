@@ -1,0 +1,52 @@
+kind: Telo.Application
+metadata: { name: JUnitReporterTests, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets:
+  - !ref writesReport
+  - !ref nullFile
+  - !ref missingFile
+  - !ref relativeFile
+  - !ref firstRun
+  - !ref secondRun
+  - !ref twoSuitesShared
+  - !ref twoSuitesInline
+---
+kind: Assert.Manifest
+metadata: { name: writesReport }
+source: ./__fixtures__/junit/writes-report.yaml
+expect: { runFails: "the report matched" }
+---
+kind: Assert.Manifest
+metadata: { name: nullFile }
+source: ./__fixtures__/junit/null-file.yaml
+expect: { runFails: "no report was written" }
+---
+kind: Assert.Manifest
+metadata: { name: missingFile }
+source: ./__fixtures__/junit/missing-file.yaml
+expect: { errors: [{ code: SCHEMA_VIOLATION }] }
+---
+kind: Assert.Manifest
+metadata: { name: relativeFile }
+source: ./__fixtures__/junit/relative-file.yaml
+expect: { errors: [{ code: HOST_PATH_RELATIVE }] }
+---
+kind: Assert.Manifest
+metadata: { name: firstRun }
+source: ./__fixtures__/junit/first-run.yaml
+expect: { runFails: "the report matched" }
+---
+kind: Assert.Manifest
+metadata: { name: secondRun }
+source: ./__fixtures__/junit/second-run.yaml
+expect: { runFails: "the report matched" }
+---
+kind: Assert.Manifest
+metadata: { name: twoSuitesShared }
+source: ./__fixtures__/junit/two-suites-shared.yaml
+expect: { runFails: "the report matched" }
+---
+kind: Assert.Manifest
+metadata: { name: twoSuitesInline }
+source: ./__fixtures__/junit/two-suites-inline.yaml
+expect: { runFails: "the report matched" }

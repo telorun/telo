@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: Later, version: 1.0.0 }
+imports: { Test: ../../.., Probes: ./lib }
+variables:
+  junitFile:
+    env: TELO_TEST_JUNIT_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: ./.telo/test-junit/second-run.xml
+targets: [!ref later]
+---
+kind: Test.Suite
+metadata: { name: later }
+include: ["cases/orders/passes.yaml"]
+exclude: []
+reporters:
+  - { kind: Test.JUnitReporter, file: !cel "variables.junitFile" }
+  - kind: Probes.ExpectReport
+    file: !cel "variables.junitFile"
+    expected:
+      root: [name=later, tests=1, failures=0, errors=0, skipped=0]
+      suites:
+        - attrs: [name=later:cases/orders, tests=1, failures=0, errors=0, skipped=0]
+          cases:
+            - { attrs: [classname=cases/orders, name=passes.yaml, file=cases/orders/passes.yaml], failures: [] }

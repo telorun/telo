@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: NotAReporter, version: 1.0.0 }
+imports: { Test: ../../.. }
+targets: [!ref suite, !ref other]
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["nothing-matches-this/*.yaml"]
+exclude: []
+allowEmpty: true
+reporters:
+  - !ref other
+---
+kind: Test.Suite
+metadata: { name: other }
+include: ["nothing-matches-this/*.yaml"]
+exclude: []
+allowEmpty: true

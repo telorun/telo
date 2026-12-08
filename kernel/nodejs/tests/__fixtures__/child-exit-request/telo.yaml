@@ -1,0 +1,13 @@
+# A child that ends with a bare non-zero exit request, raising nothing.
+kind: Telo.Application
+metadata: { name: Acme, version: 1.0.0 }
+targets: [!ref leave]
+---
+kind: Telo.Definition
+metadata: { name: Leave }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/leave.mjs#leave]
+schema: { type: object, additionalProperties: false }
+---
+kind: Self.Leave
+metadata: { name: leave }

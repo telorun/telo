@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: Passes, version: 1.0.0 }
+imports: { Assert: ../../../../../../assert }
+targets:
+  - invoke: !ref check
+    inputs: { actual: 1, expected: 1 }
+---
+kind: Assert.Equals
+metadata: { name: check }

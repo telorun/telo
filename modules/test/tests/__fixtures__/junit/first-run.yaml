@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata: { name: Earlier, version: 1.0.0 }
+imports: { Test: ../../.., Probes: ./lib }
+variables:
+  junitFile:
+    env: TELO_TEST_JUNIT_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: ./.telo/test-junit/second-run.xml
+targets: [!ref earlier]
+---
+kind: Test.Suite
+metadata: { name: earlier }
+include: ["cases/orders/*.yaml"]
+exclude: []
+reporters:
+  - { kind: Test.JUnitReporter, file: !cel "variables.junitFile" }
+  - kind: Probes.ExpectReport
+    file: !cel "variables.junitFile"
+    expected:
+      root: [name=earlier, tests=2, failures=1, errors=0, skipped=0]
+      suites:
+        - attrs: [name=earlier:cases/orders, tests=2, failures=1, errors=0, skipped=0]
+          cases:
+            - attrs: [classname=cases/orders, name=fails.yaml, file=cases/orders/fails.yaml]
+              failures:
+                - attrs: ['message=[ERR_ASSERTION_FAILED] Assert.Equals "check": expected 2, got 1', type=ERR_ASSERTION_FAILED]
+                  firstLine: "Assert.Equals.check: assertion failed"
+            - { attrs: [classname=cases/orders, name=passes.yaml, file=cases/orders/passes.yaml], failures: [] }
