@@ -42,6 +42,7 @@ import {
   stampSharedLifecycle,
 } from "./import-stamps.js";
 import { stampScopedImportIdentity } from "./scoped-import-stamps.js";
+import { graphReexports, reexportEntryTexts } from "./reexport-selection.js";
 
 // Re-exported so importers keep this path.
 export { parseExportEntry, resolveExportedEnvironments, resolveExportedKinds, resolveExportedResourceOwners, stampExportedEnvironments, stampExportedKinds, stampReExportedKinds, stampReExportedResources };
@@ -803,7 +804,7 @@ function importPathsOf(graph: LoadedGraph): Map<string, string[][]> {
 function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void {
   const ownerSourceOf = new Map<string, string>();
   const specs: ReExportSpec[] = [];
-  const kindModules: Array<{ module: string; exportsKinds: string[] | undefined }> = [];
+  const kindModules: Array<{ module: string; exportsKinds: string[] | undefined; reexportedKinds: string[] }> = [];
   // Modules that DECLARE `exports.kinds` → the gate, as bare suffixes parsed the same way
   // the kernel parses them. A module that declares none is absent, leaving importers ungated
   // (see stampExportedKinds).
@@ -822,6 +823,8 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
   /** Each library's `variables.<name>` / `secrets.<name>` holding a host path,
    *  with the non-path constants each also accepts. */
   const hostPathInputs = new Map<string, Record<string, HostPathInput>>();
+  // What each library's `reexport: true` imports bring, joined to its written entries.
+  const reexports = graphReexports(graph);
   for (const [source, mod] of graph.modules) {
     if (source === graph.rootSource) continue; // root is an Application — no exports
     const libDoc = mod.owner.manifests.find((m) => m && isModuleKind(m.kind)) as
@@ -829,12 +832,18 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
       | undefined;
     const moduleName = libDoc?.metadata?.name as string | undefined;
     if (!libDoc || !moduleName) continue;
+    const computed = reexports.get(mod);
+    const computedKinds = computed ? reexportEntryTexts(computed, "kinds") : [];
+    const exportedResources = [
+      ...(libDoc.exports?.resources ?? []),
+      ...(computed ? reexportEntryTexts(computed, "resources") : []),
+    ];
     ownerSourceOf.set(moduleName, mod.owner.source);
-    specs.push(...reExportSpecsFromExports(moduleName, libDoc.exports?.resources));
-    kindModules.push({ module: moduleName, exportsKinds: libDoc.exports?.kinds });
+    specs.push(...reExportSpecsFromExports(moduleName, exportedResources));
+    kindModules.push({ module: moduleName, exportsKinds: libDoc.exports?.kinds, reexportedKinds: computedKinds });
     environmentModules.push({
       module: moduleName,
-      exported: libDoc.exports?.resources ?? [],
+      exported: exportedResources,
       declared: new Set(
         collectModuleManifests(mod)
           .filter(isCelEnvironmentDoc)
@@ -856,7 +865,7 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
         .filter((name): name is string => typeof name === "string"),
     );
     if (libDoc.exports?.kinds !== undefined) {
-      declaredKinds.set(moduleName, libDoc.exports.kinds.map((e) => parseExportEntry(e).name));
+      declaredKinds.set(moduleName, [...libDoc.exports.kinds, ...computedKinds].map((e) => parseExportEntry(e).name));
     }
   }
   const aliasToModule = (module: string, alias: string): string | undefined => {
@@ -865,7 +874,11 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
       ? (graph.importEdges.get(ownerSource)?.get(alias)?.targetModuleName ?? undefined)
       : undefined;
   };
-  forwardReExportManifests(result, specs, aliasToModule);
+  const pathsBySource = importPathsOf(graph);
+  forwardReExportManifests(result, specs, aliasToModule, (module) => {
+    const source = ownerSourceOf.get(module);
+    return source ? pathsBySource.get(source) : undefined;
+  }, (module) => sharedModules.has(module));
 
   // Resolve every library's re-exported kinds and stamp them onto the consumer-facing
   // Telo.Import manifests so the analyzer can register the re-export mappings.

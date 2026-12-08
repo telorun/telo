@@ -1,0 +1,4 @@
+units:
+  sdk: Added
+body: The built-in `imports:` entry accepts a boolean `reexport`, which a library sets
+  to re-export what that import's contract offers for its kinds.

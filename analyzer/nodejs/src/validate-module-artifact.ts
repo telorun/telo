@@ -11,6 +11,7 @@ import {
 import { readBrowserEntries } from "./module-browser.js";
 import { readLibraryCandidates, type LibraryCandidate } from "./module-library.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -218,7 +219,7 @@ function validateControllerSelectors(
         code: "CONTROLLER_UNKNOWN_QUALIFIER",
         source: SOURCE,
         message:
-          `${manifest.kind}/${name ?? "(unnamed)"}: bundled controller qualifier '${key}' is not ` +
+          `${printedKindOf(manifest)}/${name ?? "(unnamed)"}: bundled controller qualifier '${key}' is not ` +
           `recognized. Known qualifiers: ${[...KNOWN_QUALIFIERS].sort().join(", ")}. An ` +
           `unrecognized platform axis is ignored, which would make this candidate ` +
           `platform-neutral and offer a single-platform binary to every host.`,
@@ -236,7 +237,7 @@ function validateControllerSelectors(
           code: `CONTROLLER_${contradiction.rule}`,
           source: SOURCE,
           message:
-            `${manifest.kind}/${name ?? "(unnamed)"}: controller candidate "${candidate}": ` +
+            `${printedKindOf(manifest)}/${name ?? "(unnamed)"}: controller candidate "${candidate}": ` +
             contradiction.detail,
           data: { resource, filePath, path: `${at}?${contradiction.axis}` },
         });
@@ -250,7 +251,7 @@ function validateControllerSelectors(
           code: "CONTROLLER_DYLIB_ABI_MISSING",
           source: SOURCE,
           message:
-            `${manifest.kind}/${name ?? "(unnamed)"}: dylib candidate "${candidate}" ` +
+            `${printedKindOf(manifest)}/${name ?? "(unnamed)"}: dylib candidate "${candidate}" ` +
             (selector.abi === undefined
               ? `states no abi. `
               : `states abi=${selector.abi}, which is not a Rust controller ABI. `) +
@@ -266,7 +267,7 @@ function validateControllerSelectors(
         severity: DiagnosticSeverity.Error,
         code: "CONTROLLER_INVALID_SELECTOR",
         source: SOURCE,
-        message: `${manifest.kind}/${name ?? "(unnamed)"}: ${err.message}`,
+        message: `${printedKindOf(manifest)}/${name ?? "(unnamed)"}: ${err.message}`,
         data: { resource, filePath, path: at },
       });
     }
@@ -287,7 +288,7 @@ function validateLayerIndex(manifest: ResourceManifest, out: AnalysisDiagnostic[
       severity: DiagnosticSeverity.Error,
       code: "INVALID_LAYER_INDEX",
       source: SOURCE,
-      message: `${manifest.kind}/${name ?? "(unnamed)"}: ${err.message}`,
+      message: `${printedKindOf(manifest)}/${name ?? "(unnamed)"}: ${err.message}`,
       data: {
         resource: { kind: manifest.kind, name },
         filePath: metadata?.source,

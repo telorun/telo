@@ -1,0 +1,16 @@
+# Reaches an instance of a shared contract through the backend that re-exports it.
+kind: Telo.Application
+metadata: { name: SharedReexportApp, version: 1.0.0 }
+imports: { Backend: ./backend, Assert: ../../../modules/assert }
+targets: [!ref main]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: fire
+    invoke: !ref Backend.event
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.fire.result"
+      expected: { fired: true }

@@ -21,6 +21,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { expansionTagLabel } from "@telorun/templating";
 import { STAND_IN_MARK } from "./choice-expansion.js";
 import STAMPS from "./metadata-stamps.json" with { type: "json" };
+import { printedKindOf } from "./kind-spelling.js";
 
 export const METADATA_RESERVED_FIELD = "METADATA_RESERVED_FIELD";
 
@@ -55,7 +56,7 @@ export function withoutStamps(metadata: Record<string, unknown>, fields: readonl
  *  it is declared behind — and its name. */
 export function stampLabel(manifest: { kind?: unknown; metadata?: unknown }): string {
   const name = (manifest.metadata as { name?: unknown } | undefined)?.name;
-  const kind = typeof manifest.kind === "string" ? manifest.kind : (expansionTagLabel(manifest) ?? "resource");
+  const kind = typeof manifest.kind === "string" ? printedKindOf(manifest) : (expansionTagLabel(manifest) ?? "resource");
   return `${kind}${typeof name === "string" ? `/${name}` : ""}`;
 }
 

@@ -1,0 +1,34 @@
+# An application importing SQLite alone writes the SQL contract's kinds under its alias.
+kind: Telo.Application
+metadata: { name: SqliteReexportedContract, version: 1.0.0 }
+imports: { SQLite: ../, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: create
+    invoke: { kind: SQLite.Command, connection: !ref db }
+    inputs: { sql: "CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)" }
+  - name: inTransaction
+    invoke:
+      kind: SQLite.Transaction
+      connection: !ref db
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - name: insert
+            invoke: { kind: SQLite.Command, connection: !ref db }
+            inputs: { sql: "INSERT INTO t (id, v) VALUES (1, 'a')" }
+  - name: read
+    invoke: { kind: SQLite.Query, connection: !ref db }
+    inputs: { sql: "SELECT id, v FROM t" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.read.result.rows"
+      expected: [{ id: 1, v: a }]

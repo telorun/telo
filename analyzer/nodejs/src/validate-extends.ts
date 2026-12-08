@@ -13,6 +13,7 @@ import {
   type DefResolver,
 } from "./extends-resolution.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { kindScopeOf, printedKindOf, quoteKind, quoteKindFor, quoteWrittenKind } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -73,7 +74,7 @@ export function validateExtends(
     if (!isEntryOwned(m, rootModules)) continue;
     const filePath = (m.metadata as { source?: string } | undefined)?.source;
     const resource = { kind: m.kind, name };
-    const label = `${m.kind}/${name}`;
+    const label = `${printedKindOf(m)}/${name}`;
 
     // `base:` is read on exactly one path — the inherited-controller one, which
     // the kernel takes only when the definition has NO body of its own. A
@@ -103,7 +104,7 @@ export function validateExtends(
           source: SOURCE,
           message:
             `${label}: 'base:' maps this kind's config onto the inherited controller of ` +
-            `'${typeof extendsOf(m) === "string" ? extendsOf(m) : "<no extends>"}', so the ` +
+            `${typeof extendsOf(m) === "string" ? quoteWrittenKind(extendsOf(m) as string, kindScopeOf(m)) : "'<no extends>'"}, so the ` +
             `definition may not also declare '${bodyKey}:'. With '${bodyKey}:' the kind is a ` +
             `template and 'base:' is never evaluated. Either drop 'base:' and dispatch to a ` +
             `'resources:' entry with '!ref', or drop '${bodyKey}:' and build the parent's config ` +
@@ -172,7 +173,7 @@ export function validateExtends(
                 severity: DiagnosticSeverity.Error,
                 code: "EXTENDS_UNKNOWN_TARGET",
                 source: SOURCE,
-                message: `${label}: 'extends' target '${extendsValue}' (resolved: '${canonical}') is not a registered definition.`,
+                message: `${label}: 'extends' target ${quoteKind(canonical, undefined, extendsValue)} is not a registered definition.`,
                 data: { resource, filePath, path: "extends" },
               });
             } else if (isDefinition) {
@@ -193,7 +194,7 @@ export function validateExtends(
                   code: "EXTENDS_CAPABILITY_MISMATCH",
                   source: SOURCE,
                   message:
-                    `${label}: declares 'capability: ${ownCap}' but extends '${extendsValue}' whose inherited capability is '${ancestorCap}'. ` +
+                    `${label}: declares 'capability: ${ownCap}' but extends ${quoteWrittenKind(extendsValue, kindScopeOf(m))} whose inherited capability is '${ancestorCap}'. ` +
                     `Capability is inherited and immutable — omit 'capability' or restate it identically.`,
                   data: { resource, filePath, path: "capability" },
                 });
@@ -225,7 +226,7 @@ export function validateExtends(
                       code: "EXTENDS_CLOSED_PARENT_ADDS_FIELD",
                       source: SOURCE,
                       message:
-                        `${label}: declares '${prop}', but '${ancestorKind}' closes its schema ` +
+                        `${label}: declares '${prop}', but ${quoteKindFor(m, ancestorKind)} closes its schema ` +
                         `(additionalProperties: false) and a child without 'base:' forwards its whole ` +
                         `config as that kind's config — so '${prop}' is rejected when the resource is ` +
                         `created. Add a 'base:' mapping, which makes this kind's fields construction ` +

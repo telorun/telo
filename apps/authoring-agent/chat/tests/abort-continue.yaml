@@ -23,9 +23,7 @@ imports:
   HttpClient: ../../../../modules/http-client
   Sse: ../../../../modules/sse-codec
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
-  RecordStream: ../../../../modules/record-stream
   RecordStreamSql: ../../../../modules/record-stream-sql
   Assert: ../../../../modules/assert
 variables:
@@ -263,7 +261,7 @@ steps:
               - kind: SQLite.Connection
                 metadata: { name: markDb }
                 file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-              - kind: Sql.Query
+              - kind: SQLite.Query
                 metadata: { name: readMarks }
                 connection: !ref markDb
             steps:
@@ -360,7 +358,7 @@ steps:
               - kind: SQLite.Connection
                 metadata: { name: agentDb }
                 file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-              - kind: Sql.Query
+              - kind: SQLite.Query
                 metadata: { name: agentQuery }
                 connection: !ref agentDb
             steps:
@@ -390,7 +388,7 @@ steps:
               - kind: SQLite.Connection
                 metadata: { name: agentDb }
                 file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-              - kind: Sql.Query
+              - kind: SQLite.Query
                 metadata: { name: agentQuery }
                 connection: !ref agentDb
             steps:
@@ -467,10 +465,10 @@ steps:
               - kind: SQLite.Connection
                 metadata: { name: agentDb }
                 file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-              - kind: RecordStream.JournalRemoval
+              - kind: RecordStreamSql.JournalRemoval
                 metadata: { name: removal }
                 journal:
-                  kind: RecordStream.Journal
+                  kind: RecordStreamSql.Journal
                   store:
                     kind: RecordStreamSql.JournalStore
                     connection: !ref agentDb

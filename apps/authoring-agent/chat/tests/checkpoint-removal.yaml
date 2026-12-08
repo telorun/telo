@@ -33,7 +33,6 @@ imports:
   App: ../../../../modules/app
   Fs: ../../../../modules/fs
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Assert: ../../../../modules/assert
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
@@ -53,7 +52,7 @@ kind: SQLite.Connection
 metadata: { name: libraryDb }
 file: !cel "variables.scratch.joinPath('state').joinPath('agent.sqlite')"
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: libraryQuery }
 connection: !ref libraryDb
 ---
@@ -198,7 +197,7 @@ steps:
     inputs: { turnIds: !cel "[steps.truncated.result.turnId]" }
   # ── a removal a crash cut short: the turn marked, nothing removed yet ──────
   - name: crash
-    invoke: { kind: Sql.Command, connection: !ref libraryDb }
+    invoke: { kind: SQLite.Command, connection: !ref libraryDb }
     inputs:
       sql: "UPDATE turns SET removed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE turn_id = ?"
       bindings: [ !cel "steps.marked.result.turnId" ]

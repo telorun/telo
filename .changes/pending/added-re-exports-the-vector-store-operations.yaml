@@ -1,0 +1,4 @@
+units:
+  modules/vector-store-memory: Added
+body: Re-exports the vector-store operations (Record, Match, Removal), so an application
+  imports this module alone and writes them under its alias.

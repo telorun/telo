@@ -25,7 +25,7 @@ send an identifier and let the consumer read the rest.
 
 ## Transactions
 
-A publish inside an open `Sql.Transaction` on the channel's connection runs
+A publish inside an open `Postgres.Transaction` on the channel's connection runs
 `pg_notify` in that transaction, so PostgreSQL delivers the message when the
 transaction commits and drops it when it rolls back; several publishes in one
 transaction arrive in call order. Outside a transaction the message is sent at

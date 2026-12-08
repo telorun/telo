@@ -1,0 +1,91 @@
+kind: Telo.Library
+metadata: { name: AcmePaging, version: 1.0.0 }
+exports:
+  kinds: [Desk, Channel, Escalator, Pager, Email, Sms, Calendar, Audit, Drill, Idle]
+  resources: [Rota, Window, Target, DrillStep]
+---
+kind: Telo.Abstract
+metadata: { name: Desk }
+capability: Telo.Provider
+---
+kind: Telo.Abstract
+metadata: { name: Channel }
+capability: Telo.Provider
+---
+# Joins by its desk; its rota brings the pager and the calendar, and makes the
+# channels closed variants.
+kind: Telo.Definition
+metadata: { name: Escalator }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    desk: { x-telo-ref: { kind: Self.Desk, use: dependency } }
+    rota: { $ref: "telo://Self/Rota" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Rota }
+schema:
+  type: object
+  properties:
+    notify: { x-telo-ref: { kind: Self.Pager, use: call } }
+    channel: { x-telo-ref: { kind: Self.Channel, use: dependency } }
+    window: { $ref: "telo://Self/Window" }
+    next: { type: array, items: { $ref: "telo://Self/Rota" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Window }
+schema:
+  type: object
+  properties: { calendar: { x-telo-ref: { kind: Self.Calendar, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Pager }
+capability: Telo.Invocable
+---
+kind: Telo.Definition
+metadata: { name: Email }
+capability: Telo.Provider
+extends: Self.Channel
+---
+kind: Telo.Definition
+metadata: { name: Sms }
+capability: Telo.Provider
+extends: Self.Channel
+---
+kind: Telo.Definition
+metadata: { name: Calendar }
+capability: Telo.Provider
+---
+# Joins: the desk slot inside its target shape holds one value.
+kind: Telo.Definition
+metadata: { name: Audit }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { target: { $ref: "telo://Self/Target" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Target }
+schema:
+  type: object
+  properties: { desk: { x-telo-ref: { kind: Self.Desk, use: dependency } } }
+---
+# A desk slot inside a list of steps is no single-valued slot.
+kind: Telo.Definition
+metadata: { name: Drill }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { steps: { type: array, items: { $ref: "telo://Self/DrillStep" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: DrillStep }
+schema:
+  type: object
+  properties: { desk: { x-telo-ref: { kind: Self.Desk, use: dependency } } }
+---
+# No slot, zone or template reaches it: never brought.
+kind: Telo.Definition
+metadata: { name: Idle }
+capability: Telo.Invocable

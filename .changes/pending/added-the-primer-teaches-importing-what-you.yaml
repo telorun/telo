@@ -1,0 +1,6 @@
+units:
+  apps/authoring-agent: Added
+body: "The primer teaches importing what you configure: a backend marks its contracts
+  reexport: true, an application imports only the backend it configures (an outbox on
+  Postgres imports postgres and queue-postgres) and writes each operation under its
+  alias, reading a hit's reexportedBy or get_kinds' re-exported by line first."

@@ -5,10 +5,7 @@ metadata:
   description: >-
     Starts `examples/hello-cli` with a name, a repeated flag, a greeting and the
     shout switch supplied by name, and checks the greeting lines it prints.
-imports:
-  App: ../../../modules/app
-  Channel: ../../../modules/channel
-  Assert: ../../../modules/assert
+imports: { App: ../../../modules/app, Assert: ../../../modules/assert }
 targets:
   - !ref app
   - !ref test
@@ -24,12 +21,12 @@ variables:
   greeting: Hi
   shout: true
 ---
-kind: Channel.ReadUntil
+kind: App.ReadUntil
 metadata: { name: read }
 channel: !ref app
 timeout: "60s"
 ---
-kind: Channel.SendLine
+kind: App.SendLine
 metadata: { name: send }
 channel: !ref app
 ---

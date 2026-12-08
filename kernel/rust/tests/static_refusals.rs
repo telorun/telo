@@ -345,7 +345,7 @@ fn a_library_string_left_holding_an_interpolation_is_refused_at_its_import() {
     ]);
     assert_eq!(
         err.to_string(),
-        "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNTAGGED_INTERPOLATION] Telo.Import/Lib: the imported library 'Lib' holds a plain string with '${{' that no hole can be read out of (Self.Thing/priced 'text'), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal."
+        "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNTAGGED_INTERPOLATION] Telo.Import/Lib: the imported library 'Lib' holds a plain string with '${{' that no hole can be read out of (Self.Thing (Lib.Thing)/priced 'text'), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal."
     );
 }
 
@@ -375,6 +375,57 @@ fn a_library_exporting_one_name_twice_is_refused_at_its_import() {
     assert_eq!(
         err.message,
         "Library 'DupLib' exports.kinds[1]: 'Shape' exports the name 'Shape', which exports.kinds[0] ('Shape') already exports. An importer names a kind by its exported name alone, so each name is exported once — remove one of the two entries."
+    );
+}
+
+/// A name two `reexport: true` imports both bring is refused where the library's export table is
+/// built, naming both owners; the app's load does not compute the library's own verdict.
+#[test]
+fn a_name_two_marked_imports_bring_is_refused_at_the_import() {
+    let operation = |module: &str| {
+        format!("kind: Telo.Library\nmetadata: {{ name: {module} }}\nexports: {{ kinds: [Submit] }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Submit }}\ncapability: Telo.Invocable\n")
+    };
+    let (_dir, err) = load(&[
+        ("app/telo.yaml", &app("imports: { Lib: ../lib }\n")),
+        (
+            "lib/telo.yaml",
+            "kind: Telo.Library\nmetadata: { name: Relays }\nimports:\n  Jobs: { source: ../jobs, reexport: true }\n  Outbox: { source: ../outbox, reexport: true }\n---\nkind: Telo.Definition\nmetadata: { name: Relay }\ncapability: Telo.Invocable\nschema:\n  type: object\n  properties:\n    queued: { x-telo-ref: { kind: Jobs.Submit, use: call } }\n    logged: { x-telo-ref: { kind: Outbox.Submit, use: call } }\n",
+        ),
+        ("jobs/telo.yaml", &operation("AcmeJobs")),
+        ("outbox/telo.yaml", &operation("AcmeOutbox")),
+    ]);
+    assert_eq!(err.code, "ERR_EXPORT_KIND_DUPLICATE", "{err}");
+    assert_eq!(
+        err.message,
+        "Library 'Relays' imports.Outbox: 'Submit' is re-exported from both AcmeJobs (import Jobs) and AcmeOutbox (import Outbox). An importer names a kind by its exported name alone, so each name is exported once — remove 'reexport: true' from one of the imports, or rename one of the two."
+    );
+}
+
+/// An instance or shape a `reexport: true` import brings is refused as a written resource
+/// re-export is: this kernel re-exports no instance.
+#[test]
+fn an_instance_a_marked_import_brings_is_a_construct_this_kernel_cannot_read() {
+    let (dir, err) = load(&[
+        ("app/telo.yaml", &app("imports: { Lib: ../lib }\n")),
+        (
+            "lib/telo.yaml",
+            "kind: Telo.Library\nmetadata: { name: Senders }\nimports: { Store: { source: ../store, reexport: true } }\n---\nkind: Telo.Definition\nmetadata: { name: Sender }\ncapability: Telo.Invocable\ninputType: !ref Store.item\n",
+        ),
+        (
+            "store/telo.yaml",
+            &format!(
+                "kind: Telo.Library\nmetadata: {{ name: AcmeStore }}\nexports: {{ resources: [item] }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Item }}\ncapability: Telo.Invocable\ncontrollers: [pkg:cargo/telorun-console?local_path={}/rust#writeline_controller]\n---\nkind: Self.Item\nmetadata: {{ name: item }}\n",
+                console()
+            ),
+        ),
+    ]);
+    assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
+    assert_eq!(
+        err.message,
+        format!(
+            "'{}' re-exports resource 'Store.item' through `reexport: true` on import 'Store'; this kernel does not implement re-export yet",
+            source(dir.path(), "lib/telo.yaml")
+        )
     );
 }
 

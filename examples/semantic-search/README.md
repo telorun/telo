@@ -36,5 +36,5 @@ The account is the client: the base URL and the bearer credential sit on one `Ht
 
 - Add a passage to `corpus` and ask about it.
 - Change `topK` to 1 or 5 and read the difference in `/ask`.
-- Keep the index in PostgreSQL: point the same `VectorStore.Record` and `Match` pair at `vector-store-pgvector` and nothing above them changes.
+- Keep the index in PostgreSQL: point the same `VectorStoreMemory.Record` and `Match` pair at `vector-store-pgvector` and nothing above them changes.
 - Read the corpus from a file or a database instead of inline.

@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: Queues, version: 0.6.0, description: Queue contracts. }
+exports: { kinds: [Queue, Enqueue], resources: [EnqueueItem] }
+---
+kind: Telo.Abstract
+metadata: { name: Queue, description: A queue messages are added to. }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Enqueue, description: Adds a message to a queue; returns its id. }
+capability: Telo.Invocable
+schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }

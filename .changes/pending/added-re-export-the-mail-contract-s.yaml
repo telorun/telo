@@ -1,0 +1,6 @@
+units:
+  modules/mail-resend: Added
+body: Re-export the mail contract's shapes (Message, SendResult, Address, Recipients,
+  Attachment) under this module's alias, so an application sending through Resend
+  imports this module alone. The mailbox functions and the default sender are typed by
+  the shared Address and Recipients shapes.

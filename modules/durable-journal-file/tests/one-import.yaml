@@ -1,0 +1,62 @@
+kind: Telo.Application
+metadata:
+  name: DurableJournalFileOneImport
+  version: 1.0.0
+  description: |
+    An application importing only the file journal (and Assert) writes the whole
+    durable vocabulary under that one alias: the journal, the workflow, the wait
+    inside it and the result read back.
+imports: { Durable: ../, Assert: ../../assert }
+variables:
+  journalDir:
+    env: DURABLE_ONE_IMPORT_TEST_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/durable-one-import-test
+targets:
+  - !ref test
+---
+kind: Durable.Journal
+metadata: { name: journal }
+directory: !cel "variables.journalDir"
+---
+kind: Durable.Workflow
+metadata: { name: nap }
+journal: !ref journal
+runId: !cel "'one-import:' + inputs.ticket"
+inputs:
+  ticket: !cel "inputs.ticket"
+steps:
+  - { name: pause, invoke: { kind: Durable.Sleep, for: 1ms } }
+---
+kind: Durable.Result
+metadata: { name: outcome }
+journal: !ref journal
+wait: 300ms
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: ticket
+    value: !cel "uuidv4()"
+  - name: start
+    invoke: !ref nap
+    inputs: { ticket: !cel "steps.ticket.result" }
+  - name: finished
+    invoke: !ref outcome
+    inputs: { run: !cel "steps.start.result.runId" }
+  - name: untilCompleted
+    while: !cel "steps.finished.result.status != 'completed'"
+    maxIterations: 50
+    do:
+      - name: resume
+        invoke: !ref nap
+        inputs: { ticket: !cel "steps.ticket.result" }
+      - name: finished
+        invoke: !ref outcome
+        inputs: { run: !cel "steps.start.result.runId" }
+  - name: verdict
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { status: !cel "steps.finished.result.status" }
+      expected: { status: completed }

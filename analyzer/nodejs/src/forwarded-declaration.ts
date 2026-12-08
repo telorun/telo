@@ -43,6 +43,15 @@ export function isForwardedShape(manifest: unknown): boolean {
   return meta?.forwardedShape === true;
 }
 
+/** A re-export's copy of another module's declaration, forwarded under the
+ *  re-exporting module only so a `!ref <Alias>.<name>` through it resolves. A
+ *  named shape it copies keeps its owner's identity, which the owner's own
+ *  declaration in the same set holds. */
+export function isReExportedCopy(manifest: unknown): boolean {
+  const meta = (manifest as { metadata?: { module?: unknown; declaringModule?: unknown } } | undefined)?.metadata;
+  return typeof meta?.declaringModule === "string" && meta.declaringModule !== meta.module;
+}
+
 /** Only an exported instance — for the passes that count what a library exports. */
 export function isForwardedExport(manifest: unknown): boolean {
   const meta = (manifest as { metadata?: Record<string, unknown> } | undefined)?.metadata;

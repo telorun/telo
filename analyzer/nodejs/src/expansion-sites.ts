@@ -56,6 +56,7 @@ import { isKindDocumentOrImport } from "./system-kinds.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic, type Range } from "./types.js";
 import { coverKey, type RefusalCover } from "./finishing-pipeline.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 /** What a construct's place makes of it. */
 export type ExpansionPosition =
@@ -479,8 +480,9 @@ class Walker {
       | undefined;
     const name = typeof metadata?.name === "string" ? metadata.name : undefined;
     const kind = this.holder.kind ?? expansionTagLabel(this.holder);
+    const shown = typeof this.holder.kind === "string" ? printedKindOf(this.holder) : kind;
     const path = pathOf(keys);
-    const label = kind && name ? `${kind}/${name}: ` : "";
+    const label = kind && name ? `${shown}/${name}: ` : "";
     const line = typeof metadata?.sourceLine === "number" ? metadata.sourceLine : undefined;
     // A whole-document tag carries no `metadata.name` to be found by: its line is its place.
     const range: Range | undefined =

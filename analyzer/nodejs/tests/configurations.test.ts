@@ -258,7 +258,7 @@ describe("a template body's choice over a module input", () => {
       .analyze(manifests, { moduleDocuments, within: kept })
       .map((d) => [d.code, d.message, (d.data as { configurations?: unknown } | undefined)?.configurations]);
   };
-  const BODY = "Telo.Definition/Wrapper: 'store: !ref missing' on the Kinds.Holder entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: store.";
+  const BODY = "Telo.Definition/Wrapper: 'store: !ref missing' on the Kinds.Holder (OptionalKinds.Holder) entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: store.";
 
   it("is the application's one configuration dimension of that input", async () => {
     const { manifests, moduleDocuments } = await load(fixture("template-body-input-choice.yaml"));

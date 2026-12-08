@@ -42,10 +42,10 @@ const summary = (diagnostics: AnalysisDiagnostic[]) =>
 describe("an indexed template forward", () => {
   it("hands each member what its key or index reaches, through one reference and two, and nothing where it is absent", async () => {
     expect(summary(await check("app.yaml"))).toEqual([
-      "SCHEMA_VIOLATION admin : Views.Admin/admin: `Views.Admin` body entry `forms['space']`, field `fields`: / is missing required property 'fields'",
-      "SCHEMA_VIOLATION admin labels.load[1]: Views.Admin/admin: 'labels.load' is forwarded into the Acme.Form entry 'forms['load']' as 'fields', which checks it as its own field — /labels/load/1 must be string",
-      "SCHEMA_VIOLATION admin titles[1]: Views.Admin/admin: 'titles[1]' is forwarded into the Acme.Caption entry 'captions[1]' as 'text', which checks it as its own field — /titles/1 must be string",
-      "SCHEMA_VIOLATION board : Views.Board/board: `Views.Board` body entry `forms['space']`, field `fields`: / is missing required property 'fields'",
+      "SCHEMA_VIOLATION admin : Views.Admin (AcmeViews.Admin)/admin: `Views.Admin` body entry `forms['space']`, field `fields`: / is missing required property 'fields'",
+      "SCHEMA_VIOLATION admin labels.load[1]: Views.Admin (AcmeViews.Admin)/admin: 'labels.load' is forwarded into the Acme.Form entry 'forms['load']' as 'fields', which checks it as its own field — /labels/load/1 must be string",
+      "SCHEMA_VIOLATION admin titles[1]: Views.Admin (AcmeViews.Admin)/admin: 'titles[1]' is forwarded into the Acme.Caption entry 'captions[1]' as 'text', which checks it as its own field — /titles/1 must be string",
+      "SCHEMA_VIOLATION board : Views.Board (AcmeViews.Board)/board: `Views.Board` body entry `forms['space']`, field `fields`: / is missing required property 'fields'",
     ]);
   });
 

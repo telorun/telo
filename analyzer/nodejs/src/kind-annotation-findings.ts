@@ -84,6 +84,7 @@ import { pointerSegments, type TextFragment, type ValuePath } from "./text-slot.
 import { holdersAlong, textValuesProblemOf, walkTextValues, type TextValuesEntry } from "./text-values.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ReadFinding } from "./union-passes.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 type Schema = Record<string, any>;
 
@@ -396,7 +397,7 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
       for (const shape of shapes.classes(id)) {
         const annotations = shapes.verdict("valueSchemaAnnotations", shape, () => valueSchemaAnnotations(shape.schema));
         for (const problem of shapeValueSchemaFromProblems(name, field, { name: typeName(id), schema: shape.schema }, effective, annotations, slotKinds)) {
-          shapeProblems.push({ path: problem.path, message: `${m.kind} ${problem.message}`, held: shape.condition });
+          shapeProblems.push({ path: problem.path, message: `${printedKindOf(m)} ${problem.message}`, held: shape.condition });
         }
       }
     }

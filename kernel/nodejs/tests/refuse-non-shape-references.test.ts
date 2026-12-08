@@ -11,6 +11,7 @@ const library = {
   declarationInModule: (module: string, name: string) => (module === "Lib" && name === "thing" ? thing : undefined),
 };
 const importer = { declarationInModule: () => undefined };
+const kindOf = (declaration: { kind?: unknown }) => String(declaration.kind);
 
 describe("a contract or signature reference naming no named shape", () => {
   it("is refused as ERR_REFERENCE_KIND_MISMATCH where the declaration it names holds no shape", () => {
@@ -19,6 +20,7 @@ describe("a contract or signature reference naming no named shape", () => {
         "Telo.Function/measure",
         [{ path: "returns.schema", schema: { type: "array", items: { $ref: "telo:Lib/thing" } }, writer: library }],
         () => undefined,
+        kindOf,
       ),
     ).toThrow(
       expect.objectContaining({
@@ -34,15 +36,15 @@ describe("a contract or signature reference naming no named shape", () => {
       { path: "outputType", schema: { $ref: "telo:Lib/missing" }, writer: library },
     ];
     expect(() =>
-      refuseNonShapeReferences("Lib.Kind/k", sites, (id) => (id === "telo:Lib/Money" ? {} : undefined)),
+      refuseNonShapeReferences("Lib.Kind/k", sites, (id) => (id === "telo:Lib/Money" ? {} : undefined), kindOf),
     ).not.toThrow();
   });
 
   it("judges a schema per writer, so one module's clean verdict holds for no other", () => {
     const schema = { $ref: "telo:Lib/thing" };
-    refuseNonShapeReferences("Lib.Kind/a", [{ path: "outputType", schema, writer: importer }], () => undefined);
+    refuseNonShapeReferences("Lib.Kind/a", [{ path: "outputType", schema, writer: importer }], () => undefined, kindOf);
     expect(() =>
-      refuseNonShapeReferences("Lib.Kind/b", [{ path: "outputType", schema, writer: library }], () => undefined),
+      refuseNonShapeReferences("Lib.Kind/b", [{ path: "outputType", schema, writer: library }], () => undefined, kindOf),
     ).toThrow(expect.objectContaining({ code: "ERR_REFERENCE_KIND_MISMATCH" }));
   });
 

@@ -165,7 +165,7 @@ export class SqlQueueStore implements AddressableQueueStore, ResourceInstance {
 
   /**
    * Stores a batch. Inside a transaction open on this queue's connection — the
-   * zone `QueueSql.Enqueue` pinned, else the innermost one this connection holds
+   * zone `QueueSql.TransactionalEnqueue` pinned, else the innermost one this connection holds
    * — the messages commit or roll back with it; otherwise they are stored in a
    * transaction of their own.
    */

@@ -35,11 +35,9 @@ imports:
   Http: ../../../modules/http-server
   Ui: ../../../modules/ui
   UiReact: ../../../modules/ui-react
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
   Collection: ../../../modules/collection
   SvgChart: ../../../modules/svg-chart
-  Blob: ../../../modules/blob
   BlobFs: ../../../modules/blob-fs
   Octet: ../../../modules/octet-codec
   Schedule: ../../../modules/scheduler
@@ -118,11 +116,11 @@ migrations:
           (3, 'EMEA', 'Direct', 508000), (4, 'EMEA', 'Partner', 233500),
           (5, 'APAC', 'Direct', 295000), (6, 'APAC', 'Partner', 120500)
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: query }
 connection: !ref db
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref db
 ---
@@ -208,7 +206,7 @@ kind: BlobFs.Store
 metadata: { name: reportStore }
 root: !cel "variables.reportsDir"
 ---
-kind: Blob.Put
+kind: BlobFs.Put
 metadata: { name: saveBlob }
 store: !ref reportStore
 ---
@@ -324,7 +322,7 @@ steps:
           message: !cel "'no report named ' + inputs.name"
   - name: blob
     invoke:
-      kind: Blob.Get
+      kind: BlobFs.Get
       store: !ref reportStore
     inputs:
       key: !cel "'reports/' + string(steps.found.result.rows[0].name) + '.' + inputs.extension"

@@ -5,7 +5,7 @@ sidebar_label: GraphSql
 
 # `GraphSql`
 
-> Examples assume this module is imported under alias `GraphSql`, and `graph` under `Graph`.
+> Examples assume this module is imported under alias `GraphSql`. The `graph` operations are re-exported, so they are written `GraphSql.CreateNode` and so on, with no import of `graph`.
 
 ## Tables are plain
 
@@ -89,7 +89,7 @@ Every statement is built when the store (or, for a traversal, the operation) is 
 
 A merge proposes a full row, and the engine checks it before it resolves the conflict, so for each column the merge is not given that is `nullable: false` with no default, the stored value is carried into the proposed row. On a new node that value is missing and the engine refuses the insert — a required property was not given.
 
-Every operation's effect is one statement, so it is atomic on its own; inside a `Sql.Transaction` on the store's connection it runs as part of that transaction instead.
+Every operation's effect is one statement, so it is atomic on its own; inside an SQL transaction on the store's connection it runs as part of that transaction instead.
 
 The cursor's tail — the half of a cursor this store owns — is the last returned item's key, or its source and target, in the key tail `@telorun/graph` writes and reads: each value in the value domain's own encoding, so it is bound on the next page as the value it was returned as, whatever its type. A tail that is not one — not that encoding, the wrong number of values, an encoding generation this runtime does not read — is refused before any statement is issued; one that is reaches the statement only as a bound value, exactly as a `key` input does, and what an engine does with a key value of another type is the engine's: it may refuse the statement or order the value by its own cross-type rule. An outcome is always read from the rows a statement returns — never by interpreting a driver error — and a driver error (a constraint the graph model does not describe, a lost connection) reaches the caller unchanged.
 

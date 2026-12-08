@@ -72,6 +72,7 @@ import { codesOutsideCeiling, throwsNotSubstitutableMessage } from "./throws-cei
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { ReadFinding } from "./union-passes.js";
 import { describeSignatureMismatch } from "./validate-invocation-contract.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -553,7 +554,7 @@ export function kindContractFindings(kinds: readonly ResourceManifest[], scope: 
         report(
           "CONTRACT_MISSING_MAPPING",
           direction,
-          `${m.kind}/${name}: declares its own \`${direction}\` but inherits its controller, ` +
+          `${printedKindOf(m)}/${name}: declares its own \`${direction}\` but inherits its controller, ` +
             `and no \`${mappingField}:\` mapping bridges the two. The inherited controller only understands ` +
             `the kind it came from, so without a mapping the declaration would never be applied. Add a ` +
             `\`${mappingField}:\` mapping, or drop \`${direction}\` to inherit the contract unchanged.`,
@@ -601,7 +602,7 @@ export function kindContractFindings(kinds: readonly ResourceManifest[], scope: 
           report(
             "CONTRACT_NOT_SUBSTITUTABLE",
             direction,
-            `${m.kind}/${name}: \`${direction}\` replaces the one declared by '${ancestorName}' ` +
+            `${printedKindOf(m)}/${name}: \`${direction}\` replaces the one declared by '${ancestorName}' ` +
               `with a shape that cannot stand in for it — ${text}. Contracts replace rather ` +
               `than merge, so nothing re-checks this at dispatch: ${why}. Restate the fields ` +
               `'${ancestorName}' declares, or drop \`${direction}\` to inherit the contract unchanged.`,
@@ -627,7 +628,7 @@ export function kindContractFindings(kinds: readonly ResourceManifest[], scope: 
       for (const item of signatureComparisons(own, inherited, { params: half === "params", returns: half === "returns" })) {
         if (!isSignatureComparison(item)) {
           const { path, text } = describeSignatureMismatch(item, ancestorName);
-          always(report("CONTRACT_NOT_SUBSTITUTABLE", path, `${m.kind}/${name}: ${text}${replaced(ancestorName)}`));
+          always(report("CONTRACT_NOT_SUBSTITUTABLE", path, `${printedKindOf(m)}/${name}: ${text}${replaced(ancestorName)}`));
           continue;
         }
         const slot = item.kind === "returns" ? "returns" : `params[${item.index}]`;
@@ -646,7 +647,7 @@ export function kindContractFindings(kinds: readonly ResourceManifest[], scope: 
               item.kind === "returns" ? { kind: "returns", issues: [text] } : { kind: "parameter", index: item.index, name: item.name, issues: [text] },
               ancestorName,
             );
-            return report("CONTRACT_NOT_SUBSTITUTABLE", path, `${m.kind}/${name}: ${sentence}${replaced(ancestorName)}`);
+            return report("CONTRACT_NOT_SUBSTITUTABLE", path, `${printedKindOf(m)}/${name}: ${sentence}${replaced(ancestorName)}`);
           },
         });
       }
@@ -663,7 +664,7 @@ export function kindContractFindings(kinds: readonly ResourceManifest[], scope: 
       report(
         "CONTRACT_NOT_SUBSTITUTABLE",
         "deterministic",
-        `${m.kind}/${name}: '${kindLabel(requiring)}' requires \`deterministic: true\` of every implementation, and this ` +
+        `${printedKindOf(m)}/${name}: '${kindLabel(requiring)}' requires \`deterministic: true\` of every implementation, and this ` +
           `kind declares none — so it reads as non-deterministic. Determinism is a promise about ` +
           `native code and never flows down: an implementation makes the claim itself, or the ` +
           `abstract must stop requiring it.`,

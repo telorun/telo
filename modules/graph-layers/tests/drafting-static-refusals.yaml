@@ -40,25 +40,25 @@ source: ./__fixtures__/drafting/over-current-store.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.OpenDraft/openDraft: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.OpenDraft/openDraft: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.DraftSession/draftSession: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.DraftSession/draftSession: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.Publish/publish: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.Publish/publish: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.DiscardDraft/discardDraft: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.DiscardDraft/discardDraft: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.RebaseDraft/rebaseDraft: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.RebaseDraft/rebaseDraft: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ListDrafts/listDrafts: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.ListDrafts/listDrafts: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.NodeConflicts/nodeConflicts: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.NodeConflicts/nodeConflicts: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.RelationshipConflicts/relationshipConflicts: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.RelationshipConflicts/relationshipConflicts: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ResolveNodeConflict/resolveNodeConflict: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.ResolveNodeConflict/resolveNodeConflict: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
     - code: REFERENCE_KIND_MISMATCH
-      message: "GraphLayers.ResolveRelationshipConflict/resolveRelationshipConflict: reference at 'store' → 'Layers.Store' (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
+      message: "GraphLayers.ResolveRelationshipConflict/resolveRelationshipConflict: reference at 'store' → 'Layers.Store' (GraphLayersCurrentSqlite.Store) (capability 'Telo.Provider') does not implement 'GraphLayers.DraftedStore'"
 ---
 kind: Assert.Manifest
 metadata: { name: nodeConflictsTypeNotInStore }
@@ -118,13 +118,13 @@ source: ./__fixtures__/drafting/outside-session.yaml
 expect:
   errors:
     - code: ZONE_REQUIREMENT_UNSATISFIED
-      message: "the inline GraphLayers.NodeConflicts requires a GraphLayers.DraftSession zone on Layers.Store 'team'"
+      message: "the inline GraphLayers.NodeConflicts requires a GraphLayers.DraftSession zone on Layers.Store (GraphLayersDraftsSqlite.Store) 'team'"
     - code: ZONE_REQUIREMENT_UNSATISFIED
-      message: "the inline GraphLayers.RelationshipConflicts requires a GraphLayers.DraftSession zone on Layers.Store 'team'"
+      message: "the inline GraphLayers.RelationshipConflicts requires a GraphLayers.DraftSession zone on Layers.Store (GraphLayersDraftsSqlite.Store) 'team'"
     - code: ZONE_REQUIREMENT_UNSATISFIED
-      message: "the inline GraphLayers.ResolveNodeConflict requires a GraphLayers.DraftSession zone on Layers.Store 'team'"
+      message: "the inline GraphLayers.ResolveNodeConflict requires a GraphLayers.DraftSession zone on Layers.Store (GraphLayersDraftsSqlite.Store) 'team'"
     - code: ZONE_REQUIREMENT_UNSATISFIED
-      message: "the inline GraphLayers.ResolveRelationshipConflict requires a GraphLayers.DraftSession zone on Layers.Store 'team'"
+      message: "the inline GraphLayers.ResolveRelationshipConflict requires a GraphLayers.DraftSession zone on Layers.Store (GraphLayersDraftsSqlite.Store) 'team'"
 ---
 kind: Assert.Manifest
 metadata: { name: sessionOnAnotherStore }
@@ -132,7 +132,7 @@ source: ./__fixtures__/drafting/session-on-another-store.yaml
 expect:
   errors:
     - code: ZONE_REQUIREMENT_UNSATISFIED
-      message: "requires a GraphLayers.DraftSession zone on Layers.Store 'team'"
+      message: "requires a GraphLayers.DraftSession zone on Layers.Store (GraphLayersDraftsSqlite.Store) 'team'"
 ---
 kind: Assert.Manifest
 metadata: { name: exportedOutsideSession }
@@ -140,7 +140,7 @@ source: ./__fixtures__/drafting/conflicts-outside-session/telo.yaml
 expect:
   errors:
     - code: ZONE_EXPORT_UNSATISFIABLE
-      message: "requires a GraphLayers.DraftSession zone on Layers.Store 'team', which this library does not export"
+      message: "requires a GraphLayers.DraftSession zone on Layers.Store (GraphLayersDraftsSqlite.Store) 'team', which this library does not export"
 ---
 # The consumer's check reaches the library's inline requirement through the
 # export it calls, and the run refuses at load with the same verdict.
@@ -150,7 +150,7 @@ source: ./__fixtures__/drafting/conflicts-outside-session-app.yaml
 expect:
   errors:
     - code: ZONE_REQUIREMENT_UNSATISFIED
-      message: "the inline GraphLayers.NodeConflicts requires a GraphLayers.DraftSession zone on Layers.Store 'team', and the path the inline GraphLayers.NodeConflicts → outside → ConsumesLibrary.targets[1]"
+      message: "the inline GraphLayers.NodeConflicts requires a GraphLayers.DraftSession zone on Layers.Store (GraphLayersDraftsSqlite.Store) 'team', and the path the inline GraphLayers.NodeConflicts → outside → ConsumesLibrary.targets[1]"
   runFails: ZONE_REQUIREMENT_UNSATISFIED
 ---
 kind: Assert.Manifest

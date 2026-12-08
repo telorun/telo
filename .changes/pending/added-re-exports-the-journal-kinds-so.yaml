@@ -1,0 +1,4 @@
+units:
+  modules/record-stream-sql: Added
+body: Re-exports the journal kinds, so an application imports this module alone and
+  writes them under its alias.

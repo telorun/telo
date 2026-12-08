@@ -10,7 +10,8 @@ metadata:
     bytes out, and back again. Both directions stay streaming, so a gzipped payload
     can be piped straight into another decoder — an archive extractor, a text
     decoder — without buffering the whole thing.
-imports: { Codec: ../codec }
+requires: { telo: ">=unreleased" }
+imports: { Codec: { source: ../codec, reexport: true } }
 exports: { kinds: [Encoder, Decoder] }
 ---
 # Encoder: byte stream → gzip-compressed byte stream.

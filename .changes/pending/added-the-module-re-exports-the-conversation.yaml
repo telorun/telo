@@ -1,0 +1,5 @@
+units:
+  modules/ai-chat: Added
+body: The module re-exports the conversation contract's shapes (`Spec`, `TurnStarted`,
+  `ConversationSummary`, `ConversationPage`, `EntryPage`, `Attachment`), so typing
+  against them needs no import of `conversation`.

@@ -4,7 +4,7 @@
       "severity": 1,
       "code": "EXTENDS_CAPABILITY_MISMATCH",
       "source": "telo-analyzer",
-      "message": "Telo.Definition/Runner: declares 'capability: Telo.Runnable' but extends 'Self.Middle' whose inherited capability is 'Telo.Invocable'. Capability is inherited and immutable — omit 'capability' or restate it identically.",
+      "message": "Telo.Definition/Runner: declares 'capability: Telo.Runnable' but extends 'Self.Middle' (ExtendsCapabilityApp.Middle) whose inherited capability is 'Telo.Invocable'. Capability is inherited and immutable — omit 'capability' or restate it identically.",
       "data": {
         "resource": {
           "kind": "Telo.Definition",
@@ -25,5 +25,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_CAPABILITY_MISMATCH] Telo.Definition/Runner: declares 'capability: Telo.Runnable' but extends 'Self.Middle' whose inherited capability is 'Telo.Invocable'. Capability is inherited and immutable — omit 'capability' or restate it identically."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_CAPABILITY_MISMATCH] Telo.Definition/Runner: declares 'capability: Telo.Runnable' but extends 'Self.Middle' (ExtendsCapabilityApp.Middle) whose inherited capability is 'Telo.Invocable'. Capability is inherited and immutable — omit 'capability' or restate it identically."
 }

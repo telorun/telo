@@ -1,0 +1,34 @@
+kind: Telo.Application
+metadata:
+  name: SmsTwilioReexportsTheMessageShape
+  version: 1.0.0
+  description: |
+    An application importing only `sms-twilio` types a message with the
+    contract's `Message` shape, written under the `SmsTwilio` alias: a complete
+    message passes, and one without a text is refused by `telo check`.
+imports: { SmsTwilio: ../, Assert: ../../assert }
+targets:
+  - !ref complete
+  - !ref withoutText
+---
+kind: Telo.Sequence
+metadata: { name: complete }
+steps:
+  - name: message
+    invoke:
+      kind: Telo.Value
+      outputType: !ref SmsTwilio.Message
+      value: { to: "+15551234567", text: "Your code is 123456." }
+  - name: verdict
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.message.result"
+      expected: { to: "+15551234567", text: "Your code is 123456." }
+---
+kind: Assert.Manifest
+metadata: { name: withoutText }
+source: ./__fixtures__/message-without-text.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: "is missing required property 'text'"

@@ -1,0 +1,4 @@
+units:
+  modules/graph-layers-drafts-sqlite: Added
+body: Re-exports the graph operations and the layering kinds this strategy supports, so
+  an application imports this module alone and writes them under its alias.

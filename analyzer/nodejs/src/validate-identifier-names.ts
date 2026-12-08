@@ -24,6 +24,7 @@ import { isKindDocument } from "./kind-declaration.js";
 import { isReservedKindPrefix, reservedModuleNameMessage } from "./reserved-kind-prefix.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -127,6 +128,7 @@ function manifestNameFindings(
   const level = levelFor(manifest, resolveDef, ownModule);
   push(out, checkName(name, level, surfaceFor(manifest)), {
     kind: manifest.kind,
+    manifest,
     name,
     filePath: metadata?.source as string | undefined,
     path: "metadata.name",
@@ -143,7 +145,7 @@ function manifestNameFindings(
       severity: DiagnosticSeverity.Error,
       code: "KIND_PREFIX_RESERVED",
       source: SOURCE,
-      message: `${manifest.kind}/${name}: ${reservedModuleNameMessage(name)}`,
+      message: `${printedKindOf(manifest)}/${name}: ${reservedModuleNameMessage(name)}`,
       data: {
         resource: { kind: manifest.kind, name },
         filePath: metadata?.source as string | undefined,
@@ -168,6 +170,7 @@ function manifestNameFindings(
       for (const key of Object.keys(block as Record<string, unknown>)) {
         push(out, checkName(key, "value", `${singular(field)} name`), {
           kind: manifest.kind,
+          manifest,
           name,
           filePath: metadata?.source as string | undefined,
           path: `${field}.${key}`,
@@ -182,6 +185,7 @@ function manifestNameFindings(
     if (typeof param.name !== "string") continue;
     push(out, checkName(param.name, "value", "parameter name"), {
       kind: manifest.kind,
+      manifest,
       name,
       filePath: metadata?.source as string | undefined,
       path: `params[${index}].name`,
@@ -307,14 +311,14 @@ function singular(field: "variables" | "secrets" | "ports" | "resources" | "need
 function push(
   out: AnalysisDiagnostic[],
   violation: NameViolation | undefined,
-  at: { kind: string; name: string; filePath: string | undefined; path: string },
+  at: { kind: string; name: string; filePath: string | undefined; path: string; manifest?: ResourceManifest },
 ): void {
   if (!violation) return;
   out.push({
     severity: violation.severity,
     code: violation.code,
     source: SOURCE,
-    message: `${at.kind}/${at.name}: ${violation.message}`,
+    message: `${at.manifest ? printedKindOf(at.manifest) : at.kind}/${at.name}: ${violation.message}`,
     data: {
       resource: { kind: at.kind, name: at.name },
       filePath: at.filePath,

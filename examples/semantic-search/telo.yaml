@@ -15,9 +15,7 @@ imports:
   Http: ../../modules/http-server
   HttpClient: ../../modules/http-client
   OpenAI: ../../modules/openai
-  Ai: ../../modules/ai
   Embedding: ../../modules/embedding
-  VectorStore: ../../modules/vector-store
   VectorStoreMemory: ../../modules/vector-store-memory
   Console: ../../modules/console
 targets:
@@ -107,11 +105,11 @@ kind: Embedding.Query
 metadata: { name: embedQuery }
 model: !ref embedder
 ---
-kind: VectorStore.Record
+kind: VectorStoreMemory.Record
 metadata: { name: indexRecords }
 store: !ref knowledgeBase
 ---
-kind: VectorStore.Match
+kind: VectorStoreMemory.Match
 metadata: { name: findNearest }
 store: !ref knowledgeBase
 topK: 3
@@ -174,7 +172,7 @@ outputs:
       { 'id': m.id, 'score': m.score, 'title': m.metadata.title })
   passages: !cel "steps.nearest.result.matches.map(m, m.metadata.text)"
 ---
-kind: Ai.Text
+kind: OpenAI.Text
 metadata: { name: answerFromContext }
 model: !ref answerModel
 system: >-
@@ -253,7 +251,7 @@ routes:
         content:
           application/json:
             body: !cel "result"
-    # `telo check` knows what the handler can throw — here, everything Ai.Text
+    # `telo check` knows what the handler can throw — here, everything OpenAI.Text
     # declares — and refuses a route that leaves a code unrendered. A provider
     # outage is a 502 rather than an unhandled 500.
     catches:

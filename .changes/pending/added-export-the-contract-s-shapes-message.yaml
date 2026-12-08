@@ -1,0 +1,5 @@
+units:
+  modules/mail: Added
+body: "Export the contract's shapes: Message, Address, Recipients, Attachment and
+  SendResult, which Transport now takes as its input and output, so a library or
+  application types a message without restating it. Validation is unchanged."

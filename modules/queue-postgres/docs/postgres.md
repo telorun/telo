@@ -5,7 +5,7 @@ sidebar_label: Queue — PostgreSQL
 
 # `QueuePostgres`
 
-> Examples assume this module is imported under alias `Queue`, `queue-sql` under `QueueSql`, the `queue` module under `Queues` and `postgres` under `Postgres`.
+> Examples assume this module is imported under alias `Queue` and `postgres` under `Postgres`. The `queue` operations and the transactional enqueue are re-exported, so they are written under `Queue` (`Queue.Worker`, `Queue.TransactionalEnqueue`) with no import of `queue` or `queue-sql`.
 
 What a queue guarantees, the transactional enqueue, claiming, groups and retention are [`queue-sql`'s](https://hub.telo.run/module/oci/ghcr.io/telorun/queue-sql/); delivery, retries and dead-lettering are [the queue module's](https://hub.telo.run/module/oci/ghcr.io/telorun/queue/). This page is what is particular to PostgreSQL.
 

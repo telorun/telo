@@ -15,6 +15,16 @@ requires: { telo: ">=0.144.0" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "The controllers ask for the enqueue kinds' schema-root zone with the field-less `ctx.requireZone` and need the engine Schema's `currentInstantPlus`, `instantParameter` and `skipLockedClause` members, all first in 0.129.0."
+migrations:
+  QUEUE_SQL_ENQUEUE_RENAMED:
+    reason: "`QueueSql.Enqueue` and `EnqueueMany`, which require a transaction, are now `TransactionalEnqueue` and `TransactionalEnqueueMany`. The old names stay unused, so an outbox is never silently a plain enqueue."
+    rules:
+      - rewrite: Self.Enqueue
+        match: { type: object }
+        set: { kind: Self.TransactionalEnqueue }
+      - rewrite: Self.EnqueueMany
+        match: { type: object }
+        set: { kind: Self.TransactionalEnqueueMany }
 imports:
   Sql: ../sql
   # Aliased by the module's own name rather than the usual `Queue`: one name
@@ -22,7 +32,7 @@ imports:
   # `Queue`.
   Queues: ../queue
 exports:
-  kinds: [Queue, Enqueue, EnqueueMany]
+  kinds: [Queue, TransactionalEnqueue, TransactionalEnqueueMany]
   # The controllers every engine module re-exports under its own kinds, so the
   # implementation is one module scope across engines.
   code:
@@ -80,16 +90,16 @@ schema:
 ---
 kind: Telo.Definition
 metadata:
-  name: Enqueue
+  name: TransactionalEnqueue
   description: >-
     Adds a message to a database-backed queue inside the transaction the caller
-    has open on the queue's connection, so the message is stored if and only if
-    the transaction's other writes commit — the transactional outbox. Returns
-    the message id and whether it was stored; a repeated id with the same
-    message stores nothing.
+    has open on the queue's connection, and is refused outside one, so the
+    message is stored if and only if the transaction's other writes commit — the
+    transactional outbox pattern. Returns the message id and whether it was
+    stored; a repeated id with the same message stores nothing.
 capability: Telo.Invocable
 extends: Queues.Enqueue
-controllers: [pkg:telo/local/js?path=./nodejs/queue-sql.mjs&local_path=./nodejs/src/index.ts#Enqueue]
+controllers: [pkg:telo/local/js?path=./nodejs/queue-sql.mjs&local_path=./nodejs/src/index.ts#TransactionalEnqueue]
 schema:
   type: object
   additionalProperties: false
@@ -110,15 +120,16 @@ schema:
 ---
 kind: Telo.Definition
 metadata:
-  name: EnqueueMany
+  name: TransactionalEnqueueMany
   description: >-
     Adds up to a thousand messages to a database-backed queue in one statement,
-    inside the transaction the caller has open on the queue's connection, so
-    they are stored if and only if that transaction commits. Returns each
-    message's id and whether it was stored, in input order.
+    inside the transaction the caller has open on the queue's connection, and is
+    refused outside one, so they are stored if and only if that transaction
+    commits — the transactional outbox pattern. Returns each message's id and
+    whether it was stored, in input order.
 capability: Telo.Invocable
 extends: Queues.EnqueueMany
-controllers: [pkg:telo/local/js?path=./nodejs/queue-sql.mjs&local_path=./nodejs/src/index.ts#EnqueueMany]
+controllers: [pkg:telo/local/js?path=./nodejs/queue-sql.mjs&local_path=./nodejs/src/index.ts#TransactionalEnqueueMany]
 schema:
   type: object
   additionalProperties: false

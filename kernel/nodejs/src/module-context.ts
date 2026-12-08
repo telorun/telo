@@ -29,7 +29,7 @@ import type { DispatchCaller } from "./failure-location.js";
 import { startBootEntries } from "./boot-entries.js";
 import { ModuleFunctionTable, splitQualifiedCall } from "./module-functions.js";
 import type { NeedFulfilment } from "./need-fulfilment.js";
-import { resolvedReference, type AnalysisRegistry } from "@telorun/analyzer";
+import { quoteKind, resolvedReference, type AnalysisRegistry } from "@telorun/analyzer";
 
 /** Where a call through an import alias stands. */
 export type ImportedFunctionTarget =
@@ -71,7 +71,7 @@ export class KindNotExportedError extends Error {
     exported: readonly string[],
   ) {
     super(
-      `Kind '${name}' is not exported by module '${module}' (imported as '${alias}'). ` +
+      `Kind ${quoteKind(`${module}.${name}`, undefined, kind)} is not exported by module '${module}' (imported as '${alias}'). ` +
         `Exported kinds: ${exported.join(", ")}`,
     );
   }
@@ -105,6 +105,9 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
 
   /** Maps import alias → real module name for kind resolution. */
   private readonly importAliases = new Map<string, string>();
+
+  /** The aliases crossing no import boundary: `Self`, the module's own name, `Telo`. */
+  private readonly ungatedAliases = new Set<string>();
 
   /** Maps import alias → allowed kind names, i.e. the target's `exports.kinds` gate.
    *  A registered set is authoritative: only listed kinds resolve, and an empty set
@@ -363,6 +366,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
    */
   unregisterImport(alias: string): void {
     this.importAliases.delete(alias);
+    this.ungatedAliases.delete(alias);
     this.importedKinds.delete(alias);
     this.importedScopes.delete(alias);
     this.importedKindScopes.delete(alias);
@@ -377,6 +381,20 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
    */
   registerUngatedAlias(alias: string, targetModule: string): void {
     this.importAliases.set(alias, targetModule);
+    this.ungatedAliases.add(alias);
+  }
+
+  /** `canonical` as this module spells it: through the first import, in
+   *  registration order, that reaches it — undefined when none does. */
+  override spellKind(canonical: string): string | undefined {
+    const name = canonical.slice(canonical.lastIndexOf(".") + 1);
+    for (const alias of this.importAliases.keys()) {
+      if (this.ungatedAliases.has(alias)) continue;
+      const allowed = this.importedKinds.get(alias);
+      if (allowed !== undefined && !allowed.has(name)) continue;
+      if (this.lookupKind(`${alias}.${name}`).canonical === canonical) return `${alias}.${name}`;
+    }
+    return undefined;
   }
 
   /** Register an import alias's exported instances for cross-module reference resolution.
@@ -500,7 +518,12 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
               `'exports.kinds' entry.`,
           );
         }
-        const canonical = source.getExportedKind(k.name);
+        // A source declaring no `exports.kinds` is ungated (no gate registered for the
+        // alias): every kind it declares is reachable, as at check.
+        const ungated = !this.importedKinds.has(k.alias);
+        const ungatedOwner = ungated ? this.importAliases.get(k.alias) : undefined;
+        const canonical =
+          source.getExportedKind(k.name) ?? (ungatedOwner ? `${ungatedOwner}.${k.name}` : undefined);
         if (!canonical) {
           throw new RuntimeError(
             "ERR_INVALID_REEXPORT",

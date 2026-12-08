@@ -31,7 +31,7 @@
       "tags": [
         2
       ],
-      "message": "Kind 'Lib.Old' is deprecated: Superseded by the streaming reader. Use 'LegacyLib.New' instead.",
+      "message": "Kind 'Lib.Old' (LegacyLib.Old) is deprecated: Superseded by the streaming reader. Use 'Lib.New' (LegacyLib.New) instead.",
       "data": {
         "resource": {
           "kind": "Lib.Old",
@@ -58,7 +58,7 @@
       "tags": [
         2
       ],
-      "message": "Kind 'Self.Legacy' is deprecated: Kept for one more release.",
+      "message": "Kind 'Self.Legacy' (DeprecatedApp.Legacy) is deprecated: Kept for one more release.",
       "data": {
         "resource": {
           "kind": "Self.Legacy",

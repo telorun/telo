@@ -1,0 +1,33 @@
+# An application importing the SQL journal store alone writes the journal kinds under its alias.
+kind: Telo.Application
+metadata: { name: RecordStreamSqlReexportedContract, version: 1.0.0 }
+imports: { RecordStreamSql: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: RecordStreamSql.JournalStore
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStreamSql.Journal
+metadata: { name: journal }
+store: !ref store
+retention: 1h
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: read
+    invoke: { kind: RecordStreamSql.JournalRead, journal: !ref journal }
+    inputs: { key: absent }
+  - name: removal
+    invoke: { kind: RecordStreamSql.JournalRemoval, journal: !ref journal }
+    inputs: { key: absent }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { state: !cel "steps.read.result.state", outcome: !cel "steps.removal.result.outcome" }
+      expected: { state: unknown, outcome: unknown }

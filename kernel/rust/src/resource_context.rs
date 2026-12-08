@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use serde_json::Value;
 use telo_analyzer::builtins::is_supported_capability;
+use telo_analyzer::kind_spelling::print_kind;
 use telo_analyzer::schema_error_report::value_type_refusal_code;
 use telo_analyzer::schema_validation::{schema_nesting_exceeded_message, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
 use telo_analyzer::runtime_code_of;
@@ -59,6 +60,7 @@ pub fn create_resource(
         name: name.to_string(),
         module: module.to_string(),
         kind: definition.kind.clone(),
+        shown_kind: print_kind(&definition.kind, None, manifest.get("kind").and_then(Value::as_str)),
         definition,
         contract,
         handle,
@@ -102,6 +104,11 @@ fn reaches_text(schema: &Value) -> bool {
     }
 }
 
+/// A resource as a message names it: its kind as written, its canonical name where they differ.
+fn resource_label(definition: &Definition, manifest: &Value, name: &str) -> String {
+    format!("{}/{name}", print_kind(&definition.kind, None, manifest.get("kind").and_then(Value::as_str)))
+}
+
 /// A relative host path written in the document — what Node's load refuses as
 /// `HOST_PATH_RELATIVE` before anything is created, refused here before the schema,
 /// whose `x-telo-type` would otherwise word it, since this kernel's analysis has no
@@ -110,7 +117,7 @@ fn refuse_relative_host_path_literals(definition: &Definition, manifest: &Value,
     let Some(schema) = definition.manifest.get("schema").filter(|_| definition.declares_host_path()) else {
         return Ok(());
     };
-    refuse_relative_host_paths(manifest, schema, &format!("{}/{name}", definition.kind))
+    refuse_relative_host_paths(manifest, schema, &resource_label(definition, manifest, name))
 }
 
 /// A host path that exists as the other kind of entry than its slot names, or that
@@ -119,7 +126,7 @@ fn refuse_misplaced_host_paths(definition: &Definition, manifest: &Value, name: 
     let Some(schema) = definition.manifest.get("schema").filter(|_| definition.declares_host_path()) else {
         return Ok(());
     };
-    refuse_mismatched_host_paths(manifest, schema, &format!("{}/{name}", definition.kind))
+    refuse_mismatched_host_paths(manifest, schema, &resource_label(definition, manifest, name))
 }
 
 /// Check the document against the kind's author-facing schema, compiled once per kind by
@@ -131,7 +138,7 @@ fn validate_against_kind_schema(
     manifest: &Value,
     name: &str,
 ) -> Result<(), KernelError> {
-    let written_kind = manifest.get("kind").and_then(Value::as_str).unwrap_or(&definition.kind).to_string();
+    let written_kind = print_kind(&definition.kind, None, manifest.get("kind").and_then(Value::as_str));
     let refused = |reason: String| {
         KernelError::new(
             "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED",
@@ -149,14 +156,14 @@ fn validate_against_kind_schema(
         return Err(KernelError::new(
             runtime_code_of(SCHEMA_NESTING_EXCEEDED),
             schema_nesting_exceeded_message(
-                &format!("{}/{name}", definition.kind),
+                &resource_label(definition, manifest, name),
                 "the resource",
                 ValidationUnfinished::of(&refusal.message),
             ),
         ));
     }
     if let Some((issue, code)) = refusal.issues.iter().flatten().find_map(|issue| value_type_refusal_code(issue).map(|code| (issue, code))) {
-        return Err(KernelError::new(format!("ERR_{code}"), format!("{}/{name}: {}", definition.kind, issue.message)));
+        return Err(KernelError::new(format!("ERR_{code}"), format!("{}: {}", resource_label(definition, manifest, name), issue.message)));
     }
     Err(refused(refusal.message))
 }

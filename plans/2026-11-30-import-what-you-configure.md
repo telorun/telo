@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: [2026-11-07-contract-first-discovery.md]
 packages: [analyzer, kernel, cli, modules, apps/hub, apps/studio, apps/authoring-agent, docs, examples, starters, blueprints]
@@ -62,13 +62,18 @@ L's *selection* starts with L's own concrete kinds and grows until nothing more 
 
 ### Re-exporting a contract
 
-A library marks an import `reexport: true`. Every load — checkout or published, Node or Rust — computes the selection and re-exports every selected kind, and every shape or instance a selected kind names (its resolved `inputType` / `outputType`, a `$ref`, a slot's declared kind), whose owner is a marked import. Nothing is hand-copied or materialized: when a contract gains an operation, a backend picks it up by bumping that import, and the pin change already forces its release.
+A library marks an import `reexport: true`. Every load — checkout or published, Node or Rust — computes the selection and re-exports, wherever the owner is a marked import and exports it, what the four rules below bring. Nothing is hand-copied or materialized: when a contract gains an operation, a backend picks it up by bumping that import, and the pin change already forces its release.
+
+- **Slots read through named shapes.** A kind's reference slots include those inside a named shape its schema reaches through a non-local `$ref`, transitively, each slot's kind resolved in the shape's own module; a slot is single-valued only along a path that is single-valued all the way. This one reading serves the three selection steps and the bring (`StoredManager.route` reaches `Receiver`, `EscalationPolicy` and `TimeInterval`; `Query.expr` reaches `Metrics.Instrument`, whose variants are then closed).
+- **The brought set is closed.** Every selected kind is brought, and so is every concrete kind a selected kind's slot declares; a kind brought that way from a marked import brings the concrete kinds its own slots declare in turn, until nothing more is added.
+- **Names come from every brought kind's whole document.** Shapes and instances are collected from every selected or brought kind: each `$ref` or `!ref` in its schema, status, contract (`inputType` / `outputType` / `params` / `returns`) and template bodies (`resources`, `invoke`, `run`, `provide`, `mount`, `targets`) — a `!ref` to a resource the template declares itself excepted — then, transitively, what each brought shape or instance names (`Notification` through `Receiver`; the events an operation's template announces).
+- **Ready-made instances come with their kinds.** An instance a marked import's module exports is brought when its kind is selected or brought, whether or not that kind is exported (`Metrics.dispatchDuration`, a `RuntimeHistogram`).
 
 - The flag sits on the import, so it can name only a real import and needs no refusal of its own; an `Application` import has no `reexport` key (`SCHEMA_VIOLATION`). Hand-written qualified entries (`exports.kinds: [Alias.Kind]`) stay valid beside it.
 - Only the selection is brought, never abstracts or a contract's other kinds, so same-named kinds (`Connection`, `Table`, `Schema`) do not collide the way a whole-module re-export would.
 - The computed entries join the library's export tables, keeping the owner's kind identity: zones, rules, co-referrers and slots work unchanged, and an app importing both modules is unaffected. No renaming: a diagnostic would print a name the reader did not write. A computed name that collides with an own kind or another marked import's is `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE` at the import, naming both owners; the author unmarks the import or renames the less generic kind.
 - A shared half (`queue-sql`, `api-key-sql`, `idempotency-sql`, `graph-layers-sql`, `alert-rules-sql`, `alerting-sql`, `metrics-sql`) marks nothing: applications never import one, and its engines mark it.
-- Both analyzers run one conformance vector set for the selection (each step, two hops, collisions, an empty selection).
+- Both analyzers run one conformance vector set for the selection (each step, two hops, collisions, an empty selection, slots inside shapes, a closed bring, a template body's `!ref`, a ready-made instance).
 
 ### Printed names
 
@@ -86,14 +91,19 @@ Each row marks the listed imports `reexport: true`; the kinds are what the rule 
 | --- | --- | --- |
 | `sqlite`, `postgres` | `sql` | `Query`, `Command`, `Transaction`, `Selection` |
 | `broadcast-postgres` | `broadcast` | `Publish`, `Subscription` |
-| `queue-postgres`, `queue-sqlite` | `queue`, `queue-sql` | `Enqueue`, `EnqueueMany`, `Worker`, `Stats`, `Status`, `List`, `Cancel`, `Requeue`; `TransactionalEnqueue`, `TransactionalEnqueueMany` (shapes include `EnqueueItem`, `GroupBy`) |
+| `queue-postgres`, `queue-sqlite` | `queue`, `queue-sql` | `Enqueue`, `EnqueueMany`, `Worker`, `Stats`, `Status`, `List`, `Cancel`, `Requeue`, `Drain`; `TransactionalEnqueue`, `TransactionalEnqueueMany` (shapes include `EnqueueItem`, `GroupBy`) |
 | `idempotency-postgres`, `idempotency-sqlite` | `idempotency-sql` | `Once` |
 | `api-key-postgres`, `api-key-sqlite` | `api-key` | `Issue`, `List`, `Revoke`, `Rotate` — not `Verifier`, whose `sources` is a list; an application configuring it imports `api-key` |
 | `identity-postgres`, `identity-sqlite` | `identity` | `CreateUser`, `GetUser`, `ListUsers`, `UpdateUser`, `SetPassword`, `DeleteUser` (shape `User`) |
 | `authz-postgres`, `authz-sqlite` | `authz` | `Assign`, `Unassign`, `ListAssignments` (shape `Assignment`) |
+| `alerting-postgres`, `alerting-sqlite` | `alerting`, `alerting-sql` | `StoredManager`, `Dispatcher`, `PostAlerts`, `ListAlerts`, `ListAlertGroups`, `Silence`, `ExpireSilence`, `ListSilences`, `Acknowledge`, `Unacknowledge`, `ListNotifications`, `Receiver`, `EscalationPolicy`, `TimeInterval` (shapes `Route`, `Matcher`, `InhibitRule`, `PostableAlert`, `Notification`; every event) |
+| `alerting-http` | `alerting` | `PostAlerts`, `ListAlerts`, `ListAlertGroups`, `Silence`, `ExpireSilence`, `ListSilences`, `Acknowledge`, `Unacknowledge` — not `Dispatcher` or `ListNotifications`, which take a stored manager |
+| `alert-rules-postgres`, `alert-rules-sqlite` | `alert-rules`, `alert-rules-sql` | `RuleGroup`, `AlertingRule`, `RecordingRule`, `Ruler`, `Evaluator`, `SaveGroup`, `RemoveGroup`, `Enable`, `Disable`, `Preview`, `ListGroups`, `GetRuleVersion`, `GetGroup` |
+| `metrics-postgres`, `metrics-sqlite` | `metrics`, `metrics-sql` | every instrument, `Record`, `Write`, `StoreSink`, every query kind, `Maintenance` (shape `Expression`, `PointsPurged`, the runtime's instruments) |
+| `prometheus` | `metrics` | every instrument, `Record`, `Write`, every query kind (shape `Expression`, the runtime's instruments) |
 | `graph-sql` | `graph` | the twelve graph operations |
-| `graph-layers-current-*` | `graph`, `graph-layers` | the twelve; `RetractNode`, `RetractRelationship` |
-| `graph-layers-drafts-*` | `graph`, `graph-layers` | the current strategy's; the ten drafting kinds |
+| `graph-layers-current-*` | `graph`, `graph-layers` | the twelve; `RetractNode`, `RetractRelationship`, the four conflict kinds |
+| `graph-layers-drafts-*` | `graph`, `graph-layers` | the current strategy's; the six drafting kinds |
 | `graph-layers-revisions-*` | `graph`, `graph-layers` | the drafts strategy's; the five revision kinds |
 | `vector-store-memory`, `vector-store-pgvector` | `vector-store` | `Record`, `Match`, `Removal` |
 | `cache-memory`, `cache-redis` | `cache` | `Lookup`, `Entry`, `View` |
@@ -104,9 +114,12 @@ Each row marks the listed imports `reexport: true`; the kinds are what the rule 
 | `record-stream-sql` | `record-stream` | the eight `Journal*` kinds |
 | `ai-conversation-sql` | `ai-conversation` | the thirteen conversation operations |
 | `app` | `channel` | `SendLine`, `ReadUntil`, `End` |
-| `openai`, `anthropic` | `ai` | `Text`, `TextStream`, `Agent`, `AgentStream`, `Image`, `Buffered`, `Tools` |
+| `openai`, `anthropic` | `ai` | `Text`, `TextStream`, `Agent`, `AgentStream`, `Buffered`, `Tools`, `StructuredOutput`; `Image` (`openai` only). Their own shapes are `OpenAIAcceptedContent` / `AnthropicAcceptedContent`, so `AcceptedContent` is `ai`'s |
 | `tesseract` | `tesseract-model` | none — `Language`, `OrientationModel` as shapes; its hand entries go |
-| `ai-chat`, `mail-resend`, `sms-twilio`, `brave`, `kagi`, `tavily`, `exa`, `searxng`, the codecs, `auth-*` | their contract | none — shapes only |
+| `mail-resend` | `mail` | none — shapes `Message`, `Address`, `Recipients`, `Attachment`, `SendResult`, which `mail` names |
+| `sms-twilio` | `sms` | none — shapes `Message`, `PhoneNumber`, `SendResult`, which `sms` names |
+| `ai-chat`, `brave`, `kagi`, `tavily`, `exa`, `searxng`, `auth-*` | their contract | none — shapes only |
+| the codecs | `codec` | nothing today; the mark stays so a later contract shape reaches them |
 
 A row for a module not yet in the tree when this plan is built (`identity-*`, `authz-*`) is applied by the plan that creates the module.
 

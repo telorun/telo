@@ -26,7 +26,6 @@ imports:
   App: ../../../../modules/app
   Fs: ../../../../modules/fs
   HttpClient: ../../../../modules/http-client
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Assert: ../../../../modules/assert
 variables:
@@ -224,7 +223,7 @@ steps:
         - kind: SQLite.Connection
           metadata: { name: agentDb }
           file: !cel "variables.scratch.joinPath('in-flight').joinPath('agent-state').joinPath('agent.sqlite')"
-        - kind: Sql.Command
+        - kind: SQLite.Command
           metadata: { name: seedClaim }
           connection: !ref agentDb
       targets: [ !ref agent ]

@@ -30,6 +30,7 @@ use crate::schema_compat::{collect_properties, resolve_ref_in, union_branches};
 use crate::schema_validation::{schema_nesting_exceeded_message, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
 use crate::system_kinds::{is_module_document, skips_ref_resolution};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
+use crate::kind_spelling::printed_kind_in;
 
 const CODE: &str = "INVALID_REFERENCE_FORM";
 
@@ -455,7 +456,7 @@ pub fn validate_reference_forms(graph: &LoadedGraph, registration: &DefinitionRe
         for slot in &found.unfinished {
             let diagnostic = AnalysisDiagnostic::error(
                 SCHEMA_NESTING_EXCEEDED,
-                nesting_exceeded_slot_message(&format!("{kind}/{name}"), slot),
+                nesting_exceeded_slot_message(&format!("{}/{name}", printed_kind_in(kind, None)), slot),
                 at(&slot.path),
             );
             diagnostics.push(with_quoted_path(diagnostic, &slot.path));
@@ -463,7 +464,7 @@ pub fn validate_reference_forms(graph: &LoadedGraph, registration: &DefinitionRe
         for form in found.forms {
             let diagnostic = AnalysisDiagnostic::error(
                 CODE,
-                format!("{kind}/{name}: {}", reference_form_message(&form)),
+                format!("{}/{name}: {}", printed_kind_in(kind, None), reference_form_message(&form)),
                 DiagnosticData {
                     resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
                     file_path: Some(file.source.clone()),

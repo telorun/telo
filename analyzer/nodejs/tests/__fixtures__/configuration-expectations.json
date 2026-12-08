@@ -161,7 +161,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/configurations/shape-accessor/telo.yaml",
       "path": "result.at",
-      "message": "Self.Probe/probe: 'result.at: !cel \"variables.mode\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so it holds a '!path' — a name and the members read from it, rooted at one of the field's bindings (none — no x-telo-context binding here exists at an accessor) — or a literal value. A call, an operator or interpolation has nothing to run it. (when variables.mode is named)",
+      "message": "Self.Probe (ShapeAccessorAgreement.Probe)/probe: 'result.at: !cel \"variables.mode\"' is not a plain chain. An accessor field names a value for its consumer to resolve and is never evaluated, so it holds a '!path' — a name and the members read from it, rooted at one of the field's bindings (none — no x-telo-context binding here exists at an accessor) — or a literal value. A call, an operator or interpolation has nothing to run it. (when variables.mode is named)",
       "configurations": [
         {
           "variables.mode": "named"
@@ -289,7 +289,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/import-choices/inputs.yaml",
       "path": "needs.upstream.else.url",
-      "message": "Import 'Lib': need 'upstream': field 'url' does not match need type 'ImportChoicesLib.Upstream' — must be string. (when variables.flag1 is false)",
+      "message": "Import 'Lib': need 'upstream': field 'url' does not match need type 'Self.Upstream' (ImportChoicesLib.Upstream) — must be string. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -398,7 +398,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/own-fill-boundary-choice.yaml",
       "path": "opts.mode",
-      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "message": "Self.Holder (OwnFillBoundaryChoice.Holder)/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -412,7 +412,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/check-run-agreement/own-fill-shape-choice.yaml",
       "path": "opts.mode",
-      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "message": "Self.Holder (OwnFillShapeChoice.Holder)/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -509,7 +509,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/alternatives-facts.yaml",
       "path": "then.count",
-      "message": "Self.Counter/counter: CEL at 'count' returns 'string' but the field expects 'integer'. (when variables.flag2 is true)",
+      "message": "Self.Counter (AlternativesFacts.Counter)/counter: CEL at 'count' returns 'string' but the field expects 'integer'. (when variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag2": true
@@ -530,7 +530,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/alternatives-merge.yaml",
       "path": "then.count",
-      "message": "Self.Counter/counter: CEL at 'count' returns 'string' but the field expects 'integer'. (when variables.flag2 is true; or when variables.flag1 is true)",
+      "message": "Self.Counter (AlternativesMerge.Counter)/counter: CEL at 'count' returns 'string' but the field expects 'integer'. (when variables.flag2 is true; or when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag2": true
@@ -547,7 +547,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/alternatives-one-name.yaml",
       "path": "else.panel",
-      "message": "Self.Holder/holder at 'panel': required by Self.Panel — holds a model whose label is not the one the panel expects (when variables.flag1 is false)",
+      "message": "Self.Holder (AlternativesOneName.Holder)/holder at 'panel': required by Self.Panel (AlternativesOneName.Panel) — holds a model whose label is not the one the panel expects (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -561,7 +561,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/alternatives-one-place.yaml",
       "path": "panel",
-      "message": "Self.Direct/direct at 'panel': required by Self.Panel — holds a model whose label is not the one the panel expects (when variables.flag1 is false)",
+      "message": "Self.Direct (AlternativesOnePlace.Direct)/direct at 'panel': required by Self.Panel (AlternativesOnePlace.Panel) — holds a model whose label is not the one the panel expects (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -573,7 +573,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/alternatives-one-place.yaml",
       "path": "panel",
-      "message": "Self.Direct/switched at 'panel': required by Self.Panel — holds a model whose label is not the one the panel expects (when variables.level is 2 or 3)",
+      "message": "Self.Direct (AlternativesOnePlace.Direct)/switched at 'panel': required by Self.Panel (AlternativesOnePlace.Panel) — holds a model whose label is not the one the panel expects (when variables.level is 2 or 3)",
       "configurations": [
         {
           "variables.level": 2
@@ -588,7 +588,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/alternatives-one-place.yaml",
       "path": "spec.else.panel",
-      "message": "Self.Boxed/boxed at 'spec.else.panel': required by Self.Panel — boxes a model whose label is not the one the panel expects (when variables.flag1 is false)",
+      "message": "Self.Boxed (AlternativesOnePlace.Boxed)/boxed at 'spec.else.panel': required by Self.Panel (AlternativesOnePlace.Panel) — boxes a model whose label is not the one the panel expects (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -600,7 +600,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/alternatives-one-place.yaml",
       "path": "panel",
-      "message": "Self.Listed/listed at 'panel': required by Self.Panel — lists a first model whose label is not the one the panel expects (when variables.flag1 is false)",
+      "message": "Self.Listed (AlternativesOnePlace.Listed)/listed at 'panel': required by Self.Panel (AlternativesOnePlace.Panel) — lists a first model whose label is not the one the panel expects (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -621,7 +621,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/alternatives-two-documents.yaml",
       "path": "then.panel",
-      "message": "Self.Holder/holder at 'panel': required by Self.Panel — holds a model whose label is not the one the panel expects (when variables.flag1 is false)",
+      "message": "Self.Holder (AlternativesTwoDocuments.Holder)/holder at 'panel': required by Self.Panel (AlternativesTwoDocuments.Panel) — holds a model whose label is not the one the panel expects (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -693,14 +693,14 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/body-defect-lib/telo.yaml",
       "path": "resources[1].limits.max",
-      "message": "Telo.Definition/Pair: the Self.Target entry 'fixed': /limits is missing required property 'max'"
+      "message": "Telo.Definition/Pair: the Self.Target (BodyDefect.Target) entry 'fixed': /limits is missing required property 'max'"
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/body-defect-lib/telo.yaml",
       "path": "resources[1].limits",
-      "message": "Telo.Definition/Pair: the Self.Target entry 'fixed': /limits must match \"then\" schema"
+      "message": "Telo.Definition/Pair: the Self.Target (BodyDefect.Target) entry 'fixed': /limits must match \"then\" schema"
     }
   ],
   "tests/__fixtures__/configurations/body-ref-kind-choice.yaml": [
@@ -709,7 +709,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/body-ref-kind-choice.yaml",
       "path": "resources[0].src",
-      "message": "Telo.Definition/Wrapper: reference at 'src' on the Self.Holder entry 'holder' → 'Self.User' (resolved: 'BodyRefKindChoice.User') does not match required 'BodyRefKindChoice.Thing' (when variables.flag1 is true)",
+      "message": "Telo.Definition/Wrapper: reference at 'src' on the Self.Holder (BodyRefKindChoice.Holder) entry 'holder' → 'Self.User' (BodyRefKindChoice.User) does not match required 'BodyRefKindChoice.Thing' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -723,7 +723,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/body-referrer-rule.yaml",
       "path": "resources[1].target",
-      "message": "Telo.Definition/Pair: the Self.Holder entry 'holder' at 'target': required by Self.Target — references a closed target (when self.flag is true)"
+      "message": "Telo.Definition/Pair: the Self.Holder (BodyReferrerRule.Holder) entry 'holder' at 'target': required by Self.Target (BodyReferrerRule.Target) — references a closed target (when self.flag is true)"
     }
   ],
   "tests/__fixtures__/configurations/body-written-expression-choice.yaml": [
@@ -732,7 +732,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/body-written-expression-choice.yaml",
       "path": "resources[1].target",
-      "message": "Telo.Definition/Pair: 'target: !cel \"'target'\"' on the Self.Holder entry 'holder' computes a value that holds the reference slot 'target'. CEL values are data, so the reference cannot survive the expression. Forward it verbatim with a bare 'self.<path>' (the whole value, shaped as the slot expects), or write the slot itself as '!ref'."
+      "message": "Telo.Definition/Pair: 'target: !cel \"'target'\"' on the Self.Holder (BodyWrittenExpressionChoice.Holder) entry 'holder' computes a value that holds the reference slot 'target'. CEL values are data, so the reference cannot survive the expression. Forward it verbatim with a bare 'self.<path>' (the whole value, shaped as the slot expects), or write the slot itself as '!ref'."
     },
     {
       "code": "CEL_TYPE_ERROR",
@@ -748,7 +748,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/body-written-expression.yaml",
       "path": "resources[1].target",
-      "message": "Telo.Definition/Pair: 'target: !cel \"'target'\"' on the Self.Holder entry 'holder' computes a value that holds the reference slot 'target'. CEL values are data, so the reference cannot survive the expression. Forward it verbatim with a bare 'self.<path>' (the whole value, shaped as the slot expects), or write the slot itself as '!ref'."
+      "message": "Telo.Definition/Pair: 'target: !cel \"'target'\"' on the Self.Holder (BodyWrittenExpression.Holder) entry 'holder' computes a value that holds the reference slot 'target'. CEL values are data, so the reference cannot survive the expression. Forward it verbatim with a bare 'self.<path>' (the whole value, shaped as the slot expects), or write the slot itself as '!ref'."
     }
   ],
   "tests/__fixtures__/configurations/call-refused.yaml": [
@@ -794,7 +794,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/callable-data-import-choice.yaml",
       "path": "imports.Input",
-      "message": "Imported library 'CallableDataInput', reached through import 'Input': Kinds.Peek/peekInput: holds 'source' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when variables.flag1 is true)",
+      "message": "Imported library 'CallableDataInput', reached through import 'Input': Kinds.Peek (CallableDataKinds.Peek)/peekInput: holds 'source' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -955,14 +955,14 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/consumer-body-defect.yaml",
       "path": "",
-      "message": "Lib.Pair/pair: `Lib.Pair` body entry `target`, field `limits.max`: /limits is missing required property 'max'"
+      "message": "Lib.Pair (BodyDefect.Pair)/pair: `Lib.Pair` body entry `target`, field `limits.max`: /limits is missing required property 'max'"
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/consumer-body-defect.yaml",
       "path": "",
-      "message": "Lib.Pair/pair: `Lib.Pair` body entry `target`, field `limits`: /limits must match \"then\" schema"
+      "message": "Lib.Pair (BodyDefect.Pair)/pair: `Lib.Pair` body entry `target`, field `limits`: /limits must match \"then\" schema"
     }
   ],
   "tests/__fixtures__/configurations/contract-inputs-form-choice.yaml": [
@@ -985,7 +985,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/cycle-choice.yaml",
       "path": "metadata.name",
-      "message": "Circular dependency detected:\n  Self.Link \"first\"\n    → Self.Link \"second\"\n    → Self.Link \"first\" (when variables.flag1 is true)",
+      "message": "Circular dependency detected:\n  Self.Link (CycleChoice.Link) \"first\"\n    → Self.Link (CycleChoice.Link) \"second\"\n    → Self.Link (CycleChoice.Link) \"first\" (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -997,7 +997,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/cycle-choice.yaml",
       "path": "metadata.name",
-      "message": "Circular dependency detected:\n  Self.Link \"first\"\n    → Self.Link \"third\"\n    → Self.Link \"first\" (when variables.flag1 is false and variables.flag2 is true)",
+      "message": "Circular dependency detected:\n  Self.Link (CycleChoice.Link) \"first\"\n    → Self.Link (CycleChoice.Link) \"third\"\n    → Self.Link (CycleChoice.Link) \"first\" (when variables.flag1 is false and variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag1": false,
@@ -1010,7 +1010,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/cycle-choice.yaml",
       "path": "next.else",
-      "message": "Self.Link/first: reference at 'next.else' → resource 'third' not found (when variables.flag1 is false and variables.flag2 is false)",
+      "message": "Self.Link (CycleChoice.Link)/first: reference at 'next.else' → resource 'third' not found (when variables.flag1 is false and variables.flag2 is false)",
       "configurations": [
         {
           "variables.flag1": false,
@@ -1023,7 +1023,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/cycle-choice.yaml",
       "path": "with[0].metadata.name",
-      "message": "Circular dependency detected:\n  Self.Link \"inner\"\n    → Self.Link \"outer\"\n    → Self.Link \"inner\" (when variables.flag2 is true)",
+      "message": "Circular dependency detected:\n  Self.Link (CycleChoice.Link) \"inner\"\n    → Self.Link (CycleChoice.Link) \"outer\"\n    → Self.Link (CycleChoice.Link) \"inner\" (when variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag2": true
@@ -1035,7 +1035,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/cycle-choice.yaml",
       "path": "with[0].next",
-      "message": "Self.Link/inner: reference at 'next' → resource 'outer' not found (when variables.flag2 is false)",
+      "message": "Self.Link (CycleChoice.Link)/inner: reference at 'next' → resource 'outer' not found (when variables.flag2 is false)",
       "configurations": [
         {
           "variables.flag2": false
@@ -1061,7 +1061,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/cycle-selector-choice.yaml",
       "path": "metadata.name",
-      "message": "Circular dependency detected:\n  Self.Hold \"left\"\n    → Self.Hold \"right\"\n    → Self.Hold \"left\" (when variables.flag1 is false)",
+      "message": "Circular dependency detected:\n  Self.Hold (CycleSelectorChoice.Hold) \"left\"\n    → Self.Hold (CycleSelectorChoice.Hold) \"right\"\n    → Self.Hold (CycleSelectorChoice.Hold) \"left\" (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -1117,21 +1117,21 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/dead-branch-outside-finding.yaml",
       "path": "open.then",
-      "message": "Self.Gate/gate: The 'then:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+      "message": "Self.Gate (DeadBranchOutsideFinding.Gate)/gate: The 'then:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
     },
     {
       "code": "BRANCH_CASE_UNREACHABLE",
       "severity": 2,
       "file": "tests/__fixtures__/configurations/dead-branch-outside-finding.yaml",
       "path": "count.then",
-      "message": "Self.Gate/gate: The 'then:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+      "message": "Self.Gate (DeadBranchOutsideFinding.Gate)/gate: The 'then:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/dead-branch-outside-finding.yaml",
       "path": "count.then",
-      "message": "Self.Gate/gate: /count/then must be integer (in a branch no configuration takes)",
+      "message": "Self.Gate (DeadBranchOutsideFinding.Gate)/gate: /count/then must be integer (in a branch no configuration takes)",
       "configurations": []
     }
   ],
@@ -1285,35 +1285,35 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-cover-limits.yaml",
       "path": "resources[0].limits.then.max",
-      "message": "Telo.Definition/Pair: the Self.Target entry 'target': /limits/then is missing required property 'max' (when self.flag is true)"
+      "message": "Telo.Definition/Pair: the Self.Target (DefinitionCoverLimits.Target) entry 'target': /limits/then is missing required property 'max' (when self.flag is true)"
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-cover-limits.yaml",
       "path": "resources[0].limits.then",
-      "message": "Telo.Definition/Pair: the Self.Target entry 'target': /limits/then must match \"then\" schema (when self.flag is true)"
+      "message": "Telo.Definition/Pair: the Self.Target (DefinitionCoverLimits.Target) entry 'target': /limits/then must match \"then\" schema (when self.flag is true)"
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-cover-limits.yaml",
       "path": "",
-      "message": "Self.Pair/forwarded: `Self.Pair` body entry `target`, field `limits.max`: /limits is missing required property 'max'"
+      "message": "Self.Pair (DefinitionCoverLimits.Pair)/forwarded: `Self.Pair` body entry `target`, field `limits.max`: /limits is missing required property 'max'"
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-cover-limits.yaml",
       "path": "",
-      "message": "Self.Pair/forwarded: `Self.Pair` body entry `target`, field `limits`: /limits must match \"then\" schema"
+      "message": "Self.Pair (DefinitionCoverLimits.Pair)/forwarded: `Self.Pair` body entry `target`, field `limits`: /limits must match \"then\" schema"
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-cover-limits.yaml",
       "path": "",
-      "message": "Self.Pair/chosen: `Self.Pair` body entry `target`, field `limits.max`: /limits is missing required property 'max' (when variables.f is false)",
+      "message": "Self.Pair (DefinitionCoverLimits.Pair)/chosen: `Self.Pair` body entry `target`, field `limits.max`: /limits is missing required property 'max' (when variables.f is false)",
       "configurations": [
         {
           "variables.f": false
@@ -1325,7 +1325,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-cover-limits.yaml",
       "path": "",
-      "message": "Self.Pair/chosen: `Self.Pair` body entry `target`, field `limits`: /limits must match \"then\" schema (when variables.f is false)",
+      "message": "Self.Pair (DefinitionCoverLimits.Pair)/chosen: `Self.Pair` body entry `target`, field `limits`: /limits must match \"then\" schema (when variables.f is false)",
       "configurations": [
         {
           "variables.f": false
@@ -1339,21 +1339,21 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-cover-referrer.yaml",
       "path": "resources[1].target.then",
-      "message": "Telo.Definition/Pair: the Self.Holder entry 'holder' at 'target': required by Self.Target — references a closed target (when self.flag is true)"
+      "message": "Telo.Definition/Pair: the Self.Holder (DefinitionCoverReferrer.Holder) entry 'holder' at 'target': required by Self.Target (DefinitionCoverReferrer.Target) — references a closed target (when self.flag is true)"
     },
     {
       "code": "REFERRER_RULE_VIOLATED",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-cover-referrer.yaml",
       "path": "",
-      "message": "Self.Pair/forwarded: `Self.Pair` body entry `holder`, field `target`: the Self.Holder entry 'holder' at 'target': required by DefinitionCoverReferrer.Target — references a closed target"
+      "message": "Self.Pair (DefinitionCoverReferrer.Pair)/forwarded: `Self.Pair` body entry `holder`, field `target`: the Self.Holder (DefinitionCoverReferrer.Holder) entry 'holder' at 'target': required by DefinitionCoverReferrer.Target — references a closed target"
     },
     {
       "code": "REFERRER_RULE_VIOLATED",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-cover-referrer.yaml",
       "path": "",
-      "message": "Self.Pair/chosen: `Self.Pair` body entry `holder`, field `target`: the Self.Holder entry 'holder' at 'target': required by DefinitionCoverReferrer.Target — references a closed target (when variables.f is false)",
+      "message": "Self.Pair (DefinitionCoverReferrer.Pair)/chosen: `Self.Pair` body entry `holder`, field `target`: the Self.Holder (DefinitionCoverReferrer.Holder) entry 'holder' at 'target': required by DefinitionCoverReferrer.Target — references a closed target (when variables.f is false)",
       "configurations": [
         {
           "variables.f": false
@@ -1367,7 +1367,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/definition-reports-body.yaml",
       "path": "resources[1].then.open",
-      "message": "Telo.Definition/Pair: the Self.Target entry 'spare': /open must be boolean (when self.wide is true)"
+      "message": "Telo.Definition/Pair: the Self.Target (DefinitionReportsBody.Target) entry 'spare': /open must be boolean (when self.wide is true)"
     }
   ],
   "tests/__fixtures__/configurations/deprecated-kind-choice.yaml": [
@@ -1376,7 +1376,7 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/deprecated-kind-choice.yaml",
       "path": "then.kind",
-      "message": "Kind 'Self.Old' is deprecated: Superseded by Self.New. (when variables.flag1 is true)",
+      "message": "Kind 'Self.Old' (DeprecatedKindChoice.Old) is deprecated: Superseded by Self.New. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -1414,7 +1414,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/dialect.yaml",
       "path": "connection",
-      "message": "Sql.Query/listNotes: reference at 'connection' → 'Run.Value' (capability 'Telo.Invocable') does not implement 'SQL.Connection' (known implementations: SQLite.Connection) (when variables.dialect is memory)",
+      "message": "Sql.Query (SQL.Query)/listNotes: reference at 'connection' → 'Run.Value' (capability 'Telo.Invocable') does not implement 'Sql.Connection' (SQL.Connection) (known implementations: SQLite.Connection) (when variables.dialect is memory)",
       "configurations": [
         {
           "variables.dialect": "memory"
@@ -1648,7 +1648,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/forwarded-duplicate-choice.yaml",
       "path": "status.then",
-      "message": "Self.Wrapper/wrapper: /status/then must be integer (when variables.flag1 is true)",
+      "message": "Self.Wrapper (ForwardedDuplicateChoice.Wrapper)/wrapper: /status/then must be integer (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -1676,7 +1676,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/forwarded-referrer-rule.yaml",
       "path": "",
-      "message": "Self.Pair/closedPair: `Self.Pair` body entry `holder`, field `target`: the Self.Holder entry 'holder' at 'target': required by ForwardedReferrerRule.Target — references a closed target"
+      "message": "Self.Pair (ForwardedReferrerRule.Pair)/closedPair: `Self.Pair` body entry `holder`, field `target`: the Self.Holder (ForwardedReferrerRule.Holder) entry 'holder' at 'target': required by ForwardedReferrerRule.Target — references a closed target"
     }
   ],
   "tests/__fixtures__/configurations/function-signature-nested-ref-choice.yaml": [
@@ -1821,7 +1821,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/import-input-cycle-choice.yaml",
       "path": "metadata.name",
-      "message": "Circular dependency detected:\n  Kinds.Collector \"collector\"\n    → Telo.Import \"Lib\"\n    → Kinds.Collector \"collector\"\nImport 'Lib' initializes after the resources it is handed, and an instance it exports exists only once it has initialized — so a resource handed to it cannot hold one of its exports. Move what is exported into a module that borrows nothing from the importer. (when variables.flag1 is true)",
+      "message": "Circular dependency detected:\n  Kinds.Collector (OptionalKinds.Collector) \"collector\"\n    → Telo.Import \"Lib\"\n    → Kinds.Collector (OptionalKinds.Collector) \"collector\"\nImport 'Lib' initializes after the resources it is handed, and an instance it exports exists only once it has initialized — so a resource handed to it cannot hold one of its exports. Move what is exported into a module that borrows nothing from the importer. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -1873,7 +1873,7 @@
       "code": "RESOURCE_RULE_VIOLATED",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/instances-rules.yaml",
-      "message": "Self.Holder/mismatchedHolder: The wrapper's backend is not the one this holder names."
+      "message": "Self.Holder (InstancesRules.Holder)/mismatchedHolder: The wrapper's backend is not the one this holder names."
     }
   ],
   "tests/__fixtures__/configurations/instances-shared/telo.yaml": [],
@@ -1883,7 +1883,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/instances.yaml",
       "path": "store",
-      "message": "Self.Probe/secondProbe: reference at 'store' → 'Backends.Second' (resolved: 'Backends.Second') does not match required 'Backends.First'"
+      "message": "Self.Probe (Instances.Probe)/secondProbe: reference at 'store' → 'Backends.Second' does not match required 'Backends.First'"
     }
   ],
   "tests/__fixtures__/configurations/kind-annotation-nested-shape-choice.yaml": [
@@ -1952,7 +1952,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/kind-contract-choice.yaml",
       "path": "steps[0].value",
-      "message": "Self.Op/op: !cel: 'inputs.args.x' is not defined (available: none) (when variables.flag1 is false)",
+      "message": "Self.Op (KindContractChoice.Op)/op: !cel: 'inputs.args.x' is not defined (available: none) (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -2174,7 +2174,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/library-shape-choice-bound.yaml",
       "path": "price.amount",
-      "message": "Lib.Priced/priced: /price/amount must be string (when variables.flag1 is false)",
+      "message": "Lib.Priced (LibraryShapeChoiceLib.Priced)/priced: /price/amount must be string (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -2188,7 +2188,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/library-shape-choice-eval.yaml",
       "path": "note.text",
-      "message": "Lib.Noted/noted: CEL at 'note.text' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag."
+      "message": "Lib.Noted (LibraryShapeChoiceLib.Noted)/noted: CEL at 'note.text' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag."
     }
   ],
   "tests/__fixtures__/configurations/library-shape-choice-half-lib/telo.yaml": [
@@ -2215,7 +2215,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/library-shape-transitive-bound.yaml",
       "path": "price.amount",
-      "message": "One.Priced/priced: /price/amount must be string (when variables.flag1 is false)",
+      "message": "One.Priced (LibraryShapeTransitiveBoundLib.Priced)/priced: /price/amount must be string (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -2231,7 +2231,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/library-shape-transitive-misfit.yaml",
       "path": "price.amount",
-      "message": "One.Priced/priced: /price/amount must be string"
+      "message": "One.Priced (LibraryShapeTransitiveLib.Priced)/priced: /price/amount must be string"
     }
   ],
   "tests/__fixtures__/configurations/library-shape-transitive-shape-lib/telo.yaml": [],
@@ -2282,7 +2282,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice-reversed.yaml",
       "path": "target.to",
-      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
+      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -2294,7 +2294,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice-reversed.yaml",
       "path": "target.to",
-      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
+      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2308,7 +2308,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice.yaml",
       "path": "target.to",
-      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
+      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Journal' (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -2320,7 +2320,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/named-shape-alias-kind-choice.yaml",
       "path": "target.to",
-      "message": "Self.Holder/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
+      "message": "Self.Holder (NamedShapeAliasKindChoice.Holder)/holder: reference at 'target.to' → 'Telo.Value' (capability 'Telo.Invocable') does not implement 'NamedShapeAliasKindChoice.Store' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2485,14 +2485,14 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/narrowing-runtime.yaml",
       "path": "",
-      "message": "Self.Store/store: `Self.Store` body entry `echo`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Store (NarrowingRuntime.Store)/store: `Self.Store` body entry `echo`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/narrowing-runtime.yaml",
       "path": "dialect",
-      "message": "Self.Store/store: /dialect must be equal to one of the allowed values (postgres | sqlite) (when variables.dialect is mysql)",
+      "message": "Self.Store (NarrowingRuntime.Store)/store: /dialect must be equal to one of the allowed values (postgres | sqlite) (when variables.dialect is mysql)",
       "configurations": [
         {
           "variables.dialect": "mysql"
@@ -2504,7 +2504,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/narrowing-runtime.yaml",
       "path": "note",
-      "message": "Self.Store/store: CEL at 'note' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag."
+      "message": "Self.Store (NarrowingRuntime.Store)/store: CEL at 'note' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !cel tag."
     }
   ],
   "tests/__fixtures__/configurations/narrowing.yaml": [
@@ -2513,14 +2513,14 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/narrowing.yaml",
       "path": "",
-      "message": "Self.Store/store: `Self.Store` body entry `echo`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Store (Narrowing.Store)/store: `Self.Store` body entry `echo`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/narrowing.yaml",
       "path": "dialect",
-      "message": "Self.Store/store: /dialect must be equal to one of the allowed values (postgres | sqlite) (when variables.dialect is mysql)",
+      "message": "Self.Store (Narrowing.Store)/store: /dialect must be equal to one of the allowed values (postgres | sqlite) (when variables.dialect is mysql)",
       "configurations": [
         {
           "variables.dialect": "mysql"
@@ -2547,7 +2547,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/need-table-choice.yaml",
       "path": "then.fields.extra",
-      "message": "Kinds.Access/fixed: field 'extra' is not declared by need type 'PresenceKinds.Access'. Fields: url. (when variables.flag1 is true)",
+      "message": "Kinds.Access/fixed: field 'extra' is not declared by need type 'Kinds.Access' (PresenceKinds.Access). Fields: url. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2630,7 +2630,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/observed-state-flag.yaml",
       "path": "at",
-      "message": "Self.Holder/holder: 'at' is resolved once at startup, so 'resources.plain.status.ready' does not exist yet — 'plain' reports it only while the application is running. Read reported values where the call happens: a step's inputs:, a request's url, a route handler, or a returns: expression. (when variables.flag1 is true)",
+      "message": "Self.Holder (ObservedStateFlag.Holder)/holder: 'at' is resolved once at startup, so 'resources.plain.status.ready' does not exist yet — 'plain' reports it only while the application is running. Read reported values where the call happens: a step's inputs:, a request's url, a route handler, or a returns: expression. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2644,7 +2644,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/omitted-input-choice.yaml",
       "path": "imports.Reading",
-      "message": "Imported library 'OptionalReferenceLibrary', reached through import 'Reading': Kinds.Holder/holder: 'store' references resource input 'store', which is optional and may be absent. Reference it only inside an '!if' proving it present ('resources.store != null'), with this library's own default in the other branch, or make the input required. (when variables.flag1 is true)",
+      "message": "Imported library 'OptionalReferenceLibrary', reached through import 'Reading': Kinds.Holder (OptionalKinds.Holder)/holder: 'store' references resource input 'store', which is optional and may be absent. Reference it only inside an '!if' proving it present ('resources.store != null'), with this library's own default in the other branch, or make the input required. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2658,7 +2658,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/optional-reference-choice/telo.yaml",
       "path": "store.then",
-      "message": "Kinds.Holder/holder: 'store' references resource input 'store', which is optional and may be absent. Reference it only inside an '!if' proving it present ('resources.store != null'), with this library's own default in the other branch, or make the input required. (when variables.flag1 is true)",
+      "message": "Kinds.Holder (OptionalKinds.Holder)/holder: 'store' references resource input 'store', which is optional and may be absent. Reference it only inside an '!if' proving it present ('resources.store != null'), with this library's own default in the other branch, or make the input required. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2672,7 +2672,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/optional-reference-consumer.yaml",
       "path": "imports.Reading",
-      "message": "Imported library 'OptionalReferenceLibrary', reached through import 'Reading': Kinds.Holder/holder: 'store' references resource input 'store', which is optional and may be absent. Reference it only inside an '!if' proving it present ('resources.store != null'), with this library's own default in the other branch, or make the input required."
+      "message": "Imported library 'OptionalReferenceLibrary', reached through import 'Reading': Kinds.Holder (OptionalKinds.Holder)/holder: 'store' references resource input 'store', which is optional and may be absent. Reference it only inside an '!if' proving it present ('resources.store != null'), with this library's own default in the other branch, or make the input required."
     }
   ],
   "tests/__fixtures__/configurations/optional-reference/telo.yaml": [
@@ -2681,7 +2681,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/optional-reference/telo.yaml",
       "path": "store.then",
-      "message": "Kinds.Holder/holder: 'store' references resource input 'store', which is optional and may be absent. Reference it only inside an '!if' proving it present ('resources.store != null'), with this library's own default in the other branch, or make the input required. (when variables.useStore is true)",
+      "message": "Kinds.Holder (OptionalKinds.Holder)/holder: 'store' references resource input 'store', which is optional and may be absent. Reference it only inside an '!if' proving it present ('resources.store != null'), with this library's own default in the other branch, or make the input required. (when variables.useStore is true)",
       "configurations": [
         {
           "variables.useStore": true
@@ -2696,7 +2696,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/own-fill-defaulted.yaml",
       "path": "opts.mode",
-      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "message": "Self.Holder (OwnFillDefaulted.Holder)/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2710,7 +2710,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/own-fill-no-split.yaml",
       "path": "opts.mode",
-      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast)"
+      "message": "Self.Holder (OwnFillNoSplit.Holder)/holder: /opts/mode must be equal to one of the allowed values (fast)"
     }
   ],
   "tests/__fixtures__/configurations/own-fill-order.yaml": [
@@ -2719,7 +2719,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/own-fill-order.yaml",
       "path": "opts.mode",
-      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "message": "Self.Holder (OwnFillOrder.Holder)/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2733,7 +2733,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/own-fill-shape-choice.yaml",
       "path": "opts.mode",
-      "message": "Self.Holder/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
+      "message": "Self.Holder (OwnFillShapeChoice.Holder)/holder: /opts/mode must be equal to one of the allowed values (fast) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2799,7 +2799,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/reference-invalid-choice.yaml",
       "path": "target.then",
-      "message": "Self.Holder/main: the value at 'target.then' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Runnable; or an inline declaration { kind: <a kind extending Telo.Runnable>, … }. (when variables.flag1 is true)",
+      "message": "Self.Holder (ReferenceInvalidChoice.Holder)/main: the value at 'target.then' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Runnable; or an inline declaration { kind: <a kind extending Telo.Runnable>, … }. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2878,7 +2878,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/referrer-rule-co-referrers-choice.yaml",
       "path": "table",
-      "message": "Self.Store/first at 'table': required by Self.Table — claims a name another store in this table already claims (when variables.flag1 is true)",
+      "message": "Self.Store (ReferrerRuleCoReferrersChoice.Store)/first at 'table': required by Self.Table (ReferrerRuleCoReferrersChoice.Table) — claims a name another store in this table already claims (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2890,7 +2890,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/referrer-rule-co-referrers-choice.yaml",
       "path": "table",
-      "message": "Self.Store/second at 'table': required by Self.Table — claims a name another store in this table already claims (when variables.flag1 is true)",
+      "message": "Self.Store (ReferrerRuleCoReferrersChoice.Store)/second at 'table': required by Self.Table (ReferrerRuleCoReferrersChoice.Table) — claims a name another store in this table already claims (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2904,7 +2904,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/referrer-rule-peers-choice.yaml",
       "path": "enums[0]",
-      "message": "Self.Schema/schema at 'enums[0]': required by Self.Enum — lists another enum declaring the same type name (when variables.flag1 is true)",
+      "message": "Self.Schema (ReferrerRulePeersChoice.Schema)/schema at 'enums[0]': required by Self.Enum (ReferrerRulePeersChoice.Enum) — lists another enum declaring the same type name (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2916,7 +2916,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/referrer-rule-peers-choice.yaml",
       "path": "enums[1]",
-      "message": "Self.Schema/schema at 'enums[1]': required by Self.Enum — lists another enum declaring the same type name (when variables.flag1 is true)",
+      "message": "Self.Schema (ReferrerRulePeersChoice.Schema)/schema at 'enums[1]': required by Self.Enum (ReferrerRulePeersChoice.Enum) — lists another enum declaring the same type name (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2930,7 +2930,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/referrer-rule-resolve-choice.yaml",
       "path": "panel",
-      "message": "Self.Holder/holder at 'panel': required by Self.Panel — holds a model whose label is not the one the panel expects (when variables.flag1 is false)",
+      "message": "Self.Holder (ReferrerRuleResolveChoice.Holder)/holder at 'panel': required by Self.Panel (ReferrerRuleResolveChoice.Panel) — holds a model whose label is not the one the panel expects (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -2944,7 +2944,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/referrer-rule-self-choice.yaml",
       "path": "route",
-      "message": "Self.Server/server at 'route': required by Self.Route — mounts a secured route without a tls block (when variables.flag2 is false and variables.flag1 is true)",
+      "message": "Self.Server (ReferrerRuleSelfChoice.Server)/server at 'route': required by Self.Route (ReferrerRuleSelfChoice.Route) — mounts a secured route without a tls block (when variables.flag2 is false and variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag2": false,
@@ -2957,7 +2957,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/referrer-rule-self-choice.yaml",
       "path": "route",
-      "message": "Self.Server/server at 'route': required by Self.Route — serves a format the route's codec does not write (when variables.flag2 is false)",
+      "message": "Self.Server (ReferrerRuleSelfChoice.Server)/server at 'route': required by Self.Route (ReferrerRuleSelfChoice.Route) — serves a format the route's codec does not write (when variables.flag2 is false)",
       "configurations": [
         {
           "variables.flag2": false
@@ -2971,7 +2971,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/referrer-rule-settling-choice.yaml",
       "path": "schema.x-telo-referrer-rules[0]",
-      "message": "Referrer rule 'ROUTE_NEEDS_TLS' on kind 'Self.Route' failed to evaluate: no such key: \"tls\". Guard an optional field with 'in' or '.?'. This is a defect in the rule, not in the manifest it ran against (first seen at Self.Server/first at 'route'). Reported once for this rule, however many referrers it fails on. (when variables.flag1 is true)",
+      "message": "Referrer rule 'ROUTE_NEEDS_TLS' on kind 'Self.Route' (ReferrerRuleSettlingChoice.Route) failed to evaluate: no such key: \"tls\". Guard an optional field with 'in' or '.?'. This is a defect in the rule, not in the manifest it ran against (first seen at Self.Server (ReferrerRuleSettlingChoice.Server)/first at 'route'). Reported once for this rule, however many referrers it fails on. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2983,7 +2983,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/referrer-rule-settling-choice.yaml",
       "path": "schema.x-telo-referrer-rules[0]",
-      "message": "Referrer rule 'ROUTE_NEEDS_TLS' on kind 'Self.Route' failed to evaluate: no such key: \"tls\". Guard an optional field with 'in' or '.?'. This is a defect in the rule, not in the manifest it ran against (first seen at Self.Server/second at 'route'). Reported once for this rule, however many referrers it fails on. (when variables.flag1 is false)",
+      "message": "Referrer rule 'ROUTE_NEEDS_TLS' on kind 'Self.Route' (ReferrerRuleSettlingChoice.Route) failed to evaluate: no such key: \"tls\". Guard an optional field with 'in' or '.?'. This is a defect in the rule, not in the manifest it ran against (first seen at Self.Server (ReferrerRuleSettlingChoice.Server)/second at 'route'). Reported once for this rule, however many referrers it fails on. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -2997,7 +2997,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/refusal-non-uniform.yaml",
       "path": "target.then",
-      "message": "Self.Holder/holder: '__ref' at 'target.then' is not supported — it marks a reference the loader resolved; write a reference as '!ref target' (when variables.flag1 is true)",
+      "message": "Self.Holder (RefusalNonUniform.Holder)/holder: '__ref' at 'target.then' is not supported — it marks a reference the loader resolved; write a reference as '!ref target' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3009,7 +3009,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/refusal-non-uniform.yaml",
       "path": "target.else",
-      "message": "Self.Holder/holder at 'target.else': required by Self.Target — references the target outside the open mode (when variables.flag1 is false)",
+      "message": "Self.Holder (RefusalNonUniform.Holder)/holder at 'target.else': required by Self.Target (RefusalNonUniform.Target) — references the target outside the open mode (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3023,7 +3023,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/related-member-cut.yaml",
       "path": "limits.max",
-      "message": "Self.Target/target: /limits is missing required property 'max' (when variables.flag is true)",
+      "message": "Self.Target (RelatedMemberCut.Target)/target: /limits is missing required property 'max' (when variables.flag is true)",
       "configurations": [
         {
           "variables.flag": true
@@ -3035,7 +3035,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/related-member-cut.yaml",
       "path": "limits",
-      "message": "Self.Target/target: /limits must match \"then\" schema (when variables.flag is true)",
+      "message": "Self.Target (RelatedMemberCut.Target)/target: /limits must match \"then\" schema (when variables.flag is true)",
       "configurations": [
         {
           "variables.flag": true
@@ -3049,7 +3049,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-carve-any-of-slot-choice.yaml",
       "path": "inputs.v",
-      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v matches no alternative — expected a integer, or a boolean (when variables.flag1 is false)",
+      "message": "Self.Caller (RelationCarveAnyOfSlotChoice.Caller)/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v matches no alternative — expected a integer, or a boolean (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3077,7 +3077,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-carve-contains-slot-choice.yaml",
       "path": "inputs.v",
-      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must contain at least 1 valid item(s) (when variables.flag1 is false)",
+      "message": "Self.Caller (RelationCarveContainsSlotChoice.Caller)/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must contain at least 1 valid item(s) (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3089,7 +3089,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-carve-contains-slot-choice.yaml",
       "path": "inputs.v[0]",
-      "message": "Self.Caller/caller: inputs at 'inputs.v[0]' do not satisfy target's declared inputType: /v/0 must be integer (when variables.flag1 is false)",
+      "message": "Self.Caller (RelationCarveContainsSlotChoice.Caller)/caller: inputs at 'inputs.v[0]' do not satisfy target's declared inputType: /v/0 must be integer (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3129,7 +3129,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-carve-dependencies-slot-choice.yaml",
       "path": "inputs.v",
-      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v is missing required property 'b' (when variables.flag1 is true)",
+      "message": "Self.Caller (RelationCarveDependenciesSlotChoice.Caller)/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v is missing required property 'b' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3157,7 +3157,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-carve-if-then-else-slot-choice.yaml",
       "path": "inputs.v",
-      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must NOT have more than 2 characters (when variables.flag1 is true)",
+      "message": "Self.Caller (RelationCarveIfThenElseSlotChoice.Caller)/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must NOT have more than 2 characters (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3169,7 +3169,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-carve-if-then-else-slot-choice.yaml",
       "path": "inputs.v",
-      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must match \"then\" schema (when variables.flag1 is true)",
+      "message": "Self.Caller (RelationCarveIfThenElseSlotChoice.Caller)/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must match \"then\" schema (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3209,7 +3209,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-carve-not-slot-choice.yaml",
       "path": "inputs.v",
-      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v matches a shape that is not allowed here (when variables.flag1 is true)",
+      "message": "Self.Caller (RelationCarveNotSlotChoice.Caller)/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v matches a shape that is not allowed here (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3237,7 +3237,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-carve-one-of-slot-choice.yaml",
       "path": "inputs.v",
-      "message": "Self.Caller/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must match exactly one schema in oneOf (when variables.flag1 is true)",
+      "message": "Self.Caller (RelationCarveOneOfSlotChoice.Caller)/caller: inputs at 'inputs.v' do not satisfy target's declared inputType: /v must match exactly one schema in oneOf (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3265,7 +3265,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-carve-tuple-items-slot-choice.yaml",
       "path": "inputs.v[0]",
-      "message": "Self.Caller/caller: inputs at 'inputs.v[0]' do not satisfy target's declared inputType: /v/0 must be integer (when variables.flag1 is false)",
+      "message": "Self.Caller (RelationCarveTupleItemsSlotChoice.Caller)/caller: inputs at 'inputs.v[0]' do not satisfy target's declared inputType: /v/0 must be integer (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3354,7 +3354,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-output-nested-shape-choice.yaml",
       "path": "source",
-      "message": "Self.Reader/reader: at 'source', Self.Producer 'price' does not return what this slot reads from it. The slot requires an output of {\"type\":\"object\",\"required\":[\"amount\"],\"properties\":{\"amount\":{\"type\":\"integer\"}}}; its declared output contract disagrees: /amount: type mismatch — the target's output is 'string', this slot expects 'integer'. (when variables.flag1 is true)",
+      "message": "Self.Reader (RelationOutputNestedShapeChoice.Reader)/reader: at 'source', Self.Producer (RelationOutputNestedShapeChoice.Producer) 'price' does not return what this slot reads from it. The slot requires an output of {\"type\":\"object\",\"required\":[\"amount\"],\"properties\":{\"amount\":{\"type\":\"integer\"}}}; its declared output contract disagrees: /amount: type mismatch — the target's output is 'string', this slot expects 'integer'. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3368,7 +3368,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/relation-output-union-shape-choice.yaml",
       "path": "source",
-      "message": "Self.Reader/reader: at 'source', Self.Producer 'price' does not return what this slot reads from it. The slot requires an output of {\"type\":\"object\",\"required\":[\"amount\"],\"properties\":{\"amount\":{\"type\":\"integer\"}}}; its declared output contract disagrees: /amount: no alternative matches — /amount: type mismatch — the target's output is 'string', this slot expects 'integer'; /amount: type mismatch — the target's output is 'boolean', this slot expects 'integer'. (when variables.flag1 is true)",
+      "message": "Self.Reader (RelationOutputUnionShapeChoice.Reader)/reader: at 'source', Self.Producer (RelationOutputUnionShapeChoice.Producer) 'price' does not return what this slot reads from it. The slot requires an output of {\"type\":\"object\",\"required\":[\"amount\"],\"properties\":{\"amount\":{\"type\":\"integer\"}}}; its declared output contract disagrees: /amount: no alternative matches — /amount: type mismatch — the target's output is 'string', this slot expects 'integer'; /amount: type mismatch — the target's output is 'boolean', this slot expects 'integer'. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3410,7 +3410,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/resource-input-supply-choice.yaml",
       "path": "resources.other",
-      "message": "Import 'Stores': resource input 'other' is 'Kinds.Holder' (resolved: 'OptionalKinds.Holder'), which does not satisfy the declared constraint 'OptionalKinds.Store'. (when variables.flag2 is false)",
+      "message": "Import 'Stores': resource input 'other' is 'Kinds.Holder' (OptionalKinds.Holder), which does not satisfy the declared constraint 'Kinds.Store' (OptionalKinds.Store). (when variables.flag2 is false)",
       "configurations": [
         {
           "variables.flag2": false
@@ -3425,7 +3425,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/resource-input/telo.yaml",
       "path": "then.label",
-      "message": "Kinds.Store/fallback: / is missing required property 'label' (when resources.store is absent)",
+      "message": "Kinds.Store (OptionalKinds.Store)/fallback: / is missing required property 'label' (when resources.store is absent)",
       "configurations": [
         {
           "resources.store": "absent"
@@ -3437,7 +3437,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/resource-input/telo.yaml",
       "path": "then",
-      "message": "Kinds.Store/fallback: / must NOT have additional properties ('labl' is not allowed) (when resources.store is absent)",
+      "message": "Kinds.Store (OptionalKinds.Store)/fallback: / must NOT have additional properties ('labl' is not allowed) (when resources.store is absent)",
       "configurations": [
         {
           "resources.store": "absent"
@@ -3450,7 +3450,7 @@
       "code": "RESOURCE_RULE_VIOLATED",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/resource-rule-function-choice.yaml",
-      "message": "Self.Store/store: The store has no size. (when variables.flag1 is false)",
+      "message": "Self.Store (ResourceRuleFunctionChoice.Store)/store: The store has no size. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3463,7 +3463,7 @@
       "code": "RESOURCE_RULE_VIOLATED",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/resource-rule-resolve-choice.yaml",
-      "message": "Self.Store/store: The table the store names has no size. (when variables.flag1 is false)",
+      "message": "Self.Store (ResourceRuleResolveChoice.Store)/store: The table the store names has no size. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3514,7 +3514,7 @@
       "code": "RESOURCE_RULE_VIOLATED",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/rule-anchor-choice.yaml",
-      "message": "Self.Gate/gate: The gate is opened. (when variables.flag1 is true)",
+      "message": "Self.Gate (RuleAnchorChoice.Gate)/gate: The gate is opened. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3528,7 +3528,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/rule-anchor-view-choice.yaml",
       "path": "",
-      "message": "Self.Wrapped/wrapped: `Self.Wrapped` body entry `gate`: The gate is closed. (when variables.flag1 is false)",
+      "message": "Self.Wrapped (RuleAnchorViewChoice.Wrapped)/wrapped: `Self.Wrapped` body entry `gate`: The gate is closed. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3542,7 +3542,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/rule-callable-choice.yaml",
       "path": "schema.x-telo-resource-rules[0]",
-      "message": "Rule 'STORE_SIZED' on kind 'Self.Store' failed to evaluate: unbound function 'Self.isSized' — nothing is bound under that name here. Guard an optional field with `in` or `.?`. This is a defect in the rule, not in the manifest it ran against (first seen at Self.Store/store). Reported once for this rule, however many resources it fails on. (when variables.flag1 is false)",
+      "message": "Rule 'STORE_SIZED' on kind 'Self.Store' (RuleCallableChoice.Store) failed to evaluate: unbound function 'Self.isSized' — nothing is bound under that name here. Guard an optional field with `in` or `.?`. This is a defect in the rule, not in the manifest it ran against (first seen at Self.Store (RuleCallableChoice.Store)/store). Reported once for this rule, however many resources it fails on. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -3606,7 +3606,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/schema-from-choice.yaml",
       "path": "mode.then",
-      "message": "Self.Job/job: 'mode.then' does not match schema from 'Self.Engine/$defs/Mode': / must be equal to one of the allowed values (fast | slow) (when variables.flag1 is true)",
+      "message": "Self.Job (SchemaFromChoice.Job)/job: 'mode.then' does not match schema from 'Self.Engine/$defs/Mode': / must be equal to one of the allowed values (fast | slow) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3620,7 +3620,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/schema-from-referent-choice.yaml",
       "path": "mode",
-      "message": "Self.Job/job: 'mode' does not match the schema 'engine' declares at '/modes': / must be equal to one of the allowed values (slow) (when variables.flag1 is true)",
+      "message": "Self.Job (SchemaFromReferentChoice.Job)/job: 'mode' does not match the schema 'engine' declares at '/modes': / must be equal to one of the allowed values (slow) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -3686,7 +3686,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/scope-array-collision-choice.yaml",
       "path": "right.then[0].metadata.name",
-      "message": "Holder.Pair/pair: 'shared' is declared in its `left:` scope and again in its `right:` scope; a member is named by its holder and its name, so the two cannot be told apart. Rename one of them. (when variables.flag1 is true)",
+      "message": "Holder.Pair (ScopeArrayHolder.Pair)/pair: 'shared' is declared in its `left:` scope and again in its `right:` scope; a member is named by its holder and its name, so the two cannot be told apart. Rename one of them. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4028,7 +4028,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-boundary-dead-branch.yaml",
       "path": "v.then.next.y",
-      "message": "Self.Holder/holder: /v/then/next/y must be integer (when variables.flag1 is true)",
+      "message": "Self.Holder (ShapeBoundaryDeadBranch.Holder)/holder: /v/then/next/y must be integer (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4040,14 +4040,14 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/shape-boundary-dead-branch.yaml",
       "path": "v.else",
-      "message": "Self.Holder/holder: The 'else:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+      "message": "Self.Holder (ShapeBoundaryDeadBranch.Holder)/holder: The 'else:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-boundary-dead-branch.yaml",
       "path": "v.else.next.z",
-      "message": "Self.Holder/holder: /v/else/next is missing required property 'z' (in a branch no configuration takes)",
+      "message": "Self.Holder (ShapeBoundaryDeadBranch.Holder)/holder: /v/else/next is missing required property 'z' (in a branch no configuration takes)",
       "configurations": []
     }
   ],
@@ -4057,7 +4057,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-any-of-choice.yaml",
       "path": "v",
-      "message": "Self.Holder/holder: /v matches no alternative — expected a integer, or a boolean (when variables.flag1 is false)",
+      "message": "Self.Holder (ShapeCarveAnyOfChoice.Holder)/holder: /v matches no alternative — expected a integer, or a boolean (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4071,14 +4071,14 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-authored-choice.yaml",
       "path": "v",
-      "message": "Self.Holder/holder: /v must match exactly one schema in oneOf"
+      "message": "Self.Holder (ShapeCarveAuthoredChoice.Holder)/holder: /v must match exactly one schema in oneOf"
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-authored-choice.yaml",
       "path": "w",
-      "message": "Self.Holder/holder: /w matches a shape that is not allowed here"
+      "message": "Self.Holder (ShapeCarveAuthoredChoice.Holder)/holder: /w matches a shape that is not allowed here"
     }
   ],
   "tests/__fixtures__/configurations/shape-carve-contains-choice.yaml": [
@@ -4087,7 +4087,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-contains-choice.yaml",
       "path": "v",
-      "message": "Self.Holder/holder: /v must contain at least 1 valid item(s) (when variables.flag1 is false)",
+      "message": "Self.Holder (ShapeCarveContainsChoice.Holder)/holder: /v must contain at least 1 valid item(s) (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4099,7 +4099,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-contains-choice.yaml",
       "path": "v[0]",
-      "message": "Self.Holder/holder: /v/0 must be integer (when variables.flag1 is false)",
+      "message": "Self.Holder (ShapeCarveContainsChoice.Holder)/holder: /v/0 must be integer (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4113,7 +4113,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-dependencies-choice.yaml",
       "path": "v.b",
-      "message": "Self.Holder/holder: /v is missing required property 'b' (when variables.flag1 is true)",
+      "message": "Self.Holder (ShapeCarveDependenciesChoice.Holder)/holder: /v is missing required property 'b' (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4127,7 +4127,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-if-then-choice.yaml",
       "path": "v",
-      "message": "Self.Holder/holder: /v must NOT have more than 2 characters (when variables.flag1 is true)",
+      "message": "Self.Holder (ShapeCarveIfThenChoice.Holder)/holder: /v must NOT have more than 2 characters (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4139,7 +4139,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-if-then-choice.yaml",
       "path": "v",
-      "message": "Self.Holder/holder: /v must match \"then\" schema (when variables.flag1 is true)",
+      "message": "Self.Holder (ShapeCarveIfThenChoice.Holder)/holder: /v must match \"then\" schema (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4153,7 +4153,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-member-wise-choice.yaml",
       "path": "v.next.y",
-      "message": "Self.Holder/holder: /v/next/y must be integer (when variables.flag2 is true and variables.flag1 is true)",
+      "message": "Self.Holder (ShapeCarveMemberWiseChoice.Holder)/holder: /v/next/y must be integer (when variables.flag2 is true and variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag2": true,
@@ -4168,7 +4168,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-not-choice.yaml",
       "path": "v",
-      "message": "Self.Holder/holder: /v matches a shape that is not allowed here (when variables.flag1 is true)",
+      "message": "Self.Holder (ShapeCarveNotChoice.Holder)/holder: /v matches a shape that is not allowed here (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4182,7 +4182,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-one-of-choice.yaml",
       "path": "v",
-      "message": "Self.Holder/holder: /v must match exactly one schema in oneOf (when variables.flag1 is true)",
+      "message": "Self.Holder (ShapeCarveOneOfChoice.Holder)/holder: /v must match exactly one schema in oneOf (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4196,7 +4196,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-then-else-choice.yaml",
       "path": "v",
-      "message": "Self.Holder/holder: /v must be integer (when variables.flag1 is false)",
+      "message": "Self.Holder (ShapeCarveThenElseChoice.Holder)/holder: /v must be integer (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4208,7 +4208,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-then-else-choice.yaml",
       "path": "v",
-      "message": "Self.Holder/holder: /v must match \"then\" schema (when variables.flag1 is false)",
+      "message": "Self.Holder (ShapeCarveThenElseChoice.Holder)/holder: /v must match \"then\" schema (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4220,7 +4220,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-then-else-choice.yaml",
       "path": "w",
-      "message": "Self.Holder/holder: /w must be string (when variables.flag1 is true)",
+      "message": "Self.Holder (ShapeCarveThenElseChoice.Holder)/holder: /w must be string (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4232,7 +4232,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-then-else-choice.yaml",
       "path": "w",
-      "message": "Self.Holder/holder: /w must match \"else\" schema (when variables.flag1 is true)",
+      "message": "Self.Holder (ShapeCarveThenElseChoice.Holder)/holder: /w must match \"else\" schema (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4246,7 +4246,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-carve-tuple-items-choice.yaml",
       "path": "v[0]",
-      "message": "Self.Holder/holder: /v/0 must be integer (when variables.flag1 is false)",
+      "message": "Self.Holder (ShapeCarveTupleItemsChoice.Holder)/holder: /v/0 must be integer (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4488,7 +4488,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-ref-choice.yaml",
       "path": "check",
-      "message": "Self.Op/op: !cel: 'sample.x' is not defined (available: none) (when variables.flag1 is false)",
+      "message": "Self.Op (ShapeRefChoice.Op)/op: !cel: 'sample.x' is not defined (available: none) (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4500,7 +4500,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-ref-choice.yaml",
       "path": "steps[0].value",
-      "message": "Self.Op/op: !cel: 'inputs.x' is not defined (available: none) (when variables.flag1 is false)",
+      "message": "Self.Op (ShapeRefChoice.Op)/op: !cel: 'inputs.x' is not defined (available: none) (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4528,7 +4528,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-schema-value.yaml",
       "path": "payload",
-      "message": "Self.Op/op: /payload must NOT have additional properties ('x' is not allowed) (when variables.flag1 is false)",
+      "message": "Self.Op (ShapeSchemaValue.Op)/op: /payload must NOT have additional properties ('x' is not allowed) (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -4542,7 +4542,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/shape-slot-fit.yaml",
       "path": "payload.at",
-      "message": "Self.Op/op: CEL at 'payload.at' returns 'string' but the field expects 'integer'. (when variables.flag1 is true)",
+      "message": "Self.Op (ShapeSlotFit.Op)/op: CEL at 'payload.at' returns 'string' but the field expects 'integer'. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -4608,7 +4608,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/sibling-referrer-rule.yaml",
       "path": "",
-      "message": "Self.Pair/closedPair: `Self.Pair` body entry `holder`, field `target`: the Self.Holder entry 'holder' at 'target': required by SiblingReferrerRule.Target — references a closed target"
+      "message": "Self.Pair (SiblingReferrerRule.Pair)/closedPair: `Self.Pair` body entry `holder`, field `target`: the Self.Holder (SiblingReferrerRule.Holder) entry 'holder' at 'target': required by SiblingReferrerRule.Target — references a closed target"
     }
   ],
   "tests/__fixtures__/configurations/sink-attachment-choice.yaml": [
@@ -4963,7 +4963,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-body-choice.yaml",
       "path": "resources[0].store",
-      "message": "Telo.Definition/Wrapper: 'store: !ref helper' on the Kinds.Holder entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: (none). (when variables.flag1 is false and variables.flag2 is false)",
+      "message": "Telo.Definition/Wrapper: 'store: !ref helper' on the Kinds.Holder (OptionalKinds.Holder) entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: (none). (when variables.flag1 is false and variables.flag2 is false)",
       "configurations": [
         {
           "variables.flag1": false,
@@ -4976,7 +4976,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-body-choice.yaml",
       "path": "resources[0].store",
-      "message": "Telo.Definition/Wrapper: 'store: !ref helper' on the Kinds.Holder entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: (none). Did you mean 'helpers'? (when variables.flag1 is false and variables.flag2 is true)",
+      "message": "Telo.Definition/Wrapper: 'store: !ref helper' on the Kinds.Holder (OptionalKinds.Holder) entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: (none). Did you mean 'helpers'? (when variables.flag1 is false and variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag1": false,
@@ -5029,7 +5029,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-body-input-choice.yaml",
       "path": "resources[1].then.store",
-      "message": "Telo.Definition/Wrapper: 'store: !ref missing' on the Kinds.Holder entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: store. (when variables.x is true)",
+      "message": "Telo.Definition/Wrapper: 'store: !ref missing' on the Kinds.Holder (OptionalKinds.Holder) entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: store. (when variables.x is true)",
       "configurations": [
         {
           "variables.x": true
@@ -5043,7 +5043,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-body-input-correlation.yaml",
       "path": "resources[1].then.store",
-      "message": "Telo.Definition/Wrapper: 'store: !ref missing' on the Kinds.Holder entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: store. (when variables.x is true)",
+      "message": "Telo.Definition/Wrapper: 'store: !ref missing' on the Kinds.Holder (OptionalKinds.Holder) entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: store. (when variables.x is true)",
       "configurations": [
         {
           "variables.x": true
@@ -5055,7 +5055,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-body-input-correlation.yaml",
       "path": "else.store",
-      "message": "Kinds.Holder/holder: reference at 'store' → resource 'absentStore' not found (when variables.x is false)",
+      "message": "Kinds.Holder (OptionalKinds.Holder)/holder: reference at 'store' → resource 'absentStore' not found (when variables.x is false)",
       "configurations": [
         {
           "variables.x": false
@@ -5069,7 +5069,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-body-input-definition.yaml",
       "path": "resources[1].then.store",
-      "message": "Telo.Definition/Wrapper: 'store: !ref missing' on the Kinds.Holder entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: store. (when variables.x is false and self.mode is b; or when variables.x is true and self.mode is a)"
+      "message": "Telo.Definition/Wrapper: 'store: !ref missing' on the Kinds.Holder (OptionalKinds.Holder) entry 'inner' names no sibling 'resources:' entry and no resource of this module. Siblings: store. (when variables.x is false and self.mode is b; or when variables.x is true and self.mode is a)"
     }
   ],
   "tests/__fixtures__/configurations/template-entry-inline-ref-choice.yaml": [
@@ -5078,7 +5078,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-entry-inline-ref-choice.yaml",
       "path": "resources[0].reader.source",
-      "message": "Telo.Definition/Pair: 'source: !ref optionalSource' on the inline Self.Reader names no sibling 'resources:' entry and no resource of this module. Siblings: holder. (when variables.flag1 is false)",
+      "message": "Telo.Definition/Pair: 'source: !ref optionalSource' on the inline Self.Reader (TemplateEntryInlineRefChoice.Reader) names no sibling 'resources:' entry and no resource of this module. Siblings: holder. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5092,7 +5092,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-entry-ref-reach-choice.yaml",
       "path": "resources[1].source",
-      "message": "Telo.Definition/Pair: 'source: !ref optionalSource' on the Self.Holder entry 'holder' names no sibling 'resources:' entry and no resource of this module. Siblings: shadowed. (when variables.flag1 is false and variables.flag2 is false)",
+      "message": "Telo.Definition/Pair: 'source: !ref optionalSource' on the Self.Holder (TemplateEntryRefReachChoice.Holder) entry 'holder' names no sibling 'resources:' entry and no resource of this module. Siblings: shadowed. (when variables.flag1 is false and variables.flag2 is false)",
       "configurations": [
         {
           "variables.flag1": false,
@@ -5105,7 +5105,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-entry-ref-reach-choice.yaml",
       "path": "resources[1].source",
-      "message": "Telo.Definition/Pair: 'source: !ref optionalSource' on the Self.Holder entry 'holder' names no sibling 'resources:' entry and no resource of this module. Siblings: shadowed. Did you mean 'optionalSorce'? (when variables.flag1 is false and variables.flag2 is true)",
+      "message": "Telo.Definition/Pair: 'source: !ref optionalSource' on the Self.Holder (TemplateEntryRefReachChoice.Holder) entry 'holder' names no sibling 'resources:' entry and no resource of this module. Siblings: shadowed. Did you mean 'optionalSorce'? (when variables.flag1 is false and variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag1": false,
@@ -5120,7 +5120,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-entry-ref-slot-shape-choice.yaml",
       "path": "resources[1].link.target",
-      "message": "Telo.Definition/Pair: reference at 'link.target' on the Self.Holder entry 'holder' → 'Self.Source' (resolved: 'TemplateEntryRefSlotShapeChoice.Source') does not match required 'TemplateEntryRefSlotShapeChoice.Sink' (when variables.flag1 is false)",
+      "message": "Telo.Definition/Pair: reference at 'link.target' on the Self.Holder (TemplateEntryRefSlotShapeChoice.Holder) entry 'holder' → 'Self.Source' (TemplateEntryRefSlotShapeChoice.Source) does not match required 'TemplateEntryRefSlotShapeChoice.Sink' (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5134,7 +5134,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-entry-rule-shape-choice.yaml",
       "path": "resources[0].state",
-      "message": "Telo.Definition/Pair: the Self.Target entry 'shut': /state must be equal to one of the allowed values (open | closed) (when variables.flag1 is true)",
+      "message": "Telo.Definition/Pair: the Self.Target (TemplateEntryRuleShapeChoice.Target) entry 'shut': /state must be equal to one of the allowed values (open | closed) (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5146,7 +5146,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-entry-rule-shape-choice.yaml",
       "path": "resources[1].target",
-      "message": "Telo.Definition/Pair: the Self.Holder entry 'holder' at 'target': required by Self.Target — references a target that is not open"
+      "message": "Telo.Definition/Pair: the Self.Holder (TemplateEntryRuleShapeChoice.Holder) entry 'holder' at 'target': required by Self.Target (TemplateEntryRuleShapeChoice.Target) — references a target that is not open"
     }
   ],
   "tests/__fixtures__/configurations/template-forward-shape-choice.yaml": [
@@ -5155,7 +5155,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-forward-shape-choice.yaml",
       "path": "schema.properties.amount",
-      "message": "Telo.Definition/Priced: 'amount' is forwarded by '!cel \"self.amount\"' into the Self.Table entry 'table' at 'amount', but the schema declared for it here is not assignable to that field's: /: type mismatch — source is 'string', target expects 'boolean'. A consumer's value is checked against the entry's field, so a declaration disagreeing with it describes values the entry refuses: align it with the entry's field. (when variables.flag1 is false)",
+      "message": "Telo.Definition/Priced: 'amount' is forwarded by '!cel \"self.amount\"' into the Self.Table (TemplateForwardShapeChoice.Table) entry 'table' at 'amount', but the schema declared for it here is not assignable to that field's: /: type mismatch — source is 'string', target expects 'boolean'. A consumer's value is checked against the entry's field, so a declaration disagreeing with it describes values the entry refuses: align it with the entry's field. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5167,7 +5167,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/template-forward-shape-choice.yaml",
       "path": "schema.properties.amount",
-      "message": "Telo.Definition/Priced: 'amount' is forwarded by '!cel \"self.amount\"' into the Self.Table entry 'table' at 'amount', but the schema declared for it here is not assignable to that field's: /: type mismatch — source is 'string', target expects 'integer'. A consumer's value is checked against the entry's field, so a declaration disagreeing with it describes values the entry refuses: align it with the entry's field. (when variables.flag1 is true)",
+      "message": "Telo.Definition/Priced: 'amount' is forwarded by '!cel \"self.amount\"' into the Self.Table (TemplateForwardShapeChoice.Table) entry 'table' at 'amount', but the schema declared for it here is not assignable to that field's: /: type mismatch — source is 'string', target expects 'integer'. A consumer's value is checked against the entry's field, so a declaration disagreeing with it describes values the entry refuses: align it with the entry's field. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5325,7 +5325,7 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/throws-coverage-choice.yaml",
       "path": "routes[3].then",
-      "message": "T.Router/router: The 'then:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+      "message": "T.Router (ThrowsChoiceKinds.Router)/router: The 'then:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
     },
     {
       "code": "UNCOVERED_THROW_CODE",
@@ -5546,7 +5546,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/co-referrer.yaml",
       "path": "targets[1].invoke",
-      "message": "the inline Z.Guarded requires a ZoneChoiceKinds.Zone zone, and the path the inline Z.Guarded → onEvent → plain → ZoneCoReferrerChoice.targets[1].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is false)",
+      "message": "the inline Z.Guarded (ZoneChoiceKinds.Guarded) requires a Z.Zone (ZoneChoiceKinds.Zone) zone, and the path the inline Z.Guarded (ZoneChoiceKinds.Guarded) → onEvent → plain → ZoneCoReferrerChoice.targets[1].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5558,7 +5558,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/co-referrer.yaml",
       "path": "targets[1].invoke",
-      "message": "the inline Z.Guarded requires a ZoneChoiceKinds.Zone zone, and the path the inline Z.Guarded → onLeft → plain → ZoneCoReferrerChoice.targets[1].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is true and variables.flag2 is true)",
+      "message": "the inline Z.Guarded (ZoneChoiceKinds.Guarded) requires a Z.Zone (ZoneChoiceKinds.Zone) zone, and the path the inline Z.Guarded (ZoneChoiceKinds.Guarded) → onLeft → plain → ZoneCoReferrerChoice.targets[1].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is true and variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag1": true,
@@ -5573,7 +5573,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/correlation.yaml",
       "path": "targets[0].invoke",
-      "message": "Z.Op 'write' requires a ZoneChoiceKinds.Tx zone on Z.Conn 'replica', and the path write → main → ZoneCorrelationChoice.targets[0].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the transaction. (when variables.flag1 is false)",
+      "message": "Z.Op (ZoneChoiceKinds.Op) 'write' requires a Z.Tx (ZoneChoiceKinds.Tx) zone on Z.Conn (ZoneChoiceKinds.Conn) 'replica', and the path write → main → ZoneCorrelationChoice.targets[0].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the transaction. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5587,7 +5587,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/durable-call.yaml",
       "path": "steps[0].value",
-      "message": "'Self.stamp → Self.clock → uuidv4()' is evaluated inside a region declared idempotent by Z.Pure 'safe' — \"re-running the body is a no-op\". A region with that claim re-runs on a resume with its earlier effects intact, so an expression that produces a different value each time makes the re-run something other than a no-op and the claim false. Pin the value once for the region instead of computing it per pass. A native function counts as deterministic only where its kind declares `deterministic: true`. (when variables.flag2 is false and variables.flag1 is true)",
+      "message": "'Self.stamp → Self.clock → uuidv4()' is evaluated inside a region declared idempotent by Z.Pure (ZoneChoiceKinds.Pure) 'safe' — \"re-running the body is a no-op\". A region with that claim re-runs on a resume with its earlier effects intact, so an expression that produces a different value each time makes the re-run something other than a no-op and the claim false. Pin the value once for the region instead of computing it per pass. A native function counts as deterministic only where its kind declares `deterministic: true`. (when variables.flag2 is false and variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag2": false,
@@ -5600,7 +5600,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/durable-call.yaml",
       "path": "steps[0].value",
-      "message": "'Self.stamp → Self.clock → uuidv7()' is evaluated inside a region declared idempotent by Z.Pure 'safe' — \"re-running the body is a no-op\". A region with that claim re-runs on a resume with its earlier effects intact, so an expression that produces a different value each time makes the re-run something other than a no-op and the claim false. Pin the value once for the region instead of computing it per pass. A native function counts as deterministic only where its kind declares `deterministic: true`. (when variables.flag2 is true and variables.flag1 is true)",
+      "message": "'Self.stamp → Self.clock → uuidv7()' is evaluated inside a region declared idempotent by Z.Pure (ZoneChoiceKinds.Pure) 'safe' — \"re-running the body is a no-op\". A region with that claim re-runs on a resume with its earlier effects intact, so an expression that produces a different value each time makes the re-run something other than a no-op and the claim false. Pin the value once for the region instead of computing it per pass. A native function counts as deterministic only where its kind declares `deterministic: true`. (when variables.flag2 is true and variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag2": true,
@@ -5615,7 +5615,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/durable.yaml",
       "path": "handler",
-      "message": "Z.Fanout 'spread' dispatches 'handler' detached inside a durable region (Z.Replay 'journaled'). Progress is recorded when a step COMPLETES, so a detached dispatch would be recorded as done while its work was still running — a resume would skip it and a crash would lose it, which is the opposite of what durability provides. Start a nested durable run instead and let the step record its run id: the work keeps its own identity and its own recovery, and nothing is awaited. (when variables.flag1 is true)",
+      "message": "Z.Fanout (ZoneChoiceKinds.Fanout) 'spread' dispatches 'handler' detached inside a durable region (Z.Replay (ZoneChoiceKinds.Replay) 'journaled'). Progress is recorded when a step COMPLETES, so a detached dispatch would be recorded as done while its work was still running — a resume would skip it and a crash would lose it, which is the opposite of what durability provides. Start a nested durable run instead and let the step record its run id: the work keeps its own identity and its own recovery, and nothing is awaited. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5627,7 +5627,7 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/zones/durable.yaml",
       "path": "steps[0]",
-      "message": "Step 'dispatch' invokes Telo.Sequence 'work', which declares no outputType, inside a durable region (Z.Replay 'journaled'). The step's result is recorded and replayed, and without a declared output nothing can check statically that it is a value that can be written down. Declare an outputType on the target or its kind; a value that cannot be recorded still fails at runtime with ERR_DURABLE_UNJOURNALABLE_VALUE. (when variables.flag1 is false)",
+      "message": "Step 'dispatch' invokes Telo.Sequence 'work', which declares no outputType, inside a durable region (Z.Replay (ZoneChoiceKinds.Replay) 'journaled'). The step's result is recorded and replayed, and without a declared output nothing can check statically that it is a value that can be written down. Declare an outputType on the target or its kind; a value that cannot be recorded still fails at runtime with ERR_DURABLE_UNJOURNALABLE_VALUE. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5639,7 +5639,7 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/zones/durable.yaml",
       "path": "steps[0]",
-      "message": "Step 'dispatch' invokes Z.Fanout 'spread', which declares no outputType, inside a durable region (Z.Replay 'journaled'). The step's result is recorded and replayed, and without a declared output nothing can check statically that it is a value that can be written down. Z.Fanout does not take an outputType, so the value is checked at runtime: a value that cannot be recorded fails with ERR_DURABLE_UNJOURNALABLE_VALUE at the step that produced it. (when variables.flag1 is true)",
+      "message": "Step 'dispatch' invokes Z.Fanout (ZoneChoiceKinds.Fanout) 'spread', which declares no outputType, inside a durable region (Z.Replay (ZoneChoiceKinds.Replay) 'journaled'). The step's result is recorded and replayed, and without a declared output nothing can check statically that it is a value that can be written down. Z.Fanout (ZoneChoiceKinds.Fanout) does not take an outputType, so the value is checked at runtime: a value that cannot be recorded fails with ERR_DURABLE_UNJOURNALABLE_VALUE at the step that produced it. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5651,7 +5651,7 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/zones/durable.yaml",
       "path": "steps[1]",
-      "message": "Step 'read' invokes Telo.Sequence 'work', which declares no outputType, inside a durable region (Z.Replay 'journaled'). The step's result is recorded and replayed, and without a declared output nothing can check statically that it is a value that can be written down. Declare an outputType on the target or its kind; a value that cannot be recorded still fails at runtime with ERR_DURABLE_UNJOURNALABLE_VALUE. (when variables.flag2 is false)",
+      "message": "Step 'read' invokes Telo.Sequence 'work', which declares no outputType, inside a durable region (Z.Replay (ZoneChoiceKinds.Replay) 'journaled'). The step's result is recorded and replayed, and without a declared output nothing can check statically that it is a value that can be written down. Declare an outputType on the target or its kind; a value that cannot be recorded still fails at runtime with ERR_DURABLE_UNJOURNALABLE_VALUE. (when variables.flag2 is false)",
       "configurations": [
         {
           "variables.flag2": false
@@ -5663,7 +5663,7 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/zones/durable.yaml",
       "path": "steps[1]",
-      "message": "Step 'read' invokes Z.Live 'feed', whose declared output holds a live value, inside a durable region (Z.Replay 'journaled'). A live handle is produced by consuming it, so it cannot be recorded and replayed — the run will fail at this step with ERR_DURABLE_UNJOURNALABLE_VALUE. Collect what you need from it into a plain value inside the step, or move the streaming work outside the durable body. (when variables.flag2 is true)",
+      "message": "Step 'read' invokes Z.Live (ZoneChoiceKinds.Live) 'feed', whose declared output holds a live value, inside a durable region (Z.Replay (ZoneChoiceKinds.Replay) 'journaled'). A live handle is produced by consuming it, so it cannot be recorded and replayed — the run will fail at this step with ERR_DURABLE_UNJOURNALABLE_VALUE. Collect what you need from it into a plain value inside the step, or move the streaming work outside the durable body. (when variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag2": true
@@ -5675,7 +5675,7 @@
       "severity": 2,
       "file": "tests/__fixtures__/configurations/zones/durable.yaml",
       "path": "steps[0].value.then",
-      "message": "Z.Pure/safe: !cel: `now()` is deprecated: the current instant is a value rather than a call; write `clock.now` instead (when variables.flag1 is true)",
+      "message": "Z.Pure (ZoneChoiceKinds.Pure)/safe: !cel: `now()` is deprecated: the current instant is a value rather than a call; write `clock.now` instead (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5687,7 +5687,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/durable.yaml",
       "path": "steps[0].value.then",
-      "message": "'now()' is evaluated inside a region declared idempotent by Z.Pure 'safe' — \"re-running the body is a no-op\". A region with that claim re-runs on a resume with its earlier effects intact, so an expression that produces a different value each time makes the re-run something other than a no-op and the claim false. Pin the value once for the region instead of computing it per pass. A native function counts as deterministic only where its kind declares `deterministic: true`. (when variables.flag1 is true)",
+      "message": "'now()' is evaluated inside a region declared idempotent by Z.Pure (ZoneChoiceKinds.Pure) 'safe' — \"re-running the body is a no-op\". A region with that claim re-runs on a resume with its earlier effects intact, so an expression that produces a different value each time makes the re-run something other than a no-op and the claim false. Pin the value once for the region instead of computing it per pass. A native function counts as deterministic only where its kind declares `deterministic: true`. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5702,7 +5702,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/template-entry.yaml",
       "path": "targets[0].invoke",
-      "message": "`ZoneTemplateEntryChoice.Guard` body entry `inner` requires a ZoneChoiceKinds.Zone zone, and the path `ZoneTemplateEntryChoice.Guard` body entry `inner` → guarded → named → ZoneTemplateEntryChoice.targets[0].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is false)",
+      "message": "`ZoneTemplateEntryChoice.Guard` body entry `inner` requires a Z.Zone (ZoneChoiceKinds.Zone) zone, and the path `ZoneTemplateEntryChoice.Guard` body entry `inner` → guarded → named → ZoneTemplateEntryChoice.targets[0].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5714,7 +5714,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/template-entry.yaml",
       "path": "targets[1].invoke",
-      "message": "`ZoneTemplateEntryChoice.Guard` body entry `inner` requires a ZoneChoiceKinds.Zone zone, and the path `ZoneTemplateEntryChoice.Guard` body entry `inner` → the inline ZoneTemplateEntryChoice.Guard → inline → ZoneTemplateEntryChoice.targets[1].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is false)",
+      "message": "`ZoneTemplateEntryChoice.Guard` body entry `inner` requires a Z.Zone (ZoneChoiceKinds.Zone) zone, and the path `ZoneTemplateEntryChoice.Guard` body entry `inner` → the inline ZoneTemplateEntryChoice.Guard → inline → ZoneTemplateEntryChoice.targets[1].invoke reaches the application's boot targets, which nothing encloses. the operation would run outside the zone. (when variables.flag1 is false)",
       "configurations": [
         {
           "variables.flag1": false
@@ -5727,7 +5727,7 @@
       "code": "ZONE_ATTRIBUTE_VIOLATED",
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/violation.yaml",
-      "message": "Z.Park 'wait' is inside a Z.Hold 'held' region that declares 'noSuspend' (what is held open would be lost while the run is parked), but Z.Park cannot honour it: the run parks while this waits. Reached by held.steps → step 'first' → steps[].invoke → wait. Move it outside the region, or use a region that does not make that promise. (when variables.flag1 is true)",
+      "message": "Z.Park (ZoneChoiceKinds.Park) 'wait' is inside a Z.Hold (ZoneChoiceKinds.Hold) 'held' region that declares 'noSuspend' (what is held open would be lost while the run is parked), but Z.Park (ZoneChoiceKinds.Park) cannot honour it: the run parks while this waits. Reached by held.steps → step 'first' → steps[].invoke → wait. Move it outside the region, or use a region that does not make that promise. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -5739,7 +5739,7 @@
       "severity": 1,
       "file": "tests/__fixtures__/configurations/zones/violation.yaml",
       "path": "steps[1]",
-      "message": "Step 'second' declares a retry whose last backoff reaches 30000ms, at which point a re-attempt waits by PARKING the run rather than by sleeping — but it is inside a Z.Hold Z.Hold 'held' region that declares 'noSuspend' (what is held open would be lost while the run is parked). Shorten the backoff, or move the retry outside the region so it re-attempts the region as a whole. (when variables.flag2 is true)",
+      "message": "Step 'second' declares a retry whose last backoff reaches 30000ms, at which point a re-attempt waits by PARKING the run rather than by sleeping — but it is inside a Z.Hold (ZoneChoiceKinds.Hold) Z.Hold (ZoneChoiceKinds.Hold) 'held' region that declares 'noSuspend' (what is held open would be lost while the run is parked). Shorten the backoff, or move the retry outside the region so it re-attempts the region as a whole. (when variables.flag2 is true)",
       "configurations": [
         {
           "variables.flag2": true
@@ -5873,14 +5873,14 @@
       "severity": 2,
       "file": "tests/template-declared-integers.yaml",
       "path": "",
-      "message": "Self.Endpoint/upstream: `Self.Endpoint` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Endpoint (TemplateDeclaredIntegersTest.Endpoint)/upstream: `Self.Endpoint` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-declared-integers.yaml",
       "path": "",
-      "message": "Self.Crossing/crossing: `Self.Crossing` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Crossing (TemplateDeclaredIntegersTest.Crossing)/crossing: `Self.Crossing` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     }
   ],
   "tests/template-expansion-servers.yaml": [
@@ -5898,70 +5898,70 @@
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Columns/columns: `Self.Columns` body entry `columns`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Columns (TemplateExpansionTest.Columns)/columns: `Self.Columns` body entry `columns`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Holder/holderY: `Self.Holder` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Holder (TemplateExpansionTest.Holder)/holderY: `Self.Holder` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Holder/holderDefault: `Self.Holder` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Holder (TemplateExpansionTest.Holder)/holderDefault: `Self.Holder` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Switched/switchedY: `Self.Switched` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Switched (TemplateExpansionTest.Switched)/switchedY: `Self.Switched` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Switched/switchedDefault: `Self.Switched` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Switched (TemplateExpansionTest.Switched)/switchedDefault: `Self.Switched` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Table/users: `Self.Table` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Table (TemplateExpansionTest.Table)/users: `Self.Table` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Table/posts: `Self.Table` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Table (TemplateExpansionTest.Table)/posts: `Self.Table` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Catalog/catalog: `Self.Catalog` body entry `names`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Catalog (TemplateExpansionTest.Catalog)/catalog: `Self.Catalog` body entry `names`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Reads/reads: `Self.Reads` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Reads (TemplateExpansionTest.Reads)/reads: `Self.Reads` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     },
     {
       "code": "DEPRECATED_KIND",
       "severity": 2,
       "file": "tests/template-expansion.yaml",
       "path": "",
-      "message": "Self.Keyed/keyed: `Self.Keyed` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+      "message": "Self.Keyed (TemplateExpansionTest.Keyed)/keyed: `Self.Keyed` body entry `value`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     }
   ],
   "analyzer/nodejs/tests/__generated__/configuration-cost-isolated-0.yaml": [

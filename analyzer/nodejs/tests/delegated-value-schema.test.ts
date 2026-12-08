@@ -100,19 +100,19 @@ describe("a delegated structure judged against the type it names", () => {
   it("refuses a missing member, an expression of another type and one of another format", async () => {
     const diagnostics = await analyze(request(`  size: !cel "query.text"`));
     expect(findings(diagnostics)).toEqual([
-      "SCHEMA_VIOLATION body.period: Self.Request/report: `body` does not satisfy the type declared at `model`: / is missing required property 'period'",
-      "CEL_TYPE_ERROR body.size: Self.Request/report: CEL at 'body.size' reads 'query.text', declared 'string', but the field expects 'integer'.",
+      "SCHEMA_VIOLATION body.period: Self.Request (Acme.Request)/report: `body` does not satisfy the type declared at `model`: / is missing required property 'period'",
+      "CEL_TYPE_ERROR body.size: Self.Request (Acme.Request)/report: CEL at 'body.size' reads 'query.text', declared 'string', but the field expects 'integer'.",
     ]);
     const formats = await analyze(request(`  period: { from: !cel "query.text" }\n  size: 20`));
     expect(findings(formats)).toEqual([
-      "CEL_TYPE_ERROR body.period.from: Self.Request/report: CEL at 'body.period.from': 'query.text' is a string with no format; the field takes a string of format date.",
+      "CEL_TYPE_ERROR body.period.from: Self.Request (Acme.Request)/report: CEL at 'body.period.from': 'query.text' is a string with no format; the field takes a string of format date.",
     ]);
   });
 
   it("refuses a leaf rooted at a binding that exists at no delegated site", async () => {
     const diagnostics = await analyze(request(`  period: { from: !cel "page.from" }\n  size: 20`));
     expect(findings(diagnostics)).toContain(
-      "CEL_UNKNOWN_IDENTIFIER body.period.from: Self.Request/report: !cel: unknown identifier 'page' — nothing by that name is in scope here.",
+      "CEL_UNKNOWN_IDENTIFIER body.period.from: Self.Request (Acme.Request)/report: !cel: unknown identifier 'page' — nothing by that name is in scope here.",
     );
   });
 });

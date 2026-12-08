@@ -92,6 +92,8 @@ import {
   type EffectiveKind,
   readApplicationSourceSlot,
   pointerSegments,
+  quoteKind,
+  type KindSpelling,
 } from "@telorun/analyzer";
 import { isRefSentinel } from "@telorun/templating";
 import { ZoneContext } from "./zone-context.js";
@@ -669,6 +671,7 @@ export class ResourceContextImpl implements ResourceContext {
         this.kernel.getAnalysisRegistry().resolveDefinitionIn(kind, module),
       scope: this.owningContext as unknown as WrittenScope,
       readDeclaration: (declaration) => this.readAcrossReference(declaration),
+      kindScope: this.moduleContext as unknown as KernelModuleContextImpl,
     });
   }
 
@@ -1034,7 +1037,7 @@ export class ResourceContextImpl implements ResourceContext {
       if (isNeedFulfilment(candidate)) {
         throw new RuntimeError(
           "ERR_REF_UNRESOLVED",
-          `${describe()} references a need's fulfilment (need type '${candidate.type}'), which is ` +
+          `${describe()} references a need's fulfilment (need type ${quoteKind(candidate.type, this.moduleContext as unknown as KindSpelling)}), which is ` +
             `never handed to a controller as an instance. Read its fields through CEL — ` +
             `\`resources.<need>.<field>\` — instead.`,
         );

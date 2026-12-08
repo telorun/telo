@@ -12,7 +12,7 @@ metadata:
     alert rules over them, route and deliver firing alerts by email, and browse
     metrics, alerts and rules in one web console with an expression editor.
   categories: [Observability]
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 imports:
   # Relative rather than pinned: publishing rewrites them to the versions in use.
   Http: ../../modules/http-server

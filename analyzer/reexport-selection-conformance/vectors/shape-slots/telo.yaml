@@ -1,0 +1,11 @@
+# The escalator's slots sit inside the rota shape it takes, and the rota's
+# inside the window shape it takes: each is read as the escalator's own.
+kind: Telo.Library
+metadata: { name: AcmePagerMemory, version: 1.0.0 }
+imports: { Paging: { source: ./paging, reexport: true } }
+exports: { kinds: [MemoryDesk] }
+---
+kind: Telo.Definition
+metadata: { name: MemoryDesk }
+capability: Telo.Provider
+extends: Paging.Desk

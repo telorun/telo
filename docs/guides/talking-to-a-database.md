@@ -24,7 +24,6 @@ metadata:
   version: 1.0.0
 imports:
   Http: oci://ghcr.io/telorun/http-server@<version>
-  Sql: oci://ghcr.io/telorun/sql@<version>
   SQLite: oci://ghcr.io/telorun/sqlite@<version>
 targets:
   - !ref migrate
@@ -91,17 +90,17 @@ Four things to notice:
 
 ## 2. Reading and writing
 
-`Sql.Command` changes data and reports how many rows it touched. `Sql.Query`
+`SQLite.Command` changes data and reports how many rows it touched. `SQLite.Query`
 reads rows back. Both take their statement **from the call site**, which is what
 lets one resource serve several routes:
 
 ```yaml
-kind: Sql.Command
+kind: SQLite.Command
 metadata:
   name: insertNote
 connection: !ref db
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata:
   name: listNotes
 connection: !ref db
@@ -273,18 +272,18 @@ and the by-id route, because the filter is a call-site input. The routes of
 ```
 
 Filter values bind as parameters, exactly as `!sql` does. Reach for
-`SqlRepository.*` when the queries are plain table access, and for `Sql.Query`
+`SqlRepository.*` when the queries are plain table access, and for `SQLite.Query`
 the moment you need a join, an aggregate, or anything else SQL is better at.
 There is also a `crud` module that generates the whole REST surface from a table
 — see the `todo-app` example.
 
 ## 4. All of it, or none of it
 
-Two writes that must not half-happen go inside a `Sql.Transaction`. Its `steps:`
+Two writes that must not half-happen go inside a `SQLite.Transaction`. Its `steps:`
 is a resource to run inside the transaction — usually a `Telo.Sequence`:
 
 ```yaml
-kind: Sql.Transaction
+kind: SQLite.Transaction
 metadata:
   name: transfer
 connection: !ref db
@@ -305,7 +304,7 @@ steps:
     inputs:
       sql: !sql "UPDATE accounts SET balance = balance + ${{ inputs.amount }} WHERE name = 'bob'"
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata:
   name: move
 transaction: !ref transfer
@@ -321,7 +320,7 @@ or a step: `invoke: !ref transfer` with `inputs: { amount: 30 }`. (The
 ### The compiler knows a statement is in the wrong place
 
 `transaction:` is not documentation. It is a requirement that "I must be reached
-through a `Sql.Transaction` on this connection", and `telo check` verifies it by
+through a `SQLite.Transaction` on this connection", and `telo check` verifies it by
 walking every path that can reach the resource. Invoke `move` from a step of a
 sequence that is not inside the transaction, and the check fails before anything
 runs:
@@ -338,7 +337,7 @@ steps:
 ```
 
 ```
-error  Sql.Command 'move' requires a SQL.Transaction zone on SQLite.Connection 'db',
+error  SQLite.Command (Sql.Command) 'move' requires a SQLite.Transaction zone on SQLite.Connection 'db',
        and the path move → oops → NotesApi.targets[2] reaches the application's boot targets,
        which nothing encloses. the statement would execute outside any transaction.
        ZONE_REQUIREMENT_UNSATISFIED
@@ -357,8 +356,10 @@ resource that only makes sense inside another's body — is not SQL-specific.
 this guide — `migrate`, `insertNote`, `listNotes` — declares that it takes a
 `Sql.Connection`, so it accepts either.
 
-Moving to Postgres is an import, a need for the database, and a connection
-resource opened over it. No route, no statement, and no handler changes:
+Moving to Postgres is an import, a need for the database, a connection
+resource opened over it, and the backend's alias on each SQL kind
+(`Postgres.Command` for `SQLite.Command`). No route, no statement, and no
+handler changes:
 
 ```yaml
 imports:
@@ -382,7 +383,7 @@ server's version against `>=15.0.0` when it starts, refusing to start against an
 older one. [Declaring a need](/learn/declaring-a-need) covers needs in full.
 
 Keep the resource named `db` and every `!ref db` in the manifest still resolves.
-This is the payoff for the two imports in section 1: the vocabulary your
+This is the payoff of the shared contract: the vocabulary your
 manifest is written against is not the same thing as the driver behind it.
 
 ## Where to go next

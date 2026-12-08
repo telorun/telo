@@ -41,7 +41,6 @@ imports:
   Http: ../../../modules/http-server
   Ui: ../../../modules/ui
   UiReact: ../../../modules/ui-react
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
   KvStoreSql: ../../../modules/kv-store-sql
   Lease: ../../../modules/lease
@@ -118,11 +117,11 @@ metadata: { name: leases }
 connection: !ref db
 table: telo_leases
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref db
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: query }
 connection: !ref db
 ---
@@ -243,7 +242,7 @@ inputs:
   holder: !cel "variables.instanceId"
   inputs: {}
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: listJobs }
 connection: !ref db
 outputType:

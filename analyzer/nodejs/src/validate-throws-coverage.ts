@@ -32,6 +32,7 @@ import { declarableCapabilities, throwsAllowedCapabilities } from "./capability-
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { intersectDataSchemas } from "./caught-member.js";
 import { extractAccessChains, validateChainAgainstSchema } from "./validate-cel-context.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -351,7 +352,7 @@ export function validateThrowsDeclarations(manifests: ResourceManifest[]): Analy
         code: "THROWS_ON_NON_DISPATCH_CAPABILITY",
         source: SOURCE,
         message:
-          `${m.kind} '${name}' declares throws.${dynamicKey} but its capability is '${capability}'. ` +
+          `${printedKindOf(m)} '${name}' declares throws.${dynamicKey} but its capability is '${capability}'. ` +
           `A union derived from what a kind dispatches describes what a CALLER can catch, so it is ` +
           `only meaningful on ${throwsAllowedCapabilities().join(" or ")}; a '${capability}' kind may ` +
           `declare throws.codes — the failures it answers with — and nothing more. The kernel ` +
@@ -439,6 +440,8 @@ export function checkCelChainAgainstDataSchema(
   filePath: string | undefined,
   env: CelEnvironment,
   routing: { kind: string; name: string } = resource,
+  /** `resource`'s kind as its file spells it. */
+  kindLabel: string = resource.kind,
 ): AnalysisDiagnostic[] {
   const parsed = env.parse(entry.expr);
   if (parsed.diagnostics.length > 0) return [];
@@ -451,7 +454,7 @@ export function checkCelChainAgainstDataSchema(
         severity: DiagnosticSeverity.Error,
         code: "CEL_UNKNOWN_FIELD",
         source: SOURCE,
-        message: `${resource.kind}/${resource.name}: CEL at '${entry.path}': error.data.${err}`,
+        message: `${kindLabel}/${resource.name}: CEL at '${entry.path}': error.data.${err}`,
         data: { resource: routing, filePath, path: entry.path },
       });
     }
@@ -506,7 +509,7 @@ function checkRetriedDispatches(
       if (policy.retryAfter === undefined || schemas.length === 0) return;
       const dataSchema = intersectDataSchemas(schemas);
       for (const entry of collectCelStrings(policy.retryAfter, `${at}.retryAfter`)) {
-        diagnostics.push(...checkCelChainAgainstDataSchema(entry, dataSchema, resource, filePath, env, routing));
+        diagnostics.push(...checkCelChainAgainstDataSchema(entry, dataSchema, resource, filePath, env, routing, printedKindOf(manifest)));
       }
     });
   }

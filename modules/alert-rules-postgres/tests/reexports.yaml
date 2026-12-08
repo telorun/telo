@@ -1,0 +1,13 @@
+# Checked only: running it needs a PostgreSQL, which tests/integration/ starts.
+kind: Telo.Application
+metadata:
+  name: AlertRulesPostgresReexports
+  version: 1.0.0
+  description: One import of this module declares a rule group holding an alerting rule, with no import of the alert-rules module.
+imports: { Assert: ../../assert }
+targets: [!ref declared]
+---
+kind: Assert.Manifest
+metadata: { name: declared }
+source: ./__fixtures__/reexported-rules.yaml
+expect: { errors: [] }

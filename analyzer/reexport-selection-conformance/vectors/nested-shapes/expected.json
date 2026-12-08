@@ -1,0 +1,9 @@
+{
+  "entries": [
+    { "list": "kinds", "name": "Put", "alias": "Store", "owner": "AcmeStore" },
+    { "list": "resources", "name": "Entry", "alias": "Store", "owner": "AcmeStore" },
+    { "list": "resources", "name": "Item", "alias": "Store", "owner": "AcmeStore" },
+    { "list": "resources", "name": "Leaf", "alias": "Store", "owner": "AcmeStore" }
+  ],
+  "duplicates": []
+}

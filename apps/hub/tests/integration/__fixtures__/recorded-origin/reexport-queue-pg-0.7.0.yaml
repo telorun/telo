@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: QueuePg, version: 0.7.0, description: Queues in PostgreSQL. }
+imports:
+  Queues: { source: "oci://example.test/queue@0.6.0", reexport: true }
+  QueueSql: { source: "oci://example.test/queue-sql@0.6.0", reexport: true }
+exports: { kinds: [Queue] }
+---
+kind: Telo.Definition
+metadata: { name: Queue, description: A queue kept in a PostgreSQL table. }
+capability: Telo.Provider
+extends: Queues.Queue
+schema: { type: object }

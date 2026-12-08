@@ -39,10 +39,12 @@ import {
   type ZoneEntry,
 } from "@telorun/sdk";
 import {
+  printKind,
   readProvidesZone,
   readRequiresZone,
   readZoneEnlists,
   type EffectiveKind,
+  type KindSpelling,
   type RequiresZoneSlot,
 } from "@telorun/analyzer";
 import { ambientInvokeContext, runWithAmbientContext } from "./evaluation-context.js";
@@ -72,6 +74,8 @@ export interface ZoneHost {
   readonly scope: WrittenScope;
   /** A declaration as a read across a reference sees it. */
   readDeclaration(declaration: ResourceManifest): ResourceManifest;
+  /** The module the resource is declared in, which spells the kinds its messages name. */
+  readonly kindScope: KindSpelling | undefined;
 }
 
 /** Everything a requirement match needs, resolved once per annotated field. */
@@ -130,16 +134,18 @@ export class ZoneContext {
     const resolved = this.resolveRequirement(field);
     const entry = this.match(resolved, ctx);
     if (entry) return entry;
+    const scope = this.#host.kindScope;
     const where = resolved.keyHandle
-      ? ` on ${resolved.keyHandle.ref.kind} '${resolved.keyHandle.ref.name}'`
+      ? ` on ${printKind(resolved.keyHandle.ref.kind, scope)} '${resolved.keyHandle.ref.name}'`
       : "";
     const reason = resolved.requirement.reason ? `: ${resolved.requirement.reason}` : "";
     const wanted = resolved.requiredKind
-      ? `${resolved.requiredKind} zone`
+      ? `${printKind(resolved.requiredKind, scope)} zone`
       : `zone declaring ${resolved.requirement.attributes.join(", ")}`;
+    const written = typeof this.#host.manifest.kind === "string" ? this.#host.manifest.kind : undefined;
     throw new InvokeError(
       "ERR_ZONE_REQUIRED",
-      `${this.#host.resolvedKind} '${this.#host.resourceName}': no ${wanted} open${where}${reason}`,
+      `${printKind(this.#host.resolvedKind, scope, written)} '${this.#host.resourceName}': no ${wanted} open${where}${reason}`,
     );
   }
 

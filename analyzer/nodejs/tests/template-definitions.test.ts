@@ -127,7 +127,7 @@ describe("a template body as one consumer expands it", () => {
       "REPEAT_NUMERIC_KEY hooks.2024",
     ]);
     const forwarded = diagnostics.find((d) => d.code === "REFERENCE_KIND_MISMATCH")!;
-    expect(forwarded.message).toContain("is forwarded into the Http.Api entry 'api'");
+    expect(forwarded.message).toContain("is forwarded into the Http.Api (HttpServer.Api) entry 'api'");
   });
 
   it("refuses a spliced key a literal holds, and an open value a choice reads", async () => {

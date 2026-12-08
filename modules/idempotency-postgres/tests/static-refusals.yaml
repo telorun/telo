@@ -18,6 +18,6 @@ source: ./__fixtures__/ledger-name-duplicate/telo.yaml
 expect:
   errors:
     - code: REFERRER_RULE_VIOLATED
-      message: "Idempotency.Ledger/orders at 'table': required by Idempotency.Table — claims a ledger name"
+      message: "Idempotency.Ledger (IdempotencyPostgres.Ledger)/orders at 'table': required by Idempotency.Table (IdempotencyPostgres.Table) — claims a ledger name"
     - code: REFERRER_RULE_VIOLATED
-      message: "Idempotency.Ledger/ordersAgain at 'table'"
+      message: "Idempotency.Ledger (IdempotencyPostgres.Ledger)/ordersAgain at 'table'"

@@ -1,3 +1,4 @@
+import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
 import type { DefinitionLookup } from "./definition-registry.js";
@@ -84,7 +85,7 @@ export function templateForwardComparison(
       : `${prefix}.${at}`,
     message: (issues) =>
       `Telo.Definition/${name}: '${selfPath}' is forwarded by '!cel "self.${selfPath}"' ` +
-      `into the ${entry.kind} entry '${typeof entryName === "string" ? entryName : prefix}' ` +
+      `into the ${printWrittenKind(entry.kind, kindScopeOf(definition))} entry '${typeof entryName === "string" ? entryName : prefix}' ` +
       `at '${at}', but the schema declared for it here is not assignable to that field's: ` +
       `${issues.join("; ")}. A consumer's value is checked against the entry's field, so a ` +
       `declaration disagreeing with it describes values the entry refuses: align it with ` +

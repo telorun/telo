@@ -14,6 +14,7 @@ import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import type { ScopeSite } from "./scope-address.js";
 import { manifestNames, scopeReadAt } from "./scoped-name-resolver.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -153,7 +154,7 @@ function checkRefSlotWiring(
             code: SCHEMA_NESTING_EXCEEDED,
             source: SOURCE,
             message: schemaNestingExceededMessage(
-              `${m.kind}/${resource.name}`,
+              `${printedKindOf(m)}/${resource.name}`,
               `the call \`run()\` makes of '${name}' at '${path}'`,
               outcome,
             ),
@@ -168,7 +169,7 @@ function checkRefSlotWiring(
             code: "CONTRACT_INPUTS_AT_RUN_SITE",
             source: SOURCE,
             message:
-              `${m.kind}/${resource.name}: '${name}' is wired at '${path}', which starts it with \`run()\` — ` +
+              `${printedKindOf(m)}/${resource.name}: '${name}' is wired at '${path}', which starts it with \`run()\` — ` +
               `a dispatch whose inputs are its contract applied to \`{}\` — but its contract refuses \`{}\`: ` +
               `${issues.map((issue) => issue.message).join("; ")}. Invoke it from a step instead, or let the ` +
               `contract accept an empty call.`,
@@ -184,7 +185,7 @@ function checkRefSlotWiring(
             severity: DiagnosticSeverity.Error,
             code: "SCHEMA_NOT_SERIALIZABLE",
             source: SOURCE,
-            message: `${m.kind}/${resource.name}: ${restInputsLiveMessage(name, path, live)}`,
+            message: `${printedKindOf(m)}/${resource.name}: ${restInputsLiveMessage(name, path, live)}`,
             data: { resource, filePath, path },
           });
         }
@@ -202,10 +203,10 @@ function checkRefSlotWiring(
         source: SOURCE,
         message:
           entry.inputType && holder
-            ? `${m.kind}/${resource.name}: '${name}' is wired at '${path}', whose holder passes only ` +
+            ? `${printedKindOf(m)}/${resource.name}: '${name}' is wired at '${path}', whose holder passes only ` +
               `${list(holderPassedNames(holder)) || "nothing"} itself, ` +
               `but its contract requires ${list(unsatisfiable)}. Nothing could supply them.`
-            : `${m.kind}/${resource.name}: '${name}' is wired at '${path}', where the consumer builds the ` +
+            : `${printedKindOf(m)}/${resource.name}: '${name}' is wired at '${path}', where the consumer builds the ` +
               `arguments from the slot's declared kind alone, but its contract requires ${list(unsatisfiable)} ` +
               `which that kind does not declare. Nothing could supply them.`,
         data: { resource, filePath, path },
@@ -387,7 +388,7 @@ export function leftoverInputsSchemaFindings(
     code: "CONTRACT_INPUTS_SCHEMA_FORM",
     source: SOURCE,
     message:
-      `${m.kind}/${resource.name}: \`inputs:\` no longer declares an input contract — it always means ` +
+      `${printedKindOf(m)}/${resource.name}: \`inputs:\` no longer declares an input contract — it always means ` +
       `values now. Move the property map to \`inputType:\` (a \`Telo.JsonSchema\` shape, a named type ` +
       `reference, or an inline schema).`,
     data: { resource, filePath, path: "inputs" },

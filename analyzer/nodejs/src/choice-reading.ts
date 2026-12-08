@@ -90,6 +90,7 @@ import { isKindDocument } from "./kind-declaration.js";
 import { holdsOnlyStamps, isImportBranch } from "./chosen-scoped-import.js";
 import { stampedIn } from "./analysis-families.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -1824,11 +1825,12 @@ function diagnosticAt(
   const metadata = holder.metadata as { name?: unknown; source?: unknown } | undefined;
   const name = typeof metadata?.name === "string" ? metadata.name : undefined;
   const kind = holder.kind ?? expansionTagLabel(holder);
+  const shown = typeof holder.kind === "string" ? printedKindOf(holder) : kind;
   return {
     severity,
     code,
     source: SOURCE,
-    message: kind && name ? `${kind}/${name}: ${message}` : message,
+    message: kind && name ? `${shown}/${name}: ${message}` : message,
     data: {
       ...(kind && name ? { resource: { kind, name } } : {}),
       ...(typeof metadata?.source === "string" ? { filePath: metadata.source } : {}),
@@ -1920,7 +1922,7 @@ function nameTableDiagnostics(
     const kind = (value as { kind?: unknown }).kind;
     if (kind === "Telo.Import") return `import alias '${name}'`;
     if (isModuleKind(kind as string)) return `this module's own name (${kind as string} '${name}')`;
-    return `resource ${kind as string}/${name}`;
+    return `resource ${printedKindOf(value as ResourceManifest)}/${name}`;
   };
   const collision = (name: string, later: unknown, earlier: unknown, scope?: string) =>
     `${describe(later, name)} collides with ${describe(earlier, name)} declared earlier — ` +
@@ -1957,12 +1959,13 @@ function nameTableDiagnostics(
       if (!isExpansionSentinel(later) && !isExpansionSentinel(first!)) continue;
       const name = nameOf(later)!;
       const kind = later.kind ?? expansionTagLabel(later);
+      const shown = typeof later.kind === "string" ? printedKindOf(later) : kind;
       const line = lineOf(later);
       out.push(stampedIn("choiceNames", {
         severity: DiagnosticSeverity.Error,
         code: "DUPLICATE_RESOURCE_NAME",
         source: SOURCE,
-        message: `${kind}/${name}: ${collision(name, later, first)}`,
+        message: `${shown}/${name}: ${collision(name, later, first)}`,
         ...(isExpansionSentinel(later)
           ? {}
           : { range: { start: { line, character: 0 }, end: { line, character: Number.MAX_SAFE_INTEGER } } }),

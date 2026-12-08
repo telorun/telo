@@ -20,13 +20,12 @@ requires:
   # 0.121.0: `history` declares `entry: file`, which 0.120.1 rejects as
   # X_TELO_TYPE_ARGUMENT_UNKNOWN (verified by execution).
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
-  telo: ">=0.144.0"
+  telo: ">=unreleased"
 imports:
   # Pinned rather than relative: a blueprint publishes outside `modules/`, so a
   # relative path would name a module nobody pushes.
   Http: ../../modules/http-server
   Ai: ../../modules/ai
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
 exports: { kinds: [App] }
 ---
@@ -137,7 +136,7 @@ resources:
     toolProviders:
       - provider: !ref tools
 
-  - kind: Sql.Query
+  - kind: SQLite.Query
     metadata: { name: readHistory }
     connection: !ref db
 
@@ -174,7 +173,7 @@ resources:
           steps:
             - name: storeMessage
               invoke:
-                kind: Sql.Command
+                kind: SQLite.Command
                 connection: !ref db
               inputs:
                 sql: INSERT INTO messages (conversation, role, content) VALUES (?, 'user', ?)
@@ -190,7 +189,7 @@ resources:
                 messages: !cel "steps.history.result.rows"
             - name: storeReply
               invoke:
-                kind: Sql.Command
+                kind: SQLite.Command
                 connection: !ref db
               inputs:
                 sql: INSERT INTO messages (conversation, role, content) VALUES (?, 'assistant', ?)

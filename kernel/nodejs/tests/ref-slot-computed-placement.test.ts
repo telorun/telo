@@ -332,9 +332,9 @@ async function refused(app: string): Promise<string[]> {
   }
 }
 
-/** `telo check` prefixes its subject with the kind as WRITTEN (`Self.Bus/bus`)
- *  and the kernel with the canonical one; the reason after the colon is the
- *  shared text, and that is what the two halves must agree on. */
+/** Each half prefixes its subject with its own label of the kind; the reason
+ *  after the colon is the shared text, and that is what the two halves must
+ *  agree on. */
 const reasons = (messages: string[]): string[] =>
   messages.map((message) => message.slice(message.indexOf(": ") + 2)).sort();
 

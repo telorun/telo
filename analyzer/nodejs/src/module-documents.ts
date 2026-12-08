@@ -5,6 +5,7 @@ import type { LoadedFile, LoadedGraph, LoadedModule } from "./loaded-types.js";
 import { isModuleKind } from "./module-kinds.js";
 import { injectedNeedDeclarations } from "./need-type.js";
 import { injectedDeclarations } from "./resource-input.js";
+import { graphReexports, reexportEntryTexts } from "./reexport-selection.js";
 import { stampScopedImportIdentity } from "./scoped-import-stamps.js";
 
 /**
@@ -33,8 +34,12 @@ export interface ModuleDocuments {
   manifests: ResourceManifest[];
   /** Precomputed content signature; derived from the documents when absent. */
   signature?: string;
-  /** The library's declared `exports.resources` entries (bare names). */
+  /** The library's exported instance and shape names: its `exports.resources`
+   *  entries and those its `reexport: true` imports bring (bare names). */
   exportedNames: readonly string[];
+  /** The `<Alias>.<name>` instances its `reexport: true` imports bring, read as
+   *  a written re-exporting `exports.resources` entry is. Absent: none. */
+  reexportedResources?: readonly string[];
   /** Whether the entry's import edges reach this library, version reconciliation
    *  applied. Absent when the producer did not read the graph's edges. */
   reached?: boolean;
@@ -53,6 +58,7 @@ export function collectModuleDocuments(graph: LoadedGraph): ModuleDocuments[] {
   stampScopedImportIdentity(graph);
   const reached = reachedModuleSources(graph);
   const out: ModuleDocuments[] = [];
+  const reexports = graphReexports(graph);
   for (const [source, mod] of graph.modules) {
     if (source === graph.rootSource) continue;
     const libDoc = mod.owner.manifests.find((m) => m && isModuleKind(m.kind)) as
@@ -65,11 +71,15 @@ export function collectModuleDocuments(graph: LoadedGraph): ModuleDocuments[] {
       if (typeof entry !== "string") continue;
       exportedNames.push(parseExportEntry(entry).name);
     }
+    const computed = reexports.get(mod);
+    const reexportedResources = computed ? reexportEntryTexts(computed, "resources") : [];
+    for (const entry of reexportedResources) exportedNames.push(parseExportEntry(entry).name);
     out.push({
       module: moduleName,
       sourceId: mod.owner.source,
       manifests: collectModuleManifests(mod),
       exportedNames,
+      ...(reexportedResources.length > 0 ? { reexportedResources } : {}),
       reached: reached.has(mod.owner.source),
     });
   }

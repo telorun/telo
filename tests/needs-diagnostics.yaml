@@ -46,7 +46,7 @@ source: ./__fixtures__/needs/diagnostics/supply.yaml
 expect:
   errors:
     - code: NEED_FIELD_UNDECLARED
-      message: "field 'host' is not declared by need type 'NeedFixtures.DatabaseAccess'"
+      message: "field 'host' is not declared by need type 'Fx.DatabaseAccess' (NeedFixtures.DatabaseAccess)"
     - { code: NEED_SLOT_MISMATCH, message: "does not yield the required field 'url'" }
     - { code: SCHEMA_VIOLATION, message: "field 'schema' does not match need type" }
     - code: UNRESOLVED_REFERENCE
@@ -70,7 +70,7 @@ expect:
   errors: []
   warnings:
     - code: DEPRECATED_KIND
-      message: "Kind 'Tokens.LegacyToken' is deprecated: Signing keys replaced tokens."
+      message: "Kind 'Tokens.LegacyToken' (TokenTypes.LegacyToken) is deprecated: Signing keys replaced tokens."
 ---
 # An application need's `env:` names fields of its type, and every required one.
 kind: Assert.Manifest
@@ -79,7 +79,7 @@ source: ./__fixtures__/needs/diagnostics/env-field-undeclared/telo.yaml
 expect:
   errors:
     - code: NEED_FIELD_UNDECLARED
-      message: "'env:' binds field 'host', which need type 'Fx.DatabaseAccess' does not declare"
+      message: "'env:' binds field 'host', which need type 'Fx.DatabaseAccess' (NeedFixtures.DatabaseAccess) does not declare"
 ---
 kind: Assert.Manifest
 metadata: { name: envSlotMismatch }

@@ -8,7 +8,6 @@ metadata:
     work ran on its own schedule.
 imports:
   ScheduledJobs: ..
-  Cache: ../../../modules/cache
   CacheMemory: ../../../modules/cache-memory
   Timer: ../../../modules/timer
   Assert: ../../../modules/assert
@@ -18,12 +17,12 @@ targets:
 kind: CacheMemory.Store
 metadata: { name: counters }
 ---
-kind: Cache.Entry
+kind: CacheMemory.Entry
 metadata: { name: put }
 store: !ref counters
 ttl: "60s"
 ---
-kind: Cache.Lookup
+kind: CacheMemory.Lookup
 metadata: { name: get }
 store: !ref counters
 ---

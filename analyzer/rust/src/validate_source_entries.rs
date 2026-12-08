@@ -25,6 +25,7 @@ use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_native_entries::owned_by_entry;
 use crate::validate_requires::SourcedDocument;
+use crate::kind_spelling::printed_kind_in;
 
 pub fn validate_source_entries(
     documents: &[SourcedDocument],
@@ -37,7 +38,7 @@ pub fn validate_source_entries(
         if !owned_by_entry(document, name, entry_modules) {
             continue;
         }
-        let label = format!("{kind}/{name}");
+        let label = format!("{}/{name}", printed_kind_in(kind, None));
         let mut report = |code: &str, path: String, message: String| {
             out.push(AnalysisDiagnostic::error(
                 code,

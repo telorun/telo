@@ -1,5 +1,6 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import type { OriginIndex } from "./placement.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 export interface XTeloOrigin {
   parentKind: string;
@@ -72,6 +73,7 @@ export function syntheticOrigins(manifests: readonly ResourceManifest[]): Origin
         filePath: rerouted ? ((current?.metadata as { source?: string } | undefined)?.source ?? data.filePath) : data.filePath,
         path: unfolded,
         rerouted,
+        ...(rerouted && current ? { kindLabel: printedKindOf(current) } : {}),
       };
     },
   };

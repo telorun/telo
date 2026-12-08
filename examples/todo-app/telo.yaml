@@ -19,7 +19,6 @@ requires: { telo: ">=0.133.0" }
 lang: en
 imports:
   Http: ../../modules/http-server
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Crud: ../../modules/crud
   CrudUi: ../../modules/crud-ui

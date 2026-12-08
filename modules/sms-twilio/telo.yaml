@@ -11,10 +11,8 @@ metadata:
     authenticated with an account SID and auth token. Reports whether a message
     was sent or queued, and tells a refused message apart from a rate limit or an
     unreachable or failing service.
-requires:
-  # 0.128.0: the body is a built-in `Telo.Sequence`, which 0.127.0 does not know.
-  telo: ">=0.144.0"
-imports: { Sms: ../sms, Http: ../http-client }
+requires: { telo: ">=unreleased" }
+imports: { Sms: { source: ../sms, reexport: true }, Http: ../http-client }
 exports: { kinds: [Transport] }
 ---
 kind: Telo.Definition
@@ -51,8 +49,7 @@ schema:
       description: The account's auth token, the Basic password. Take it from `secrets:`.
     from:
       title: Default sender
-      type: string
-      pattern: "^\\+[1-9][0-9]{1,14}$"
+      $ref: "telo://Sms/PhoneNumber"
       x-telo-eval: compile
       description: The sender of every message that names none, a Twilio number of the account in E.164 form.
     baseUrl:

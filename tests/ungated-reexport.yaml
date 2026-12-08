@@ -1,0 +1,11 @@
+# A library re-exporting a kind of an import that declares no `exports.kinds`
+# runs: every kind such an import declares is reachable.
+kind: Telo.Application
+metadata: { name: UngatedReexportTest, version: 1.0.0 }
+imports: { Assert: ../modules/assert }
+targets: [!ref ungatedSourceRuns]
+---
+kind: Assert.Manifest
+metadata: { name: ungatedSourceRuns }
+source: ./__fixtures__/ungated-reexport/app.yaml
+expect: { runs: true }

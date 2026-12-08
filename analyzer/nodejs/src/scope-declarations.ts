@@ -1,4 +1,5 @@
 import type { ResourceManifest } from "@telorun/sdk";
+import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 import { isRefSentinel } from "@telorun/templating";
 import { celEvalModeAt, type CelEvalSites } from "./eval-paths.js";
 import type { ReachSite } from "./reference-reach.js";
@@ -179,9 +180,9 @@ export interface OutsideScope {
 /** Why `name`, declared in `scope`, does not reach an inline declaration written
  *  in that scope's region, and what to write instead — the one wording every
  *  diagnostic about such a name uses. */
-export function outOfReachSentence(name: string, scope: OutsideScope): string {
+export function outOfReachSentence(name: string, scope: OutsideScope, reader?: ResourceManifest): string {
   return (
-    `'${name}' is declared in '${scope.field}:' of ${scope.ownerKind}/${scope.ownerName}, but this ` +
+    `'${name}' is declared in '${scope.field}:' of ${printWrittenKind(scope.ownerKind, kindScopeOf(reader))}/${scope.ownerName}, but this ` +
     `inline declaration is created where '${scope.ownerName}' is declared, outside that scope. ` +
     `Declare it under '${scope.field}:' with a name of its own and point at it with '!ref'.`
   );

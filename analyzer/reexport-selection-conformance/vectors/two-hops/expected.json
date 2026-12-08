@@ -1,0 +1,9 @@
+{
+  "entries": [
+    { "list": "kinds", "name": "Phase", "alias": "Stage", "owner": "AcmeStaged" },
+    { "list": "kinds", "name": "Plan", "alias": "Stage", "owner": "AcmeStaged" },
+    { "list": "kinds", "name": "Restart", "alias": "Stage", "owner": "AcmeStaged" },
+    { "list": "kinds", "name": "Hold", "alias": "Base", "owner": "AcmeRunBase" }
+  ],
+  "duplicates": []
+}

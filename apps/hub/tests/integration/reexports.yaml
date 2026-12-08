@@ -1,0 +1,541 @@
+kind: Telo.Application
+metadata:
+  name: HubReexportsTest
+  version: 1.0.0
+  description: |
+    What a library re-exports is indexed from the `reexports` member of
+    `telo module manifest --json`, and every owner it names is registered:
+
+    - Ingesting a journal-like backend alone on an empty hub leaves its owners
+      tracked; until an owner version is indexed `get_kinds` answers the
+      re-exported kind under the backend's ref with `, definition not indexed`,
+      afterwards with the owner's definition, read at the version the backend
+      pins.
+    - A queue-like backend re-exporting from two owners answers each kind under
+      its own header, an owner's kind says which modules re-export it, a search
+      hit for it carries `reexportedBy` and `find_implementations` rows carry
+      `reexportsFrom`.
+
+    The origin reads run the fixture `__fixtures__/recorded-origin` through the
+    workspace CLI; the embedder and the manifest bucket are local stand-ins.
+
+    NEEDS A LIVE POSTGRES WITH PGVECTOR — a database `pnpm run test:e2e:hub`
+    supplies from its own stack through DB_HOST, DB_PORT, DB_USER, DB_PASSWORD
+    and DB_NAME, never a developer's database. Run only by the hub's own suite
+    through that command.
+imports:
+  Run: ../../../../modules/run
+  Http: ../../../../modules/http-server
+  Sql: ../../../../modules/sql
+  Postgres: ../../../../modules/postgres
+  S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
+  Shell: ../../../../modules/shell
+  Embedding: ../../../../modules/embedding
+  OpenAI: ../../../../modules/openai
+  HttpClient: ../../../../modules/http-client
+  VectorStore: ../../../../modules/vector-store
+  VectorStorePgvector: ../../../../modules/vector-store-pgvector
+  Timer: ../../../../modules/timer
+  RateLimit: ../../../../modules/rate-limit
+  CacheMemory: ../../../../modules/cache-memory
+  Assert: ../../../../modules/assert
+  Schema:
+    source: ../../hub-schema.yaml
+    resources:
+      connection: !ref db
+  Ingest:
+    source: ../../hub-ingest.yaml
+    resources:
+      connection: !ref db
+      bucketPut: !ref putManifest
+      embedPassage: !ref embedPassage
+      vectorUpsert: !ref vectorUpsert
+      vectorRemove: !ref vectorRemove
+      shellHost: !ref localShell
+    variables:
+      # Every read runs the recorded origin, which answers the arguments appended.
+      teloCommand: [bun, ../../../../../cli/nodejs/bin/telo.ts, recorded-origin]
+      ingestRev: 14
+      builtinsRef: oci://example.test/reexports-builtins
+  Registry:
+    source: ../../hub-registry.yaml
+    resources:
+      connection: !ref db
+      rateLimit: !ref registerRateLimit
+      shellHost: !ref localShell
+      scheduleIngest: !ref Ingest.scheduleIngest
+    variables:
+      # The same origin: the origin reader is one shared library, so both
+      # importers must configure it alike.
+      teloCommand: [bun, ../../../../../cli/nodejs/bin/telo.ts, recorded-origin]
+      ingestRev: 14
+      builtinsRef: oci://example.test/reexports-builtins
+  Search:
+    source: ../../hub-search.yaml
+    resources:
+      connection: !ref db
+      embedQuery: !ref embedQuery
+      vectorMatch: !ref vectorMatch
+  Catalog:
+    source: ../../hub-catalog.yaml
+    resources:
+      connection: !ref db
+      bucketGet: !ref getManifest
+    variables: { builtinsRef: oci://example.test/reexports-builtins }
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+targets:
+  - !ref Schema.migrations
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+# The origin reads run in the fixtures directory, where the recorded origin is.
+kind: Shell.LocalHost
+metadata: { name: localShell }
+cwd: !module-path __fixtures__
+---
+kind: S3.Bucket
+metadata: { name: standInBucket }
+bucketName: fixture-bucket
+endpoint: http://127.0.0.1:8979
+forcePathStyle: true
+accessKeyId: fixture
+secretAccessKey: fixture
+---
+kind: S3.Put
+metadata: { name: putManifest }
+bucketRef: !ref standInBucket
+---
+kind: S3.Get
+metadata: { name: getManifest }
+bucketRef: !ref standInBucket
+---
+kind: OpenAI.EmbeddingModel
+metadata: { name: standInEmbedder }
+model: stand-in
+request:
+  kind: HttpClient.Request
+  client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8979 }
+---
+kind: Embedding.Passage
+metadata: { name: embedPassage }
+model: !ref standInEmbedder
+---
+kind: Embedding.Query
+metadata: { name: embedQuery }
+model: !ref standInEmbedder
+---
+# A table of this test's own: the vocabulary's vectors, all alike, would
+# otherwise fill every other search test's semantic arm.
+kind: VectorStorePgvector.Store
+metadata: { name: vectorIndex }
+connection: !ref db
+dimensions: 3
+metric: cosine
+table: reexports_vectors
+---
+kind: VectorStore.Record
+metadata: { name: vectorUpsert }
+store: !ref vectorIndex
+---
+kind: VectorStore.Removal
+metadata: { name: vectorRemove }
+store: !ref vectorIndex
+---
+kind: VectorStore.Match
+metadata: { name: vectorMatch }
+store: !ref vectorIndex
+# Every stand-in vector is the same, so the semantic arm ranks arbitrarily; kept
+# small, it cannot crowd the lexical matches this test reads out of the answer.
+topK: 5
+---
+# Named rather than inline: a library's resource input takes only a `!ref`.
+kind: RateLimit.Guard
+metadata: { name: registerRateLimit }
+store: { kind: CacheMemory.Store }
+limit: 100
+window: 1m
+---
+# The embedder and the manifest bucket, on one port: one fixed vector per text
+# embedded, a bucket that accepts every put, and the manifests the recorded
+# origin serves, under the keys it reports for them.
+kind: Http.Api
+metadata: { name: standInApi }
+routes:
+  - request:
+      path: /embeddings
+      method: POST
+      schema:
+        body:
+          type: object
+          properties: { input: { type: array, items: { type: string } } }
+          required: [input]
+    handler:
+      kind: Run.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          properties: { input: { type: array, items: { type: string } } }
+          required: [input]
+      value: !cel "{'data': inputs.input.map(t, {'embedding': [1.0, 0.0, 0.0]})}"
+    inputs:
+      input: !cel "request.body.input"
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+  - request:
+      path: /fixture-bucket/*
+      method: PUT
+      schema: { body: { x-telo-type: { name: Telo.Stream } } }
+    handler: { kind: Run.Value, value: {} }
+    returns:
+      - { status: 200 }
+  - request: { path: /fixture-bucket/oci/example.test/queue/0.6.0/telo.yaml, method: GET }
+    handler:
+      kind: Run.Value
+      value: !include-text __fixtures__/recorded-origin/reexport-queue-0.6.0.yaml
+    returns:
+      - status: 200
+        content:
+          text/yaml; charset=utf-8:
+            body: !cel "result"
+  - request: { path: /fixture-bucket/oci/example.test/queue-sql/0.6.0/telo.yaml, method: GET }
+    handler:
+      kind: Run.Value
+      value: !include-text __fixtures__/recorded-origin/reexport-queue-sql-0.6.0.yaml
+    returns:
+      - status: 200
+        content:
+          text/yaml; charset=utf-8:
+            body: !cel "result"
+  - request: { path: /fixture-bucket/oci/example.test/queue-pg/0.7.0/telo.yaml, method: GET }
+    handler:
+      kind: Run.Value
+      value: !include-text __fixtures__/recorded-origin/reexport-queue-pg-0.7.0.yaml
+    returns:
+      - status: 200
+        content:
+          text/yaml; charset=utf-8:
+            body: !cel "result"
+  - request: { path: /fixture-bucket/oci/example.test/durable/1.0.0/telo.yaml, method: GET }
+    handler:
+      kind: Run.Value
+      value: !include-text __fixtures__/recorded-origin/reexport-durable-1.0.0.yaml
+    returns:
+      - status: 200
+        content:
+          text/yaml; charset=utf-8:
+            body: !cel "result"
+  - request: { path: /fixture-bucket/oci/example.test/durable-local/1.0.0/telo.yaml, method: GET }
+    handler:
+      kind: Run.Value
+      value: !include-text __fixtures__/recorded-origin/reexport-durable-local-1.0.0.yaml
+    returns:
+      - status: 200
+        content:
+          text/yaml; charset=utf-8:
+            body: !cel "result"
+  - request: { path: /fixture-bucket/oci/example.test/journal/1.0.0/telo.yaml, method: GET }
+    handler:
+      kind: Run.Value
+      value: !include-text __fixtures__/recorded-origin/reexport-journal-1.0.0.yaml
+    returns:
+      - status: 200
+        content:
+          text/yaml; charset=utf-8:
+            body: !cel "result"
+---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+---
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+# One version through the ingest run, to completion: a claim minted from the
+# clock (a durable run id is never reused, so a rerun of the test must not start
+# from an attempt an earlier run burnt), the run, and its recorded outcome.
+kind: Telo.Sequence
+metadata: { name: ingestOne }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      moduleId: { type: string }
+      ref: { type: string }
+      version: { type: string }
+      latestVersion: { type: string }
+      digest: { type: string }
+    required: [moduleId, ref, version, latestVersion, digest]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { completed: { type: boolean }, lastError: { type: string } }
+    required: [completed, lastError]
+steps:
+  - name: seedIngest
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO version_ingest (module_id, version, attempt, completed_at)
+        VALUES ($1::bigint, $2, EXTRACT(EPOCH FROM NOW())::int, NOW())
+      bindings:
+        - !cel "inputs.moduleId"
+        - !cel "inputs.version"
+  - name: claim
+    invoke: !ref Schema.claimVersion
+    inputs:
+      moduleId: !cel "inputs.moduleId"
+      version: !cel "inputs.version"
+      digest: !cel "inputs.digest"
+      rev: 14
+  - name: ingest
+    invoke: !ref Ingest.ingestVersion
+    inputs:
+      moduleId: !cel "inputs.moduleId"
+      ref: !cel "inputs.ref"
+      version: !cel "inputs.version"
+      digest: !cel "inputs.digest"
+      latestVersion: !cel "inputs.latestVersion"
+      attempt: !cel "steps.claim.result.attempt"
+  # Bounded; the last reading leaves the loop, so a run that never completes
+  # fails on what it showed.
+  - name: await
+    inputs:
+      moduleId: !cel "inputs.moduleId"
+      version: !cel "inputs.version"
+    invoke:
+      kind: Run.Loop
+      maxIterations: 90
+      condition: !cel "iteration == 0 || !previous.state.result.rows[0].completed"
+      steps:
+        - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
+        - name: state
+          invoke: !ref query
+          inputs:
+            sql: >-
+              SELECT completed_at IS NOT NULL AS completed, last_error AS "lastError"
+              FROM version_ingest WHERE module_id = $1::bigint AND version = $2
+            bindings:
+              - !cel "inputs.moduleId"
+              - !cel "inputs.version"
+      outputs:
+        completed: !cel "steps.state.result.rows[0].completed"
+        lastError: !cel "steps.state.result.rows[0].lastError"
+outputs:
+  completed: !cel "steps.await.result.completed"
+  lastError: !cel "steps.await.result.lastError"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: standIns }
+    listen: { address: 127.0.0.1, port: 8979 }
+    contentTypeParsers:
+      - { contentType: text/yaml, stream: true }
+    mounts:
+      - path: /
+        mount: !ref standInApi
+targets:
+  - !ref standIns
+steps:
+  - name: reset
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        DELETE FROM modules
+        WHERE ref LIKE 'oci://example.test/queue%' OR ref LIKE 'oci://example.test/durable%'
+           OR ref = 'oci://example.test/journal'
+  - name: seedJournal
+    invoke: !ref exec
+    inputs:
+      sql: INSERT INTO modules (id, ref, transport) VALUES (9601, 'oci://example.test/journal', 'oci')
+  # A backend alone on an empty hub: its owners are tracked afterwards.
+  - name: journal
+    invoke: !ref ingestOne
+    inputs:
+      moduleId: "9601"
+      ref: oci://example.test/journal
+      version: 1.0.0
+      latestVersion: 1.0.0
+      digest: sha256:journal-1.0.0
+  - name: owners
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT ref, transport, latest_version AS "latestVersion" FROM modules
+        WHERE ref LIKE 'oci://example.test/durable%' ORDER BY ref
+  - name: rows
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT list, name, kind_ref AS "ref", owner_name AS "ownerName", owner_version AS "ownerVersion"
+        FROM module_reexported_kinds WHERE module_id = 9601 ORDER BY name
+  - name: beforeOwner
+    invoke: !ref Catalog.kindDefinitions
+    inputs:
+      kinds: [{ ref: oci://example.test/journal, kind: Sleep }]
+  - name: assertJournal
+    inputs:
+      actual:
+        journal: !cel "steps.journal.result"
+        owners: !cel "steps.owners.result.rows"
+        rows: !cel "steps.rows.result.rows"
+        lines: !cel "steps.beforeOwner.result.text.split('\\n').filter(l, l.contains('re-exported'))"
+        missing: !cel "steps.beforeOwner.result.text.contains('NOT DEFINED')"
+      expected:
+        journal: { completed: true, lastError: "" }
+        owners:
+          - { ref: "oci://example.test/durable", transport: oci, latestVersion: null }
+          - { ref: "oci://example.test/durable-local", transport: oci, latestVersion: null }
+        rows:
+          - { list: kinds, name: Sleep, ref: "oci://example.test/durable", ownerName: Durable, ownerVersion: 1.0.0 }
+          - { list: kinds, name: Workflow, ref: "oci://example.test/durable-local", ownerName: DurableLocal, ownerVersion: 1.0.0 }
+        lines: ["# Sleep: re-exported from Durable (oci://example.test/durable@1.0.0), definition not indexed"]
+        missing: false
+    invoke: { kind: Assert.Equals }
+  - name: ownerId
+    invoke: !ref query
+    inputs: { sql: "SELECT id::text AS id FROM modules WHERE ref = 'oci://example.test/durable'" }
+  - name: durable
+    invoke: !ref ingestOne
+    inputs:
+      moduleId: !cel "steps.ownerId.result.rows[0].id"
+      ref: oci://example.test/durable
+      version: 1.0.0
+      latestVersion: 1.0.0
+      digest: sha256:durable-1.0.0
+  - name: afterOwner
+    invoke: !ref Catalog.kindDefinitions
+    inputs:
+      kinds: [{ ref: oci://example.test/journal, kind: Sleep }]
+  - name: assertAfterOwner
+    inputs:
+      actual:
+        lines: !cel "steps.afterOwner.result.text.split('\\n').filter(l, l.contains('re-exported'))"
+        defined: !cel "steps.afterOwner.result.text.contains('metadata: { name: Sleep')"
+        importLine: !cel "steps.afterOwner.result.text.contains('#   DurableJournal: oci://example.test/journal@1.0.0')"
+      expected:
+        lines: ["# Sleep: re-exported from Durable (oci://example.test/durable@1.0.0)"]
+        defined: true
+        importLine: true
+    invoke: { kind: Assert.Equals }
+  # An owner's own answer says who re-exports the kind.
+  - name: ownerAnswer
+    invoke: !ref Catalog.kindDefinitions
+    inputs:
+      kinds: [{ ref: oci://example.test/durable, kind: Sleep }]
+  - name: assertOwnerAnswer
+    inputs:
+      actual: !cel "steps.ownerAnswer.result.text.split('\\n').filter(l, l.contains('re-exported'))"
+      expected: ["# Sleep: re-exported by DurableJournal (oci://example.test/journal)"]
+    invoke: { kind: Assert.Equals }
+  # A backend re-exporting from two owners, and an owner's kind read back.
+  - name: seedQueues
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport) VALUES
+          (9611, 'oci://example.test/queue', 'oci'),
+          (9612, 'oci://example.test/queue-sql', 'oci'),
+          (9613, 'oci://example.test/queue-pg', 'oci')
+        ON CONFLICT (ref) DO NOTHING
+  - name: queueIds
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT ref, id::text AS id FROM modules
+        WHERE ref IN ('oci://example.test/queue', 'oci://example.test/queue-sql', 'oci://example.test/queue-pg')
+        ORDER BY ref
+  - name: queue
+    invoke: !ref ingestOne
+    inputs:
+      moduleId: !cel "steps.queueIds.result.rows[0].id"
+      ref: oci://example.test/queue
+      version: 0.6.0
+      latestVersion: 0.6.0
+      digest: sha256:queue-0.6.0
+  - name: queuePg
+    invoke: !ref ingestOne
+    inputs:
+      moduleId: !cel "steps.queueIds.result.rows[1].id"
+      ref: oci://example.test/queue-pg
+      version: 0.7.0
+      latestVersion: 0.7.0
+      digest: sha256:queue-pg-0.7.0
+  - name: queueSql
+    invoke: !ref ingestOne
+    inputs:
+      moduleId: !cel "steps.queueIds.result.rows[2].id"
+      ref: oci://example.test/queue-sql
+      version: 0.6.0
+      latestVersion: 0.6.0
+      digest: sha256:queue-sql-0.6.0
+  - name: backend
+    invoke: !ref Catalog.kindDefinitions
+    inputs:
+      kinds:
+        - { ref: oci://example.test/queue-pg, kind: Enqueue }
+        - { ref: oci://example.test/queue-pg, kind: TransactionalEnqueue }
+  - name: contract
+    invoke: !ref Catalog.kindDefinitions
+    inputs:
+      kinds: [{ ref: oci://example.test/queue, kind: Enqueue }]
+  - name: implementations
+    invoke: !ref Catalog.implementations
+    inputs: { ref: oci://example.test/queue, kind: Queue }
+  - name: search
+    invoke: !ref Search.searchResources
+    inputs: { q: Enqueue, category: "", runtime: "", fold: true }
+  - name: assertQueues
+    inputs:
+      actual:
+        completed: !cel "[steps.queue.result.completed, steps.queuePg.result.completed, steps.queueSql.result.completed]"
+        backendLines: !cel "steps.backend.result.text.split('\\n').filter(l, l.contains('re-exported'))"
+        backendDefinitions:
+          - !cel "steps.backend.result.text.contains('metadata: { name: Enqueue,')"
+          - !cel "steps.backend.result.text.contains('metadata: { name: TransactionalEnqueue,')"
+        notDefined: !cel "steps.backend.result.text.contains('NOT DEFINED')"
+        contractLines: !cel "steps.contract.result.text.split('\\n').filter(l, l.contains('re-exported'))"
+        implementations: !cel "steps.implementations.result.detailed.filter(i, i.ref == 'oci://example.test/queue-pg').map(i, {'kind': i.kind, 'reexportsFrom': i.reexportsFrom})"
+        hits: !cel >-
+          steps.search.result.modules.map(m, m.hits.filter(h, h.name == 'Enqueue')
+            .map(h, {'module': m.name, 'reexportedBy': h.?reexportedBy.orValue([])})).filter(x, size(x) > 0)
+      expected:
+        completed: [true, true, true]
+        backendLines: ["# Enqueue: re-exported from Queues (oci://example.test/queue@0.6.0)", "# TransactionalEnqueue: re-exported from QueueSql (oci://example.test/queue-sql@0.6.0)"]
+        backendDefinitions: [true, true]
+        notDefined: false
+        contractLines: ["# Enqueue: re-exported by QueuePg (oci://example.test/queue-pg)"]
+        implementations:
+          - kind: Queue
+            reexportsFrom:
+              - { ref: "oci://example.test/queue", name: Queues }
+              - { ref: "oci://example.test/queue-sql", name: QueueSql }
+        hits:
+          - - module: Queues
+              reexportedBy: [{ ref: "oci://example.test/queue-pg", name: QueuePg }]
+    invoke: { kind: Assert.Equals }

@@ -7,10 +7,7 @@ metadata:
     command, sends one it does not know, and leaves. A starter is copied
     verbatim, so the loop it ships has to survive a wrong command as well as a
     right one.
-imports:
-  App: ../../../../modules/app
-  Channel: ../../../../modules/channel
-  Assert: ../../../../modules/assert
+imports: { App: ../../../../modules/app, Assert: ../../../../modules/assert }
 targets:
   - !ref app
   - !ref test
@@ -21,12 +18,12 @@ source: ../telo.yaml
 # It blocks on its first prompt, so its targets never all finish dispatching.
 awaitStart: false
 ---
-kind: Channel.ReadUntil
+kind: App.ReadUntil
 metadata: { name: read }
 channel: !ref app
 timeout: "10s"
 ---
-kind: Channel.SendLine
+kind: App.SendLine
 metadata: { name: send }
 channel: !ref app
 ---

@@ -3,7 +3,9 @@
 `blob-fs` — a blob store on a directory. `BlobFs.Store` implements
 [`Blob.Store`](https://hub.telo.run/module/oci/ghcr.io/telorun/blob/), so `Blob.Put`, `Blob.Get`, `Blob.Head` and
 `Blob.Delete` keep their content as plain files under one root — on local disk,
-or on a volume several processes mount.
+or on a volume several processes mount. The operations are re-exported, so an
+application imports this module alone and writes `BlobFs.Put`, `BlobFs.Get`,
+`BlobFs.Head` and `BlobFs.Delete`.
 
 ## Why use this
 
@@ -30,7 +32,6 @@ or on a volume several processes mount.
 kind: Telo.Application
 metadata: { name: Attachments, version: 1.0.0 }
 imports:
-  Blob: oci://ghcr.io/telorun/blob@<version>
   BlobFs: oci://ghcr.io/telorun/blob-fs@<version>
 variables:
   blobRoot:
@@ -43,11 +44,11 @@ kind: BlobFs.Store
 metadata: { name: attachments }
 root: !cel "variables.blobRoot"
 ---
-kind: Blob.Put
+kind: BlobFs.Put
 metadata: { name: saveAttachment }
 store: !ref attachments
 ---
-kind: Blob.Get
+kind: BlobFs.Get
 metadata: { name: readAttachment }
 store: !ref attachments
 ```

@@ -1,0 +1,5 @@
+units:
+  modules/auth-basic: Added
+body: The module re-exports the `auth` contract's shapes its verifier names
+  (`Presentation`, `VerifierOutput`, …), so typing against them needs no import of
+  `auth`.

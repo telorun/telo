@@ -24,7 +24,6 @@ imports:
       modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
   App: ../../../../modules/app
   Fs: ../../../../modules/fs
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Stream: ../../../../modules/stream
   Assert: ../../../../modules/assert
@@ -51,11 +50,11 @@ kind: SQLite.Connection
 metadata: { name: stateDb }
 file: !cel "variables.scratch.joinPath('state').joinPath('agent.sqlite')"
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: stateCommand }
 connection: !ref stateDb
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: stateQuery }
 connection: !ref stateDb
 ---

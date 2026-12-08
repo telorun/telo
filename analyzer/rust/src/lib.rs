@@ -31,7 +31,9 @@
 //! reaching the library instead (`library_migrations`). The analysis reads one registration of
 //! the graph's declaration plane (`graph_registration`): the kind registry with the built-in
 //! definitions (`definition_registry`), every module scope's alias table (`alias_resolver`,
-//! `module_alias_scope`) and the plane's flatten stamps (`flatten_for_analyzer`). Node's other
+//! `module_alias_scope`) and the plane's flatten stamps (`flatten_for_analyzer`), joined by what
+//! each library's `reexport: true` imports bring (`reexport_selection`, which the kernel reads
+//! too). Node's other
 //! passes have no counterpart yet, and this crate is where they belong when they arrive.
 //!
 //! The artifact model — selectors, the layer index, the OCI ref grammar and
@@ -57,6 +59,7 @@ pub mod capability_roster;
 pub mod cel_environment_document;
 pub mod choice_expansion;
 pub mod cpe_format;
+pub mod contract_shapes;
 pub mod css_selector_format;
 pub mod declared_definition;
 pub mod definition_ancestry;
@@ -90,12 +93,14 @@ pub mod inline_imports;
 pub mod instantiable_kind;
 pub mod keyed_translations;
 pub mod kind_declaration;
+pub mod kind_spelling;
 pub mod kind_suggest;
 pub mod language_tag_format;
 pub mod levenshtein;
 pub mod library_migrations;
 pub mod load_refusal;
 pub mod load_refusal_code;
+pub mod loaded_kind_scope;
 pub mod loaded_types;
 pub mod loader_expansion_refusals;
 pub mod manifest_loader;
@@ -133,7 +138,11 @@ pub mod quoted_place;
 pub mod re2_pattern_format;
 pub mod reaching_import;
 pub mod reconcile_module_versions;
+pub mod reexport_selection;
+pub mod ref_sentinel_target;
+pub mod ref_slot;
 pub mod reference_field_map;
+pub mod reference_reach;
 pub mod release;
 pub mod requires_block;
 pub mod requires_gate;
@@ -153,12 +162,14 @@ pub mod schema_in_place_cycle_findings;
 pub mod schema_node_validator;
 pub mod schema_opaque_value;
 pub mod schema_pattern;
+pub mod schema_reference;
 pub mod schema_region;
 pub mod schema_tag_text;
 pub mod schema_validation;
 pub mod source_entries;
 pub mod sources;
 pub mod stand_in_findings;
+pub mod step_slot;
 pub mod system_kinds;
 pub mod telo_format;
 pub mod telo_version;
@@ -189,6 +200,7 @@ pub mod xpath_format;
 pub mod xpath_reading;
 pub mod xslt_pattern_format;
 pub mod yaml_ast;
+pub mod zone_slot;
 
 pub use analyzer::{analysis, analyze, Analysis};
 pub use requires_gate::UndecidedHold;

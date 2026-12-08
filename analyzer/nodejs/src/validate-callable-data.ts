@@ -74,6 +74,7 @@ import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { scopeAddress, type ScopeAddress, type ScopeSite } from "./scope-address.js";
 import { ScopedNameResolver } from "./scoped-name-resolver.js";
 import { declaringScopeOf, isScopeMemberDeclaration } from "./scope-members.js";
+import { kindScopeOf, printWrittenKind, printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 const CODE = "CALLABLE_REFERENCE_NOT_DATA";
@@ -227,7 +228,9 @@ export function validateCallableData(input: CallableDataInput): AnalysisDiagnost
         prefix,
         name,
         display: extracted || name === undefined ? "<inline>" : name,
-        label: extracted ? `the inline ${kind}` : `the ${kind} entry '${name ?? prefix}'`,
+        label: extracted
+          ? `the inline ${printWrittenKind(kind, kindScopeOf(definition))}`
+          : `the ${printWrittenKind(kind, kindScopeOf(definition))} entry '${name ?? prefix}'`,
       };
     });
     if (entries.length === 0) {
@@ -512,7 +515,7 @@ export function validateCallableData(input: CallableDataInput): AnalysisDiagnost
   };
 
   const diagnostics: AnalysisDiagnostic[] = [];
-  const label = (manifest: ResourceManifest) => `${manifest.kind}/${nameOf(manifest)}`;
+  const label = (manifest: ResourceManifest) => `${printedKindOf(manifest)}/${nameOf(manifest)}`;
 
   // The entry's own callables, at the slot — a scope member's included, which
   // the analysis reports at its place inside the resource declaring the scope.
@@ -593,7 +596,7 @@ export function validateCallableData(input: CallableDataInput): AnalysisDiagnost
           if (!member || isKindDocument(member)) return;
           judgeInBodyAt(
             member,
-            `the ${member.kind} '${nameOf(member)}' declared in ${entry.label}`,
+            `the ${printedKindOf(member)} '${nameOf(member)}' declared in ${entry.label}`,
             `${entry.prefix}.${at(index)}`,
           );
           visitBodyScopes(entry, member, memberAddress.get(member)!, at(index));

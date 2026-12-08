@@ -8,6 +8,7 @@ import { isKindDocument } from "./kind-declaration.js";
 import { distance } from "./levenshtein.js";
 import { DERIVED_METADATA_FIELDS } from "./module-metadata-scope.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -140,7 +141,7 @@ function metadataFindings(
     const name = typeof metadata.name === "string" ? metadata.name : undefined;
     const filePath = typeof metadata.source === "string" ? metadata.source : undefined;
     const ctx = {
-      label: `${manifest.kind}/${name ?? "(unnamed)"}`,
+      label: `${printedKindOf(manifest)}/${name ?? "(unnamed)"}`,
       resource: { kind: manifest.kind, name },
       filePath,
     };

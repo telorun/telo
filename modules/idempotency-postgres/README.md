@@ -21,7 +21,6 @@ Record idempotency keys in a PostgreSQL table beside the work they guard, so a r
 ```yaml
 imports:
   Postgres: oci://ghcr.io/telorun/postgres@<version>
-  IdempotencySql: oci://ghcr.io/telorun/idempotency-sql@<version>
   Idempotency: oci://ghcr.io/telorun/idempotency-postgres@<version>
 targets:
   - !ref appSchema
@@ -48,7 +47,7 @@ name: orders
 retention: 168h
 ```
 
-Guard work with `IdempotencySql.Once` inside a `Sql.Transaction` on `db`; see [the ledger guide](https://hub.telo.run/module/oci/ghcr.io/telorun/idempotency-sql/).
+Guard work with `Idempotency.Once` (re-exported from `idempotency-sql`, so it needs no import of its own) inside a `PostgreSQL.Transaction` on `db`; see [the ledger guide](https://hub.telo.run/module/oci/ghcr.io/telorun/idempotency-sql/).
 
 ## Docs
 

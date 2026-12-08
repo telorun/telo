@@ -10,7 +10,7 @@ metadata:
     rules and recrawl validators in a SQLite file inside a durable directory, so
     a crawl on one machine survives a restart and resumes where it stopped. One
     import gives the crawler its frontier and state, with no tables to declare.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 imports:
   Crawl: ../crawl
   Queue: ../queue-sqlite

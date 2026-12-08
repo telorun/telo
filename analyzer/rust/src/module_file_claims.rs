@@ -24,6 +24,7 @@ use crate::purl::Purl;
 use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of};
 use crate::validate_requires::SourcedDocument;
+use crate::kind_spelling::printed_kind_in;
 
 /// `pkg:telo/local/<format>?path=…` — the bundled-controller delivery mode. Anything else
 /// (`pkg:npm`, `pkg:cargo`) fetches from its own ecosystem and contributes no layer.
@@ -235,7 +236,7 @@ pub fn module_document_claims(
             continue;
         }
         let Ok(claims) = collect_document_file_claims(&[manifest], registry) else { continue };
-        let where_ = format!("{kind}/{}", name_of(manifest).unwrap_or("(unnamed)"));
+        let where_ = format!("{}/{}", printed_kind_in(kind, None), name_of(manifest).unwrap_or("(unnamed)"));
         out.extend(claims.into_iter().map(|claim| LocatedClaim { claim, where_: Some(where_.clone()) }));
     }
     out

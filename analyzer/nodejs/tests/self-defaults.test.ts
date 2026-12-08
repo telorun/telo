@@ -58,7 +58,7 @@ describe("a forward view fills self's defaults by the one rule", () => {
       [
         "SCHEMA_VIOLATION",
         "unsized",
-        "'storage' is forwarded into the Self.Journal entry 'journal' as 'storage', which checks it as its own field — /storage is missing required property 'size'",
+        "'storage' is forwarded into the Kinds.Journal (SelfDefaults.Journal) entry 'journal' as 'storage', which checks it as its own field — /storage is missing required property 'size'",
       ],
     ]);
   }, 120_000);

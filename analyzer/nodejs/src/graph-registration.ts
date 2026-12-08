@@ -8,6 +8,7 @@ import type { LoadedGraph } from "./loaded-types.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { bindReaderOf } from "./bind-endpoints.js";
 import { listenPortInputsOf, type ListenPortGraph, type ListenPortInput } from "./listen-port-inputs.js";
+import { forgetReexports, reexportDuplicateDiagnostics, stampEntryReexports } from "./reexport-selection.js";
 
 /** A loaded graph ready for {@link StaticAnalyzer.analyzeRegistered}: its
  *  declaration plane registered, then the graph flattened over it. */
@@ -40,14 +41,16 @@ export function registerLoadedGraph(graph: LoadedGraph, registry: AnalysisRegist
   if (pending) {
     graph.libraryMigrations = runLibraryMigrationStage(graph, pending, registry._context().definitions!);
     if (graph.libraryMigrations.rewritten.length > 0) {
+      forgetReexports(graph);
       moduleDocuments = collectModuleDocuments(graph);
       plane = declarationPlaneOf(graph);
     }
   }
   const manifests = flattenForAnalyzer(graph, plane);
+  stampEntryReexports(graph, manifests);
   stampListenPortInputs(graph, registry, registration.rootModules, manifests, moduleDocuments);
   return {
-    registration,
+    registration: { ...registration, reexportDuplicates: reexportDuplicateDiagnostics(graph, graph.entry) },
     manifests,
     moduleDocuments,
     applicationSources: collectApplicationSources(graph),

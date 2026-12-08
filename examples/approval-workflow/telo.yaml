@@ -11,13 +11,11 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Durable: ../../modules/durable
   Local: ../../modules/durable-local
   Journal: ../../modules/durable-journal-file
   Http: ../../modules/http-server
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Run: ../../modules/run
   Timer: ../../modules/timer
@@ -90,11 +88,11 @@ tables:
       detail: { type: text, nullable: false }
       ran_at: { type: text, nullable: false }
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref db
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: query }
 connection: !ref db
 ---
@@ -116,7 +114,7 @@ outputs: { recorded: true }
 # The wait. `outputType` is what a delivery must carry, so the steps reading
 # `steps.waitForManager.result.approvedBy` are type-checked, and so is the
 # route that delivers.
-kind: Durable.Await
+kind: Local.Await
 metadata: { name: awaitApproval }
 token: !cel "'approve:' + inputs.expense"
 outputType:

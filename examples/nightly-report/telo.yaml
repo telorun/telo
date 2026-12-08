@@ -15,7 +15,6 @@ imports:
   Http: ../../modules/http-server
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Collection: ../../modules/collection
   Schedule: ../../modules/scheduler
@@ -67,7 +66,7 @@ migrations:
   0001_seed_orders:
     statements: ["INSERT INTO orders (region, status, total_cents) VALUES ('emea', 'paid', 12000)", "INSERT INTO orders (region, status, total_cents) VALUES ('emea', 'paid', 4500)", "INSERT INTO orders (region, status, total_cents) VALUES ('emea', 'refunded', 4500)", "INSERT INTO orders (region, status, total_cents) VALUES ('amer', 'paid', 99000)", "INSERT INTO orders (region, status, total_cents) VALUES ('amer', 'pending', 2500)", "INSERT INTO orders (region, status, total_cents) VALUES ('apac', 'paid', 30500)"]
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: query }
 connection: !ref db
 ---
@@ -114,7 +113,7 @@ steps:
       content: !cel "steps.csv.result.text"
   - name: remember
     invoke:
-      kind: Sql.Command
+      kind: SQLite.Command
       connection: !ref db
     inputs:
       sql: "INSERT INTO reports (generated_at, trigger, regions, bytes, csv) VALUES (strftime('%Y-%m-%d %H:%M:%S', 'now'), ?, ?, ?, ?)"

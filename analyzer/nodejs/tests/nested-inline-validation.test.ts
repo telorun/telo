@@ -227,7 +227,7 @@ describe("an unnamed step's inline target, left in place for this pass", () => {
       aliasedManifests({ invoke: { kind: "Console.ReadLine", prompt: "you › " } }),
     );
     expect(violations.length).toBe(1);
-    expect(violations[0].message).toContain("inline Console.ReadLine at 'steps[0].invoke'");
+    expect(violations[0].message).toContain("inline Console.ReadLine (console.ReadLine) at 'steps[0].invoke'");
     expect(violations[0].message).toContain("'prompt' is not allowed");
   });
 

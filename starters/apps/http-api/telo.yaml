@@ -32,7 +32,6 @@ requires:
   telo: ">=0.128.0"
 imports:
   Http: ../../../modules/http-server
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
   CacheMemory: ../../../modules/cache-memory
   RateLimit: ../../../modules/rate-limit
@@ -95,7 +94,7 @@ tables:
 ---
 # The one read path: every handler that answers with a bookmark goes through
 # it, so the row shape is declared once, here.
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: query }
 connection: !ref db
 outputType:
@@ -116,7 +115,7 @@ outputType:
             tag: { type: string }
             createdAt: { type: string }
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref db
 ---
@@ -371,7 +370,7 @@ metadata: { name: probeRoutes }
 routes:
   - request: { path: /healthz, method: GET }
     handler:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref db
     inputs: { sql: "SELECT 1 AS ok", bindings: [] }
     returns:

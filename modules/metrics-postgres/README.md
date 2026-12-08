@@ -4,7 +4,7 @@ Application metrics kept in the PostgreSQL database the application already uses
 
 ## Why use this
 
-- **One import** — every instrument, `Record`, `Write`, `StoreSink`, query kind and the `PointsPurged` event are re-exported.
+- **One import** — its imports of `metrics` and `metrics-sql` are marked `reexport: true`, so every instrument, `Record`, `Write`, `StoreSink`, every query kind, `Maintenance`, the `Expression` shape, the `PointsPurged` event and the runtime's own instruments (`dispatchDuration`, `dispatchActive`, `sinkDropped`) come along.
 - **Idempotent ingest, retention and downsampling** — a re-sent batch stores nothing twice; old points roll up and expire in your own database.
 - **Declared storage** — the two tables are resources you declare and list in the `Postgres.Schema`, which creates and migrates them.
 

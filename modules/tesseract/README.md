@@ -24,7 +24,7 @@ module.
 | Kind | Purpose |
 | --- | --- |
 | `Tesseract.Recognizer` | Recognize the text in one image with the configured language models. |
-| `Tesseract.Language` | A language model, located by its `.traineddata` file (re-exported from `tesseract-model`). |
+| `Tesseract.Language` | A language model, located by its `.traineddata` file (re-exported from `tesseract-model` by marking its import `reexport: true`). |
 | `Tesseract.OrientationModel` | The orientation and script detection model (re-exported from `tesseract-model`). |
 
 | Exported resource | Is |

@@ -1,0 +1,6 @@
+units:
+  modules/metrics-sqlite: Added
+body: "The module marks its `metrics` and `metrics-sql` imports `reexport: true` in
+  place of hand-written `Metrics.*` and `MetricsSql.*` export entries; one import still
+  gives every instrument, recording, writing, every query kind, maintenance, the
+  expression shape, the purge event and the runtime's own instruments."

@@ -1,5 +1,7 @@
 import {
+  graphReexports,
   parseExportEntry,
+  reexportEntryTexts,
   resolveExportedKinds,
   type LoadedGraph,
   type LoadedModule,
@@ -60,16 +62,26 @@ export function resolveExportedKind(
   // versions). The fixpoint builds tables only from declared entries, so an
   // ungated module has none to look this up in — and this is also the cheap
   // path, so it settles before anything is indexed.
+  // A name only a `reexport: true` import brings is in the fixpoint's table instead.
   if (exportList(target, "kinds") === undefined) {
-    return locateKindDefinition(moduleFiles(target), name);
+    const own = locateKindDefinition(moduleFiles(target), name);
+    if (own) return own;
   }
 
   const targetName = moduleName(target);
   if (!targetName) return undefined;
 
   const byName = modulesByName(graph);
+  const reexports = graphReexports(graph);
   const tables = resolveExportedKinds(
-    [...byName].map(([module, mod]) => ({ module, exportsKinds: exportList(mod, "kinds") })),
+    [...byName].map(([module, mod]) => {
+      const computed = reexports.get(mod);
+      return {
+        module,
+        exportsKinds: exportList(mod, "kinds"),
+        reexportedKinds: computed ? reexportEntryTexts(computed, "kinds") : [],
+      };
+    }),
     (module, alias) => {
       const owner = byName.get(module)?.owner.source;
       return owner ? graph.importEdges.get(owner)?.get(alias)?.targetModuleName ?? undefined : undefined;
@@ -106,7 +118,11 @@ export function resolveExportedResource(
   const target = graph.modules.get(targetSource);
   if (!target) return undefined;
 
-  const entries = (exportList(target, "resources") ?? []).map(parseExportEntry);
+  const computed = graphReexports(graph).get(target);
+  const entries = [
+    ...(exportList(target, "resources") ?? []),
+    ...(computed ? reexportEntryTexts(computed, "resources") : []),
+  ].map(parseExportEntry);
   const entry = entries.find((e) => e.name === name);
   if (!entry) return undefined;
 

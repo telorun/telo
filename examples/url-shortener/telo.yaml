@@ -20,7 +20,6 @@ imports:
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
   Http: ../../modules/http-server
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Database:
     source: ./database

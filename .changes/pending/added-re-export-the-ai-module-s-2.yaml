@@ -1,0 +1,9 @@
+units:
+  modules/anthropic: Added
+body: Re-export the ai module's operations and shapes (Text, TextStream, Agent,
+  AgentStream, Buffered, Tools, StructuredOutput, Message, ContentPart, AcceptedContent
+  and more) under this module's alias, so an application calling a Claude model imports
+  this module alone. The provider's own ceiling shape is renamed
+  AnthropicAcceptedContent, so that AcceptedContent under this alias is ai's shape; a
+  manifest naming Anthropic.AcceptedContent for the provider ceiling now writes
+  Anthropic.AnthropicAcceptedContent.

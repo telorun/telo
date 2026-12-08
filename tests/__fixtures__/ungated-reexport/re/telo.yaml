@@ -1,0 +1,4 @@
+kind: Telo.Library
+metadata: { name: GatedRe }
+imports: { Own: ../own }
+exports: { kinds: [Own.Thing] }

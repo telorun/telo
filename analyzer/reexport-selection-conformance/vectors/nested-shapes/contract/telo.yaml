@@ -1,0 +1,45 @@
+kind: Telo.Library
+metadata: { name: AcmeStore, version: 1.0.0 }
+exports: { kinds: [Store, Put], resources: [Item, Entry, Leaf, Other] }
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Put }
+capability: Telo.Invocable
+inputType: !ref Item
+schema:
+  type: object
+  properties:
+    store: { x-telo-ref: { kind: Self.Store, use: dependency } }
+---
+# Names Entry, which names Leaf: both come with it.
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema:
+  type: object
+  properties:
+    entries: { type: array, items: { $ref: "telo://Self/Entry" } }
+    hidden: { $ref: "telo://Self/Hidden" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Entry }
+schema:
+  type: object
+  properties: { leaf: { $ref: "telo://Self/Leaf" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Leaf }
+schema: { type: string }
+---
+# Exported but named by no brought shape.
+kind: Telo.JsonSchema
+metadata: { name: Other }
+schema: { type: object }
+---
+# Named but not exported: never brought.
+kind: Telo.JsonSchema
+metadata: { name: Hidden }
+schema: { type: object }

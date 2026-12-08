@@ -10,6 +10,7 @@ import {
 import { normalizeNativePath, readNativeEntries } from "./native-entries.js";
 import { readModuleSources } from "./source-entries.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -41,7 +42,7 @@ export function validateSourceEntries(
         : name === undefined || entryModules.has(name));
     if (!owned) continue;
 
-    const label = `${manifest.kind}/${name ?? "(unnamed)"}`;
+    const label = `${printedKindOf(manifest)}/${name ?? "(unnamed)"}`;
     const report = (code: string, path: string, message: string) =>
       out.push({
         severity: DiagnosticSeverity.Error,

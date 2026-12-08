@@ -5,10 +5,7 @@ metadata:
   description: >-
     Presses enter at the question of `examples/hello-cli` without typing an
     answer, and checks that it falls back to its default.
-imports:
-  App: ../../../modules/app
-  Channel: ../../../modules/channel
-  Assert: ../../../modules/assert
+imports: { App: ../../../modules/app, Assert: ../../../modules/assert }
 targets:
   - !ref app
   - !ref test
@@ -18,12 +15,12 @@ metadata: { name: app }
 source: ../telo.yaml
 awaitStart: false
 ---
-kind: Channel.ReadUntil
+kind: App.ReadUntil
 metadata: { name: read }
 channel: !ref app
 timeout: "60s"
 ---
-kind: Channel.SendLine
+kind: App.SendLine
 metadata: { name: send }
 channel: !ref app
 ---

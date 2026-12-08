@@ -171,8 +171,9 @@ export function refuseGeneratedValue(
   parameters: unknown,
   fields: Readonly<Record<string, unknown>>,
   describe: (field: string) => string,
+  shownType: string = `'${type}'`,
 ): void {
   const problem = generatedValueProblem(type, shape, parameters, fields, describe);
-  if (problem) throw new RuntimeError("ERR_NEED_VALUE_INVALID", `${subject} (type '${type}'): ${problem}.`);
+  if (problem) throw new RuntimeError("ERR_NEED_VALUE_INVALID", `${subject} (type ${shownType}): ${problem}.`);
 }
 

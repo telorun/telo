@@ -104,7 +104,7 @@ kind: Self.Read
 metadata: { name: readA }
 source: !ref a
 `),
-    ).toEqual([["CALLABLE_REFERENCE_NOT_DATA", "source", `Self.Read/readA: ${CYCLE}`]]);
+    ).toEqual([["CALLABLE_REFERENCE_NOT_DATA", "source", `Self.Read (App.Read)/readA: ${CYCLE}`]]);
   });
 
   it("is chosen per site by a case map, whose slot keeps a function's constraint while a case calls", async () => {
@@ -140,7 +140,7 @@ source: !ref a
         "schema.properties.source",
         expect.stringContaining("Pick: holds 'App.Node' at 'schema.properties.source', whose capability is 'Telo.Provider'"),
       ],
-      ["CALLABLE_REFERENCE_NOT_DATA", "source", `Self.Pick/held: ${CYCLE}`],
+      ["CALLABLE_REFERENCE_NOT_DATA", "source", `Self.Pick (App.Pick)/held: ${CYCLE}`],
     ]);
   });
 });
@@ -202,7 +202,7 @@ members:
       [
         "CALLABLE_REFERENCE_NOT_DATA",
         "members[1].source",
-        "Self.ReadLate/scopedRead: holds 'late' at 'source' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation.",
+        "Self.ReadLate (App.ReadLate)/scopedRead: holds 'late' at 'source' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation.",
       ],
     ]);
   });
@@ -327,7 +327,7 @@ resources:
       [
         "CALLABLE_REFERENCE_NOT_DATA",
         "resources[3].source",
-        "Telo.Definition/Wrap: the Self.Read entry 'readChained': holds 'chained' at 'source' as data, but 'plain' is a resource of the module defining the template, which an entry of the template's body does not reach: declare it in the body's `resources:`, or hand it in through a bare `self.<field>`.",
+        "Telo.Definition/Wrap: the Self.Read (App.Read) entry 'readChained': holds 'chained' at 'source' as data, but 'plain' is a resource of the module defining the template, which an entry of the template's body does not reach: declare it in the body's `resources:`, or hand it in through a bare `self.<field>`.",
       ],
     ]);
   });
@@ -360,7 +360,7 @@ greeting: !cel "variables.word"
       [
         "CALLABLE_REFERENCE_NOT_DATA",
         "greeting",
-        "Self.Wrap/wrap: 'greeting' is forwarded into the Self.Late entry 'inner' as 'greeting', which checks it as its own field — the Self.Read entry 'read': holds 'inner' at 'source' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation.",
+        "Self.Wrap (App.Wrap)/wrap: 'greeting' is forwarded into the Self.Late (App.Late) entry 'inner' as 'greeting', which checks it as its own field — the Self.Read (App.Read) entry 'read': holds 'inner' at 'source' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation.",
       ],
     ]);
   });
@@ -427,7 +427,7 @@ resources:
       [
         "CALLABLE_REFERENCE_NOT_DATA",
         "resources[1].members[1].source",
-        "Telo.Definition/Wrap: the Self.Read 'read' declared in the Self.Region entry 'deferred': holds 'late' at 'source' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation.",
+        "Telo.Definition/Wrap: the Self.Read (App.Read) 'read' declared in the Self.Region (App.Region) entry 'deferred': holds 'late' at 'source' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation.",
       ],
     ]);
   });

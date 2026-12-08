@@ -109,7 +109,7 @@ nothing.
 **Ask for what you depend on, not for whose region it is.** An outbox enqueue
 needs its message written in the same database transaction as the change it
 announces; it does not care whether a `Sql.Transaction` opened that transaction
-or a store's own change did. So `QueueSql.Enqueue` requires no kind at all:
+or a store's own change did. So `QueueSql.TransactionalEnqueue` requires no kind at all:
 
 ```yaml
 x-telo-requires-zone:

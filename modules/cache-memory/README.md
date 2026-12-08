@@ -1,6 +1,6 @@
 # Cache Memory
 
-`CacheMemory.Store` — an in-process implementation of the [`Cache.Store`](https://hub.telo.run/module/oci/ghcr.io/telorun/cache/) abstract. Zero external dependencies; ideal for single-instance deployments, tests, and as the `fallback` behind `CacheRedis.Store`.
+`CacheMemory.Store` — an in-process implementation of the [`Cache.Store`](https://hub.telo.run/module/oci/ghcr.io/telorun/cache/) abstract. Zero external dependencies; ideal for single-instance deployments, tests, and as the `fallback` behind `CacheRedis.Store`. The operations (`Lookup`, `Entry`, `View`) are re-exported, so an application imports this module alone and writes `CacheMemory.Entry`.
 
 ## Why use this
 
@@ -18,19 +18,18 @@
 
 ```yaml
 imports:
-  Cache: oci://ghcr.io/telorun/cache@0.5.0
   CacheMemory: oci://ghcr.io/telorun/cache-memory@0.5.0
 ---
 kind: CacheMemory.Store
 metadata: { name: Store }
 maxEntries: 10000
 ---
-kind: Cache.Entry
+kind: CacheMemory.Entry
 metadata: { name: Put }
 store: !ref Store
 ttl: "60s"
 ---
-kind: Cache.Lookup
+kind: CacheMemory.Lookup
 metadata: { name: Get }
 store: !ref Store
 ```

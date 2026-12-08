@@ -15,7 +15,6 @@ imports:
   Http: ../../modules/http-server
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   KvStoreSql: ../../modules/kv-store-sql
   Lease: ../../modules/lease
@@ -56,11 +55,11 @@ tables:
       started_at: { type: text, nullable: false }
       finished_at: { type: text }
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref db
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: query }
 connection: !ref db
 ---

@@ -1,3 +1,4 @@
+import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isKindDocument } from "./kind-declaration.js";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -138,7 +139,7 @@ export function scopedNameReachFinding(
     severity: DiagnosticSeverity.Error,
     code: "SCOPED_NAME_OUT_OF_REACH",
     source: SOURCE,
-    message: `${scope.ownerKind}/${scope.ownerName}: ${outOfReachSentence(name, scope)}`,
+    message: `${printWrittenKind(scope.ownerKind, kindScopeOf(declaration))}/${scope.ownerName}: ${outOfReachSentence(name, scope, declaration)}`,
     data: {
       resource: { kind: declaration.kind, name: meta.name as string },
       filePath: typeof meta.source === "string" ? meta.source : undefined,

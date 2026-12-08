@@ -18,6 +18,11 @@ use telo_templating::{
 };
 use telo_analyzer::system_kinds::{is_module_document, skips_ref_resolution, DEFINITION, JSON_SCHEMA};
 use telo_analyzer::export_duplicates::{export_duplicate_code, export_duplicate_sentence, export_duplicates};
+use telo_analyzer::export_entries::parse_export_entry;
+use telo_analyzer::reexport_selection::{
+    library_reexports, reexport_duplicate_code, reexport_duplicate_sentence, LibraryReexports,
+};
+use telo_analyzer::kind_spelling::print_kind;
 use telo_analyzer::inline_imports::IMPORT;
 use telo_analyzer::schema_validation::SCHEMA_NESTING_EXCEEDED;
 use telo_analyzer::{
@@ -42,6 +47,7 @@ const CEL_ENVIRONMENT: &str = "Telo.CelEnvironment";
 const OPEN_URL: &str = "Telo.OpenUrl";
 /// The built-in invocable that shapes a value with CEL.
 const VALUE: &str = "Telo.Value";
+use crate::controller_registry::Definition;
 use crate::controllers::resource_definition::resource_definition_controller::register_definition;
 use crate::error::KernelError;
 use crate::evaluation_context::EvaluationContext;
@@ -144,7 +150,9 @@ pub fn load_module(
         definitions.insert(definition.name.clone(), definition);
     }
 
-    let (exported_kinds, exported_resources) = read_exports(&documents[0], &loaded.source, &module_name)?;
+    // What the module's `reexport: true` imports bring, read off the graph that loaded it.
+    let reexports = library_reexports(&env.graph, module);
+    let exports = read_exports(&documents[0], &loaded.source, &module_name, &reexports, &imports)?;
 
     let context = Rc::new(ModuleContext {
         name: module_name,
@@ -152,8 +160,9 @@ pub fn load_module(
         document: written_module_doc,
         imports,
         definitions,
-        exported_kinds,
-        exported_resources,
+        exported_kinds: exports.kinds,
+        re_exported_kinds: exports.re_exported_kinds,
+        exported_resources: exports.resources,
         resources: EvaluationContext::default(),
         policy,
     });
@@ -420,7 +429,11 @@ fn read_reference_forms(
         if skips_ref_resolution(&kind) {
             continue;
         }
-        let label = format!("{kind}/{}", name_of(document).unwrap_or("<unnamed>"));
+        let shown = context
+            .resolve_kind(&kind)
+            .map(|definition| print_kind(&definition.kind, None, Some(&kind)))
+            .unwrap_or_else(|_| kind.clone());
+        let label = format!("{shown}/{}", name_of(document).unwrap_or("<unnamed>"));
         let found = if is_module_document(&kind) {
             ReferenceFormFindings { forms: target_reference_forms(document, &kind_declares_name), unfinished: Vec::new() }
         } else {
@@ -576,11 +589,24 @@ fn reject_malformed_import_entries(module_doc: &Value) -> Result<(), KernelError
     Ok(())
 }
 
+/// A module's export tables: the kind gate, each re-exported kind's owner definition, and the
+/// instance names importers may reference.
+struct ExportTables {
+    kinds: Option<HashSet<String>>,
+    re_exported_kinds: HashMap<String, Rc<Definition>>,
+    resources: HashSet<String>,
+}
+
+/// The module's export tables: its written `exports` entries joined by what its `reexport: true`
+/// imports bring (`reexports`), each re-exported kind resolved through the import it names, which
+/// is created before this module.
 fn read_exports(
     module_doc: &Value,
     source: &str,
     module_name: &str,
-) -> Result<(Option<HashSet<String>>, HashSet<String>), KernelError> {
+    reexports: &LibraryReexports,
+    imports: &HashMap<String, Rc<ModuleContext>>,
+) -> Result<ExportTables, KernelError> {
     let exports = module_doc.get("exports");
     let kinds = read_export_list(exports, "kinds", source)?;
     let resources = read_export_list(exports, "resources", source)?.unwrap_or_default();
@@ -596,6 +622,12 @@ fn read_exports(
             ),
         ));
     }
+    if let Some(duplicate) = reexports.duplicates.first() {
+        return Err(KernelError::new(
+            format!("ERR_{}", reexport_duplicate_code(duplicate)),
+            format!("Library '{module_name}' imports.{}: {}", duplicate.entry.alias, reexport_duplicate_sentence(duplicate)),
+        ));
+    }
     for name in &resources {
         // `<Alias>.<name>` re-exports another module's instance. Detected by the
         // dot rather than left to fail later as "declares no such resource",
@@ -609,7 +641,50 @@ fn read_exports(
             ));
         }
     }
-    Ok((kinds, resources))
+    if let Some(entry) = reexports.entries.iter().find(|entry| entry.list == "resources") {
+        return Err(KernelError::new(
+            "ERR_UNSUPPORTED_MANIFEST_FEATURE",
+            format!(
+                "'{source}' re-exports resource '{}.{}' through `reexport: true` on import '{}'; this kernel does not implement re-export yet",
+                entry.alias, entry.name, entry.alias
+            ),
+        ));
+    }
+    let mut kind_entries: Vec<(String, Option<String>)> = kinds
+        .iter()
+        .flatten()
+        .map(|entry| {
+            let parsed = parse_export_entry(entry);
+            (parsed.name.to_string(), parsed.alias.map(str::to_string))
+        })
+        .collect();
+    kind_entries.extend(
+        reexports.entries.iter().filter(|entry| entry.list == "kinds").map(|entry| (entry.name.clone(), Some(entry.alias.clone()))),
+    );
+    let mut re_exported_kinds = HashMap::new();
+    for (name, alias) in &kind_entries {
+        let Some(alias) = alias.as_deref().filter(|alias| *alias != "Self") else { continue };
+        let Some(import) = imports.get(alias) else {
+            return Err(KernelError::new(
+                "ERR_INVALID_REEXPORT",
+                format!(
+                    "Library '{module_name}' re-exports kind '{alias}.{name}' but declares no import aliased '{alias}'. Add it to this library's 'imports', or remove the 'exports.kinds' entry."
+                ),
+            ));
+        };
+        let Some(definition) = import.exported_kind(name) else {
+            return Err(KernelError::new(
+                "ERR_INVALID_REEXPORT",
+                format!(
+                    "Library '{module_name}' re-exports kind '{alias}.{name}', but the imported library '{alias}' exports no kind named '{name}'."
+                ),
+            ));
+        };
+        re_exported_kinds.insert(name.clone(), definition);
+    }
+    // Declaring `exports.kinds` opts into the gate, which every computed entry joins.
+    let kinds = kinds.map(|_| kind_entries.into_iter().map(|(name, _)| name).collect());
+    Ok(ExportTables { kinds, re_exported_kinds, resources: resources.into_iter().collect() })
 }
 
 /// Read one `exports.<field>` list, rejecting a non-string entry rather than
@@ -619,7 +694,7 @@ fn read_export_list(
     exports: Option<&Value>,
     field: &str,
     source: &str,
-) -> Result<Option<HashSet<String>>, KernelError> {
+) -> Result<Option<Vec<String>>, KernelError> {
     let Some(entries) = exports.and_then(|exports| exports.get(field)) else {
         return Ok(None);
     };
@@ -637,7 +712,7 @@ fn read_export_list(
                 ))
             })
         })
-        .collect::<Result<HashSet<_>, _>>()
+        .collect::<Result<Vec<_>, _>>()
         .map(Some)
 }
 

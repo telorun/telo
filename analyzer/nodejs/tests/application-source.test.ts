@@ -304,7 +304,7 @@ needs: { stat: { path: /tmp/s } }
       ["APPLICATION_INPUT_UNDECLARED", "needs.stat"],
     ]);
     expect(diagnostics[0]![2]).toBe(
-      "Sup.Child/child: 'inputs.values.whom' names no variable the application at './child/telo.yaml' " +
+      "Sup.Child (Supervision.Child)/child: 'inputs.values.whom' names no variable the application at './child/telo.yaml' " +
         "declares — it declares 'who', 'count'.",
     );
   });
@@ -381,7 +381,7 @@ from: not-a-source
       ["INVALID_IMPORT_SOURCE", "from"],
     ]);
     expect(diagnostics[1]![2]).toBe(
-      "Sup.Child/library: cannot run './lib/telo.yaml': it is a Telo.Library, which is imported, " +
+      "Sup.Child (Supervision.Child)/library: cannot run './lib/telo.yaml': it is a Telo.Library, which is imported, " +
         "never run. Name the source of a Telo.Application.",
     );
   });

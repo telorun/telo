@@ -11,11 +11,9 @@ metadata:
     notification at least once and in order through a queue table, from any number
     of replicas. One import gives the manager, its operations, receivers and
     dispatcher, and the store.
-requires: { telo: ">=0.144.0" }
-imports: { AlertingSql: ../alerting-sql, Alerting: ../alerting, SQLite: ../sqlite, QueueSqlite: ../queue-sqlite }
-exports:
-  kinds: [AlertTable, AlertGroupTable, SilenceTable, NotificationTable, Store, Alerting.StoredManager, Alerting.Dispatcher, Alerting.PostAlerts, Alerting.ListAlerts, Alerting.ListAlertGroups, Alerting.Silence, Alerting.ExpireSilence, Alerting.ListSilences, Alerting.Acknowledge, Alerting.Unacknowledge, Alerting.ListNotifications, Alerting.Receiver, Alerting.EscalationPolicy, Alerting.TimeInterval]
-  resources: [Alerting.Route, Alerting.Matcher, Alerting.InhibitRule, Alerting.PostableAlert, Alerting.Notification, Alerting.AlertFired, Alerting.AlertResolved, Alerting.AlertAcknowledged, Alerting.SilenceCreated, Alerting.SilenceExpired, Alerting.NotificationSent, Alerting.NotificationFailed, Alerting.AlertsPurged]
+requires: { telo: ">=unreleased" }
+imports: { AlertingSql: { source: ../alerting-sql, reexport: true }, Alerting: { source: ../alerting, reexport: true }, SQLite: ../sqlite, QueueSqlite: ../queue-sqlite }
+exports: { kinds: [AlertTable, AlertGroupTable, SilenceTable, NotificationTable, Store] }
 ---
 kind: Telo.Definition
 metadata:

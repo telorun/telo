@@ -16,6 +16,7 @@ use telo_templating::{expansion_tag_of, interpolation_shape, is_tagged_sentinel,
 use crate::inline_imports::IMPORT;
 use crate::loaded_types::{LoadedFile, LoadedGraph};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
+use crate::kind_spelling::printed_kind_in;
 
 /// What both halves say about a plain string still holding `${{` at `path`.
 pub fn untagged_interpolation_message(path: &str) -> String {
@@ -44,7 +45,7 @@ fn untagged_interpolation_in_entry(graph: &LoadedGraph) -> Vec<AnalysisDiagnosti
             for path in sites {
                 out.push(AnalysisDiagnostic::error(
                     "UNTAGGED_INTERPOLATION",
-                    format!("{kind}/{name}: {}", untagged_interpolation_message(&path)),
+                    format!("{}/{name}: {}", printed_kind_in(kind, None), untagged_interpolation_message(&path)),
                     DiagnosticData {
                         resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
                         file_path: Some(file.source.clone()),
@@ -78,7 +79,8 @@ fn untagged_interpolation_in_libraries(graph: &LoadedGraph) -> Vec<AnalysisDiagn
             let name = name_of(manifest).unwrap_or_default();
             let mut paths = Vec::new();
             walk_members(manifest, &mut String::new(), &mut paths, &walk_written);
-            sites.extend(paths.into_iter().map(|path| format!("{kind}/{name} '{path}'")));
+            let shown = printed_kind_in(kind, Some(module));
+            sites.extend(paths.into_iter().map(|path| format!("{shown}/{name} '{path}'")));
         }
         if sites.is_empty() {
             continue;

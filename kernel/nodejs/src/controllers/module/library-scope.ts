@@ -5,10 +5,12 @@ import {
   FindingOrder,
   flattenLoadedModule,
   importPathOf,
+  libraryReexports,
   METADATA_RESERVED_FIELD,
   stampScopedImportsIn,
   withLibraryMigrationsApplied,
   type AnalysisDiagnostic,
+  type LibraryReexports,
   type LoadedGraph,
   type LoadedModule,
   type ModuleMigrationRecord,
@@ -66,6 +68,9 @@ export interface LibraryScope {
    *  top-level document, a scoped `Telo.Import`, or a nested declaration in any
    *  option — which every import of it refuses. */
   readonly writtenStamps: readonly string[];
+  /** What the library's `reexport: true` imports bring, read off the graph that
+   *  loaded it. */
+  readonly reexports: LibraryReexports;
 }
 
 interface LibraryEntry {
@@ -151,9 +156,17 @@ async function computeLibraryScope(
   const registry = host.registry.forModule(module);
   if (ctx.isImportValidatedAtLoad(resolvedUrl)) {
     const rawManifests = manifestsUnder(libraryMigrationRecordOf(host.loadedGraph, target.owner.source));
+    const loaded = host.loadedGraph?.modules.get(target.owner.source);
+    if (!host.loadedGraph || !loaded) {
+      throw new RuntimeError(
+        "ERR_FATAL",
+        `Library '${module}' (${resolvedUrl}) was validated at load but is not a module of the loaded graph.`,
+      );
+    }
     return {
       rawManifests,
       registry,
+      reexports: libraryReexports(host.loadedGraph, loaded),
       // The library's own exports are forwarded into the load-time set too; as
       // targets they would turn `!ref <module>.x` into a cross-module reference
       // to the library itself.
@@ -187,6 +200,7 @@ async function computeLibraryScope(
     targetsAt: () => graphManifests,
     choiceDocumentsAt: () => withImportedShapes(rawManifests, module, graphManifests, []),
     writtenStamps,
+    reexports: libraryReexports(graph, graph.entry),
   };
 }
 
@@ -332,6 +346,7 @@ async function ownRegistryScope(
     targetsAt: () => graphManifests,
     choiceDocumentsAt: () => withImportedShapes(rawManifests, module, graphManifests, []),
     writtenStamps,
+    reexports: libraryReexports(graph, graph.entry),
   };
 }
 

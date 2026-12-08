@@ -228,7 +228,7 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
   "severity": 1,
   "code": "INVALID_REFERENCE_FORM",
   "source": "telo-analyzer",
-  "message": "Self.Router/router: object reference '{ kind, name }' at 'handler' is not supported; write it as '!ref greeter'",
+  "message": "Self.Router (Telo.Router)/router: object reference '{ kind, name }' at 'handler' is not supported; write it as '!ref greeter'",
   "data": {
    "resource": {
     "kind": "Self.Router",
@@ -238,7 +238,7 @@ fn every_refusal_the_analysis_makes_in_node_s_order() {
    "path": "handler",
    "quotedPlace": [
     {
-     "before": "Self.Router/router: object reference '{ kind, name }' at '",
+     "before": "Self.Router (Telo.Router)/router: object reference '{ kind, name }' at '",
      "after": "' is not supported; write it as '!ref greeter'",
      "place": "handler",
      "from": 0,

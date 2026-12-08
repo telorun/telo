@@ -39,12 +39,12 @@ source: ./__fixtures__/queue-name-duplicate/telo.yaml
 expect:
   errors:
     - code: REFERRER_RULE_VIOLATED
-      message: "Queue.Queue/emails at 'table': required by Queue.Table — claims a queue name"
-    - { code: REFERRER_RULE_VIOLATED, message: "Queue.Queue/emailsAgain at 'table'" }
+      message: "Queue.Queue (QueueSqlite.Queue)/emails at 'table': required by Queue.Table (QueueSqlite.Table) — claims a queue name"
+    - { code: REFERRER_RULE_VIOLATED, message: "Queue.Queue (QueueSqlite.Queue)/emailsAgain at 'table'" }
 ---
 kind: Assert.Manifest
 metadata: { name: queueNameDuplicateAtRuntime }
 source: ./__fixtures__/queue-name-duplicate-app.yaml
 expect:
-  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Queue.Queue/emails at 'table': required by Queue.Table — claims a queue name another queue in this table already claims. Two queues with one name in one table would deliver, deduplicate and purge each other's messages — give each queue a name of its own." }, { code: REFERRER_RULE_VIOLATED, message: "Queue.Queue/emailsAgain at 'table': required by Queue.Table — claims a queue name another queue in this table already claims. Two queues with one name in one table would deliver, deduplicate and purge each other's messages — give each queue a name of its own." }]
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Queue.Queue (QueueSqlite.Queue)/emails at 'table': required by Queue.Table (QueueSqlite.Table) — claims a queue name another queue in this table already claims. Two queues with one name in one table would deliver, deduplicate and purge each other's messages — give each queue a name of its own." }, { code: REFERRER_RULE_VIOLATED, message: "Queue.Queue (QueueSqlite.Queue)/emailsAgain at 'table': required by Queue.Table (QueueSqlite.Table) — claims a queue name another queue in this table already claims. Two queues with one name in one table would deliver, deduplicate and purge each other's messages — give each queue a name of its own." }]
   runFails: "ERR_QUEUE_NAME_DUPLICATE"

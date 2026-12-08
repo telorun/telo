@@ -81,7 +81,10 @@ function build(
       if (!kinds) accepted.set(refTarget, (kinds = new Set(constraint.accepted)));
       return kinds;
     },
-    userFacingKindsForRef: (refTarget) => model.refConstraints[refTarget]?.userFacing,
+    userFacingKindsForRef(refTarget) {
+      const spellings = model.refConstraints[refTarget]?.userFacing;
+      return spellings && firstSpellingOfEach(spellings, resolveKind, kinds);
+    },
     outputRefusal(slot, candidate) {
       if (!slot.outputType || candidate.name === undefined) return [];
       slots ??= slotAddresses(kinds, resolveKind);
@@ -101,6 +104,25 @@ function build(
       return scoped;
     },
   };
+}
+
+/** Each canonical kind once, under the first import in `imports:` order that
+ *  exports it — the order `kinds` holds the module's imports in. */
+function firstSpellingOfEach(
+  spellings: readonly string[],
+  resolveKind: (kind: string) => string | undefined,
+  kinds: ReadonlyMap<string, AvailableKind>,
+): string[] {
+  const rank = new Map([...kinds.keys()].map((key, index) => [key, index]));
+  const best = new Map<string, string>();
+  for (const spelling of spellings) {
+    const canonical = resolveKind(spelling) ?? spelling;
+    const held = best.get(canonical);
+    if (held === undefined || (rank.get(spelling) ?? Infinity) < (rank.get(held) ?? Infinity)) {
+      best.set(canonical, spelling);
+    }
+  }
+  return [...best.values()];
 }
 
 /** A kind's schema without the documents linked into it: their slots are

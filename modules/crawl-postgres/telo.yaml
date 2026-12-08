@@ -11,7 +11,7 @@ metadata:
     machines share one frontier and one politeness budget, and a crawl survives
     restarts and resumes where it stopped. One import gives the crawler its
     frontier and state, with no tables to declare.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 imports:
   Crawl: ../crawl
   Queue: ../queue-postgres

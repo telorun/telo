@@ -2,9 +2,11 @@ import type {
   AvailableKind,
   ImportedModuleConfig,
   ParsedManifest,
+  ParsedResource,
   Workspace,
 } from "../model";
 import { resolveExtendsTarget } from "./declaring-scope";
+import { reexportedKindsReader } from "./reexported-kinds";
 import { workspaceSchemas } from "./module-schemas";
 import { normalizePath, pathDirname, toPascalCase, toRelativeSource } from "./paths";
 
@@ -12,22 +14,28 @@ export { canonicalizeSchemaRefs } from "./declaring-scope";
 
 export function getAvailableKinds(workspace: Workspace, manifest: ParsedManifest): AvailableKind[] {
   const result: AvailableKind[] = [];
+  const reexportedKinds = reexportedKindsReader(workspace);
+  const kindOf = (alias: string, owner: ParsedManifest, r: ParsedResource): AvailableKind => ({
+    fullKind: `${alias}.${r.name}`,
+    alias,
+    kindName: r.name,
+    capability: resolveCapability(workspace, owner, r.fields),
+    topology: typeof r.fields.topology === "string" ? (r.fields.topology as string) : undefined,
+    schema: workspaceSchemas(workspace).kindSchema(owner, (r.fields.schema ?? {}) as Record<string, unknown>),
+    categories: r.categories ?? owner.metadata.categories ?? [],
+    description: r.description,
+  });
   for (const imp of manifest.imports) {
     if (!imp.resolvedPath) continue;
     const mod = workspace.modules.get(imp.resolvedPath);
     if (!mod) continue;
     for (const r of mod.resources) {
-      if (r.kind !== "Telo.Definition") continue;
-      result.push({
-        fullKind: `${imp.name}.${r.name}`,
-        alias: imp.name,
-        kindName: r.name,
-        capability: resolveCapability(workspace, mod, r.fields),
-        topology: typeof r.fields.topology === "string" ? (r.fields.topology as string) : undefined,
-        schema: workspaceSchemas(workspace).kindSchema(mod, (r.fields.schema ?? {}) as Record<string, unknown>),
-        categories: r.categories ?? mod.metadata.categories ?? [],
-        description: r.description,
-      });
+      if (r.kind === "Telo.Definition") result.push(kindOf(imp.name, mod, r));
+    }
+    // What the import re-exports is listed under the alias it was reached by,
+    // keeping its owner's schema and capability.
+    for (const re of reexportedKinds(mod)) {
+      result.push(kindOf(imp.name, re.owner, re.definition));
     }
   }
   return result;

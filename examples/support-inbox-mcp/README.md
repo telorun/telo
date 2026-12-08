@@ -5,8 +5,8 @@
 ```
 Http.Server (:8066)
 ├── /api → Http.Api          ─┐
-├── /mcp → Mcp.HttpEndpoint  ─┼─► searchTickets (Sql.Query)
-└── /    → UiReact.App ──────┘   closeTicket   (Telo.Sequence → Sql.Command)
+├── /mcp → Mcp.HttpEndpoint  ─┼─► searchTickets (SQLite.Query)
+└── /    → UiReact.App ──────┘   closeTicket   (Telo.Sequence → SQLite.Command)
                                  (the page calls the /api routes)
 ```
 

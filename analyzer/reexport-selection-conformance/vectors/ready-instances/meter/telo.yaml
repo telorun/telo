@@ -1,0 +1,44 @@
+kind: Telo.Library
+metadata: { name: AcmeMeter, version: 1.0.0 }
+exports:
+  kinds: [Store, Probe, Query, CustomProbe, Spare]
+  resources: [uptime, spare]
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+capability: Telo.Provider
+---
+kind: Telo.Abstract
+metadata: { name: Probe }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Query }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    store: { x-telo-ref: { kind: Self.Store, use: dependency } }
+    probe: { x-telo-ref: { kind: Self.Probe, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: CustomProbe }
+capability: Telo.Provider
+extends: Self.Probe
+---
+# Not exported: only its instance is.
+kind: Telo.Definition
+metadata: { name: BuiltinProbe }
+capability: Telo.Provider
+extends: Self.Probe
+---
+kind: Self.BuiltinProbe
+metadata: { name: uptime }
+---
+# Nothing reaches its kind: never brought.
+kind: Telo.Definition
+metadata: { name: Spare }
+capability: Telo.Provider
+---
+kind: Self.Spare
+metadata: { name: spare }

@@ -15,7 +15,47 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.100.0" }
     reason: "The `throws:` ceiling on a `Telo.Abstract` that every transport falls within, which a kernel before 0.100.0 does not enforce."
-exports: { kinds: [Transport, Capture, CaptureRead] }
+exports:
+  kinds: [Transport, Capture, CaptureRead]
+  resources: [Message, PhoneNumber, SendResult]
+---
+kind: Telo.JsonSchema
+metadata:
+  name: PhoneNumber
+  description: A phone number in international E.164 form, such as `+15551234567`.
+schema: { type: string, pattern: "^\\+[1-9][0-9]{1,14}$" }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: Message
+  description: One text message to send — the recipient's number, the text and an optional sender number.
+schema:
+  type: object
+  additionalProperties: false
+  required: [to, text]
+  examples:
+    - { to: "+15551234567", text: "Your code is 123456." }
+  properties:
+    to: { description: The recipient's number in E.164 form., $ref: "telo://Self/PhoneNumber" }
+    from: { description: The sender's number in E.164 form. Omitted, the transport's own default sender., $ref: "telo://Self/PhoneNumber" }
+    text: { type: string, minLength: 1, description: The message text. }
+---
+kind: Telo.JsonSchema
+metadata:
+  name: SendResult
+  description: The message id a transport assigned and whether the message was already sent or only queued for sending.
+schema:
+  type: object
+  additionalProperties: false
+  required: [messageId, status]
+  properties:
+    messageId: { type: string, description: The message id the transport assigned. }
+    status:
+      type: string
+      enum: [queued, sent]
+      description: >-
+        `sent` when the message has already left for the carrier, `queued` when
+        the transport accepted it for sending later.
 ---
 # The provider-neutral contract. Anything that sends a text message types its
 # slot against this abstract; a transport extends it and is chosen where the
@@ -40,38 +80,8 @@ throws:
         The transport could not be reached, timed out, or failed on its own side,
         including a temporary refusal or a rate limit. The same message may succeed
         if retried.
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [to, text]
-    examples:
-      - { to: "+15551234567", text: "Your code is 123456." }
-    properties:
-      to:
-        type: string
-        pattern: "^\\+[1-9][0-9]{1,14}$"
-        description: The recipient's number in E.164 form, such as `+15551234567`.
-      from:
-        type: string
-        pattern: "^\\+[1-9][0-9]{1,14}$"
-        description: The sender's number in E.164 form. Omitted, the transport's own default sender.
-      text: { type: string, minLength: 1, description: The message text. }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [messageId, status]
-    properties:
-      messageId: { type: string, description: The message id the transport assigned. }
-      status:
-        type: string
-        enum: [queued, sent]
-        description: >-
-          `sent` when the message has already left for the carrier, `queued` when
-          the transport accepted it for sending later.
+inputType: !ref Message
+outputType: !ref SendResult
 ---
 kind: Telo.Definition
 metadata:
@@ -101,8 +111,7 @@ inputType:
     additionalProperties: false
     properties:
       to:
-        type: string
-        pattern: "^\\+[1-9][0-9]{1,14}$"
+        $ref: "telo://Self/PhoneNumber"
         description: Only messages sent to this number, in E.164 form. Omitted, every message.
 outputType:
   kind: Telo.JsonSchema

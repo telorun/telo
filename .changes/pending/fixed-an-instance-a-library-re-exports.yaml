@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: "An instance a library re-exports from a lifecycle: shared contract resolves under
+  the re-exporting library's alias again."

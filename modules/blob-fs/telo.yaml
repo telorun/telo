@@ -11,11 +11,8 @@ metadata:
     Several processes or replicas sharing the directory read each other's writes,
     and a write is committed by a single rename, so a crash or a failed upload
     never leaves a half-written object behind.
-requires:
-  # 0.121.0: `Store.root` declares `entry: directory`, which 0.120.1 rejects as
-  # X_TELO_TYPE_ARGUMENT_UNKNOWN (verified by execution).
-  telo: ">=0.133.0"
-imports: { Blob: ../blob }
+requires: { telo: ">=unreleased" }
+imports: { Blob: { source: ../blob, reexport: true } }
 exports: { kinds: [Store] }
 ---
 # BlobFs.Store — a Blob.Store over a directory. Layout and file format are

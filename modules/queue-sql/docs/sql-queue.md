@@ -20,7 +20,7 @@ An engine module provides the two kinds you declare:
 
 ## The transactional enqueue
 
-`QueueSql.Enqueue` and `QueueSql.EnqueueMany` declare at their schema root that they run inside an `atomic` zone keyed on the queue's connection (`x-telo-requires-zone: { key: /queue/connection, attributes: [atomic] }`, naming no zone kind): a `Sql.Transaction` on that connection, or a store's change whose zone enlists the connection — an alert stored by the SQL alerting store, a purge of the SQL metrics store. The message is written on that transaction, so it is stored exactly when the transaction's other writes commit:
+`QueueSql.TransactionalEnqueue` and `QueueSql.TransactionalEnqueueMany` declare at their schema root that they run inside an `atomic` zone keyed on the queue's connection (`x-telo-requires-zone: { key: /queue/connection, attributes: [atomic] }`, naming no zone kind): a `Sql.Transaction` on that connection, or a store's change whose zone enlists the connection — an alert stored by the SQL alerting store, a purge of the SQL metrics store. The message is written on that transaction, so it is stored exactly when the transaction's other writes commit:
 
 - **rolled back** — neither the data nor the message exists; no worker ever sees it.
 - **committed** — both exist, and a worker claiming the message reads the data it is about.
@@ -28,6 +28,8 @@ An engine module provides the two kinds you declare:
 `telo check` refuses an enqueue with no such zone enclosing it — none at all, or one on another connection (`ZONE_REQUIREMENT_UNSATISFIED`); the kernel refuses the same manifest at load, and a call that reaches the operation outside one at run time is `ERR_ZONE_REQUIRED` (`no zone declaring atomic open on <Kind> '<connection>'`).
 
 The queue module's own `Queue.Enqueue` / `Queue.EnqueueMany` also work on a SQL queue: inside a transaction open on the queue's connection they join it, and otherwise they store the message in a transaction of their own. Use the `QueueSql` kinds when the message must commit with other writes — the check is what makes that a guarantee rather than a coincidence.
+
+The pair was named `QueueSql.Enqueue` / `EnqueueMany` before. The library's migration `QUEUE_SQL_ENQUEUE_RENAMED` rewrites a declaration in the old spelling, under whatever alias the module is imported as, and `telo migrate` writes it back. The old names stay unoccupied, because reusing one would turn an outbox into a plain enqueue silently; a third-party kind that `extends:` one is `EXTENDS_UNKNOWN_TARGET`.
 
 ### Deduplication
 
@@ -101,7 +103,7 @@ Indexes, each named `queue_<table>_…`:
 
 | When | `telo check` | Run |
 | --- | --- | --- |
-| `QueueSql.Enqueue` / `EnqueueMany` outside a transaction on the queue's connection | `ZONE_REQUIREMENT_UNSATISFIED` | refused at load; `ERR_ZONE_REQUIRED` at a call |
+| `QueueSql.TransactionalEnqueue` / `TransactionalEnqueueMany` outside a transaction on the queue's connection | `ZONE_REQUIREMENT_UNSATISFIED` | refused at load; `ERR_ZONE_REQUIRED` at a call |
 | An item without a string group on a grouped queue | — | `ERR_QUEUE_GROUP_INVALID`, nothing of the batch stored |
 | The store finds one of its own invariants broken (a row neither stored nor found, a claimed row the update did not take, a recorded failure that does not read) | — | `ERR_QUEUE_STORE_INCONSISTENT` |
 | Two queues with one `name` in one table | `REFERRER_RULE_VIOLATED` (`data.rule: QUEUE_NAME_DUPLICATE`) at each queue | `ERR_QUEUE_NAME_DUPLICATE` when the second is created |

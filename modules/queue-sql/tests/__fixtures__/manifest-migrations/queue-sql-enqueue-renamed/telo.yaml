@@ -1,0 +1,49 @@
+# Legacy `Enqueue` / `EnqueueMany` inside a transaction, under the alias `Jobs`.
+kind: Telo.Application
+metadata: { name: LegacyEnqueueInTransaction, version: 1.0.0 }
+imports:
+  Jobs: ../../../..
+  Engine: ../../../../../queue-sqlite
+  Sql: ../../../../../sql
+  Run: ../../../../../run
+  SQLite: ../../../../../sqlite
+targets:
+  - !ref appSchema
+  - invoke: !ref place
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Engine.Table
+metadata: { name: messages }
+table: queue_messages
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref messages]
+---
+kind: Engine.Queue
+metadata: { name: jobs }
+connection: !ref db
+schema: !ref appSchema
+table: !ref messages
+name: jobs
+retention: 1h
+messageType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { n: { type: integer } } }
+---
+kind: Sql.Transaction
+metadata: { name: place }
+connection: !ref db
+steps:
+  kind: Run.Sequence
+  steps:
+    - name: one
+      invoke: { kind: Jobs.Enqueue, queue: !ref jobs }
+      inputs: { message: { n: 1 } }
+    - name: many
+      invoke: { kind: Jobs.EnqueueMany, queue: !ref jobs }
+      inputs: { messages: [{ message: { n: 2 } }] }

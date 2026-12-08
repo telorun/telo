@@ -1,0 +1,80 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "ABSTRACT_KIND_INSTANTIATED",
+      "source": "telo-analyzer",
+      "message": "Kind 'Store.Connection' is abstract and cannot be instantiated directly; instantiate a concrete implementation: Eng.Connection (AcmeEngine.Connection).",
+      "data": {
+        "resource": {
+          "kind": "Store.Connection",
+          "name": "contract"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind"
+      },
+      "range": {
+        "start": {
+          "line": 14,
+          "character": 6
+        },
+        "end": {
+          "line": 14,
+          "character": 22
+        }
+      }
+    },
+    {
+      "severity": 2,
+      "code": "DEPRECATED_KIND",
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ],
+      "message": "Kind 'Eng.Legacy' (Store.Legacy) is deprecated: Superseded. Use 'Eng.Query' (Store.Query) instead.",
+      "data": {
+        "resource": {
+          "kind": "Eng.Legacy",
+          "name": "old"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind"
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 6
+        },
+        "end": {
+          "line": 7,
+          "character": 16
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "KIND_NOT_EXPORTED",
+      "source": "telo-analyzer",
+      "message": "Kind 'Eng.Internal' (AcmeEngine.Internal) is not exported by module 'AcmeEngine'. Add 'Internal' to that module's exports.kinds to make it importable. Exported kinds: Connection, Legacy, Query.",
+      "data": {
+        "resource": {
+          "kind": "Eng.Internal",
+          "name": "hidden"
+        },
+        "filePath": "telo.yaml",
+        "path": "kind"
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 6
+        },
+        "end": {
+          "line": 11,
+          "character": 18
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [KIND_NOT_EXPORTED] Kind 'Eng.Internal' (AcmeEngine.Internal) is not exported by module 'AcmeEngine'. Add 'Internal' to that module's exports.kinds to make it importable. Exported kinds: Connection, Legacy, Query.\n  [ABSTRACT_KIND_INSTANTIATED] Kind 'Store.Connection' is abstract and cannot be instantiated directly; instantiate a concrete implementation: Eng.Connection (AcmeEngine.Connection)."
+}

@@ -1,0 +1,23 @@
+# Both contracts bring a `Submit` and a `Packet`; the jobs contract's `Ledger` meets
+# this library's own. The hand-written `Jobs.Packet` is the computed entry
+# itself, so it is no duplicate of it.
+kind: Telo.Library
+metadata: { name: AcmeBoth, version: 1.0.0 }
+imports:
+  Jobs: { source: ./jobs, reexport: true }
+  Outbox: { source: ./outbox, reexport: true }
+exports: { kinds: [MemoryLane, MemoryDiary, Ledger], resources: [Jobs.Packet] }
+---
+kind: Telo.Definition
+metadata: { name: MemoryLane }
+capability: Telo.Provider
+extends: Jobs.Lane
+---
+kind: Telo.Definition
+metadata: { name: MemoryDiary }
+capability: Telo.Provider
+extends: Outbox.Diary
+---
+kind: Telo.Definition
+metadata: { name: Ledger }
+capability: Telo.Provider

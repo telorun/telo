@@ -116,7 +116,7 @@ describe("a rule condition calling a module function", () => {
     );
     expect(diagnostics).toEqual([
       DEPRECATED_NOW,
-      ["RESOURCE_RULE_VIOLATED", "Self.Price/wrong: gross must be net plus VAT"],
+      ["RESOURCE_RULE_VIOLATED", "Self.Price (Pricing.Price)/wrong: gross must be net plus VAT"],
     ]);
   });
 
@@ -536,7 +536,7 @@ ${extra}`;
 
   it("is evaluated by a resource rule and a referrer rule", async () => {
     expect(await check(rules(`${TIMESTAMP_FORMAT} == self.format`))).toEqual([
-      ["RESOURCE_RULE_VIOLATED", "Self.Link/wrong: a link's format is a timestamp's"],
+      ["RESOURCE_RULE_VIOLATED", "Self.Link (Plain.Link)/wrong: a link's format is a timestamp's"],
       ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced link's format is a timestamp's")],
     ]);
   });
@@ -548,7 +548,7 @@ ${extra}`;
       expect.stringContaining("calls 'Self.fresh', which re-evaluates per call (Self.fresh → uuidv4())"),
     ]);
     expect(await check(rules("Self.timestampFormat() == self.format"))).toEqual([
-      ["RESOURCE_RULE_VIOLATED", "Self.Link/wrong: a link's format is a timestamp's"],
+      ["RESOURCE_RULE_VIOLATED", "Self.Link (Plain.Link)/wrong: a link's format is a timestamp's"],
       ["REFERRER_RULE_VIOLATED", expect.stringContaining("a referenced link's format is a timestamp's")],
     ]);
   });

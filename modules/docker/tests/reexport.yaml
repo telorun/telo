@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: DockerReexport
+  version: 1.0.0
+  description: |
+    An application importing only `docker` declares the container contract's
+    instance, port and log readiness under the `Docker` alias.
+imports: { Assert: ../../assert }
+targets:
+  - !ref reexportedKinds
+---
+kind: Assert.Manifest
+metadata: { name: reexportedKinds }
+source: ./__fixtures__/reexported-container-kinds.yaml
+expect: { errors: [] }

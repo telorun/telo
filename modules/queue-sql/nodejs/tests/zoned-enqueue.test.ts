@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { pinnedZone } from "../src/enqueue-zone.js";
 import { ZonedEnqueue } from "../src/zoned-enqueue.js";
 
-describe("QueueSql.Enqueue", () => {
+describe("QueueSql.TransactionalEnqueue", () => {
   it("asks the kernel for its root zone and hands the store exactly that entry", async () => {
     const zone = { kind: "Sql.Transaction" } as unknown as ZoneEntry;
     const seen: (ZoneEntry | undefined)[] = [];

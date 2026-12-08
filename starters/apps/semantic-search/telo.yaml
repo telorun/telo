@@ -19,7 +19,7 @@ metadata:
 
     Indexing and asking embed differently on purpose: `Embedding.Passage` wraps
     what you index, `Embedding.Query` what you ask. And the index never embeds —
-    `VectorStore.Match` takes a vector — so the store and the embedding provider
+    `VectorStoreMemory.Match` takes a vector — so the store and the embedding provider
     are swapped independently. The index here lives in the process; point the
     same `Record` / `Match` pair at vector-store-pgvector to keep it.
 
@@ -43,9 +43,7 @@ imports:
   UiReact: ../../../modules/ui-react
   HttpClient: ../../../modules/http-client
   OpenAI: ../../../modules/openai
-  Ai: ../../../modules/ai
   Embedding: ../../../modules/embedding
-  VectorStore: ../../../modules/vector-store
   VectorStoreMemory: ../../../modules/vector-store-memory
   Run: ../../../modules/run
   Console: ../../../modules/console
@@ -153,11 +151,11 @@ kind: Embedding.Query
 metadata: { name: embedQuery }
 model: !ref embedder
 ---
-kind: VectorStore.Record
+kind: VectorStoreMemory.Record
 metadata: { name: indexRecords }
 store: !ref knowledgeBase
 ---
-kind: VectorStore.Match
+kind: VectorStoreMemory.Match
 metadata: { name: findNearest }
 store: !ref knowledgeBase
 topK: 3
@@ -248,7 +246,7 @@ outputs:
       { 'id': m.id, 'score': m.score, 'title': m.metadata.title })
   passages: !cel "steps.relevant.result.map(m, m.metadata.text)"
 ---
-kind: Ai.Text
+kind: OpenAI.Text
 metadata: { name: answerFromContext }
 model: !ref answerModel
 system: >-
@@ -448,7 +446,7 @@ routes:
       schema:
         params: { type: object, required: [id], properties: { id: { type: string } } }
     handler:
-      kind: VectorStore.Removal
+      kind: VectorStoreMemory.Removal
       store: !ref knowledgeBase
     inputs:
       ids:

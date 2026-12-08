@@ -29,10 +29,8 @@ imports:
       workspaceDir: !cel "variables.scratch.joinPath('workspace')"
       modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
   App: ../../../../modules/app
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Stream: ../../../../modules/stream
-  RecordStream: ../../../../modules/record-stream
   RecordStreamSql: ../../../../modules/record-stream-sql
   Assert: ../../../../modules/assert
 variables:
@@ -59,16 +57,16 @@ kind: SQLite.Connection
 metadata: { name: stateDb }
 file: !cel "variables.scratch.joinPath('state').joinPath('agent.sqlite')"
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: stateCommand }
 connection: !ref stateDb
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: stateQuery }
 connection: !ref stateDb
 ---
 # The agent's journal, read and written from outside the agent.
-kind: RecordStream.Journal
+kind: RecordStreamSql.Journal
 metadata: { name: journal }
 store:
   kind: RecordStreamSql.JournalStore
@@ -76,7 +74,7 @@ store:
   table: turn_journal
 markerRetention: 1h
 ---
-kind: RecordStream.JournalRead
+kind: RecordStreamSql.JournalRead
 metadata: { name: journalRead }
 journal: !ref journal
 ---
@@ -191,7 +189,7 @@ steps:
   # rows still there.
   - name: crashedSweep
     invoke:
-      kind: RecordStream.JournalRemoval
+      kind: RecordStreamSql.JournalRemoval
       journal: !ref journal
     inputs:
       key: !cel "steps.idleTurn.result.turnId"

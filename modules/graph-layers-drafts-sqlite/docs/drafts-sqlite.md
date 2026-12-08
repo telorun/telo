@@ -5,7 +5,7 @@ sidebar_label: Graph layers — drafts (SQLite)
 
 # `GraphLayersDraftsSqlite`
 
-> Examples assume this module is imported under alias `Layers` and `sqlite` under `SQLite`.
+> Examples assume this module is imported under alias `Layers` and `sqlite` under `SQLite`. The `graph` and `graph-layers` operations are re-exported, so they are written under `Layers` with no import of either.
 
 ## Declaring storage
 

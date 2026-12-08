@@ -31,6 +31,8 @@ export function refuseNonShapeReferences(
   label: string,
   sites: readonly ShapeReferenceSite[],
   shapeOf: (id: string) => unknown,
+  /** A declaration's kind as its file spells it. */
+  kindOf: (declaration: ResourceManifest) => string,
 ): void {
   for (const site of sites) {
     let clean = judged.get(site.writer);
@@ -39,7 +41,7 @@ export function refuseNonShapeReferences(
     if (!found) continue;
     throw new RuntimeError(
       "ERR_REFERENCE_KIND_MISMATCH",
-      `${label}: '${site.path}' names '${found.name}', a ${String(found.declaration.kind)}, ` +
+      `${label}: '${site.path}' names '${found.name}', a ${kindOf(found.declaration)}, ` +
         `which is not a named shape, so it constrains nothing. Reference a \`Telo.JsonSchema\` or another ` +
         `named shape, or write the schema inline.`,
     );

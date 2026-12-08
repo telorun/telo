@@ -1,6 +1,6 @@
 # Graph Layers — current, PostgreSQL
 
-Layered knowledge graphs in PostgreSQL with **no versioning**: several graphs kept as named layers over one set of tables, each layer holding only its current statements. This is the *current* strategy of [`graph-layers`](https://hub.telo.run/module/oci/ghcr.io/telorun/graph-layers/) for PostgreSQL — declare your storage with these kinds, then use the `Graph` operations and `GraphLayers.RetractNode` / `RetractRelationship` over a store.
+Layered knowledge graphs in PostgreSQL with **no versioning**: several graphs kept as named layers over one set of tables, each layer holding only its current statements. This is the *current* strategy of [`graph-layers`](https://hub.telo.run/module/oci/ghcr.io/telorun/graph-layers/) for PostgreSQL — declare your storage with these kinds, then use the `Graph` operations and `Layers.RetractNode` / `RetractRelationship` over a store.
 
 ## Why use this
 
@@ -27,7 +27,6 @@ What it cannot do — history, drafts, a pinned view of a base — is listed in 
 imports:
   Postgres: oci://ghcr.io/telorun/postgres@<version>
   Layers: oci://ghcr.io/telorun/graph-layers-current-postgres@<version>
-  Graph: oci://ghcr.io/telorun/graph@<version>
 needs:
   databaseAccess: { kind: Postgres.DatabaseAccess, env: { url: DATABASE_URL } }
 ---
@@ -89,7 +88,7 @@ bases: [!ref shared]
 nodes: [!ref person]
 relationships: [!ref knows]
 ---
-kind: Graph.MergeNode
+kind: Layers.MergeNode
 metadata: { name: savePerson }
 store: !ref team
 node: !ref person

@@ -174,7 +174,7 @@ function namesWrittenByTheAuthor(d: AnalysisDiagnostic, extracted: readonly stri
     if (new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`).test(d.message)) out.push(`names the extraction '${name}'`);
   }
   const resource = (d.data as { resource?: { kind?: string; name?: string } } | undefined)?.resource;
-  const label = /^([A-Za-z0-9_.]+)\/([A-Za-z0-9_]+): /.exec(d.message);
+  const label = /^([A-Za-z0-9_.]+)(?: \([^()]+\))?\/([A-Za-z0-9_]+): /.exec(d.message);
   // A declaration of a branch no configuration takes is reported under its choice's name.
   const choice = resource?.kind?.startsWith("!") === true;
   // A collision names both declarations it is about; a scope member is named by its author.
@@ -188,7 +188,7 @@ function namesWrittenByTheAuthor(d: AnalysisDiagnostic, extracted: readonly stri
 /** Whether the text is relative to a declaration the author named other than the one it is reported at: a template body entry, a branch of a choice, a scope member. */
 function relativeToNamed(d: AnalysisDiagnostic, resource: { kind?: string; name?: string } | undefined): boolean {
   if (resource?.kind === "Telo.Definition" || resource?.kind?.startsWith("!")) return true;
-  const label = /^([A-Za-z0-9_.]+)\/([A-Za-z0-9_]+): /.exec(d.message);
+  const label = /^([A-Za-z0-9_.]+)(?: \([^()]+\))?\/([A-Za-z0-9_]+): /.exec(d.message);
   return label !== null && label[2] !== resource?.name && authoredNames.has(label[2]!);
 }
 

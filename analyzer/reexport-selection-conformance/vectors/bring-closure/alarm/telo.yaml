@@ -1,0 +1,39 @@
+kind: Telo.Library
+metadata: { name: AcmeAlarm, version: 1.0.0 }
+exports:
+  kinds: [Log, Raise, Notifier, Relay]
+  resources: [Notice, Receipt]
+---
+kind: Telo.Abstract
+metadata: { name: Log }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Raise }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    log: { x-telo-ref: { kind: Self.Log, use: dependency } }
+    notifier: { x-telo-ref: { kind: Self.Notifier, use: call } }
+---
+kind: Telo.Definition
+metadata: { name: Notifier }
+capability: Telo.Invocable
+inputType: { kind: Telo.JsonSchema, schema: { $ref: "telo://Self/Notice" } }
+schema:
+  type: object
+  properties: { relays: { type: array, items: { x-telo-ref: { kind: Self.Relay, use: call } } } }
+---
+kind: Telo.Definition
+metadata: { name: Relay }
+capability: Telo.Invocable
+outputType: !ref Receipt
+---
+kind: Telo.JsonSchema
+metadata: { name: Notice }
+schema: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Receipt }
+schema: { type: object }

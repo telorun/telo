@@ -1,0 +1,45 @@
+# An application importing the SQL graph store alone writes the graph operations' kinds under its alias.
+kind: Telo.Application
+metadata: { name: GraphSqlReexportedContract, version: 1.0.0 }
+imports: { GraphSql: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref appSchema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: notes }
+table: notes
+columns: { id: { type: text, primaryKey: true }, title: { type: text } }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref notes]
+---
+kind: GraphSql.Node
+metadata: { name: note }
+table: !ref notes
+key: id
+---
+kind: GraphSql.Store
+metadata: { name: kb }
+connection: !ref db
+schema: !ref appSchema
+nodes: [!ref note]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: create
+    invoke: { kind: GraphSql.CreateNode, store: !ref kb, node: !ref note }
+    inputs: { key: n1, properties: { title: First } }
+  - name: get
+    invoke: { kind: GraphSql.GetNode, store: !ref kb, node: !ref note }
+    inputs: { key: n1 }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.get.result"
+      expected: { node: { key: n1, properties: { title: First } } }

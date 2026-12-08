@@ -18,7 +18,7 @@ expect:
   errors:
     - { code: SCHEMA_VIOLATION, message: /routes/0/maxBodyBytes must be >= 1 }
     - code: SCHEMA_VIOLATION
-      message: "Http.Server/server: /maxBodyBytes must be >= 1"
+      message: "Http.Server (HttpServer.Server)/server: /maxBodyBytes must be >= 1"
 ---
 kind: Assert.Manifest
 metadata: { name: catchNamesTheCode }

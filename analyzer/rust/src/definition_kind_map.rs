@@ -31,6 +31,25 @@ pub fn canonical_type_schema_id(module: &str, type_name: &str) -> String {
     format!("telo:{module}/{type_name}")
 }
 
+/// The module and type a canonical `telo:<module>/<type>` id names; `None` for any other
+/// text — the twin of the SDK's `parseCanonicalTypeSchemaId`.
+pub fn parse_canonical_type_schema_id(reference: &str) -> Option<(&str, &str)> {
+    let (module, type_name) = reference.strip_prefix("telo:")?.split_once('/')?;
+    let module_ok = !module.is_empty() && !module.contains(['#', ':']);
+    let type_ok = !type_name.is_empty() && !type_name.contains(['#', '/']);
+    (module_ok && type_ok).then_some((module, type_name))
+}
+
+/// The authority and type an authored `telo://<authority>/<type>` reference names; `None` for
+/// any other text, a fragment-bearing built-in included — the twin of the SDK's
+/// `parseTeloTypeRef`.
+pub fn parse_telo_type_ref(reference: &str) -> Option<(&str, &str)> {
+    let (authority, type_name) = reference.strip_prefix("telo://")?.split_once('/')?;
+    let authority_ok = !authority.is_empty() && !authority.contains('#');
+    let type_ok = !type_name.is_empty() && !type_name.contains(['#', '/']);
+    (authority_ok && type_ok).then_some((authority, type_name))
+}
+
 impl<'d> DefinitionKindMap<'d> {
     /// Records the definition under its key, counting the registration; a later registration of
     /// a key replaces the earlier in its place.

@@ -1,9 +1,7 @@
 # The transactional enqueue inside a transaction on another connection than its
 # queue's: the zone's kind matches, its correlation does not.
 kind: Telo.Application
-metadata:
-  name: EnqueueForeignConnection
-  version: 1.0.0
+metadata: { name: EnqueueForeignConnection, version: 1.0.0 }
 imports:
   QueueSql: ../../../queue-sql
   Queue: ../..
@@ -40,10 +38,7 @@ name: jobs
 retention: 1h
 messageType:
   kind: Telo.JsonSchema
-  schema:
-    type: object
-    properties:
-      n: { type: integer }
+  schema: { type: object, properties: { n: { type: integer } } }
 ---
 kind: Sql.Transaction
 metadata: { name: otherTx }
@@ -52,5 +47,5 @@ steps:
   kind: Run.Sequence
   steps:
     - name: enqueue
-      invoke: { kind: QueueSql.Enqueue, queue: !ref jobs }
+      invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref jobs }
       inputs: { message: { n: 1 } }

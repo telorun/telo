@@ -23,6 +23,8 @@ cursor.
 | --- | --- |
 | `Exa.WebSearchEngine` | Search the web through the Exa API. |
 
+The contract's request and result shapes are re-exported (`Exa.Query`, `Exa.Results`), so typing a search call needs no import of `web-search`.
+
 ## Example
 
 The API key is a credential on the HTTP client the engine is reached through:

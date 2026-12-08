@@ -1,0 +1,4 @@
+units:
+  modules/octet-codec: Added
+body: "The module marks its `codec` import `reexport: true`, so a shape the contract
+  names is re-exported under the module's alias once it declares one."

@@ -9,6 +9,7 @@ import {
   type DefResolver,
 } from "./extends-resolution.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -48,7 +49,7 @@ export function validateProviderCoherence(
     if (!isEntryOwned(m, rootModules)) continue;
     const filePath = (m.metadata as { source?: string } | undefined)?.source;
     const resource = { kind: m.kind, name };
-    const label = `${m.kind}/${name}`;
+    const label = `${printedKindOf(m)}/${name}`;
 
     const md = m as Record<string, unknown>;
     const resolveDef: DefResolver = importerDefResolver(registry, aliases);

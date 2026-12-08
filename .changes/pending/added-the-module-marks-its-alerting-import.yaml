@@ -1,0 +1,6 @@
+units:
+  modules/alerting-http: Added
+body: "The module marks its `alerting` import `reexport: true` in place of hand-written
+  `Alerting.*` export entries; one import now also gives the events its operations
+  announce (`AlertFired`, `AlertResolved`, `AlertAcknowledged`, `SilenceCreated`,
+  `SilenceExpired`)."

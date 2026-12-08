@@ -23,6 +23,8 @@ publication date, up to 20 per query, sliced with an opaque cursor.
 | --- | --- |
 | `Tavily.WebSearchEngine` | Search the web through the Tavily API. |
 
+The contract's request and result shapes are re-exported (`Tavily.Query`, `Tavily.Results`), so typing a search call needs no import of `web-search`.
+
 ## Example
 
 The API key is a credential on the HTTP client the engine is reached through:

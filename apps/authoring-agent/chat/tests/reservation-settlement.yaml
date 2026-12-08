@@ -21,9 +21,7 @@ imports:
   HttpClient: ../../../../modules/http-client
   Sse: ../../../../modules/sse-codec
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
-  RecordStream: ../../../../modules/record-stream
   RecordStreamSql: ../../../../modules/record-stream-sql
   Assert: ../../../../modules/assert
 variables:
@@ -112,16 +110,16 @@ steps:
         - kind: SQLite.Connection
           metadata: { name: agentDb }
           file: !cel "variables.scratch.joinPath('admission').joinPath('agent-state').joinPath('agent.sqlite')"
-        - kind: Sql.Command
+        - kind: SQLite.Command
           metadata: { name: seed }
           connection: !ref agentDb
-        - kind: Sql.Query
+        - kind: SQLite.Query
           metadata: { name: keys }
           connection: !ref agentDb
-        - kind: RecordStream.JournalRead
+        - kind: RecordStreamSql.JournalRead
           metadata: { name: readKey }
           journal:
-            kind: RecordStream.Journal
+            kind: RecordStreamSql.Journal
             store:
               kind: RecordStreamSql.JournalStore
               connection: !ref agentDb
@@ -206,7 +204,7 @@ steps:
         - kind: SQLite.Connection
           metadata: { name: agentDb }
           file: !cel "variables.scratch.joinPath('projection').joinPath('agent-state').joinPath('agent.sqlite')"
-        - kind: Sql.Command
+        - kind: SQLite.Command
           metadata: { name: seed }
           connection: !ref agentDb
       targets: [ !ref stub, !ref agent ]
@@ -276,7 +274,7 @@ steps:
         - kind: SQLite.Connection
           metadata: { name: agentDb }
           file: !cel "variables.scratch.joinPath('continue').joinPath('agent-state').joinPath('agent.sqlite')"
-        - kind: Sql.Command
+        - kind: SQLite.Command
           metadata: { name: seed }
           connection: !ref agentDb
       targets: [ !ref agent ]

@@ -57,9 +57,9 @@ metadata: { name: recordedQueryMisfits }
 source: ./__fixtures__/recorder-misfit/library/telo.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/undeclaredLabel: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder (RecorderFixture.Recorder)/undeclaredLabel: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
     - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: always present in the source's output but not allowed by the member it fills" }
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/textIntoInteger: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder (RecorderFixture.Recorder)/textIntoInteger: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
     - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'" }
 ---
 kind: Assert.Manifest
@@ -67,22 +67,22 @@ metadata: { name: recordedUndeclaredLabel }
 source: ./__fixtures__/recorder-misfit/undeclaredLabel.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/undeclaredLabel: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder (RecorderFixture.Recorder)/undeclaredLabel: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
     - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: always present in the source's output but not allowed by the member it fills" }
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/textIntoInteger: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder (RecorderFixture.Recorder)/textIntoInteger: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
     - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'" }
-  runFails: "[CONTRACT_INPUTS_MISMATCH] Recorder.Recorder/undeclaredLabel: at 'source'"
+  runFails: "[CONTRACT_INPUTS_MISMATCH] Recorder.Recorder (RecorderFixture.Recorder)/undeclaredLabel: at 'source'"
 ---
 kind: Assert.Manifest
 metadata: { name: recordedTextIntoInteger }
 source: ./__fixtures__/recorder-misfit/textIntoInteger.yaml
 expect:
   errors:
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/undeclaredLabel: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder (RecorderFixture.Recorder)/undeclaredLabel: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
     - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: always present in the source's output but not allowed by the member it fills" }
-    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder/textIntoInteger: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "Recorder.Recorder (RecorderFixture.Recorder)/textIntoInteger: at 'source', the inline Metrics.Query produces at '/samples' what the inline Metrics.Write at 'record' cannot take as its 'samples' input" }
     - { code: CONTRACT_INPUTS_MISMATCH, message: "<of>/labels/code: type mismatch — the source's output is 'string', the member it fills expects 'integer'" }
-  runFails: "[CONTRACT_INPUTS_MISMATCH] Recorder.Recorder/textIntoInteger: at 'source'"
+  runFails: "[CONTRACT_INPUTS_MISMATCH] Recorder.Recorder (RecorderFixture.Recorder)/textIntoInteger: at 'source'"
 ---
 kind: Assert.Manifest
 metadata: { name: reservedName }
@@ -180,8 +180,8 @@ metadata: { name: labelReaders }
 source: ./__fixtures__/label-readers/telo.yaml
 expect:
   errors:
-    - { code: CEL_UNKNOWN_FIELD, message: "Self.Rule/failures: !cel: \"reasn\" is not declared here (declared: reason)" }
-    - { code: CEL_UNKNOWN_FIELD, message: "Self.Rule/groupedTargetReads: !cel: \"instance\" is not declared here (declared: reason)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Self.Rule (LabelReaders.Rule)/failures: !cel: \"reasn\" is not declared here (declared: reason)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Self.Rule (LabelReaders.Rule)/groupedTargetReads: !cel: \"instance\" is not declared here (declared: reason)" }
     - { code: MESSAGE_PLACEHOLDER_UNBOUND, message: "no value is given for region" }
 ---
 kind: Assert.Manifest
@@ -189,5 +189,5 @@ metadata: { name: labelTyping }
 source: ./__fixtures__/label-typing/telo.yaml
 expect:
   errors:
-    - { code: CEL_TYPE_ERROR, message: "Self.Rule/arithmetic: !cel: no \"+\" is declared over string, int" }
-    - { code: CEL_TYPE_ERROR, message: "Self.Rule/wireName: !cel: no \"+\" is declared over string, int" }
+    - { code: CEL_TYPE_ERROR, message: "Self.Rule (LabelTyping.Rule)/arithmetic: !cel: no \"+\" is declared over string, int" }
+    - { code: CEL_TYPE_ERROR, message: "Self.Rule (LabelTyping.Rule)/wireName: !cel: no \"+\" is declared over string, int" }

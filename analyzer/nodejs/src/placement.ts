@@ -36,6 +36,7 @@ import { formatPath, forwardPointOf, type ForwardedEntry, type TemplateForwardVi
 import type { FormPlace } from "./validate-reference-forms.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ViewBinding } from "./view-binding.js";
+import { kindScopeOf, printWrittenKind, printedKindOf } from "./kind-spelling.js";
 
 type Segment = string | number;
 
@@ -108,7 +109,10 @@ export interface ScopeMemberIndex {
  *  about one stands in the declaration it was written in — `rerouted` when
  *  that is another declaration, whose label the finding then takes. */
 export interface OriginIndex {
-  extractionPlace(d: AnalysisDiagnostic, read: ChoiceDecider | undefined): (WrittenInside & { readonly rerouted: boolean }) | undefined;
+  extractionPlace(
+    d: AnalysisDiagnostic,
+    read: ChoiceDecider | undefined,
+  ): (WrittenInside & { readonly rerouted: boolean; readonly kindLabel?: string }) | undefined;
 }
 
 export function provenanceOf(d: AnalysisDiagnostic): Provenance | undefined {
@@ -238,7 +242,7 @@ function throughOrigins(list: AnalysisDiagnostic[], index: OriginIndex, read: Ch
     if (!at) return d;
     const data = d.data as { resource?: { kind?: string; name?: string } };
     const moved = { ...d, data: { ...data, resource: at.resource, filePath: at.filePath, path: at.path } };
-    return at.rerouted ? reportedAtHolder(moved, at.path, data.resource ?? {}, at.resource) : moved;
+    return at.rerouted ? reportedAtHolder(moved, at.path, data.resource ?? {}, at.resource, at.kindLabel) : moved;
   });
 }
 
@@ -373,14 +377,14 @@ function projectedPlace(written: readonly Segment[], places: PlaceMap): readonly
 /** A finding about a view, as its consumer reads it: what the consumer wrote,
  *  where it is forwarded, and what the entry's check found there. */
 function forwardedMessage(d: AnalysisDiagnostic, entry: ForwardedEntry, link: PlaceMapping): AnalysisDiagnostic {
-  const viewLabel = `${entry.view.kind}/${entry.view.metadata!.name as string}`;
+  const viewLabel = `${printedKindOf(entry.view)}/${entry.view.metadata!.name as string}`;
   const entryLabel = `the ${entry.entryKind} entry '${entry.entryName}'`;
   // A consumer written inline is named by the declaration holding it; a scope
   // member is a declaration its author named.
   const reported =
     (isScopeMemberDeclaration(entry.root) ? undefined : entry.reportedAs) ?? { kind: entry.root.kind, name: entry.root.metadata?.name as string };
   const prefix =
-    `${reported.kind}/${reported.name}: '${formatPath(link.to)}' is forwarded into ${entryLabel} as ` +
+    `${printWrittenKind(reported.kind, kindScopeOf(entry.root))}/${reported.name}: '${formatPath(link.to)}' is forwarded into ${entryLabel} as ` +
     `'${formatPath(link.from)}', which checks it as its own field — `;
   const relabel = (text: string, first: boolean) => {
     const inner = first && text.startsWith(`${viewLabel}: `) ? text.slice(viewLabel.length + 2) : text;
@@ -411,7 +415,7 @@ function withoutViewNames(text: string, entry: ForwardedEntry): string {
 /** A finding at a place the body wrote, as its consumer reads it: at the
  *  consumer, naming the body entry and the field it is about. */
 function bodyFinding(d: AnalysisDiagnostic, entry: ForwardedEntry): AnalysisDiagnostic {
-  const viewLabel = `${entry.view.kind}/${entry.view.metadata!.name as string}`;
+  const viewLabel = `${printedKindOf(entry.view)}/${entry.view.metadata!.name as string}`;
   const entryLabel = `the ${entry.entryKind} entry '${entry.entryName}'`;
   const root = entry.root;
   const reported =
@@ -424,7 +428,7 @@ function bodyFinding(d: AnalysisDiagnostic, entry: ForwardedEntry): AnalysisDiag
   return {
     ...d,
     message:
-      `${reported.kind}/${reported.name}: \`${entry.body.holderKind}\` body entry \`${entry.entryName}\`` +
+      `${printWrittenKind(reported.kind, kindScopeOf(root))}/${reported.name}: \`${entry.body.holderKind === reported.kind ? entry.body.holderKind : printWrittenKind(entry.body.holderKind, kindScopeOf(root))}\` body entry \`${entry.entryName}\`` +
       `${path ? `, field \`${path}\`` : ""}: ${withoutViewNames(text.split(viewLabel).join(entryLabel), entry)}`,
     data: {
       ...data,

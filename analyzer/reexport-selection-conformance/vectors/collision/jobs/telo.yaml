@@ -1,0 +1,26 @@
+kind: Telo.Library
+metadata: { name: AcmeJobs, version: 1.0.0 }
+exports: { kinds: [Lane, Submit, Ledger], resources: [Packet] }
+---
+kind: Telo.Abstract
+metadata: { name: Lane }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Submit }
+capability: Telo.Invocable
+inputType: !ref Packet
+schema:
+  type: object
+  properties: { lane: { x-telo-ref: { kind: Self.Lane, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Ledger }
+capability: Telo.Provider
+schema:
+  type: object
+  properties: { lane: { x-telo-ref: { kind: Self.Lane, use: dependency } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Packet }
+schema: { type: object }

@@ -8,7 +8,7 @@ metadata: { name: queueWelcomeEmail }
 event: !ref Iam.UserCreated
 when: !cel "!event.email.endsWith('@example.com')"
 invoke:
-  kind: QueueSql.Enqueue
+  kind: QueueSql.TransactionalEnqueue
   queue:
     kind: QueueSqlite.Queue
     connection: !ref db
@@ -28,6 +28,6 @@ inputs:
   message: { email: !cel "event.email" }
 ```
 
-`QueueSql.Enqueue` requires a `Sql.Transaction` on its queue's connection. The requirement travels through the emit, so it is proven inside the emitter's transaction — here the library's own, opened on the connection the application lends it (`Iam: { source: ./iam, resources: { connection: !ref db } }`), which is `db` itself — and the same handler on an event that is also emitted outside a transaction is `ZONE_REQUIREMENT_UNSATISFIED`, naming the path through the emit. If the transaction rolls back, the message is never stored.
+`QueueSql.TransactionalEnqueue` requires a `Sql.Transaction` on its queue's connection. The requirement travels through the emit, so it is proven inside the emitter's transaction — here the library's own, opened on the connection the application lends it (`Iam: { source: ./iam, resources: { connection: !ref db } }`), which is `db` itself — and the same handler on an event that is also emitted outside a transaction is `ZONE_REQUIREMENT_UNSATISFIED`, naming the path through the emit. If the transaction rolls back, the message is never stored.
 
 A handler publishing on a `broadcast-postgres` channel likewise delivers at commit.

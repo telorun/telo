@@ -1,0 +1,6 @@
+units:
+  modules/durable-journal-file: Added
+body: The journal re-exports the workflow kinds of `durable-local` and `durable`'s
+  `Sleep`, `Await` and `Value`, so a durable application imports only the journal and
+  writes `Durable.Workflow`, `Durable.Journal` and `Durable.Sleep` under one alias.
+  `Idempotent` is not re-exported.

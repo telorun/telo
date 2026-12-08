@@ -25,7 +25,7 @@ source: ./__fixtures__/structured-output-root-not-object.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ai.StructuredOutput/extract: asks for an answer whose schema is not an object at its root."
+      message: "Ai.StructuredOutput (AI.StructuredOutput)/extract: asks for an answer whose schema is not an object at its root."
   runFails: asks for an answer whose schema is not an object at its root
 ---
 kind: Assert.Manifest

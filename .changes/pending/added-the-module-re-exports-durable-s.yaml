@@ -1,0 +1,4 @@
+units:
+  modules/durable-local: Added
+body: The module re-exports `durable`'s `Sleep`, `Await` and `Value`; applications
+  import a journal, which re-exports this module's kinds with them.

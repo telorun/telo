@@ -17,7 +17,7 @@ fn refuses_a_relative_host_path() {
         .expect_err("load must fail");
     assert_eq!(err.code, "ERR_HOST_PATH_RELATIVE", "{err}");
     assert!(
-        err.message.starts_with("HostPathRelative.Store/store: 'data' must be an absolute Telo.HostPath"),
+        err.message.starts_with("Self.Store (HostPathRelative.Store)/store: 'data' must be an absolute Telo.HostPath"),
         "{err}"
     );
 }
@@ -33,7 +33,7 @@ fn refuses_a_module_file_of_the_other_kind() {
     assert_eq!(
         err.message,
         format!(
-            "HostPathEntry.Store/store: '/root' takes the path of a directory, but '{}' is a file.",
+            "Self.Store (HostPathEntry.Store)/store: '/root' takes the path of a directory, but '{}' is a file.",
             notes.display()
         )
     );

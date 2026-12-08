@@ -1,0 +1,5 @@
+units:
+  modules/docker: Added
+body: "The module re-exports the container contract's kinds: `Docker.Instance`,
+  `Docker.Port` and `Docker.LogReady` are written under its own alias, so an application
+  configuring a container imports `docker` alone."

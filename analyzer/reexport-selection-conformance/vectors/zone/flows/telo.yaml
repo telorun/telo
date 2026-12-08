@@ -1,0 +1,32 @@
+kind: Telo.Library
+metadata: { name: AcmeFlows, version: 1.0.0 }
+exports: { kinds: [Batch, Hold, Stash, Count] }
+---
+kind: Telo.Abstract
+metadata: { name: Batch }
+capability: Telo.Invocable
+---
+# Requires the zone at its schema root.
+kind: Telo.Definition
+metadata: { name: Hold }
+capability: Telo.Invocable
+schema:
+  type: object
+  x-telo-requires-zone: { zone: Self.Batch, reason: the wait would block the process }
+---
+# Requires it at a field.
+kind: Telo.Definition
+metadata: { name: Stash }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { value: { type: object, x-telo-requires-zone: Self.Batch } }
+---
+# A requirement naming no kind never counts.
+kind: Telo.Definition
+metadata: { name: Count }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { target: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+  x-telo-requires-zone: { key: /target, attributes: [atomic], reason: the count would commit apart }

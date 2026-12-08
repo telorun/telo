@@ -13,7 +13,6 @@ imports:
   Crud: ../../modules/crud
   DataModel: ../../modules/data-model
   Http: ../../modules/http-server
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
@@ -50,7 +49,7 @@ migrations:
       - "INSERT OR IGNORE INTO accounts (id, owner, balance_cents) VALUES (1, 'ada', 100000)"
       - "INSERT OR IGNORE INTO accounts (id, owner, balance_cents) VALUES (2, 'grace', 5000)"
 ---
-kind: Sql.Transaction
+kind: SQLite.Transaction
 metadata: { name: transferTx }
 connection: !ref db
 # Everything in here runs inside the open transaction, including the balance
@@ -70,7 +69,7 @@ steps:
   steps:
     - name: balance
       invoke:
-        kind: Sql.Query
+        kind: SQLite.Query
         transaction: !ref transferTx
       inputs:
         sql: !sql "SELECT balance_cents FROM accounts WHERE id = ${{ inputs.from }}"
@@ -96,7 +95,7 @@ inputs:
 # `transaction:` instead of `connection:` is the whole trick: this statement
 # declares that it must be reached through transferTx's body. Invoking it from
 # a plain step is ZONE_REQUIREMENT_UNSATISFIED at check time.
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: moveMoney }
 transaction: !ref transferTx
 ---

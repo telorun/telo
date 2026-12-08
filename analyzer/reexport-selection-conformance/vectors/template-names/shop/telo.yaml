@@ -1,0 +1,41 @@
+kind: Telo.Library
+metadata: { name: AcmeShop, version: 1.0.0 }
+exports:
+  kinds: [Ledger, Checkout]
+  resources: [OrderPlaced, operation]
+---
+kind: Telo.Abstract
+metadata: { name: Ledger }
+capability: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Checkout }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { ledger: { x-telo-ref: { kind: Self.Ledger, use: dependency } } }
+resources:
+  - kind: Self.Placer
+    metadata: { name: operation }
+    ledger: !cel "self.ledger"
+    placed: !ref OrderPlaced
+# Names the template's own resource, not the module's.
+invoke: !ref operation
+---
+# Not exported: the code behind Checkout.
+kind: Telo.Definition
+metadata: { name: Placer }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    ledger: { x-telo-ref: { kind: Self.Ledger, use: dependency } }
+    placed: { x-telo-ref: { kind: Telo.Type, use: schema } }
+---
+kind: Telo.JsonSchema
+metadata: { name: OrderPlaced }
+schema: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: operation }
+schema: { type: object }

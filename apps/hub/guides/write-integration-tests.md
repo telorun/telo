@@ -277,7 +277,6 @@ imports:
   Orders:
     source: ../../orders.yaml
     resources: { connection: !ref db }
-  Sql: oci://ghcr.io/telorun/sql@<version>#<pin>
   Postgres: oci://ghcr.io/telorun/postgres@<version>#<pin>
   Assert: oci://ghcr.io/telorun/assert@<version>#<pin>
 variables:
@@ -295,7 +294,7 @@ kind: Telo.Sequence
 metadata: { name: placesAnOrder }
 steps:
   - name: schema
-    invoke: { kind: Sql.Command, connection: !ref db }
+    invoke: { kind: Postgres.Command, connection: !ref db }
     inputs:
       sql: CREATE TABLE IF NOT EXISTS orders (id text PRIMARY KEY, sku text NOT NULL, quantity integer NOT NULL)
   - name: id
@@ -304,7 +303,7 @@ steps:
     invoke: !ref Orders.placeOrder
     inputs: { id: !cel "steps.id.result", sku: ABC, quantity: 2 }
   - name: read
-    invoke: { kind: Sql.Query, connection: !ref db }
+    invoke: { kind: Postgres.Query, connection: !ref db }
     inputs:
       sql: !sql "SELECT sku, quantity FROM orders WHERE id = ${{ steps.id.result }}"
   - name: assert
@@ -316,6 +315,9 @@ steps:
 
 - The imported fixture's exports are referenced as `!ref Pg.databaseAccess`
   and `!ref Pg.server`, and read as `resources.Pg.endpoint.status…`.
+- `Postgres.Command` and `Postgres.Query` are the SQL contract's kinds, which
+  the backend re-exports: the test imports the module it configures, never the
+  contract beside it.
 - The library under test declares the connection it needs as a resource
   input (`resources: { connection: { kind: Sql.Connection } }` on its
   `Telo.Library`) and the test supplies one. That is why a library never

@@ -8,7 +8,6 @@ metadata:
     all carry one trace id.
 imports:
   App: ../../../modules/app
-  Channel: ../../../modules/channel
   HttpClient: ../../../modules/http-client
   Assert: ../../../modules/assert
 targets:
@@ -21,7 +20,7 @@ with:
     metadata: { name: app }
     source: ../telo.yaml
     ports: { http: 0 }
-  - kind: Channel.ReadUntil
+  - kind: App.ReadUntil
     metadata: { name: read }
     channel: !ref app
     timeout: 30s

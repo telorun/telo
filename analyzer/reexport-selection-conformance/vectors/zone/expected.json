@@ -1,0 +1,7 @@
+{
+  "entries": [
+    { "list": "kinds", "name": "Hold", "alias": "Flows", "owner": "AcmeFlows" },
+    { "list": "kinds", "name": "Stash", "alias": "Flows", "owner": "AcmeFlows" }
+  ],
+  "duplicates": []
+}

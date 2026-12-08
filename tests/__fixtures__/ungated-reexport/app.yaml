@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: UngatedReexportApp }
+imports: { Re: ./re }
+targets: [!ref main]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: t
+    invoke: { kind: Re.Thing }

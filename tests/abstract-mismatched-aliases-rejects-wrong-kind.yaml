@@ -1,9 +1,6 @@
 kind: Telo.Application
-metadata:
-  name: AbstractMismatchedAliasesRejectsWrongKindTest
-  version: 1.0.0
-imports:
-  Assert: ../modules/assert
+metadata: { name: AbstractMismatchedAliasesRejectsWrongKindTest, version: 1.0.0 }
+imports: { Assert: ../modules/assert }
 targets:
   - !ref testRejectsWrongKind
 ---
@@ -14,10 +11,9 @@ targets:
 # transitively-visited (and short-circuited) Telo.Import docs still get stamped
 # with `resolvedModuleName` from the per-URL identity cache.
 kind: Assert.Manifest
-metadata:
-  name: testRejectsWrongKind
+metadata: { name: testRejectsWrongKind }
 source: ./__fixtures__/abstract-mismatched-aliases-rejects-wrong-kind.yaml
 expect:
   errors:
     - code: REFERENCE_KIND_MISMATCH
-      message: "does not implement 'AbstractLib.Greeter'"
+      message: "does not implement 'AL.Greeter' (AbstractLib.Greeter)"

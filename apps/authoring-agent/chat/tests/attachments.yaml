@@ -37,7 +37,6 @@ imports:
   HttpClient: ../../../../modules/http-client
   Multipart: ../../../../modules/multipart
   Octet: ../../../../modules/octet-codec
-  Blob: ../../../../modules/blob
   BlobFs: ../../../../modules/blob-fs
 variables:
   scratch:
@@ -63,11 +62,11 @@ kind: BlobFs.Store
 metadata: { name: stored }
 root: !cel "variables.scratch.joinPath('state').joinPath('attachments')"
 ---
-kind: Blob.Head
+kind: BlobFs.Head
 metadata: { name: head }
 store: !ref stored
 ---
-kind: Blob.Delete
+kind: BlobFs.Delete
 metadata: { name: removeBytes }
 store: !ref stored
 ---

@@ -30,10 +30,8 @@ requires:
 imports:
   AgentApp: ../../../blueprints/agent-app
   # The same versions the blueprint itself imports.
-  Run: ../../../modules/run
   OpenAI: ../../../modules/openai
   Http: ../../../modules/http-client
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
 targets:
   - !ref migrate
@@ -123,7 +121,7 @@ system: |
 maxSteps: 6
 tools:
   - tool:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref shop
     name: order_status
     description: Where an order is and when it is expected, by its order number.
@@ -141,7 +139,7 @@ tools:
   # `RETURNING` makes the insert a read, so the ticket number can be told to
   # the customer.
   - tool:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref shop
     name: open_ticket
     description: Open a support ticket about an order. Returns the ticket number.

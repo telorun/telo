@@ -1,0 +1,11 @@
+# The raise's slot brings the notifier, whose own slot brings the relay; each
+# brings the shapes its document names.
+kind: Telo.Library
+metadata: { name: AcmeWatch, version: 1.0.0 }
+imports: { Alarm: { source: ./alarm, reexport: true } }
+exports: { kinds: [MemoryLog] }
+---
+kind: Telo.Definition
+metadata: { name: MemoryLog }
+capability: Telo.Provider
+extends: Alarm.Log

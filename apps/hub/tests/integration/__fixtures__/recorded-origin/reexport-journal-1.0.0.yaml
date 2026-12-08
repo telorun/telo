@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata: { name: DurableJournal, version: 1.0.0, description: A durable journal in PostgreSQL. }
+imports:
+  DurableLocal: { source: "oci://example.test/durable-local@1.0.0", reexport: true }
+exports: { kinds: [Journal] }
+---
+kind: Telo.Definition
+metadata: { name: Journal, description: A journal kept in PostgreSQL. }
+capability: Telo.Provider
+schema: { type: object }

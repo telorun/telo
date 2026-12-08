@@ -1,0 +1,27 @@
+# An application importing the in-memory vector store alone writes the vector-store contract's kinds under its alias.
+kind: Telo.Application
+metadata: { name: VectorStoreMemoryReexportedContract, version: 1.0.0 }
+imports: { VectorStoreMemory: ../, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: VectorStoreMemory.Store
+metadata: { name: index }
+dimensions: 2
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: write
+    invoke: { kind: VectorStoreMemory.Record, store: !ref index }
+    inputs: { items: [{ id: a, vector: [1, 0] }, { id: b, vector: [0, 1] }] }
+  - name: search
+    invoke: { kind: VectorStoreMemory.Match, store: !ref index, topK: 1 }
+    inputs: { vector: [1, 0] }
+  - name: drop
+    invoke: { kind: VectorStoreMemory.Removal, store: !ref index }
+    inputs: { ids: [a] }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.search.result.matches.map(m, m.id)"
+      expected: [a]

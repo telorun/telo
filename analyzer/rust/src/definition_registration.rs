@@ -51,6 +51,10 @@ pub struct DefinitionRegistration<'g> {
     pub root_modules: HashSet<String>,
     /// `DUPLICATE_IMPORT_ALIAS`, at each repeat, in the order written.
     pub duplicate_aliases: Vec<AnalysisDiagnostic>,
+    /// `EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE` for a name the entry library's
+    /// `reexport: true` imports bring twice, at the later import; read off the loaded graph, so
+    /// empty for a registration of a plane alone.
+    pub reexport_duplicates: Vec<AnalysisDiagnostic>,
     /// Every definition registered, need types and keyed declarations aside, in the order
     /// written.
     pub definitions: Vec<RegisteredDefinition<'g>>,
@@ -196,7 +200,15 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>]) -> DefinitionRegi
         });
     }
 
-    DefinitionRegistration { registry, aliases, aliases_by_module, root_modules, duplicate_aliases, definitions }
+    DefinitionRegistration {
+        registry,
+        aliases,
+        aliases_by_module,
+        root_modules,
+        duplicate_aliases,
+        reexport_duplicates: Vec::new(),
+        definitions,
+    }
 }
 
 #[cfg(test)]

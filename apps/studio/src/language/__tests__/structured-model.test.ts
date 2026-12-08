@@ -1,4 +1,6 @@
+import type { ViewModel } from "@telorun/editor-protocol";
 import { describe, expect, it } from "vitest";
+import type { AvailableKind } from "../../model";
 import { refSlotOf, resolveRefCandidates } from "../../components/resource-schema-form/ref-candidates";
 import { structuredModelOf } from "../structured-model";
 import { analysedApp, studioKinds } from "./view-model-fixture";
@@ -68,5 +70,24 @@ describe("structuredModelOf", () => {
     expect(structured.outputTypeForKind("Jobs.Count")).toEqual(registry.outputTypeForKind("Jobs.Count"));
     expect(structured.inputTypeForKind("Work.Task")).toBeUndefined();
     expect(structured.moduleRootSchema()).toEqual(registry.resolveDefinitionIn("Telo.Application")!.schema);
+  });
+});
+
+describe("a slot's create list", () => {
+  it("names each canonical kind once, under the first import in imports order", () => {
+    const model = {
+      kindSpellings: { "Memory.Put": "AcmeStore.Put", "Store.Put": "AcmeStore.Put", "Store.Get": "AcmeStore.Get" },
+      refConstraints: { "Store.Store": { accepted: [], userFacing: ["Store.Put", "Store.Get", "Memory.Put"] } },
+      contracts: {},
+      templates: {},
+      outputRefusals: [],
+    } as unknown as ViewModel;
+    const kind = (fullKind: string) => [fullKind, { fullKind } as AvailableKind] as const;
+
+    const memoryFirst = structuredModelOf(model, new Map([kind("Memory.Put"), kind("Store.Put"), kind("Store.Get")]));
+    expect(memoryFirst.userFacingKindsForRef("Store.Store")).toEqual(["Memory.Put", "Store.Get"]);
+
+    const storeFirst = structuredModelOf(model, new Map([kind("Store.Put"), kind("Store.Get"), kind("Memory.Put")]));
+    expect(storeFirst.userFacingKindsForRef("Store.Store")).toEqual(["Store.Put", "Store.Get"]);
   });
 });

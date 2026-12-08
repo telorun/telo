@@ -22,13 +22,20 @@ reached over a unix socket or HTTP(S) with an optional bearer token.
 | --- | --- |
 | `Docker.Engine` | A `Container.Engine`. Fields: `endpoint` (`unix://`, `tcp://`, `http(s)://` with an optional path prefix), `token` (optional bearer token; empty sends none). |
 
+The container contract's own kinds are re-exported, so one import writes them:
+
+| Name | What it is |
+| --- | --- |
+| `Docker.Instance` | A running container on the engine. |
+| `Docker.Port` | The host and port at which one published container port is reached. |
+| `Docker.LogReady` | Ready once a text has appeared in the container's output. |
+
 ## Example
 
 ```yaml
 kind: Telo.Application
 metadata: { name: WithRedis, version: 1.0.0 }
 imports:
-  Container: oci://ghcr.io/telorun/container@<version>
   Docker: oci://ghcr.io/telorun/docker@<version>
 variables:
   engineUrl:
@@ -43,12 +50,12 @@ metadata: { name: docker }
 endpoint: !cel "variables.engineUrl"
 token: !cel "secrets.engineToken"
 ---
-kind: Container.Instance
+kind: Docker.Instance
 metadata: { name: redis }
 engine: !ref docker
 image: redis:7
 ports: [6379]
-readiness: { kind: Container.LogReady, text: Ready to accept connections }
+readiness: { kind: Docker.LogReady, text: Ready to accept connections }
 lifetime: 1h
 ```
 

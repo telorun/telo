@@ -1,0 +1,4 @@
+units:
+  apps/studio: Added
+body: The create palette lists what each import re-exports under the import's own alias,
+  and a slot's create list names each kind once, under the first import that exports it.

@@ -13,6 +13,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { variableChainOf, type BindReader, type WrittenAddress } from "./bind-endpoints.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 /** One library input reaching a bind endpoint's port, as stamped on an import. */
 export interface ListenPortInput {
@@ -88,7 +89,7 @@ export function listenPortInputsOf(
       continue;
     }
     if (isKindDocument(declaration)) continue;
-    const resource = `${declaration.kind}/${String(declaration.metadata?.name ?? "")}`;
+    const resource = `${printedKindOf(declaration)}/${String(declaration.metadata?.name ?? "")}`;
     for (const endpoint of graph.reader.endpointsOf(declaration, writtenIn)) {
       const input = variableChainOf(endpoint.port);
       if (input === undefined) continue;

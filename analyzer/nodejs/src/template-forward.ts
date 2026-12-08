@@ -49,6 +49,7 @@ import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js"
 import type { NamedShapeLookup } from "./schema-reference.js";
 import { boundReference, isResolvedReference, resolvedReference, type ReferenceBinding, type ResolvedReference } from "./resolved-reference.js";
 import { importPathOf, importPathThrough } from "./scoped-name-resolver.js";
+import { printedKindFor } from "./kind-spelling.js";
 import { plainSelfPath } from "./template-self-forward.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ViewBinding } from "./view-binding.js";
@@ -190,6 +191,7 @@ export function formatPath(segments: readonly Segment[]): string {
 /** One view of a configuration's analysis, as the analysis holds it. */
 export interface ForwardedEntry {
   readonly view: ResourceManifest;
+  /** The entry's kind as its consumer's file spells it. */
   readonly entryKind: string;
   readonly entryName: string;
   /** The declaration whose value this view holds — the consumer, or a view one
@@ -887,7 +889,7 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
         holding,
         root: holder.root,
         upstream: holder.manifest,
-        entryKind: entry.writtenKind,
+        entryKind: entry.printedKind,
         entryName: entry.name,
         links: entry.links,
         crossed: entry.crossed,
@@ -930,6 +932,8 @@ interface BuiltEntry {
   readonly body: Record<string, unknown>;
   readonly definition: ResourceDefinition;
   readonly writtenKind: string;
+  /** The kind as the consumer's file reads it, for a message. */
+  readonly printedKind: string;
   readonly name: string;
   readonly links: ForwardLink[];
   readonly crossed: ForwardCrossed[];
@@ -1068,6 +1072,7 @@ function forwardedEntries(
       body: view,
       definition: entryDefinition,
       writtenKind: written,
+      printedKind: printedKindFor(holder.root.manifest, { kind: written, metadata: body.metadata }),
       name: typeof entryName === "string" ? entryName : `resources[${entry.index}]`,
       links,
       crossed,

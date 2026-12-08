@@ -1,0 +1,9 @@
+kind: Telo.Library
+metadata: { name: ZoneEngine }
+imports: { Store: { source: ../contract, reexport: true } }
+exports: { kinds: [Connection] }
+---
+kind: Telo.Definition
+metadata: { name: Connection }
+extends: Store.Connection
+controllers: [pkg:cargo/acme-connection?local_path=./rust]

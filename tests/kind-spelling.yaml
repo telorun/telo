@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata: { name: KindSpellingTest, version: 1.0.0 }
+imports: { Assert: ../modules/assert }
+targets: [!ref importedOnlyThroughTheEngine, !ref needTypeUnderAnAlias]
+---
+# An application importing only an engine, under an alias other than the
+# engine's name, reads every kind it wrote or can reach in its own spelling,
+# the canonical name after it where the two differ.
+kind: Assert.Manifest
+metadata: { name: importedOnlyThroughTheEngine }
+source: ./__fixtures__/kind-spelling/telo.yaml
+expect:
+  errors:
+    - code: REFERENCE_KIND_MISMATCH
+      message: "Eng.Query (AcmeStore.Query)/read: reference at 'connection' → 'Eng.Ledger' (AcmeEngine.Ledger) (capability 'Telo.Provider') does not implement 'AcmeStore.Connection' (known implementations: Eng.Connection (AcmeEngine.Connection))"
+    - code: ZONE_REQUIREMENT_UNSATISFIED
+      message: "the inline Eng.Submit (AcmeStore.Submit) requires a Eng.Transaction (AcmeStore.Transaction) zone on Eng.Connection (AcmeEngine.Connection) 'db', and the path the inline Eng.Submit (AcmeStore.Submit) → place → Orders.targets[0] reaches the application's boot targets, which nothing encloses. the message would be stored apart from the data."
+  runFails: "[REFERENCE_KIND_MISMATCH] Eng.Query (AcmeStore.Query)/read: reference at 'connection' → 'Eng.Ledger' (AcmeEngine.Ledger)"
+---
+# A need type written under an alias other than its module's name is named as
+# the file wrote it, the canonical name after it.
+kind: Assert.Manifest
+metadata: { name: needTypeUnderAnAlias }
+source: ./__fixtures__/kind-spelling-need/telo.yaml
+expect:
+  errors:
+    - code: NEED_PARAMETERS_INVALID
+      message: "Need 'db' states parameters, but need type 'Pg.Database' (AcmeDb.Database) declares none."

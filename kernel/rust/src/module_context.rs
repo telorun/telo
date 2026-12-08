@@ -33,10 +33,14 @@ pub struct ModuleContext {
     pub imports: HashMap<String, Rc<ModuleContext>>,
     /// Kind suffix → definition, for kinds this module declares.
     pub definitions: HashMap<String, Rc<Definition>>,
-    /// `exports.kinds`. `None` means the module declared no list and is
-    /// therefore ungated — the same "declaring the block opts into the gate"
-    /// rule the Node kernel applies.
+    /// The kind names `exports.kinds` exports, a re-export by its exported name, joined by
+    /// those its `reexport: true` imports bring. `None` means the module declared no list and
+    /// is therefore ungated — the same "declaring the block opts into the gate" rule the Node
+    /// kernel applies; a computed entry gates nothing.
     pub exported_kinds: Option<HashSet<String>>,
+    /// Exported name → the owner's definition, for each kind the module re-exports: an
+    /// `exports.kinds` entry `<Alias>.<Kind>`, or one a `reexport: true` import brings.
+    pub re_exported_kinds: HashMap<String, Rc<Definition>>,
     /// `exports.resources` — the instance names importers may reference.
     pub exported_resources: HashSet<String>,
     pub resources: EvaluationContext,
@@ -76,10 +80,11 @@ impl ModuleContext {
             ))
         })?;
 
-        // Existence before the gate: a kind the import's module does not declare
-        // is undefined, and the gate speaks only of a kind it declares and
-        // withholds. Worded by the analyzer, as the Node kernel words it.
-        let Some(definition) = import.definitions.get(suffix) else {
+        // Existence before the gate: a kind the import's module neither declares nor
+        // re-exports is undefined, and the gate speaks only of a kind it declares and
+        // withholds. Worded by the analyzer, as the Node kernel words it. A re-exported
+        // kind resolves to its owner's definition.
+        let Some(definition) = import.re_exported_kinds.get(suffix).or_else(|| import.definitions.get(suffix)) else {
             let reason = removed_kind_reason(Some(&import.document), suffix);
             return Err(KernelError::undefined_kind(undeclared_kind_message(kind, &import.name, suffix, reason.as_deref())));
         };
@@ -100,6 +105,15 @@ impl ModuleContext {
         }
 
         Ok(Rc::clone(definition))
+    }
+
+    /// The owner's definition of the kind this module exports as `name` — its own or one it
+    /// re-exports — or `None` when it exports none by that name.
+    pub fn exported_kind(&self, name: &str) -> Option<Rc<Definition>> {
+        if self.exported_kinds.as_ref().is_some_and(|exported| !exported.contains(name)) {
+            return None;
+        }
+        self.re_exported_kinds.get(name).or_else(|| self.definitions.get(name)).cloned()
     }
 
     /// The instance an importer reaches as `!ref <Alias>.<name>`, gated by

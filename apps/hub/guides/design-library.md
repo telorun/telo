@@ -50,15 +50,15 @@ Choose by who configures it:
 | Exactly one may exist | the instance, and not the kind |
 
 **One import instead of two.** A library that configures a backend and
-exports the instance leaves its importer one import and no backend choice.
-A **backend** module re-exports its contracts — each module declaring an
-abstract one of its kinds `extends` — so configuring it is one import too:
-every concrete kind of a contract with a reference slot for a kind the
-backend declares (`exports.kinds: [Sql.Query]`), every shape their inputs or
-outputs name and every instance the contract exports (`exports.resources`).
-Never re-export an abstract, an in-memory variant, a utility with no slot for
-the backend, or another backend's kinds; import each contract you re-export
-directly; a shared half (`<name>-sql`) re-exports nothing.
+exports the instance leaves its importer one import and no backend choice. A
+**backend** marks the import of each contract it implements (a module
+declaring an abstract one of its kinds `extends`) `reexport: true`:
+`imports: { Sql: { source: ../sql, reexport: true } }`. Every load then
+re-exports the contract's selection, the concrete kinds that operate on,
+vary or zone-join a kind you declare (`Sql.Query`) and the shapes they name;
+nothing is hand-listed. A name an own kind or another marked import already
+exports is `EXPORT_KIND_DUPLICATE` at that import. A shared half
+(`<name>-sql`) marks nothing.
 
 **A stack of services** whose resources importers reference (a store, a
 server's address): export them and one `Telo.Target` naming the services in
@@ -134,7 +134,7 @@ or runnable, `when` filters on `event`, omitted `inputs` is `{}`, and
 kind: Domain.Handler
 metadata: { name: queueWelcomeEmail }
 event: !ref Iam.UserCreated
-invoke: { kind: QueueSql.Enqueue, queue: !ref welcomeEmails }
+invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref welcomeEmails }
 inputs:
   id: !interpolate "welcome-${{ event.userId }}"
   message: { email: !cel "event.email" }
@@ -613,7 +613,6 @@ imports:
   Orders:
     source: ../
     resources: { connection: !ref db }
-  Sql: oci://ghcr.io/telorun/sql@<version>#<pin>
   SQLite: oci://ghcr.io/telorun/sqlite@<version>#<pin>
   Assert: oci://ghcr.io/telorun/assert@<version>#<pin>
 targets:
@@ -627,7 +626,7 @@ kind: Telo.Sequence
 metadata: { name: placesAnOrder }
 steps:
   - name: schema
-    invoke: { kind: Sql.Command, connection: !ref db }
+    invoke: { kind: SQLite.Command, connection: !ref db }
     inputs: { sql: "CREATE TABLE orders (id text PRIMARY KEY, sku text NOT NULL)" }
   - name: place
     invoke: !ref Orders.placeOrder

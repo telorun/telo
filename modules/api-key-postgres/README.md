@@ -51,7 +51,7 @@ metadata: { name: apiKeys }
 sources: [!ref keyStore]
 ```
 
-Import this module under an alias other than `ApiKey`, which is the `api-key` module's own name. Issue, list, revoke and rotate keys with `ApiKey.Issue`, `ApiKey.List`, `ApiKey.Revoke` and `ApiKey.Rotate` naming the store.
+Import this module under an alias other than `ApiKey`, which is the `api-key` module's own name. Issue, list, revoke and rotate keys with `Keys.Issue`, `Keys.List`, `Keys.Revoke` and `Keys.Rotate` naming the store: this module re-exports them from `api-key`, so only the `ApiKey.Verifier` needs that import.
 
 ## Docs
 

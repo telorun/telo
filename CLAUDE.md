@@ -186,7 +186,7 @@ Loaded **only** as an imported dependency.
 - **Every inbound source takes a kernel hold while armed**, in `run()`; the app exits at zero holds.
 - **`inputs`/`outputs` are VALUES; `inputType`/`outputType` are SCHEMAS.** A contract resolves to the nearest along `extends` and replaces rather than merges. `throws:` is the contract's third part. A failure carries `message` (developer) and `displayMessage` (shown to a person). Spec `kernel/specs/invocation-contract.md`.
 - `ERR_DURABLE_SUSPENDED` is a signal, not an error: everything that catches rethrows it, as it does a cancellation.
-- **One import instead of two**: a backend re-exports the kinds, shapes and instances of each contract it implements, so configuring it takes one import (`modules/CLAUDE.md`); a library that owns the wiring exports **instances** (`exports.resources`), and one that runs services exports a `Telo.Target` naming them, so an application starts the stack with one `targets:` entry.
+- **One import instead of two**: a backend marks the imports of its contracts `reexport: true` (`imports: { Sql: { source: ../sql, reexport: true } }`), and every load re-exports the contract's *selection* — the kinds that operate on, vary or zone-join a kind the library declares, plus the shapes they name — so configuring it takes one import and each operation is written under its alias (`modules/CLAUDE.md`, `analyzer/nodejs/CLAUDE.md`); a library that owns the wiring exports **instances** (`exports.resources`), and one that runs services exports a `Telo.Target` naming them, so an application starts the stack with one `targets:` entry.
 
 ## x-telo-* Schema Annotations
 

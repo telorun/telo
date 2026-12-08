@@ -20,6 +20,7 @@ import { answeringInOrder, NO_SHAPE_READS, resolveJudgement } from "./schema-jud
 import type { DeclarationRequests } from "./declaration-requests.js";
 import { parseKeys, pathText } from "./template-expansion.js";
 import { ownValuePositions } from "./own-value-positions.js";
+import { printKind, printWrittenKind, quoteKind, type KindSpeller } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -132,12 +133,18 @@ function walkSlots(
 export function validateNestedInline(
   inline: Record<string, any>,
   path: string,
-  at: { readonly resource: { kind: string; name: string }; readonly filePath: string | undefined },
+  at: {
+    readonly resource: { kind: string; name: string };
+    readonly filePath: string | undefined;
+    /** The scope the declaration is written in, which spells its kinds. */
+    readonly scope: KindSpeller;
+  },
   lookupDefinition: InlineDefinitionLookup,
   types: DeclarationRequests,
   implementationsOf: (canonicalKind: string) => string[],
 ): Judgement<AnalysisDiagnostic[]> {
-  const { resource, filePath } = at;
+  const { resource, filePath, scope } = at;
+  const label = `${printWrittenKind(resource.kind, scope)}/${resource.name}`;
 
   function validateInline(inline: Record<string, any>, path: string): Judgement<AnalysisDiagnostic[]> {
     const kind = inline.kind as string;
@@ -150,7 +157,7 @@ export function validateNestedInline(
           severity: DiagnosticSeverity.Error,
           code: "UNDEFINED_KIND",
           source: SOURCE,
-          message: `${resource.kind}/${resource.name}: inline ${kind} at '${path}': No Telo.Definition found for kind '${kind}'.`,
+          message: `${label}: inline ${kind} at '${path}': No Telo.Definition found for kind '${kind}'.`,
           data: { resource, filePath, path: `${path}.kind` },
         },
       ];
@@ -166,7 +173,7 @@ export function validateNestedInline(
           severity: DiagnosticSeverity.Error,
           code: "ABSTRACT_KIND_INSTANTIATED",
           source: SOURCE,
-          message: `${resource.kind}/${resource.name}: inline ${kind} at '${path}': ${abstractKindMessage(kind, implementationsOf(canonical))}`,
+          message: `${label}: inline ${printKind(canonical, scope, kind)} at '${path}': ${abstractKindMessage(quoteKind(canonical, scope, kind), implementationsOf(canonical))}`,
           data: { resource, filePath, path: `${path}.kind` },
         },
       ];
@@ -228,7 +235,7 @@ export function validateNestedInline(
               severity: DiagnosticSeverity.Error,
               code: SCHEMA_NESTING_EXCEEDED,
               source: SOURCE,
-              message: schemaNestingExceededMessage(`${resource.kind}/${resource.name}`, `the inline ${kind} at '${place}'`, unfinished),
+              message: schemaNestingExceededMessage(label, `the inline ${printWrittenKind(kind, scope)} at '${place}'`, unfinished),
               data: { resource, filePath, path: place },
             },
             place,
@@ -243,7 +250,7 @@ export function validateNestedInline(
               severity: DiagnosticSeverity.Error,
               code: "SCHEMA_VIOLATION",
               source: SOURCE,
-              message: `${resource.kind}/${resource.name}: inline ${kind} at '${path}': ${issue.message}`,
+              message: `${label}: inline ${printWrittenKind(kind, scope)} at '${path}': ${issue.message}`,
               data: { resource, filePath, path: issue.path ? `${path}.${issue.path}` : path },
             },
             [

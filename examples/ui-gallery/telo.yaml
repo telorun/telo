@@ -15,7 +15,6 @@ lang: en
 imports:
   Http: ../../modules/http-server
   HttpDispatch: ../../modules/http-dispatch
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Crud: ../../modules/crud
   CrudUi: ../../modules/crud-ui
@@ -969,7 +968,7 @@ inputType:
     properties: { token: { type: string, x-telo-sensitive: true } }
 steps:
   - name: session
-    invoke: { kind: Sql.Query, connection: !ref db }
+    invoke: { kind: SQLite.Query, connection: !ref db }
     inputs:
       sql: !sql "SELECT token FROM sessions WHERE token = ${{ inputs.token }}"
   - name: open

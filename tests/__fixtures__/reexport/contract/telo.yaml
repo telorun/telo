@@ -1,0 +1,42 @@
+# The contract: a store abstract, the operation taking one and the shapes it reads.
+kind: Telo.Library
+metadata:
+  name: AcmeStore
+  version: 1.0.0
+  description: Fixture contract declaring a store abstract, the operation taking one and its input shape.
+exports: { kinds: [Store, Put], resources: [Item] }
+---
+kind: Telo.Abstract
+metadata: { name: Store, description: A place items are kept. }
+capability: Telo.Invocable
+---
+kind: Telo.Definition
+metadata: { name: Put, description: Stores an item; returns that it was stored. }
+capability: Telo.Invocable
+inputType: !ref Item
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: stored }, value: { stored: true } }
+invoke: !ref stored
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties:
+    name: { type: string }
+    tags: { type: array, items: !ref Tag }
+---
+kind: Telo.JsonSchema
+metadata: { name: Tag }
+schema:
+  type: object
+  additionalProperties: false
+  required: [label]
+  properties: { label: { type: string } }

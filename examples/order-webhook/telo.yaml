@@ -20,7 +20,6 @@ imports:
   AuthSignature: ../../modules/auth-signature
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
-  Sql: ../../modules/sql
   SQLite: ../../modules/sqlite
   Idempotency: ../../modules/idempotency
   KvStore: ../../modules/kv-store-memory
@@ -73,11 +72,11 @@ tables:
       status: { type: integer, nullable: false }
       state: { type: text, nullable: false }
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref db
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: query }
 connection: !ref db
 ---

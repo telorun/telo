@@ -5,7 +5,7 @@ sidebar_label: Graph layers — current (PostgreSQL)
 
 # `GraphLayersCurrentPostgres`
 
-> Examples assume this module is imported under alias `Layers` and `postgres` under `Postgres`.
+> Examples assume this module is imported under alias `Layers` and `postgres` under `Postgres`. The `graph` and `graph-layers` operations are re-exported, so they are written under `Layers` with no import of either.
 
 ## Declaring storage
 

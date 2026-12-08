@@ -61,7 +61,7 @@ describe("withheld context nodes", () => {
       (f) => !f.includes("Telo.Definition/Screen"),
     );
     expect(consumer).toEqual([
-      "CEL_UNKNOWN_FIELD link: Acme.Screen/misspelt: 'link' is forwarded into the Self.Listing entry 'forwarded' as 'press.href', which checks it as its own field — !cel: 'row.nope' is not defined (available: id)",
+      "CEL_UNKNOWN_FIELD link: Acme.Screen/misspelt: 'link' is forwarded into the Acme.Listing entry 'forwarded' as 'press.href', which checks it as its own field — !cel: 'row.nope' is not defined (available: id)",
     ]);
   }, 120_000);
 

@@ -1,0 +1,28 @@
+# Imports the journal and the connection it configures: the workflow, the wait
+# and the result are written under the journal's alias.
+kind: Telo.Application
+metadata: { name: DurableJournalPostgresOneImport, version: 1.0.0 }
+imports: { Durable: ../.., Postgres: ../../../postgres }
+needs: { databaseAccess: { kind: Postgres.DatabaseAccess } }
+targets:
+  - name: start
+    invoke: !ref nap
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref databaseAccess
+---
+kind: Durable.Journal
+metadata: { name: journal }
+connection: !ref db
+---
+kind: Durable.Workflow
+metadata: { name: nap }
+journal: !ref journal
+runId: nap
+steps:
+  - { name: pause, invoke: { kind: Durable.Sleep, for: 1s } }
+---
+kind: Durable.Result
+metadata: { name: outcome }
+journal: !ref journal

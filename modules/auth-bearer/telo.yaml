@@ -12,10 +12,8 @@ metadata:
     constrained tokens bound to a DPoP key or client certificate, and maps
     claims to the caller's scopes and roles. A bad token is refused with a
     challenge.
-requires:
-  # 0.129.0 first reads a bounded `Telo.Duration` (`exclusiveMinimum: 0s`).
-  telo: ">=0.144.0"
-imports: { Auth: ../auth, Jose: ../jose, KvStore: ../kv-store, Cache: ../cache, Http: ../http-client }
+requires: { telo: ">=unreleased" }
+imports: { Auth: { source: ../auth, reexport: true }, Jose: ../jose, KvStore: ../kv-store, Cache: ../cache, Http: ../http-client }
 exports: { kinds: [AccessTokenVerifier, Jwt, Introspection, Revoke] }
 ---
 # Settings every access-token verifier shares. Normative: docs/*.md.

@@ -10,10 +10,7 @@ requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.128.0"
-imports:
-  Sql: ../../modules/sql
-  SQLite: ../../modules/sqlite
-  Console: ../../modules/console
+imports: { SQLite: ../../modules/sqlite, Console: ../../modules/console }
 targets:
   - !ref appSchema
   - !ref report
@@ -62,7 +59,7 @@ metadata: { name: report }
 steps:
   - name: rows
     invoke:
-      kind: Sql.Query
+      kind: SQLite.Query
       connection: !ref db
     inputs:
       sql: "SELECT id, email, plan, signup_notes FROM accounts ORDER BY id"

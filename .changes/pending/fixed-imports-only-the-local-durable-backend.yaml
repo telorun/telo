@@ -1,0 +1,3 @@
+units:
+  blueprints/approval-app: Fixed
+body: Imports only the local durable backend and writes the await kind under its alias.

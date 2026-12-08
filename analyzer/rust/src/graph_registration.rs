@@ -3,11 +3,13 @@
 //! library migration stage between registration and flatten — here a graph never reaches
 //! analysis with one pending, since the hosts refuse an import reaching a library whose
 //! migration may apply (`library_migrations`) — and flattens the graph over the plane, which
-//! is owed to `3b-7` with the rest of the flatten.
+//! is owed to `3b-7` with the rest of the flatten. Like Node's, the registration carries the
+//! entry library's re-export duplicates (`reexport_selection`), read off the graph.
 
 use crate::definition_registration::{register_definitions, DefinitionRegistration};
 use crate::flatten_for_analyzer::{declaration_plane_of, DeclarationPlane};
 use crate::loaded_types::LoadedGraph;
+use crate::reexport_selection::reexport_duplicate_diagnostics;
 
 /// A loaded graph's declaration plane, and its registration.
 pub struct RegisteredGraph<'g> {
@@ -17,6 +19,7 @@ pub struct RegisteredGraph<'g> {
 
 pub fn register_loaded_graph(graph: &LoadedGraph) -> RegisteredGraph<'_> {
     let plane = declaration_plane_of(graph);
-    let registration = register_definitions(&plane.manifests);
+    let mut registration = register_definitions(&plane.manifests);
+    registration.reexport_duplicates = reexport_duplicate_diagnostics(graph, graph.entry());
     RegisteredGraph { registration, plane }
 }

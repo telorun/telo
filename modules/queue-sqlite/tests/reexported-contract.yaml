@@ -1,0 +1,55 @@
+# An application importing the SQLite queue alone writes the queue contract's and
+# the transactional operations' kinds under its alias: Enqueue outside a
+# transaction, TransactionalEnqueue inside one.
+kind: Telo.Application
+metadata: { name: QueueSqliteReexportedContract, version: 1.0.0 }
+imports: { Queue: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref appSchema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: messages }
+table: queue_messages
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref messages]
+---
+kind: Queue.Queue
+metadata: { name: jobs }
+connection: !ref db
+schema: !ref appSchema
+table: !ref messages
+name: jobs
+retention: 1h
+messageType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { n: { type: integer } } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: outside
+    invoke: { kind: Queue.Enqueue, queue: !ref jobs }
+    inputs: { id: outside, message: { n: 1 } }
+  - name: inside
+    invoke:
+      kind: SQLite.Transaction
+      connection: !ref db
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - name: enqueue
+            invoke: { kind: Queue.TransactionalEnqueue, queue: !ref jobs }
+            inputs: { id: inside, message: { n: 2 } }
+  - name: stats
+    invoke: { kind: Queue.Stats, queue: !ref jobs }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.stats.result.pending"
+      expected: 2

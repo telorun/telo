@@ -404,7 +404,7 @@ fn reports_a_published_library_error_as_a_warning_at_the_import_reaching_it() {
         (json!("telo.yaml"), json!(5), json!("warning"), json!("INVALID_REFERENCE_FORM"), json!("imports.Lib"))
     );
     assert!(
-        found["message"].as_str().unwrap().starts_with("Imported library 'Lib', reached through import 'Lib': Self.Router/router: "),
+        found["message"].as_str().unwrap().starts_with("Imported library 'Lib', reached through import 'Lib': Self.Router (Lib.Router)/router: "),
         "{found}"
     );
 }

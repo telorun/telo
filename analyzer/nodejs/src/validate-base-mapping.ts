@@ -8,6 +8,7 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import { effectiveAuthorSchema, resolveParent, type DefResolver } from "./extends-resolution.js";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -66,7 +67,7 @@ export function validateBaseMapping(
 
     const filePath = (m.metadata as { source?: string } | undefined)?.source;
     const resource = { kind: m.kind, name };
-    const label = `${m.kind}/${name}`;
+    const label = `${printedKindOf(m)}/${name}`;
     checkObject(base as Record<string, unknown>, parentSchema, "base", [], {
       diagnostics,
       registry,

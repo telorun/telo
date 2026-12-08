@@ -44,6 +44,7 @@ import {
 } from "./alias-resolver.js";
 import { AnalysisRegistry } from "./analysis-registry.js";
 import { registerDefinitions, type DefinitionRegistration } from "./definition-registration.js";
+import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKind, quoteKindFor, quoteWrittenKind, quotedKindOf, withKindScopes } from "./kind-spelling.js";
 import { BUILTIN_VOCABULARY_KIND, BUILTIN_VOCABULARY_NOT_A_MODULE } from "./builtin-vocabulary.js";
 import {
   buildCelEnvironment,
@@ -572,6 +573,7 @@ import { libraryBrowserExportFindings, libraryTextKeyPlacementFindings } from ".
 import { kindAnnotationFindings } from "./kind-annotation-findings.js";
 import { kindDocumentProblemDiagnostic, writtenKindDocumentProblem } from "./kind-document-problem.js";
 import { libraryBlockDiagnostics } from "./validate-library-blocks.js";
+import { applicationReexportDiagnostics } from "./reexport-selection.js";
 import { validateLibraryBrowserExports } from "./validate-library-browser-exports.js";
 import { validateLibraryScopedKindDocuments, validateScopedKindMembers, type KindDocumentKind } from "./validate-scoped-kind-documents.js";
 import { importAnchoredDiagnostic, importReach, type ImportReach } from "./reaching-import.js";
@@ -592,7 +594,7 @@ import {
   type JudgedLoad,
 } from "./declaration-judgement.js";
 import { withJudgementValidators } from "./validator-cache.js";
-import { isForwardedDeclaration, isForwardedExport } from "./forwarded-declaration.js";
+import { isForwardedDeclaration, isForwardedExport, isReExportedCopy } from "./forwarded-declaration.js";
 import { validateThrowsCoverage } from "./validate-throws-coverage.js";
 import { readStepSlot } from "./step-slot.js";
 import { carvedResult } from "./step-result-inference.js";
@@ -2310,7 +2312,7 @@ function declarationKindFindings(world: OwnCheckWorld, m: ResourceManifest, decl
         code: "KIND_NOT_EXPORTED",
         source: SOURCE,
         message:
-          `Kind '${m.kind}' is not exported by module '${declared.module}'. ` +
+          `Kind ${quoteKind(`${declared.module}.${m.kind.slice(m.kind.indexOf(".") + 1)}`, undefined, m.kind)} is not exported by module '${declared.module}'. ` +
           `Add '${m.kind.slice(m.kind.indexOf(".") + 1)}' to that module's exports.kinds ` +
           `to make it importable. Exported kinds: ${declared.exported.join(", ") || "(none)"}.`,
         data: { resource, filePath, path: "kind" },
@@ -2405,7 +2407,7 @@ function declarationKindFindings(world: OwnCheckWorld, m: ResourceManifest, decl
       // reason there are none.
       const canonical = declared.resolvedKind ?? m.kind;
       const impls = userFacingImplementationsOf(canonical, declared.scopeResolver ?? aliases, defs);
-      const kindInfo = canonical !== m.kind ? `'${m.kind}' (resolved to '${canonical}')` : `'${m.kind}'`;
+      const kindInfo = quoteKind(canonical, undefined, m.kind);
       const hint = impls.length
         ? `instantiate a concrete implementation: ${impls.join(", ")}`
         : "no concrete implementations are registered — import a module that provides one";
@@ -2428,12 +2430,12 @@ function declarationKindFindings(world: OwnCheckWorld, m: ResourceManifest, decl
       const { definition, ownModule } = declared;
       const deprecation = readDeprecation(definition.metadata);
       if (!deprecation || (ownModule && !rootModules.has(ownModule))) return [];
-      // Quoted CANONICALLY, not verbatim: `Self.Thing` is how the declaring
-      // library names its own kind and means nothing where the warning lands.
+      // Resolved in the declaring library's scope, then spelled for the file the
+      // warning lands in: `Self.Thing` means nothing there.
       const declaringScope =
         scopeResolverForModule((definition.metadata as { module?: string } | undefined)?.module, rootModules, aliasesByModule) ?? aliases;
       const replacement = deprecation.replacedBy
-        ? (declaringScope.resolveKind(deprecation.replacedBy) ?? deprecation.replacedBy)
+        ? quoteKindFor(m, declaringScope.resolveKind(deprecation.replacedBy) ?? deprecation.replacedBy)
         : undefined;
       return found({
         severity: DiagnosticSeverity.Warning,
@@ -2443,13 +2445,24 @@ function declarationKindFindings(world: OwnCheckWorld, m: ResourceManifest, decl
         // dealt with, the tag says what it is, and an editor strikes the kind
         // through on the strength of the second.
         tags: [DiagnosticTag.Deprecated],
-        message: `Kind '${m.kind}' is deprecated: ${deprecation.reason}` + (replacement ? ` Use '${replacement}' instead.` : ""),
+        message: `Kind ${quotedKindOf(m)} is deprecated: ${deprecation.reason}` + (replacement ? ` Use ${replacement} instead.` : ""),
         data: { resource, filePath, path: "kind" },
       });
     }
     default:
       return [];
   }
+}
+
+/** The alias tables a load-time pass over `manifests` spells kinds in: the
+ *  registry's, the modules `manifests` declare being its roots. */
+function registryKindScopes(registry: AnalysisRegistry, manifests: readonly ResourceManifest[]): KindScopes {
+  const ctx = registry._context();
+  return {
+    aliases: ctx.aliases ?? new AliasResolver(),
+    aliasesByModule: ctx.aliasesByModule ?? new Map(),
+    rootModules: new Set(manifests.filter((m) => isModuleKind(m.kind)).map((m) => m.metadata?.name as string)),
+  };
 }
 
 /** A finding judged at the place it is reported. */
@@ -2471,7 +2484,7 @@ function relationFindingAt(
     severity: warning ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
     code,
     source: SOURCE,
-    message: `${identity.kind}/${name}: ${message}`,
+    message: `${printedKindOf(identity)}/${name}: ${message}`,
     data: {
       resource: { kind: identity.kind, name },
       filePath: identity.metadata.source as string | undefined,
@@ -2494,7 +2507,7 @@ function nestingFindingAt(
     severity: DiagnosticSeverity.Error,
     code: SCHEMA_NESTING_EXCEEDED,
     source: SOURCE,
-    message: schemaNestingExceededMessage(`${identity.kind}/${name}`, place, unfinished),
+    message: schemaNestingExceededMessage(`${printedKindOf(identity)}/${name}`, place, unfinished),
     data: { resource: { kind: identity.kind, name }, filePath: identity.metadata.source as string | undefined, path },
   };
   return { diagnostic: path ? withQuotedPath(diagnostic, path) : diagnostic, judgedAt: path };
@@ -3624,7 +3637,7 @@ function bodyFinding(
     severity: DiagnosticSeverity.Error,
     code,
     source: SOURCE,
-    message: `${identity.kind}/${String(identity.metadata.name)}: ${message}`,
+    message: `${printedKindOf(identity)}/${String(identity.metadata.name)}: ${message}`,
     data: {
       resource: { kind: identity.kind, name: identity.metadata.name as string },
       filePath: identity.metadata.source as string | undefined,
@@ -3772,7 +3785,7 @@ function bodyReferenceChecks(
   const kinds = [...new Set(site.refs.flatMap((ref) => ref.slot.kinds))];
   const slots = referenceSiteScopeOf(door).callableSlots;
   return mapJudgement(
-    joinJudgements(referents.map(({ referent, scope }) => referentKindErrors(referent, value.source, kinds, door.defs as DefinitionRegistry, scope, slots))),
+    joinJudgements(referents.map(({ referent, scope }) => referentKindErrors(referent, value.source, kinds, door.defs as DefinitionRegistry, scope, slots, moduleAliasScope(identity.metadata, door.aliases, door.aliasesByModule)))),
     (verdicts) => [
       ...unknown,
       ...verdicts
@@ -5101,7 +5114,7 @@ function templateTargetChecks(
         relationFindingAt(
           identity,
           "TEMPLATE_TARGET_MISMATCH",
-          `${path} does not satisfy ${targetKind}'s contract: ${issue.message}`,
+          `${path} does not satisfy ${printWrittenKind(targetKind, kindScopeOf(identity))}'s contract: ${issue.message}`,
           issue.path ? `${path}.${issue.path}` : path,
           false,
           { text: path, mark: "" },
@@ -5169,7 +5182,7 @@ function templateSpliceChecks(instance: RelationInstance, { identity, value, doo
           severity: DiagnosticSeverity.Error,
           code: SCHEMA_NESTING_EXCEEDED,
           source: SOURCE,
-          message: schemaNestingExceededMessage(`${identity.kind}/${name}`, `the value a '...' splice emits at '${path}'`, unfinished),
+          message: schemaNestingExceededMessage(`${printedKindOf(identity)}/${name}`, `the value a '...' splice emits at '${path}'`, unfinished),
           data: { resource: { kind: identity.kind, name }, filePath: identity.metadata.source as string | undefined, path },
         };
         return [{ diagnostic, judgedAt: path }];
@@ -5211,7 +5224,7 @@ function templateEntryFindings(instance: RelationInstance, { identity, value, do
   const name = identity.metadata.name as string;
   const cover = isEntryIdentity(identity, door.rootModules) ? {} : { [DEFINITION_COVER_ONLY]: true };
   const checks = templateEntryChecks(
-    `${identity.kind}/${name}`,
+    `${printedKindOf(identity)}/${name}`,
     entry,
     pathText(instance.anchor),
     definition,
@@ -5410,16 +5423,16 @@ function callInputFinding(m: ResourceManifest, issue: StepInputIssue): OwnFindin
         source: SOURCE,
         message:
           issue.whole
-            ? `${m.kind}/${name}: ${issue.message}`
+            ? `${printedKindOf(m)}/${name}: ${issue.message}`
             : issue.code === "LIVE_VALUE_RETRIED"
-            ? `${m.kind}/${name}: at '${issue.path}', ${issue.message}`
+            ? `${printedKindOf(m)}/${name}: at '${issue.path}', ${issue.message}`
             : issue.unfinished
-              ? schemaNestingExceededMessage(`${m.kind}/${name}`, `the inputs at '${issue.path}'`, issue.unfinished)
+              ? schemaNestingExceededMessage(`${printedKindOf(m)}/${name}`, `the inputs at '${issue.path}'`, issue.unfinished)
             : issue.omitted
-              ? `${m.kind}/${name}: the call at '${issue.path}' writes no 'inputs:', so ${issue.targetLabel} is sent ` +
+              ? `${printedKindOf(m)}/${name}: the call at '${issue.path}' writes no 'inputs:', so ${issue.targetLabel} is sent ` +
                 `the default ${JSON.stringify(issue.omitted.default)} its argument map declares, which does not satisfy ` +
                 `its declared inputType: ${issue.message}. Write 'inputs:' at '${issue.omitted.inputsPath}' with the arguments it needs.`
-              : `${m.kind}/${name}: inputs at '${issue.path}' do not satisfy ${issue.targetLabel}'s declared inputType: ${issue.message}`,
+              : `${printedKindOf(m)}/${name}: inputs at '${issue.path}' do not satisfy ${issue.targetLabel}'s declared inputType: ${issue.message}`,
         data: {
           resource: { kind: m.kind, name: name ?? "" },
           filePath: (m.metadata as { source?: string } | undefined)?.source,
@@ -5481,7 +5494,7 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
         severity: DiagnosticSeverity.Error,
         code: "BINDING_FIELD_AMBIGUOUS",
         source: SOURCE,
-        message: `${m.kind}/${bindingsName}: the kind's schema points '${BINDINGS_ANNOTATION}' at more than one field (${celBindingSites.fields.join(", ")}). Every annotated context must name the same bindings field.`,
+        message: `${printedKindOf(m)}/${bindingsName}: the kind's schema points '${BINDINGS_ANNOTATION}' at more than one field (${celBindingSites.fields.join(", ")}). Every annotated context must name the same bindings field.`,
         data: { resource: resourceRef, filePath: bindingsFile, path: celBindingSites.field },
       });
     }
@@ -5495,7 +5508,7 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
           severity: DiagnosticSeverity.Error,
           code: "BINDING_CYCLE",
           source: SOURCE,
-          message: `${m.kind}/${bindingsName}: '${celBindingSites.field}' has a cycle — ${cycle.join(" → ")}. A binding is resolved from the ones it references, so it cannot reference itself, directly or through others.`,
+          message: `${printedKindOf(m)}/${bindingsName}: '${celBindingSites.field}' has a cycle — ${cycle.join(" → ")}. A binding is resolved from the ones it references, so it cannot reference itself, directly or through others.`,
           data: {
             resource: resourceRef,
             filePath: bindingsFile,
@@ -5532,10 +5545,10 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
             code: "BINDING_NAME_RESERVED",
             source: SOURCE,
             message: shadows
-              ? `${m.kind}/${bindingsName}: binding '${name}' shadows a variable already in scope here (${[...inScope].sort().join(", ")}). Rename the binding — a scope variable always wins, so this one would never be read.`
+              ? `${printedKindOf(m)}/${bindingsName}: binding '${name}' shadows a variable already in scope here (${[...inScope].sort().join(", ")}). Rename the binding — a scope variable always wins, so this one would never be read.`
               : namesModule
-                ? `${m.kind}/${bindingsName}: binding '${name}' names a module here (an imports: alias, Self, or this module's own name), so a call written '${name}.f(…)' resolves to that module's function. Rename the binding.`
-                : `${m.kind}/${bindingsName}: binding '${name}' is a CEL keyword, so no expression can read it as a reference. Rename the binding.`,
+                ? `${printedKindOf(m)}/${bindingsName}: binding '${name}' names a module here (an imports: alias, Self, or this module's own name), so a call written '${name}.f(…)' resolves to that module's function. Rename the binding.`
+                : `${printedKindOf(m)}/${bindingsName}: binding '${name}' is a CEL keyword, so no expression can read it as a reference. Rename the binding.`,
             data: {
               resource: resourceRef,
               filePath: bindingsFile,
@@ -5554,7 +5567,7 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
           severity: violation.severity,
           code: violation.code,
           source: SOURCE,
-          message: `${m.kind}/${bindingsName}: ${violation.message}`,
+          message: `${printedKindOf(m)}/${bindingsName}: ${violation.message}`,
           data: {
             resource: resourceRef,
             filePath: bindingsFile,
@@ -6184,7 +6197,7 @@ function ownFindingAt(m: ResourceManifest, code: string, message: string, path: 
       severity: warning ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
       code,
       source: SOURCE,
-      message: `${m.kind}/${m.metadata?.name as string}: ${message}`,
+      message: `${printedKindOf(m)}/${m.metadata?.name as string}: ${message}`,
       data: {
         resource: { kind: m.kind, name: m.metadata?.name as string },
         filePath: (m.metadata as { source?: string } | undefined)?.source,
@@ -6233,6 +6246,7 @@ function nestedInlineChecks(instance: RelationInstance, { identity, value, door 
       {
         resource: { kind: identity.kind, name: identity.metadata.name as string },
         filePath: identity.metadata.source as string | undefined,
+        scope: scopeResolver ?? aliases,
       },
       lookup,
       door.requests,
@@ -6285,7 +6299,7 @@ function nestingDiagnostic(
     severity: DiagnosticSeverity.Error,
     code: SCHEMA_NESTING_EXCEEDED,
     source: SOURCE,
-    message: schemaNestingExceededMessage(`${m.kind}/${name}`, place, unfinished),
+    message: schemaNestingExceededMessage(`${printedKindOf(m)}/${name}`, place, unfinished),
     data: {
       resource: { kind: m.kind, name },
       filePath: (m.metadata as { source?: string } | undefined)?.source,
@@ -6322,7 +6336,7 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
     for (const issue of issuesOf(verdict)) {
       // `throws:` is the rule-8 pass's, which names the rule.
       if (kindDocumentFindingReportedElsewhere(issue) || /^throws(\.|$)/.test(issue.path)) continue;
-      const quoted = quotingIssue(`${m.kind}/${m.metadata?.name as string}: `, issue, issue.path);
+      const quoted = quotingIssue(`${printedKindOf(m)}/${m.metadata?.name as string}: `, issue, issue.path);
       push(
         {
           severity: DiagnosticSeverity.Error,
@@ -6367,7 +6381,7 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
         severity: DiagnosticSeverity.Error,
         code: projectionFailureCode(failure),
         source: SOURCE,
-        message: `${m.kind}/${resource.name}: ${describeProjectionFailure(failure)}`,
+        message: `${printedKindOf(m)}/${resource.name}: ${describeProjectionFailure(failure)}`,
         data: { resource, filePath, path: pointerToPath(failure.pointer) },
       });
     }
@@ -6420,7 +6434,7 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
         severity: DiagnosticSeverity.Error,
         code: "SCHEMA_NOT_SERIALIZABLE",
         source: SOURCE,
-        message: `${m.kind}/${resource.name}: ${problem.message}`,
+        message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
         data: { resource, filePath, path: pointerToPath(problem.pointer) },
       });
     }
@@ -6437,7 +6451,7 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
           severity: DiagnosticSeverity.Error,
           code: problem.code,
           source: SOURCE,
-          message: `${m.kind}/${resource.name}: ${problem.message}`,
+          message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
           data: { resource, filePath, path: problem.path },
         },
         problem.judgedAt,
@@ -6449,7 +6463,7 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
         severity: DiagnosticSeverity.Error,
         code: XPATH_PREFIX_UNDECLARED,
         source: SOURCE,
-        message: `${m.kind}/${resource.name}: ${problem.message}`,
+        message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
         data: { resource, filePath, path: problem.path },
       });
     }
@@ -6459,7 +6473,7 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
         severity: DiagnosticSeverity.Error,
         code: PROPERTY_NAME_UNDECLARED,
         source: SOURCE,
-        message: `${m.kind}/${resource.name}: ${finding.message}`,
+        message: `${printedKindOf(m)}/${resource.name}: ${finding.message}`,
         data: { resource, filePath, path: finding.path },
       });
     }
@@ -6488,11 +6502,11 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
         : [];
     const hint =
       inherited.length > 0 && parentKind
-        ? ` — ${inherited.map((f) => `'${f}'`).join(", ")} ${inherited.length > 1 ? "come" : "comes"} from '${parentKind}', which this kind extends without a 'base:' mapping, so the parent's required fields stay on this kind's author surface. Add 'base:' to set them internally; that also narrows the surface to this kind's own schema.`
+        ? ` — ${inherited.map((f) => `'${f}'`).join(", ")} ${inherited.length > 1 ? "come" : "comes"} from ${quoteKindFor(m, parentKind)}, which this kind extends without a 'base:' mapping, so the parent's required fields stay on this kind's author surface. Add 'base:' to set them internally; that also narrows the surface to this kind's own schema.`
         : "";
     // A value type admitting text refuses one that does not read under its own
     // code, the reason already in the message.
-    const label = `${m.kind}/${resource.name}: `;
+    const label = `${printedKindOf(m)}/${resource.name}: `;
     const quote = (quoted: { quotedPlace?: QuotedPlace[] }) => (quoted.quotedPlace ? { quotedPlace: quoted.quotedPlace } : {});
     const textRefusal = valueTypeRefusalCode(issue);
     if (textRefusal !== undefined) {
@@ -6523,7 +6537,7 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
             code: "HOST_PATH_UNTYPED_SOURCE",
             source: SOURCE,
             message:
-              `${m.kind}/${resource.name}: '${issue.path}' is a Telo.HostPath, but !${written.engine} ` +
+              `${printedKindOf(m)}/${resource.name}: '${issue.path}' is a Telo.HostPath, but !${written.engine} ` +
               `produces a plain string. ${HOST_PATH_SOURCES}${alsoAccepts(slotSchema)}`,
             data: { resource, filePath, path: issue.path },
           },
@@ -6846,14 +6860,14 @@ function stepInvokeFindings(holder: ResourceManifest, value: unknown, path: stri
       }
       return found(
         "UNRESOLVED_REFERENCE",
-        `${resource.kind}/${resource.name}: step invoke at '${path}' → '${refName}' is not an exported instance of module '${module ?? aliasPrefix}' (reference a declared instance, not a kind)`,
+        `${printedKindOf(holder)}/${resource.name}: step invoke at '${path}' → '${refName}' is not an exported instance of module '${module ?? aliasPrefix}' (reference a declared instance, not a kind)`,
       );
     }
     const localName = aliasPrefix === "Self" ? refName.slice(dot + 1) : refName;
     const address = addressOf(holder);
     const within = address ? scopeSiteAtPath(address, declaredScopes(defs.referenceSites(holder, aliases)), path) : undefined;
     if (sites.resolveLocal(localName, (holder.metadata as { module?: string } | undefined)?.module, within)) return [];
-    return found("UNRESOLVED_REFERENCE", `${resource.kind}/${resource.name}: step invoke at '${path}' → resource '${localName}' not found`);
+    return found("UNRESOLVED_REFERENCE", `${printedKindOf(holder)}/${resource.name}: step invoke at '${path}' → resource '${localName}' not found`);
   }
   // Resolved `{kind, name}` (or an inline `{kind, …}` definition) — the
   // instance exists. Mirror the kernel's ERR_RESOURCE_NOT_INVOKABLE, which
@@ -6866,7 +6880,7 @@ function stepInvokeFindings(holder: ResourceManifest, value: unknown, path: stri
   const capability = defs.effectiveKind(aliases.resolveKind(kind) ?? kind)?.capability;
   return found(
     "REFERENCE_KIND_MISMATCH",
-    `${resource.kind}/${resource.name}: step invoke at '${path}' → '${kind}' is a ${capability} and cannot be invoked in a step — it has no invoke or run method (runtime ERR_RESOURCE_NOT_INVOKABLE)`,
+    `${printedKindOf(holder)}/${resource.name}: step invoke at '${path}' → ${quoteWrittenKind(kind, kindScopeOf(holder))} is a ${capability} and cannot be invoked in a step — it has no invoke or run method (runtime ERR_RESOURCE_NOT_INVOKABLE)`,
   );
 }
 
@@ -7294,8 +7308,14 @@ export class StaticAnalyzer {
     const outerUnresolved = this.unresolvedReferences;
     this.order = order;
     this.unresolvedReferences = [];
+    const registered = registration.registry._context();
+    const scopes = {
+      aliases: registered.aliases!,
+      aliasesByModule: registered.aliasesByModule!,
+      rootModules: registration.rootModules as Set<string>,
+    };
     try {
-      const found = this.analyzeFindings(manifests, options, registration, zoneExportCache);
+      const found = withKindScopes(scopes, () => this.analyzeFindings(manifests, options, registration, zoneExportCache));
       return order.sort([...found, ...unreportedReferenceFindings(this.unresolvedReferences, found)]);
     } finally {
       this.order = outer;
@@ -7949,7 +7969,7 @@ export class StaticAnalyzer {
                 shapes: shapeReader!,
                 hostVersions: options?.hostVersions,
                 deadBranches: choices.unreachable,
-                duplicateAliases: registration.duplicateAliases,
+                duplicateAliases: [...registration.duplicateAliases, ...(registration.reexportDuplicates ?? [])],
                 reach: importReach(declarations, rootModules),
                 validateScopedKind: (member, kind) => validateScopedKindDocument(defs, aliases, member, kind),
               }),
@@ -9869,13 +9889,13 @@ export class StaticAnalyzer {
       const declaredScope = located?.address.scope ? located.declaration.resource.scope : undefined;
       if (declaredScope) {
         return (
-          ` — '${name}' is declared in the '${declaredScope.field}' scope of ${declaredScope.kind}/${declaredScope.name ?? "(unnamed)"}; ` +
+          ` — '${name}' is declared in the '${declaredScope.field}' scope of ${printWrittenKind(declaredScope.kind, kindScopeOf(m))}/${declaredScope.name ?? "(unnamed)"}; ` +
           "a scope member is in `resources` only where that scope's run evaluates the field " +
           "(its regions, outside compile-eval fields)."
         );
       }
       const outside = outOfReachNames(m).get(name);
-      return outside ? ` — ${outOfReachSentence(name, outside)}` : "";
+      return outside ? ` — ${outOfReachSentence(name, outside, m)}` : "";
     };
     /** Whether any declaration reports observed state: the key's class, or a
      *  refusal where the key holds none. */
@@ -11040,7 +11060,7 @@ export class StaticAnalyzer {
     // An alias repeated in one module scope is the registration's, judged once.
     if (!options?.skipValidation && !configuration?.own && !judging) {
       reportDocumentStage("importAliases", configuration !== undefined);
-      pushIn("moduleDocuments", ...registration.duplicateAliases);
+      pushIn("moduleDocuments", ...registration.duplicateAliases, ...(registration.reexportDuplicates ?? []));
     }
 
     // The names a CEL call's receiver may be, per declaring module: the module's
@@ -11111,7 +11131,7 @@ export class StaticAnalyzer {
       declaringModule: string | undefined,
       issue: CapabilityProblem,
     ): AnalysisDiagnostic => {
-      const label = `${m.kind} '${m.metadata?.name as string}'`;
+      const label = `${printedKindOf(m)} '${m.metadata?.name as string}'`;
       const written: AnalysisDiagnostic = {
         severity: DiagnosticSeverity.Error,
         code: issue.code,
@@ -11215,12 +11235,13 @@ export class StaticAnalyzer {
       );
     }
 
-    /** A named shape: a resource whose kind's capability is `Telo.Type`. */
+    /** A named shape: a resource whose kind's capability is `Telo.Type`. A
+     *  re-exported copy is none: the shape is its owner's declaration. */
     const namedShapeOf = (
       m: ResourceManifest,
     ): { ownModule: string; typeName: string; scope: AliasResolver } | undefined => {
       const ownModule = (m.metadata as { module?: string } | undefined)?.module;
-      if (!ownModule || !m.metadata?.name || typeof m.schema !== "object" || m.schema === null) {
+      if (!ownModule || isReExportedCopy(m) || !m.metadata?.name || typeof m.schema !== "object" || m.schema === null) {
         return undefined;
       }
       const scope = declaringModuleScope(ownModule, aliases, { aliasesByModule, rootModules });
@@ -12232,6 +12253,7 @@ export class StaticAnalyzer {
     if (!configuration?.own && !judging) {
       reportDocumentStage("libraryBlocks", configuration !== undefined);
       pushIn("moduleDocuments", ...libraryBlockDiagnostics(allManifests as unknown as ResourceManifest[]));
+      pushIn("moduleDocuments", ...applicationReexportDiagnostics(allManifests as unknown as ResourceManifest[]));
     }
 
     // What each resource reports while running (`status:`), and which resources
@@ -12312,13 +12334,13 @@ export class StaticAnalyzer {
       const scope = located?.address.scope ? located.declaration.resource.scope : undefined;
       if (scope) {
         return (
-          ` — '${name}' is declared in the '${scope.field}' scope of ${scope.kind}/${scope.name ?? "(unnamed)"}; ` +
+          ` — '${name}' is declared in the '${scope.field}' scope of ${printWrittenKind(scope.kind, kindScopeOf(m))}/${scope.name ?? "(unnamed)"}; ` +
           "a scope member is in `resources` only where that scope's run evaluates the field " +
           "(its regions, outside compile-eval fields)."
         );
       }
       const outside = outOfReachNames(m).get(name);
-      return outside ? ` — ${outOfReachSentence(name, outside)}` : "";
+      return outside ? ` — ${outOfReachSentence(name, outside, m)}` : "";
     };
     const reportsObservedState = [...observedState.values()].some((r) => r.status || r.reading);
     // Whether anything starts a resource is a configuration run's question.
@@ -12972,7 +12994,7 @@ export class StaticAnalyzer {
             severity: DiagnosticSeverity.Error,
             code: "CONTEXT_FILL_CYCLE",
             source: SOURCE,
-            message: `${finding.manifest.kind}/${finding.manifest.metadata?.name as string}: ${finding.message}`,
+            message: `${printedKindOf(finding.manifest)}/${finding.manifest.metadata?.name as string}: ${finding.message}`,
             data: {
               resource: { kind: finding.manifest.kind, name: finding.manifest.metadata?.name as string },
               filePath: (finding.manifest.metadata as { source?: string } | undefined)?.source,
@@ -13519,6 +13541,15 @@ export class StaticAnalyzer {
      *  a dependency's inputs its choices read. */
     related: readonly ResourceManifest[] = [],
   ): AnalysisDiagnostic[] {
+    return withKindScopes(registryKindScopes(registry, manifests), () => this.expansionRefusalsIn(manifests, registry, related));
+  }
+
+  /** {@link expansionRefusals} inside its kind scopes. */
+  private expansionRefusalsIn(
+    manifests: ResourceManifest[],
+    registry: AnalysisRegistry,
+    related: readonly ResourceManifest[],
+  ): AnalysisDiagnostic[] {
     const ctx = registry._context();
     const documents = manifests.filter(isExpansionSentinel);
     const declarations = manifests.filter((m) => !isExpansionSentinel(m));
@@ -13588,7 +13619,9 @@ export class StaticAnalyzer {
    *  as the reference it means. */
   referenceForms(manifests: ResourceManifest[], registry: AnalysisRegistry): AnalysisDiagnostic[] {
     const ctx = registry._context();
-    const found = validateReferenceForms(manifests, ctx.definitions!, ctx.aliases, ctx.aliasesByModule);
+    const found = withKindScopes(registryKindScopes(registry, manifests), () =>
+      validateReferenceForms(manifests, ctx.definitions!, ctx.aliases, ctx.aliasesByModule),
+    );
     return [...found.filter((d) => d.code === SCHEMA_NESTING_EXCEEDED), ...markerFormRefusals(found)];
   }
 
@@ -13606,8 +13639,8 @@ export class StaticAnalyzer {
       aliases: ctx.aliases,
       aliasesByModule: ctx.aliasesByModule,
     });
-    return optionalInputReferences(manifests, graph, (_module, input) => omitted.has(input)).map(
-      optionalInputReferenceMessage,
+    return withKindScopes(registryKindScopes(registry, manifests), () =>
+      optionalInputReferences(manifests, graph, (_module, input) => omitted.has(input)).map(optionalInputReferenceMessage),
     );
   }
 

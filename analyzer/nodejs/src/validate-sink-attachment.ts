@@ -5,6 +5,7 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { isScopeMemberDeclaration } from "./scope-members.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -80,7 +81,7 @@ export function sinkUnattachedDiagnostic(m: ResourceManifest, scoped: boolean): 
     code: "SINK_UNATTACHED",
     source: SOURCE,
     message:
-      `${m.kind}/${name} is a sink nothing attaches: the runtime attaches only the sinks the ` +
+      `${printedKindOf(m)}/${name} is a sink nothing attaches: the runtime attaches only the sinks the ` +
       `root Application lists in \`logging.sinks\` / \`tracing.sinks\`, so this one receives ` +
       (scoped
         ? `nothing, and a list cannot name a resource declared in a scope. Declare it at the ` +

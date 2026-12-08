@@ -4,7 +4,7 @@ Layered knowledge graphs in SQLite **edited in drafts**: several graphs kept as 
 
 ## Why use this
 
-- **Stage, then publish** — open a draft, write inside a `GraphLayers.DraftSession`, and publish everything at once or discard it. Nothing staged is visible outside the draft's sessions.
+- **Stage, then publish** — open a draft, write inside a `Layers.DraftSession`, and publish everything at once or discard it. Nothing staged is visible outside the draft's sessions.
 - **Conflicts are listed, not lost** — a draft the layer has moved under is refused, rebased, and what collides is listed in five classes to decide by side, by a side with values set on top, or by any invocable.
 - **One row of each kind per key** — a layer keeps one published row and at most one draft row per key, so a draft costs only what it changes. Only the current revision is kept.
 - **Declared storage** — every table, the two bookkeeping tables included, is a resource you declare and list in the `SQLite.Schema`. The module issues no DDL.
@@ -30,8 +30,6 @@ What it does not do: keep earlier revisions, open two drafts on one layer, or me
 imports:
   SQLite: oci://ghcr.io/telorun/sqlite@<version>
   Layers: oci://ghcr.io/telorun/graph-layers-drafts-sqlite@<version>
-  Graph: oci://ghcr.io/telorun/graph@<version>
-  GraphLayers: oci://ghcr.io/telorun/graph-layers@<version>
 ---
 kind: SQLite.Connection
 metadata: { name: db }
@@ -102,7 +100,7 @@ relationships: [!ref knows]
 layers: !ref graphLayers
 drafts: !ref graphDrafts
 ---
-kind: Graph.MergeNode
+kind: Layers.MergeNode
 metadata: { name: savePerson }
 store: !ref team
 node: !ref person
@@ -117,20 +115,20 @@ kind: Run.Sequence
 metadata: { name: addPerson }
 steps:
   - name: open
-    invoke: { kind: GraphLayers.OpenDraft, store: !ref team }
+    invoke: { kind: Layers.OpenDraft, store: !ref team }
     inputs: {}
   - name: stage
     inputs: { draft: !cel "steps.open.result.draft.id" }
     invoke:
-      kind: GraphLayers.DraftSession
+      kind: Layers.DraftSession
       store: !ref team
       inputs: { draft: !cel "inputs.draft" }
       steps:
         - name: add
-          invoke: { kind: Graph.CreateNode, store: !ref team, node: !ref person }
+          invoke: { kind: Layers.CreateNode, store: !ref team, node: !ref person }
           inputs: { key: ada, properties: { name: Ada } }
   - name: publish
-    invoke: { kind: GraphLayers.Publish, store: !ref team }
+    invoke: { kind: Layers.Publish, store: !ref team }
     inputs: { draft: !cel "steps.open.result.draft.id" }
 ```
 

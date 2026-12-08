@@ -18,7 +18,6 @@ imports:
   HttpClient: ../../../../modules/http-client
   Sse: ../../../../modules/sse-codec
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
   Assert: ../../../../modules/assert
 variables:
@@ -198,7 +197,7 @@ with:
   - kind: SQLite.Connection
     metadata: { name: agentDb }
     file: !cel "variables.scratch.joinPath('agent-state').joinPath('agent.sqlite')"
-  - kind: Sql.Query
+  - kind: SQLite.Query
     metadata: { name: agentQuery }
     connection: !ref agentDb
 steps:

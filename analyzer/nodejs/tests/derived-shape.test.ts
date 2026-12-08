@@ -130,8 +130,8 @@ model: { kind: Self.Recording, source: !ref recorder }
 fields: [n]
 `);
     expect(findings(diagnostics)).toEqual([
-      "RESOURCE_RULE_VIOLATED: Self.Form/ByReference: names a field its model does not declare.",
-      "RESOURCE_RULE_VIOLATED: Self.Form/Inline: names a field its model does not declare.",
+      "RESOURCE_RULE_VIOLATED: Self.Form (Acme.Form)/ByReference: names a field its model does not declare.",
+      "RESOURCE_RULE_VIOLATED: Self.Form (Acme.Form)/Inline: names a field its model does not declare.",
     ]);
   });
 
@@ -163,8 +163,8 @@ model: { kind: Self.Recording, source: !ref recorder }
 label: !cel "row.at.label + string(row.time)"
 `);
     expect(findings(diagnostics)).toEqual([
-      "CEL_UNKNOWN_FIELD: Self.Editor/ByReference: !cel: 'row.time' is not defined (available: at, n)",
-      "CEL_UNKNOWN_FIELD: Self.Editor/Inline: !cel: 'row.time' is not defined (available: at, n)",
+      "CEL_UNKNOWN_FIELD: Self.Editor (Acme.Editor)/ByReference: !cel: 'row.time' is not defined (available: at, n)",
+      "CEL_UNKNOWN_FIELD: Self.Editor (Acme.Editor)/Inline: !cel: 'row.time' is not defined (available: at, n)",
     ]);
   });
 

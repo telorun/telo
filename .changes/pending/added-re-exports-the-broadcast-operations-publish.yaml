@@ -1,0 +1,4 @@
+units:
+  modules/broadcast-postgres: Added
+body: Re-exports the broadcast operations (Publish, Subscription), so an application
+  imports this module alone and writes them under its alias.

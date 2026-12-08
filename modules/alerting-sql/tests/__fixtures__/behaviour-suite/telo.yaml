@@ -344,7 +344,7 @@ invoke:
       inputs:
         sql: !sql "INSERT INTO alerting_fired (name) VALUES (${{ inputs.labels.alertname }})"
     - name: announce
-      invoke: { kind: QueueSql.Enqueue, queue: !ref outbox }
+      invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref outbox }
       inputs:
         id: !cel "inputs.labels.alertname"
         message: { name: !cel "inputs.labels.alertname" }

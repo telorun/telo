@@ -2,6 +2,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { interpolationShape, isTaggedSentinel } from "@telorun/templating";
 import type { ModuleDocuments } from "./module-documents.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -55,7 +56,7 @@ export function untaggedInterpolationInManifests(
         severity: DiagnosticSeverity.Error,
         code: "UNTAGGED_INTERPOLATION",
         source: SOURCE,
-        message: `${manifest.kind}/${name}: ${untaggedInterpolationMessage(path)}`,
+        message: `${printedKindOf(manifest)}/${name}: ${untaggedInterpolationMessage(path)}`,
         data: {
           resource: { kind: manifest.kind, name },
           filePath: typeof metadata.source === "string" ? metadata.source : undefined,
@@ -79,7 +80,7 @@ export function untaggedInterpolationInLibraries(
     const sites: string[] = [];
     for (const manifest of library.manifests) {
       const name = String((manifest.metadata as { name?: unknown } | undefined)?.name ?? "");
-      walk(manifest, "", (path) => sites.push(`${manifest.kind}/${name} '${path}'`));
+      walk(manifest, "", (path) => sites.push(`${printedKindOf(manifest)}/${name} '${path}'`));
     }
     if (sites.length === 0) continue;
     const message =

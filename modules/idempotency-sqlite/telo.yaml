@@ -10,11 +10,11 @@ metadata:
     retried or redelivered operation's writes happen once per key. A key commits
     or rolls back with the caller's transaction, is remembered for a retention
     window and is removed in the background after it.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "Before 0.129.0, the table kind's duplicate-name rule binds `coReferrers:`, which an older analyzer evaluates unbound and reports as a defect in this module."
-imports: { IdempotencySql: ../idempotency-sql, SQLite: ../sqlite }
+imports: { IdempotencySql: { source: ../idempotency-sql, reexport: true }, SQLite: ../sqlite }
 exports: { kinds: [Table, Ledger] }
 ---
 # IdempotencySqlite.Table — a `SQLite.Table` holding the keys of every ledger

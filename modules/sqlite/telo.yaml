@@ -12,8 +12,8 @@ metadata:
     embedded storage.
 requires:
   # Measured floor; the history of what raised it is in docs/design-notes.md.
-  telo: ">=0.138.0"
-imports: { Sql: ../sql }
+  telo: ">=unreleased"
+imports: { Sql: { source: ../sql, reexport: true } }
 exports: { kinds: [Connection, Table, Enum, Schema] }
 migrations:
   SQL_BEFORE_MIGRATIONS_RENAMED:

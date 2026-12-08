@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: Orders }
+imports: { Eng: ./engine }
+targets: [!ref place]
+---
+kind: Eng.Connection
+metadata: { name: db }
+---
+kind: Eng.Ledger
+metadata: { name: messages }
+---
+kind: Eng.Query
+metadata: { name: read }
+connection: !ref messages
+---
+kind: Telo.Sequence
+metadata: { name: place }
+steps:
+  - name: read
+    invoke: !ref read
+  - name: send
+    invoke: { kind: Eng.Submit, connection: !ref db }

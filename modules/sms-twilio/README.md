@@ -28,6 +28,10 @@ answer that is not a 2xx, a 2xx without a message SID, and a request that never
 got an answer are `ERR_SMS_UNAVAILABLE`. The error message carries Twilio's own
 error code and explanation.
 
+## One import
+
+The `sms` import is re-exported: `SmsTwilio.Message`, `SmsTwilio.SendResult` and `SmsTwilio.PhoneNumber` are written under this module's alias, so an application sending through Twilio imports this module alone. The default sender `from` is an `SmsTwilio.PhoneNumber`.
+
 ## Example
 
 ```yaml

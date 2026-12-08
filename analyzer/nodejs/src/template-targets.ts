@@ -1,6 +1,7 @@
 import { localRefName } from "./ref-sentinel-target.js";
 import { isExpansionSentinel, isRefSentinel } from "@telorun/templating";
 import { isResolvedReference } from "./resolved-reference.js";
+import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 
 /**
  * A templated `Telo.Definition`'s `targets:` — the entries its instance STARTS,
@@ -147,7 +148,7 @@ export function templateTargetProblems(
           code: "TEMPLATE_TARGETS_CAPABILITY",
           path,
           message:
-            `'${path}' declares a ${kind}, whose capability is '${found}'; a target is started when the ` +
+            `'${path}' declares a ${printWrittenKind(kind, kindScopeOf(definition))}, whose capability is '${found}'; a target is started when the ` +
             `instance runs, so it is a Telo.Service or Telo.Runnable.`,
         });
       }

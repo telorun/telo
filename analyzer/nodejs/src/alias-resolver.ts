@@ -133,6 +133,20 @@ export class AliasResolver {
     return r.status === "ok" ? r.kind : undefined;
   }
 
+  /** `canonical` as this scope spells it: through the first import, in
+   *  registration order, that resolves it — undefined when no import reaches it. */
+  spellKind(canonical: string): string | undefined {
+    const dot = canonical.lastIndexOf(".");
+    if (dot <= 0) return undefined;
+    const name = canonical.slice(dot + 1);
+    for (const alias of this.importAliases.keys()) {
+      if (this.ungated.has(alias)) continue;
+      const spelled = `${alias}.${name}`;
+      if (this.resolveKind(spelled) === canonical) return spelled;
+    }
+    return undefined;
+  }
+
   hasAlias(alias: string): boolean {
     return this.importAliases.has(alias);
   }

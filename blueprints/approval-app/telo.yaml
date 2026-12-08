@@ -21,12 +21,11 @@ requires:
   # 0.121.0: `journal` declares `entry: directory`, which 0.120.1 rejects as
   # X_TELO_TYPE_ARGUMENT_UNKNOWN (verified by execution).
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
-  telo: ">=0.144.0"
+  telo: ">=unreleased"
 imports:
   # Pinned rather than relative: a blueprint publishes outside `modules/`, so a
   # relative path would name a module nobody pushes.
   Http: ../../modules/http-server
-  Durable: ../../modules/durable
   DurableLocal: ../../modules/durable-local
   Journal: ../../modules/durable-journal-file
 exports: { kinds: [App] }
@@ -109,7 +108,7 @@ resources:
 
   # The reviewer's answer. Approving and rejecting deliver to this one wait; the
   # payload says which.
-  - kind: Durable.Await
+  - kind: DurableLocal.Await
     metadata: { name: decision }
     token: !cel "'approval:' + inputs.id"
     timeout: !cel "self.timeout"

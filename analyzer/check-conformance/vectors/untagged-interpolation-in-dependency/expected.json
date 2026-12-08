@@ -4,7 +4,7 @@
       "severity": 1,
       "code": "UNTAGGED_INTERPOLATION",
       "source": "telo-analyzer",
-      "message": "Self.Thing/priced: 'metadata.description' is a plain string holding '${{', which is never evaluated. Untagged interpolation is a legacy spelling the 'untagged-interpolation' migration rewrites (a lone hole to !cel, text with holes to !interpolate); run 'telo migrate' to apply it, or tag the value !literal if the text is meant literally.",
+      "message": "Self.Thing (PricedLib.Thing)/priced: 'metadata.description' is a plain string holding '${{', which is never evaluated. Untagged interpolation is a legacy spelling the 'untagged-interpolation' migration rewrites (a lone hole to !cel, text with holes to !interpolate); run 'telo migrate' to apply it, or tag the value !literal if the text is meant literally.",
       "data": {
         "resource": {
           "kind": "Self.Thing",
@@ -28,7 +28,7 @@
       "severity": 1,
       "code": "UNTAGGED_INTERPOLATION",
       "source": "telo-analyzer",
-      "message": "Telo.Import/Lib: the imported library 'PricedLib' holds a plain string with '${{' that no hole can be read out of (Self.Thing/priced 'metadata.description'), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal.",
+      "message": "Telo.Import/Lib: the imported library 'PricedLib' holds a plain string with '${{' that no hole can be read out of (Self.Thing (PricedLib.Thing)/priced 'metadata.description'), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal.",
       "data": {
         "resource": {
           "kind": "Telo.Import",
@@ -49,5 +49,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNTAGGED_INTERPOLATION] Telo.Import/Lib: the imported library 'PricedLib' holds a plain string with '${{' that no hole can be read out of (Self.Thing/priced 'metadata.description'), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNTAGGED_INTERPOLATION] Telo.Import/Lib: the imported library 'PricedLib' holds a plain string with '${{' that no hole can be read out of (Self.Thing (PricedLib.Thing)/priced 'metadata.description'), so it fails to load with ERR_UNTAGGED_INTERPOLATION. It is the library's to fix; import a version that writes it as !interpolate or !literal."
 }

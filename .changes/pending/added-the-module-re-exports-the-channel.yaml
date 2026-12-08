@@ -1,0 +1,4 @@
+units:
+  modules/app: Added
+body: The module re-exports the channel contract's `SendLine`, `ReadUntil` and `End`, so
+  a test talking to a child application imports `app` alone.

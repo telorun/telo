@@ -37,9 +37,7 @@ imports:
   Ui: ../../../modules/ui
   UiReact: ../../../modules/ui-react
   HttpClient: ../../../modules/http-client
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
-  Cache: ../../../modules/cache
   CacheMemory: ../../../modules/cache-memory
   RateLimit: ../../../modules/rate-limit
   Schedule: ../../../modules/scheduler
@@ -141,7 +139,7 @@ tables:
   - !ref posts
   - !ref syncRuns
 ---
-kind: Sql.Command
+kind: SQLite.Command
 metadata: { name: exec }
 connection: !ref db
 ---
@@ -277,7 +275,7 @@ store: !ref memory
 limit: !cel "variables.manualSyncsPerMinute"
 window: "60s"
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: recentRuns }
 connection: !ref db
 outputType:
@@ -331,7 +329,7 @@ outputs:
   records: !cel "steps.limit.result.allowed ? steps.synced.result.records : 0"
   runs: !cel "steps.history.result.rows"
 ---
-kind: Sql.Query
+kind: SQLite.Query
 metadata: { name: listPosts }
 connection: !ref db
 outputType:
@@ -350,7 +348,7 @@ outputType:
 # Read-through: a fresh entry is served without touching the database, and a
 # miss runs the query and remembers what it returned. A list is at most this
 # stale after a sync.
-kind: Cache.View
+kind: CacheMemory.View
 metadata: { name: cachedPosts }
 store: !ref memory
 invoke: !ref listPosts

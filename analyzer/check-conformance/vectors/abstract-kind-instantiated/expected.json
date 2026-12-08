@@ -4,7 +4,7 @@
       "severity": 1,
       "code": "ABSTRACT_KIND_INSTANTIATED",
       "source": "telo-analyzer",
-      "message": "Kind 'Lib.Cache' (resolved to 'StoreLib.Cache') is abstract and cannot be instantiated directly; no concrete implementations are registered — import a module that provides one.",
+      "message": "Kind 'Lib.Cache' (StoreLib.Cache) is abstract and cannot be instantiated directly; no concrete implementations are registered — import a module that provides one.",
       "data": {
         "resource": {
           "kind": "Lib.Cache",
@@ -28,7 +28,7 @@
       "severity": 1,
       "code": "ABSTRACT_KIND_INSTANTIATED",
       "source": "telo-analyzer",
-      "message": "Kind 'Self.Store' (resolved to 'AbstractApp.Store') is abstract and cannot be instantiated directly; instantiate a concrete implementation: AbstractApp.Memory, Self.Memory.",
+      "message": "Kind 'Self.Store' (AbstractApp.Store) is abstract and cannot be instantiated directly; instantiate a concrete implementation: AbstractApp.Memory.",
       "data": {
         "resource": {
           "kind": "Self.Store",
@@ -49,5 +49,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [ABSTRACT_KIND_INSTANTIATED] Kind 'Self.Store' (resolved to 'AbstractApp.Store') is abstract and cannot be instantiated directly; instantiate a concrete implementation: AbstractApp.Memory, Self.Memory.\n  [ABSTRACT_KIND_INSTANTIATED] Kind 'Lib.Cache' (resolved to 'StoreLib.Cache') is abstract and cannot be instantiated directly; no concrete implementations are registered — import a module that provides one."
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [ABSTRACT_KIND_INSTANTIATED] Kind 'Self.Store' (AbstractApp.Store) is abstract and cannot be instantiated directly; instantiate a concrete implementation: AbstractApp.Memory.\n  [ABSTRACT_KIND_INSTANTIATED] Kind 'Lib.Cache' (StoreLib.Cache) is abstract and cannot be instantiated directly; no concrete implementations are registered — import a module that provides one."
 }

@@ -56,8 +56,8 @@ describe("x-telo-context-ref-from", () => {
 
   it("withholds a binding a nested region shadows where its own path crosses a reference naming nothing", async () => {
     expect(findings(await analysis("board/telo.yaml"))).toEqual([
-      "CEL_UNKNOWN_FIELD board nodes[0].content[2].label: Self.Board/board: !path: 'sheet.titel' is not defined (available: id, title)",
-      "CEL_UNKNOWN_IDENTIFIER board nodes[0].content[1].label: Self.Board/board: !path: 'sheet' is not available here: the node's lookup names no sheet in `sheet`.",
+      "CEL_UNKNOWN_FIELD board nodes[0].content[2].label: Self.Board (RefBoard.Board)/board: !path: 'sheet.titel' is not defined (available: id, title)",
+      "CEL_UNKNOWN_IDENTIFIER board nodes[0].content[1].label: Self.Board (RefBoard.Board)/board: !path: 'sheet' is not available here: the node's lookup names no sheet in `sheet`.",
     ]);
   }, 120_000);
 

@@ -1,0 +1,4 @@
+units:
+  modules/searxng: Added
+body: The module re-exports the web-search contract's request and result shapes
+  (`Query`, `Results`), so typing a search call needs no import of `web-search`.

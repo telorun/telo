@@ -32,25 +32,16 @@ variables:
     x-telo-type: { name: Telo.HostPath, entry: file }
     description: The SQLite file the notes are kept in.
 imports:
-  Sql: ../../../modules/sql
   SQLite: ../../../modules/sqlite
   SqlRepository: ../../../modules/sql-repository
-exports:
-  resources:
-    - migrate
-    - createNote
-    - findNotes
-    - updateNote
-    - deleteNote
+exports: { resources: [migrate, createNote, findNotes, updateNote, deleteNote] }
 ---
 kind: SQLite.Connection
-metadata:
-  name: db
+metadata: { name: db }
 file: !cel "variables.dbFile"
 ---
 kind: SQLite.Table
-metadata:
-  name: notes
+metadata: { name: notes }
 table: notes
 columns:
   id: { type: integer, primaryKey: true, identity: always }
@@ -58,12 +49,10 @@ columns:
   body: { type: text }
   pinned: { type: integer, nullable: false, default: 0 }
   created_at: { type: text, defaultExpression: "datetime('now')" }
-indexes:
-  notes_pinned: { columns: [ pinned ] }
+indexes: { notes_pinned: { columns: [pinned] } }
 ---
 kind: SQLite.Schema
-metadata:
-  name: migrate
+metadata: { name: migrate }
 connection: !ref db
 tables:
   - !ref notes
@@ -72,25 +61,21 @@ tables:
 # the table's columns and nothing else, so a misspelled one is a `telo check`
 # error at the importer's call site.
 kind: SqlRepository.Create
-metadata:
-  name: createNote
+metadata: { name: createNote }
 connection: !ref db
 table: !ref notes
 ---
 kind: SqlRepository.Read
-metadata:
-  name: findNotes
+metadata: { name: findNotes }
 connection: !ref db
 table: !ref notes
 ---
 kind: SqlRepository.Update
-metadata:
-  name: updateNote
+metadata: { name: updateNote }
 connection: !ref db
 table: !ref notes
 ---
 kind: SqlRepository.Delete
-metadata:
-  name: deleteNote
+metadata: { name: deleteNote }
 connection: !ref db
 table: !ref notes

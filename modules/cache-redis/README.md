@@ -1,6 +1,6 @@
 # Cache Redis
 
-`CacheRedis.Store` — a Redis-backed implementation of the [`Cache.Store`](https://hub.telo.run/module/oci/ghcr.io/telorun/cache/) abstract, for caching and rate-limit counters shared across instances.
+`CacheRedis.Store` — a Redis-backed implementation of the [`Cache.Store`](https://hub.telo.run/module/oci/ghcr.io/telorun/cache/) abstract, for caching and rate-limit counters shared across instances. The operations (`Lookup`, `Entry`, `View`) are re-exported, so an application imports this module alone and writes `CacheRedis.Entry`.
 
 ## Why use this
 
@@ -27,7 +27,6 @@
 
 ```yaml
 imports:
-  Cache: oci://ghcr.io/telorun/cache@0.5.0
   CacheMemory: oci://ghcr.io/telorun/cache-memory@0.5.0
   CacheRedis: oci://ghcr.io/telorun/cache-redis@0.5.0
 ---

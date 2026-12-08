@@ -1,0 +1,5 @@
+units:
+  modules/sms-twilio: Added
+body: Re-export the sms contract's shapes (Message, SendResult, PhoneNumber) under this
+  module's alias, so an application sending through Twilio imports this module alone.
+  The default sender is typed by the shared PhoneNumber shape.

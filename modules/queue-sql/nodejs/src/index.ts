@@ -5,5 +5,5 @@
 // engines. Nothing else is exported: the table layout and the statements are
 // internal.
 export * as Queue from "./queue-controller.js";
-export * as Enqueue from "./enqueue-controller.js";
-export * as EnqueueMany from "./enqueue-many-controller.js";
+export * as TransactionalEnqueue from "./enqueue-controller.js";
+export * as TransactionalEnqueueMany from "./enqueue-many-controller.js";

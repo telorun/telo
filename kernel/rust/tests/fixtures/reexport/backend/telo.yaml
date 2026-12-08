@@ -1,0 +1,12 @@
+# Its store's slot takes the contract's operation, which `reexport: true` re-exports.
+kind: Telo.Library
+metadata: { name: AcmeMemory, version: 1.0.0 }
+imports: { Store: { source: ../contract, reexport: true } }
+exports: { kinds: [MemoryStore] }
+---
+kind: Telo.Definition
+metadata: { name: MemoryStore }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { put: { x-telo-ref: { kind: Store.Put, use: call } } }

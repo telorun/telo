@@ -52,6 +52,7 @@ import {
 } from "./text-judgement.js";
 import { textParameters } from "./text-schemas.js";
 import { renderValuePath } from "./text-slot.js";
+import { printKindFor, printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -80,7 +81,7 @@ export function moduleCallDiagnostics(
   if (!index.isOwned(site.manifest)) return [];
   const out: AnalysisDiagnostic[] = [];
   const { manifest, resource, filePath, path } = site;
-  const prefix = `${manifest.kind}/${resource.name}: CEL at '${path}' calls`;
+  const prefix = `${printedKindOf(manifest)}/${resource.name}: CEL at '${path}' calls`;
   const push = (code: string, message: string) =>
     out.push(
       withQuotedPath({ severity: DiagnosticSeverity.Error, code, source: SOURCE, message, data: { resource, filePath, path } }, path),
@@ -123,7 +124,7 @@ export function moduleCallDiagnostics(
         reported.add(call.name);
         push(
           "FUNCTION_NOT_CALLABLE",
-          `${prefix} '${call.name}', which names the ${resolution.kind} resource '${resolution.manifest.metadata?.name}' — its capability resolves to '${resolution.capability ?? "<none>"}', not 'Telo.Callable'. Only a function can be called from an expression; dispatch any other resource from a step.`,
+          `${prefix} '${call.name}', which names the ${printKindFor(manifest, resolution.kind)} resource '${resolution.manifest.metadata?.name}' — its capability resolves to '${resolution.capability ?? "<none>"}', not 'Telo.Callable'. Only a function can be called from an expression; dispatch any other resource from a step.`,
         );
         continue;
       case "resolved":
@@ -268,7 +269,7 @@ export function unboundSourceDiagnostics(
             severity: DiagnosticSeverity.Error,
             code: "FUNCTION_CALL_UNBOUND",
             source: SOURCE,
-            message: unboundCallMessage(`${resource.kind}/${resource.name}: CEL at '${path}' calls`, call, reason),
+            message: unboundCallMessage(`${printedKindOf(manifest)}/${resource.name}: CEL at '${path}' calls`, call, reason),
             data: { resource, filePath, path },
           },
           path,

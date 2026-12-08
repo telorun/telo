@@ -21,6 +21,8 @@ instance is reached through an HTTP client you declare.
 | --- | --- |
 | `SearXNG.WebSearchEngine` | Search the web through a SearXNG instance's `/search` JSON API. |
 
+The contract's request and result shapes are re-exported (`SearXNG.Query`, `SearXNG.Results`), so typing a search call needs no import of `web-search`.
+
 ## Example
 
 ```yaml

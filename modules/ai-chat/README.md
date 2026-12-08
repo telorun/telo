@@ -52,6 +52,8 @@ Every operation kind takes one field, `conversation` — the `Chat.Conversation`
 works on — and knows no transport: an HTTP mount, a queue worker or a test sequence
 calls them alike. `Chat.Api` is the HTTP transport over them.
 
+The conversation contract's shapes (`Chat.Spec`, `Chat.TurnStarted`, `Chat.ConversationSummary`, `Chat.ConversationPage`, `Chat.EntryPage`, `Chat.Attachment`) are re-exported, so typing against them needs no import of `conversation`.
+
 ## Example
 
 ```yaml

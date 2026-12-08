@@ -5,7 +5,7 @@
       "severity": 1,
       "file": "kind-only-retype-misfit/panel/telo.yaml",
       "path": "children[0].query",
-      "message": "V.Page/summary: reference at 'children[0].query' → 'V.View' (resolved: 'Views.View') does not match required 'Views.Query'"
+      "message": "V.Page (Views.Page)/summary: reference at 'children[0].query' → 'V.View' (Views.View) does not match required 'V.Query' (Views.Query)"
     },
     {
       "code": "VIEWS_DATA_REPLACED",

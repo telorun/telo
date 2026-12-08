@@ -1,0 +1,4 @@
+units:
+  modules/ai-conversation-sql: Added
+body: Re-exports the conversation operations, so an application imports this module
+  alone and writes them under its alias.

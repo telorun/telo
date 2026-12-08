@@ -18,9 +18,7 @@ imports:
   Fs: ../../../../modules/fs
   HttpClient: ../../../../modules/http-client
   Stream: ../../../../modules/stream
-  Sql: ../../../../modules/sql
   SQLite: ../../../../modules/sqlite
-  RecordStream: ../../../../modules/record-stream
   RecordStreamSql: ../../../../modules/record-stream-sql
   Assert: ../../../../modules/assert
 variables:
@@ -109,20 +107,20 @@ steps:
                   provider_model TEXT
                 )
             projection_4_aborted_at: { statement: ALTER TABLE turns ADD COLUMN aborted_at TEXT }
-        - kind: Sql.Command
+        - kind: SQLite.Command
           metadata: { name: seedCommand }
           connection: !ref legacyDb
-        - kind: RecordStream.Journal
+        - kind: RecordStreamSql.Journal
           metadata: { name: legacyJournal }
           store:
             kind: RecordStreamSql.JournalStore
             connection: !ref legacyDb
             table: turn_journal
           markerRetention: 1h
-        - kind: RecordStream.JournalClaim
+        - kind: RecordStreamSql.JournalClaim
           metadata: { name: claim }
           journal: !ref legacyJournal
-        - kind: RecordStream.JournalSink
+        - kind: RecordStreamSql.JournalSink
           metadata: { name: sink }
           journal: !ref legacyJournal
       targets: [ !ref legacySchema ]

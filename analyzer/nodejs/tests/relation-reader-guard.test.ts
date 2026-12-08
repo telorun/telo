@@ -208,7 +208,7 @@ describe("a projected contract's conditional modifier default", () => {
     // `else`; the nested entry's condition cannot be judged.
     expect(plain.diagnostics).toEqual([
       "CONTRACT_INPUTS_MISMATCH steps[0].inputs.id: Telo.Sequence/stepping: inputs at 'steps[0].inputs.id' do not satisfy form's declared inputType: /id must be integer",
-      "SCHEMA_NESTING_EXCEEDED : Self.Table/nested: the resource cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.",
+      "SCHEMA_NESTING_EXCEEDED : Self.Table (ConditionalDefaults.Table)/nested: the resource cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.",
       "SCHEMA_NESTING_EXCEEDED table: Self.Form: the entry 'deep' at '/table', against the conditional deciding its 'nullable' default, cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.",
     ]);
   }, 120_000);

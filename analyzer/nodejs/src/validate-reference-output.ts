@@ -37,6 +37,7 @@ import { callSiteContext, type CallScopes } from "./validate-step-inputs.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { outputToComparison } from "./output-to-slot.js";
 import { enclosingKeys, placeAt } from "./read-place.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 /**
  * What a target returns, resolved exactly as `steps.<name>.result` is typed:
@@ -103,9 +104,9 @@ export interface ReferenceOutputIssue {
 export function targetLabel(target: Record<string, any>): string {
   const metadata = target.metadata as { name?: string; xTeloOrigin?: unknown } | undefined;
   if (metadata?.xTeloOrigin !== undefined || typeof metadata?.name !== "string") {
-    return `the inline ${String(target.kind)}`;
+    return `the inline ${printedKindOf(target)}`;
   }
-  return `${String(target.kind)} '${metadata.name}'`;
+  return `${printedKindOf(target)} '${metadata.name}'`;
 }
 
 export function collectReferenceOutputIssues(

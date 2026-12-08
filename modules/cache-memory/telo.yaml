@@ -10,8 +10,8 @@ metadata:
     usual fresh and stale windows, bounded by a maximum entry count. Needs no
     external service, so it suits single-instance deployments, local development
     and tests.
-requires: { telo: ">=0.133.0" }
-imports: { Cache: ../cache }
+requires: { telo: ">=unreleased" }
+imports: { Cache: { source: ../cache, reexport: true } }
 exports: { kinds: [Store] }
 ---
 kind: Telo.Definition

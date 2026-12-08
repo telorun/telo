@@ -106,6 +106,7 @@ describe("ResourceContext.resolveRef on a need", () => {
     ]),
     getInstance: (name: string) => (name === "signingKey" ? fulfilment : undefined),
     resolveImportedInstance: () => undefined,
+    spellKind: () => undefined,
   };
   const ctx = new ResourceContextImpl(
     { resourceKindByName: () => "Keys.SigningKey" } as never,

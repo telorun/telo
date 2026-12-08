@@ -1,0 +1,62 @@
+# An application importing the revisioned graph store alone writes the graph operations' and the revision kinds under its alias.
+kind: Telo.Application
+metadata: { name: GraphLayersRevisionsSqliteReexportedContract, version: 1.0.0 }
+imports: { Layers: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref appSchema, !ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Layers.NodeTable
+metadata: { name: people }
+table: people
+key: id
+columns: { id: { type: text, nullable: false }, name: { type: text, nullable: false } }
+---
+kind: Layers.LayersTable
+metadata: { name: graphLayers }
+table: graph_layers
+---
+kind: Layers.ChangesetsTable
+metadata: { name: graphChangesets }
+table: graph_changesets
+---
+kind: Layers.ChangesetBasesTable
+metadata: { name: graphChangesetBases }
+table: graph_changeset_bases
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref people, !ref graphLayers, !ref graphChangesets, !ref graphChangesetBases]
+---
+kind: Layers.Node
+metadata: { name: person }
+table: !ref people
+key: id
+---
+kind: Layers.Store
+metadata: { name: team }
+connection: !ref db
+schema: !ref appSchema
+layer: team
+nodes: [!ref person]
+layers: !ref graphLayers
+changesets: !ref graphChangesets
+changesetBases: !ref graphChangesetBases
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: write
+    invoke: { kind: Layers.CreateNode, store: !ref team, node: !ref person }
+    inputs: { key: a, properties: { name: Alice } }
+  - name: revisions
+    invoke: { kind: Layers.ListRevisions, store: !ref team }
+    inputs: {}
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.revisions.result.revisions.size()"
+      expected: 1

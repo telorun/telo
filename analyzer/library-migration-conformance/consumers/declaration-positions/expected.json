@@ -5,14 +5,14 @@
       "severity": 1,
       "file": "declaration-positions/telo.yaml",
       "path": "",
-      "message": "U.Page/legacyKeys: / must NOT have additional properties ('foreign' is not allowed)"
+      "message": "U.Page (Ui.Page)/legacyKeys: / must NOT have additional properties ('foreign' is not allowed)"
     },
     {
       "code": "SCHEMA_VIOLATION",
       "severity": 1,
       "file": "declaration-positions/telo.yaml",
       "path": "",
-      "message": "U.Page/legacyKeys: / must NOT have additional properties ('sidebar' is not allowed)"
+      "message": "U.Page (Ui.Page)/legacyKeys: / must NOT have additional properties ('sidebar' is not allowed)"
     },
     {
       "code": "UI_BOX_REPLACED",

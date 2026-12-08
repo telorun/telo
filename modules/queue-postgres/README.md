@@ -1,10 +1,10 @@
 # Queue — PostgreSQL
 
-Durable background-job queues in a PostgreSQL table beside the application's own data, so a job can be enqueued in the same transaction as the rows it is about. Workers on any number of machines claim messages concurrently, passing over each other's locked rows, and are woken by a notification when work arrives. This is the PostgreSQL engine of [`queue-sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/queue-sql/), which owns the contract, the transactional enqueue and the implementation; this module adds the table and queue kinds. Messages are processed by the [`queue`](https://hub.telo.run/module/oci/ghcr.io/telorun/queue/) module's `Queue.Worker`.
+Durable background-job queues in a PostgreSQL table beside the application's own data, so a job can be enqueued in the same transaction as the rows it is about. Workers on any number of machines claim messages concurrently, passing over each other's locked rows, and are woken by a notification when work arrives. This is the PostgreSQL engine of [`queue-sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/queue-sql/), which owns the contract, the transactional enqueue and the implementation; this module adds the table and queue kinds. The [`queue`](https://hub.telo.run/module/oci/ghcr.io/telorun/queue/) operations (`Enqueue`, `Worker`, `Stats`, …) and the transactional enqueue are re-exported, so an application imports this module and its database alone and writes them under this module's alias: `Queue.Worker`, `Queue.TransactionalEnqueue`.
 
 ## Why use this
 
-- **Transactional outbox** — a message enqueued with `QueueSql.Enqueue` commits or rolls back with the caller's transaction, and its wake notification is delivered only on commit.
+- **Transactional outbox** — a message enqueued with `Queue.TransactionalEnqueue` commits or rolls back with the caller's transaction, and its wake notification is delivered only on commit.
 - **Competing consumers across machines** — claims use `FOR UPDATE SKIP LOCKED`, so workers never wait on each other's rows.
 - **Prompt delivery without busy polling** — an idle worker waits on `LISTEN` and claims as soon as an enqueue, a retry or a requeue makes a message ready.
 - **Background jobs that survive a crash** — leases, retries with backoff, delays, dead-lettering, deduplication by id and per-group ordering.
@@ -22,8 +22,6 @@ Durable background-job queues in a PostgreSQL table beside the application's own
 ```yaml
 imports:
   Postgres: oci://ghcr.io/telorun/postgres@<version>
-  Queues: oci://ghcr.io/telorun/queue@<version>
-  QueueSql: oci://ghcr.io/telorun/queue-sql@<version>
   Queue: oci://ghcr.io/telorun/queue-postgres@<version>
 targets:
   - !ref appSchema
@@ -48,7 +46,7 @@ retention: 168h
 messageType: !ref InvoiceJob
 groupBy: !path "message.customerId"
 ---
-kind: Queues.Worker
+kind: Queue.Worker
 metadata: { name: invoiceWorker }
 queue: !ref invoices
 concurrency: 8

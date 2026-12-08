@@ -1,0 +1,5 @@
+units:
+  modules/alert-rules-postgres: Added
+body: "The module marks its `alert-rules` and `alert-rules-sql` imports `reexport: true`
+  in place of hand-written `AlertRules.*` export entries; one import now also gives the
+  `PreviewInput` shape."

@@ -86,13 +86,13 @@ describe("an x-telo-schema-from slot reads its schema where it sits in the sourc
       {
         code: "DEPENDENT_SCHEMA_MISMATCH",
         message:
-          "Srv.Api/api: 'routes[0].request' does not match schema from 'Carrier.Request/$defs/Matcher': /method must be equal to one of the allowed values (GET | POST)",
+          "Srv.Api (AcmeServer.Api)/api: 'routes[0].request' does not match schema from 'Carrier.Request/$defs/Matcher': /method must be equal to one of the allowed values (GET | POST)",
         path: "routes[0].request.method",
       },
       {
         code: "DEPENDENT_SCHEMA_MISMATCH",
         message:
-          "Srv.Api/api: 'routes[0].request' does not match schema from 'Carrier.Request/$defs/Matcher': /schema/body/properties/code/pattern invalid RE2 pattern \"^(?!tmp$)[a-z]+$\": invalid or unsupported Perl syntax",
+          "Srv.Api (AcmeServer.Api)/api: 'routes[0].request' does not match schema from 'Carrier.Request/$defs/Matcher': /schema/body/properties/code/pattern invalid RE2 pattern \"^(?!tmp$)[a-z]+$\": invalid or unsupported Perl syntax",
         path: "routes[0].request.schema.body.properties.code.pattern",
       },
     ]);
@@ -105,7 +105,7 @@ describe("an x-telo-schema-from slot reads its schema where it sits in the sourc
       {
         code: "DEPENDENT_SCHEMA_MISMATCH",
         message:
-          "Srv.Api/api: 'routes[0].request' does not match schema from 'Carrier.Request/$defs/Matcher': /schema must be object",
+          "Srv.Api (AcmeServer.Api)/api: 'routes[0].request' does not match schema from 'Carrier.Request/$defs/Matcher': /schema must be object",
         path: "routes[0].request.schema",
       },
     ]);
@@ -119,7 +119,7 @@ describe("an x-telo-schema-from slot reads its schema where it sits in the sourc
       {
         code: "DEPENDENT_SCHEMA_MISMATCH",
         message:
-          "Srv.Api/api: 'routes[0].request' does not match schema from 'Carrier.Request/$defs/Matcher': /schema/nested must be object",
+          "Srv.Api (AcmeServer.Api)/api: 'routes[0].request' does not match schema from 'Carrier.Request/$defs/Matcher': /schema/nested must be object",
         path: "routes[0].request.schema.nested",
       },
     ]);

@@ -10,8 +10,8 @@ metadata:
     results with title, URL, snippet and page age for a query, with country,
     language, recency and safe-search settings, paging with an opaque cursor.
     Authenticated with a subscription token on a configurable HTTP client.
-requires: { telo: ">=0.144.0" }
-imports: { WebSearch: ../web-search, Http: ../http-client }
+requires: { telo: ">=unreleased" }
+imports: { WebSearch: { source: ../web-search, reexport: true }, Http: ../http-client }
 exports: { kinds: [WebSearchEngine] }
 ---
 # A templated engine over `GET /res/v1/web/search`. Every request asks for 20

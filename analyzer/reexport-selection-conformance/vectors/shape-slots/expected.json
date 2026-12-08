@@ -1,0 +1,14 @@
+{
+  "entries": [
+    { "list": "kinds", "name": "Audit", "alias": "Paging", "owner": "AcmePaging" },
+    { "list": "kinds", "name": "Calendar", "alias": "Paging", "owner": "AcmePaging" },
+    { "list": "kinds", "name": "Email", "alias": "Paging", "owner": "AcmePaging" },
+    { "list": "kinds", "name": "Escalator", "alias": "Paging", "owner": "AcmePaging" },
+    { "list": "kinds", "name": "Pager", "alias": "Paging", "owner": "AcmePaging" },
+    { "list": "kinds", "name": "Sms", "alias": "Paging", "owner": "AcmePaging" },
+    { "list": "resources", "name": "Rota", "alias": "Paging", "owner": "AcmePaging" },
+    { "list": "resources", "name": "Target", "alias": "Paging", "owner": "AcmePaging" },
+    { "list": "resources", "name": "Window", "alias": "Paging", "owner": "AcmePaging" }
+  ],
+  "duplicates": []
+}

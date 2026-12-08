@@ -5,7 +5,7 @@ metadata:
   categories: [ Transport, Performance ]
   description: |
     Public side of the URL shortener: record a short link and redirect by code.
-    Owns the read-through cache (Cache.View over the SQL lookup), the rate-limit
+    Owns the read-through cache (CacheMemory.View over the SQL lookup), the rate-limit
     guard, and the fire-and-forget click recorder (Run.Detach). Exports `routes`
     for the app to mount and `createLink`, which the app answers with the short
     URL at its own address.
@@ -22,7 +22,6 @@ imports:
   SqlRepository: ../../../modules/sql-repository
   Sql: ../../../modules/sql
   Run: ../../../modules/run
-  Cache: ../../../modules/cache
   CacheMemory: ../../../modules/cache-memory
   RateLimit: ../../../modules/rate-limit
   Database:
@@ -48,7 +47,7 @@ table: !ref Database.links
 # Read-through cache in front of the lookup: a hit skips SQL entirely, a stale
 # entry is served immediately and refreshed in the background (`revalidate:
 # background`), so a redirect never waits on the database.
-kind: Cache.View
+kind: CacheMemory.View
 metadata: { name: linkView }
 store: !ref mem
 invoke: !ref lookupLink

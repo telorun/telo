@@ -8,6 +8,8 @@ HTTP Basic authentication for an API: the user identifier and password a request
 | --- | --- |
 | `AuthBasic.Verifier` | Extends `Auth.Verifier`. Takes `passwords` (any `Auth.PasswordVerifier`) and `realm`, and reads `basic` presentations only. See [verifier](./docs/verifier.md). |
 
+The `auth` contract's shapes the verifier names (`AuthBasic.Presentation`, `AuthBasic.VerifierOutput`, …) are re-exported, so typing against them needs no import of `auth`.
+
 The module checks no password itself. Pair it with `Identity.DeclaredUsers` for users written in the manifest, wrap that in `Protection.PasswordThrottle` to bound guessing, or supply any other `Auth.PasswordVerifier`.
 
 ```yaml

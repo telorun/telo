@@ -10,6 +10,7 @@ import { carriedImportPaths } from "./inline-imports.js";
 import { isModuleKind } from "./module-kinds.js";
 import { isAtOrBeneathPath, needParametersPaths } from "./need-type.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -96,7 +97,7 @@ export function validateIncludePlacement(manifests: ResourceManifest[]): Analysi
         code: embed ? "INCLUDE_OUTSIDE_RESOURCE" : "MODULE_PATH_OUTSIDE_RESOURCE",
         source: SOURCE,
         message:
-          `${manifest.kind}${name ? `/${name}` : ""}: \`!${engineName} ${source}\` at '${path}' is ` +
+          `${printedKindOf(manifest)}${name ? `/${name}` : ""}: \`!${engineName} ${source}\` at '${path}' is ` +
           (manifest.kind === "Telo.Import"
             ? `never read — a Telo.Import reads only what it hands its library (its ` +
               `variables:, its secrets: and the fields of a need it supplies), and `

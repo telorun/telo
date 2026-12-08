@@ -15,6 +15,7 @@ import {
 } from "./artifact-selector.js";
 import { readBrowserEntries } from "./module-browser.js";
 import { readLibraryCandidates } from "./module-library.js";
+import { printedKindOf } from "./kind-spelling.js";
 
 /**
  * One module-relative file a manifest names, and the artifact layer it belongs
@@ -278,7 +279,7 @@ export function moduleDocumentClaims(
       if (err instanceof ArtifactSelectorError) continue;
       throw err;
     }
-    const where = `${doc.kind}/${typeof metadata.name === "string" ? metadata.name : "(unnamed)"}`;
+    const where = `${printedKindOf(doc)}/${typeof metadata.name === "string" ? metadata.name : "(unnamed)"}`;
     for (const claim of claims) out.push({ claim, where });
   }
   return out;

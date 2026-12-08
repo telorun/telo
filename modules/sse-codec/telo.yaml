@@ -11,7 +11,8 @@ metadata:
     browser's EventSource reads. The usual way to push live updates — model tokens,
     progress, notifications — to a web client over plain HTTP, and the reader that
     parses those frames back into records as they arrive.
-imports: { Codec: ../codec }
+requires: { telo: ">=unreleased" }
+imports: { Codec: { source: ../codec, reexport: true } }
 exports:
   kinds: [Decoder, Encoder]
   resources: [Frame]

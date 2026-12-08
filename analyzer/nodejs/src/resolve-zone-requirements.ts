@@ -44,6 +44,8 @@ import { NOT_AN_INPUT, resourceInputBinding } from "./resource-input-binding.js"
 import { libraryCoReferrerReading } from "./co-referrer-stand-ins.js";
 import { normalizeInlineResources } from "./normalize-inline-resources.js";
 import { importAnchoredDiagnostic, importReach, type ReachingImport, type ImportReach } from "./reaching-import.js";
+import { entryKindScope, kindScopeOf, printKind, printedKindOf, type KindSpeller } from "./kind-spelling.js";
+import { stampedReexports } from "./reexport-selection.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -244,7 +246,7 @@ function correlationIdOf(node: ResourceGraphNode, instancePath: readonly string[
 const shownName = (node: ResourceGraphNode): string => shownDeclaration(node.kind, node.name, node.manifest);
 
 const labelOf = (node: ResourceGraphNode): string =>
-  isGeneratedDeclaration(node.manifest) ? shownName(node) : `${node.kind} '${node.name}'`;
+  isGeneratedDeclaration(node.manifest) ? shownName(node) : `${printedKindOf(node.manifest)} '${node.name}'`;
 
 /** The schema node at a slot pattern (`steps`, `routes[].handler`), following
  *  `[]` into `items`, `{}` into `additionalProperties` and local `$defs` refs —
@@ -516,8 +518,10 @@ export function requirementMessage(
   },
   path: string,
   why: string,
+  /** The scope of the file the message lands in. */
+  reader?: KindSpeller,
 ): string {
-  const zone = wantedZone(req);
+  const zone = wantedZone(req, reader);
   const wanted = req.correlationLabel ? `${zone} on ${req.correlationLabel}` : zone;
   const reason = req.reason ? ` ${req.reason}.` : "";
   return `${req.origin} requires ${wanted}, and the path ${path} ${why}.${reason}`;
@@ -525,14 +529,14 @@ export function requirementMessage(
 
 /** The zone a requirement asks for, in prose: `a Acme.Batch zone`, or —
  *  kindless — `a zone declaring atomic`. */
-export function wantedZone(req: { readonly zone?: string; readonly attributes?: readonly string[] }): string {
-  return req.zone !== undefined ? `a ${req.zone} zone` : `a zone declaring ${(req.attributes ?? []).join(", ")}`;
+export function wantedZone(req: { readonly zone?: string; readonly attributes?: readonly string[] }, reader?: KindSpeller): string {
+  return req.zone !== undefined ? `a ${printKind(req.zone, reader)} zone` : `a zone declaring ${(req.attributes ?? []).join(", ")}`;
 }
 
 /** Why a discharging zone does not hold a requirement's guarantee. */
-export function attributesMissingWhy(zone: string, missing: readonly string[]): string {
+export function attributesMissingWhy(zone: string, missing: readonly string[], reader?: KindSpeller): string {
   return (
-    `reaches a ${zone} zone that does not declare ` +
+    `reaches a ${printKind(zone, reader)} zone that does not declare ` +
     `${missing.join(", ")}, so the guarantee this requirement is built on ` +
     `does not hold inside it`
   );
@@ -692,7 +696,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
     if (anchor) {
       diagnostics.push({
         // Arising from what the consumer composes, no library's own check reports it.
-        ...importAnchoredDiagnostic(code, anchor.module, anchor.via, requirementMessage(req, path, why), null),
+        ...importAnchoredDiagnostic(code, anchor.module, anchor.via, requirementMessage(req, path, why, entryKindScope()), null),
         severity,
       });
       return;
@@ -701,7 +705,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
       severity,
       code,
       source: SOURCE,
-      message: requirementMessage(req, path, why),
+      message: requirementMessage(req, path, why, kindScopeOf(caller.manifest)),
       data: {
         resource: { kind: caller.kind, name: caller.name },
         filePath: (caller.manifest.metadata as { source?: string } | undefined)?.source,
@@ -796,7 +800,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
           // reporting it unsatisfied as well would name the same defect twice
           // with opposite words.
           if (missing.length > 0) {
-            emit(DiagnosticSeverity.Error, "ZONE_ATTRIBUTE_MISSING", edge, caller, req, via, attributesMissingWhy(canonicalOf(callerDef), missing));
+            emit(DiagnosticSeverity.Error, "ZONE_ATTRIBUTE_MISSING", edge, caller, req, via, attributesMissingWhy(canonicalOf(callerDef), missing, kindScopeOf(caller.manifest)));
           }
           continue;
         }
@@ -1083,7 +1087,8 @@ export function rootLibraryExports(
     const name = m.metadata?.name as string | undefined;
     if (!name || !rootModules.has(name)) continue;
     const exportedNames = new Set<string>();
-    for (const entry of (m as { exports?: { resources?: unknown[] } }).exports?.resources ?? []) {
+    const written = (m as { exports?: { resources?: unknown[] } }).exports?.resources ?? [];
+    for (const entry of [...written, ...stampedReexports(m).resources]) {
       if (typeof entry !== "string") continue;
       const dot = entry.indexOf(".");
       exportedNames.add(dot > 0 ? entry.slice(dot + 1) : entry);

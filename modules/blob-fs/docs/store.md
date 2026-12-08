@@ -1,6 +1,6 @@
 # `BlobFs.Store`
 
-> Examples assume this module is imported under the alias `BlobFs`, and `blob` under `Blob`.
+> Examples assume this module is imported under the alias `BlobFs`. The `blob` operations are re-exported, so they are written `BlobFs.Put` and so on, with no import of `blob`.
 
 A `Blob.Store` that keeps each blob as one file under a root directory.
 

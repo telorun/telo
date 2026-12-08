@@ -1,0 +1,17 @@
+kind: Telo.Library
+metadata: { name: AcmeRunBase, version: 1.0.0 }
+exports: { kinds: [Batch, Hold, Idle] }
+---
+kind: Telo.Abstract
+metadata: { name: Batch }
+capability: Telo.Invocable
+---
+kind: Telo.Definition
+metadata: { name: Hold }
+capability: Telo.Invocable
+schema: { type: object, x-telo-requires-zone: Self.Batch }
+---
+# Shares the module and nothing else: never brought.
+kind: Telo.Definition
+metadata: { name: Idle }
+capability: Telo.Invocable

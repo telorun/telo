@@ -9,7 +9,8 @@ metadata:
     An in-process vector index ranked by cosine, dot-product or euclidean similarity,
     held in the running process's memory with no external service to run. Suited to
     development, tests and small single-instance indexes.
-imports: { VectorStore: ../vector-store }
+requires: { telo: ">=unreleased" }
+imports: { VectorStore: { source: ../vector-store, reexport: true } }
 exports: { kinds: [Store] }
 ---
 kind: Telo.Definition

@@ -1,0 +1,23 @@
+kind: Telo.Library
+metadata: { name: Store, version: 1.0.0 }
+exports: { kinds: [Connection, Query, Legacy] }
+---
+kind: Telo.Abstract
+metadata: { name: Connection }
+capability: Telo.Invocable
+---
+kind: Telo.Definition
+metadata: { name: Query }
+capability: Telo.Invocable
+controllers: [pkg:cargo/store-query?local_path=./rust]
+schema:
+  type: object
+  properties: { connection: { x-telo-ref: { kind: Self.Connection, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Legacy, deprecated: { reason: "Superseded.", replacedBy: Self.Query } }
+capability: Telo.Invocable
+controllers: [pkg:cargo/store-legacy?local_path=./rust]
+schema:
+  type: object
+  properties: { connection: { x-telo-ref: { kind: Self.Connection, use: dependency } } }

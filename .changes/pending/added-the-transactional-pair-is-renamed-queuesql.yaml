@@ -1,0 +1,9 @@
+units:
+  modules/queue-sql: Added
+body: "The transactional pair is renamed: `QueueSql.TransactionalEnqueue` and
+  `QueueSql.TransactionalEnqueueMany` replace `QueueSql.Enqueue` and
+  `QueueSql.EnqueueMany`. Breaking: the old kind names are no longer declared and stay
+  unoccupied, so a plain enqueue can never take an outbox's place. The migration
+  `QUEUE_SQL_ENQUEUE_RENAMED` rewrites a declaration in the old spelling under any
+  import alias, and `telo migrate` writes it back; a third-party kind that `extends:` an
+  old name is `EXTENDS_UNKNOWN_TARGET`."

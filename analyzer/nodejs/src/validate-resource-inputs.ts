@@ -17,6 +17,7 @@ import {
 } from "./resource-input.js";
 import { type AnalysisDiagnostic, DiagnosticSeverity } from "./types.js";
 import { manifestNames } from "./scoped-name-resolver.js";
+import { quoteKind, quoteKindFor } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -242,7 +243,7 @@ export function importInputDiagnostics(
       source: SOURCE,
       message:
         `Import '${alias}' does not supply the resource input '${entryName}', which module ` +
-        `'${meta.resolvedModuleName}' requires (kind '${entryKind}'). Add ` +
+        `'${meta.resolvedModuleName}' requires (kind ${quoteKindFor(m, entryKind)}). Add ` +
         `\`resources: { ${entryName}: !ref <name> }\` to the import.`,
       data: { resource, filePath, path: "resources" },
     });
@@ -306,8 +307,8 @@ export function importInputDiagnostics(
       code: "RESOURCE_INPUT_KIND_MISMATCH",
       source: SOURCE,
       message:
-        `Import '${alias}': resource input '${name}' is '${suppliedKind}' (resolved: ` +
-        `'${canonical}'), which does not satisfy the declared constraint '${constraint}'.`,
+        `Import '${alias}': resource input '${name}' is ${quoteKind(canonical, scope.aliases, suppliedKind)}, ` +
+        `which does not satisfy the declared constraint ${quoteKindFor(m, constraint)}.`,
       data: { resource, filePath, path },
     });
   }

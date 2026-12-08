@@ -1,0 +1,81 @@
+kind: Telo.Application
+metadata:
+  name: AlertRulesPostgresReexportedRules
+  version: 1.0.0
+  description: A rule group holding an alerting rule, declared through the one import of this module.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  AlertRules: ../../
+  Postgres: ../../../postgres
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets: [!ref schema, !ref evaluator]
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: AlertRules.GroupTable
+metadata: { name: groups }
+table: alert_rule_groups
+---
+kind: AlertRules.StateTable
+metadata: { name: state }
+table: alert_rule_state
+---
+kind: Postgres.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref groups, !ref state]
+---
+kind: AlertRules.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+groups: !ref groups
+state: !ref state
+---
+kind: Telo.Sequence
+metadata: { name: queueDepth }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [time], properties: { time: { x-telo-type: Telo.Timestamp } } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [samples]
+    properties:
+      samples:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [labels, value]
+          properties: { labels: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }, value: { type: integer } }
+steps: []
+outputs: { samples: [{ labels: { queue: mail }, value: 3 }] }
+---
+kind: AlertRules.RuleGroup
+metadata: { name: checks }
+store: !ref store
+name: checks
+interval: 1m
+rules:
+  - kind: AlertRules.AlertingRule
+    name: DeepQueue
+    source: !ref queueDepth
+    condition: !cel "sample.value > 2"
+    labels: { queue: !cel "sample.labels.queue" }
+---
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+---
+kind: AlertRules.Evaluator
+metadata: { name: evaluator }
+ruler: !ref ruler

@@ -8,6 +8,7 @@ import {
 import { needTypeOf } from "./need-type.js";
 import { NEED_CONSTRAINTS, readRefSlot } from "./ref-slot.js";
 import { forEachRefSlotNode } from "./validate-ref-slots.js";
+import { kindScopeOf, printedKindOf, quoteWrittenKind } from "./kind-spelling.js";
 
 /**
  * OBSERVING SLOTS — a reference slot whose `x-telo-ref` lists `observes`: the
@@ -137,7 +138,7 @@ export function observesProblems(
           code: "X_TELO_REF_INVALID_OBSERVES",
           path: `${observing[0]!.at}.observes`,
           message:
-            `${name}: x-telo-ref at '${path}' declares 'observes', and its kind '${kind}' is not a ` +
+            `${name}: x-telo-ref at '${path}' declares 'observes', and its kind ${quoteWrittenKind(kind, kindScopeOf(definition))} is not a ` +
             `need type. Only a slot holding a need's fulfilment observes one.`,
         });
         continue;
@@ -150,7 +151,7 @@ export function observesProblems(
           code: "X_TELO_REF_INVALID_OBSERVES",
           path: `${observing[0]!.at}.observes`,
           message:
-            `${name}: x-telo-ref at '${path}' observes '${constraint}', which need type '${kind}' ` +
+            `${name}: x-telo-ref at '${path}' observes '${constraint}', which need type ${quoteWrittenKind(kind, kindScopeOf(definition))} ` +
             `does not declare (${constraint === "version" ? "it has no 'version: semver'" : "it lists no 'features'"}), ` +
             `so no need of it can state one.`,
         });
@@ -179,7 +180,7 @@ export function observesProblems(
       path: definition.extends !== undefined ? "extends" : `${at}.observes`,
       message:
         `${name}: x-telo-ref at '${path}', inherited from ` +
-        `${declarer ? `${declarer.kind} '${declarer.metadata?.name as string}'` : "an ancestor"}, ` +
+        `${declarer ? `${printedKindOf(declarer)} '${declarer.metadata?.name as string}'` : "an ancestor"}, ` +
         `declares 'observes', but ${kindProblem}`,
     });
   }
