@@ -414,7 +414,24 @@ async fn rotate_window(running: &Running, holder: &Holder, driver: &mut Driver, 
     let (token, htu) = (holder.access_token(), format!("https://{host}/v1/shares/{id}/tunnel"));
     let auth = json!({ "type": "auth", "accessToken": token, "proof": holder.proof("GET", &htu, Some(&token)) });
     driver.send(Message::Text(auth.to_string().into())).await;
-    tokio::time::sleep(Duration::from_millis(150)).await;
+    // A tunnel takes its messages in order, so once the store holds a port announced after the renewal, the
+    // renewal was judged at the clock its proof was made at.
+    static PORTS: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(8080);
+    let port = PORTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let announced = json!({ "type": "ports", "ports": [{ "name": "http", "port": port, "hosts": [] }] });
+    driver.send(Message::Text(announced.to_string().into())).await;
+    let deadline = tokio::time::Instant::now() + WAIT;
+    loop {
+        let ports: String = in_read!(&running.host.store, tx => {
+            tx.get("SELECT ports_json FROM shares WHERE id = ?", values![id]).await?.unwrap().take("ports_json")
+        })
+        .unwrap();
+        if serde_json::from_str::<Value>(&ports).unwrap()[0]["port"] == port {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "the relay took no ports after the renewal: {ports}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     running.forward(step_ms);
 }
 

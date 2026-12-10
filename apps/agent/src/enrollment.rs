@@ -80,7 +80,7 @@ pub async fn enrolled(
     driver: &str,
 ) -> Result<Enrolled, Refusal> {
     let mut backoff = Backoff::default();
-    let mut told = false;
+    let mut told: Option<String> = None;
     loop {
         let token = tokens.read()?;
         let known =
@@ -120,10 +120,11 @@ pub async fn enrolled(
                 return Err(Refusal::other(format!("the enrollment token was not taken: {why}")));
             }
             (_, failure) => {
-                if !told {
-                    let why = failure.map_or_else(|| "its file holds none".to_owned(), |(why, _)| why);
+                // Each new reason is told once, so a token the control plane does not take is never silent.
+                let why = failure.map_or_else(|| "its file holds none".to_owned(), |(why, _)| why);
+                if told.as_deref() != Some(why.as_str()) {
                     tracing::info!(why, "an enrollment token is waited for");
-                    told = true;
+                    told = Some(why);
                 }
                 sleep(TOKEN_PAUSE).await;
             }

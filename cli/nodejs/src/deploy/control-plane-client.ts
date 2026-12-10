@@ -19,7 +19,9 @@ import {
 import { randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import { ControlPlaneRefusal, DeployError } from "./deploy-error.js";
-import { openRequest, readBody, WireUnreachable, type WireAnswer } from "./control-plane-wire.js";
+import { askAgainWhileLost, backoff, openRequest, pause, readBody, WireUnreachable, type WireAnswer } from "./control-plane-wire.js";
+
+export { pause };
 
 /** The generations of the deploy protocol this client speaks. */
 export const PROTOCOL_GENERATIONS: readonly number[] = [1];
@@ -59,8 +61,10 @@ export async function discover(address: string, options: { ca?: string; signal?:
   let answer: WireAnswer;
   let body: Buffer;
   try {
-    answer = await openRequest({ method: "GET", url, headers: { accept: "application/json" }, ...options });
-    body = await readBody(answer, MAX_ANSWER_BYTES);
+    ({ answer, body } = await askAgainWhileLost(async () => {
+      const opened = await openRequest({ method: "GET", url, headers: { accept: "application/json" }, ...options });
+      return { answer: opened, body: await readBody(opened, MAX_ANSWER_BYTES) };
+    }, MAX_ATTEMPTS, options.signal));
   } catch (error) {
     if (error instanceof WireUnreachable) {
       throw new DeployError("ERR_DEPLOY_CONTROL_PLANE_UNREACHABLE", `${normalized} could not be reached: ${error.message}`, { address: normalized }, { cause: error });
@@ -328,24 +332,4 @@ export async function* streamEvents(answer: WireAnswer): AsyncGenerator<StreamEv
 
 function methodOf(id: RequestId): string {
   return requestNamed(id).method;
-}
-
-/** Seconds of backoff: 1, 2, 4, 8, at most `MAX_WAIT_MS`. */
-function backoff(attempt: number): number {
-  return Math.min(MAX_WAIT_MS, 1000 * 2 ** (attempt - 1));
-}
-
-export function pause(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", aborted);
-      resolve();
-    }, ms);
-    const aborted = (): void => {
-      clearTimeout(timer);
-      reject(signal!.reason);
-    };
-    signal?.addEventListener("abort", aborted, { once: true });
-  });
 }

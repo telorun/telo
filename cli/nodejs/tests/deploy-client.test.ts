@@ -83,6 +83,18 @@ describe("discovery", () => {
     expect(await codeOf(discover(self))).toBe("ERR_DEPLOY_CONTROL_PLANE_UNRECOGNIZED");
     expect(asked).toEqual(["/.well-known/telo-deploy"]);
   });
+
+  it("asks again when the connection is lost before an answer", async () => {
+    let asked = 0;
+    let self = "";
+    self = await serve((request, response) => {
+      if (++asked === 1) return request.socket.resetAndDestroy();
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ protocol: "telo-deploy", address: self, generations: [{ generation: 1, url: `${self}/deploy/v1` }] }));
+    });
+    expect((await discover(self)).address).toBe(self);
+    expect(asked).toBe(2);
+  });
 });
 
 describe("credentials", () => {

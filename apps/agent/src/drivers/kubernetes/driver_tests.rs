@@ -31,12 +31,12 @@ use tokio::time::sleep;
 use super::api::{Cluster, Resource};
 use super::closure_store::tests::{closure, started};
 use super::driver::{Kubernetes, Parts};
-use super::fake_cluster::FakeCluster;
+use super::fake_cluster::{FakeCluster, Ownership};
 use super::lease::{Lost, Timing};
 use super::preparation::tests::{kubelet as preparation_kubelet, item, preparing, Scenario, AGENT_IMAGE};
 use super::settings::Settings;
 use super::state::{self, ClusterState};
-use super::MACHINE_LABEL;
+use super::{INSTALL_LABEL, MACHINE_LABEL};
 use crate::agent_state::{AgentState, StateStore};
 use crate::control_plane::ControlPlane;
 use crate::driver::{Context, Driver, EnvironmentView, Output, OutputRequest, Session};
@@ -48,6 +48,7 @@ use crate::teardown::{carry_out, Begun};
 
 const OWN: &str = "telo-agent";
 const STATE: &str = "telo-state";
+const INSTALL: &str = "acme";
 const ENVIRONMENT: &str = "env_aaaaaaaaaa";
 const LABEL: &str = "shop-x7";
 const APPLICATIONS: &str = "telo-app-shop-x7";
@@ -345,6 +346,7 @@ pub(super) async fn world(enforced: bool) -> World {
     let fake = Rc::new(FakeCluster::start_apart());
     // The agent holds rights inside a namespace only where it bound its role; its own namespace's are the chart's.
     fake.enforce_bindings(ROLE, &[OWN]);
+    fake.enforce_install("telo-agent-confinement", INSTALL, &Ownership::ALL);
     fake.put(&Resource::namespaces(), None, json!({ "metadata": { "name": OWN } }));
     let node = json!({
         "metadata": { "name": "node-1", "labels": { "kubernetes.io/os": "linux", "kubernetes.io/arch": "amd64" } },
@@ -356,7 +358,7 @@ pub(super) async fn world(enforced: bool) -> World {
     let lost: Lost = Arc::new(|why: &str| panic!("the Lease was lost: {why}"));
     let cluster_state = ClusterState::new(
         Rc::new(Cluster::new(endpoint)),
-        STATE,
+        &Settings { install: INSTALL.into(), ..Settings::default() },
         Box::new(move || Ok(super::api::Endpoint { base: base.clone(), token: token.clone(), tls: None })),
         "agent_1".into(),
         Timing::default(),
@@ -429,7 +431,7 @@ pub(super) async fn parts_of(world: &World, image: &str, certificates: &str) -> 
     });
     world.fake.put(&Resource::services(), Some(OWN), service);
     let text = format!(
-        "kubernetes: {{ relayService: {RELAY}, namespaceRole: {ROLE}, routing: {{ ingressClassName: nginx }}, \
+        "kubernetes: {{ install: {INSTALL}, relayService: {RELAY}, namespaceRole: {ROLE}, routing: {{ ingressClassName: nginx }}, \
          certificates: {certificates}, instances: {{ architecture: amd64 }} }}"
     );
     let config = Rc::new(crate::config::Config::load(Some(&text)).unwrap());
@@ -694,6 +696,37 @@ async fn an_environment_is_applied_reported_rolled_and_torn_down_keeping_who_the
         .filter_map(|secret| secret["metadata"]["annotations"]["deploy.telo.run/id"].as_str().map(str::to_owned))
         .collect();
     assert_eq!(kept, ["identity.json"]);
+}
+
+#[tokio::test]
+async fn an_environment_whose_namespace_another_install_owns_fails_its_rollout_naming_both() {
+    let mut world = world(true).await;
+    let lock = world.lock.take().unwrap();
+    let (bytes, first) = closure_of("1.0.0");
+    world.plane.lock().unwrap().closures = vec![(first.key.clone(), bytes)];
+    let foreign = json!({ "metadata": { "name": APPLICATIONS, "labels": { INSTALL_LABEL: "acme-app" } } });
+    world.fake.put(&Resource::namespaces(), None, foreign);
+    let local = LocalSet::new();
+    local
+        .run_until(async {
+            let (driver, context) = agent(&world, AGENT_IMAGE).await;
+            take(&driver, &context, &desired(1, Some(deployment("dpl_aaaaaaaaaa", &first)), false)).await;
+            until("the rollout refused", || {
+                view(&driver).deployment.is_some_and(|last| last.status == DeploymentProgress::Failed)
+            })
+            .await;
+            let outcome = view(&driver).deployment.unwrap().outcome.unwrap();
+            assert_eq!(outcome.code, "apply_failed");
+            let detail = outcome.detail.unwrap();
+            for named in [APPLICATIONS, "acme-app", "namespacePrefix"] {
+                assert!(detail.contains(named), "{named}: {detail}");
+            }
+            let kept = world.fake.object(&Resource::namespaces(), None, APPLICATIONS).unwrap();
+            assert_eq!(kept["metadata"]["labels"][INSTALL_LABEL], "acme-app");
+        })
+        .await;
+    drop(local);
+    tear_down(&world, lock, true).await;
 }
 
 #[tokio::test]
@@ -1255,40 +1288,47 @@ async fn each_host_the_control_plane_is_answered_at_is_routed_to_its_service_in_
 }
 
 #[tokio::test]
-async fn the_relay_leads_to_the_pod_of_the_agent_that_holds_the_lease_and_is_written_only_where_it_leads_elsewhere() {
+async fn the_relay_leads_to_the_pod_of_the_agent_that_holds_the_lease_through_a_slice_it_owns_and_writes_only_where_it_differs() {
     let world = world(true).await;
     let local = LocalSet::new();
     local
         .run_until(async {
             let fake = &world.fake;
             let slices = Resource::endpoint_slices();
-            // The chart's: an empty slice of each family, and the agent's pod at its address.
-            for family in ["ipv4", "ipv6"] {
-                let slice = json!({ "metadata": { "name": format!("{RELAY}-{family}") }, "addressType": if family == "ipv4" { "IPv4" } else { "IPv6" }, "endpoints": [] });
-                fake.put(&slices, Some(OWN), slice);
-            }
             let pod = json!({ "metadata": { "name": "telo-agent-5d4f-x1" }, "status": { "podIP": "10.244.0.7", "podIPs": [{ "ip": "10.244.0.7" }, { "ip": "fd00::7" }] } });
             fake.put(&Resource::pods(), Some(OWN), pod);
             let mut parts = parts(&world, AGENT_IMAGE).await;
             parts.pod = Some("telo-agent-5d4f-x1".into());
             let (driver, _context) = agent_of(&world, parts).await;
             let port = world.relay_port.get();
-            // The relay Service's address is IPv4: that family's slice, to this pod alone.
+            let uid = fake.object(&Resource::services(), Some(OWN), RELAY).unwrap()["metadata"]["uid"].clone();
+            let ipv4 = format!("{RELAY}-ipv4");
+            // The relay Service's address is IPv4: that family's slice is made, to this pod alone, owned by the Service.
             until("the relay leads to this agent's pod", || {
-                fake.object(&slices, Some(OWN), &format!("{RELAY}-ipv4")).is_some_and(|slice| super::cluster_relay::leads_to(&slice, "10.244.0.7".parse().unwrap(), port))
+                fake.object(&slices, Some(OWN), &ipv4).is_some_and(|slice| super::cluster_relay::leads_to(&slice, "10.244.0.7".parse().unwrap(), port))
             })
             .await;
-            assert_eq!(fake.object(&slices, Some(OWN), &format!("{RELAY}-ipv6")).unwrap()["endpoints"], json!([]));
+            let slice = fake.object(&slices, Some(OWN), &ipv4).unwrap();
+            assert_eq!(slice["metadata"]["labels"], json!({ "kubernetes.io/service-name": RELAY, "endpointslice.kubernetes.io/managed-by": "telo-agent" }));
+            assert_eq!(slice["metadata"]["ownerReferences"], json!([{ "apiVersion": "v1", "kind": "Service", "name": RELAY, "uid": uid, "controller": true }]));
+            assert_eq!(fake.names(&slices, Some(OWN)), [ipv4.clone()]);
             fake.clear_writes();
             driver.reconcile();
             sleep(Duration::from_millis(300)).await;
             let written: Vec<String> = fake.writes().into_iter().filter(|write| write.contains("/endpointslices")).collect();
             assert_eq!(written, Vec::<String>::new());
             // Led elsewhere, by an agent that held the Lease before: led back.
-            fake.edit(&slices, Some(OWN), &format!("{RELAY}-ipv4"), |slice| slice["endpoints"][0]["addresses"] = json!(["10.244.0.9"]));
+            fake.edit(&slices, Some(OWN), &ipv4, |slice| slice["endpoints"][0]["addresses"] = json!(["10.244.0.9"]));
             driver.reconcile();
             until("the relay led back", || {
-                fake.object(&slices, Some(OWN), &format!("{RELAY}-ipv4")).is_some_and(|slice| super::cluster_relay::leads_to(&slice, "10.244.0.7".parse().unwrap(), port))
+                fake.object(&slices, Some(OWN), &ipv4).is_some_and(|slice| super::cluster_relay::leads_to(&slice, "10.244.0.7".parse().unwrap(), port))
+            })
+            .await;
+            // Owned by a Service that is gone (the release was reinstalled): owned by the current one again.
+            fake.edit(&slices, Some(OWN), &ipv4, |slice| slice["metadata"]["ownerReferences"][0]["uid"] = json!("uid-of-a-removed-service"));
+            driver.reconcile();
+            until("the slice owned by the Service", || {
+                fake.object(&slices, Some(OWN), &ipv4).is_some_and(|slice| slice["metadata"]["ownerReferences"][0]["uid"] == uid)
             })
             .await;
         })

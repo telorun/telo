@@ -18,7 +18,7 @@ use super::lease::{held_now, Lease, Lost, Timing, LEASE};
 use super::readiness::{Leased, Readiness, Sources, READINESS_PORT};
 use super::secret_store::{ClusterLedger, SecretStore};
 use super::settings::{Settings, OWN_IMAGE_VARIABLE};
-use super::ROLE_LABEL;
+use super::{INSTALL_LABEL, ROLE_LABEL};
 use crate::agent_state::{StateStore, IDENTITY};
 use crate::config::Config;
 use crate::driver::Faults;
@@ -40,6 +40,8 @@ thread_local! {
 pub struct ClusterState {
     cluster: Rc<Cluster>,
     namespace: String,
+    /// Whose install this is, which labels the namespace and tells another's.
+    settings: Settings,
     /// What reads before the store is opened.
     reader: SecretStore,
     /// Opened, its unnamed content collected, only by the holder of the Lease.
@@ -71,6 +73,7 @@ pub struct ReadySetup {
 /// The state of the cluster this pod runs in, whose holder exits once it lost the Lease.
 pub async fn open(config: &Config) -> Result<Rc<dyn StateStore>, Refusal> {
     let settings = Settings::of(config).map_err(Refusal::other)?;
+    settings.install().map_err(Refusal::other)?;
     let endpoint = Endpoint::in_cluster().map_err(Refusal::other)?;
     let pod = std::env::var("HOSTNAME").ok().filter(|name| !name.is_empty()).unwrap_or_else(|| "agent".to_owned());
     let lost: Lost = Arc::new(|why: &str| {
@@ -87,7 +90,7 @@ pub async fn open(config: &Config) -> Result<Rc<dyn StateStore>, Refusal> {
     };
     let state = ClusterState::new(
         Rc::new(Cluster::new(endpoint)),
-        &settings.state_namespace(),
+        &settings,
         Box::new(Endpoint::in_cluster),
         format!("{pod}_{}", random_hex::<8>()?),
         Timing::default(),
@@ -119,16 +122,18 @@ pub fn held(namespace: &str) -> Option<Rc<ClusterState>> {
 impl ClusterState {
     pub fn new(
         cluster: Rc<Cluster>,
-        namespace: &str,
+        settings: &Settings,
         endpoint: Box<dyn Fn() -> Result<Endpoint, String>>,
         holder: String,
         timing: Timing,
         lost: Lost,
     ) -> Self {
+        let namespace = settings.state_namespace();
         Self {
-            reader: SecretStore::unopened(Rc::clone(&cluster), namespace, "", Faults::default()),
+            reader: SecretStore::unopened(Rc::clone(&cluster), &namespace, "", &settings.install, Faults::default()),
             cluster,
-            namespace: namespace.to_owned(),
+            namespace,
+            settings: settings.clone(),
             store: RefCell::default(),
             locked: Cell::new(false),
             faults: Faults::default(),
@@ -212,28 +217,40 @@ impl ClusterState {
             })?,
         };
         if !self.locked.get() {
-            return Ok(Rc::new(SecretStore::unopened(Rc::clone(&self.cluster), &self.namespace, &machine, self.faults.clone())));
+            return Ok(Rc::new(SecretStore::unopened(Rc::clone(&self.cluster), &self.namespace, &machine, &self.settings.install, self.faults.clone())));
         }
-        let opened = SecretStore::open(Rc::clone(&self.cluster), &self.namespace, &machine, self.faults.clone()).await;
+        let opened = SecretStore::open(Rc::clone(&self.cluster), &self.namespace, &machine, &self.settings.install, self.faults.clone()).await;
         let store = Rc::new(opened.map_err(|error| error.why())?);
         *self.store.borrow_mut() = Some(Rc::clone(&store));
         Ok(store)
     }
 
     /// Makes the namespace where it is not there, for the Lease to be taken in; the store labels it with the
-    /// machine once it is known.
+    /// machine once it is known. One another install made, or none did, is refused: this agent does not open.
     async fn ensure_namespace(&self) -> Result<(), Refusal> {
         let namespace = json!({
             "apiVersion": "v1", "kind": "Namespace",
             "metadata": {
                 "name": self.namespace,
-                "labels": { ROLE_LABEL: "state", "pod-security.kubernetes.io/enforce": "restricted" },
+                "labels": { ROLE_LABEL: "state", INSTALL_LABEL: self.settings.install, "pod-security.kubernetes.io/enforce": "restricted" },
             },
         });
         match self.cluster.create(&Resource::namespaces(), None, &namespace).await {
             Ok(_) => Ok(()),
-            Err(error) if error.is_conflict() => Ok(()),
+            Err(error) if error.is_conflict() => self.owned().await,
             Err(error) => Err(Refusal::other(format!("{} cannot be made: {}", self.namespace, error.why()))),
+        }
+    }
+}
+
+impl ClusterState {
+    /// The namespace that was there is this install's.
+    async fn owned(&self) -> Result<(), Refusal> {
+        let read = self.cluster.read(&Resource::namespaces(), None, &self.namespace).await;
+        let there = read.map_err(|error| Refusal::other(format!("{} cannot be read: {}", self.namespace, error.why())))?;
+        match there {
+            Some(namespace) => self.settings.foreign(&namespace).map_or(Ok(()), |why| Err(Refusal::other(why))),
+            None => Err(Refusal::other(format!("{} was removed as it was being made", self.namespace))),
         }
     }
 }
@@ -345,7 +362,7 @@ mod tests {
         let lost: Lost = Arc::new(|why: &str| panic!("the Lease was lost: {why}"));
         let store = ClusterState::new(
             Rc::new(Cluster::new(endpoint)),
-            NAMESPACE,
+            &Settings { install: "acme".into(), ..Settings::default() },
             Box::new(move || Ok(Endpoint { base: base.clone(), token: token.clone(), tls: None })),
             holder.to_owned(),
             Timing::default(),
@@ -410,6 +427,26 @@ mod tests {
         let ledger = again.ledger().await.unwrap();
         let held: Option<Value> = read_document(&*ledger, Kind::Run, "env_1").await.unwrap();
         assert_eq!(held, Some(json!({ "generation": 1 })));
+    }
+
+    #[tokio::test]
+    async fn a_state_namespace_another_install_made_or_none_did_is_not_opened() {
+        let cases = [(json!({ "deploy.telo.run/install": "rival" }), "rival"), (json!({}), "none of Telo's installs")];
+        for (labels, said) in cases {
+            let fake = FakeCluster::start_apart();
+            fake.put(&Resource::namespaces(), None, json!({ "metadata": { "name": NAMESPACE, "labels": labels } }));
+            let refused = state(&fake, "a").lock().await.err().expect("the agent does not open").to_string();
+            for named in [NAMESPACE, "kubernetes.namespacePrefix", said] {
+                assert!(refused.contains(named), "{named}: {refused}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_agent_told_no_install_refuses_to_open_before_it_reaches_the_cluster() {
+        let config = Config::load(Some("kubernetes: { relayService: relay }")).unwrap();
+        let refused = open(&config).await.err().expect("the agent does not open").to_string();
+        assert!(refused.contains("kubernetes.install"), "{refused}");
     }
 
     #[tokio::test]

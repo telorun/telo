@@ -13,15 +13,15 @@ export interface ShareClientOptions {
 }
 
 export async function createShare(options: ShareClientOptions, request: CreateShareRequest): Promise<Share> {
-  return (await authorized(options, "POST", "v1/shares", request)) as Share;
+  return (await authorized(options, "POST", "shares", request)) as Share;
 }
 
 export async function listShares(options: ShareClientOptions): Promise<ShareList> {
-  return (await authorized(options, "GET", "v1/shares")) as ShareList;
+  return (await authorized(options, "GET", "shares")) as ShareList;
 }
 
 export async function deleteShare(options: ShareClientOptions, id: string): Promise<void> {
-  await authorized(options, "DELETE", `v1/shares/${encodeURIComponent(id)}`);
+  await authorized(options, "DELETE", `shares/${encodeURIComponent(id)}`);
 }
 
 /** One request with a fresh DPoP proof, `htu` the URL it is sent to, sent again once with the nonce a `use_dpop_nonce` names. */

@@ -1,6 +1,6 @@
-# Selects no pod: the agent that holds the Lease leads it to its own pod through
-# the EndpointSlice of the Service's address family, so an agent waiting for the
-# Lease, ready while it waits, is sent nothing of the relay.
+# Selects no pod: the agent that holds the Lease makes and owns the EndpointSlice of
+# the Service's address family leading it to its own pod, so an agent waiting for
+# the Lease, ready while it waits, is sent nothing of the relay.
 apiVersion: v1
 kind: Service
 metadata:
@@ -14,22 +14,6 @@ spec:
       port: {{ include "telo-agent.relayPort" . }}
       targetPort: {{ include "telo-agent.relayPort" . }}
       protocol: TCP
-{{- range $family := list "IPv4" "IPv6" }}
----
-apiVersion: discovery.k8s.io/v1
-kind: EndpointSlice
-metadata:
-  name: {{ $.Release.Name }}-relay-{{ lower $family }}
-  namespace: {{ $.Release.Namespace }}
-  labels:
-    {{- include "telo-agent.labels" $ | nindent 4 }}
-    kubernetes.io/service-name: {{ $.Release.Name }}-relay
-    endpointslice.kubernetes.io/managed-by: telo-agent
-addressType: {{ $family }}
-ports:
-  - { name: relay, port: {{ include "telo-agent.relayPort" $ }}, protocol: TCP }
-endpoints: []
-{{- end }}
 ---
 # Preparation pods, volume copy pods and session slot pods (their session's
 # container engine) reach the relay and nothing else of the agent's pod.
@@ -44,24 +28,28 @@ spec:
   podSelector:
     matchLabels:
       deploy.telo.run/role: agent
+      deploy.telo.run/install: {{ .Release.Name }}
   policyTypes: [Ingress]
   ingress:
     - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.namespacePrefix }}-closures
+              deploy.telo.run/install: {{ .Release.Name }}
           podSelector:
             matchLabels:
               deploy.telo.run/role: preparation
         - namespaceSelector:
             matchLabels:
               deploy.telo.run/role: environment
+              deploy.telo.run/install: {{ .Release.Name }}
           podSelector:
             matchLabels:
               deploy.telo.run/role: copy
         - namespaceSelector:
             matchLabels:
               deploy.telo.run/role: session
+              deploy.telo.run/install: {{ .Release.Name }}
           podSelector:
             matchLabels:
               deploy.telo.run/role: session-slot

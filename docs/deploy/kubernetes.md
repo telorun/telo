@@ -46,6 +46,17 @@ installing again included: every namespace the agent made binds `<helm release>-
 and the role a RoleBinding binds never changes. An agent installed under another name
 refuses to start, naming the role its namespaces bind.
 
+The release name is also the install's identity: the chart writes it as `kubernetes.install`,
+and the agent labels every namespace it makes, and the chart its pod,
+`deploy.telo.run/install: <helm release>`. A namespace is an install's by that label, never by its name, so two
+installs in one cluster (a staging and a production target) cannot take, relabel or delete
+each other's namespaces even when their `namespacePrefix` values overlap (`acme` and
+`acme-app`) or are equal. Give each install a prefix no other's names begin with: an
+agent that finds a namespace with its own naming that carries another install's label (or none)
+refuses it, saying so and naming the namespace, the other install and `namespacePrefix`. It
+does not open for `<prefix>-state`, fails the rollout `apply_failed` for an environment's
+namespace, and fails the session for a session's.
+
 Everything else is a value, so a configuration is a file:
 
 ```yaml
@@ -126,7 +137,8 @@ Every name begins with the prefix the agent is configured with (`telo` unless
 | `telo-check-a`, `-b`, `-c` | The network check's pods, only while it runs. |
 
 Every namespace the agent makes enforces the `restricted` Pod Security standard and
-carries the label `deploy.telo.run/machine`, as does everything in it. `telo-agent
+carries the label `deploy.telo.run/install` (the Helm release name, which says whose it
+is) and `deploy.telo.run/machine`; everything in it carries `deploy.telo.run/machine` too. `telo-agent
 teardown` removes every application's namespace, every session's with its claim, `telo-edge` and `telo-closures`. Without `--purge` it
 keeps who the target is, the identity and the release keys, as records of `telo-state`,
 and the volumes: an application's namespace that holds a volume's claim stays with its
@@ -152,10 +164,16 @@ only then watched. `telo-state` is set up the same way before the agent takes it
 Inside each namespace the agent watches only the kinds it keeps there; it watches nothing
 namespaced across the cluster, and it watches its namespaces by the label
 `deploy.telo.run/machine`. A refusal in one of its own namespaces makes it put its
-RoleBinding there again. The admission policy `<helm release>-confinement` refuses that
-RoleBinding anywhere else, and refuses deleting a namespace that is not named under the
-agent's prefix or does not carry `deploy.telo.run/machine`, which is what `cluster_rights`
-proves.
+RoleBinding there again.
+
+Ownership is by label. The admission policy `<helm release>-confinement` keeps each of
+the agent's rules inside its prefix's names and adds the label `deploy.telo.run/install`
+holding this install's release name: a namespace is made only with it (and `restricted`),
+changed only when the namespace carried it before and carries it after (a relabel cannot
+take another's), deleted only when it carries it, and the RoleBinding `agent` is written
+only in a namespace that carries it. A namespace without the label is refused like one of
+another install; `deploy.telo.run/machine` decides none of it. `cluster_rights` proves
+this with a dry run of `<prefix>-check-a` labelled with another install's value.
 
 The routes the agent may write in its release namespace are confined too, since that
 namespace is one you may share with other things: an Ingress or HTTPRoute there is named
@@ -168,6 +186,16 @@ none can configure the controller (a `configuration-snippet`). An annotation ano
 party wrote on an Ingress the agent keeps (a controller's own bookkeeping) is let through
 while the agent's write leaves it as it was.
 
+The relay's EndpointSlices are the agent's alone. The chart renders only the Service
+`<helm release>-relay`; the agent holding the Lease creates `<helm release>-relay-ipv4` or
+`-ipv6` in the release namespace, so a `helm upgrade` has nothing of them to conflict over.
+The policy holds a slice the agent writes to those two names, labelled
+`kubernetes.io/service-name: <helm release>-relay` and
+`endpointslice.kubernetes.io/managed-by: telo-agent`, owned by that Service alone and
+leading at most to one pod of the release namespace; a dry run of a slice labelled for
+another Service is refused by it. `helm uninstall` removes the Service and Kubernetes
+removes the slices with it.
+
 Watches are streams of HTTP/2 connections to the API server, at most 200 to a
 connection, so a cluster of a thousand environments holds a few dozen connections.
 
@@ -176,23 +204,25 @@ connection, so a cluster of a thousand environments holds a few dozen connection
 - `TELO_AGENT_DRIVER=kubernetes`: the driver is offered in a pod of the cluster it drives,
   and nowhere else.
 - Its configuration's `kubernetes` member (see [Configuration](#configuration)), with
-  `relayService` and `namespaceRole` named: the agent refuses to start without them.
+  `install`, `relayService` and `namespaceRole` named: the agent refuses to start without
+  them.
 - Its own image in the pod's annotation `deploy.telo.run/image`, which the pod is given as
   `TELO_AGENT_IMAGE` through the downward API: the agent refuses to start without it. The
   chart writes it by tag unless `image.digest` is set; an update that fails is put back by
   the digest the pod runs, which its container runtime names.
-- The label `deploy.telo.run/role: agent`, which the closure store's, the preparations' and
-  the copies' NetworkPolicies select it by.
+- The labels `deploy.telo.run/role: agent` and `deploy.telo.run/install: <helm release>`,
+  which the closure store's, the preparations' and the copies' NetworkPolicies select it by
+  (the chart sets both on the pod template).
 - A service account holding [the rights above](#the-rights-it-holds), and in its own
   namespace reading its pods and their ReplicaSets and moving its own Deployment, which
-  [updating itself](#updating-itself) takes, writing the relay's EndpointSlices, and
+  [updating itself](#updating-itself) takes, creating and writing the relay's EndpointSlices, and
   keeping the Ingresses or HTTPRoutes `control-plane-…` that route its control plane's hosts.
 - A readiness probe of `GET /readyz` on port 8090. It answers ready once the agent started,
   its settings are valid, the API server is reached, its control plane answered at the
   agent's generation, and the Lease is held or being waited for. A second agent beside the
   one that runs is ready while it waits, and is sent nothing of the relay: the relay Service
   `<helm release>-relay` selects no pod, and the agent holding the Lease leads it to its own
-  pod through the chart's EndpointSlice of the Service's address family,
+  pod through the EndpointSlice it makes of the Service's address family,
   `<helm release>-relay-ipv4` or `-ipv6`.
 
 ## What it reports
@@ -391,11 +421,14 @@ archive, fetches that archive and verifies it; `prepare` (the runtime image) run
 link, and uploads it. Its one way out is the agent's **relay**, the Service
 `<helm release>-relay` of the agent's namespace, which a NetworkPolicy lets it reach by
 address and nothing else: not the closure store, not the API server, not the internet.
-The chart's NetworkPolicy on the agent's own pod admits the relay's port from preparation
-pods (`deploy.telo.run/role: preparation` in `telo-closures`), from a volume copy's pods
-(`deploy.telo.run/role: copy` in a namespace of `deploy.telo.run/role: environment`) and from a
-session's slot pods (`deploy.telo.run/role: session-slot` in a namespace of
-`deploy.telo.run/role: session`, see [Session containers](#session-containers)) alone.
+The chart's NetworkPolicy on the agent's own pod (selected by `deploy.telo.run/install`
+as well as its role, so another install's agent in the same namespace is none of it) admits the
+relay's port from preparation pods (`deploy.telo.run/role: preparation` in `telo-closures`),
+from a volume copy's pods (`deploy.telo.run/role: copy` in a namespace of
+`deploy.telo.run/role: environment`) and from a session's slot pods
+(`deploy.telo.run/role: session-slot` in a namespace of `deploy.telo.run/role: session`, see
+[Session containers](#session-containers)) alone, every one of those namespaces labelled
+`deploy.telo.run/install: <helm release>` too.
 The agent answers there only the address of a preparation pod it knows to be running,
 and only what that preparation may ask: registry and source reads through the control
 plane, one read of its own application archive, and one upload of its result.
@@ -595,7 +628,7 @@ Deployment: an image the agent set would be reverted at the controller's next sy
 | Check | Passes when |
 | --- | --- |
 | `cluster_version` | The API server is Kubernetes 1.30 or newer. |
-| `cluster_rights` | The agent's account may do across the cluster what the driver does there, and in `telo-state` what it does in each namespace it makes, binding `<helm release>-namespace` among it. It may not read `kube-system`'s Secrets or pods, create a pod there, list every namespace's Secrets, or bind or escalate any other role. Server-side dry runs of the RoleBinding `agent` in `kube-system`, and of deleting the agent's own namespace, are refused by its confinement policy. Each right it lacks or holds beyond these is named. |
+| `cluster_rights` | The agent's account may do across the cluster what the driver does there, and in `telo-state` what it does in each namespace it makes, binding `<helm release>-namespace` among it. It may not read `kube-system`'s Secrets or pods, create a pod there, list every namespace's Secrets, or bind or escalate any other role. Server-side dry runs of the RoleBinding `agent` in `kube-system`, of deleting the agent's own namespace, of an EndpointSlice there labelled for another Service than the relay, and of making `telo-check-a` labelled `deploy.telo.run/install` with another install's value, are refused by its confinement policy. Each right it lacks or holds beyond these is named. |
 | `cluster_network_policy` | Real connections show policies enforced. A pod listens in `telo-check-a` behind a deny-all policy and a policy admitting `telo-check-c`. A pod in `telo-check-b` must not reach it, and one in `telo-check-c` must. |
 | `cluster_closure_storage` | The closure store's StorageClass is there (the one named, or the cluster's default), its claim is bound, and the store answers. |
 
@@ -660,8 +693,9 @@ at the pod's address, reached by the session routers alone) and `enrollment` (th
 image, carrying the control plane's enrollment token into Secret `<release>-enrollment`,
 which the agent reads; its account may read and update that one Secret and nothing else);
 the claim; and the agent's own objects. The NetworkPolicy admits port 8080 from the agent's
-pod and from namespaces the agent did not make (the routing layer's data plane), and the
-relay's port from the session routers of `<namespacePrefix>-edge` alone. The pod pulls with
+pod (the one labelled `deploy.telo.run/install: <release>`) and from namespaces the agent did
+not make (the routing layer's data plane), and the relay's port from the session routers of
+`<namespacePrefix>-edge` (that namespace labelled `deploy.telo.run/install: <release>` too) alone. The pod pulls with
 the secrets of `image.pullSecrets` and `agent.image.pullSecrets`, and the container
 `enrollment` with `agent.image.pullPolicy`.
 
@@ -714,6 +748,7 @@ chart writes it from its values, so the names are the chart's:
 ```yaml
 kubernetes:
   namespacePrefix: telo
+  install: telo-agent                                # <helm release>
   image: { pullSecrets: [acme-pull] }                # what pulls the agent's own image
   relayService: telo-agent-relay                     # <helm release>-relay
   namespaceRole: telo-agent-namespace                # <helm release>-namespace

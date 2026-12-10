@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::IMAGE_ANNOTATION;
+use super::{IMAGE_ANNOTATION, INSTALL_LABEL};
 use crate::config::{Config, IpRange};
 
 /// What the pod is given its own image by, from its annotation `deploy.telo.run/image`.
@@ -19,6 +19,9 @@ const CLOSURE_STORE_SIZE: &str = "20Gi";
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub namespace_prefix: String,
+    /// The Helm release name, which every namespace the agent makes carries as `deploy.telo.run/install`: the
+    /// install's identity, told by the chart and never derived.
+    pub install: String,
     /// What pulls the agent's own image.
     pub image: AgentImage,
     /// The agent's own image, by digest, which the checks, the closure store and a preparation's own steps run: the
@@ -45,6 +48,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             namespace_prefix: PREFIX.to_owned(),
+            install: String::new(),
             image: AgentImage::default(),
             own_image: None,
             namespace_role: None,
@@ -221,8 +225,17 @@ impl Settings {
         role.ok_or_else(|| "kubernetes.namespaceRole names no ClusterRole: the agent binds it in each namespace it makes".to_owned())
     }
 
+    /// The Helm release name every namespace the agent makes carries, or why there is none.
+    pub fn install(&self) -> Result<&str, String> {
+        match self.install.as_str() {
+            "" => Err("kubernetes.install names no Helm release: every namespace the agent makes carries it as the install that owns it".to_owned()),
+            install => Ok(install),
+        }
+    }
+
     /// What the driver does not open without, each said by name.
     pub fn required(&self) -> Result<(), String> {
+        self.install()?;
         self.agent_image().map_err(|why| format!("{why}: every instance's `closure` init container runs it"))?;
         if self.relay_service.is_none() {
             return Err("kubernetes.relayService names no Service: preparations and the closure store's policies need the relay".to_owned());
@@ -236,6 +249,29 @@ impl Settings {
         let Some(rest) = namespace.strip_prefix(&format!("{}-", self.namespace_prefix)) else { return false };
         let below = |prefix: &str| rest.strip_prefix(prefix).is_some_and(|name| !name.is_empty());
         matches!(rest, "state" | "closures" | "edge" | "check-a" | "check-b" | "check-c") || below("app-") || below("session-")
+    }
+
+    /// Why a namespace of the agent's own naming that carries another install's label (or none) is not the agent's,
+    /// or `None` where it is this install's.
+    pub fn foreign(&self, namespace: &Value) -> Option<String> {
+        let name = namespace["metadata"]["name"].as_str().unwrap_or_default();
+        let held = namespace["metadata"]["labels"][INSTALL_LABEL].as_str();
+        if held == Some(self.install.as_str()) {
+            return None;
+        }
+        Some(match held {
+            Some(other) => format!(
+                "the namespace {name} is labelled {INSTALL_LABEL}: {other}, another install's, not this install's ({}); its name \
+                 falls under kubernetes.namespacePrefix {}, which another install's names overlap: give each install a prefix \
+                 no other's names begin with",
+                self.install, self.namespace_prefix
+            ),
+            None => format!(
+                "the namespace {name} is not labelled {INSTALL_LABEL}, so it was made by none of Telo's installs; its name \
+                 falls under kubernetes.namespacePrefix {}: remove it or choose another kubernetes.namespacePrefix",
+                self.namespace_prefix
+            ),
+        })
     }
 
     /// The Secrets a pod running the agent's image and the runtime's pulls with, each once.
@@ -301,7 +337,7 @@ mod tests {
         assert_eq!(gateway.instances.tolerations.len(), 1);
         assert_eq!(gateway.network.egress_except[1].to_string(), "169.254.169.254/32");
         assert_eq!(gateway.closures.size, "50Gi");
-        let mut images = of("kubernetes: { image: { pullSecrets: [agent-pull, both] }, runtimeImage: { pullSecrets: [both, runtime-pull] }, relayService: telo-agent-relay, namespaceRole: telo-agent-namespace }").unwrap();
+        let mut images = of("kubernetes: { install: acme, image: { pullSecrets: [agent-pull, both] }, runtimeImage: { pullSecrets: [both, runtime-pull] }, relayService: telo-agent-relay, namespaceRole: telo-agent-namespace }").unwrap();
         assert!(images.required().unwrap_err().contains(OWN_IMAGE_VARIABLE));
         images.own_image = Some("registry.example.com/telo-agent@sha256:1".to_owned());
         assert_eq!(images.agent_image().unwrap(), "registry.example.com/telo-agent@sha256:1");
@@ -311,6 +347,8 @@ mod tests {
         assert_eq!(images.relay_service.as_deref(), Some("telo-agent-relay"));
         images.namespace_role = None;
         assert!(images.required().unwrap_err().contains("kubernetes.namespaceRole"));
+        images.install.clear();
+        assert!(images.required().unwrap_err().contains("kubernetes.install"));
         for (namespace, owned) in [
             ("telo-state", true), ("telo-closures", true), ("telo-edge", true), ("telo-app-shop-x7", true),
             ("telo-session-s1", true), ("telo-check-b", true), ("telo-check-d", false), ("telo-app-", false),

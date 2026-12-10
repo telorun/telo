@@ -14,7 +14,7 @@ use super::api::{ApiError, Cluster, Resource};
 use super::closure_store::{READ_PORT, STORE, WRITE_PORT};
 use super::objects::{copies, namespace, restricted_container, CopiedSecret, INSTANCE_USER};
 use super::settings::{AccessMode, Settings};
-use super::{AGENT_ROLE, PREPARATION_ROLE, ROLE_LABEL, STORE_ROLE};
+use super::{AGENT_ROLE, INSTALL_LABEL, PREPARATION_ROLE, ROLE_LABEL, STORE_ROLE};
 use crate::bounds::{CLOSURE_STORE_CPU_MILLICORES, CLOSURE_STORE_MEMORY_MIB};
 
 /// What the applier prunes them by.
@@ -28,13 +28,16 @@ const KEY_DIRECTORY: &str = "/key";
 pub struct AgentPlace<'a> {
     pub namespace: &'a str,
     pub relay_port: u16,
+    /// The Helm release, which the chart labels the agent's pod with: another install's pod in the same namespace
+    /// is not the agent.
+    pub install: &'a str,
 }
 
 /// The agent's pod, as a policy of another namespace selects it.
 pub fn agent_peer(agent: &AgentPlace) -> Value {
     json!({
         "namespaceSelector": { "matchLabels": { "kubernetes.io/metadata.name": agent.namespace } },
-        "podSelector": { "matchLabels": { ROLE_LABEL: AGENT_ROLE } },
+        "podSelector": { "matchLabels": { ROLE_LABEL: AGENT_ROLE, INSTALL_LABEL: agent.install } },
     })
 }
 
@@ -66,7 +69,7 @@ pub fn closure_store_objects(
         "data": { KEY_ENTRY: STANDARD.encode(key_hex) },
     });
     let mut objects = vec![
-        (Resource::namespaces(), namespace(&name, machine, "closures", None)),
+        (Resource::namespaces(), namespace(settings, &name, machine, "closures", None)),
         (Resource::persistent_volume_claims(), claim),
         (Resource::secrets(), key_secret),
         (Resource::deployments(), deployment(settings, &name, image)),
@@ -244,7 +247,7 @@ mod tests {
 
     fn render(text: &str) -> Vec<(Resource, Value)> {
         let settings = Settings::of(&crate::config::Config::load(Some(text)).unwrap()).unwrap();
-        let agent = AgentPlace { namespace: "telo-agent", relay_port: 8443 };
+        let agent = AgentPlace { namespace: "telo-agent", relay_port: 8443, install: "acme" };
         closure_store_objects(&settings, "m1", &agent, "registry.example.com/telo-agent@sha256:1", &[7; 32], &[])
     }
 
@@ -281,7 +284,7 @@ mod tests {
         let objects = render("{}");
         let agent = json!({
             "namespaceSelector": { "matchLabels": { "kubernetes.io/metadata.name": "telo-agent" } },
-            "podSelector": { "matchLabels": { ROLE_LABEL: AGENT_ROLE } },
+            "podSelector": { "matchLabels": { ROLE_LABEL: AGENT_ROLE, INSTALL_LABEL: "acme" } },
         });
         let store = &of_kind(&objects, "NetworkPolicy", STORE)["spec"];
         assert_eq!(store["ingress"][0]["ports"], json!([{ "protocol": "TCP", "port": READ_PORT }]));

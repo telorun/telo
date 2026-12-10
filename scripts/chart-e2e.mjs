@@ -521,7 +521,12 @@ function assertRights(configuration, objects) {
   if (deployment?.spec.template.spec.containers[0].name !== "agent") problems.push("the container is not named agent");
   if (deployment?.spec.template.metadata.labels["deploy.telo.run/role"] !== "agent") problems.push("the pod has no role label");
   const relay = objects.find((object) => object.kind === "NetworkPolicy" && object.metadata.name === release);
-  const peers = (relay?.spec.ingress ?? []).flatMap((rule) => rule.from).map((peer) => `${Object.values(peer.namespaceSelector.matchLabels).join()}/${peer.podSelector.matchLabels["deploy.telo.run/role"]}`);
+  const install = "deploy.telo.run/install";
+  if (deployment?.spec.template.metadata.labels[install] !== release) problems.push("the pod does not carry the install label");
+  if (relay?.spec.podSelector.matchLabels[install] !== release) problems.push("the relay's policy does not select this install's pod alone");
+  const sources = (relay?.spec.ingress ?? []).flatMap((rule) => rule.from);
+  if (sources.some((peer) => peer.namespaceSelector.matchLabels[install] !== release)) problems.push("the relay admits a namespace of another install");
+  const peers = sources.map((peer) => `${Object.values(peer.namespaceSelector.matchLabels).filter((value) => value !== release).join()}/${peer.podSelector.matchLabels["deploy.telo.run/role"]}`);
   const admitted = peers.length === 3 && /-closures\/preparation$/.test(peers[0]) && peers[1] === "environment/copy" && peers[2] === "session/session-slot";
   if (!admitted) problems.push(`the relay admits ${peers.join(", ")}: only preparation, copy and session slot pods`);
   const policy = objects.find((object) => object.kind === "ValidatingAdmissionPolicy");
@@ -540,6 +545,7 @@ function assertRights(configuration, objects) {
   if (!podSecurity?.runAsNonRoot || !(podSecurity.runAsUser > 0) || !hardened?.readOnlyRootFilesystem || hardened.allowPrivilegeEscalation !== false || hardened.capabilities?.drop?.join() !== "ALL" || podSecurity.seccompProfile?.type !== "RuntimeDefault") problems.push("the agent's pod does not run as a non-root user with a read-only root, no capability and no escalation");
   const relayService = objects.find((object) => object.kind === "Service" && object.metadata.name === `${release}-relay`);
   if (relayService?.spec.selector) problems.push(`Service ${release}-relay selects pods: a waiting agent would be sent the relay`);
+  if (objects.some((object) => object.kind === "EndpointSlice")) problems.push("the chart renders an EndpointSlice: the agent makes and owns the relay's, and Helm would conflict with it");
   if (problems.length > 0) throw new Error(`${configuration.name}: ${problems.join("; ")}`);
 }
 
@@ -576,6 +582,11 @@ function assertControlPlaneRights(configuration, objects) {
   const prefix = values.agent?.namespacePrefix ?? "telo";
   const relayFrom = policy?.spec.ingress?.[1]?.from?.[0]?.namespaceSelector?.matchLabels?.["kubernetes.io/metadata.name"];
   if (agent && relayFrom !== `${prefix}-edge`) problems.push(`the share relay is reached from ${relayFrom ?? "every namespace"}, not ${prefix}-edge alone`);
+  const install = "deploy.telo.run/install";
+  const sourceAgent = policy?.spec.ingress?.[0]?.from?.find((peer) => peer.podSelector?.matchLabels?.["deploy.telo.run/role"] === "agent");
+  if (sourceAgent?.podSelector.matchLabels[install] !== configuration.release) problems.push("the NetworkPolicy admits an agent pod of another install");
+  const relaySource = policy?.spec.ingress?.[1]?.from?.[0]?.namespaceSelector?.matchLabels?.[install];
+  if (agent && relaySource !== configuration.release) problems.push("the NetworkPolicy admits an edge namespace of another install to the share relay");
   const named = (deployment?.spec.template.spec.containers ?? []).find((container) => container.name === "control-plane")?.env?.find((entry) => entry.name === "TELO_CONTROL_PLANE_NAME")?.value;
   if (named !== values.name) problems.push(`the control plane is named ${named ?? "nothing"}, not ${values.name ?? "nothing"}`);
   const containerNamed = (container) => (deployment?.spec.template.spec.containers ?? []).find((candidate) => candidate.name === container);
@@ -1161,6 +1172,7 @@ async function verify(configuration, { target, env, ...images }) {
   if (expect.deploy) {
     const host = await deployApp(configuration, target, prefix);
     await checkRelayUnreachable(prefix, release);
+    await checkRelaySlices(release);
     await checkAnswers(host, expect.route);
     if (expect.sessionHosts) await checkSessionHosts(prefix);
     if (expect.sessions) await checkSessions({ name: configuration.name, plane: currentPlane, target, prefix, route: expect.route });
@@ -1262,6 +1274,19 @@ async function checkUnreachable(prefix, what, addresses) {
 
 const checkRelayUnreachable = (prefix, release) =>
   checkUnreachable(prefix, "the agent's relay", [`${kubectl(["-n", release, "get", "service", `${release}-relay`, "-o", "jsonpath={.spec.clusterIP}"]).trim()}:8443`]);
+
+/** The agent that holds the Lease made the relay's EndpointSlice: it alone manages it and the relay Service owns it. */
+async function checkRelaySlices(release) {
+  await until(`the relay's EndpointSlice is made by the agent and owned by Service ${release}-relay`, 120, () => {
+    const listed = tryRun("kubectl", ["-n", release, "get", "endpointslices", "-l", `kubernetes.io/service-name=${release}-relay`, "-o", "json", "--show-managed-fields"]);
+    if (!listed.ok) return { ok: false, detail: listed.output };
+    const slices = JSON.parse(listed.stdout).items.filter((slice) => (slice.endpoints ?? []).length > 0);
+    const managers = slices.flatMap((slice) => (slice.metadata.managedFields ?? []).map((entry) => entry.manager));
+    const owners = slices.flatMap((slice) => (slice.metadata.ownerReferences ?? []).map((owner) => `${owner.kind}/${owner.name}`));
+    const ok = slices.length > 0 && managers.every((manager) => manager === "telo-agent") && owners.every((owner) => owner === `Service/${release}-relay`);
+    return { ok, detail: `${slices.length} slice(s), managers ${managers.join(",")}, owners ${owners.join(",")}` };
+  });
+}
 
 /** The application answers through its route, over whichever layer the configuration routes on. */
 async function checkAnswers({ host }, route) {
@@ -1861,6 +1886,52 @@ async function signInOwner(plane, { origin } = {}) {
   return { client, code };
 }
 
+/**
+ * Signs the machine's CLI in to the control plane's account (`telo auth login <address>`, its `oauth` way), which a
+ * share needs: a sign-in code alone gives a deploy token, which holds no account. `$BROWSER` is a stand-in that
+ * redeems a sign-in code at the sign-in page the authorization request leads to and follows it to the CLI's callback.
+ */
+function signInCliAccount(plane) {
+  const browser = join(work, "sign-in-browser.mjs");
+  const log = join(work, "sign-in-browser.log");
+  writeFileSync(browser, `#!/usr/bin/env node
+import { appendFileSync } from "node:fs";
+import { request as http } from "node:http";
+import { request as https } from "node:https";
+const send = (method, url, body) => new Promise((resolve, reject) => {
+  const target = new URL(url);
+  const sent = (target.protocol === "https:" ? https : http)(target, { method, rejectUnauthorized: false, headers: body ? { "content-type": "application/x-www-form-urlencoded" } : {} }, (answer) => {
+    answer.resume();
+    answer.on("end", () => resolve(answer));
+  });
+  sent.on("error", reject);
+  if (body) sent.write(body);
+  sent.end();
+});
+try {
+  const authorize = process.argv[2];
+  const begun = await send("GET", authorize);
+  const page = new URL(begun.headers.location ?? "", authorize);
+  const request = page.searchParams.get("request");
+  if (begun.statusCode !== 303 || !request) throw new Error("the authorization request was answered " + begun.statusCode + " " + (begun.headers.location ?? ""));
+  const signedIn = await send("POST", new URL("/sign-in", page), new URLSearchParams({ request, code: process.env.E2E_SIGN_IN_CODE }).toString());
+  if (signedIn.statusCode !== 303) throw new Error("the sign-in page answered " + signedIn.statusCode);
+  await send("GET", new URL(signedIn.headers.location, page));
+} catch (error) {
+  appendFileSync(${JSON.stringify(log)}, String(error && error.stack || error) + "\\n");
+  process.exit(1);
+}
+`, { mode: 0o755 });
+  try {
+    teloCli(["auth", "login", plane.address], { env: { ...cliEnvironment(), BROWSER: browser, E2E_SIGN_IN_CODE: signInCode(plane) } });
+  } catch (error) {
+    let said = "";
+    try { said = readFileSync(log, "utf8"); } catch {}
+    throw new Error(`telo auth login ${plane.address} did not sign in${said ? `; the stand-in browser said: ${said}` : ""}`, { cause: error });
+  }
+  console.log(`the CLI is signed in to ${plane.address}'s account`);
+}
+
 /** A sign-in code is good once: redeeming it again is refused, and sends no authorization code. */
 async function checkCodeIsSingleUse(plane, client, code) {
   const begun = await client.authorize(`${client.origin ?? plane.address}/studio/callback`);
@@ -1939,6 +2010,7 @@ async function verifySqlite(configuration, plane, images) {
   const app = await deployApp(configuration, "local", prefix);
   await checkControlPlaneUnreachable(plane, prefix);
   await checkRelayUnreachable(prefix, plane.release);
+  await checkRelaySlices(plane.release);
   await checkAnswers(app, "ingress");
   await checkSessionHosts(prefix);
   await checkSharesOffered(client, 3);
@@ -1990,7 +2062,8 @@ async function checkIpv6Relay(plane, client) {
   if (!podIp.includes(":")) throw new Error(`the control plane's pod has no IPv6 address (${podIp}): is this cluster IPv6-only?`);
   const relay = kubectl(["-n", plane.namespace, "get", "pod", pod, "-o", "jsonpath={.status.containerStatuses[?(@.name==\"relay\")].ready}"]).trim();
   if (relay !== "true") throw new Error(`the relay container of ${pod} is not ready: ${relay}`);
-  const sharing = spawn("pnpm", ["run", "--silent", "telo", "run", join(APP, "telo.yaml"), "--share=e2e-ipv6", "--share-control-plane", plane.address], { cwd: ROOT, env: cliEnvironment(), stdio: ["ignore", "inherit", "inherit"] });
+  signInCliAccount(plane);
+  const sharing = spawn("pnpm", ["run", "--silent", "telo", "run", "--share=e2e-ipv6", "--share-control-plane", plane.address, join(APP, "telo.yaml")], { cwd: ROOT, env: cliEnvironment(), stdio: ["ignore", "inherit", "inherit"] });
   const forwarding = forwardRoutingLayer("ingress", 18447);
   try {
     const shared = await until("the share of the run is listed", 180, async () => {
@@ -2085,7 +2158,9 @@ function showCluster(configuration) {
     ["kubectl", ["-n", release, "logs", `deploy/${release}`, "--tail", "200"]],
     ["kubectl", ["-n", release, "logs", `deploy/${release}`, "--previous", "--tail", "200"]],
     ["kubectl", ["-n", CONTROL_PLANE_NAMESPACE, "logs", `deploy/${CONTROL_PLANE_DEPLOYMENT}`, "-c", "control-plane", "--tail", "100"]],
-    ["kubectl", ["-n", "telo", "logs", "deploy/telo-control-plane", "-c", "control-plane", "--tail", "100"]],
+    ["kubectl", ["-n", "telo", "logs", "-l", "app.kubernetes.io/name=telo-control-plane", "--all-containers", "--prefix", "--max-log-requests", "12", "--tail", "100"]],
+    // The local agent's token: when it was carried and how long it is, never its text.
+    ["kubectl", ["-n", "telo", "get", "secret", "telo-enrollment", "-o", 'go-template={{.metadata.annotations}} token bytes: {{len (or .data.token "")}}{{"\\n"}}']],
   ]) {
     console.log(`\n$ ${command} ${args.join(" ")}`);
     const result = spawnSync(command, args, { encoding: "utf8" });

@@ -183,6 +183,10 @@ impl Kubernetes {
             storage_class: settings.storage_class.as_deref(),
             size: settings.size.as_deref(),
         };
+        let namespace = place.namespace();
+        if let Some(why) = self.another_installs(&namespace).await.map_err(unavailable)? {
+            return Err(WorkloadError::Refused(why));
+        }
         let objects = session_objects(&place, &self.agent_place(), &self.copied_pull_secrets(), ports);
         self.applier.want(&scope(id), &session_kinds(), objects).await.map(drop).map_err(unavailable)
     }

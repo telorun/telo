@@ -18,7 +18,7 @@ vi.mock("../src/deploy/control-plane-wire.js", async (importOriginal) => ({
         protocol: "telo-deploy",
         address: "https://cp.telo.run",
         generations: [{ generation: 1, url: "https://cp.telo.run/deploy/v1/" }],
-        runner: "https://cp.telo.run/runner/",
+        runner: "https://cp.telo.run/runner/v1/",
         name: "hosted",
         version: "0.0.0",
         features: [],

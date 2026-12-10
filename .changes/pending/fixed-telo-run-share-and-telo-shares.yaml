@@ -1,0 +1,5 @@
+units:
+  cli: Fixed
+body: "`telo run --share` and `telo shares` reach a control plane's runner protocol at
+  the base its discovery names (`/runner/v1/`) instead of asking `/runner/v1/v1/…`,
+  which every control plane answered `not_found`."

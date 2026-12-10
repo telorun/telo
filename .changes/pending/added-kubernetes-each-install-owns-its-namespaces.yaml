@@ -1,0 +1,9 @@
+units:
+  apps/agent: Added
+body: "Kubernetes: each install owns its namespaces by the label deploy.telo.run/install
+  (the Helm release name, kubernetes.install), not by name, so two installs in one
+  cluster, with overlapping or equal namespacePrefix, never bind into, relabel or delete
+  each other's namespaces. The confinement policy, the relay NetworkPolicy and the
+  agent's own policies select by it, cluster_rights proves it with a dry run, and an
+  agent finding another install's namespace under its own naming refuses it, naming the
+  namespace, the install and namespacePrefix."

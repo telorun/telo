@@ -1,0 +1,5 @@
+units:
+  apps/agent: Fixed
+body: An agent waiting for its enrollment token now logs each new reason a token is not
+  taken, instead of only the first wait, so a token the control plane refuses is never
+  silent.

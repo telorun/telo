@@ -101,3 +101,35 @@ export async function readBody(answer: WireAnswer, maxBytes: number): Promise<Bu
   }
   return Buffer.concat(chunks);
 }
+
+/** Seconds of backoff: 1, 2, 4, 8, at most a minute. */
+export function backoff(attempt: number): number {
+  return Math.min(60_000, 1000 * 2 ** (attempt - 1));
+}
+
+export function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", aborted);
+      resolve();
+    }, ms);
+    const aborted = (): void => {
+      clearTimeout(timer);
+      reject(signal!.reason);
+    };
+    signal?.addEventListener("abort", aborted, { once: true });
+  });
+}
+
+/** A GET asked again while its connection is lost, `attempts` tries in all, `backoff` apart; an answer ends it. */
+export async function askAgainWhileLost<T>(ask: () => Promise<T>, attempts: number, signal?: AbortSignal): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (!(error instanceof WireUnreachable) || attempt >= attempts) throw error;
+      await pause(backoff(attempt), signal);
+    }
+  }
+}

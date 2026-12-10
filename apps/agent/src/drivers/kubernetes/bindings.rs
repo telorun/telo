@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 use tokio::time::Instant;
 
 use super::api::{ApiError, Cluster, Resource};
+use super::settings::Settings;
 use super::MACHINE_LABEL;
 use crate::bounds::CLUSTER_BINDING_REPAIR_PAUSE;
 
@@ -92,6 +93,11 @@ impl Bindings {
         &self.role
     }
 
+    /// The machine the agent's objects are labelled with, where it is known.
+    pub fn machine(&self) -> Option<&str> {
+        self.machine.as_deref()
+    }
+
     pub fn owns(&self, namespace: &str) -> bool {
         (self.owns)(namespace)
     }
@@ -165,6 +171,12 @@ impl Bindings {
     }
 }
 
+/// Why `namespace`, where it is there, is another install's (or no install's) though it is named as this one's.
+pub async fn held_by_another(cluster: &Cluster, settings: &Settings, namespace: &str) -> Result<Option<String>, ApiError> {
+    let there = cluster.read(&Resource::namespaces(), None, namespace).await?;
+    Ok(there.and_then(|namespace| settings.foreign(&namespace)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::fake_cluster::FakeCluster;
@@ -190,6 +202,41 @@ mod tests {
             ),
             "{said}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_namespace_of_another_install_or_of_none_is_refused_for_update_delete_and_binding() {
+        use super::super::fake_cluster::Ownership;
+        use super::super::objects::namespace;
+        use super::super::settings::Settings;
+        let fake = FakeCluster::start().await;
+        let cluster = fake.cluster();
+        fake.enforce_install("telo-confinement", "acme", &Ownership::ALL);
+        let settings = |install: &str| Settings { install: install.into(), ..Settings::default() };
+        let (mine, other) = (settings("acme"), settings("acme-app"));
+        let subject = Subject { namespace: "telo-agent".into(), name: "telo-agent".into() };
+        let bindings = Bindings::new(Rc::clone(&cluster), subject, "telo-agent-namespace", Some("m1"), |_| true);
+        let made = |name: &str, install: &Settings| namespace(install, name, "m1", "environment", None);
+        // What is its own is created, updated, bound in and deleted.
+        cluster.create(&Resource::namespaces(), None, &made("telo-app-own", &mine)).await.unwrap();
+        cluster.apply(&Resource::namespaces(), &made("telo-app-own", &mine)).await.unwrap();
+        bindings.apply("telo-app-own").await.unwrap();
+        // Another install's, and one with no install label, are neither taken over by a relabel nor bound in nor deleted.
+        fake.put(&Resource::namespaces(), None, made("telo-app-theirs", &other));
+        fake.put(&Resource::namespaces(), None, json!({ "metadata": { "name": "telo-app-bare" } }));
+        for name in ["telo-app-theirs", "telo-app-bare"] {
+            let relabelled = cluster.apply(&Resource::namespaces(), &made(name, &mine)).await.unwrap_err();
+            assert_eq!(relabelled.status(), Some(403), "{name}");
+            assert!(relabelled.why().contains("'telo-confinement'"), "{name}");
+            let bound = bindings.apply(name).await.unwrap_err();
+            assert_eq!(bound.status(), Some(403), "{name}");
+            let deleted = cluster.delete(&Resource::namespaces(), None, name, None).await.unwrap_err();
+            assert_eq!(deleted.status(), Some(403), "{name}");
+        }
+        // A new one is created only labelled with the install's own.
+        let foreign = cluster.create(&Resource::namespaces(), None, &made("telo-app-new", &other)).await.unwrap_err();
+        assert_eq!(foreign.status(), Some(403));
+        cluster.delete(&Resource::namespaces(), None, "telo-app-own", None).await.unwrap();
     }
 
     #[tokio::test]

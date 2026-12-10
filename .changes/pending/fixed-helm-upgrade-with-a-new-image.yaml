@@ -1,0 +1,6 @@
+units:
+  apps/agent: Fixed
+body: "`helm upgrade` with a new `image` (tag, digest or repository) at the release the
+  agent already runs now moves the agent's Deployment to it. The chart kept the live
+  image whenever the live release was not older than its own; now it keeps it only where
+  the agent updated itself to a strictly newer release, as documented."

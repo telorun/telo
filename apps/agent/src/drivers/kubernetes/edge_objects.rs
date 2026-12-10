@@ -87,7 +87,7 @@ pub fn router_route(layer: &Layer, settings: &Settings, base: &str) -> Routed {
 /// What `<prefix>-edge` holds whatever runs there: the namespace, `deny-all` and the copies of `copied`.
 pub fn edge_namespace_objects(settings: &Settings, machine: &str, copied: &[CopiedSecret]) -> Vec<(Resource, Value)> {
     let name = settings.edge_namespace();
-    let mut objects = vec![(Resource::namespaces(), namespace(&name, machine, "edge", None))];
+    let mut objects = vec![(Resource::namespaces(), namespace(settings, &name, machine, "edge", None))];
     objects.extend(copies(&name, copied));
     objects.push((Resource::network_policies(), policy(&name, "deny-all", json!({ "podSelector": {}, "policyTypes": ["Ingress", "Egress"] }))));
     objects
@@ -390,7 +390,7 @@ mod tests {
         let image = "registry.example.com/caddy@sha256:1";
         let proxy = pod_of(proxy_objects(&pulled, &ingress, image, &json!({})));
         assert_eq!(proxy["imagePullSecrets"], json!([{ "name": "acme-pull" }]));
-        let agent = AgentPlace { namespace: "telo-agent", relay_port: 8443 };
+        let agent = AgentPlace { namespace: "telo-agent", relay_port: 8443, install: "acme" };
         let place = RouterPlace { image, sha256: "7", token: "t", machine: "m1", agent: &agent, share_upstreams: &[] };
         assert_eq!(pod_of(router_objects(&pulled, &ingress, &place))["imagePullSecrets"], json!([{ "name": "acme-pull" }]));
         // None named, none given.
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn the_router_listens_on_a_host_less_port_so_an_ipv6_only_pod_accepts() {
         let ingress = Layer::Ingress { class: Some("nginx".into()) };
-        let agent = AgentPlace { namespace: "telo-agent", relay_port: 8443 };
+        let agent = AgentPlace { namespace: "telo-agent", relay_port: 8443, install: "acme" };
         let place = RouterPlace { image: "registry.example.com/telo@sha256:1", sha256: "7", token: "t", machine: "m1", agent: &agent, share_upstreams: &[] };
         let (_, deployment) = router_objects(&settings("{}"), &ingress, &place).into_iter().find(|(resource, _)| *resource == Resource::deployments()).unwrap();
         let arguments = &deployment["spec"]["template"]["spec"]["containers"][0]["args"];

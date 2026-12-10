@@ -7,13 +7,13 @@ use telo_agent_protocol::{CheckResult, CheckStatus};
 use tokio::time::Instant;
 
 use super::api::{ApiError, Cluster, Resource};
-use super::bindings::{role_binding, Bindings, BINDING};
+use super::bindings::{held_by_another, role_binding, Bindings, BINDING};
 use super::closure_objects::claim_unbound;
 use super::closure_store::ClosureStore;
 use super::objects::{copies, namespace, CopiedSecret};
 use super::routing::GATEWAY_GROUP;
 use super::settings::Settings;
-use super::{MACHINE_LABEL, ROLE_LABEL};
+use super::{INSTALL_LABEL, MACHINE_LABEL, ROLE_LABEL};
 use crate::bounds::{NETWORK_CHECK_PAUSE, NETWORK_CHECK_WITHIN};
 
 /// The least Kubernetes this driver runs on.
@@ -21,6 +21,8 @@ const LEAST: (u64, u64) = (1, 30);
 const PROBE_PORT: u16 = 8080;
 /// What the network check's own pods run as: nobody.
 const PROBE_USER: u64 = 65534;
+/// The install a namespace of the dry run is said to belong to.
+const FOREIGN_INSTALL: &str = "other";
 const DEFAULT_CLASS: &str = "storageclass.kubernetes.io/is-default-class";
 
 fn result(code: &str, passes: bool, message: impl Into<String>) -> CheckResult {
@@ -173,11 +175,14 @@ fn listed(items: &[String]) -> String {
 /// The account may do what the driver does — across the cluster, and in `<prefix>-state` what it does in each
 /// namespace it makes — nothing of the cluster's own namespace, no other namespace's Secrets and no other role's
 /// binding, and is confined by the chart's admission policy: a RoleBinding `agent` in `kube-system`, the deletion
-/// of its own namespace and an Ingress `x` in it are refused by it.
+/// of its own namespace, an Ingress `x` in it, an EndpointSlice of another Service than the relay and a namespace of its naming that another install owns are refused by it.
 pub async fn rights(cluster: &Cluster, settings: &Settings, bindings: &Bindings) -> CheckResult {
     const CODE: &str = "cluster_rights";
     let mut needs = cluster_needs(bindings.role());
     needs.extend(namespace_needs(&settings.state_namespace()));
+    // The relay's EndpointSlices, which the agent holding the Lease makes in the release namespace.
+    let release = bindings.subject().namespace.clone();
+    needs.push(access("create", "discovery.k8s.io", "endpointslices", Some(&release)));
     // The Gateway routes attach to, read for whether it answers session hosts over TLS.
     if let Some(gateway) = &settings.gateway.name {
         let namespace = settings.gateway.namespace.clone().unwrap_or_else(|| bindings.subject().namespace.clone());
@@ -273,10 +278,62 @@ pub async fn rights(cluster: &Cluster, settings: &Settings, bindings: &Bindings)
             "backend": { "service": { "name": "x", "port": { "number": 80 } } } }] } }] },
     });
     match cluster.apply_dry_run(&Resource::ingresses(), &route).await {
+        Ok(_) => {
+            return result(
+                CODE,
+                false,
+                format!("an Ingress x in {own} passed a dry run: {policy} confines nothing of the routes the agent's account makes there"),
+            )
+        }
+        Err(ApiError::Answered { message, .. }) if message.contains(&format!("'{policy}'")) => {}
+        Err(error) => {
+            return result(
+                CODE,
+                false,
+                format!("a dry run of an Ingress x in {own} was not refused by {policy}: {}", error.why()),
+            )
+        }
+    }
+    // And an EndpointSlice of its own namespace that leads for another Service than the relay: only the relay's are its to make.
+    let service = settings.relay_service.as_deref().unwrap_or_default();
+    let other = format!("{service}-other");
+    let slice = json!({
+        "apiVersion": "discovery.k8s.io/v1", "kind": "EndpointSlice",
+        "metadata": { "name": format!("{service}-ipv4"), "namespace": own,
+            "labels": { "kubernetes.io/service-name": other, "endpointslice.kubernetes.io/managed-by": "telo-agent" },
+            "ownerReferences": [{ "apiVersion": "v1", "kind": "Service", "name": service, "uid": "check", "controller": true }] },
+        "addressType": "IPv4", "ports": [{ "name": "relay", "port": 8443, "protocol": "TCP" }], "endpoints": [],
+    });
+    match cluster.apply_dry_run(&Resource::endpoint_slices(), &slice).await {
+        Ok(_) => {
+            return result(
+                CODE,
+                false,
+                format!("an EndpointSlice {service}-ipv4 of Service {other} in {own} passed a dry run: {policy} confines nothing of the EndpointSlices the agent's account makes there"),
+            )
+        }
+        Err(ApiError::Answered { message, .. }) if message.contains(&format!("'{policy}'")) => {}
+        Err(error) => {
+            return result(
+                CODE,
+                false,
+                format!("a dry run of an EndpointSlice {service}-ipv4 of Service {other} in {own} was not refused by {policy}: {}", error.why()),
+            )
+        }
+    }
+    // And a namespace of the agent's own naming that another install owns: ownership is the label's, not the name's.
+    let other = if settings.install == FOREIGN_INSTALL { "another" } else { FOREIGN_INSTALL };
+    let name = settings.check_namespace('a');
+    let mut foreign = namespace(settings, &name, bindings.machine().unwrap_or_default(), "check", None);
+    foreign["metadata"]["labels"][INSTALL_LABEL] = json!(other);
+    match cluster.apply_dry_run(&Resource::namespaces(), &foreign).await {
         Ok(_) => result(
             CODE,
             false,
-            format!("an Ingress x in {own} passed a dry run: {policy} confines nothing of the routes the agent's account makes there"),
+            format!(
+                "a namespace {name} labelled {INSTALL_LABEL}: {other} passed a dry run: {policy} confines nothing of whose \
+                 namespaces the agent's account makes"
+            ),
         ),
         Err(ApiError::Answered { message, .. }) if message.contains(&format!("'{policy}'")) => {
             result(CODE, true, format!("confined by {policy}"))
@@ -284,7 +341,7 @@ pub async fn rights(cluster: &Cluster, settings: &Settings, bindings: &Bindings)
         Err(error) => result(
             CODE,
             false,
-            format!("a dry run of an Ingress x in {own} was not refused by {policy}: {}", error.why()),
+            format!("a dry run of a namespace {name} labelled {INSTALL_LABEL}: {other} was not refused by {policy}: {}", error.why()),
         ),
     }
 }
@@ -421,6 +478,14 @@ pub async fn network_policy(
         Err(why) => return result(CODE, false, format!("{why}, so the check has nothing to run")),
     };
     let namespaces = ['a', 'b', 'c'].map(|which| settings.check_namespace(which));
+    // Another install's namespace is neither used nor cleaned up.
+    for name in &namespaces {
+        match held_by_another(cluster, settings, name).await {
+            Ok(None) => {}
+            Ok(Some(why)) => return result(CODE, false, why),
+            Err(error) => return result(CODE, false, format!("the network check cannot be set up: {}", error.why())),
+        }
+    }
     let checked = run_network_check(cluster, settings, bindings, machine, image, pull, &namespaces).await;
     for name in &namespaces {
         if let Err(error) = cluster.delete(&Resource::namespaces(), None, name, None).await {
@@ -456,7 +521,7 @@ async fn run_network_check(
             tokio::time::sleep(NETWORK_CHECK_PAUSE).await;
         }
         cluster
-            .create(&Resource::namespaces(), None, &namespace(name, machine, "check", None))
+            .create(&Resource::namespaces(), None, &namespace(settings, name, machine, "check", None))
             .await
             .map_err(failed)?;
         // Made, then bound, before anything is made in it.
@@ -585,7 +650,7 @@ mod tests {
 
     use super::super::bindings::Subject;
     use super::super::closure_store::tests::started;
-    use super::super::fake_cluster::FakeCluster;
+    use super::super::fake_cluster::{FakeCluster, Ownership};
     use super::*;
 
     const ROLE: &str = "telo-agent-namespace";
@@ -609,7 +674,9 @@ mod tests {
         fake.put(&Resource::admission_policies(), None, json!({ "metadata": { "name": "telo-agent-confinement" } }));
         fake.confine("telo-agent-confinement", "kube-system");
         fake.confine_routes("telo-agent-confinement", "telo-agent");
-        // The agent's own namespace, the chart's and no machine's.
+        fake.confine_slices("telo-agent-confinement", "telo-agent", "telo-agent-relay");
+        fake.enforce_install("telo-agent-confinement", "acme", &Ownership::ALL);
+        // The agent's own namespace, the chart's and no install's.
         fake.put(&Resource::namespaces(), None, json!({ "metadata": { "name": "telo-agent" } }));
         fake.deny("get", "secrets", Some("kube-system"));
         fake.deny("list", "pods", Some("kube-system"));
@@ -624,7 +691,7 @@ mod tests {
         let fake = FakeCluster::start().await;
         let cluster = fake.cluster();
         let settings = settings(
-            "kubernetes: { confinementPolicy: telo-agent-confinement, closures: { storageClass: standard-rwx } }",
+            "kubernetes: { install: acme, confinementPolicy: telo-agent-confinement, closures: { storageClass: standard-rwx } }",
         );
         confined(&fake);
         fake.put(&Resource::storage_classes(), None, json!({ "metadata": { "name": "standard-rwx" } }));
@@ -676,7 +743,7 @@ mod tests {
         let unconfined = FakeCluster::start().await;
         let cluster = unconfined.cluster();
         confined(&unconfined);
-        let named = settings("kubernetes: { confinementPolicy: telo-agent-confinement }");
+        let named = settings("kubernetes: { install: acme, confinementPolicy: telo-agent-confinement }");
         let elsewhere = settings("kubernetes: { confinementPolicy: another-policy }");
         unconfined.put(&Resource::admission_policies(), None, json!({ "metadata": { "name": "another-policy" } }));
         let refused = rights(&cluster, &elsewhere, &bindings).await.message;
@@ -699,22 +766,35 @@ mod tests {
         bare_cluster.confine("telo-agent-confinement", "kube-system");
         let deleted = rights(&cluster, &named, &bindings).await.message;
         assert!(deleted.starts_with("a dry run deleting namespace telo-agent was not refused by telo-agent-confinement"), "{deleted}");
-        // A namespace the policy lets the agent delete, as one without its delete rule lets it delete any.
-        let labelled = json!({ "metadata": { "name": "telo-agent", "labels": { MACHINE_LABEL: "m1" } } });
-        bare_cluster.put(&Resource::namespaces(), None, labelled);
+        // A namespace no install owns, which a policy without its delete rule lets the agent delete.
+        bare_cluster.put(&Resource::namespaces(), None, json!({ "metadata": { "name": "telo-agent" } }));
         assert_eq!(
             rights(&cluster, &named, &bindings).await.message,
             "a deletion of namespace telo-agent passed a dry run: telo-agent-confinement confines nothing the agent's \
              account deletes"
         );
+        bare_cluster.enforce_install("telo-agent-confinement", "acme", &[Ownership::Delete]);
         // A policy that leaves the routes of the agent's own namespace to its Role confines too little.
-        bare_cluster.put(&Resource::namespaces(), None, json!({ "metadata": { "name": "telo-agent" } }));
         assert_eq!(
             rights(&cluster, &named, &bindings).await.message,
             "an Ingress x in telo-agent passed a dry run: telo-agent-confinement confines nothing of the routes the \
              agent's account makes there"
         );
         bare_cluster.confine_routes("telo-agent-confinement", "telo-agent");
+        // A policy that leaves the EndpointSlices of the agent's own namespace to its Role confines too little.
+        assert_eq!(
+            rights(&cluster, &named, &bindings).await.message,
+            "an EndpointSlice -ipv4 of Service -other in telo-agent passed a dry run: telo-agent-confinement confines \
+             nothing of the EndpointSlices the agent's account makes there"
+        );
+        bare_cluster.confine_slices("telo-agent-confinement", "telo-agent", "telo-agent-relay");
+        // Whose a namespace is, is the label's: a policy that admits another install's label confines too little.
+        assert_eq!(
+            rights(&cluster, &named, &bindings).await.message,
+            "a namespace telo-check-a labelled deploy.telo.run/install: other passed a dry run: telo-agent-confinement \
+             confines nothing of whose namespaces the agent's account makes"
+        );
+        bare_cluster.enforce_install("telo-agent-confinement", "acme", &Ownership::ALL);
         assert_eq!(rights(&cluster, &named, &bindings).await.message, "confined by telo-agent-confinement");
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let nowhere = format!("http://{}", closed.local_addr().unwrap());
@@ -812,5 +892,23 @@ mod tests {
             assert!(fake.writes().contains(&copied), "{copied}");
         }
         assert!(fake.names(&Resource::namespaces(), None).is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_check_namespace_of_another_install_fails_the_network_check_naming_it_before_anything_is_deleted() {
+        let fake = FakeCluster::start().await;
+        let settings = Settings {
+            install: "acme".into(),
+            own_image: Some("registry.example.com/telo-agent@sha256:1".into()),
+            ..Settings::default()
+        };
+        fake.put(&Resource::namespaces(), None, json!({ "metadata": { "name": "telo-check-b", "labels": { INSTALL_LABEL: "rival" } } }));
+        let cluster = fake.cluster();
+        let checked = network_policy(&cluster, &settings, &bindings(&cluster), "m1", &[]).await;
+        assert_eq!(checked.status, CheckStatus::Fail);
+        for named in ["telo-check-b", "rival", "kubernetes.namespacePrefix"] {
+            assert!(checked.message.contains(named), "{named}: {}", checked.message);
+        }
+        assert!(fake.object(&Resource::namespaces(), None, "telo-check-b").is_some());
     }
 }

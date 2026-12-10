@@ -328,6 +328,12 @@
           "maxLength": 20,
           "pattern": "^[a-z]([a-z0-9-]*[a-z0-9])?$"
         },
+        "install": {
+          "description": "The Helm release name, which every namespace the agent makes carries as the label deploy.telo.run/install and which says whose it is. The chart renders it; the agent does not open without it.",
+          "type": "string",
+          "maxLength": 63,
+          "pattern": "^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$"
+        },
         "image": {
           "description": "What pulls the agent's own image, which the checks, the closure store and a preparation's own steps run. The image itself is the pod's: the agent reads it from its pod's annotation deploy.telo.run/image.",
           "type": "object",

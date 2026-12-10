@@ -1,0 +1,7 @@
+units:
+  cli: Fixed
+body: "`telo deploy`, `telo auth login <sign-in code or address>` and `telo shares` no
+  longer fail on a single lost connection while reading a control plane's discovery
+  (`/.well-known/telo-deploy`) or its pinned authority (`/.well-known/telo-ca.pem`):
+  like every other repeatable request, each is asked up to five times, 1, 2, 4 and 8
+  seconds apart, before `ERR_DEPLOY_CONTROL_PLANE_UNREACHABLE`."
