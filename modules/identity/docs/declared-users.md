@@ -1,19 +1,13 @@
 # Identity.DeclaredUsers
 
-An `Auth.PasswordVerifier` over users written in the manifest.
+A user lookup over users written in the manifest. It only answers "who holds this identifier"; checking a password is [`Identity.PasswordVerifier`](./verifier.md)'s job, so the one declared-user list and a [stored one](./store-contract.md) are checked alike.
 
 ```yaml
-kind: Crypto.PasswordHash
-metadata: { name: hasher }
----
 kind: Identity.DeclaredUsers
-metadata: { name: users }
-hasher: !ref hasher
+metadata: { name: staff }
 users:
   alice:
     passwordHash: !cel "secrets.aliceHash"
-    roles: [admin]
-    scopes: ["orders:read"]
     claims: { team: billing }
   bob:
     passwordHash: !cel "secrets.bobHash"
@@ -22,11 +16,25 @@ users:
 
 | Field | Meaning |
 | --- | --- |
-| `hasher` | The `Crypto.PasswordHash` that verifies each password. It verifies a hash in any format it knows, so hashes made elsewhere work; its configured algorithm also sets the cost of the dummy check below. |
 | `users` | The users by identifier, at least one. |
-| `users.<id>.passwordHash` | The stored hash. |
-| `users.<id>.subject` | The caller's stable id; the identifier when omitted. |
-| `users.<id>.roles`, `scopes`, `claims` | Carried on the principal; empty when omitted. |
+| `users.<id>.passwordHash` | The stored hash, as `Crypto.PasswordHash` writes it; any format it verifies is accepted. |
+| `users.<id>.subject` | The caller's stable id; the identifier when omitted. A subject may begin `usr_`: the prefix is a naming convention of stored users, not a reservation. |
+| `users.<id>.claims` | Carried on the principal; empty when omitted. |
+
+Roles and scopes are not part of a user. What a caller may do is assigned by `Authz.DeclaredAssignments` and decided by `Authz.RbacPolicy`, so it holds for callers who have no user record here.
+
+## Keys are in normal form
+
+Every presented identifier is normalized with `Auth.normalizeIdentifier` before any lookup, so a key that the function would change could never be matched. Such a key is refused:
+
+- `telo check` reports `IDENTITY_IDENTIFIER_NOT_NORMALIZED` at the key, naming the form to write (`identifier 'Alice' is not in normal form; write 'alice'`);
+- a manifest run without the check fails when the resource is created with `ERR_IDENTITY_IDENTIFIER_NOT_NORMALIZED`, naming the form to write.
+
+A key must also be a valid identifier: at least one character that is not white space, no control or format character, at most 256 characters. Anything else is `SCHEMA_VIOLATION`. See the [identifier normal form](https://hub.telo.run/module/oci/ghcr.io/telorun/auth/).
+
+## Declared users are fixed
+
+A declared user is never disabled and its hash is never upgraded: removing the entry revokes it, and a new hash arrives with the next deploy.
 
 ## Producing a `passwordHash`
 
@@ -52,27 +60,3 @@ secrets:
 ```
 
 The entry then reads `passwordHash: !cel "secrets.aliceHash"`. A hash is not the password, but a leaked one can be attacked offline, so treat it as a secret. A `pepper` on the hasher is applied at hashing and at verification alike.
-
-## The answer
-
-A matching password answers `{ principal }`:
-
-| Member | Value |
-| --- | --- |
-| `subject` | The entry's `subject`, else the identifier. |
-| `kind` | `user`. |
-| `roles`, `scopes`, `claims` | From the entry. |
-| `amr` | `[pwd]`. |
-| `via` | The resource's name. |
-
-`issuer`, `org`, `acr`, `sessionId` and `authenticatedAt` are null, and `permissions` is empty.
-
-Otherwise `{ refused: true, reason }` with `reason` `unknown` (no such identifier) or `mismatch` (wrong password). It never answers `disabled` or `throttled`; the second is `Protection.PasswordThrottle`'s.
-
-## No user enumeration
-
-Every attempt runs exactly one verification through the hasher. For an identifier that is not declared it is run against a dummy hash the resource makes once when it is created, with the hasher's own algorithm and parameters, so the work done, and the time taken, is that of a wrong password. The refusal differs only in `reason`, which a transport keeps from the client.
-
-A hash whose parameters differ from the hasher's (an imported bcrypt hash at another cost) takes the time of its own parameters, so keep declared hashes at the hasher's settings if the difference matters.
-
-A declared user is withdrawn by removing its entry. Nothing is stored or changed at run time, and a `rehash` verdict is not acted on.

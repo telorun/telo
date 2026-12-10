@@ -2298,6 +2298,241 @@
       }
     },
     {
+      "id": "catalog/normalize/nfkc_folds_fullwidth",
+      "tag": "cel",
+      "source": "normalize('ａｄｍｉｎ', 'NFKC')",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "normalize",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 26,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 26
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": "admin"
+      }
+    },
+    {
+      "id": "catalog/normalize/nfc_composes",
+      "tag": "cel",
+      "source": "normalize('e\\u0301', 'NFC')",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "normalize",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 27,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 27
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": "é"
+      }
+    },
+    {
+      "id": "catalog/normalize/nfd_decomposes",
+      "tag": "cel",
+      "source": "normalize('\\u00e9', 'NFD')",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "normalize",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 26,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 26
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": "é"
+      }
+    },
+    {
+      "id": "catalog/normalize/nfkd_folds_ligature",
+      "tag": "cel",
+      "source": "normalize('\\ufb01', 'NFKD')",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "normalize",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 27,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 27
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": "fi"
+      }
+    },
+    {
+      "id": "catalog/normalize/nfd_keeps_compatibility_characters",
+      "tag": "cel",
+      "source": "normalize('\\ufb01', 'NFD')",
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "normalize",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 26,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 26
+            }
+          ],
+          "refs": [],
+          "volatile": false
+        },
+        "value": "ﬁ"
+      }
+    },
+    {
+      "id": "catalog/normalize/unknown_form",
+      "tag": "cel",
+      "source": "normalize('a', 'nfc')",
+      "expect": {
+        "check": {
+          "diagnostics": [
+            {
+              "code": "CEL_INVALID_ARGUMENT",
+              "message": "normalize: unknown normalization form \"nfc\" (one of NFC, NFD, NFKC, NFKD) (in `normalize('a', 'nfc')`)"
+            }
+          ],
+          "calls": [
+            {
+              "name": "normalize",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 21,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 21
+            }
+          ],
+          "refs": [],
+          "volatile": false,
+          "readTypes": []
+        },
+        "error": {
+          "code": null,
+          "celCode": "invalid_argument",
+          "message": "normalize: unknown normalization form \"nfc\" (one of NFC, NFD, NFKC, NFKD)"
+        }
+      }
+    },
+    {
+      "id": "catalog/normalize/unknown_form_computed",
+      "tag": "cel",
+      "source": "normalize('a', f)",
+      "bindings": {
+        "f": "NFX"
+      },
+      "expect": {
+        "check": {
+          "diagnostics": [],
+          "type": "string",
+          "calls": [
+            {
+              "name": "normalize",
+              "form": "global",
+              "arity": 2,
+              "start": 0,
+              "end": 17,
+              "deterministic": true,
+              "hostBacked": false
+            }
+          ],
+          "regions": [
+            {
+              "start": 0,
+              "end": 17
+            }
+          ],
+          "refs": [
+            "f"
+          ],
+          "volatile": false
+        },
+        "error": {
+          "code": null,
+          "celCode": "invalid_argument",
+          "message": "normalize: unknown normalization form \"NFX\" (one of NFC, NFD, NFKC, NFKD)"
+        }
+      }
+    },
+    {
       "id": "catalog/slice/bytes",
       "tag": "cel",
       "source": "slice(b'abcdef', 1, 3)",

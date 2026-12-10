@@ -2,7 +2,7 @@
   "generation": 1,
   "description": "The function catalog this engine registers beside CEL's own library: the dialect a manifest is written in. One entry per function, with every signature it registers, the category and the summary a listing prints, and the two flags a consumer reads - whether two calls with the same arguments answer the same thing, and whether the implementation is the host's.",
   "spec": false,
-  "reason": "Not one function here is defined by cel-spec, and that is what a dialect IS rather than an omission: cel-spec defines the standard library (signatures/standard-library.json) and everything in this file is declared beside it. The declaration is made once for the whole file, because repeating it on 67 entries would say nothing a reader of the file does not already know - and a port reading this data inherits none of it as CEL.",
+  "reason": "Not one function here is defined by cel-spec, and that is what a dialect IS rather than an omission: cel-spec defines the standard library (signatures/standard-library.json) and everything in this file is declared beside it. The declaration is made once for the whole file, because repeating it on 68 entries would say nothing a reader of the file does not already know - and a port reading this data inherits none of it as CEL.",
   "categories": [
     "collection",
     "encoding",
@@ -186,6 +186,21 @@
       "summary": "Strip leading/trailing whitespace.",
       "deterministic": true,
       "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
+    },
+    {
+      "name": "normalize",
+      "signature": "normalize(string, string): string",
+      "signatures": [
+        "normalize(string, string): string"
+      ],
+      "category": "string",
+      "summary": "Unicode-normalize a string to NFC, NFD, NFKC or NFKD.",
+      "deterministic": true,
+      "hostBacked": false,
+      "checksLiteralArguments": true,
       "cost": {
         "size": 0
       }

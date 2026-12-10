@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: ImportedNotNormalizedApp, version: 1.0.0 }
+imports: { Identity: ../../, Crypto: ../../../crypto, Declared: ./imported-not-normalized }
+targets:
+  - !ref check
+---
+kind: Identity.PasswordVerifier
+metadata: { name: verifier }
+hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt, parameters: { bcrypt: { cost: 4 } } }
+lookups: [!ref Declared.users]
+---
+kind: Telo.Sequence
+metadata: { name: check }
+steps:
+  - { name: login, invoke: !ref verifier, inputs: { identifier: alice, password: alice-pass } }

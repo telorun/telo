@@ -61,9 +61,12 @@ import {
   conditionRefused,
   conditionRefusals,
   exhaustedRuleBudget,
+  messageRefusals,
+  readRuleMessage,
   ruleCostBudget,
   untaggedConditionFix,
 } from "./rule-condition.js";
+import { messageFailureText, renderRuleMessage, type RuleMessageFailure } from "./rule-message.js";
 import { failedOnRefusedData, typedElementAt, type DeclarationTyping, type RuleRoot } from "./rule-failing-read.js";
 import type { DiagnosticFix } from "./types.js";
 import { ruleIdentity } from "./rule-inheritance.js";
@@ -101,6 +104,8 @@ export type ReferrerRuleFinding =
       element?: string;
       /** The callers an `{ inputs: }` binding was read through. */
       through?: readonly ResourceManifest[];
+      /** A hole of the message that failed: shown as written in `message`. */
+      messageFailure?: RuleMessageFailure;
     }
   | { kind: "skipped"; rule: ReferrerRule; referrer: Referrer; dynamic: DynamicLeaf }
   | { kind: "unbound"; rule: ReferrerRule; referrer: Referrer; failure: PeerBindingFailure }
@@ -252,12 +257,19 @@ export function validateReferrerRuleDeclarations(
         seen.set(key, index);
       }
     }
-    if (typeof entry.message !== "string" || entry.message.length === 0) {
+    const message = readRuleMessage(entry.message);
+    if (!message) {
       issue(
         `${at}.message`,
         "A rule needs a 'message' saying what the referrer must do — only the kind's author " +
-          "knows that, and the analyzer supplies only where and what.",
+          "knows that, and the analyzer supplies only where and what. Write it as text, or as " +
+          "!interpolate text whose holes read the rule's bindings.",
       );
+    } else if (message.interpolated) {
+      const typed = entry.resolveInputs !== undefined && isObject(context.inputType) ? { inputs: context.inputType } : undefined;
+      for (const refusal of messageRefusals(message.source, context.moduleNames, referrerRuleBindings(entry), typed)) {
+        issue(`${at}.message`, refusal.message, refusal.fix);
+      }
     }
     if (entry.referrer !== undefined && typeof entry.referrer !== "string") {
       issue(
@@ -717,11 +729,13 @@ export function evaluateReferrerRuleAt(
         return out;
       }
       if (held !== true) {
+        const message = renderRuleMessage(rule.message, context.moduleNames, referrerRuleBindings(rule), at, costBudget, typed);
         out.push({
           kind: "violation",
           rule,
           referrer,
-          message: rule.message,
+          message: message.text,
+          ...(message.failure ? { messageFailure: message.failure } : {}),
           ...(subject ? { element: subject.path } : {}),
           ...(binding && binding.through.length > 0 ? { through: binding.through } : {}),
         });
@@ -826,6 +840,8 @@ export interface ReferrerRuleDiagnostic {
    *  (`ResourceRuleDiagnostic.evaluationFailure`): one per `(declaring kind,
    *  rule code)` per analysis, anchored by the caller. */
   evaluationFailure?: true;
+  /** A hole of a violated rule's message that failed: a defect beside the violation, which stands. */
+  messageDefect?: true;
 }
 
 const nameOf =(manifest: ResourceManifest): string =>
@@ -891,6 +907,7 @@ export function reportReferrerRules(
 
   for (const finding of findings) {
     if (finding.kind === "violation") {
+      if (finding.messageFailure) out.push(defect(finding.rule, messageFailureText(finding.messageFailure), finding.referrer, ".message"));
       const referrer = placed(finding.referrer.manifest, finding.referrer.path);
       if (finding.element !== undefined && atElement) {
         // The judged resource of an `in:` verdict: one written inline is "the inline <Kind>".
@@ -965,19 +982,25 @@ export function reportReferrerRules(
       finding.kind === "failed"
         ? `failed to evaluate: ${finding.reason}. Guard an optional field with 'in' or '.?'.`
         : RULE_BUDGET_EXHAUSTED;
-    out.push({
+    // Once for the whole analysis, not per referrer.
+    out.push(defect(finding.rule, because, finding.referrer));
+  }
+
+  return out;
+
+  function defect(rule: ReferrerRule, because: string, referrer: Referrer | undefined, part = ""): ReferrerRuleDiagnostic {
+    return {
       code: "REFERRER_RULE_INVALID",
-      // Once for the whole analysis, not per referrer. An ERROR when this
-      // workspace declares the rule — the author can fix it — and a warning for
-      // a dependency's, where an error would block `telo check` on a line the
-      // consumer cannot change.
+      // An ERROR when this workspace declares the rule — the author can fix it —
+      // and a warning for a dependency's, where an error would block
+      // `telo check` on a line the consumer cannot change.
       severity: declarationIsOurs ? "error" : "warning",
       message:
-        `Referrer rule '${finding.rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
+        `Referrer rule '${rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
         "This is a defect in the rule, not in the manifest it ran against" +
-        (finding.referrer
+        (referrer
           ? (() => {
-              const first = placed(finding.referrer.manifest, finding.referrer.path);
+              const first = placed(referrer.manifest, referrer.path);
               return ` (first seen at ${first.label} at '${first.path}')`;
             })()
           : "") +
@@ -987,18 +1010,12 @@ export function reportReferrerRules(
       // definition in hand the referenced resource is the only node to name.
       // Where the declaring kind is a dependency's the caller re-anchors this at
       // the `imports:` entry that brought it in.
-      ...(definition
-        ? {
-            manifest: definition,
-            path: `schema.${REFERRER_RULES_ANNOTATION}[${finding.rule.index}]`,
-          }
-        : { manifest }),
-      rule: finding.rule.code,
+      ...(definition ? { manifest: definition, path: `schema.${REFERRER_RULES_ANNOTATION}[${rule.index}]${part}` } : { manifest }),
+      rule: rule.code,
       evaluationFailure: true,
-    });
+      ...(part === ".message" ? { messageDefect: true as const } : {}),
+    };
   }
-
-  return out;
 }
 
 /** The report for a rule nothing ever exercised — here that means no resource of

@@ -3,11 +3,11 @@ metadata:
   name: AuthBasicTest
   version: 1.0.0
   description: |
-    `AuthBasic.Verifier` from `Http.FromBasic` over `Identity.DeclaredUsers` with
-    hashes from `secrets:`: the right password passes and the handler reads
-    `request.principal`; a wrong password and an unknown user are the same 401,
-    status, body and `WWW-Authenticate` challenge alike; so is a request with no
-    credentials.
+    `AuthBasic.Verifier` from `Http.FromBasic` over an `Identity.PasswordVerifier`
+    holding `Identity.DeclaredUsers` with hashes from `secrets:`: the right password
+    passes and the handler reads `request.principal`; a wrong password and an unknown
+    user are the same 401, status, body and `WWW-Authenticate` challenge alike; so is
+    a request with no credentials.
 imports:
   AuthBasic: ../
   Identity: ../../identity
@@ -22,27 +22,17 @@ ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
 ---
-kind: Crypto.PasswordHash
-metadata: { name: hasher }
-algorithm: bcrypt
-parameters: { bcrypt: { cost: 4 } }
----
-kind: Identity.DeclaredUsers
-metadata: { name: users }
-hasher: !ref hasher
-users:
-  alice:
-    passwordHash: !cel "secrets.aliceHash"
-    roles: [admin]
-    scopes: [orders:read]
-  bob:
-    passwordHash: !cel "secrets.bobHash"
-    subject: user-bob
----
 kind: AuthBasic.Verifier
 metadata: { name: basic }
-passwords: !ref users
 realm: Orders
+passwords:
+  kind: Identity.PasswordVerifier
+  hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt, parameters: { bcrypt: { cost: 4 } } }
+  lookups:
+    - kind: Identity.DeclaredUsers
+      users:
+        alice: { passwordHash: !cel "secrets.aliceHash" }
+        bob: { passwordHash: !cel "secrets.bobHash", subject: user-bob }
 ---
 kind: Http.Api
 metadata: { name: api }
@@ -54,8 +44,6 @@ routes:
           application/json:
             body:
               subject: !cel "request.principal.subject"
-              roles: !cel "request.principal.roles"
-              scopes: !cel "request.principal.scopes"
               via: !cel "request.principal.via"
 ---
 kind: HttpClient.Client
@@ -119,7 +107,7 @@ steps:
           status: !cel "steps.anonymous.result.status"
           challenge: !cel "steps.anonymous.result.headers['www-authenticate']"
       expected:
-        right: { subject: alice, roles: [admin], scopes: ["orders:read"], via: basic }
+        right: { subject: alice, via: basic }
         subjectDeclared: user-bob
         wrong: { status: 401, challenge: 'Basic realm="Orders", charset="UTF-8"' }
         unknown: { status: 401, challenge: 'Basic realm="Orders", charset="UTF-8"' }

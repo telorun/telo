@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata:
+  name: IdentityMemoryUserStoreTest
+  version: 1.0.0
+  description: |
+    The user store behaviour every backend promises, run against `Identity.MemoryUserStore`:
+    creating, reading, paging, renaming, disabling, changing a password and deleting, declared
+    users deciding before a store, and a stronger hasher's re-hash leaving a user signed in.
+imports:
+  Suite:
+    source: ./__fixtures__/user-store-suite
+    resources:
+      users: !ref users
+  Identity: ../
+targets:
+  - !ref Suite.lifecycle
+  - !ref Suite.lookups
+  - !ref Suite.rehash
+  - !ref Suite.longIdentifiers
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }

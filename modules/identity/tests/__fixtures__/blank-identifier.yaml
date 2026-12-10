@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: BlankIdentifier, version: 1.0.0 }
+imports: { Identity: ../../ }
+---
+kind: Identity.DeclaredUsers
+metadata: { name: users }
+users:
+  " ": { passwordHash: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy" }

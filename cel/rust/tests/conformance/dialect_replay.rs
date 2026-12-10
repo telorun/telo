@@ -39,7 +39,7 @@ use super::conformance_value::{
 use super::language_replay::type_declaration;
 
 pub const CATALOG_FILE: &str = "catalog.json";
-pub const CATALOG_ROWS: usize = 221;
+pub const CATALOG_ROWS: usize = 228;
 pub const TYPES_FILE: &str = "types.json";
 pub const TYPES_ROWS: usize = 75;
 

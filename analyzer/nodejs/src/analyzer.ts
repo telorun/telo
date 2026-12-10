@@ -121,6 +121,7 @@ import {
 } from "./instantiable-kind.js";
 import { visitManifest, type ManifestVisitor } from "./manifest-visitor.js";
 import { declaringModuleScope, definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
+import { importAliasPath } from "./declarer-instance.js";
 import { isModuleKind } from "./module-kinds.js";
 import {
   declaringModuleKey,
@@ -198,7 +199,15 @@ import {
   analyzerReferrerSlot,
   navigatePath,
 } from "./peer-binding.js";
-import { compileRuleCondition, conditionCallRefusals, conditionModuleCalls, RuleFailureLedger } from "./rule-condition.js";
+import {
+  compileRuleCondition,
+  conditionCallRefusals,
+  conditionModuleCalls,
+  messageCallRefusals,
+  readRuleMessage,
+  RuleFailureLedger,
+  ruleMessageHoles,
+} from "./rule-condition.js";
 import {
   describeProjectionFailure,
   isReportedAtConsumer,
@@ -1018,42 +1027,6 @@ function kindModuleInstance(
   if (kindModule === shapeModule || scope.resolveKind(within.kind)?.startsWith(`${kindModule}.`) !== true) return undefined;
   const path = importAliasPath(kindModule, shapeModule, aliasesByModule);
   return path ? [...importPathThrough(within, kindAlias), ...path] : undefined;
-}
-
-/** The one path of import aliases `from` reaches module `to` along; none when
- *  there is none, or several. Each module is visited once. */
-function importAliasPath(
-  from: string,
-  to: string,
-  aliasesByModule: ReadonlyMap<string, AliasResolver>,
-): string[] | undefined {
-  const AMBIGUOUS = null;
-  const memo = new Map<string, string[] | undefined | typeof AMBIGUOUS>();
-  const pathFrom = (module: string): string[] | undefined | typeof AMBIGUOUS => {
-    if (memo.has(module)) return memo.get(module);
-    // A module on the walk reaches nothing through itself.
-    memo.set(module, undefined);
-    const table = aliasesByModule.get(module);
-    let found: string[] | undefined | typeof AMBIGUOUS;
-    const direct = table?.aliasesFor(to).filter((alias) => alias !== "Self") ?? [];
-    if (direct.length > 0) found = direct.length === 1 ? [direct[0]!] : AMBIGUOUS;
-    else {
-      for (const alias of table?.knownAliases() ?? []) {
-        const next = table!.moduleForAlias(alias);
-        if (next === undefined || next === module) continue;
-        const rest = pathFrom(next);
-        if (rest === undefined) continue;
-        if (rest === AMBIGUOUS || found !== undefined) {
-          found = AMBIGUOUS;
-          break;
-        }
-        found = [alias, ...rest];
-      }
-    }
-    memo.set(module, found);
-    return found;
-  };
-  return pathFrom(from) ?? undefined;
 }
 
 /** The aliases among `candidates` `within` spells a reference to the shape
@@ -4007,7 +3980,7 @@ function bodySubjectFinding(
   const report = data.ruleReport as RuleReport | ReferrerVerdict | undefined;
   if (diagnostic.code === RESOURCE_RULE_REPORT) {
     if (report?.type !== "referrer") return undefined;
-    const { exercise: _exercise, failure: _failure, ...verdict } = report;
+    const { exercise: _exercise, failure: _failure, defect: _defect, ...verdict } = report;
     data.ruleReport = {
       ...verdict,
       claim: `${definitionKey}\0${verdict.claim}`,
@@ -4338,20 +4311,31 @@ function bodyReferrerRuleReads(instance: RelationInstance, region: RelationRegio
 
 /** The conditions a kind document's rules write, each where it is written and
  *  with the code its refusal is reported under. */
-function ruleConditionsOf(document: unknown): { anchor: (string | number)[]; condition: string; code: string }[] {
+/** Each rule's condition and `!interpolate` message, with the CEL sources each evaluates. */
+function ruleConditionsOf(document: unknown): { anchor: (string | number)[]; sources: string[]; code: string }[] {
   const schema = (document as { schema?: unknown } | null)?.schema;
-  const out: { anchor: (string | number)[]; condition: string; code: string }[] = [];
+  const out: { anchor: (string | number)[]; sources: string[]; code: string }[] = [];
   for (const [annotation, raw, code] of [
     [RESOURCE_RULES_ANNOTATION, readRawResourceRules(schema), "RESOURCE_RULE_INVALID"],
     [REFERRER_RULES_ANNOTATION, readRawReferrerRules(schema), "REFERRER_RULE_INVALID"],
   ] as const) {
     if (!Array.isArray(raw)) continue;
     raw.forEach((entry, index) => {
-      const condition = entry && typeof entry === "object" ? celSourceOf((entry as { condition?: unknown }).condition) : undefined;
-      if (condition) out.push({ anchor: ["schema", annotation, index, "condition"], condition, code });
+      if (!entry || typeof entry !== "object") return;
+      for (const field of ["condition", "message"] as const) {
+        const sources = ruleExpressionSources(field, (entry as Record<string, unknown>)[field]);
+        if (sources.length > 0) out.push({ anchor: ["schema", annotation, index, field], sources, code });
+      }
     });
   }
   return out;
+}
+
+/** The CEL a rule's `condition` or `message` evaluates: the condition, or the message's holes. */
+function ruleExpressionSources(field: string | number | undefined, value: unknown): string[] {
+  if (field === "message") return ruleMessageHoles(readRuleMessage(value)).map((hole) => hole.expr);
+  const condition = celSourceOf(value);
+  return condition ? [condition] : [];
 }
 
 const RULE_DOCUMENTS: ReadonlySet<string> = new Set(["Telo.Definition", "Telo.Abstract"]);
@@ -5261,22 +5245,27 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       const names = scope.moduleNames(region.identity);
       return uniqueAnchors(
         ruleConditionsOf(region.holder)
-          .filter(({ condition }) => conditionModuleCalls(condition, names).length > 0)
+          .filter(({ sources }) => sources.some((source) => conditionModuleCalls(source, names).length > 0))
           .map(({ anchor }) => anchor),
         region,
       );
     },
     reads: (instance, region, scope) => {
-      const source = celSourceOf(region.valueAt(instance.anchor));
-      return { places: [], calls: source ? conditionModuleCalls(source, scope.moduleNames(region.identity)) : [] };
+      const names = scope.moduleNames(region.identity);
+      const sources = ruleExpressionSources(instance.anchor.at(-1), region.valueAt(instance.anchor));
+      return { places: [], calls: sources.flatMap((source) => conditionModuleCalls(source, names)) };
     },
     judge: (instance, { identity, value, door }) => {
-      const source = celSourceOf(value);
       const code = ruleConditionsOf(door.subject()).find((rule) => pathText(rule.anchor) === pathText(instance.anchor))?.code;
-      if (!source || !code) return [];
+      if (!code) return [];
       const path = pathText(instance.anchor);
       const subject = door.subject();
-      return conditionCallRefusals(source, door.moduleNames(identity), (qualified) => door.callables.ofCall(subject, qualified)).map(
+      const names = door.moduleNames(identity);
+      const flagsOf = (qualified: string) => door.callables.ofCall(subject, qualified);
+      const message = instance.anchor.at(-1) === "message" ? readRuleMessage(value) : undefined;
+      const source = message ? undefined : celSourceOf(value);
+      if (!message && !source) return [];
+      return (message ? messageCallRefusals(message, names, flagsOf) : conditionCallRefusals(source!, names, flagsOf)).map(
         (message) => ({
           diagnostic: stampedIn("ruleAbsence", {
             severity: DiagnosticSeverity.Error,

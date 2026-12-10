@@ -41,6 +41,7 @@ import { withQuotedPath } from "./quoted-place.js";
 import { DeclarationLabels } from "./declaration-label.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { evaluateReferrerRuleAt, reportReferrerRules, type Referrer, type ReferrerRuleFinding } from "./validate-referrer-rules.js";
+import { declarerAtInstance } from "./declarer-instance.js";
 import { pointerSegments, pointerToPath } from "./resource-rule.js";
 import { parseKeys, pathText } from "./template-expansion.js";
 import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
@@ -361,7 +362,7 @@ export function referrerRuleFindings(
     const context = {
       peerBinder: binder,
       moduleNames,
-      functions: door.functions(declarerManifest),
+      functions: door.functions(declarerAtInstance(declarerManifest, subject, door.rootModules, door.aliases, door.aliasesByModule)),
       typing: declarationTypingOf(door, ask),
       ...(inputType && typeof inputType === "object" && !Array.isArray(inputType) ? { inputType: inputType as Record<string, any> } : {}),
       inputs: (rule: ReferrerRule) => {
@@ -397,7 +398,10 @@ export function referrerRuleFindings(
           )
         : [];
       const reports = reportReferrerRules(subject, declarerManifest, findings, ours, named, subjectIsOurs, labels);
-      const failed = reports.find((report) => report.evaluationFailure);
+      // A failing message hole is a defect beside the violation, which stands;
+      // any other failure is the verdict.
+      const failed = reports.find((report) => report.evaluationFailure && !report.messageDefect);
+      const defect = failed ? undefined : reports.find((report) => report.messageDefect);
       const shown = reports.filter((report) => {
         if (report.evaluationFailure) return false;
         // A violation is the referrer's data: reported where the referrer is
@@ -412,6 +416,13 @@ export function referrerRuleFindings(
             ? exercisedInputs(context.inputs(rule))
             : rule.peers === undefined || binder.hasPeers(holder, holder.kind, rule.peers, path);
       const key = `referrer\u0000${module ?? ""}.${definition.name}`;
+      const ruleFailure = (report: (typeof reports)[number]) => ({
+        type: "failure" as const,
+        key,
+        rule: rule.code,
+        module,
+        report: { code: report.code, severity: report.severity, message: report.message, definition, path: report.path },
+      });
       const judged = `${subjectKey}\u0000${module ?? ""}.${definition.name}#${rule.code}`;
       const claim = `${judged}\u0000${referrerKey}\u0000${path}`;
       const verdict: ReferrerVerdict = {
@@ -436,17 +447,8 @@ export function referrerRuleFindings(
               },
             }
           : {}),
-        ...(failed
-          ? {
-              failure: {
-                type: "failure" as const,
-                key,
-                rule: rule.code,
-                module,
-                report: { code: failed.code, severity: failed.severity, message: failed.message, definition, path: failed.path },
-              },
-            }
-          : {}),
+        ...(failed ? { failure: ruleFailure(failed) } : {}),
+        ...(defect ? { defect: ruleFailure(defect) } : {}),
       };
       out.push({ diagnostic: ruleCarrier(holder, verdict, path), judgedAt: path });
       for (const report of shown) {

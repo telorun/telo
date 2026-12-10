@@ -1,0 +1,5 @@
+units:
+  modules/sqlite: Added
+body: The connection's dialect classifies unique-index and primary-key violations
+  (`isUniqueViolation`), so `@telorun/sql`'s `isUniqueViolation(connection, error)`
+  answers for SQLite.

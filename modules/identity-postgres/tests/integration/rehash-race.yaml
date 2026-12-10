@@ -1,0 +1,131 @@
+kind: Telo.Application
+metadata:
+  name: IdentityPostgresRehashRace
+  version: 1.0.0
+  description: |
+    A user whose hash is old signs in through a stronger hasher from one replica while another
+    replica changes the password in a transaction that is still open, so the login's re-hash
+    waits on the row the transaction holds. The holder commits once PostgreSQL reports that wait.
+    The login succeeded against the hash it read, the re-hash found the hash changed and wrote
+    nothing, the new password signs in, the old one is a mismatch, and no re-hash failure was logged.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+include: [./__fixtures__/user-race/model.yaml]
+imports:
+  Users: ../..
+  Identity: ../../../identity
+  Crypto: ../../../crypto
+  Run: ../../../run
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Sql: ../../../sql
+  Postgres: ../../../postgres
+  App: ../../../app
+  Channel: ../../../channel
+  Timer: ../../../timer
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref appSchema
+  - !ref seed
+  - !ref holder
+  - !ref replica
+  - !ref race
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasherOld }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Identity.PasswordVerifier
+metadata: { name: verifier }
+hasher: !ref hasherOld
+lookups: [!ref users]
+---
+kind: Telo.Sequence
+metadata: { name: seed }
+steps:
+  - name: user
+    invoke: { kind: Users.CreateUser, store: !ref users, hasher: !ref hasherOld }
+    inputs: { identifier: rehash.race@example.com, password: old-password }
+---
+kind: App.Instance
+metadata: { name: holder }
+source: ./__fixtures__/rehash-race/racer.yaml
+awaitStart: false
+variables:
+  dbHost: !cel "resources.Pg.endpoint.status.host"
+  dbPort: !cel "resources.Pg.endpoint.status.port"
+  role: holder
+  identifier: rehash.race@example.com
+---
+kind: App.Instance
+metadata: { name: replica }
+source: ./__fixtures__/rehash-race/racer.yaml
+awaitStart: false
+variables:
+  dbHost: !cel "resources.Pg.endpoint.status.host"
+  dbPort: !cel "resources.Pg.endpoint.status.port"
+  role: replica
+  identifier: rehash.race@example.com
+---
+kind: Run.Loop
+metadata: { name: holderExit }
+condition: !cel "resources.holder.status.exitCode == null"
+# 60s for a child kernel to boot, run and exit.
+maxIterations: 3000
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+---
+kind: Run.Loop
+metadata: { name: replicaExit }
+condition: !cel "resources.replica.status.exitCode == null"
+maxIterations: 3000
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+---
+kind: Telo.Sequence
+metadata: { name: race }
+steps:
+  - name: replicaFinished
+    # 60s for a child kernel to boot and run its scenario before the marker.
+    invoke: { kind: Channel.ReadUntil, channel: !ref replica, timeout: 60s }
+    inputs: { until: scenario finished }
+  - { name: awaitHolder, invoke: !ref holderExit }
+  - { name: awaitReplica, invoke: !ref replicaExit }
+  - { name: outcomes, invoke: { kind: Sql.Query, connection: !ref db }, inputs: { sql: "SELECT replica, outcome FROM race_outcomes ORDER BY replica" } }
+  - { name: newPassword, invoke: !ref verifier, inputs: { identifier: rehash.race@example.com, password: new-password } }
+  - { name: oldPassword, invoke: !ref verifier, inputs: { identifier: rehash.race@example.com, password: old-password } }
+  - name: lines
+    value: !cel "slice(steps.replicaFinished.result.text.split('\\n'), 0, size(steps.replicaFinished.result.text.split('\\n')) - 1)"
+  - name: failures
+    value: !cel >-
+      steps.lines.result
+        .filter(line, line.startsWith('{'))
+        .map(line, parseJson(line))
+        .filter(r, r.event_name == 'identity.password_rehash.failed')
+        .size()
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        exitCodes: !cel "[resources.holder.status.exitCode, resources.replica.status.exitCode]"
+        outcomes: !cel "steps.outcomes.result.rows"
+        newPassword: !cel "steps.newPassword.result.?principal.hasValue()"
+        oldPassword: !cel "steps.oldPassword.result"
+        rehashFailures: !cel "steps.failures.result"
+      expected:
+        exitCodes: [0, 0]
+        outcomes: [{ replica: replica, outcome: signed-in }]
+        newPassword: true
+        oldPassword: { refused: true, reason: mismatch }
+        rehashFailures: 0

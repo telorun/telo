@@ -13,7 +13,7 @@ metadata:
     without granting beyond what the administrator holds, checks an action inside a
     handler, lists what a caller may do, and refuses a mistyped permission or role
     before the application runs.
-requires: { telo: ">=0.121.0" }
+requires: { telo: ">=unreleased" }
 imports: { Auth: ../auth }
 exports:
   kinds: [CelPolicy, Permissions, RoleLookup, DeclaredRoles, RoleStore, CreateRole, GetRole, ListRoles, UpdateRole, DeleteRole, AssignmentLookup, DeclaredAssignments, AssignmentStore, Assign, Unassign, ListAssignments, RbacPolicy, Authorize, GetEffectivePermissions]

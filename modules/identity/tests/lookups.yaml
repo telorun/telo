@@ -1,0 +1,51 @@
+kind: Telo.Application
+metadata:
+  name: IdentityLookupsTest
+  version: 1.0.0
+  description: |
+    With two declared lookups both holding `admin`, the first decides: its password signs
+    in and the second's is a mismatch.
+imports: { Identity: ../, Crypto: ../../crypto, Assert: ../../assert }
+secrets:
+  aliceHash: { env: IDENTITY_TEST_ALICE_HASH, type: string, default: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy" }
+  bobHash: { env: IDENTITY_TEST_BOB_HASH, type: string, default: "$2a$04$AM8wyNRLqw7bqDv1kYgQ0.IBj5RIn6yF63NNWUp/hnItF9TKj6Ra2" }
+targets:
+  - !ref test
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Identity.DeclaredUsers
+metadata: { name: declared }
+users:
+  admin: { passwordHash: !cel "secrets.aliceHash", subject: admin-declared }
+---
+kind: Identity.PasswordVerifier
+metadata: { name: ordered }
+hasher: !ref hasher
+lookups:
+  - !ref declared
+  - kind: Identity.DeclaredUsers
+    users:
+      admin: { passwordHash: !cel "secrets.bobHash", subject: admin-second }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: firstWins
+    invoke: !ref ordered
+    inputs: { identifier: admin, password: alice-pass }
+  - name: secondShadowed
+    invoke: !ref ordered
+    inputs: { identifier: admin, password: bob-pass }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        firstWins: !cel "steps.firstWins.result.?principal.subject.value()"
+        secondShadowed: !cel "steps.secondShadowed.result"
+      expected:
+        firstWins: admin-declared
+        secondShadowed: { refused: true, reason: mismatch }

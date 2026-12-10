@@ -297,7 +297,7 @@ fn routes_hashing_and_base64_through_host_handlers() {
 }
 
 /// The dialect's listing, as Node lists it: the types in registration order, and as many
-/// functions — the language's 214 and the dialect's 309.
+/// functions — the language's 214 and the dialect's 310.
 #[test]
 fn lists_the_dialects_types_in_nodes_order_and_its_functions_at_nodes_count() {
     let definitions = dialect().definitions();
@@ -326,7 +326,7 @@ fn lists_the_dialects_types_in_nodes_order_and_its_functions_at_nodes_count() {
     .map(|(name, ty)| (name.to_owned(), ty.to_owned()))
     .collect();
     assert_eq!(url_fields, expected);
-    assert_eq!(definitions.functions.len(), 309);
+    assert_eq!(definitions.functions.len(), 310);
     assert_eq!(build_cel_language_environment().definitions().functions.len(), 214);
     let conversions: Vec<String> =
         dialect().functions_named("string").into_iter().map(|function| function.signature).collect();

@@ -420,6 +420,20 @@ function zoneArg(what: string, value: CelValue | undefined): string {
   return zone;
 }
 
+// --- normalization ----------------------------------------------------------
+
+const NORMALIZATION_FORMS = ["NFC", "NFD", "NFKC", "NFKD"];
+
+function normalizationForm(what: string, value: CelValue | undefined): string {
+  const form = textOf(what, value);
+  if (!NORMALIZATION_FORMS.includes(form)) {
+    throw new CatalogRefusal(
+      `${what}: unknown normalization form ${JSON.stringify(form)} (one of ${NORMALIZATION_FORMS.join(", ")})`,
+    );
+  }
+  return form;
+}
+
 // --- regular expressions ----------------------------------------------------
 
 /** The flag letters the catalog's regex family reads. `g` is accepted and means nothing. */
@@ -637,6 +651,7 @@ const IMPLEMENTATIONS = new Map<string, CatalogImplementation>([
   ["lower(string)", own((ctx, a) => text(a).toLowerCase())],
   ["upper(string)", own((ctx, a) => text(a).toUpperCase())],
   ["trim(string)", own((ctx, a) => text(a).trim())],
+  ["normalize(string, string)", own((ctx, a, b) => text(a).normalize(normalizationForm("normalize", b)))],
   ["replace(string, string, string)", own((ctx, a, b, c) => text(a).split(text(b)).join(text(c)))],
   ["split(string, string)", own((ctx, a, b) => text(a).split(text(b)))],
   [
@@ -926,6 +941,13 @@ const LITERAL_CHECKS = new Map<string, LiteralArgumentCheck>([
     (literals) =>
       refusalOf(() => {
         if (literals[1] !== undefined) durationText(literals[0] ?? 0n, literals[1]);
+      }),
+  ],
+  [
+    "normalize",
+    (literals) =>
+      refusalOf(() => {
+        if (typeof literals[1] === "string") normalizationForm("normalize", literals[1]);
       }),
   ],
   ["dateIn", zoneGuard("dateIn", 1)],

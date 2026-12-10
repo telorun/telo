@@ -1,0 +1,53 @@
+# The read-only scenario of the SQL suite on a database of its own, logging every record as JSON on stdout.
+kind: Telo.Application
+metadata: { name: IdentitySqliteReadOnlyChild, version: 1.0.0 }
+logging:
+  level: warn
+  sinks: [{ kind: Telo.ConsoleSink, destination: stdout, encoding: json }]
+imports:
+  Suite:
+    source: ../../../../identity-sql/tests/__fixtures__/sql-user-store-suite
+    resources:
+      users: !ref users
+      connection: !ref db
+      makeReadOnly: !ref makeReadOnly
+  Sql: ../../../../sql
+  SQLite: ../../../../sqlite
+  Store: ../../../
+  Log: ../../../../log
+targets:
+  - !ref appSchema
+  - !ref Suite.readOnly
+  - { name: finished, invoke: !ref Log.emit, inputs: { level: warn, message: scenario finished } }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Store.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: SQLite.Table
+metadata: { name: probes }
+table: probes
+columns: { id: { type: text, primaryKey: true } }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref userTable, !ref probes]
+---
+kind: Store.UserStore
+metadata: { name: users }
+connection: !ref db
+schema: !ref appSchema
+table: !ref userTable
+---
+kind: Telo.Sequence
+metadata: { name: makeReadOnly }
+steps:
+  - name: trigger
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: "CREATE TRIGGER users_hash_read_only BEFORE UPDATE OF password_hash ON users BEGIN SELECT RAISE(ABORT, 'the password hash is read-only'); END"

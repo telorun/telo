@@ -565,6 +565,53 @@ fn zone_arg(what: &str, value: Option<&CelValue>) -> Result<String, CatalogRefus
     Ok(zone.into_owned())
 }
 
+// --- normalization ----------------------------------------------------------
+
+#[derive(Clone, Copy)]
+enum NormalizationForm {
+    Nfc,
+    Nfd,
+    Nfkc,
+    Nfkd,
+}
+
+fn normalization_form(what: &str, value: &CelValue) -> Result<NormalizationForm, CatalogRefusal> {
+    let form = text_of(what, value)?;
+    match &*form {
+        "NFC" => Ok(NormalizationForm::Nfc),
+        "NFD" => Ok(NormalizationForm::Nfd),
+        "NFKC" => Ok(NormalizationForm::Nfkc),
+        "NFKD" => Ok(NormalizationForm::Nfkd),
+        _ => Err(refusal_saying(
+            what,
+            &[Said::Plain(": unknown normalization form "), Said::Quoted(&form), Said::Plain(" (one of NFC, NFD, NFKC, NFKD)")],
+            CelEvaluationCode::InvalidArgument,
+        )),
+    }
+}
+
+/// The text in a normalization form, held to the longest text a string holds.
+fn normalized(value: &str, form: NormalizationForm) -> Result<String, CatalogRefusal> {
+    use unicode_normalization::UnicodeNormalization;
+    fn collect(characters: impl Iterator<Item = char>) -> Result<String, CatalogRefusal> {
+        let (mut out, mut units) = (String::new(), 0usize);
+        for character in characters {
+            units += character.len_utf16();
+            if units > LONGEST_TEXT {
+                return Err(too_long("normalize"));
+            }
+            out.push(character);
+        }
+        Ok(out)
+    }
+    match form {
+        NormalizationForm::Nfc => collect(value.nfc()),
+        NormalizationForm::Nfd => collect(value.nfd()),
+        NormalizationForm::Nfkc => collect(value.nfkc()),
+        NormalizationForm::Nfkd => collect(value.nfkd()),
+    }
+}
+
 // --- regular expressions ----------------------------------------------------
 
 fn re2_flags(what: &str, flags: Option<&CelValue>) -> Result<Re2Flags, CatalogRefusal> {
@@ -1709,7 +1756,7 @@ fn named_uuid(name: &str, made: Result<String, crate::uuid::InvalidUuid>, namesp
 }
 
 /// The implementations needing nothing of the host, by dispatch key, in Node's order.
-const OWN: [(&str, Own); 69] = [
+const OWN: [(&str, Own); 70] = [
     // collections
     ("join(list<dyn>, string)", |args| {
         arity(args, 2)?;
@@ -1793,6 +1840,11 @@ const OWN: [(&str, Own); 69] = [
     ("trim(string)", |args| {
         arity(args, 1)?;
         string_value(es_trim(text(&args[0])?))
+    }),
+    ("normalize(string, string)", |args| {
+        arity(args, 2)?;
+        let form = normalization_form("normalize", &args[1])?;
+        string_value(normalized(text(&args[0])?, form)?)
     }),
     ("replace(string, string, string)", |args| {
         arity(args, 3)?;
@@ -2072,7 +2124,7 @@ const HOSTED: [(&str, &str); 10] = [
 ];
 
 /// Every dispatch key in Node's table order.
-const KEYS: [&str; 87] = [
+const KEYS: [&str; 88] = [
     "join(list<dyn>, string)",
     "keys(map<dyn, dyn>)",
     "values(map<dyn, dyn>)",
@@ -2091,6 +2143,7 @@ const KEYS: [&str; 87] = [
     "lower(string)",
     "upper(string)",
     "trim(string)",
+    "normalize(string, string)",
     "replace(string, string, string)",
     "split(string, string)",
     "trimPrefix(string, string)",
@@ -2398,6 +2451,17 @@ static LITERAL_CHECKS: LazyLock<Vec<(&'static str, LiteralArgumentCheck)>> = Laz
                 refusal_of(|| {
                     if let Some(per_day) = literal(literals, 1) {
                         duration_text(literal(literals, 0).unwrap_or(&CelValue::Int(0)), per_day)?;
+                    }
+                    Ok(())
+                })
+            }) as LiteralArgumentCheck,
+        ),
+        (
+            "normalize",
+            Arc::new(|literals: &[Option<CelValue>]| {
+                refusal_of(|| {
+                    if let Some(form) = literal_text(literals, 1) {
+                        normalization_form("normalize", form)?;
                     }
                     Ok(())
                 })
