@@ -1,0 +1,33 @@
+kind: Telo.Application
+metadata: { name: StoresWired, version: 1.0.0 }
+imports: { Authz: ../../, Stores: ./stores }
+---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions: { notes.read: {}, roles.manage: {} }
+---
+kind: Stores.Roles
+metadata: { name: roles }
+permissions: !ref catalog
+---
+kind: Stores.Assignments
+metadata: { name: assignments }
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref catalog
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { owner: { permissions: [notes.read, roles.manage] } } }
+  - !ref roles
+assignments:
+  - !ref assignments
+---
+kind: Authz.CreateRole
+metadata: { name: createRole }
+store: !ref roles
+policy: !ref rbac
+---
+kind: Authz.Assign
+metadata: { name: assign }
+store: !ref assignments
+policy: !ref rbac

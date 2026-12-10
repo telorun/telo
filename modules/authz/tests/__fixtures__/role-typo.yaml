@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: RoleTypo, version: 1.0.0 }
+imports: { Authz: ../../ }
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: { kind: Authz.Permissions, permissions: { notes.read: {} } }
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { admin: { permissions: [notes.read] } } }
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { alice: [admn] } }

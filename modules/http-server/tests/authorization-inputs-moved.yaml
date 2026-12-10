@@ -1,0 +1,18 @@
+# A legacy `action` / `resource` on a route's authorization loads migrated, as
+# `inputs: { action, resource }`, written flow-style and block-style.
+kind: Telo.Application
+metadata:
+  name: AuthorizationInputsMoved
+  version: 1.0.0
+  description: A legacy `action` on an authorization loads migrated under `inputs`, with the deprecation warning.
+imports: { Assert: ../../assert }
+targets:
+  - !ref authorizationInputsMoved
+---
+kind: Assert.Manifest
+metadata: { name: authorizationInputsMoved }
+source: ./__fixtures__/authorization-inputs-moved/telo.yaml
+expect:
+  warnings:
+    - { code: HTTP_AUTHORIZATION_INPUTS_MOVED }
+    - { code: HTTP_AUTHORIZATION_INPUTS_MOVED }

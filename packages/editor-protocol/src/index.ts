@@ -15,7 +15,7 @@ export interface TeloExperimentalCapabilities {
 export interface TeloProtocolCapability {
   /** The generation the engine speaks. */
   protocol: number;
-  /** The engine serves `telo/viewModel` and `telo/celCompletion` and sends
+  /** The engine serves `telo/viewModel`, `telo/celCompletion` and `telo/knownValues` and sends
    *  `telo/viewModelChanged`. */
   viewModel?: boolean;
 }
@@ -42,6 +42,7 @@ export const TeloMethod = {
   requirements: "telo/requirements",
   viewModel: "telo/viewModel",
   celCompletion: "telo/celCompletion",
+  knownValues: "telo/knownValues",
   viewModelChanged: "telo/viewModelChanged",
 } as const;
 export type TeloMethod = (typeof TeloMethod)[keyof typeof TeloMethod];
@@ -193,6 +194,24 @@ export interface CelCompletionParams {
  *  `text`. Empty when the engine is not analysing `owner`. */
 export type CelCompletionResult = CompletionItem[];
 
+/** `telo/knownValues`: the values the analyzer lists for a form field — the
+ *  names a literal there is held to, each with its description. Open: a
+ *  computed value stays legal. */
+export interface KnownValuesParams {
+  owner: string;
+  /** The resource the field belongs to. */
+  resource: { kind: string; name: string };
+  /** The field's key path within the resource: a property or map key as a string, a list index as a number (`["routes", 0, "inputs", "action"]`). */
+  path: (string | number)[];
+}
+export interface KnownValueItem {
+  value: string;
+  /** The description as text; a `Text` is its source message, unformatted. */
+  description?: string;
+}
+/** Empty when the field has none or the engine is not analysing `owner`. */
+export type KnownValuesResult = KnownValueItem[];
+
 /** The members of an LSP `CompletionItem` an engine sets. */
 export interface CompletionItem {
   label: string;
@@ -219,6 +238,7 @@ export interface TextRange {
 export interface TeloEngineRequests {
   "telo/viewModel": [ViewModelParams, ViewModelResult];
   "telo/celCompletion": [CelCompletionParams, CelCompletionResult];
+  "telo/knownValues": [KnownValuesParams, KnownValuesResult];
 }
 
 // --- The view model ---------------------------------------------------------

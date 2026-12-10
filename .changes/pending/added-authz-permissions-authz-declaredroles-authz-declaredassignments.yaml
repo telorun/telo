@@ -1,0 +1,9 @@
+units:
+  modules/authz: Added
+body: Authz.Permissions, Authz.DeclaredRoles, Authz.DeclaredAssignments and
+  Authz.RbacPolicy decide a request from permissions, roles and assignments written in
+  the manifest, keyed by issuer and subject and never from the roles a token asserts; a
+  mistyped permission, role or literal action fails telo check. Authz.Authorize checks
+  an action inside a handler, Authz.GetEffectivePermissions lists what a caller holds,
+  Authz.CelPolicy gains rbac and the rule root effective, and the @telorun/authz code
+  specifier carries the role and assignment lookup contracts.

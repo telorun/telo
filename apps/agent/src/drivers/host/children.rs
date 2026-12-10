@@ -442,13 +442,17 @@ pub fn output(directory: &Path, range: &OutputRange) -> mpsc::Receiver<RawOutput
                 Err(error) => return drop(sender.send(unread(&current, error)).await),
             };
             if let Some(there) = there {
-                let moved = match (&held, there.metadata().await) {
-                    (None, _) => true,
-                    (Some(file), Ok(at_path)) => match file.metadata().await {
-                        Ok(of_held) => crate::platform::another_file(&of_held, &at_path),
+                let moved = match &held {
+                    None => true,
+                    // The held file is measured first: Windows tells files apart by length, so output appended
+                    // between the two looks must not make the same file look shorter.
+                    Some(file) => match file.metadata().await {
+                        Ok(of_held) => match there.metadata().await {
+                            Ok(at_path) => crate::platform::another_file(&of_held, &at_path),
+                            Err(error) => return drop(sender.send(unread(&current, error)).await),
+                        },
                         Err(error) => return drop(sender.send(unread(&current, error)).await),
                     },
-                    (Some(_), Err(error)) => return drop(sender.send(unread(&current, error)).await),
                 };
                 if moved {
                     // What was appended between the last read and the rename is still in the held file.

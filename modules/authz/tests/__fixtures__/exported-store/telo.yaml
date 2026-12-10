@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: ExportedStore, version: 1.0.0, description: Test fixture of a library exporting a role store named like one an application declares. }
+imports: { Authz: ../../.., Stores: ../stores }
+exports: { resources: [listedRoles] }
+---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions: { notes.read: {}, roles.manage: {} }
+---
+kind: Stores.Roles
+metadata: { name: listedRoles }
+permissions: !ref catalog

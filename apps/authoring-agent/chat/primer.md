@@ -2376,6 +2376,22 @@ dispatch reaches the other declarations naming the same target declares it on
 the slot as `x-telo-ref: { kind: …, use: …, callsCoReferrers: { kind:
 Self.Handler, slot: /event } }`.
 
+## A literal that must name a declared member — `x-telo-known-values`
+
+A string slot whose literal must be one of the names of a map declared elsewhere (a
+permission catalog, a flag set) while a computed value stays a question answered at run
+time is annotated `x-telo-known-values: { keysOf: <JSON Pointer>, description?: <JSON
+Pointer> }`. `keysOf` is an absolute RFC 6901 pointer from the root of the declaration
+holding the annotation (the resource for a kind's `schema:`, the callee for its input
+contract) to a map, crossing reference slots on the way; the member names are the known
+values. `description` points from each member's value to its description. A literal
+outside the names is `VALUE_UNKNOWN` (`"notes.raed" is not one of notes.read,
+notes.write.`); a `!cel` value is never refused, a pointer that cannot be followed checks
+nothing, and editors offer the names as completion and the descriptions on hover. It is
+not an `enum`: nothing at run time enforces it.
+
+  action: { type: string, x-telo-known-values: { keysOf: /permissions/permissions, description: /description } }
+
 ## What a value IS — `x-telo-type`
 
 One annotation says what the value at a slot is, beyond what JSON Schema's
@@ -3602,7 +3618,7 @@ runs — so an origin allowlist that must refuse is a guard step too (403 when
 
 Prefer this over a hand-written guard. A mount entry of `Http.Server` takes
 `authentication: { verifiers: [{ verifier: !ref v, from: <source> }], anonymous: deny | allow }`
-and `authorization: { policy: !ref p, action: !cel "request.method + ' ' + request.path" }`;
+and `authorization: { policy: !ref p, inputs: { action: !cel "request.method + ' ' + request.path" } }`;
 it covers every mount kind (`Http.Api`, `Http.Static`, `Mcp.HttpEndpoint`) and runs
 before the body is parsed. A route of an `Http.Api` may override either key.
 
@@ -3637,6 +3653,58 @@ before the body is parsed. A route of an `Http.Api` may override either key.
   `ERR_HTTP_AUTHENTICATION_THROTTLED`, `ERR_HTTP_FORBIDDEN`, `ERR_HTTP_CROSS_ORIGIN_REFUSED`, `ERR_HTTP_ACCESS_CHECK_UNAVAILABLE`)
   go through the route, router and server `catches:`; a verifier, source or policy that
   throws a coded error is a 503, never an allow.
+- **Roles and permissions are a policy too: `Authz.RbacPolicy`.** Declare the closed
+  permission vocabulary once (`Authz.Permissions { permissions: { notes.read: { description? } } }`,
+  inline at the policy's `permissions` or named and `!ref`ed), then `roles:` (an ordered
+  list of role lookups; the first that holds a name decides it) and `assignments:`
+  (assignment lookups, keyed by `issuer` and `subject`; an omitted `issuer` is this
+  application's own principals, so an OIDC `alice` never gets the local alice's roles).
+  `Authz.DeclaredRoles { roles: { <role>: { permissions, description? } } }` and
+  `Authz.DeclaredAssignments { issuer?, subjects: { <subject>: [<role>] } }` keep both in
+  the manifest. A route names the action in `inputs`, and a literal action naming no
+  declared permission is `VALUE_UNKNOWN` in `telo check`; a computed one is never refused
+  and is simply denied when nothing grants it:
+
+      kind: Authz.RbacPolicy
+      metadata: { name: rbac }
+      permissions:
+        kind: Authz.Permissions
+        permissions: { notes.read: {}, notes.write: {} }
+      roles:
+        - kind: Authz.DeclaredRoles
+          roles: { editor: { permissions: [notes.read, notes.write] } }
+      assignments:
+        - kind: Authz.DeclaredAssignments
+          subjects: { alice: [editor] }
+      ---
+      # on a route or a mount entry
+      authorization: { policy: !ref rbac, inputs: { action: notes.write } }
+
+  `Http.Authorization` is `{ policy, inputs: { action, resource? } }` (`action` and
+  `resource` are never direct keys). Permissions are computed per request from the
+  assignments, nothing is cached, and the principal's own `roles` / `permissions` (what a
+  token asserts) are never read: put a local user's roles in `DeclaredAssignments`, and
+  read an IdP-managed role in an `Authz.CelPolicy` rule that names the issuer it trusts.
+  An unreadable lookup is a 503, never a 403. `Authz.CelPolicy` takes `rbac: !ref rbac`
+  and its rules then read `effective: { roles, permissions }`; without `rbac` that root is
+  `CEL_UNKNOWN_IDENTIFIER`. A check inside a handler is the step `invoke: { kind:
+  Authz.Authorize, policy: !ref p }` with the policy's inputs (`principal`, `action`,
+  `resource?`), throwing `ERR_AUTHZ_DENIED` on a denial and passing the policy's own failures through (`ERR_AUTHZ_LOOKUP_UNAVAILABLE` for an `RbacPolicy`), which the route's `catches:` maps (403 and 503);
+  `Authz.GetEffectivePermissions { policy }` with `{ issuer, subject }` answers `{ roles,
+  permissions }` for a screen deciding what to show. Roles and assignments kept in a
+  database are an engine module's stores (`AuthzSqlite` / `AuthzPostgres`: list an
+  `AssignmentTable` and a `RoleTable` in the engine `Schema`; `AssignmentStore` and
+  `RoleStore { connection, schema, table, permissions }`), listed in the policy's `roles`
+  and `assignments` after any declared lookup (a declared role shadows a stored one of the
+  same name). The eight operations are written under the engine alias, which re-exports
+  them: `CreateRole`, `GetRole`, `ListRoles`, `UpdateRole`, `DeleteRole`, `Assign`,
+  `Unassign`, `ListAssignments`, each with a `store` slot. `CreateRole`, `UpdateRole` and
+  `Assign` also take `policy: !ref rbac` and a required `by: { issuer, subject }` mapped
+  from `request.principal`, never a body: they refuse with `ERR_AUTHZ_PERMISSION_NOT_HELD`
+  a grant beyond what `by` holds, so delegated administration cannot escalate. A role
+  granting an undeclared permission or an assignment naming an unknown role is refused at
+  check; stored writes answer `ERR_AUTHZ_ROLE_EXISTS`, `ERR_AUTHZ_ROLE_NOT_FOUND` and
+  `ERR_AUTHZ_PERMISSION_UNKNOWN`, which the `Http.Api` `catches:` map.
 - **MCP and discovery.** A mount with `protectedResource: { scopesSupported, resourceName }`
   serves RFC 9728 metadata whose `authorization_servers` come from the verifiers'
   `issuer`, never written twice; an `Mcp.HttpEndpoint` served without it, or without a

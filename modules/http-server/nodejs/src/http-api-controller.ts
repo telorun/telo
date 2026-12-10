@@ -153,15 +153,15 @@ export class HttpServerApi implements ResourceInstance {
     const written = route.authentication as
       | { verifiers?: Array<{ verifier: unknown; from: unknown }>; anonymous?: "allow" | "deny"; throttle?: { budget: unknown; key?: unknown } }
       | undefined;
-    const policy = route.authorization as { policy: unknown; action: unknown; resource?: unknown } | undefined;
+    const policy = route.authorization as { policy: unknown; inputs: unknown } | undefined;
     const authorization: AuthorizationSetting | undefined = policy
       ? {
           policy: { ...refs!.policy!, instance: policy.policy as ResourceInstance, calledAt: `${at}/authorization/policy` },
           evaluate: (request, principal) =>
-            this.ctx.moduleContext.expandWith(
-              { action: policy.action, resource: policy.resource ?? null },
+            (this.ctx.moduleContext.expandWith(
+              { inputs: policy.inputs },
               { request: this.refusalContext(request, requestScope, principal).request },
-            ) as { action: unknown; resource: unknown },
+            ) as { inputs: Record<string, unknown> }).inputs,
         }
       : undefined;
     return {

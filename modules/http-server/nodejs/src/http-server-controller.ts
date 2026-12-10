@@ -154,7 +154,7 @@ type MountAuthentication = {
   anonymous?: "allow" | "deny";
   throttle?: { budget: unknown; key?: unknown };
 };
-type MountAuthorization = { policy: unknown; action: unknown; resource?: unknown };
+type MountAuthorization = { policy: unknown; inputs: unknown };
 
 /** The kind and name of each access-check slot, captured before injection. */
 type AccessRefs = {
@@ -1545,10 +1545,10 @@ class HttpServer implements ResourceInstance {
             calledAt: `${at}/authorization/policy`,
           },
           evaluate: (request, principal) =>
-            this.ctx.moduleContext.expandWith(
-              { action: written.action, resource: written.resource ?? null },
+            (this.ctx.moduleContext.expandWith(
+              { inputs: written.inputs },
               { request: this.accessRequestContext(request, principal) },
-            ) as { action: unknown; resource: unknown },
+            ) as { inputs: Record<string, unknown> }).inputs,
         }
       : undefined;
     return mountAccessHook({

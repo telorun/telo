@@ -29,6 +29,8 @@ import { manifestFragmentOf } from "./manifest-schemas.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
 import { holderPassedNames, type SlotHolderInputs, type CallSite, type DerivedSlotContext } from "./derived-slots.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { knownValueProblems, knownValuesHost, VALUE_UNKNOWN } from "./known-values.js";
+import { renderValuePath, type ValuePath } from "./value-schema-walk.js";
 
 export interface StepInputIssue {
   path: string;
@@ -210,10 +212,29 @@ export function checkCallSite(
   return asking((ask) => {
     const holderIssues = site.holder ? holderInputIssues(site, site.holder, contract.schema, targetLabel, ask) : [];
     const live = site.restInputs ? restInputsLiveMember(contract.schema, [...holderNames, ...Object.keys(values)], ask.shape) : undefined;
+    // A literal argument against the known values the callee's contract reads
+    // off the callee itself; a map no author wrote holds no literal of theirs.
+    const unknown = !omitted && invokedManifest
+      ? knownValueProblems(
+          contract.schema,
+          values,
+          invokedManifest,
+          knownValuesHost(types, defs, aliases, scopes.aliasesByModule, ask.shape),
+        )
+      : [];
     return declared(
       [comparison],
       ([verdict], answers) => {
         const out: StepInputIssue[] = [...holderIssues];
+        for (const problem of unknown) {
+          out.push({
+            path: joinPath(site.path, problem.path),
+            targetLabel,
+            code: VALUE_UNKNOWN,
+            whole: true,
+            message: problem.message,
+          });
+        }
         chains.forEach(({ inputName }, index) => {
           const produced = answers[index];
           const slotSchema = (contract.schema.properties as Record<string, any> | undefined)?.[inputName];
@@ -297,6 +318,14 @@ export function checkCallSite(
       chains.map(({ read }) => read),
     );
   });
+}
+
+/** `base` continued by the value path `rest`. */
+function joinPath(base: string, rest: ValuePath): string {
+  const tail = renderValuePath(rest);
+  if (tail === "") return base;
+  if (base === "" || tail.startsWith("[")) return `${base}${tail}`;
+  return `${base}.${tail}`;
 }
 
 function withoutKeys(values: Record<string, any>, keys: readonly string[]): Record<string, any> {

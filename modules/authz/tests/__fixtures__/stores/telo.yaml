@@ -1,0 +1,21 @@
+kind: Telo.Library
+metadata:
+  name: Stores
+  version: 1.0.0
+  description: Test fixture of a role store and an assignment store kind with no controller, for checks that read the declarations only.
+imports: { Authz: ../../.. }
+exports: { kinds: [Roles, Assignments] }
+---
+kind: Telo.Definition
+metadata: { name: Roles, description: A role store kind for static checks. }
+capability: Telo.Provider
+extends: Authz.RoleStore
+controllers: [pkg:telo/local/js?path=./nodejs/stores.mjs&local_path=./nodejs/src/index.ts#RolesController]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Assignments, description: An assignment store kind for static checks. }
+capability: Telo.Provider
+extends: Authz.AssignmentStore
+controllers: [pkg:telo/local/js?path=./nodejs/stores.mjs&local_path=./nodejs/src/index.ts#AssignmentsController]
+schema: { type: object }

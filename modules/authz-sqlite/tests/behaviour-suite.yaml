@@ -1,0 +1,93 @@
+kind: Telo.Application
+metadata:
+  name: AuthzSqliteSuite
+  version: 1.0.0
+  description: |
+    The stored role and assignment behaviour on an in-memory SQLite database: listing by cursor,
+    creating and changing roles within what the administrator holds, granting and revoking,
+    issuer separation, and the decision with the role table unreachable.
+imports:
+  Suite:
+    source: ../../authz-sql/tests/__fixtures__/store-suite
+    resources:
+      permissions: !ref permissions
+      narrowPermissions: !ref narrowPermissions
+      roles: !ref roles
+      narrowRoles: !ref narrowRoles
+      brokenRoles: !ref brokenRoles
+      assignments: !ref assignments
+  SQLite: ../../sqlite
+  Store: ../
+targets:
+  - !ref appSchema
+  - !ref Suite.listing
+  - !ref Suite.management
+  - !ref Suite.shadowing
+  - !ref Suite.issuers
+  - !ref Suite.outage
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Store.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Store.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: Store.RoleTable
+metadata: { name: brokenTable }
+table: never_created
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref assignmentTable, !ref roleTable]
+---
+# Lists a table the run never creates: the schema is no target.
+kind: SQLite.Schema
+metadata: { name: brokenSchema }
+connection: !ref db
+tables: [!ref brokenTable]
+---
+kind: Store.Permissions
+metadata: { name: permissions }
+permissions:
+  notes.read: {}
+  notes.write: {}
+  notes.admin: {}
+  roles.manage: {}
+---
+kind: Store.Permissions
+metadata: { name: narrowPermissions }
+permissions: { notes.read: {}, roles.manage: {} }
+---
+kind: Store.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref appSchema
+table: !ref assignmentTable
+---
+kind: Store.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref appSchema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Store.RoleStore
+metadata: { name: narrowRoles }
+connection: !ref db
+schema: !ref appSchema
+table: !ref roleTable
+permissions: !ref narrowPermissions
+---
+kind: Store.RoleStore
+metadata: { name: brokenRoles }
+connection: !ref db
+schema: !ref brokenSchema
+table: !ref brokenTable
+permissions: !ref permissions

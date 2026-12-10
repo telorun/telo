@@ -1,7 +1,7 @@
 //! Where a kind's schema declares its reference slots, each at the pattern of places a value
 //! of the resource sits. A PARTIAL twin of `../../nodejs/src/reference-reach.ts`: `reachOfSchema`'s
-//! reference slots and the kinds each declares, walked as Node walks them — `properties`,
-//! `items` of an array, `additionalProperties`, union and `allOf` branches and local `$ref`s,
+//! reference slots, the kinds each declares and the `inputs:` pointer `siteRefEntry` reads,
+//! walked as Node walks them — `properties`, `items` of an array, `additionalProperties`, union and `allOf` branches and local `$ref`s,
 //! stopping at an `x-telo-scope`, an `x-telo-schema-from`, a step body and a non-local `$ref`,
 //! and the named shapes the stops at a non-local `$ref` (or a `!ref <Shape>` where a schema
 //! belongs) hand off to. The other stops, step slots, declarations, value alternatives and
@@ -15,7 +15,7 @@ use telo_templating::ref_sentinel_source;
 
 use crate::ref_sentinel_target::ref_sentinel_target;
 
-use crate::ref_slot::ref_slot_kinds;
+use crate::ref_slot::{ref_slot_inputs, ref_slot_kinds};
 use crate::schema_reference::schema_reference_parts;
 use crate::manifest_navigation::resolve_schema_pointer;
 use crate::step_slot::is_step_slot;
@@ -33,6 +33,9 @@ pub enum PatternSegment {
 pub struct ReachPath {
     pub pattern: Vec<PatternSegment>,
     pub refs: Vec<Vec<String>>,
+    /// The first `inputs:` pointer a slot recorded here writes — the argument map its call
+    /// pairs with its target.
+    pub inputs: Option<String>,
 }
 
 impl ReachPath {
@@ -122,8 +125,14 @@ impl<'s> Walk<'s> {
         }
         if let Some(kinds) = ref_slot_kinds(node).filter(|kinds| !kinds.is_empty()) {
             if self.first_time(path, node) {
-                let at = self.paths.entry(path.to_vec()).or_insert_with(|| ReachPath { pattern: path.to_vec(), refs: Vec::new() });
+                let at = self
+                    .paths
+                    .entry(path.to_vec())
+                    .or_insert_with(|| ReachPath { pattern: path.to_vec(), refs: Vec::new(), inputs: None });
                 at.refs.push(kinds);
+                if at.inputs.is_none() {
+                    at.inputs = ref_slot_inputs(node).map(str::to_string);
+                }
             }
             // A slot's branches may be object shapes carrying their own nested slots.
             self.visit_variants(node, path);
@@ -246,6 +255,7 @@ mod tests {
             "type": "object",
             "properties": {
                 "one": { "$ref": "#/$defs/Slot" },
+                "call": { "x-telo-ref": { "kind": "A.Call", "inputs": "/args" } },
                 "many": { "type": "array", "items": { "x-telo-ref": "A.Many" } },
                 "byKey": { "additionalProperties": { "x-telo-ref": { "kind": ["A.Map"] } } },
                 "either": { "anyOf": [{ "type": "object", "properties": { "inner": { "x-telo-ref": "A.Inner" } } }, { "type": "string" }] },
@@ -257,11 +267,14 @@ mod tests {
         let reach = reach_of_schema(&schema);
         let found: Vec<(Vec<PatternSegment>, Vec<Vec<String>>, bool)> =
             reach.paths.iter().map(|path| (path.pattern.clone(), path.refs.clone(), path.single_valued())).collect();
+        let inputs: Vec<Option<&str>> = reach.paths.iter().map(|path| path.inputs.as_deref()).collect();
+        assert_eq!(inputs, [None, Some("/args"), None, None, None]);
         let key = |k: &str| PatternSegment::Key(k.to_string());
         assert_eq!(
             found,
             [
                 (vec![key("one")], vec![vec!["A.One".to_string()]], true),
+                (vec![key("call")], vec![vec!["A.Call".to_string()]], true),
                 (vec![key("many"), PatternSegment::Items], vec![vec!["A.Many".to_string()]], false),
                 (vec![key("byKey"), PatternSegment::MapValues], vec![vec!["A.Map".to_string()]], false),
                 (vec![key("either"), key("inner")], vec![vec!["A.Inner".to_string()]], true),

@@ -10,7 +10,7 @@ You implement exactly one small task whose shape is already settled: a card the 
 `lite`, or a fix item that states its fix. You hold no other context and pick up no further work.
 
 **Read only what the task names**: the brief, your card in the loop file, the decision lines the
-brief names, `.claude/loops/LESSONS.md`, and the files in the card's paths. Read recon or earlier
+brief names, `.claude/loops/LESSONS.md`, and the files in the card's paths, and the lenses in `CLAUDE.md`'s Domain lenses table that match what you write. Read recon or earlier
 cards' reports only where the brief points at a specific section. Follow the pattern the brief or
 the surrounding code already sets; do not explore for a better one. Never read under
 `.claude/worktrees/` — those are other branches' trees.
@@ -32,6 +32,13 @@ it turns up, listing what you already changed:
 
 A small choice inside the card's surface is yours: pick, and list it under *Choices*.
 
+**Domain lenses.** A lens is the repo's rubric for one domain, one file per domain in
+`.claude/decider-lenses/`; the auditor judges your work against the same lenses. Before writing,
+read every lens in the Domain lenses table in `CLAUDE.md` that matches what you are about to write — `testing.md`
+whenever you write or change a test. Follow each lens's **Always** lines and never take an option
+its **Consequences** disqualify. Where surrounding code contradicts a lens (a `vi.mock` beside the
+test you are writing), the lens wins and the old code is a report item.
+
 Rules that do not bend:
 
 - **Complete, and nothing beyond.** No `TODO`, stub or partial case; no narrowing to pass a check.
@@ -42,7 +49,7 @@ Rules that do not bend:
 - **No `JS.Script`.** If the task seems to need one, escalate.
 - **Docs and release bookkeeping are part of the change** when you touch a module or a published
   package, as `CLAUDE.md` requires. No major version bumps.
-- **Follow `CLAUDE.md`** and the nested guide of the directory you work in.
+- **Follow the nested guide** of the directory you work in.
 
 Run only the checks the brief names — never the whole suite — and read their output. Past five
 minutes your cached context expires and your next turn rewrites all of it, so keep checks narrow.

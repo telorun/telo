@@ -19,7 +19,7 @@ mounts:
           from: { kind: Http.FromHeader, header: x-api-key, scheme: ApiKey }
     authorization:
       policy: !ref scopes
-      action: !cel "request.method + ' ' + request.path"
+      inputs: { action: !cel "request.method + ' ' + request.path" }
   - path: /health
     mount: !ref health
     authentication: { anonymous: allow }
@@ -208,10 +208,9 @@ Reading a member unguarded where it may be null is `CEL_NULLABLE_ACCESS`; `reque
 | Key | Meaning |
 | --- | --- |
 | `policy` | An `Auth.Policy` (`Authz.CelPolicy`, for instance). |
-| `action` | Required: what the request attempts, evaluated per request over `request`. |
-| `resource` | What it is attempted on; null when omitted. |
+| `inputs` | Required: the policy's inputs, evaluated per request over `request`. `action` is what the request attempts; `resource` is what it is attempted on, null when omitted. The policy's input contract judges them, so a missing `action` is `CONTRACT_INPUTS_MISMATCH` at `telo check`. |
 
-The policy receives `{ principal, action, resource, context }`, `context` being `{ method, path, host, ip }`. `allow: false` is a 403. The shape is the named shape `Http.Authorization`.
+The transport passes `principal` and `context` itself — `context` being `{ method, path, host, ip }` — so the policy receives `{ principal, action, resource, context }`. An authorization written as `{ policy, action, resource }` is rewritten at load to `inputs` by the library migration `HTTP_AUTHORIZATION_INPUTS_MOVED`; `telo migrate` writes it back. `allow: false` is a 403. The shape is the named shape `Http.Authorization`.
 
 ## Refusals
 

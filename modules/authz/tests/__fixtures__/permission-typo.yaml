@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: PermissionTypo, version: 1.0.0 }
+imports: { Authz: ../../ }
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: { kind: Authz.Permissions, permissions: { notes.read: {}, notes.write: {} } }
+roles:
+  - kind: Authz.DeclaredRoles
+    roles: { editor: { permissions: [notes.read, notes.wrte] } }
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { bob: [editor] } }

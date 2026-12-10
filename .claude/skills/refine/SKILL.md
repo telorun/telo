@@ -24,8 +24,6 @@ Use the Agent tool to spawn the `refiner` agent with the following prompt:
 > - Consider both Telo's core architectural goals (polyglot, visual editing, performance, static analysis) and general code-quality refinement categories (cohesion, duplication, abstraction fit, dead code, naming, error handling, test coverage, docs drift).
 > - Rate each option's impact and effort independently, sort by impact-to-effort ratio (best first), and call out quick wins (large impact, small effort) up top.
 >
-> Read CLAUDE.md for architectural context.
->
 > Follow the response structure defined in your agent instructions (Package summary / Refinement options / Out of scope / Open questions).
 
 ## Step 3: Present

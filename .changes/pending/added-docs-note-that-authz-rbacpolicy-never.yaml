@@ -1,0 +1,4 @@
+units:
+  modules/auth-bearer: Added
+body: Docs note that Authz.RbacPolicy never reads a principal's asserted roles and
+  permissions.

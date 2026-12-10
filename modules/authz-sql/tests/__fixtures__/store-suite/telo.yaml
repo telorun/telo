@@ -1,0 +1,379 @@
+# The stored role and assignment behaviour, once, for every engine. A run supplies the
+# stores over one database: `roles` and `assignments` with the permissions `permissions`
+# (notes.read, notes.write, notes.admin, roles.manage), `narrowRoles` over the SAME role table
+# with `narrowPermissions` (notes.read, roles.manage), and `brokenRoles`, a role store whose
+# table was never created.
+kind: Telo.Library
+metadata:
+  name: AuthzStoreSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the stored role and assignment behaviour over a durable store, run
+    unchanged by every engine.
+imports: { Authz: ../../../../authz, Assert: ../../../../assert }
+resources:
+  permissions: { kind: Authz.Permissions, description: The catalog the stores write against. }
+  narrowPermissions:
+    kind: Authz.Permissions
+    description: A catalog lacking `notes.write` and `notes.admin`.
+  roles:
+    kind: Authz.RoleStore
+    description: The role store over the suite's role table.
+  narrowRoles:
+    kind: Authz.RoleStore
+    description: A second store over the same role table, with the narrow catalog.
+  brokenRoles: { kind: Authz.RoleStore, description: A role store whose table does not exist. }
+  assignments:
+    kind: Authz.AssignmentStore
+    description: The assignment store over the suite's assignment table.
+exports: { resources: [listing, management, shadowing, issuers, outage] }
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref permissions
+roles:
+  - kind: Authz.DeclaredRoles
+    roles:
+      owner: { permissions: [notes.read, notes.write, roles.manage] }
+      root: { permissions: [notes.read, notes.write, notes.admin, roles.manage] }
+  - !ref roles
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { boss: [owner], root: [root] } }
+  - !ref assignments
+---
+kind: Authz.RbacPolicy
+metadata: { name: narrow }
+permissions: !ref narrowPermissions
+roles: [!ref narrowRoles]
+assignments: [!ref assignments]
+---
+kind: Authz.RbacPolicy
+metadata: { name: unreachable }
+permissions: !ref permissions
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { owner: { permissions: [notes.read, notes.write, roles.manage] } } }
+  - !ref brokenRoles
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { boss: [owner] } }
+  - !ref assignments
+---
+kind: Authz.CreateRole
+metadata: { name: createRole }
+store: !ref roles
+policy: !ref rbac
+---
+kind: Authz.GetRole
+metadata: { name: getRole }
+store: !ref roles
+---
+kind: Authz.ListRoles
+metadata: { name: listRoles }
+store: !ref roles
+---
+kind: Authz.UpdateRole
+metadata: { name: updateRole }
+store: !ref roles
+policy: !ref rbac
+---
+kind: Authz.DeleteRole
+metadata: { name: deleteRole }
+store: !ref roles
+---
+kind: Authz.Assign
+metadata: { name: assign }
+store: !ref assignments
+policy: !ref rbac
+---
+kind: Authz.Unassign
+metadata: { name: unassign }
+store: !ref assignments
+---
+kind: Authz.ListAssignments
+metadata: { name: listAssignments }
+store: !ref assignments
+---
+kind: Authz.GetEffectivePermissions
+metadata: { name: effective }
+policy: !ref rbac
+---
+kind: Authz.GetEffectivePermissions
+metadata: { name: narrowEffective }
+policy: !ref narrow
+---
+kind: Authz.GetEffectivePermissions
+metadata: { name: unreachableEffective }
+policy: !ref unreachable
+---
+# Roles and assignments list by cursor in a stable order (names here sort alike in every collation), a null issuer first, a cursor of
+# another listing is refused. Runs first, on empty tables.
+kind: Telo.Sequence
+metadata: { name: listing }
+steps:
+  - { name: createReader, invoke: !ref createRole, inputs: { name: reader, permissions: [notes.read], description: null, by: &boss { issuer: null, subject: boss } } }
+  - { name: createEditor, invoke: !ref createRole, inputs: { name: editor, permissions: [notes.read, notes.write], description: null, by: *boss } }
+  - { name: createAuditor, invoke: !ref createRole, inputs: { name: auditor, permissions: [notes.read], description: null, by: *boss } }
+  - { name: firstPage, invoke: !ref listRoles, inputs: { limit: 2 } }
+  - { name: secondPage, invoke: !ref listRoles, inputs: { limit: 2, cursor: !cel "steps.firstPage.result.next" } }
+  - name: tamperedCursor
+    try:
+      - { name: tamperedTry, invoke: !ref listRoles, inputs: { limit: 2, cursor: !cel "steps.firstPage.result.next + 'x'" } }
+      - { name: tamperedUnreachable, value: no error }
+    catch:
+      - { name: tampered, value: !cel "error.code" }
+  - { name: aliceReader, invoke: !ref assign, inputs: { issuer: null, subject: alice, role: reader, by: *boss } }
+  - { name: aliceAuditor, invoke: !ref assign, inputs: { issuer: null, subject: alice, role: auditor, by: *boss } }
+  - { name: bobReader, invoke: !ref assign, inputs: { issuer: null, subject: bob, role: reader, by: *boss } }
+  - { name: acmeAliceReader, invoke: !ref assign, inputs: { issuer: "https://login.acme.example", subject: alice, role: reader, by: *boss } }
+  - { name: firstAssignments, invoke: !ref listAssignments, inputs: { limit: 2 } }
+  - { name: secondAssignments, invoke: !ref listAssignments, inputs: { limit: 2, cursor: !cel "steps.firstAssignments.result.next" } }
+  - { name: readers, invoke: !ref listAssignments, inputs: { role: reader } }
+  - { name: ownCallers, invoke: !ref listAssignments, inputs: { issuer: null } }
+  - { name: acmeAlice, invoke: !ref listAssignments, inputs: { issuer: "https://login.acme.example", subject: alice } }
+  - name: subjectAloneAttempt
+    try:
+      - { name: subjectAloneTry, invoke: !ref listAssignments, inputs: { subject: alice } }
+      - { name: subjectAloneUnreachable, value: no error }
+    catch:
+      - { name: subjectAlone, value: !cel "error.code" }
+  - name: emptyIssuerAttempt
+    try:
+      - { name: emptyIssuerTry, invoke: !ref listAssignments, inputs: { issuer: "" } }
+      - { name: emptyIssuerUnreachable, value: no error }
+    catch:
+      - { name: emptyIssuer, value: !cel "error.code" }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        rolePages:
+          - names: !cel "steps.firstPage.result.roles.map(r, r.name)"
+            more: !cel "steps.firstPage.result.next != null"
+          - names: !cel "steps.secondPage.result.roles.map(r, r.name)"
+            more: !cel "steps.secondPage.result.next != null"
+        tampered: !cel "steps.tampered.result"
+        assignmentPages:
+          - rows: !cel "steps.firstAssignments.result.assignments.map(a, [a.issuer, a.subject, a.role])"
+            more: !cel "steps.firstAssignments.result.next != null"
+          - rows: !cel "steps.secondAssignments.result.assignments.map(a, [a.issuer, a.subject, a.role])"
+            more: !cel "steps.secondAssignments.result.next != null"
+        grantedBy: !cel "steps.firstAssignments.result.assignments[0].createdBy"
+        readers: !cel "steps.readers.result.assignments.map(a, [a.issuer, a.subject])"
+        ownCallers: !cel "steps.ownCallers.result.assignments.map(a, [a.subject, a.role])"
+        acmeAlice: !cel "steps.acmeAlice.result.assignments.map(a, a.role)"
+        subjectAlone: !cel "steps.subjectAlone.result"
+        emptyIssuer: !cel "steps.emptyIssuer.result"
+      expected:
+        rolePages:
+          - { names: [auditor, editor], more: true }
+          - { names: [reader], more: false }
+        tampered: ERR_AUTHZ_CURSOR_INVALID
+        assignmentPages:
+          - { rows: [[null, alice, auditor], [null, alice, reader]], more: true }
+          - { rows: [[null, bob, reader], ["https://login.acme.example", alice, reader]], more: false }
+        grantedBy: { issuer: null, subject: boss }
+        readers:
+          - [null, alice]
+          - [null, bob]
+          - ["https://login.acme.example", alice]
+        ownCallers: [[alice, auditor], [alice, reader], [bob, reader]]
+        acmeAlice: [reader]
+        subjectAlone: ERR_INPUT_INVALID
+        emptyIssuer: ERR_INPUT_INVALID
+---
+# Creating, reading, changing and deleting roles, and the bound a delegated administrator is held to.
+kind: Telo.Sequence
+metadata: { name: management }
+steps:
+  - { name: createViewer, invoke: !ref createRole, inputs: { name: viewer, permissions: [notes.read], description: Reads notes, by: &boss { issuer: null, subject: boss } } }
+  - { name: createAuthor, invoke: !ref createRole, inputs: { name: author, permissions: [notes.write, notes.read], description: null, by: *boss } }
+  - { name: createManager, invoke: !ref createRole, inputs: { name: manager, permissions: [roles.manage, notes.read], description: null, by: *boss } }
+  - { name: assignManager, invoke: !ref assign, inputs: { issuer: null, subject: mgr, role: manager, by: *boss } }
+  - { name: assignManagerAgain, invoke: !ref assign, inputs: { issuer: null, subject: mgr, role: manager, by: *boss } }
+  - name: takenAttempt
+    try:
+      - { name: takenTry, invoke: !ref createRole, inputs: { name: viewer, permissions: [notes.read], description: null, by: *boss } }
+      - { name: takenUnreachable, value: no error }
+    catch:
+      - { name: taken, value: !cel "error.code" }
+  - name: typoAttempt
+    try:
+      - { name: typoTry, invoke: !ref createRole, inputs: { name: typo, permissions: [notes.wrte], description: null, by: *boss } }
+      - { name: typoUnreachable, value: no error }
+    catch:
+      - { name: typo, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - name: typoStored
+    try:
+      - { name: typoStoredTry, invoke: !ref getRole, inputs: { name: typo } }
+      - { name: typoStoredUnreachable, value: no error }
+    catch:
+      - { name: typoAbsent, value: !cel "error.code" }
+  - name: boundAttempt
+    try:
+      - { name: boundTry, invoke: !ref createRole, inputs: { name: grabby, permissions: [notes.write], description: null, by: { issuer: null, subject: mgr } } }
+      - { name: boundUnreachable, value: no error }
+    catch:
+      - { name: bound, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - name: boundStored
+    try:
+      - { name: boundStoredTry, invoke: !ref getRole, inputs: { name: grabby } }
+      - { name: boundStoredUnreachable, value: no error }
+    catch:
+      - { name: grabbyAbsent, value: !cel "error.code" }
+  - name: heldAttempt
+    try:
+      - { name: heldTry, invoke: !ref assign, inputs: { issuer: null, subject: dave, role: author, by: { issuer: null, subject: mgr } } }
+      - { name: heldUnreachable, value: no error }
+    catch:
+      - { name: refusedAssign, value: { code: !cel "error.code", permissions: !cel "error.data.permissions" } }
+  - { name: mgrAssignsViewer, invoke: !ref assign, inputs: { issuer: null, subject: dave, role: viewer, by: { issuer: null, subject: mgr } } }
+  - { name: bossAssignsAuthor, invoke: !ref assign, inputs: { issuer: null, subject: dave, role: author, by: *boss } }
+  - { name: bossCreatesGrabby, invoke: !ref createRole, inputs: { name: grabby, permissions: [notes.write], description: null, by: *boss } }
+  - name: ghostAttempt
+    try:
+      - { name: ghostTry, invoke: !ref assign, inputs: { issuer: null, subject: dave, role: ghost, by: *boss } }
+      - { name: ghostUnreachable, value: no error }
+    catch:
+      - { name: ghost, value: !cel "error.code" }
+  - { name: daveBefore, invoke: !ref effective, inputs: { issuer: null, subject: dave } }
+  - { name: updateAuthor, invoke: !ref updateRole, inputs: { name: author, permissions: [notes.read], by: *boss } }
+  - { name: daveAfterUpdate, invoke: !ref effective, inputs: { issuer: null, subject: dave } }
+  - { name: restoreAuthor, invoke: !ref updateRole, inputs: { name: author, permissions: [notes.read, notes.write], by: *boss } }
+  - { name: daveNarrow, invoke: !ref narrowEffective, inputs: { issuer: null, subject: dave } }
+  - { name: describeViewer, invoke: !ref updateRole, inputs: { name: viewer, description: Looks only, by: { issuer: null, subject: mgr } } }
+  - { name: clearViewer, invoke: !ref updateRole, inputs: { name: viewer, description: null, by: *boss } }
+  - name: updateMissingAttempt
+    try:
+      - { name: updateMissingTry, invoke: !ref updateRole, inputs: { name: nobody, description: x, by: *boss } }
+      - { name: updateMissingUnreachable, value: no error }
+    catch:
+      - { name: updateMissing, value: !cel "error.code" }
+  - { name: viewerNow, invoke: !ref getRole, inputs: { name: viewer } }
+  - { name: deleteAuthor, invoke: !ref deleteRole, inputs: { name: author } }
+  - { name: deleteAuthorAgain, invoke: !ref deleteRole, inputs: { name: author } }
+  - { name: daveDeleted, invoke: !ref effective, inputs: { issuer: null, subject: dave } }
+  - { name: authorHolders, invoke: !ref listAssignments, inputs: { role: author } }
+  - { name: recreateAuthor, invoke: !ref createRole, inputs: { name: author, permissions: [notes.read, notes.write], description: null, by: *boss } }
+  - { name: daveRestored, invoke: !ref effective, inputs: { issuer: null, subject: dave } }
+  - { name: daveGrants, invoke: !ref listAssignments, inputs: { issuer: null, subject: dave } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created: !cel "[steps.createViewer.result.name, steps.createViewer.result.description, steps.createViewer.result.createdBy]"
+        assignManager: !cel "[steps.assignManager.result.assigned, steps.assignManagerAgain.result.assigned]"
+        taken: !cel "steps.taken.result"
+        typo: !cel "steps.typo.result"
+        typoAbsent: !cel "steps.typoAbsent.result"
+        bound: !cel "steps.bound.result"
+        grabbyAbsent: !cel "steps.grabbyAbsent.result"
+        refusedAssign: !cel "steps.refusedAssign.result"
+        mgrAssignsViewer: !cel "steps.mgrAssignsViewer.result.assigned"
+        ghost: !cel "steps.ghost.result"
+        daveBefore: !cel "steps.daveBefore.result"
+        daveAfterUpdate: !cel "steps.daveAfterUpdate.result"
+        daveNarrow: !cel "steps.daveNarrow.result"
+        described: !cel "[steps.describeViewer.result.description, steps.describeViewer.result.permissions, steps.describeViewer.result.updatedBy, steps.describeViewer.result.createdBy]"
+        cleared: !cel "[steps.clearViewer.result.description, steps.viewerNow.result.description, steps.viewerNow.result.updatedBy]"
+        updateMissing: !cel "steps.updateMissing.result"
+        deleted: !cel "[steps.deleteAuthor.result.deleted, steps.deleteAuthorAgain.result.deleted]"
+        daveDeleted: !cel "steps.daveDeleted.result"
+        authorHolders: !cel "steps.authorHolders.result.assignments.map(a, a.subject)"
+        daveRestored: !cel "steps.daveRestored.result"
+        daveGrants: !cel "steps.daveGrants.result.assignments.map(a, [a.role, a.createdBy.subject])"
+      expected:
+        created: [viewer, Reads notes, { issuer: null, subject: boss }]
+        assignManager: [true, false]
+        taken: ERR_AUTHZ_ROLE_EXISTS
+        typo: { code: ERR_AUTHZ_PERMISSION_UNKNOWN, permissions: [notes.wrte] }
+        typoAbsent: ERR_AUTHZ_ROLE_NOT_FOUND
+        bound: { code: ERR_AUTHZ_PERMISSION_NOT_HELD, permissions: [notes.write] }
+        grabbyAbsent: ERR_AUTHZ_ROLE_NOT_FOUND
+        refusedAssign: { code: ERR_AUTHZ_PERMISSION_NOT_HELD, permissions: [notes.write] }
+        mgrAssignsViewer: true
+        ghost: ERR_AUTHZ_ROLE_NOT_FOUND
+        daveBefore: { roles: [author, viewer], permissions: [notes.read, notes.write] }
+        daveAfterUpdate: { roles: [author, viewer], permissions: [notes.read] }
+        daveNarrow: { roles: [author, viewer], permissions: [notes.read] }
+        described: [Looks only, [notes.read], { issuer: null, subject: mgr }, { issuer: null, subject: boss }]
+        cleared: [null, null, { issuer: null, subject: boss }]
+        updateMissing: ERR_AUTHZ_ROLE_NOT_FOUND
+        deleted: [true, false]
+        daveDeleted: { roles: [viewer], permissions: [notes.read] }
+        authorHolders: [dave]
+        daveRestored: { roles: [author, viewer], permissions: [notes.read, notes.write] }
+        daveGrants: [[author, boss], [viewer, mgr]]
+---
+# A stored role named like a declared one grants nothing: the declared one is the whole role.
+kind: Telo.Sequence
+metadata: { name: shadowing }
+steps:
+  - { name: storedOwner, invoke: !ref createRole, inputs: { name: owner, permissions: [notes.admin], description: null, by: { issuer: null, subject: root } } }
+  - { name: boss, invoke: !ref effective, inputs: { issuer: null, subject: boss } }
+  - { name: listed, invoke: !ref getRole, inputs: { name: owner } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        boss: !cel "steps.boss.result"
+        listed: !cel "steps.listed.result.permissions"
+      expected:
+        boss: { roles: [owner], permissions: [notes.read, notes.write, roles.manage] }
+        listed: [notes.admin]
+---
+# One store holds the callers of every issuer: the same subject of two issuers has its own roles.
+kind: Telo.Sequence
+metadata: { name: issuers }
+steps:
+  - { name: createRo, invoke: !ref createRole, inputs: { name: ro, permissions: [notes.read], description: null, by: &boss { issuer: null, subject: boss } } }
+  - { name: createRw, invoke: !ref createRole, inputs: { name: rw, permissions: [notes.write], description: null, by: *boss } }
+  - { name: ownRo, invoke: !ref assign, inputs: { issuer: null, subject: zed, role: ro, by: *boss } }
+  - { name: acmeRw, invoke: !ref assign, inputs: { issuer: "https://login.acme.example", subject: zed, role: rw, by: *boss } }
+  - { name: own, invoke: !ref effective, inputs: { issuer: null, subject: zed } }
+  - { name: acme, invoke: !ref effective, inputs: { issuer: "https://login.acme.example", subject: zed } }
+  - { name: elsewhere, invoke: !ref effective, inputs: { issuer: "https://elsewhere.example", subject: zed } }
+  - { name: unassignOwn, invoke: !ref unassign, inputs: { issuer: null, subject: zed, role: ro } }
+  - { name: unassignOwnAgain, invoke: !ref unassign, inputs: { issuer: null, subject: zed, role: ro } }
+  - { name: unassignDeclared, invoke: !ref unassign, inputs: { issuer: null, subject: boss, role: owner } }
+  - { name: ownAfter, invoke: !ref effective, inputs: { issuer: null, subject: zed } }
+  - { name: acmeAfter, invoke: !ref effective, inputs: { issuer: "https://login.acme.example", subject: zed } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        own: !cel "steps.own.result"
+        acme: !cel "steps.acme.result"
+        elsewhere: !cel "steps.elsewhere.result"
+        unassigned: !cel "[steps.unassignOwn.result.unassigned, steps.unassignOwnAgain.result.unassigned, steps.unassignDeclared.result.unassigned]"
+        ownAfter: !cel "steps.ownAfter.result"
+        acmeAfter: !cel "steps.acmeAfter.result"
+      expected:
+        own: { roles: [ro], permissions: [notes.read] }
+        acme: { roles: [rw], permissions: [notes.write] }
+        elsewhere: { roles: [], permissions: [] }
+        unassigned: [true, false, false]
+        ownAfter: { roles: [], permissions: [] }
+        acmeAfter: { roles: [rw], permissions: [notes.write] }
+---
+# With the role table unreachable, a caller whose assignments are all declared is decided from the
+# declared roles alone, and a role only the store holds fails the decision.
+kind: Telo.Sequence
+metadata: { name: outage }
+steps:
+  - { name: createStoredOnly, invoke: !ref createRole, inputs: { name: stored-only, permissions: [notes.read], description: null, by: &boss { issuer: null, subject: boss } } }
+  - { name: assignStoredOnly, invoke: !ref assign, inputs: { issuer: null, subject: carol, role: stored-only, by: *boss } }
+  - { name: owner, invoke: !ref unreachableEffective, inputs: { issuer: null, subject: boss } }
+  - name: storedAttempt
+    try:
+      - { name: storedTry, invoke: !ref unreachableEffective, inputs: { issuer: null, subject: carol } }
+      - { name: storedUnreachable, value: no error }
+    catch:
+      - { name: stored, value: !cel "error.code" }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        owner: !cel "steps.owner.result"
+        stored: !cel "steps.stored.result"
+      expected:
+        owner: { roles: [owner], permissions: [notes.read, notes.write, roles.manage] }
+        stored: ERR_AUTHZ_LOOKUP_UNAVAILABLE

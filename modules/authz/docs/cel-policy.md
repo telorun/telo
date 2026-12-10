@@ -17,6 +17,7 @@
 | `action` | string |
 | `resource` | whatever the caller passed; may be null |
 | `context` | object |
+| `effective` | `{ roles, permissions }`, only with `rbac`: the caller's effective set under an `Authz.RbacPolicy`, empty when anonymous. See [effective permissions](./effective-permissions.md). |
 
 The types are checked by `telo check`. Because `principal` can be null, `principal.roles` without a guard is `CEL_NULLABLE_ACCESS`; write `principal != null && 'admin' in principal.roles`. The analysis does not carry an earlier rule's null check into a later one, so each rule guards for itself.
 

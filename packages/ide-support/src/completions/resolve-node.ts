@@ -59,6 +59,9 @@ export interface ResolvedCursor {
    *  region and a step's identity are all resolved per item — so it is what a
    *  CEL site is looked up by. */
   concretePath?: string;
+  /** Value slot: the same address as keys and indices as written, so a map key
+   *  holding a dot stays one key (`concretePath` cannot tell it from two). */
+  concreteKeys?: (string | number)[];
   /** Set when the cursor sits inside a CEL body (closed or open). The CEL
    *  segment plus the cursor's document offset — what completion and hover
    *  hit-test the expression's chain against. */
@@ -172,6 +175,7 @@ type Descent =
       container: AstMap | undefined;
       path: string[];
       concretePath: string;
+      concreteKeys: (string | number)[];
       keyName?: string;
       keyEnd: number;
       valueNode: AstNode;
@@ -188,6 +192,7 @@ function descend(
   node: AstNode,
   ancestors: string[],
   concrete: string,
+  keys: (string | number)[],
   offset: number,
   scope: ResourceScope,
   text: string,
@@ -212,7 +217,15 @@ function descend(
         const childConcrete = keyName != null ? joinKey(concrete, keyName) : concrete;
         if (pair.value.kind === "map" || pair.value.kind === "seq") {
           return (
-            descend(pair.value, childAncestors, childConcrete, offset, mapScope, text) ?? {
+            descend(
+              pair.value,
+              childAncestors,
+              childConcrete,
+              keyName != null ? [...keys, keyName] : keys,
+              offset,
+              mapScope,
+              text,
+            ) ?? {
               type: "empty",
             }
           );
@@ -222,6 +235,7 @@ function descend(
           container: node,
           path: ancestors,
           concretePath: childConcrete,
+          concreteKeys: keyName != null ? [...keys, keyName] : keys,
           keyName,
           keyEnd: pair.key.range[1],
           valueNode: pair.value,
@@ -240,7 +254,7 @@ function descend(
       if (within(valueSpan(item, text), offset)) {
         const itemConcrete = `${concrete}[${index}]`;
         if (item.kind === "map" || item.kind === "seq") {
-          return descend(item, ancestors, itemConcrete, offset, scope, text) ?? { type: "empty" };
+          return descend(item, ancestors, itemConcrete, [...keys, index], offset, scope, text) ?? { type: "empty" };
         }
         // A bare scalar list item (`targets:\n  - One`) has no enclosing map of
         // keyed siblings — leave `container` undefined rather than treating the
@@ -250,6 +264,7 @@ function descend(
           container: undefined,
           path: ancestors,
           concretePath: itemConcrete,
+          concreteKeys: [...keys, index],
           keyEnd: item.range[0],
           valueNode: item,
           scope,
@@ -439,7 +454,7 @@ export function resolveNodeAtPosition(
   const doc = docs[docIndex];
   const docKind = docKindOf(doc);
 
-  const found = doc.root ? descend(doc.root, [], "", offset, ROOT_SCOPE, text) : undefined;
+  const found = doc.root ? descend(doc.root, [], "", [], offset, ROOT_SCOPE, text) : undefined;
 
   // Cursor sits on an existing map key → key/prop-key position.
   if (found?.type === "key") {
@@ -513,6 +528,7 @@ export function resolveNodeAtPosition(
       slot: "value",
       path: found.keyName != null ? [...found.path, found.keyName] : found.path,
       concretePath: found.concretePath,
+      concreteKeys: found.concreteKeys,
       node: value,
       container: found.container,
       prefix: text.slice(value.range[0], clampedEnd),

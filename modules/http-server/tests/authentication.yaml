@@ -107,6 +107,10 @@ routes:
     authorization: { policy: !ref writers, action: write }
     returns:
       - { status: 204 }
+  - request: { path: /orders-inputs, method: POST }
+    authorization: { policy: !ref writers, inputs: { action: write } }
+    returns:
+      - { status: 204 }
   - request: { path: /custom, method: GET }
     returns:
       - { status: 204 }
@@ -290,6 +294,12 @@ steps:
   - name: allowed
     invoke: !ref call
     inputs: { url: /api/orders, method: POST, headers: { authorization: !interpolate "Bearer ${{ steps.writer.result.token }}" } }
+  - name: allowedInputs
+    invoke: !ref call
+    inputs: { url: /api/orders-inputs, method: POST, headers: { authorization: !interpolate "Bearer ${{ steps.writer.result.token }}" } }
+  - name: deniedInputs
+    invoke: !ref call
+    inputs: { url: /api/orders-inputs, method: POST, headers: { authorization: !interpolate "Bearer ${{ steps.alice.result.token }}" } }
   - name: customBody
     invoke: !ref call
     inputs: { url: /api/custom }
@@ -402,6 +412,8 @@ steps:
           challenge: !cel "steps.denied.result.headers['www-authenticate']"
           body: !cel "steps.denied.result.body"
         allowed: !cel "steps.allowed.result.status"
+        allowedInputs: !cel "steps.allowedInputs.result.status"
+        deniedInputs: !cel "steps.deniedInputs.result.status"
         customBody:
           status: !cel "steps.customBody.result.status"
           challenge: !cel "steps.customBody.result.headers['www-authenticate']"
@@ -464,6 +476,8 @@ steps:
             code: ERR_HTTP_FORBIDDEN
             data: { requiredScopes: ["orders:write"] }
         allowed: 204
+        allowedInputs: 204
+        deniedInputs: 403
         customBody: { status: 401, challenge: "Bearer, ApiKey", body: { reason: absent } }
         guardRefuses: { status: 403, body: { guard: bob } }
         guardAdmits: 204

@@ -3,7 +3,8 @@
  * eval mode of a field (`x-telo-eval`) and the marks of an `x-telo-context`
  * binding (`x-telo-context-eval`, `-from-referrer`, `-ref-from`, `-partial`,
  * `-withheld`, `-from-path-template`, `-nullable-when`, `-item-fills`,
- * `-element-from-item`) — and of a selector's `x-telo-namespaces-from`. Each
+ * `-element-from-item`) — and of a selector's `x-telo-namespaces-from` and a
+ * literal's `x-telo-known-values`. Each
  * annotation's reader is its own file.
  *
  * Reported where the annotation is written — a kind's `schema:` or a
@@ -23,6 +24,7 @@ import { CONTEXT_WITHHELD, withheldProblem, withheldReason } from "./context-wit
 import { ITEM_FILLS, itemFillsValueProblem } from "./context-fill-cycle.js";
 import { NULLABLE_WHEN, nullableWhenRefusal, nullableWhenValueProblem, readNullableWhen } from "./context-nullable-when.js";
 import { ELEMENT_FROM_ITEM, readRelativePointer, relativePointerRefusal, type SchemaLevel } from "./element-from-item.js";
+import { KNOWN_VALUES_ANNOTATION, knownValuesAnnotationProblem, type KindPointerReach } from "./known-values.js";
 import { NAMESPACES_FROM_ANNOTATION, namespacesFromAnnotationProblem } from "./namespaces-from-slot.js";
 import { renderValuePath, type ValuePath } from "./text-slot.js";
 
@@ -65,7 +67,8 @@ type Role =
  * as; `environmentRefusal` says why a name the declaring module writes names no
  * evaluation environment; `compilesAlone` whether a schema an annotation holds
  * compiles naming no named shape; `isResource` says the document is a kind's
- * schema rather than a named shape's.
+ * schema rather than a named shape's; `reach` follows a pointer from the
+ * kind's root across its reference slots.
  */
 export function annotationDeclarationProblems(
   schema: unknown,
@@ -74,6 +77,7 @@ export function annotationDeclarationProblems(
   environmentRefusal: (name: string) => string | undefined,
   compilesAlone: (schema: Record<string, any>) => boolean,
   isResource = true,
+  reach?: KindPointerReach,
 ): AnnotationProblem[] {
   if (!isSchema(schema)) return [];
   const root = schema;
@@ -254,6 +258,12 @@ export function annotationDeclarationProblems(
     if (NAMESPACES_FROM_ANNOTATION in node) {
       const where = renderValuePath([...path, NAMESPACES_FROM_ANNOTATION]);
       const problem = namespacesFromAnnotationProblem(node, where, root, isResource, shapes);
+      if (problem) problems.push({ code: "SCHEMA_VIOLATION", path: where, message: problem });
+    }
+
+    if (KNOWN_VALUES_ANNOTATION in node) {
+      const where = renderValuePath([...path, KNOWN_VALUES_ANNOTATION]);
+      const problem = knownValuesAnnotationProblem(node, where, shapes, isResource ? reach : undefined);
       if (problem) problems.push({ code: "SCHEMA_VIOLATION", path: where, message: problem });
     }
 

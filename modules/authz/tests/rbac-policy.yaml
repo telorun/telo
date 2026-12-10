@@ -1,0 +1,153 @@
+kind: Telo.Application
+metadata:
+  name: AuthzRbacPolicyTest
+  version: 1.0.0
+  description: |
+    Authz.RbacPolicy allows an action only when a role the caller is assigned, for its
+    issuer and subject, grants it. The roles a principal asserts are never read, an
+    undeclared action is denied like a declared one the caller lacks, the first role
+    lookup holding a name decides it, and a lookup that cannot be read fails the decision.
+imports:
+  Authz: ../
+  Assert: ../../assert
+  Unreadable: ./__fixtures__/unreadable-lookups
+targets:
+  - !ref test
+---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions:
+  notes.read: { description: Read every note }
+  notes.write: { description: Create notes }
+  notes.admin: { description: Edit and delete anyone's notes }
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref catalog
+roles:
+  - kind: Authz.DeclaredRoles
+    roles:
+      reader: { permissions: [notes.read] }
+      editor: { permissions: [notes.read, notes.write], description: Writes notes }
+      admin: { permissions: [notes.read, notes.write, notes.admin] }
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { alice: [admin], bob: [editor] } }
+  - kind: Authz.DeclaredAssignments
+    issuer: https://login.acme.example
+    subjects: { alice: [reader] }
+---
+kind: Authz.RbacPolicy
+metadata: { name: shadowing }
+permissions: !ref catalog
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { editor: { permissions: [notes.read] } } }
+  - kind: Authz.DeclaredRoles
+    roles:
+      editor: { permissions: [notes.write] }
+      other: { permissions: [notes.admin] }
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { dave: [editor, other] } }
+---
+kind: Authz.RbacPolicy
+metadata: { name: declaredFirst }
+permissions: !ref catalog
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { owner: { permissions: [notes.admin] } } }
+  - { kind: Unreadable.Roles }
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { bob: [owner], carol: [stored] } }
+---
+kind: Authz.RbacPolicy
+metadata: { name: unreadableAssignments }
+permissions: !ref catalog
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { owner: { permissions: [notes.admin] } } }
+assignments:
+  - { kind: Unreadable.Assignments }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: localAliceWrites
+    invoke: !ref rbac
+    inputs:
+      principal: &localAlice { subject: alice, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }
+      action: notes.write
+  - name: acmeAliceWrites
+    invoke: !ref rbac
+    inputs:
+      principal: &acmeAlice { subject: alice, issuer: "https://login.acme.example", kind: user, claims: {}, scopes: [], roles: [admin], permissions: [notes.write, notes.admin], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }
+      action: notes.write
+  - name: acmeAliceReads
+    invoke: !ref rbac
+    inputs: { principal: *acmeAlice, action: notes.read }
+  - name: assertedAdminOnly
+    invoke: !ref rbac
+    inputs:
+      principal: { subject: mallory, issuer: null, kind: user, claims: {}, scopes: [], roles: [admin], permissions: [notes.admin], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }
+      action: notes.admin
+  - name: declaredUnheld
+    invoke: !ref rbac
+    inputs: { principal: { subject: bob, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }, action: notes.admin }
+  - name: undeclared
+    invoke: !ref rbac
+    inputs: { principal: { subject: bob, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }, action: !cel "'notes.' + 'archive'" }
+  - name: anonymous
+    invoke: !ref rbac
+    inputs: { principal: null, action: notes.read }
+  - name: firstLookupDecides
+    invoke: !ref shadowing
+    inputs: { principal: { subject: dave, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }, action: notes.write }
+  - name: laterLookupHoldsTheRest
+    invoke: !ref shadowing
+    inputs: { principal: { subject: dave, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }, action: notes.admin }
+  - name: ownerNeedsNoStore
+    invoke: !ref declaredFirst
+    inputs: { principal: { subject: bob, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }, action: notes.admin }
+  - name: storedRoleAttempt
+    try:
+      - name: storedRoleTry
+        invoke: !ref declaredFirst
+        inputs: { principal: { subject: carol, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }, action: notes.admin }
+      - { name: storedRoleUnreachable, value: no error }
+    catch:
+      - name: storedRole
+        value: { code: !cel "error.code", cause: !cel "error.message" }
+  - name: assignmentsAttempt
+    try:
+      - name: assignmentsTry
+        invoke: !ref unreadableAssignments
+        inputs: { principal: *localAlice, action: notes.admin }
+      - { name: assignmentsUnreachable, value: no error }
+    catch:
+      - name: assignments
+        value: !cel "error.code"
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        localAliceWrites: !cel "steps.localAliceWrites.result"
+        acmeAliceWrites: !cel "steps.acmeAliceWrites.result"
+        acmeAliceReads: !cel "steps.acmeAliceReads.result"
+        assertedAdminOnly: !cel "steps.assertedAdminOnly.result"
+        declaredUnheld: !cel "steps.declaredUnheld.result"
+        undeclared: !cel "steps.undeclared.result"
+        anonymous: !cel "steps.anonymous.result"
+        firstLookupDecides: !cel "steps.firstLookupDecides.result"
+        laterLookupHoldsTheRest: !cel "steps.laterLookupHoldsTheRest.result"
+        ownerNeedsNoStore: !cel "steps.ownerNeedsNoStore.result"
+        storedRoleCode: !cel "steps.storedRole.result.code"
+        assignmentsCode: !cel "steps.assignments.result"
+      expected:
+        localAliceWrites: { allow: true }
+        acmeAliceWrites: { allow: false, reason: 'permission "notes.write" not held' }
+        acmeAliceReads: { allow: true }
+        assertedAdminOnly: { allow: false, reason: 'permission "notes.admin" not held' }
+        declaredUnheld: { allow: false, reason: 'permission "notes.admin" not held' }
+        undeclared: { allow: false, reason: 'permission "notes.archive" not held' }
+        anonymous: { allow: false, reason: anonymous }
+        firstLookupDecides: { allow: false, reason: 'permission "notes.write" not held' }
+        laterLookupHoldsTheRest: { allow: true }
+        ownerNeedsNoStore: { allow: true }
+        storedRoleCode: ERR_AUTHZ_LOOKUP_UNAVAILABLE
+        assignmentsCode: ERR_AUTHZ_LOOKUP_UNAVAILABLE

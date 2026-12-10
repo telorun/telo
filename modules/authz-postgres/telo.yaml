@@ -1,0 +1,166 @@
+kind: Telo.Library
+metadata:
+  name: AuthzPostgres
+  version: 0.0.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Security, Data]
+  description: >-
+    Stores roles and role assignments in PostgreSQL tables beside the application's
+    own data, so every replica sees a created, changed or deleted role and a granted
+    or revoked assignment at its next decision. Roles are managed at run time, within
+    what the administrator holds, and listed with a cursor.
+requires: { telo: ">=unreleased" }
+imports: { Authz: { source: ../authz, reexport: true }, AuthzSql: ../authz-sql, Postgres: ../postgres }
+exports: { kinds: [AssignmentTable, RoleTable, AssignmentStore, RoleStore] }
+---
+# This kind must extend `Postgres.Table` to be listed in a `Postgres.Schema`, and a kind has
+# one parent, so no engine-neutral table kind exists for either store.
+kind: Telo.Definition
+metadata:
+  name: AssignmentTable
+  description: >-
+    The PostgreSQL table a store keeps role assignments in: one row per issuer,
+    subject and role. The application names the table; its columns and indexes
+    belong to the store and appear in no contract. Created and migrated by the
+    schema that lists it.
+extends: Postgres.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: role_assignments }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  # `issuer` is NOT NULL and holds the empty string for this application's own
+  # callers: a unique index treats NULLs as distinct.
+  internalColumns:
+    issuer: { type: text, nullable: false }
+    subject: { type: text, nullable: false }
+    role: { type: text, nullable: false }
+    created_at: { type: timestamptz, nullable: false }
+    created_by_issuer: { type: text }
+    created_by_subject: { type: text }
+  # The unique index serves the policy's read of a caller's roles and the conditional
+  # insert; the role index serves a listing by role in listing order.
+  indexes: !cel >-
+    { 'authz_' + self.table + '_holder':
+        { 'columns': ['issuer', 'subject', 'role'], 'unique': true },
+      'authz_' + self.table + '_role':
+        { 'columns': ['role', 'issuer', 'subject'] } }
+---
+# AuthzPostgres.RoleTable — a `Postgres.Table` holding the roles of the store that names it.
+kind: Telo.Definition
+metadata:
+  name: RoleTable
+  description: >-
+    The PostgreSQL table a store keeps roles in: one row per role name holding its
+    permissions as JSON text. The application names the table; its columns belong
+    to the store and appear in no contract. Created and migrated by the schema that
+    lists it.
+extends: Postgres.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: roles }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  # `id` is the row's own UUIDv7 and never leaves the store; `name` is the role's identity.
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    name: { type: text, nullable: false, unique: true }
+    description: { type: text }
+    permissions: { type: text, nullable: false }
+    created_at: { type: timestamptz, nullable: false }
+    updated_at: { type: timestamptz, nullable: false }
+    created_by_issuer: { type: text }
+    created_by_subject: { type: text }
+    updated_by_issuer: { type: text }
+    updated_by_subject: { type: text }
+---
+kind: Telo.Definition
+metadata:
+  name: AssignmentStore
+  description: >-
+    Role assignments kept in a PostgreSQL table on the application's connection,
+    for the callers of every issuer. A grant and a revocation are each one
+    statement and take effect on every replica at once; a listing pages by cursor.
+extends: AuthzSql.AssignmentStore
+controllers: [pkg:telo/local/js?path=./nodejs/authz-postgres.mjs&local_path=./nodejs/src/index.ts#AssignmentStore]
+# Narrows the three storage slots to this engine's own kinds.
+schema:
+  type: object
+  required: [connection, schema, table]
+  additionalProperties: false
+  examples:
+    - connection: !ref db
+      schema: !ref appSchema
+      table: !ref assignmentTable
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's table lives on.
+      x-telo-ref: { kind: Postgres.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: >-
+        The schema that lists the store's table, on the same connection. It
+        creates and migrates the table; the store issues no DDL.
+      x-telo-ref: { kind: Postgres.Schema, use: dependency }
+    table:
+      title: Table
+      description: The table the assignments are stored in.
+      x-telo-ref: { kind: Self.AssignmentTable, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: RoleStore
+  description: >-
+    Roles kept in a PostgreSQL table on the application's connection. A create is
+    refused when the name is taken, an update or delete is one statement, and a
+    role is read whole by name, so a change holds on every replica at the next
+    decision; a listing pages by cursor in name order.
+extends: AuthzSql.RoleStore
+controllers: [pkg:telo/local/js?path=./nodejs/authz-postgres.mjs&local_path=./nodejs/src/index.ts#RoleStore]
+# Narrows the three storage slots to this engine's own kinds; `permissions` is the abstract's.
+schema:
+  type: object
+  required: [connection, schema, table, permissions]
+  additionalProperties: false
+  examples:
+    - connection: !ref db
+      schema: !ref appSchema
+      table: !ref roleTable
+      permissions: !ref permissions
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's table lives on.
+      x-telo-ref: { kind: Postgres.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: >-
+        The schema that lists the store's table, on the same connection. It
+        creates and migrates the table; the store issues no DDL.
+      x-telo-ref: { kind: Postgres.Schema, use: dependency }
+    table:
+      title: Table
+      description: The table the roles are stored in.
+      x-telo-ref: { kind: Self.RoleTable, use: dependency }

@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "VALUE_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Self.Choice (KnownFieldApp.Choice)/unknown: \"gamma\" is not one of 2, 10, beta, alpha.",
+      "data": {
+        "resource": {
+          "kind": "Self.Choice",
+          "name": "unknown"
+        },
+        "filePath": "telo.yaml",
+        "path": "pick"
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 6
+        },
+        "end": {
+          "line": 20,
+          "character": 11
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [VALUE_UNKNOWN] Self.Choice (KnownFieldApp.Choice)/unknown: \"gamma\" is not one of 2, 10, beta, alpha."
+}

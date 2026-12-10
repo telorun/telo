@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "VALUE_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Self.Gate (KnownSlotApp.Gate)/typoGate: \"notes.raed\" is not one of notes.read, notes.write.",
+      "data": {
+        "resource": {
+          "kind": "Self.Gate",
+          "name": "typoGate"
+        },
+        "filePath": "telo.yaml",
+        "path": "inputs.action"
+      },
+      "range": {
+        "start": {
+          "line": 51,
+          "character": 18
+        },
+        "end": {
+          "line": 51,
+          "character": 28
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [VALUE_UNKNOWN] Self.Gate (KnownSlotApp.Gate)/typoGate: \"notes.raed\" is not one of notes.read, notes.write."
+}

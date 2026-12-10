@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: DeclaredInStoreSlot, version: 1.0.0 }
+imports: { Authz: ../../ }
+---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions: { notes.read: {} }
+---
+kind: Authz.DeclaredRoles
+metadata: { name: declared }
+roles: { reader: { permissions: [notes.read] } }
+---
+kind: Authz.GetRole
+metadata: { name: getRole }
+store: !ref declared

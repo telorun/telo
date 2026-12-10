@@ -312,14 +312,14 @@ inputType:
   schema:
     type: object
     additionalProperties: false
-    required: [principal, action, resource, context]
+    required: [principal, action]
     properties:
       principal:
         description: The authenticated caller; null for an anonymous request.
         anyOf: [!ref Principal, { type: "null" }]
       action: { description: What is being attempted., type: string }
-      resource: { description: What it is attempted on; null when nothing in particular. }
-      context: { description: Request facts for the decision., type: object, additionalProperties: true }
+      resource: { description: "What it is attempted on; null when absent.", default: null }
+      context: { description: "Request facts for the decision; an empty object when absent.", type: object, additionalProperties: true, default: {} }
 outputType: !ref PolicyDecision
 ---
 kind: Telo.Definition

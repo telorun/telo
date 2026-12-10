@@ -176,6 +176,7 @@ for that owner, like the owner's documents.
 | --- | --- | --- |
 | `telo/viewModel` | `{ owner, configuration? }` | the owner's [view model](#the-view-model), or `null` when the engine is not analysing `owner`. |
 | `telo/celCompletion` | `{ owner, resource: { kind, name }, path, tag, text, offset }` | LSP `CompletionItem[]` for a CEL value typed into a structured form field, which is not document text yet; `[]` when the engine is not analysing `owner`. |
+| `telo/knownValues` | `{ owner, resource: { kind, name }, path }` | `{ value, description? }[]`: the names the analyzer holds a literal at that field to, each with its description as text; `[]` when the field has none or the engine is not analysing `owner`. |
 
 `telo/celCompletion` answers what completion inside that value would offer were
 it written in the document: `path` is the field's concrete path within the
@@ -183,6 +184,11 @@ resource (`routes[0].handler.inputs.x`), `tag` the tag it is written under
 without its `!` (`cel`, `interpolate`), `text` the value without its tag and
 `offset` the cursor's offset into `text`. A `textEdit` range is a
 line/character range in `text`.
+
+`telo/knownValues`'s `path` is the field's key path within the resource, a
+property or map key as a string and a list index as a number
+(`["routes", 0, "inputs", "action"]`), so a map key holding a dot stays one
+key. The list is open: a value outside it is still legal when computed.
 
 ## The view model
 

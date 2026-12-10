@@ -1,0 +1,11 @@
+units:
+  analyzer: Added
+body: "A schema node may declare `x-telo-known-values: { keysOf: <JSON Pointer>,
+  description?: <JSON Pointer> }`: a literal string written there must be one of the
+  member names of the map the pointer names, read from the root of the declaration
+  holding the annotation (the resource itself, or the callee for a node of its input
+  contract) and crossing references on the way. A literal naming none fails `telo check`
+  with `VALUE_UNKNOWN`, at a resource's own field and at a call's argument alike, and
+  the load refuses it; a computed value is never refused. A malformed annotation is
+  `SCHEMA_VIOLATION` at the kind. `ManifestAnalysis.knownValuesAt(resource, path)`
+  answers the known values at a field, each with its description, for editors."

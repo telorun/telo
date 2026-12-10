@@ -14,6 +14,7 @@ import type { HoverResult } from "../types.js";
 import { chainAt } from "../cel-chain.js";
 import { describeFunction, functionSignature, moduleCallAt } from "../cel/module-calls.js";
 import { celSymbolAt } from "../cel/symbols.js";
+import { describeKnownValue, knownValuesOf } from "../completions/known-value-offers.js";
 import { docIdentity } from "../doc-identity.js";
 import { navigateSchema } from "../completions/detect-context.js";
 import {
@@ -128,7 +129,9 @@ export function buildHover(
     // own hover rather than reporting nothing.
     if (hover) return hover;
   }
-  if (resolved.slot === "value") return hoverForValue(resolved, registry);
+  if (resolved.slot === "value") {
+    return hoverForValue(resolved, registry, analysis, docIdentity(astDocs[resolved.docIndex]));
+  }
   return hoverForKey(resolved, registry);
 }
 
@@ -194,6 +197,8 @@ function hoverForCel(
 function hoverForValue(
   resolved: ResolvedCursor,
   registry: AnalysisRegistry | undefined,
+  analysis: ManifestAnalysis | undefined,
+  resource: { kind?: string; name?: string },
 ): HoverResult | undefined {
   const key = resolved.path[resolved.path.length - 1];
   const value = scalarString(resolved.node);
@@ -211,11 +216,21 @@ function hoverForValue(
   // Field value: describe the field via the enclosing resource's schema. Works
   // when the value sits directly under a kind-bearing map (`siblingKind`); the
   // field path relative to that map is just the key.
-  if (key) {
-    const field = fieldSchemaFor(resolved.siblingKind, [key], registry);
-    if (field) return { contents: fieldHover(key, field), range };
+  const field = key ? fieldSchemaFor(resolved.siblingKind, [key], registry) : undefined;
+  const fieldDoc = key && field ? fieldHover(key, field) : undefined;
+
+  // A literal naming one of the analyzer's known values for this field shows
+  // that value's description, above the field's own.
+  const known = value
+    ? knownValuesOf(analysis, resource.kind, resource.name, resolved.concreteKeys ?? []).find(
+        (k) => k.value === value,
+      )
+    : undefined;
+  const about = known ? describeKnownValue(known.description) : undefined;
+  if (about) {
+    return { contents: [`**${value}**`, "", about, ...(fieldDoc ? ["", fieldDoc] : [])].join("\n"), range };
   }
-  return undefined;
+  return fieldDoc ? { contents: fieldDoc, range } : undefined;
 }
 
 function hoverForKey(

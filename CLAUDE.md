@@ -10,7 +10,8 @@ Every plan opens with YAML frontmatter: `status` (`draft` | `approved` | `in-pro
 `depends-on` links separate features; a plan that exists only so another can be built is a section of that plan.
 Every plan has a **Constraints** section right after Problem: the constraints the user gave, verbatim, one line each, or `None.` A constraint is final: no agent, skill, reviewer or decider weighs, changes, removes or works around one, and an option violating one is never offered. Only the user writes one: an agent adds a line only when the user's message gives that exact text as a constraint, copied character for character. An answer, a requirement stated in discussion, a preference or an approval is never a constraint — it goes into Solution or Decisions; an agent that thinks one should be a constraint asks the user, quoting their words. **Everything else in a plan can be overruled** — by `decider` when a concrete failure or a new fact shows a decision wrong, or by the user at any time.
 Every plan has a **Surface** section right after Constraints: each observable name it adds, changes or removes, under **Added**, **Changed** and **Removed** — one line each, the name exactly as a user sees it (kind, key, annotation, tag, diagnostic code, CLI flag, env var, file path, wire field, ABI member) and a phrase on what changes. Reused surface is not listed. Internals only: `None — internal only.`
-Every plan has an **Impact** section right after Surface: two lines, **Performance** (the slowdown left on any hot path) and **Complexity** (what a maintainer keeps working afterwards), each one short estimate of the codebase once the plan is implemented, or `None.` It exists to catch an overcomplicated plan before it is built.
+Every plan has a **Vocabulary** section right after Surface: every term it adds to, or widens in, what an author must know before writing Telo — a `Telo.*` kind, a key on a built-in document, an `x-telo-*` annotation or a new shape one accepts, a YAML tag, a shared `telo://manifest#/$defs/*` fragment, a CEL root or core catalog function. It opens with the net count (`+2 −1`); each term gives its **Need** (the Problem manifest that cannot be written or checked without it) and why each cheaper option loses: existing vocabulary, a module (found on the hub when needed), widening an existing term, replacing one; then its **Future uses** — the plausible later consumers beyond this plan, each a concrete manifest, or `None beyond this plan.` stated plainly, which shows whether the term is really generic; then its **Editor** support — what an author sees for it in VS Code and studio (completion, hover, the form's control) and whether that comes from an existing generic reader (named) or needs new work in the plan; a term that cannot be shown or edited visually does not fit Telo. Built-ins are knowledge every agent must carry; module kinds are looked up. None: `None.`
+Every plan has an **Impact** section right after Vocabulary: two lines, **Performance** (the slowdown left on any hot path) and **Complexity** (what a maintainer keeps working afterwards), each one short estimate of the codebase once the plan is implemented, or `None.` It exists to catch an overcomplicated plan before it is built.
 When a decision in a plan is made, remove its decision section entirely; a plan reflects the current state, not its history.
 **Never cite a plan path from this file** — plans are deleted when they ship. State the decision itself.
 
@@ -48,6 +49,22 @@ Follow this strictly:
 - never add Docusaurus or other rendering-tool frontmatter to `README.md` files; labels and ordering belong in `pages/sidebars.ts`
 - **published documentation** (`docs/`, `pages/`, every README the site renders) never says "this repository" / "the repo" or describes this repo's layout, branches, CI or workflows: write about an invented project (`acme`) and the tool's own behaviour, and say "Telo" where the project is meant. How this repo is run belongs in `RELEASING.md` and the nested `CLAUDE.md` files.
 - no generic `utils.ts`, `types.ts`, `helpers.ts`; name a file after the domain it serves
+
+## Domain lenses
+
+A lens is the repo's rubric for one domain, one file per domain in `.claude/decider-lenses/`. When you decide, write or review in a domain the table matches, read that lens first: follow its **Always** lines and never take an option its **Consequences** disqualify. Where existing code contradicts a lens, the lens wins — report the old code, never copy it.
+
+| Lens | Triggered by |
+|---|---|
+| `architecture.md` | where a responsibility lives, what may depend on what, how components talk at runtime — imports and call topology alike |
+| `data-modeling.md` | the shape of data that outlives a request, on any backend: keys, identity, ownership, evolution, deletion, paging |
+| `domain-driven-design.md` | what a boundary contains: which concepts, rules and consistency guarantees; contexts, aggregates, events |
+| `engineering-practices.md` | whether to add a practice around the code: load tests, scans, fuzzing, gates, environments, dashboards, alerts |
+| `kind-design.md` | the shape of the manifest surface: what becomes a kind, a field or a named shape; variants, discriminators (`type:` / `mode:`), exclusive keys, keys shared between variants |
+| `module-internals.md` | how one component is arranged inside: where rules, I/O, transports, transactions and wiring sit |
+| `naming.md` | any name a decision introduces, keeps or inherits — kind, shape, key, root, module, code, flag, env var |
+| `reliability.md` | retries, delivery guarantees, idempotency, ordering, overload, dependency failure, health |
+| `testing.md` | how a test is written and at which level: mocks, stubs, spies, fakes and in-memory implementations (`vi.mock`, `vi.fn`, `spyOn`, `stubGlobal`, fake timers, `mockall`), what may be faked (third-party services, our own services, databases, filesystem), unit vs integration vs e2e and what the ends of an e2e test are, testing through the public API vs internals, waiting for an async effect (sleep, `Timer.Delay`, poll, wait-for, `Watch.Wait`, timeout, deadline), time in tests (clock, TTL, expiry, backoff, schedules, `TELO_HOST_CLOCK_START`), asserting that something does not happen, flaky tests and retries, contract suites shared across backends (`resources:` inputs, `__fixtures__`), live third-party tests (`tests/live/`), assertions on errors, order and logs |
 
 ## Communicating — plans, reviews, and every answer
 

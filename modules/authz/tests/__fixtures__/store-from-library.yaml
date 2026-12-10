@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: StoreFromLibrary, version: 1.0.0 }
+imports: { Authz: ../../, Stores: ./stores, Lib: ./exported-store }
+---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions: { notes.read: {}, roles.manage: {} }
+---
+kind: Stores.Roles
+metadata: { name: listedRoles }
+permissions: !ref catalog
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref catalog
+roles: [!ref listedRoles]
+assignments: [{ kind: Authz.DeclaredAssignments, subjects: {} }]
+---
+kind: Authz.CreateRole
+metadata: { name: createFromLibrary }
+store: !ref Lib.listedRoles
+policy: !ref rbac

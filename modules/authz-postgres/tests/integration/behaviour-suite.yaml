@@ -1,0 +1,102 @@
+kind: Telo.Application
+metadata:
+  name: AuthzPostgresSuite
+  version: 1.0.0
+  description: |
+    The stored role and assignment behaviour against a real PostgreSQL: the same sequences the
+    SQLite run executes, with text listed in the database's own collation.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Suite:
+    source: ../../../authz-sql/tests/__fixtures__/store-suite
+    resources:
+      permissions: !ref permissions
+      narrowPermissions: !ref narrowPermissions
+      roles: !ref roles
+      narrowRoles: !ref narrowRoles
+      brokenRoles: !ref brokenRoles
+      assignments: !ref assignments
+  Postgres: ../../../postgres
+  Store: ../..
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref appSchema
+  - !ref Suite.listing
+  - !ref Suite.management
+  - !ref Suite.shadowing
+  - !ref Suite.issuers
+  - !ref Suite.outage
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Store.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Store.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: Store.RoleTable
+metadata: { name: brokenTable }
+table: never_created
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref assignmentTable, !ref roleTable]
+---
+# Lists a table the run never creates: the schema is no target.
+kind: Postgres.Schema
+metadata: { name: brokenSchema }
+connection: !ref db
+tables: [!ref brokenTable]
+---
+kind: Store.Permissions
+metadata: { name: permissions }
+permissions:
+  notes.read: {}
+  notes.write: {}
+  notes.admin: {}
+  roles.manage: {}
+---
+kind: Store.Permissions
+metadata: { name: narrowPermissions }
+permissions: { notes.read: {}, roles.manage: {} }
+---
+kind: Store.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref appSchema
+table: !ref assignmentTable
+---
+kind: Store.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref appSchema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Store.RoleStore
+metadata: { name: narrowRoles }
+connection: !ref db
+schema: !ref appSchema
+table: !ref roleTable
+permissions: !ref narrowPermissions
+---
+kind: Store.RoleStore
+metadata: { name: brokenRoles }
+connection: !ref db
+schema: !ref brokenSchema
+table: !ref brokenTable
+permissions: !ref permissions

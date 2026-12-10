@@ -1339,6 +1339,7 @@ const OWNER_REQUESTS: Record<
 > = {
   "telo/viewModel": { capability: "viewModel", unserved: () => null },
   "telo/celCompletion": { capability: "viewModel", unserved: () => [] },
+  "telo/knownValues": { capability: "viewModel", unserved: () => [] },
 };
 
 /** `telo/requirements` with every URI in canonical form — the router's keys. */

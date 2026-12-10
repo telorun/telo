@@ -38,6 +38,12 @@ exports:
   kinds: [Server, Api, Reference, Static, CredentialSource, FromAuthorization, FromBasic, FromHeader, FromQuery, FromCookie, FromClientCertificate, FromForwardedIdentity, FromMessageSignature, FromBodySignature]
   resources: [Authentication, Authorization, AuthScheme, CredentialRequest]
 migrations:
+  HTTP_AUTHORIZATION_INPUTS_MOVED:
+    reason: "`action` and `resource` on an authorization moved under `inputs`, the shape of every other call site: write `inputs: { action, resource }`."
+    rules:
+      - rewrite: Self.Authorization
+        match: { type: object, required: [policy, action] }
+        move: { /action: /inputs/action, /resource: /inputs/resource }
   DEPRECATED_HTTP_SERVER_TLS:
     reason: "`tls` on a server moved under `listen`, beside the address and port it secures: write `listen.tls`."
     rules:
@@ -434,7 +440,7 @@ schema:
             title: Authorization
             description: >-
               The policy deciding, after authentication, whether the request may
-              perform `action` on `resource`; a denial is a 403. A route's own
+              perform the `inputs.action`; a denial is a 403. A route's own
               `authorization` replaces this one.
             $ref: "telo://Self/Authorization"
             x-telo-raises: [ERR_HTTP_FORBIDDEN, ERR_HTTP_ACCESS_CHECK_UNAVAILABLE]
@@ -1738,25 +1744,32 @@ metadata:
   name: Authorization
   description: >-
     The policy deciding whether an authenticated, or anonymous, caller may perform
-    an action on a resource, both written as expressions over the request and its
-    principal. A denial is a 403, naming the scopes the caller lacks when the
-    policy says.
+    an action on a resource, its inputs written as expressions over the request.
+    A denial is a 403, naming the scopes the caller lacks when the policy says.
 schema:
   type: object
   additionalProperties: false
-  required: [policy, action]
+  required: [policy, inputs]
   properties:
     policy:
       title: Policy
-      description: The policy asked for every request.
-      x-telo-ref: { kind: Auth.Policy, use: trigger.inbound }
-    action:
-      title: Action
-      description: What the request attempts, e.g. `request.method + ' ' + request.path`; evaluated per request.
-      type: string
-    resource:
-      title: Resource
-      description: What it is attempted on, evaluated per request; null when omitted.
+      description: The policy asked for every request, which passes `principal` and `context` itself.
+      x-telo-ref:
+        kind: Auth.Policy
+        use: trigger.inbound
+        inputs: /inputs
+        inputType:
+          type: object
+          required: [principal, context]
+          properties:
+            principal: { description: The authenticated caller; null for an anonymous request., type: [object, "null"] }
+            context: { description: "The request's method, path, host and ip.", type: object, additionalProperties: true }
+    inputs:
+      title: Inputs
+      description: >-
+        The policy's other inputs, evaluated per request: `action` (what the request
+        attempts) and optionally `resource` (what it is attempted on; null when omitted).
+      type: object
 ---
 kind: Telo.JsonSchema
 metadata:

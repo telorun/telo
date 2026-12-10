@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: EffectiveWithoutRbac, version: 1.0.0 }
+imports: { Authz: ../../ }
+targets:
+  - !ref notesPolicy
+---
+kind: Authz.CelPolicy
+metadata: { name: notesPolicy }
+rules:
+  - when: !cel "'notes.admin' in effective.permissions"

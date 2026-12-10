@@ -132,7 +132,9 @@ Apply every decision, fix and removal to the plan yourself:
 - Keep the **Surface** section (right after Constraints) in step with every decision: a name added,
   renamed, dropped or found to exist already moves between **Added**, **Changed** and **Removed**,
   or leaves the list, in the same round.
-- Keep the **Impact** section (right after Surface) in step: two lines, **Performance** and
+- Keep the **Vocabulary** section (right after Surface) and its net count in step with every
+  decision; add it when the plan lacks it (`None.` when no built-in term is added or widened).
+- Keep the **Impact** section (right after Vocabulary) in step: two lines, **Performance** and
   **Complexity**, a sentence each, or `None.` — add it when the plan lacks it.
 
 ### 6. Stop or continue
@@ -242,7 +244,26 @@ Copy this section verbatim into every reviewer prompt.
 > prose or examples missing from it, a name marked Added that already exists in the codebase, or a
 > reused name listed at all is an issue.
 >
-> **Then check the Impact section** right after Surface: two short lines, **Performance** and
+> **Then check the Vocabulary section** right after Surface. Built-in vocabulary is what every
+> author and agent must know before writing Telo; a module's kinds are looked up on the hub. Every
+> term the plan adds to or widens in it — a `Telo.*` kind, a key on a built-in document, an
+> `x-telo-*` annotation or a new shape one accepts, a YAML tag, a shared
+> `telo://manifest#/$defs/*` fragment, a CEL root or core catalog function — must be listed under
+> a correct net count, with a concrete **Need** from the Problem and a reason each cheaper option
+> loses: existing vocabulary, a module, widening an existing term, replacing one, and its
+> **Future uses** — plausible later consumers beyond this plan, each a concrete manifest, or
+> `None beyond this plan.`, and its **Editor** support — what an author sees for it in VS Code
+> and studio (completion, hover, the form's control) and whether an existing generic reader (named)
+> gives it or the plan adds the work. A term missing from the section, a Need that is not a
+> concrete manifest, a skipped option, a cheaper option that would work, missing Future uses, or a
+> missing Editor line is an issue, with that option as its alternative. An Editor line claiming a
+> generic reader that does not cover the term, editor work missing from the plan's steps or
+> Verify, or a term that cannot be shown or edited visually is an issue. A future use that is not concrete, or one the term's
+> shape could not actually serve, is an issue. A generic term whose only use is this plan is an
+> issue, with the narrower or module-level form as its option. A positive net count out of
+> proportion to the Problem is an issue.
+>
+> **Then check the Impact section** right after Vocabulary: two short lines, **Performance** and
 > **Complexity**, estimating the codebase once the plan is implemented. A missing section, or an
 > estimate that understates what the plan visibly adds, is an issue. An impact out of proportion
 > to the Problem is an issue, with the smaller design or not implementing as options.
@@ -321,7 +342,8 @@ Lead with the verdict:
   Hypothetical or lie in machinery the chain check settled.
 - **Not ready** — three rounds ran and real issues remain; list them.
 
-Then the refined plan's **Impact**, quoted, so the user can decide whether to build it at all.
+Then the refined plan's **Vocabulary** net count and **Impact**, quoted, so the user can decide
+whether to build it at all.
 
 Then **What changed**: compare the refined plan with the original and list only what moved in one
 of four groups, one line each — before → after, and the decision, name or removal that caused it:

@@ -1,0 +1,90 @@
+kind: Telo.Library
+metadata:
+  name: AuthzSql
+  version: 0.0.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Security, Data]
+  description: >-
+    Durable storage for roles and role assignments in tables of the application's
+    own database, shared by every replica: creating, reading, changing, listing and
+    deleting roles, granting and revoking assignments for the callers of any issuer,
+    each in one statement, so a change holds on every replica at the next decision.
+requires: { telo: ">=0.133.0" }
+imports: { Sql: ../sql, Authz: ../authz }
+exports:
+  kinds: [AssignmentStore, RoleStore]
+  # The controllers every engine module re-exports under its own kinds, so the
+  # implementation is one module across engines.
+  code:
+    - specifier: "@telorun/authz-sql"
+      format: js
+      path: ./nodejs/authz-sql.mjs
+      source: ./nodejs/src/index.ts
+---
+# No engine-neutral table kind exists: an engine table kind must extend its engine's
+# Table with `base:` to be listed in that engine's Schema, and a kind has one parent.
+kind: Telo.Abstract
+metadata:
+  name: AssignmentStore
+  description: >-
+    Role assignments kept in a table of the application's own database, readable
+    and writable from every replica at once. One row per issuer, subject and role;
+    a grant or a revocation is one conditional statement, so two replicas racing
+    on one row answer the way a serial order would. Nothing is cached.
+capability: Telo.Provider
+extends: Authz.AssignmentStore
+schema:
+  type: object
+  required: [connection, schema, table]
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's table lives on.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: >-
+        The engine schema that lists the store's table. It creates and migrates
+        the table and renders its name; the store issues no DDL.
+      x-telo-ref: { kind: Sql.Schema, use: dependency }
+    table:
+      title: Table
+      description: >-
+        The store's table, declared with the engine module's own assignment table
+        kind. One table holds one store's rows.
+      x-telo-ref: { kind: Sql.Table, use: dependency }
+---
+# AuthzSql.RoleStore — one store in a table, as the assignment store. `permissions`
+# comes from `Authz.RoleStore`, which also carries the referrer rule that refuses a
+# store whose permissions differ from its policy's.
+kind: Telo.Abstract
+metadata:
+  name: RoleStore
+  description: >-
+    Roles kept in a table of the application's own database, readable and writable
+    from every replica at once. One row per role name holding the permissions it
+    grants; a create, update or delete is one statement, so a role is never seen
+    without its grants. Nothing is cached, so a change holds at the next decision.
+capability: Telo.Provider
+extends: Authz.RoleStore
+schema:
+  type: object
+  required: [connection, schema, table]
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's table lives on.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: >-
+        The engine schema that lists the store's table. It creates and migrates
+        the table and renders its name; the store issues no DDL.
+      x-telo-ref: { kind: Sql.Schema, use: dependency }
+    table:
+      title: Table
+      description: >-
+        The store's table, declared with the engine module's own role table kind.
+        One table holds one store's rows.
+      x-telo-ref: { kind: Sql.Table, use: dependency }

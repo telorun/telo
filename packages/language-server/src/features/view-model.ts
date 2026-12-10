@@ -2,11 +2,13 @@ import {
   TeloMethod,
   type CelCompletionParams,
   type CelCompletionResult,
+  type KnownValuesParams,
+  type KnownValuesResult,
   type ViewModel,
   type ViewModelParams,
   type ViewModelResult,
 } from "@telorun/editor-protocol";
-import { buildViewModel, celCompletionAt } from "@telorun/ide-support";
+import { buildViewModel, celCompletionAt, describeKnownValue, knownValuesOf } from "@telorun/ide-support";
 import { canonicalDocumentUri, uriOfSource } from "../document-uri.js";
 import type { OwnerAnalysis } from "../workspace-session.js";
 import { toCompletionItem } from "./completion.js";
@@ -50,5 +52,16 @@ export function registerViewModel({ connection, session }: FeatureContext): void
     const owned = session.ownerAnalysis(params.owner);
     if (!owned) return [];
     return celCompletionAt(owned.state.analysis, params).map(toCompletionItem) as CelCompletionResult;
+  });
+
+  connection.onRequest(TeloMethod.knownValues, (params: KnownValuesParams): KnownValuesResult => {
+    const owned = session.ownerAnalysis(params.owner);
+    if (!owned) return [];
+    return knownValuesOf(owned.state.analysis, params.resource.kind, params.resource.name, params.path).map(
+      (known) => {
+        const description = describeKnownValue(known.description);
+        return description === undefined ? { value: known.value } : { value: known.value, description };
+      },
+    );
   });
 }

@@ -1,0 +1,6 @@
+units:
+  apps/authoring-agent: Added
+body: "The agent knows role-based access: Authz.Permissions, roles and assignments
+  declared or stored, Authz.RbacPolicy, Authorize and GetEffectivePermissions, the
+  bounded role and assignment operations, Http.Authorization inputs, and
+  x-telo-known-values."

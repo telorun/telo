@@ -1,0 +1,130 @@
+kind: Telo.Application
+metadata:
+  name: AuthzEffectivePermissionsTest
+  version: 1.0.0
+  description: |
+    Authz.GetEffectivePermissions lists, in name order, what the policy's own resolution
+    gives an issuer and subject, so it agrees with every decision; a CelPolicy naming the
+    policy reads the same set as `effective`, empty when anonymous; a permissions document
+    publishes its names as its reading.
+imports: { Authz: ../, Assert: ../../assert, Unreadable: ./__fixtures__/unreadable-lookups }
+targets:
+  - !ref test
+---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions:
+  notes.read: { description: Read every note }
+  notes.write: { description: Create notes }
+  notes.admin: { description: Edit and delete anyone's notes }
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref catalog
+roles:
+  - kind: Authz.DeclaredRoles
+    roles:
+      editor: { permissions: [notes.write, notes.read] }
+      admin: { permissions: [notes.read, notes.write, notes.admin] }
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { alice: [admin], bob: [editor] } }
+  - kind: Authz.DeclaredAssignments
+    issuer: https://login.acme.example
+    subjects: { alice: [editor] }
+---
+kind: Authz.GetEffectivePermissions
+metadata: { name: effective }
+policy: !ref rbac
+---
+kind: Authz.CelPolicy
+metadata: { name: celPolicy }
+rbac: !ref rbac
+rules:
+  - when: !cel "principal == null"
+    allow: false
+    reason: anonymous
+  - when: !cel "'notes.admin' in effective.permissions"
+  - when: !cel "action == 'notes.report' && effective.roles == ['editor']"
+---
+kind: Authz.RbacPolicy
+metadata: { name: unreadable }
+permissions: !ref catalog
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { editor: { permissions: [notes.read] } } }
+assignments:
+  - { kind: Unreadable.Assignments }
+---
+kind: Authz.GetEffectivePermissions
+metadata: { name: unreadableEffective }
+policy: !ref unreadable
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: bob
+    invoke: !ref effective
+    inputs: { issuer: null, subject: bob }
+  - name: acmeAlice
+    invoke: !ref effective
+    inputs: { issuer: "https://login.acme.example", subject: alice }
+  - name: nobody
+    invoke: !ref effective
+    inputs: { issuer: "https://elsewhere.example", subject: alice }
+  - name: bobReads
+    invoke: !ref rbac
+    inputs: { principal: &bob { subject: bob, issuer: null, kind: user, claims: {}, scopes: [], roles: [admin], permissions: [notes.admin], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }, action: notes.read }
+  - name: bobWrites
+    invoke: !ref rbac
+    inputs: { principal: *bob, action: notes.write }
+  - name: bobAdministers
+    invoke: !ref rbac
+    inputs: { principal: *bob, action: notes.admin }
+  - name: adminHolder
+    invoke: !ref celPolicy
+    inputs: { principal: { subject: alice, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test }, action: anything }
+  - name: editorHolder
+    invoke: !ref celPolicy
+    inputs: { principal: *bob, action: anything }
+  - name: editorReports
+    invoke: !ref celPolicy
+    inputs: { principal: *bob, action: notes.report }
+  - name: anonymous
+    invoke: !ref celPolicy
+    inputs: { principal: null, action: notes.report }
+  - name: unreadableAttempt
+    try:
+      - name: unreadableTry
+        invoke: !ref unreadableEffective
+        inputs: { issuer: null, subject: bob }
+      - { name: unreadableUnreachable, value: no error }
+    catch:
+      - name: unreadable
+        value: !cel "error.code"
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        bob: !cel "steps.bob.result"
+        acmeAlice: !cel "steps.acmeAlice.result"
+        nobody: !cel "steps.nobody.result"
+        decisions:
+          - !cel "steps.bobReads.result.allow"
+          - !cel "steps.bobWrites.result.allow"
+          - !cel "steps.bobAdministers.result.allow"
+        adminHolder: !cel "steps.adminHolder.result"
+        editorHolder: !cel "steps.editorHolder.result"
+        editorReports: !cel "steps.editorReports.result"
+        anonymous: !cel "steps.anonymous.result"
+        unreadable: !cel "steps.unreadable.result"
+        declaredNames: !cel "resources.catalog.permissions.map(n, n)"
+      expected:
+        bob: { roles: [editor], permissions: [notes.read, notes.write] }
+        acmeAlice: { roles: [editor], permissions: [notes.read, notes.write] }
+        nobody: { roles: [], permissions: [] }
+        decisions: [true, true, false]
+        adminHolder: { allow: true }
+        editorHolder: { allow: false, reason: no rule matched }
+        editorReports: { allow: true }
+        anonymous: { allow: false, reason: anonymous }
+        unreadable: ERR_AUTHZ_LOOKUP_UNAVAILABLE
+        declaredNames: [notes.read, notes.write, notes.admin]

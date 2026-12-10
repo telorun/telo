@@ -16,10 +16,10 @@ Run everything from the repository root (the runner names the agent module by `$
 
 1. `git status --short` — record what the tree held before; the audit in step 6 reviews only what
    this run changed.
-2. `docker compose ps`. Unless `proxy`, `runner` and `studio` are up:
-   - `docker compose --profile kernel build kernel runner` when either image is missing or the
-     runtime (kernel, analyzer, SDK) changed since it was built — a Run uses that image;
-   - `docker compose up -d proxy runner studio`.
+2. `docker compose ps`. Unless `control-plane`, `agent`, `proxy` and `studio` are up:
+   - `docker compose up -d control-plane agent proxy studio` (long the first time: it builds Rust);
+   - when the runtime (kernel, analyzer, SDK) changed since its image was built,
+     `docker compose up runtime` — sessions run that image.
    Run builds and waits in the background (`run_in_background`, or `Monitor` with an until-loop on
    `curl -fsS http://studio.telo.localhost:8060`), never a foreground `sleep`.
 
@@ -92,7 +92,7 @@ after the last has finished.
   dev server from source — reload. The language engine runs from its build: after an analyzer,
   templating, CEL or ide-support fix that changes diagnostics or the view model, run
   `pnpm --filter "@telorun/language-server..." build`, then `docker compose restart studio`. A
-  runtime fix: rebuild the `kernel` image.
+  runtime fix: `docker compose up runtime`.
 - **Verify**: replay the finding's steps in the browser. It is `fixed` only when the browser shows the
   expected behaviour — a screenshot and a clean console — never because the builder says so. If not,
   send the builder (SendMessage) what the browser shows, and verify again. The browser only ever

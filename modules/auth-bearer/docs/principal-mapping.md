@@ -17,3 +17,7 @@ principal:
 ```
 
 A default claim in the wrong shape (a number where a list is expected) refuses the token as `claims`. An override that evaluates to the wrong type is a configuration error, thrown as `ERR_AUTH_BEARER_PRINCIPAL_INVALID`.
+
+## `roles` and `permissions` are assertions
+
+`principal.roles` and `principal.permissions` hold what the token's issuer claims, in the issuer's own namespace. `Authz.RbacPolicy` never reads them: it decides from the assignments it looks up for the principal's `issuer` and `subject`, so a token asserting `roles: [admin]` gains nothing local. To trust an issuer's roles, write an `Authz.CelPolicy` rule naming that issuer (`principal.issuer == 'https://login.acme.example' && 'admin' in principal.roles`).
