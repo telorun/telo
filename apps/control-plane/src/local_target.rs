@@ -1,5 +1,6 @@
 //! The target of the machine the control plane runs on: made once, at the start that names it
-//! (`TELO_CONTROL_PLANE_LOCAL_TARGET`), and its agent's enrollment token kept valid in a file while it has no agent.
+//! (`TELO_CONTROL_PLANE_LOCAL_TARGET`), and its agent's enrollment token kept valid in a file while it has no agent,
+//! the file emptied once it has one: an empty file says the token is spent, a missing one says nothing.
 //! No Node twin.
 
 use std::io;
@@ -121,18 +122,26 @@ async fn local(tx: &Tx<'_>) -> Result<Option<TargetRow>, Failure> {
 /// What the file should hold now.
 #[derive(Debug, PartialEq, Eq)]
 enum Wanted {
-    /// Nothing: no target is local, or its agent works.
+    /// No file: no target is local.
     Nothing,
+    /// An empty file: the local target's agent works, so any token kept for it is spent.
+    Spent,
     /// The token it holds, which stays good long enough.
     Kept,
     Token(String),
 }
 
-/// The local target, unless its agent works already.
-async fn waiting(tx: &Tx<'_>) -> Result<Option<TargetRow>, Failure> {
+/// The local target, and whether its agent works already.
+async fn local_standing(tx: &Tx<'_>) -> Result<Option<(TargetRow, bool)>, Failure> {
     let Some(target) = local(tx).await? else { return Ok(None) };
     let working = "SELECT 1 AS found FROM agents WHERE target_id = ? AND first_used_at IS NOT NULL";
-    Ok((!tx.exists(working, values![&target.id]).await?).then_some(target))
+    let works = tx.exists(working, values![&target.id]).await?;
+    Ok(Some((target, works)))
+}
+
+/// Whether the file holds no token, which says the one it held is spent.
+fn spent(held: Option<&str>) -> bool {
+    held.is_some_and(|text| text.trim().is_empty())
 }
 
 /// Whether the token the file holds may still enroll the target's agent for [`LOCAL_ENROLLMENT_LEFT`].
@@ -144,17 +153,24 @@ async fn holds_good(tx: &Tx<'_>, target: &TargetRow, tokens: &TokenHost, held: O
     tx.exists(good, values![&hash, &target.id, tx.now + LOCAL_ENROLLMENT_LEFT]).await
 }
 
-/// Whether the file is as it should be: no target waits and there is none, or it holds a good token.
+/// Whether the file is as it should be: none where no target is local, empty where its agent works, else holding a
+/// good token.
 async fn settled(tx: &Tx<'_>, tokens: &TokenHost, held: Option<&str>) -> Result<bool, Failure> {
-    match waiting(tx).await? {
+    match local_standing(tx).await? {
         None => Ok(held.is_none()),
-        Some(target) => holds_good(tx, &target, tokens, held).await,
+        Some((_, true)) => Ok(spent(held)),
+        Some((target, false)) => holds_good(tx, &target, tokens, held).await,
     }
 }
 
 /// A new token where the one held is not good. Nothing is deleted, so replicas never undo each other.
 async fn wanted(tx: &Tx<'_>, tokens: &TokenHost, held: Option<&str>) -> Result<Wanted, Failure> {
-    let Some(target) = waiting(tx).await? else { return Ok(Wanted::Nothing) };
+    let target = match local_standing(tx).await? {
+        None => return Ok(Wanted::Nothing),
+        Some((_, true)) if spent(held) => return Ok(Wanted::Kept),
+        Some((_, true)) => return Ok(Wanted::Spent),
+        Some((target, false)) => target,
+    };
     if holds_good(tx, &target, tokens, held).await? {
         return Ok(Wanted::Kept);
     }
@@ -203,6 +219,7 @@ pub async fn keep_enrollment_token(store: &Store, tokens: &TokenHost, state_dir:
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(unreadable(error)),
             _ => Ok(()),
         },
+        Wanted::Spent => write(&file, b"", 0o600).map_err(unreadable),
         Wanted::Token(token) => write(&file, format!("{token}\n").as_bytes(), 0o600).map_err(unreadable),
     }
 }

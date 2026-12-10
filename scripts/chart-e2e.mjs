@@ -48,7 +48,8 @@
 //       telo.apps.e2e.test, cp.apps.e2e.test, studio.other.e2e.test), and
 //     - port 443 of this machine leads to the script's port-forward on 19443:
 //       `iptables -t nat -A OUTPUT -d 127.0.0.1 -p tcp --dport 443 -j REDIRECT --to-ports 19443`.
-//   Sessions' hosts, which no hosts file names, are reached through a port-forward of their own.
+//   Sessions' hosts, which no hosts file names, are reached through a port-forward of their own. The IPv6 check
+//   adds its share's host (`<share id>.apps.e2e.test`), which the CLI's tunnel dials, with `sudo -n`.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign as signBytes } from "node:crypto";
@@ -821,7 +822,8 @@ function ensureIngressNginx() {
     // Its kind manifest names IPv4 as the controller Service's one family, which an IPv6-only cluster refuses.
     const manifest = run("curl", ["-fsSL", INGRESS_NGINX]);
     apply(options.ipv6 ? manifest.replace(/(ipFamilies:\n\s*)- IPv4/g, "$1- IPv6") : manifest);
-    kubectl(["-n", "ingress-nginx", "wait", "--for=condition=ready", "pod", "-l", "app.kubernetes.io/component=controller", "--timeout=180s"], { stdio: ["pipe", "inherit", "inherit"] });
+    // The rollout, not its pod: a `wait` on a label fails at once while no pod is made yet.
+    kubectl(["-n", "ingress-nginx", "rollout", "status", "deploy/ingress-nginx-controller", "--timeout=180s"], { stdio: ["pipe", "inherit", "inherit"] });
   });
 }
 
@@ -1932,6 +1934,12 @@ try {
   console.log(`the CLI is signed in to ${plane.address}'s account`);
 }
 
+/** Makes `host` resolve to this machine as the header's hosts do, for a host known only once something is made. */
+function resolveHere(host) {
+  const named = readFileSync("/etc/hosts", "utf8").split("\n").some((line) => line.trim().split(/\s+/).slice(1).includes(host));
+  if (!named) run("sudo", ["-n", "tee", "-a", "/etc/hosts"], { input: `127.0.0.1 ${host}\n`, stdio: ["pipe", "ignore", "inherit"] });
+}
+
 /** A sign-in code is good once: redeeming it again is refused, and sends no authorization code. */
 async function checkCodeIsSingleUse(plane, client, code) {
   const begun = await client.authorize(`${client.origin ?? plane.address}/studio/callback`);
@@ -2071,6 +2079,8 @@ async function checkIpv6Relay(plane, client) {
       const id = JSON.stringify(answer.json ?? null).match(/"(?:id|shareId)"\s*:\s*"([a-z0-9]{12})"/)?.[1];
       return { ok: answer.status === 200 && Boolean(id), id, detail: `${answer.status} ${answer.text}` };
     });
+    // The CLI's tunnel dials the share's own host, which exists only now.
+    resolveHere(`${shared.id}.${BASE_DOMAIN}`);
     await until(`a visitor reaches the shared app through the router and the relay at [${podIp}]:8095`, 240, async () => {
       const answer = await exchange("GET", `https://8080-${shared.id}.${BASE_DOMAIN}/probe`, { connectTo: { host: "127.0.0.1", port: 18447 } }).catch((error) => ({ status: 0, text: error.message }));
       return { ok: answer.status === 200 && answer.text.includes("probe"), detail: `${answer.status} ${answer.text}` };
@@ -2173,7 +2183,8 @@ function uninstallAll(configs) {
     tryRun("helm", ["uninstall", configuration.release, "--namespace", configuration.release, "--wait", "--timeout", "3m"]);
   }
   const labelled = kubectl(["get", "namespaces", "-l", "deploy.telo.run/machine", "-o", "name"]).split("\n").filter(Boolean);
-  if (labelled.length > 0) kubectl(["delete", ...labelled, "--wait", "--timeout=180s"], { stdio: ["pipe", "inherit", "inherit"] });
+  // The agent removes its own check namespaces, so one listed may be gone by now.
+  if (labelled.length > 0) kubectl(["delete", ...labelled, "--ignore-not-found", "--wait", "--timeout=180s"], { stdio: ["pipe", "inherit", "inherit"] });
   const releases = [...new Set(configs.map((configuration) => configuration.release))];
   kubectl(["delete", "namespace", ...releases, "--ignore-not-found", "--wait", "--timeout=180s"], { stdio: ["pipe", "inherit", "inherit"] });
 }

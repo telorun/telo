@@ -553,11 +553,14 @@ async fn the_machine_s_own_agent_enrolls_by_a_token_kept_in_a_file_until_it_work
     let agent = FakeAgent::enroll(client, renewed.trim(), FakeAgentOptions::default()).await.unwrap();
     assert_eq!(agent.target_id(), id);
     let _working = support::Working::start(agent);
-    eventually("the file is removed once the agent works", || async {
+    eventually("the file is emptied once the agent works", || async {
         keep().await.unwrap();
-        !file.exists()
+        held().is_empty()
     })
     .await;
+    let emptied = std::fs::metadata(&file).unwrap().modified().unwrap();
+    keep().await.unwrap();
+    assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), emptied, "an emptied file is not written again");
 }
 
 #[tokio::test]

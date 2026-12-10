@@ -1,0 +1,6 @@
+units:
+  apps/agent: Fixed
+body: On Kubernetes, an environment that runs nothing but keeps a volume, whose
+  namespace another install or none owns, reports the volume failing with
+  `storage_unavailable`, naming the namespace, the install that holds it and
+  `kubernetes.namespacePrefix`, instead of retrying a refused apply in silence.

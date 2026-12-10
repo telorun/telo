@@ -55,7 +55,8 @@ each other's namespaces even when their `namespacePrefix` values overlap (`acme`
 agent that finds a namespace with its own naming that carries another install's label (or none)
 refuses it, saying so and naming the namespace, the other install and `namespacePrefix`. It
 does not open for `<prefix>-state`, fails the rollout `apply_failed` for an environment's
-namespace, and fails the session for a session's.
+namespace, fails each volume `storage_unavailable` for an environment that runs nothing but
+keeps volumes, and fails the session for a session's.
 
 Everything else is a value, so a configuration is a file:
 
@@ -211,8 +212,9 @@ connection, so a cluster of a thousand environments holds a few dozen connection
   chart writes it by tag unless `image.digest` is set; an update that fails is put back by
   the digest the pod runs, which its container runtime names.
 - The labels `deploy.telo.run/role: agent` and `deploy.telo.run/install: <helm release>`,
-  which the closure store's, the preparations' and the copies' NetworkPolicies select it by
-  (the chart sets both on the pod template).
+  which the NetworkPolicies of the closure store, the preparations, the copies, the session
+  router's control port and the sessions select it by (the chart sets both on the pod
+  template).
 - A service account holding [the rights above](#the-rights-it-holds), and in its own
   namespace reading its pods and their ReplicaSets and moving its own Deployment, which
   [updating itself](#updating-itself) takes, creating and writing the relay's EndpointSlices, and

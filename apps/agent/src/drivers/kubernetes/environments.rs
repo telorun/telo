@@ -328,16 +328,27 @@ impl ClusterEnvironment {
     /// anything is kept.
     async fn rest(&self, label: &str) -> Result<bool, String> {
         let volumes = self.volumes().await?;
-        self.stand(label, &volumes);
         let claims: Vec<VolumeClaim> = volumes.iter().filter(|volume| claimable(volume)).map(claim_of).collect();
         self.routes.borrow_mut().clear();
         if claims.is_empty() {
+            self.stand(label, &volumes);
             let forgotten = self.driver.applier.forget(&scope_of_label(label)).await;
             forgotten.map_err(|error| format!("its objects are not removed: {}", error.why()))?;
             return Ok(false);
         }
         let driver = &self.driver;
         let namespace = driver.settings.app_namespace(label);
+        let owner = driver.another_installs(&namespace).await;
+        if let Some(why) = owner.map_err(|error| format!("{namespace} cannot be read: {}", error.why()))? {
+            let taken = outcome(OutcomeCode::StorageUnavailable, "The volume's namespace is not this agent's.", Some(why.clone()));
+            let standings = volumes.iter().map(|volume| {
+                let refused = volume_refusal(volume).unwrap_or_else(|| taken.clone());
+                (volume.volume_id.clone(), VolumeStanding { namespace: namespace.clone(), refused: Some(refused) })
+            });
+            driver.stand(&self.id, standings.collect());
+            return Err(why);
+        }
+        self.stand(label, &volumes);
         let mut objects = vec![(Resource::namespaces(), namespace_object(&driver.settings, &namespace, &driver.machine, "environment", Some(&self.id)))];
         objects.extend(volume_claims(&driver.settings, &namespace, &claims));
         objects.extend(copies(&namespace, &driver.copied_into_applications()));
