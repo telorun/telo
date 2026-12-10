@@ -20,20 +20,15 @@ secrets:
   aliceHash: { env: ALERTING_HTTP_ACTOR_ALICE_HASH, type: string, default: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy" }
 targets: [!ref test]
 ---
-kind: Crypto.PasswordHash
-metadata: { name: hasher }
-algorithm: bcrypt
-parameters: { bcrypt: { cost: 4 } }
----
-kind: Identity.DeclaredUsers
-metadata: { name: users }
-hasher: !ref hasher
-users:
-  alice: { passwordHash: !cel "secrets.aliceHash" }
----
 kind: AuthBasic.Verifier
 metadata: { name: basic }
-passwords: !ref users
+passwords:
+  kind: Identity.PasswordVerifier
+  hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt, parameters: { bcrypt: { cost: 4 } } }
+  lookups:
+    - kind: Identity.DeclaredUsers
+      users:
+        alice: { passwordHash: !cel "secrets.aliceHash" }
 realm: Alerts
 ---
 kind: Fixture.Store

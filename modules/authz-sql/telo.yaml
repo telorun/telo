@@ -10,7 +10,7 @@ metadata:
     own database, shared by every replica: creating, reading, changing, listing and
     deleting roles, granting and revoking assignments for the callers of any issuer,
     each in one statement, so a change holds on every replica at the next decision.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 imports: { Sql: ../sql, Authz: ../authz }
 exports:
   kinds: [AssignmentStore, RoleStore]

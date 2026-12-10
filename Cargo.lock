@@ -3978,6 +3978,7 @@ dependencies = [
  "jiff-tzdb",
  "serde_json",
  "telorun-cel-value",
+ "unicode-normalization",
 ]
 
 [[package]]

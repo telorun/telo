@@ -113,6 +113,10 @@ export const postgresDialect: SqlDialect = {
   renderCurrentTimeMillis() {
     return "CAST(EXTRACT(EPOCH FROM clock_timestamp()) * 1000 AS BIGINT)";
   },
+  // SQLSTATE 23505, unique_violation.
+  isUniqueViolation(err) {
+    return (err as { code?: unknown } | null | undefined)?.code === "23505";
+  },
 };
 
 /**

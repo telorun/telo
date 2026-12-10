@@ -156,6 +156,14 @@ Where a verdict lands depends on who wrote the resource:
 pointer naming no collection of the kind, or one beside `peers:`, is
 `REFERRER_RULE_INVALID` at the kind.
 
+A `message` may be written as `!interpolate`, its holes reading these bindings
+(`message: !interpolate "mounts '${{ self.metadata.name }}' without an openapi: block"`).
+It behaves as a resource rule's interpolated message does
+([A message naming the value](./resource-rules.md#a-message-naming-the-value-interpolate)):
+the holes are checked at the kind (`REFERRER_RULE_INVALID` at the rule's
+`message`), evaluated only on a violation, and a hole that fails is shown as
+written while its failure is reported once as a defect in the rule.
+
 ## `peers:` — the declarations listed beside me
 
 A rename marker is wrong only in relation to the *other* tables a schema

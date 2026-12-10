@@ -1,0 +1,4 @@
+units:
+  templating: Added
+body: Added conformance vectors for the core catalog function normalize(text, form), run
+  by both the Node and Rust engines.

@@ -42,7 +42,9 @@ mounts:
               kind: Protection.PasswordThrottle
               budget: { kind: RateLimit.Budget, store: !ref counters, limit: 5, window: "15m" }
               passwords:
-                kind: Identity.DeclaredUsers
+                kind: Identity.PasswordVerifier
                 hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt }
-                users: { ann: { passwordHash: !cel "secrets.annHash" } }
+                lookups:
+                  - kind: Identity.DeclaredUsers
+                    users: { ann: { passwordHash: !cel "secrets.annHash" } }
           from: { kind: Http.FromAuthorization, schemes: [Basic] }

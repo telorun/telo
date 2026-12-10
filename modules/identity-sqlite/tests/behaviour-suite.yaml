@@ -1,0 +1,93 @@
+kind: Telo.Application
+metadata:
+  name: IdentitySqliteSuite
+  version: 1.0.0
+  description: |
+    The stored user behaviour on an in-memory SQLite database: the contract suite every user store
+    passes, a store that cannot be read, and what the SQL family adds — a caller's transaction that
+    goes on after a refused identifier, the hash cost a login upgrades, and the warning a login logs
+    when the new hash cannot be written, read from the output of a child application.
+imports:
+  Contract:
+    source: ../../identity/tests/__fixtures__/user-store-suite
+    resources:
+      users: !ref users
+  Unavailable:
+    source: ../../identity/tests/__fixtures__/unavailable-store-suite
+    resources:
+      brokenUsers: !ref brokenUsers
+  SqlSuite:
+    source: ../../identity-sql/tests/__fixtures__/sql-user-store-suite
+    resources:
+      users: !ref users
+      connection: !ref db
+      makeReadOnly: !ref makeReadOnly
+  Warning:
+    source: ../../identity-sql/tests/__fixtures__/read-only-warning-suite
+    resources:
+      child: !ref readOnlyChild
+  App: ../../app
+  SQLite: ../../sqlite
+  Store: ../
+targets:
+  - !ref appSchema
+  - !ref Contract.lifecycle
+  - !ref Contract.lookups
+  - !ref Contract.rehash
+  - !ref Contract.longIdentifiers
+  - !ref Unavailable.outage
+  - !ref SqlSuite.rehashCost
+  - !ref SqlSuite.transactions
+  - !ref SqlSuite.concurrentRenames
+  - !ref readOnlyChild
+  - !ref Warning.rehashWarning
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Store.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: Store.UserTable
+metadata: { name: brokenTable }
+table: never_created
+---
+kind: SQLite.Table
+metadata: { name: probes }
+table: probes
+columns: { id: { type: text, primaryKey: true } }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref userTable, !ref probes]
+---
+# Lists a table the run never creates: the schema is no target.
+kind: SQLite.Schema
+metadata: { name: brokenSchema }
+connection: !ref db
+tables: [!ref brokenTable]
+---
+kind: Store.UserStore
+metadata: { name: users }
+connection: !ref db
+schema: !ref appSchema
+table: !ref userTable
+---
+kind: Store.UserStore
+metadata: { name: brokenUsers }
+connection: !ref db
+schema: !ref brokenSchema
+table: !ref brokenTable
+---
+kind: App.Instance
+metadata: { name: readOnlyChild }
+source: ./__fixtures__/read-only-child/telo.yaml
+awaitStart: false
+---
+# Only `readOnly` calls it, and that runs in the child with a hook of its own; the suite takes one all the same.
+kind: Telo.Sequence
+metadata: { name: makeReadOnly }
+steps: [{ name: unused, value: not run here }]

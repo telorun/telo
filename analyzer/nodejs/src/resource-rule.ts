@@ -48,7 +48,7 @@ import {
   type ReferrerReads,
 } from "./read-place.js";
 import { isRefSlot, isRefUse, readRefSlot, type RefUse } from "./ref-slot.js";
-import { compileRuleCondition } from "./rule-condition.js";
+import { readRuleMessage, ruleReadPrograms, type RuleMessage } from "./rule-condition.js";
 import { declarationIdentityOf, isBoundDeclaration, isComparableTag, unboundFailureOf } from "./rule-binding-marks.js";
 import { isStepSlot } from "./step-slot.js";
 import type { PeerBindingFailure } from "./peer-binding.js";
@@ -92,7 +92,8 @@ export interface ResourceRule {
   /** The rule's own name, carried in `data.rule`. Never a diagnostic code —
    *  every violation reports under the analyzer-owned envelope. */
   readonly code: string;
-  readonly message: string;
+  /** Text, or `!interpolate` text whose holes read the condition's bindings. */
+  readonly message: RuleMessage;
   readonly severity: ResourceRuleSeverity;
   /** Position in the annotation array — the anchor for a declaration defect. */
   readonly index: number;
@@ -227,9 +228,10 @@ export function readResourceRules(schema: unknown): ResourceRule[] {
   raw.forEach((entry, index) => {
     if (!isObject(entry)) return;
     const condition = celSourceOf(entry.condition);
-    const { code, message } = entry;
-    if (!condition || typeof code !== "string" || typeof message !== "string") return;
-    if (code.length === 0 || message.length === 0) return;
+    const { code } = entry;
+    const message = readRuleMessage(entry.message);
+    if (!condition || typeof code !== "string" || !message) return;
+    if (code.length === 0) return;
     const severity = entry.severity === "warning" ? "warning" : "error";
     if (entry.severity !== undefined && entry.severity !== "warning" && entry.severity !== "error") {
       return;
@@ -807,10 +809,11 @@ export function findDynamicRead(
   return undefined;
 }
 
-/** A rule as {@link ruleReferentReads} reads it: its condition, and where
- *  `this` stands — the resource itself where it iterates nothing. */
+/** A rule as {@link ruleReferentReads} reads it: its condition and message,
+ *  and where `this` stands — the resource itself where it iterates nothing. */
 export interface RuleReading {
   readonly condition: string;
+  readonly message?: RuleMessage;
   readonly in?: string;
 }
 
@@ -840,15 +843,14 @@ export function ruleReferentReads(
   const meets = (a: string, b: string) => a === "*" || b === "*" || a === b;
   const wildcard = (segment: string) => (segment === INDEX_SEGMENT || segment === EACH_SEGMENT ? "*" : segment);
   for (const rule of rules) {
-    const compiled = compileRuleCondition(rule.condition, moduleNames);
     // An unparseable condition is refused at the kind: it reads nothing.
-    if ("reason" in compiled) continue;
+    const programs = ruleReadPrograms(rule, moduleNames);
     let item: string[] = [];
     if (rule.in !== undefined) {
       const steps = parseRulePointer(rule.in);
       item = steps ? steps.map((step) => (step.kind === "key" ? step.key : "*")) : [];
     }
-    for (const chain of compiled.chains) {
+    for (const chain of programs.flatMap((compiled) => compiled.chains)) {
       const base = chain[0] === root ? [] : chain[0] === "this" ? item : null;
       if (base === null) continue;
       const presence = chain[chain.length - 1] === PRESENCE_SEGMENT;
@@ -885,34 +887,32 @@ export function ruleReferentReads(
  * through a co-referrer, or the whole declaration where it reads one whole.
  */
 export function coReferrerReads(
-  rule: { readonly condition: string },
+  rule: { readonly condition: string; readonly message?: RuleMessage },
   moduleNames?: ReadonlySet<string>,
   binding: "coReferrers" | "coDeclared" = "coReferrers",
 ): ReferrerReads {
-  const compiled = compileRuleCondition(rule.condition, moduleNames);
+  const programs = ruleReadPrograms(rule, moduleNames);
   const members = new Set<string>();
-  let whole = "reason" in compiled;
-  if (!("reason" in compiled)) {
-    for (const chain of compiled.chains) {
-      if (chain[0] !== binding || chain.length === 1) {
-        if (chain[0] === binding) whole = true;
-        continue;
-      }
-      const element = chain[1]!;
-      const iterated = element === EACH_SEGMENT;
-      if (!iterated && element !== INDEX_SEGMENT && !/^\d+$/.test(element)) {
-        whole = true;
-        continue;
-      }
-      // A range that is only iterated reads none of its elements.
-      if (chain.length === 2) {
-        if (!iterated) whole = true;
-        continue;
-      }
-      const member = chain[2]!;
-      if (member === EACH_SEGMENT || member === INDEX_SEGMENT || member === PRESENCE_SEGMENT) whole = true;
-      else members.add(member);
+  let whole = programs.length === 0;
+  for (const chain of programs.flatMap((compiled) => compiled.chains)) {
+    if (chain[0] !== binding || chain.length === 1) {
+      if (chain[0] === binding) whole = true;
+      continue;
     }
+    const element = chain[1]!;
+    const iterated = element === EACH_SEGMENT;
+    if (!iterated && element !== INDEX_SEGMENT && !/^\d+$/.test(element)) {
+      whole = true;
+      continue;
+    }
+    // A range that is only iterated reads none of its elements.
+    if (chain.length === 2) {
+      if (!iterated) whole = true;
+      continue;
+    }
+    const member = chain[2]!;
+    if (member === EACH_SEGMENT || member === INDEX_SEGMENT || member === PRESENCE_SEGMENT) whole = true;
+    else members.add(member);
   }
   const read: ReferentPlace[] = whole
     ? [{ kind: "reference", keys: [], transitive: false, reads: READS_WHOLE }]
@@ -929,7 +929,7 @@ export function coReferrerReads(
  *  place its kind may hold a reference or a step body at, and what the
  *  condition reads of `this`. */
 function reachableReads(rule: ResourceRule, moduleNames?: ReadonlySet<string>): ReferentReads {
-  const ofThis = ruleReferentReads([{ condition: rule.condition }], [], "this", moduleNames, true);
+  const ofThis = ruleReferentReads([{ condition: rule.condition, message: rule.message }], [], "this", moduleNames, true);
   return (referent) => [
     ...kindPlaces(referent, (node) => isRefSlot(node) || isStepSlot(node)).map((keys): ReferentPlace => ({ kind: "value", keys })),
     ...ofThis(referent),
@@ -995,8 +995,7 @@ export function resourceRuleReads(rules: readonly ResourceRule[], moduleNames?: 
       item = steps ? steps.map((step) => (step.kind === "key" ? step.key : "*")) : [];
       read(concretePrefix(item));
     }
-    const compiled = compileRuleCondition(rule.condition, moduleNames);
-    if (!("reason" in compiled)) {
+    for (const compiled of ruleReadPrograms(rule, moduleNames)) {
       for (const call of compiled.calls) calls.add(call);
       for (const chain of compiled.chains) {
         const base = chain[0] === "self" ? [] : chain[0] === "this" ? item : undefined;

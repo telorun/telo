@@ -1,0 +1,9 @@
+units:
+  analyzer: Added
+body: A rule's `message` in `x-telo-resource-rules` and `x-telo-referrer-rules` may be
+  written as `!interpolate`, its `${{ }}` holes reading the rule's own bindings (`self`,
+  `this`, `key`, `referrer`, …), so a violation names the offending value and its
+  repair. The holes are checked at the kind like the condition (`RESOURCE_RULE_INVALID`
+  / `REFERRER_RULE_INVALID` at the rule's `message`) and evaluated only on a violation;
+  a hole that fails is shown as written and reported once as a defect in the rule, never
+  costing the violation. A plain-string `message` keeps its meaning.

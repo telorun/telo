@@ -47,10 +47,39 @@ schema:
 | --- | --- |
 | `condition` | CEL, **TRUE when the rule holds**. Required. |
 | `code` | Names the rule. Reported in the diagnostic's `data.rule`. Required, unique within the kind. |
-| `message` | What the relationship means, written by the kind's author. Required. |
+| `message` | What the relationship means, written by the kind's author: text, or `!interpolate` text naming the offending value. Required. |
 | `in` | JSON Pointer to the collection to iterate, with `*` and repeated groups to name several. Optional. |
 | `reachable` | `{ kind, use, through }`: iterate the declarations references of `kind` name, found by a walk through other resources. Optional, and exclusive with `in`. |
 | `severity` | `error` (default) or `warning`. |
+
+### A message naming the value: `!interpolate`
+
+A plain `message` says the same thing at every violation. Written as
+`!interpolate`, its `${{ }}` holes read the rule's own bindings — `self`,
+`this`, `key` and whatever `coReferrers:`, `coDeclared:` and `kinds:` bind — so
+the message can name the value and the repair:
+
+```yaml
+    - in: /users
+      condition: !cel "Acme.normalize(key) == key"
+      code: ACME_USER_NOT_NORMALIZED
+      message: !interpolate "identifier '${{ key }}' is not in normal form; write '${{ Acme.normalize(key) }}'"
+```
+
+```
+app.yaml:9:5  error  Acme.Users/users at 'users.Alice': identifier 'Alice' is not
+in normal form; write 'alice'  RESOURCE_RULE_VIOLATED
+```
+
+The holes are held to everything the condition is (see [Restrictions](#restrictions))
+and checked at the kind, a hole that does not parse or type-check being
+`RESOURCE_RULE_INVALID` at the rule's `message`. They are evaluated only on a
+violation, on the rule's own cost budget. A hole never costs the violation: one
+reading a value known only once the resource is created is shown as written, and
+one that fails is shown as written too, its failure reported once as a defect in
+the rule, like a condition that throws ([Where a failure lands](#where-a-failure-lands)).
+A plain-string `message` holding `${{` is the untagged-interpolation spelling,
+refused as it is anywhere else.
 
 ### `in:` is the anchor
 

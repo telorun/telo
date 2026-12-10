@@ -89,6 +89,7 @@ name its language uses:
 | Execute a template | Take literal fragments and values, interleave the driver-native placeholder, bind values positionally — never splice a value into the text. |
 | Execute a script | Run a multi-statement script. |
 | Open a transaction | Begin one and let the caller bind the open executor to the zone entry it mints; commit or roll back when the body settles. |
+| Open a nested transaction | Inside an open transaction, run the body in a savepoint and roll back to it alone on failure, rethrowing the error unchanged; no other statement on that transaction, a sibling block's included, may run between the savepoint and its release. With none open, behave as the row above. `SqlConnectionBase` implements it with `SAVEPOINT` / `ROLLBACK TO SAVEPOINT` / `RELEASE SAVEPOINT`, which SQLite and PostgreSQL share, and orders every other statement on the transaction before or after the block; a database spelling them differently overrides it. |
 | Report an open transaction | Say whether a transaction zone correlated on *this* connection has an executor open here — the nesting check. |
 | Row count | Normalize "rows affected" across drivers. |
 
@@ -115,6 +116,14 @@ the shared operations never branch on which database is behind a connection:
   process is still alive) needs the database's one clock, not each host's.
   SQLite: `CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)`;
   PostgreSQL: `CAST(EXTRACT(EPOCH FROM clock_timestamp()) * 1000 AS BIGINT)`.
+
+- **Unique violation** — required: `isUniqueViolation(error)` reads the failure
+  the engine's driver raises for a unique index or primary key (PostgreSQL
+  SQLSTATE `23505`; SQLite `SQLITE_CONSTRAINT_UNIQUE` /
+  `SQLITE_CONSTRAINT_PRIMARYKEY`) and is false for every other failure. The
+  exported `isUniqueViolation(connection, error)` delegates to the connection's
+  dialect, so consumers never branch on the engine and `@telorun/sql` knows no
+  driver code.
 
 Adding a database that differs in some further construct means adding to this
 list and answering it in every dialect. That is the point: a difference is

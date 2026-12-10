@@ -1,0 +1,209 @@
+# What belongs to the SQL family, on top of the contract suite: a caller's transaction that goes on after
+# a refused identifier or a failed re-hash, two renames and an insert running at once in one transaction, the hash cost the table holds, and a hash column that refuses
+# writes. A run supplies `users`, the store over the table `users`, the connection it lives on, which also
+# holds a table `probes` with a text column `id`, and `makeReadOnly`, a hook that makes the `password_hash`
+# column of `users` refuse every write (the engine decides how; only `readOnly` calls it). `readOnly` is run last by an
+# application of its own, `read-only-warning-suite` judging what that one logged.
+kind: Telo.Library
+metadata:
+  name: IdentitySqlUserStoreSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the stored user behaviour a SQL engine adds to the contract suite, run unchanged by each engine.
+imports:
+  Identity: ../../../../identity
+  Crypto: ../../../../crypto
+  Sql: ../../../../sql
+  Run: ../../../../run
+  Assert: ../../../../assert
+resources:
+  users: { kind: Identity.UserStore, description: The store over the suite's user table. }
+  connection: { kind: Sql.Connection, description: The connection the store and the `probes` table live on. }
+  makeReadOnly: { kind: Telo.Sequence, description: Makes the `password_hash` column of the user table refuse every write. }
+exports: { resources: [transactions, concurrentRenames, rehashCost, readOnly] }
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasherOld }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasherNew }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 5 } }
+---
+kind: Identity.PasswordVerifier
+metadata: { name: upgradingVerifier }
+hasher: !ref hasherNew
+lookups: [!ref users]
+---
+kind: Identity.CreateUser
+metadata: { name: createUser }
+store: !ref users
+hasher: !ref hasherOld
+---
+kind: Identity.UpdateUser
+metadata: { name: updateUser }
+store: !ref users
+---
+# Users created at cost 4 hold a cost 5 hash after their next login, a disabled user's included.
+kind: Telo.Sequence
+metadata: { name: rehashCost }
+steps:
+  - { name: weak, invoke: !ref createUser, inputs: { identifier: cost.weak@example.com, password: weak-password } }
+  - { name: weakDisabled, invoke: !ref createUser, inputs: { identifier: cost.disabled@example.com, password: disabled-password } }
+  - { name: disable, invoke: !ref updateUser, inputs: { subject: !cel "steps.weakDisabled.result.subject", disabled: true } }
+  - { name: costBefore, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT identifier, substr(password_hash, 5, 2) AS cost FROM users WHERE identifier LIKE 'cost.%' ORDER BY identifier" } }
+  - { name: weakLogin, invoke: !ref upgradingVerifier, inputs: { identifier: cost.weak@example.com, password: weak-password } }
+  - { name: disabledLogin, invoke: !ref upgradingVerifier, inputs: { identifier: cost.disabled@example.com, password: disabled-password } }
+  - { name: costAfter, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT identifier, substr(password_hash, 5, 2) AS cost FROM users WHERE identifier LIKE 'cost.%' ORDER BY identifier" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        costBefore: !cel "steps.costBefore.result.rows"
+        logins: !cel "[steps.weakLogin.result.?principal.subject.value() == steps.weak.result.subject, steps.disabledLogin.result]"
+        costAfter: !cel "steps.costAfter.result.rows"
+      expected:
+        costBefore: [{ identifier: cost.disabled@example.com, cost: "04" }, { identifier: cost.weak@example.com, cost: "04" }]
+        logins: [true, { refused: true, reason: disabled }]
+        costAfter: [{ identifier: cost.disabled@example.com, cost: "05" }, { identifier: cost.weak@example.com, cost: "05" }]
+---
+# A caller that catches a taken identifier inside its transaction goes on and commits.
+kind: Telo.Sequence
+metadata: { name: transactions }
+steps:
+  - { name: owner, invoke: !ref createUser, inputs: { identifier: tx.owner@example.com } }
+  - { name: other, invoke: !ref createUser, inputs: { identifier: tx.other@example.com } }
+  - name: inTransaction
+    inputs: { otherSubject: !cel "steps.other.result.subject" }
+    invoke:
+      kind: Sql.Transaction
+      connection: !ref connection
+      inputs: { otherSubject: !cel "inputs.otherSubject" }
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - { name: before, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: "INSERT INTO probes (id) VALUES ('before')" } }
+          - name: createTakenAttempt
+            try:
+              - { name: createTakenTry, invoke: !ref createUser, inputs: { identifier: TX.Owner@example.com } }
+              - { name: createTakenUnreachable, value: no error }
+            catch:
+              - { name: createTaken, value: !cel "error.code" }
+          - { name: afterCreate, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: "INSERT INTO probes (id) VALUES ('after-create')" } }
+          - name: renameTakenAttempt
+            try:
+              - { name: renameTakenTry, invoke: !ref updateUser, inputs: { subject: !cel "inputs.otherSubject", identifier: tx.owner@example.com } }
+              - { name: renameTakenUnreachable, value: no error }
+            catch:
+              - { name: renameTaken, value: !cel "error.code" }
+          - { name: afterRename, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: "INSERT INTO probes (id) VALUES ('after-rename')" } }
+          - { name: created, invoke: !ref createUser, inputs: { identifier: tx.created@example.com } }
+        outputs:
+          createTaken: !cel "steps.createTaken.result"
+          renameTaken: !cel "steps.renameTaken.result"
+  - { name: probes, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT id FROM probes WHERE id IN ('before', 'after-create', 'after-rename') ORDER BY id" } }
+  - { name: txUsers, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT identifier FROM users WHERE identifier LIKE 'tx.%' ORDER BY identifier" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refusals: !cel "steps.inTransaction.result"
+        probes: !cel "steps.probes.result.rows.map(r, r.id)"
+        users: !cel "steps.txUsers.result.rows.map(r, r.identifier)"
+      expected:
+        refusals: { createTaken: ERR_IDENTITY_IDENTIFIER_EXISTS, renameTaken: ERR_IDENTITY_IDENTIFIER_EXISTS }
+        probes: [after-create, after-rename, before]
+        users: [tx.created@example.com, tx.other@example.com, tx.owner@example.com]
+---
+# Two renames and an audit insert overlapping in one caller's transaction, one rename refused: the connection
+# runs each rename's block alone, so the refusal undoes neither the other rename nor the insert. The audit
+# reads before it writes, which on SQLite issues its insert while the refused rename's block is running.
+kind: Telo.Sequence
+metadata: { name: concurrentRenames }
+steps:
+  - { name: taken, invoke: !ref createUser, inputs: { identifier: cc.taken@example.com } }
+  - { name: first, invoke: !ref createUser, inputs: { identifier: cc.first@example.com } }
+  - { name: second, invoke: !ref createUser, inputs: { identifier: cc.second@example.com } }
+  - name: inTransaction
+    inputs: { firstSubject: !cel "steps.first.result.subject", secondSubject: !cel "steps.second.result.subject" }
+    invoke:
+      kind: Sql.Transaction
+      connection: !ref connection
+      inputs: { firstSubject: !cel "inputs.firstSubject", secondSubject: !cel "inputs.secondSubject" }
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - name: overlapping
+            invoke:
+              kind: Run.Projection
+              concurrency: 3
+              collection: !cel "[{'audit': false, 'subject': inputs.firstSubject, 'identifier': 'cc.taken@example.com'}, {'audit': true, 'subject': '', 'identifier': ''}, {'audit': false, 'subject': inputs.secondSubject, 'identifier': 'cc.renamed@example.com'}]"
+              steps:
+                - name: work
+                  if: !cel "item.audit"
+                  then:
+                    - { name: seen, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT identifier FROM users WHERE identifier = 'cc.taken@example.com'" } }
+                    - name: audit
+                      invoke: { kind: Sql.Command, connection: !ref connection }
+                      inputs:
+                        sql: !sql "INSERT INTO probes (id) VALUES (${{ 'cc-audit:' + steps.seen.result.rows[0].identifier }})"
+                    - { name: audited, value: audited }
+                  else:
+                    - name: attempt
+                      try:
+                        - { name: rename, invoke: !ref updateUser, inputs: { subject: !cel "item.subject", identifier: !cel "item.identifier" } }
+                        - { name: renamed, value: !cel "steps.rename.result.identifier" }
+                      catch:
+                        - { name: refused, value: !cel "error.code" }
+              outputs:
+                outcome: !cel "steps.?audited.hasValue() ? steps.audited.result : steps.?refused.hasValue() ? steps.refused.result : steps.renamed.result"
+            inputs: { firstSubject: !cel "inputs.firstSubject", secondSubject: !cel "inputs.secondSubject" }
+          - { name: after, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: "INSERT INTO probes (id) VALUES ('after-concurrent')" } }
+        outputs:
+          outcomes: !cel "steps.overlapping.result.map(r, r.outcome)"
+  - { name: probe, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT id FROM probes WHERE id IN ('after-concurrent', 'cc-audit:cc.taken@example.com') ORDER BY id" } }
+  - { name: ccUsers, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT identifier FROM users WHERE identifier LIKE 'cc.%' ORDER BY identifier" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        outcomes: !cel "sort(steps.inTransaction.result.outcomes)"
+        probe: !cel "steps.probe.result.rows.map(r, r.id)"
+        users: !cel "steps.ccUsers.result.rows.map(r, r.identifier)"
+      expected:
+        outcomes: [ERR_IDENTITY_IDENTIFIER_EXISTS, audited, cc.renamed@example.com]
+        probe: [after-concurrent, "cc-audit:cc.taken@example.com"]
+        users: [cc.first@example.com, cc.renamed@example.com, cc.taken@example.com]
+---
+# With the hash column readable but not writable, a user with an old hash still signs in, its hash stays
+# and a re-hash that fails inside a caller's transaction leaves that transaction to commit.
+kind: Telo.Sequence
+metadata: { name: readOnly }
+steps:
+  - { name: weak, invoke: !ref createUser, inputs: { identifier: readonly.weak@example.com, password: weak-password } }
+  - { name: lock, invoke: !ref makeReadOnly }
+  - { name: login, invoke: !ref upgradingVerifier, inputs: { identifier: readonly.weak@example.com, password: weak-password } }
+  - name: inTransaction
+    invoke:
+      kind: Sql.Transaction
+      connection: !ref connection
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - { name: transactionLogin, invoke: !ref upgradingVerifier, inputs: { identifier: readonly.weak@example.com, password: weak-password } }
+          - { name: afterRehash, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: "INSERT INTO probes (id) VALUES ('after-rehash')" } }
+  - { name: probes, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT id FROM probes WHERE id = 'after-rehash'" } }
+  - { name: cost, invoke: { kind: Sql.Query, connection: !ref connection }, inputs: { sql: "SELECT substr(password_hash, 5, 2) AS cost FROM users WHERE identifier = 'readonly.weak@example.com'" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        login: !cel "steps.login.result.?principal.subject.value() == steps.weak.result.subject"
+        probes: !cel "steps.probes.result.rows.map(r, r.id)"
+        cost: !cel "steps.cost.result.rows"
+      expected:
+        login: true
+        probes: [after-rehash]
+        cost: [{ cost: "04" }]

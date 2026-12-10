@@ -1,6 +1,6 @@
 # Protection
 
-Defences against abuse of sign-in. `Protection.PasswordThrottle` wraps a password checker and bounds failed attempts per user identifier on a `RateLimit.Budget`.
+Defences against abuse of sign-in. `Protection.PasswordThrottle` wraps a password checker and bounds failed attempts per user identifier on a `RateLimit.Budget`, keyed on the SHA-256 of the identifier's `Auth.normalizeIdentifier` form.
 
 ## Kinds
 

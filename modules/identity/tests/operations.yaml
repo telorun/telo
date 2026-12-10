@@ -1,0 +1,69 @@
+kind: Telo.Application
+metadata:
+  name: IdentityOperationsTest
+  version: 1.0.0
+  description: |
+    What the user store suite does not assert, over an in-memory store: an identifier that is
+    blank, holds a control character or ends in U+0085 is refused with ERR_INPUT_INVALID, a
+    cursor no listing returned is ERR_IDENTITY_CURSOR_INVALID, and a minted subject is `usr_`
+    and 22 base-62 characters, never shared between users.
+imports: { Identity: ../, Crypto: ../../crypto, Assert: ../../assert }
+variables:
+  blank: { env: IDENTITY_TEST_BLANK, type: string, default: "  " }
+  override: { env: IDENTITY_TEST_OVERRIDE, type: string, default: "carol‮@example.com" }
+  nextLine: { env: IDENTITY_TEST_NEXT_LINE, type: string, default: "carol@example.com\u0085" }
+targets:
+  - !ref test
+---
+kind: Identity.MemoryUserStore
+metadata: { name: users }
+---
+kind: Identity.CreateUser
+metadata: { name: createUser }
+store: !ref users
+hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt, parameters: { bcrypt: { cost: 4 } } }
+---
+kind: Identity.ListUsers
+metadata: { name: listUsers }
+store: !ref users
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: alice, invoke: !ref createUser, inputs: { identifier: alice@example.com } }
+  - { name: bob, invoke: !ref createUser, inputs: { identifier: bob@example.com } }
+  - name: blankAttempt
+    try:
+      - { name: blankTry, invoke: !ref createUser, inputs: { identifier: !cel "variables.blank + ''" } }
+      - { name: blankUnreachable, value: no error }
+    catch:
+      - { name: blank, value: !cel "error.code" }
+  - name: overrideAttempt
+    try:
+      - { name: overrideTry, invoke: !ref createUser, inputs: { identifier: !cel "variables.override + ''" } }
+      - { name: overrideUnreachable, value: no error }
+    catch:
+      - { name: override, value: !cel "error.code" }
+  - name: nextLineAttempt
+    try:
+      - { name: nextLineTry, invoke: !ref createUser, inputs: { identifier: !cel "variables.nextLine + ''" } }
+      - { name: nextLineUnreachable, value: no error }
+    catch:
+      - { name: nextLine, value: !cel "error.code" }
+  - name: forgedCursorAttempt
+    try:
+      - { name: forgedCursorTry, invoke: !ref listUsers, inputs: { cursor: not-a-cursor } }
+      - { name: forgedCursorUnreachable, value: no error }
+    catch:
+      - { name: forgedCursor, value: !cel "error.code" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refusedIdentifiers: !cel "[steps.blank.result, steps.override.result, steps.nextLine.result]"
+        forgedCursor: !cel "steps.forgedCursor.result"
+        subjectsMinted: !cel "steps.alice.result.subject.matches('^usr_[0-9A-Za-z]{22}$') && steps.alice.result.subject != steps.bob.result.subject"
+      expected:
+        refusedIdentifiers: [ERR_INPUT_INVALID, ERR_INPUT_INVALID, ERR_INPUT_INVALID]
+        forgedCursor: ERR_IDENTITY_CURSOR_INVALID
+        subjectsMinted: true

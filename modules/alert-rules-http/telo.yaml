@@ -11,7 +11,7 @@ metadata:
     alerts, and manages rule groups saved at run time over HTTP: save with
     optimistic versioning, remove, enable and disable rules, read a rule's
     earlier versions and preview what a rule would have done.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 imports: { AlertRules: ../alert-rules, Http: ../http-server }
 exports: { kinds: [Api] }
 ---

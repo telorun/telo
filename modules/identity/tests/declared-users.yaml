@@ -3,10 +3,11 @@ metadata:
   name: IdentityDeclaredUsersTest
   version: 1.0.0
   description: |
-    `Identity.DeclaredUsers` with bcrypt hashes read from `secrets:`: the right
-    password answers the user as the principal (subject defaulting to the
-    identifier, roles, scopes and claims from the entry), a wrong password is
-    `mismatch` and an unknown identifier is `unknown`.
+    `Identity.PasswordVerifier` over `Identity.DeclaredUsers` with bcrypt hashes read
+    from `secrets:`: the right password answers the user as the principal (subject
+    defaulting to the identifier), a wrong password is `mismatch`, an unknown or invalid
+    identifier is `unknown`, and a differently cased or fullwidth spelling of a declared
+    identifier signs in.
 imports: { Identity: ../, Crypto: ../../crypto, Assert: ../../assert }
 secrets:
   aliceHash: { env: IDENTITY_TEST_ALICE_HASH, type: string, default: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy" }
@@ -14,39 +15,63 @@ secrets:
 targets:
   - !ref test
 ---
-kind: Crypto.PasswordHash
-metadata: { name: hasher }
-algorithm: bcrypt
-parameters: { bcrypt: { cost: 4 } }
+kind: Identity.PasswordVerifier
+metadata: { name: verifier }
+hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt, parameters: { bcrypt: { cost: 4 } } }
+lookups:
+  - kind: Identity.DeclaredUsers
+    users:
+      alice: { passwordHash: !cel "secrets.aliceHash", claims: { team: billing } }
+      bob: { passwordHash: !cel "secrets.bobHash", subject: user-bob }
 ---
-kind: Identity.DeclaredUsers
-metadata: { name: users }
-hasher: !ref hasher
-users:
-  alice:
-    passwordHash: !cel "secrets.aliceHash"
-    roles: [admin]
-    scopes: ["orders:read"]
-    claims: { team: billing }
-  bob:
-    passwordHash: !cel "secrets.bobHash"
-    subject: user-bob
+# A stronger hasher finds the declared hash weak and still signs the user in: declared users are never re-hashed.
+kind: Identity.PasswordVerifier
+metadata: { name: strongerVerifier }
+hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt, parameters: { bcrypt: { cost: 5 } } }
+lookups:
+  - kind: Identity.DeclaredUsers
+    users:
+      alice: { passwordHash: !cel "secrets.aliceHash" }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
 steps:
   - name: right
-    invoke: !ref users
+    invoke: !ref verifier
     inputs: { identifier: alice, password: alice-pass }
   - name: renamed
-    invoke: !ref users
+    invoke: !ref verifier
     inputs: { identifier: bob, password: bob-pass }
   - name: wrong
-    invoke: !ref users
+    invoke: !ref verifier
     inputs: { identifier: alice, password: nope }
   - name: unknown
-    invoke: !ref users
+    invoke: !ref verifier
     inputs: { identifier: mallory, password: alice-pass }
+  - name: blank
+    invoke: !ref verifier
+    inputs: { identifier: "  ", password: alice-pass }
+  - name: controlCharacter
+    invoke: !ref verifier
+    inputs: { identifier: "alice‮", password: alice-pass }
+  - name: upperCase
+    invoke: !ref verifier
+    inputs: { identifier: ALICE, password: alice-pass }
+  - name: fullwidth
+    invoke: !ref verifier
+    inputs: { identifier: ａｌｉｃｅ, password: alice-pass }
+  - name: padded
+    invoke: !ref verifier
+    inputs: { identifier: "  Alice ", password: alice-pass }
+  - name: inheritedName
+    invoke: !ref verifier
+    inputs: { identifier: constructor, password: alice-pass }
+  - name: prototypeName
+    invoke: !ref verifier
+    inputs: { identifier: __proto__, password: alice-pass }
+  - name: stronger
+    invoke: !ref strongerVerifier
+    inputs: { identifier: alice, password: alice-pass }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -55,6 +80,14 @@ steps:
         renamed: !cel "steps.renamed.result.?principal.subject.value()"
         wrong: !cel "steps.wrong.result"
         unknown: !cel "steps.unknown.result"
+        blank: !cel "steps.blank.result"
+        controlCharacter: !cel "steps.controlCharacter.result"
+        upperCase: !cel "steps.upperCase.result.?principal.subject.value()"
+        fullwidth: !cel "steps.fullwidth.result.?principal.subject.value()"
+        padded: !cel "steps.padded.result.?principal.subject.value()"
+        inheritedName: !cel "steps.inheritedName.result"
+        prototypeName: !cel "steps.prototypeName.result"
+        stronger: !cel "steps.stronger.result.?principal.subject.value()"
       expected:
         right:
           principal:
@@ -62,15 +95,23 @@ steps:
             issuer: null
             kind: user
             claims: { team: billing }
-            scopes: ["orders:read"]
-            roles: [admin]
+            scopes: []
+            roles: []
             permissions: []
             org: null
             amr: [pwd]
             acr: null
             sessionId: null
-            authenticatedAt: null
-            via: users
+            authenticatedAt: !cel "steps.right.result.?principal.authenticatedAt.value()"
+            via: verifier
         renamed: user-bob
         wrong: { refused: true, reason: mismatch }
         unknown: { refused: true, reason: unknown }
+        blank: { refused: true, reason: unknown }
+        controlCharacter: { refused: true, reason: unknown }
+        upperCase: alice
+        fullwidth: alice
+        padded: alice
+        inheritedName: { refused: true, reason: unknown }
+        prototypeName: { refused: true, reason: unknown }
+        stronger: alice

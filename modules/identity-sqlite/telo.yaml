@@ -1,0 +1,88 @@
+kind: Telo.Library
+metadata:
+  name: IdentitySqlite
+  version: 0.0.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Security, Data]
+  description: >-
+    Stores sign-in users in a SQLite table beside the application's own data, so
+    every replica sees a user who signed up, was renamed, disabled or deleted, or
+    changed a password, at the next login. Users are created, read, listed with a
+    cursor, changed and deleted at run time, and an identifier is held by one user.
+requires: { telo: ">=unreleased" }
+imports: { Identity: { source: ../identity, reexport: true }, IdentitySql: ../identity-sql, Sqlite: ../sqlite }
+exports: { kinds: [UserTable, UserStore] }
+---
+# This kind must extend `Sqlite.Table` to be listed in a `Sqlite.Schema`, and a kind has one
+# parent, so no engine-neutral table kind exists.
+kind: Telo.Definition
+metadata:
+  name: UserTable
+  description: >-
+    The SQLite table a user store keeps its users in: one row per user. The
+    application names the table; its columns belong to the store and appear in no
+    contract. Created and migrated by the schema that lists it.
+extends: Sqlite.Table
+schema:
+  type: object
+  additionalProperties: false
+  required: [table]
+  examples:
+    - { table: users }
+  properties:
+    table:
+      title: Table
+      description: The physical table name.
+      type: string
+      pattern: "^[A-Za-z_][A-Za-z0-9_]*$"
+base:
+  table: !cel "self.table"
+  columns: {}
+  # `id` is the row's own UUIDv7 and never leaves the store. `identifier` and
+  # `subject` each carry the column's `unique` flag; the conflict-ignoring insert
+  # targets the `identifier` constraint. `claims` is JSON text.
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    subject: { type: text, nullable: false, unique: true }
+    identifier: { type: text, nullable: false, unique: true }
+    password_hash: { type: text }
+    claims: { type: text, nullable: false }
+    disabled_at: { type: text }
+    created_at: { type: text, nullable: false }
+    updated_at: { type: text, nullable: false }
+---
+kind: Telo.Definition
+metadata:
+  name: UserStore
+  description: >-
+    Users kept in a SQLite table on the application's connection. A create or
+    rename is refused when the identifier is held, a disable, delete or password
+    change is one statement, and a listing pages by cursor in identifier order, so
+    every change holds on every replica at the next login.
+extends: IdentitySql.UserStore
+controllers: [pkg:telo/local/js?path=./nodejs/identity-sqlite.mjs&local_path=./nodejs/src/index.ts#UserStore]
+# Narrows the three storage slots to this engine's own kinds.
+schema:
+  type: object
+  required: [connection, schema, table]
+  additionalProperties: false
+  examples:
+    - connection: !ref db
+      schema: !ref appSchema
+      table: !ref userTable
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's table lives on.
+      x-telo-ref: { kind: Sqlite.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: >-
+        The schema that lists the store's table, on the same connection. It
+        creates and migrates the table; the store issues no DDL.
+      x-telo-ref: { kind: Sqlite.Schema, use: dependency }
+    table:
+      title: Table
+      description: The table the users are stored in.
+      x-telo-ref: { kind: Self.UserTable, use: dependency }
