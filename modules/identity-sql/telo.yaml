@@ -1,0 +1,56 @@
+kind: Telo.Library
+metadata:
+  name: IdentitySql
+  version: 0.0.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Security, Data]
+  description: >-
+    Durable storage for sign-in users in a table of the application's own database,
+    shared by every replica: signing people up, finding them by identifier, listing,
+    renaming, disabling and deleting them, and changing or upgrading their password
+    hash, each in one statement, so a change holds on every replica at the next login.
+requires: { telo: ">=unreleased" }
+imports: { Sql: ../sql, Identity: ../identity }
+exports:
+  kinds: [UserStore]
+  # The controller every engine module re-exports under its own store kind, so the
+  # implementation is one module across engines.
+  code:
+    - specifier: "@telorun/identity-sql"
+      format: js
+      path: ./nodejs/identity-sql.mjs
+      source: ./nodejs/src/index.ts
+---
+# No engine-neutral table kind exists: an engine table kind must extend its engine's
+# Table with `base:` to be listed in that engine's Schema, and a kind has one parent.
+kind: Telo.Abstract
+metadata:
+  name: UserStore
+  description: >-
+    Users kept in a table of the application's own database, readable and writable
+    from every replica at once. One row per user; a create, rename, disable or password
+    change is one statement, so racing replicas answer the way a serial order would.
+    Nothing is cached.
+capability: Telo.Provider
+extends: Identity.UserStore
+schema:
+  type: object
+  required: [connection, schema, table]
+  properties:
+    connection:
+      title: Connection
+      description: The connection the store's table lives on.
+      x-telo-ref: { kind: Sql.Connection, use: dependency }
+    schema:
+      title: Schema
+      description: >-
+        The engine schema that lists the store's table. It creates and migrates
+        the table and renders its name; the store issues no DDL.
+      x-telo-ref: { kind: Sql.Schema, use: dependency }
+    table:
+      title: Table
+      description: >-
+        The store's table, declared with the engine module's own user table kind.
+        One table holds one store's users.
+      x-telo-ref: { kind: Sql.Table, use: dependency }

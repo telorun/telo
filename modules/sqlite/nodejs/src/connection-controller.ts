@@ -27,6 +27,11 @@ export const sqliteDialect: SqlDialect = {
   renderCurrentTimeMillis() {
     return "CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)";
   },
+  // The result codes either SQLite driver reports for a unique index or a primary key.
+  isUniqueViolation(err) {
+    const code = (err as { code?: unknown } | null | undefined)?.code;
+    return code === "SQLITE_CONSTRAINT_UNIQUE" || code === "SQLITE_CONSTRAINT_PRIMARYKEY";
+  },
 };
 
 class SqliteConnection extends SqlConnectionBase {

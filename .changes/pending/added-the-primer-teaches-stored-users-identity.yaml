@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: "The primer teaches stored users: `Identity.PasswordVerifier` over ordered
+  lookups, declared users first, a SQL user store per engine with its operations, and
+  identifiers compared in one normal form."

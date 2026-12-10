@@ -6,43 +6,91 @@ metadata:
   license: MIT
   categories: [Security]
   description: >-
-    Where an application's users come from. Holds the users written in a
-    manifest, each with a password hash, roles, scopes and claims, and checks a
-    presented identifier and password against them without the plaintext password
-    ever entering the application. An unknown identifier costs as much as a wrong
-    password, so the two cannot be told apart by timing.
-requires: { telo: ">=0.133.0" }
+    Where an application's users come from and how their passwords are checked.
+    Users are written in the manifest or kept in a store that signs people up,
+    lists them, renames them, disables them and changes or removes their
+    password. One verifier checks a user name and password against them in order
+    without the plaintext password entering the application, upgrades weak hashes
+    and gives an unknown user the cost of a wrong password.
+requires: { telo: ">=unreleased" }
 imports: { Auth: ../auth, Crypto: ../crypto }
-exports: { kinds: [DeclaredUsers] }
+exports:
+  kinds: [UserLookup, UserStore, DeclaredUsers, MemoryUserStore, PasswordVerifier, CreateUser, GetUser, ListUsers, UpdateUser, SetPassword, DeleteUser]
+  resources: [User]
+  # The lookup and store contract a backend implements; a store is recognised by
+  # its methods, never by having imported this.
+  code:
+    - specifier: "@telorun/identity"
+      format: js
+      path: ./nodejs/identity.mjs
+      source: ./nodejs/src/index.ts
 ---
-# Normative: docs/declared-users.md.
+# Normative: docs/*.md.
+kind: Telo.JsonSchema
+metadata:
+  name: User
+  description: >-
+    A stored user as it is reported: its subject, normalized identifier, claims,
+    when it was disabled, whether it has a password, and when it was created and
+    last changed. The password hash is never reported.
+schema:
+  type: object
+  additionalProperties: false
+  required: [subject, identifier, claims, disabledAt, hasPassword, createdAt, updatedAt]
+  properties:
+    subject: { description: "The user's stable identifier, `usr_` and 22 characters; never reused.", type: string }
+    identifier: { description: The identifier in normal form., type: string }
+    claims: { type: object, additionalProperties: true }
+    disabledAt: { description: When the user was disabled; null while it is not., anyOf: [{ x-telo-type: Telo.Timestamp }, { type: "null" }] }
+    hasPassword: { description: Whether the user has a password hash., type: boolean }
+    createdAt: { x-telo-type: Telo.Timestamp }
+    updatedAt: { x-telo-type: Telo.Timestamp }
+---
+kind: Telo.Abstract
+metadata:
+  name: UserLookup
+  description: >-
+    Finds a user by its normalized identifier and answers its subject, password
+    hash (or none), whether it is disabled and its claims, or that there is no such
+    user. Does nothing else.
+capability: Telo.Provider
+---
+kind: Telo.Abstract
+metadata:
+  name: UserStore
+  description: >-
+    Users kept in a store that can also be created, read, listed, changed and
+    deleted at run time, with the password hash set, removed or replaced only
+    while it is still the one that was verified. Answers lookups like any user
+    lookup.
+capability: Telo.Provider
+extends: Self.UserLookup
+---
 kind: Telo.Definition
 metadata:
   name: DeclaredUsers
   description: >-
     A fixed set of users written in the manifest by identifier, each with a
-    password hash and optional subject, roles, scopes and claims. Checks an
-    identifier and password and answers with the user as the caller, or a
-    refusal saying the identifier is unknown or the password wrong. An unknown
-    identifier costs as much time as a wrong password.
-capability: Telo.Invocable
-extends: Auth.PasswordVerifier
+    password hash and optional subject and claims. An identifier must already be in
+    normal form. A user is never disabled and its hash is never upgraded:
+    removing the entry revokes it.
+capability: Telo.Provider
+extends: Self.UserLookup
 controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#DeclaredUsersController]
 schema:
   type: object
   additionalProperties: false
-  required: [hasher, users]
+  required: [users]
   properties:
-    hasher:
-      title: Hasher
-      description: Verifies each password against its stored hash; its algorithm also sets the cost of the dummy check.
-      x-telo-ref: { kind: Crypto.PasswordHash, use: call }
     users:
       title: Users
-      description: The users by identifier. A hash is typically read from `secrets:`, so no password is written in the manifest.
+      description: >-
+        The users by identifier, which must be written in normal form (lower case, no
+        surrounding white space). A hash is typically read from `secrets:`, so no
+        password is written in the manifest.
       type: object
       minProperties: 1
-      propertyNames: { minLength: 1 }
+      propertyNames: { type: string, pattern: "^[^\\p{Cc}\\p{Cf}]*[^\\p{Cc}\\p{Cf}\\p{Z}][^\\p{Cc}\\p{Cf}]*$", maxLength: 256 }
       x-telo-eval: compile
       additionalProperties:
         type: object
@@ -59,6 +107,295 @@ schema:
             description: The caller's stable identifier; the user's identifier when omitted.
             type: string
             minLength: 1
-          roles: { description: Roles the user holds; none when omitted., type: array, items: { type: string } }
-          scopes: { description: Scopes the user is granted; none when omitted., type: array, items: { type: string } }
           claims: { description: Further claims carried on the principal; none when omitted., type: object, additionalProperties: true }
+  x-telo-resource-rules:
+    - in: /users
+      condition: !cel "Auth.normalizeIdentifier(key) == key"
+      code: IDENTITY_IDENTIFIER_NOT_NORMALIZED
+      message: !interpolate "identifier '${{ key }}' is not in normal form; write '${{ Auth.normalizeIdentifier(key) }}'"
+---
+kind: Telo.Definition
+metadata:
+  name: MemoryUserStore
+  description: >-
+    Users kept in memory, signed up, listed, changed and deleted at run time. They
+    live in one running process and are lost at exit, and each replica holds its own,
+    so it fits development, tests and single-instance applications.
+capability: Telo.Provider
+extends: Self.UserStore
+controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#MemoryUserStoreController]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: PasswordVerifier
+  description: >-
+    Checks an identifier and password against user lookups asked in order, the
+    first that knows the identifier deciding, and answers with the user as the
+    caller or a refusal saying the identifier is unknown, the password wrong or the
+    user disabled. Every attempt costs one hash verification. A lookup that cannot
+    be read fails the check.
+capability: Telo.Invocable
+extends: Auth.PasswordVerifier
+controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#PasswordVerifierController]
+throws:
+  codes:
+    ERR_IDENTITY_LOOKUP_UNAVAILABLE: { description: "A lookup that was asked could not be read; the cause is the lookup's own failure." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [lookups, hasher]
+  properties:
+    lookups:
+      title: Lookups
+      description: >-
+        Where users are looked up, in order: the first lookup that knows an identifier decides,
+        and a lookup after it is never asked. List declared users first, so they sign in while a
+        store is unavailable.
+      type: array
+      minItems: 1
+      items: { x-telo-ref: { kind: Self.UserLookup, use: dependency } }
+    hasher:
+      title: Hasher
+      description: Verifies each password against its stored hash and upgrades a weaker one; its algorithm also sets the cost of the dummy check.
+      x-telo-ref: { kind: Crypto.PasswordHash, use: call }
+---
+kind: Telo.Definition
+metadata:
+  name: CreateUser
+  description: >-
+    Creates a stored user from an identifier, an optional password and optional
+    claims, minting its subject. The identifier is stored in normal form. Refuses
+    an identifier the store already holds; a refused call writes nothing. Returns
+    the user, never its hash.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#CreateUserController]
+throws:
+  codes:
+    ERR_IDENTITY_IDENTIFIER_EXISTS: { description: "The store already holds that identifier, after normalizing it. Nothing changed." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, hasher]
+  properties:
+    store:
+      title: Store
+      description: The user store the operation reads or writes.
+      x-telo-ref: { kind: Self.UserStore, use: dependency }
+    hasher:
+      title: Hasher
+      description: Makes the password hash that is stored; the verifier's hasher verifies it, so both must read the same algorithm family.
+      x-telo-ref: { kind: Crypto.PasswordHash, use: call }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+        type: object
+        additionalProperties: false
+        required: [identifier]
+        properties:
+          identifier: { description: The identifier as typed; stored in normal form. At least one character that is not white space, no control or format character, 256 characters at most., type: string, pattern: "^[^\\p{Cc}\\p{Cf}]*[^\\p{Cc}\\p{Cf}\\p{Z}][^\\p{Cc}\\p{Cf}]*$", maxLength: 256 }
+          password: { description: The password; the user has none when omitted or null., type: [string, "null"], minLength: 1, x-telo-sensitive: true }
+          claims: { description: Claims carried on the principal; none when omitted., type: [object, "null"], additionalProperties: true }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref User
+---
+kind: Telo.Definition
+metadata:
+  name: GetUser
+  description: >-
+    Reads a stored user by its subject, without its password hash. Refuses a
+    subject the store does not hold.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#GetUserController]
+throws:
+  codes:
+    ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The user store the operation reads or writes.
+      x-telo-ref: { kind: Self.UserStore, use: dependency }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+        type: object
+        additionalProperties: false
+        required: [subject]
+        properties:
+          subject: { description: The user's subject, as a stored user reports it., type: string, minLength: 1 }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref User
+---
+kind: Telo.Definition
+metadata:
+  name: ListUsers
+  description: >-
+    Lists the stored users in identifier order, one page at a time with an opaque
+    cursor and a bounded default page size, without their password hashes.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#ListUsersController]
+throws:
+  codes:
+    ERR_IDENTITY_CURSOR_INVALID: { description: "The cursor was not returned by a listing of this store's users, or the store can no longer read it." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The user store the operation reads or writes.
+      x-telo-ref: { kind: Self.UserStore, use: dependency }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+        type: object
+        additionalProperties: false
+        properties:
+          limit: { description: "How many users at most, 1 to 1000; 100 when omitted.", type: [integer, "null"], minimum: 1, maximum: 1000 }
+          cursor: { description: The `next` of the previous page; null or omitted for the first., type: [string, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+        type: object
+        additionalProperties: false
+        required: [users, next]
+        properties:
+          users: { type: array, items: !ref User }
+          next: { description: The cursor of the next page; null when no more users exist., type: [string, "null"] }
+---
+kind: Telo.Definition
+metadata:
+  name: UpdateUser
+  description: >-
+    Changes a stored user: an omitted or null member is unchanged, the claims are
+    replaced whole and disabling sets the time once. A rename takes the normal form
+    and keeps the subject. Ends nothing already issued: sessions, API keys and tokens
+    stay valid; only future password logins are affected.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#UpdateUserController]
+throws:
+  codes:
+    ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
+    ERR_IDENTITY_IDENTIFIER_EXISTS: { description: "The store already holds that identifier, after normalizing it. Nothing changed." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The user store the operation reads or writes.
+      x-telo-ref: { kind: Self.UserStore, use: dependency }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+        type: object
+        additionalProperties: false
+        required: [subject]
+        properties:
+          subject: { description: The user's subject, as a stored user reports it., type: string, minLength: 1 }
+          identifier: { description: A new identifier as typed; stored in normal form., type: [string, "null"], pattern: "^[^\\p{Cc}\\p{Cf}]*[^\\p{Cc}\\p{Cf}\\p{Z}][^\\p{Cc}\\p{Cf}]*$", maxLength: 256 }
+          claims: { description: The claims, replacing the current ones whole., type: [object, "null"], additionalProperties: true }
+          disabled: { description: True disables the user, false enables it., type: [boolean, "null"] }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref User
+---
+kind: Telo.Definition
+metadata:
+  name: SetPassword
+  description: >-
+    Sets a stored user's password, or removes it with null, storing only a hash.
+    Refuses a subject the store does not hold. Ends nothing already issued:
+    sessions, API keys and tokens stay valid; only future password logins use the new
+    password.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#SetPasswordController]
+throws:
+  codes:
+    ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store, hasher]
+  properties:
+    store:
+      title: Store
+      description: The user store the operation reads or writes.
+      x-telo-ref: { kind: Self.UserStore, use: dependency }
+    hasher:
+      title: Hasher
+      description: Makes the password hash that is stored; the verifier's hasher verifies it, so both must read the same algorithm family.
+      x-telo-ref: { kind: Crypto.PasswordHash, use: call }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+        type: object
+        additionalProperties: false
+        required: [subject, password]
+        properties:
+          subject: { description: The user's subject, as a stored user reports it., type: string, minLength: 1 }
+          password: { description: The new password; null removes it, so the user cannot sign in with one., type: [string, "null"], minLength: 1, x-telo-sensitive: true }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    !ref User
+---
+kind: Telo.Definition
+metadata:
+  name: DeleteUser
+  description: >-
+    Deletes a stored user by its subject and answers whether one was deleted. Its
+    subject is never reused. Ends nothing already issued: sessions, API keys and
+    tokens stay valid; only future password logins are refused.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/src/index.ts#DeleteUserController]
+throws:
+  codes:
+    ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The user store the operation reads or writes.
+      x-telo-ref: { kind: Self.UserStore, use: dependency }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+        type: object
+        additionalProperties: false
+        required: [subject]
+        properties:
+          subject: { description: The user's subject, as a stored user reports it., type: string, minLength: 1 }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+        type: object
+        additionalProperties: false
+        required: [deleted]
+        properties:
+          deleted: { description: True when a user was deleted; false when none had the subject., type: boolean }

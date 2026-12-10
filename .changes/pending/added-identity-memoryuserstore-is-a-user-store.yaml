@@ -1,0 +1,5 @@
+units:
+  modules/identity: Added
+body: "Identity.MemoryUserStore is a user store held in memory: one process, lost at
+  exit, each replica holding its own users, for development, tests and single-instance
+  applications. identity runs the user store contract suite against it."

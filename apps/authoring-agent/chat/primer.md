@@ -1730,6 +1730,10 @@ so the rule runs per element and the squiggle lands on it; omit `in:` and the
 rule is about the resource as a whole. In scope: `self` (the resource), `this`
 (the element — a map entry's VALUE), `key` (its map key). `self` stays visible
 inside the loop, which is how an element correlates against the whole.
+`message` may be `!interpolate`, its holes reading the same bindings to name
+the offending value (`!interpolate "identifier '${{ key }}' is not lower case"`);
+the holes are checked like the condition and evaluated only on a violation, in
+both rule families.
 `reachable: { kind, use, through }` instead of `in:` iterates, as `this`, every
 declaration a reference of `kind` at a `use` slot names, walked from the
 resource through slots and step `invoke:` targets whose use is in `through`; a
@@ -3724,10 +3728,24 @@ before the body is parsed. A route of an `Http.Api` may override either key.
   `ApiKey.Issue` / `List` / `Rotate` / `Revoke`. A store that reclaims its own rows
   stays a `Telo.Provider` (its abstract's capability) and starts its sweep at its first
   call, not at boot.
-- **Basic over declared users.** `AuthBasic.Verifier { passwords }` over
-  `Identity.DeclaredUsers` (`Crypto.PasswordHash` hashes from `secrets:`), wrapped by
+- **Basic over declared users.** `AuthBasic.Verifier { passwords }` over an
+  `Identity.PasswordVerifier` (`hasher: Crypto.PasswordHash`, `lookups: [Identity.DeclaredUsers]`,
+  the users' hashes from `secrets:`; a user holds only `passwordHash`, `subject?`, `claims?`), wrapped by
   `Protection.PasswordThrottle` on a `RateLimit.Budget` to answer `throttled` after
   repeated failures.
+- **Users in the database.** An engine module (`IdentitySqlite` / `IdentityPostgres`, over the
+  shared `IdentitySql`): list its `UserTable { table }` in the engine `Schema` and declare a
+  `UserStore { connection, schema, table }`, put it in the verifier's `lookups` after any
+  declared lookup (the first lookup that knows an identifier decides). The six operations
+  `CreateUser` / `GetUser` / `ListUsers` / `UpdateUser` / `SetPassword` / `DeleteUser` and the
+  `User` shape are written under the ENGINE alias (import `identity` under another alias,
+  only for `PasswordVerifier` and `DeclaredUsers`); each names the `store`, and `CreateUser` /
+  `SetPassword` a `hasher`. An identifier is stored in normal form, so `Alice@Example.com` and
+  `alice@example.com` are one user (`ERR_IDENTITY_IDENTIFIER_EXISTS`, which a caller may catch
+  inside its own transaction and carry on). One table holds one store's users. Disabling,
+  deleting and `SetPassword` end no session or key already issued: follow with `Session.EndAll`.
+  `Identity.MemoryUserStore` (no fields) is the same store in memory: one process, lost at exit, each
+  replica holding its own users — for development, tests and single-instance applications.
 - **Throttling per client.** `authentication: { throttle: { budget, key? } }` (a
   `RateLimit.Budget`; `key` defaults to `request.ip`) reserves one attempt before a
   verifier runs or a body is read and settles it back on success, so it counts refused

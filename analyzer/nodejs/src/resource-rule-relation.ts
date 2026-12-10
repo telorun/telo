@@ -53,6 +53,7 @@ import { compareCodePoints, type FindingOrder, type Place } from "./finding-orde
 import { FALSE, type Condition, type ConditionSpace } from "./presence-condition.js";
 import { kindSatisfies } from "./validate-references.js";
 import { declarationAddress } from "./scope-members.js";
+import { declarerAtInstance } from "./declarer-instance.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -106,6 +107,9 @@ export interface ReferrerVerdict {
   readonly exercise?: { readonly key: string; readonly exercised: boolean; readonly violated: boolean };
   /** The rule's failure on this referrer. */
   readonly failure?: RuleReport;
+  /** A defect found beside a violation that stands — a message hole that
+   *  failed: reported once per rule, stopping nothing. */
+  readonly defect?: RuleReport;
 }
 
 /** The scope a rule reads declarations in. */
@@ -425,7 +429,8 @@ export function resourceRuleFindings(
       subject,
       group.rules,
       door.moduleNames(declarerIdentity),
-      door.functions(group.declarer),
+      // Its calls reach the instance of its module the resource reaches.
+      door.functions(declarerAtInstance(declarer, subject, door.rootModules, door.aliases, door.aliasesByModule)),
       binder,
       subjectKind,
       coReferrerGroups(door, group.declarer, ruleDef),
@@ -608,6 +613,7 @@ export class RuleReports {
         failure(found.failure, held, f);
       } else {
         claims.set(found.claim, space.or(claims.get(found.claim) ?? FALSE, held));
+        if (found.defect) failure(found.defect, held, f);
       }
     }
     for (const f of findings) {
@@ -679,7 +685,7 @@ export class RuleReports {
     this.claims.set(found.claim, true);
     // A rule that violated plainly ran, whatever its peer set held.
     exercise(found.exercise?.violated === true);
-    return [];
+    return found.defect ? this.failure(found.defect) : [];
   }
 
   private failure(found: RuleReport): AnalysisDiagnostic[] {

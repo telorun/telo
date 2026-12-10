@@ -3,7 +3,7 @@
   "version": "0.3.1",
   "license": "MIT",
   "private": true,
-  "description": "Telo identity module — manifest-declared users checked through a password hasher. Never published: the controllers ship inside the module artifact as a pkg:telo/local/js bundle.",
+  "description": "Telo identity module \u2014 users written in the manifest or kept in a store, and the password verifier over them. Never published: the controllers ship inside the module artifact as a pkg:telo/local/js bundle, and a store reaches the lookup and store contract through the module's exports.code specifier.",
   "type": "module",
   "exports": {
     ".": {
@@ -17,6 +17,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@telorun/auth": "workspace:*",
     "@telorun/sdk": "workspace:*",
     "@types/node": "^20.0.0",
     "esbuild": "catalog:",

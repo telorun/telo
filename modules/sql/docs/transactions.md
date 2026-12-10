@@ -157,6 +157,43 @@ routes:
         status: 409
 ```
 
+## Rolling back part of a transaction
+
+A nested `Sql.Transaction` joins the enclosing one flat: one commit, so a failure
+anywhere rolls everything back. A controller that must attempt a write and carry
+on when it fails — claiming a name and answering "taken" — cannot use that,
+because on PostgreSQL a failed statement aborts the whole transaction.
+
+For that, `@telorun/sql` offers two engine-neutral members, written in code, not
+manifests:
+
+- `SqlConnection.runInNestedTransaction(body, ctx?)` runs `body` in a savepoint
+  of the transaction open on this connection. When `body` fails, only the
+  savepoint is rolled back, the error is rethrown unchanged (a cancellation or a
+  durable suspension included), and the caller's transaction continues and can
+  still commit its other writes. With no transaction open it runs `body` in a
+  transaction of its own. `body` receives the same `bind` as `runInTransaction`.
+  A block holds the open transaction alone from its savepoint to its release,
+  so its rollback never discards anything else. Sibling blocks on one open
+  transaction run one at a time, in the order they were started. Every other
+  statement on that transaction — a sibling step's `Sql.Command` or
+  `Sql.Query`, a store's single-statement write, a nested `Sql.Transaction`
+  joining flat — runs wholly before or wholly after each block, never inside
+  its savepoint: a block waits for statements already running to finish, and a
+  statement started while blocks are queued or running waits behind every one
+  of them. Such statements are not ordered against each other, and while no
+  block is queued or running they wait for nothing. Inside a running block
+  nothing is ordered: its own statements, a block started inside it (which
+  nests at once) and blocks started concurrently inside it run as its body
+  issues them. If rolling back to the savepoint itself fails, the original
+  error is still the one thrown, with the rollback failure attached as its
+  `rollbackError` property (and logged at `error`).
+- `isUniqueViolation(connection, error)` reads a failure as a unique-index or
+  primary-key violation, as the connection's backend classifies it (its dialect
+  answers; PostgreSQL `23505`, SQLite `SQLITE_CONSTRAINT_UNIQUE` /
+  `SQLITE_CONSTRAINT_PRIMARYKEY`). It is false for any other failure, such as a
+  `NOT NULL` violation or a syntax error.
+
 ## Migrations
 
 A schema resource runs each pending migration in a transaction — every

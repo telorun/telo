@@ -79,6 +79,14 @@ There is deliberately no `this`: in a resource rule `this` is an *element* of a
 collection, and giving one word two meanings across the two families is how an
 author learns a rule vocabulary twice.
 
+A `message` may be written as `!interpolate`, its holes reading these bindings
+(`message: !interpolate "mounts '${{ self.metadata.name }}' without an openapi: block"`).
+It behaves as a resource rule's interpolated message does
+([A message naming the value](./resource-rules.md#a-message-naming-the-value-interpolate)):
+the holes are checked at the kind (`REFERRER_RULE_INVALID` at the rule's
+`message`), evaluated only on a violation, and a hole that fails is shown as
+written while its failure is reported once as a defect in the rule.
+
 ## `peers:` — the declarations listed beside me
 
 A rename marker is wrong only in relation to the *other* tables a schema

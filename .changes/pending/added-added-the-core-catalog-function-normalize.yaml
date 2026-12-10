@@ -1,0 +1,6 @@
+units:
+  cel: Added
+body: "Added the core catalog function `normalize(text, form)`: Unicode normalization to
+  `'NFC'`, `'NFD'`, `'NFKC'` or `'NFKD'`, in both the Node and Rust evaluators. A
+  literal form outside the four names is `CEL_INVALID_ARGUMENT` at check; a computed one
+  fails at evaluation."

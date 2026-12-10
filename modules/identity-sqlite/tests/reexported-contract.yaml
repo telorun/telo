@@ -1,0 +1,61 @@
+kind: Telo.Application
+metadata:
+  name: IdentitySqliteReexportedContract
+  version: 1.0.0
+  description: |
+    An application importing only this engine module, `identity`, `sqlite` and `crypto` writes
+    `CreateUser` under the engine's alias and signs the created user in through
+    `Identity.PasswordVerifier`; `identity` is imported only for the verifier.
+imports:
+  Users: ../
+  Identity: ../../identity
+  SQLite: ../../sqlite
+  Crypto: ../../crypto
+  Assert: ../../assert
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Users.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref userTable]
+---
+kind: Users.UserStore
+metadata: { name: users }
+connection: !ref db
+schema: !ref appSchema
+table: !ref userTable
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Identity.PasswordVerifier
+metadata: { name: verifier }
+hasher: !ref hasher
+lookups: [!ref users]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: created
+    invoke: { kind: Users.CreateUser, store: !ref users, hasher: !ref hasher }
+    inputs: { identifier: Ada@Example.com, password: correct horse battery }
+  - name: signIn
+    invoke: !ref verifier
+    inputs: { identifier: ada@example.com, password: correct horse battery }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.signIn.result.?principal.subject.value() == steps.created.result.subject"
+      expected: true

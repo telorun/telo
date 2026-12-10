@@ -1,3 +1,4 @@
+import { normalizeIdentifier } from "@telorun/auth";
 import { createHash } from "node:crypto";
 import {
   resolveInvocableDispatcher,
@@ -21,7 +22,7 @@ interface Reservation {
 
 /**
  * Protection.PasswordThrottle — counts failures only. Every attempt reserves one
- * unit under the identifier's digest; a success settles it back to nothing, so
+ * unit under the digest of the normalized identifier; a success settles it back to nothing, so
  * what stays spent is exactly the failed attempts of the window.
  */
 class PasswordThrottle implements ResourceInstance {
@@ -31,7 +32,7 @@ class PasswordThrottle implements ResourceInstance {
   ) {}
 
   async invoke(inputs: { identifier: string; password: string }, invokeCtx?: InvokeContext) {
-    const key = createHash("sha256").update(inputs.identifier, "utf8").digest("hex");
+    const key = createHash("sha256").update(normalizeIdentifier(inputs.identifier), "utf8").digest("hex");
     const reservation = (await this.budget({ op: "reserve", key, amount: 1 }, invokeCtx)) as Reservation;
     if (!reservation.allowed) return { refused: true as const, reason: "throttled" as const };
 

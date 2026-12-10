@@ -1,0 +1,56 @@
+kind: Telo.Application
+metadata:
+  name: IdentityStaticRefusalsTest
+  version: 1.0.0
+  description: |
+    A declared identifier not in normal form is refused at load as
+    RESOURCE_RULE_VIOLATED (rule IDENTITY_IDENTIFIER_NOT_NORMALIZED), by `telo check` and by
+    the run alike. A blank identifier is a schema violation, a
+    declared subject beginning `usr_` is accepted, and declared users in an operation's
+    `store` slot are REFERENCE_KIND_MISMATCH. Declared users in an imported library are
+    refused the same way, and the application running them anyway fails at creation with
+    ERR_IDENTITY_IDENTIFIER_NOT_NORMALIZED.
+imports: { Assert: ../../assert }
+targets:
+  - !ref notNormalized
+  - !ref blankIdentifier
+  - !ref subjectPrefix
+  - !ref declaredInStoreSlot
+  - !ref importedNotNormalized
+---
+kind: Assert.Manifest
+metadata: { name: notNormalized }
+source: ./__fixtures__/not-normalized.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "at 'users.Alice': identifier 'Alice' is not in normal form; write 'alice'"
+  runFails: RESOURCE_RULE_VIOLATED
+---
+kind: Assert.Manifest
+metadata: { name: blankIdentifier }
+source: ./__fixtures__/blank-identifier.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION }
+---
+kind: Assert.Manifest
+metadata: { name: subjectPrefix }
+source: ./__fixtures__/subject-prefix.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: declaredInStoreSlot }
+source: ./__fixtures__/declared-in-store-slot.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: importedNotNormalized }
+source: ./__fixtures__/imported-not-normalized.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "at 'users.Alice': identifier 'Alice' is not in normal form; write 'alice'"
+  runFails: ERR_IDENTITY_IDENTIFIER_NOT_NORMALIZED

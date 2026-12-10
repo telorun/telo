@@ -30,6 +30,10 @@ export interface SqlDialect {
    *  frozen at a transaction's start. Lets a consumer measure time on the
    *  database's one clock rather than on each host's. */
   renderCurrentTimeMillis(): string;
+
+  /** Reads a driver failure as a unique-index or primary-key violation, by the
+   *  code or message this engine's driver reports. False for any other failure. */
+  isUniqueViolation(err: unknown): boolean;
 }
 
 /** ANSI identifier quoting (`"name"`), for the dialects that follow the standard. */
@@ -91,6 +95,22 @@ export interface SqlConnection extends ResourceInstance {
    *  open executor on the zone entry the caller mints (via `ctx.withZone`).
    *  The executor stays private to this connection — the payload rule. */
   runInTransaction<T>(
+    body: (bind: (entry: ZoneEntry) => void) => Promise<T>,
+    ctx?: InvokeContext,
+  ): Promise<T>;
+
+  /**
+   * Run the body in a savepoint of the caller's open transaction on this
+   * connection, rolled back alone when the body fails (the error is rethrown and
+   * the transaction continues; a failed rollback is attached to it as
+   * `rollbackError`); with none open, in a transaction of its own. A block holds
+   * the open transaction alone from its savepoint to its release: sibling blocks
+   * run one at a time in start order, and every other statement on that
+   * transaction runs wholly before or after a running block, never inside its
+   * savepoint. Inside a running block nothing is ordered.
+   * `bind` is as in {@link runInTransaction}.
+   */
+  runInNestedTransaction<T>(
     body: (bind: (entry: ZoneEntry) => void) => Promise<T>,
     ctx?: InvokeContext,
   ): Promise<T>;

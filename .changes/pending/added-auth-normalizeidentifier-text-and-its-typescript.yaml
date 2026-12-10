@@ -1,0 +1,6 @@
+units:
+  modules/auth: Added
+body: "`Auth.normalizeIdentifier(text)` and its TypeScript twin `normalizeIdentifier`
+  (the `@telorun/auth` code specifier) give a user identifier one normal form: NFKC,
+  lower-case, NFKC, trim. Identifiers equal under it are one identifier to every
+  `Auth.PasswordVerifier`; the package is renamed `@telorun/auth`."

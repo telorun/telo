@@ -11,7 +11,7 @@ onto it from outside. The rule is checkable by grep: no file under `cel/nodejs` 
 schema-annotation key, nor a host type prefix. That is what keeps this package portable to another
 runtime and auditable as "it implements CEL".
 
-**The function catalog is the one thing that LOOKS like an exception and is not.** Telo's own 68
+**The function catalog is the one thing that LOOKS like an exception and is not.** Telo's own 69
 functions ship here, as data and implementations (below), and every one of their signatures is written
 over CEL's own types alone — `string`, `int`, `list`, `map`, `bytes`,
 `google.protobuf.Timestamp`. A value TYPE never appears in one: a port is typed as the host's own named
@@ -333,15 +333,15 @@ record for them — the engine's own answer, since cel-spec is silent about a me
 
 ## The function catalog: the dialect, registered as a host registers one
 
-**Telo's 68 functions are data plus implementations, and nothing about them is privileged.**
-`src/signatures/function-catalog.json` declares them (87 signatures, documented in
+**Telo's 69 functions are data plus implementations, and nothing about them is privileged.**
+`src/signatures/function-catalog.json` declares them (88 signatures, documented in
 `docs/signature-data.md`), `src/catalog-runtime.ts` is what each one does, keyed by the same dispatch
 key, and `registerFunctionCatalog(environment, { handlers })` registers them through the **public**
 `CelEnvironment.registerFunction` — literally the surface a host uses, so the catalog can be left out,
 replaced function by function, or removed by name, and no code path in the engine behaves differently
 for it. A default environment has no catalog: a consumer that wants the dialect asks for it.
 
-**Nothing in it is cel-spec's, declared once for the file** rather than 68 times. The counterpart of
+**Nothing in it is cel-spec's, declared once for the file** rather than 69 times. The counterpart of
 that is the rule the validator enforces: a catalog signature answering the same call as a standard
 one would **replace** it silently, so none may — and `string(timestamp)`, `string(duration)` and
 `int(timestamp)`, which the catalog carried while the language did not declare them, are deliberately
@@ -370,7 +370,7 @@ so a refusal over a VALUE — an unparseable specifier, a decimal count out of r
 zone, a pattern RE2 refuses — would otherwise fire only when the expression runs, which puts a defect
 the source states behind a run. A registration may carry a `checkArguments` guard
 (`LiteralArgumentCheck`), asked where the checker resolves the call and reported as
-`CEL_INVALID_ARGUMENT` naming the call as it was written; twelve catalog functions carry one, and each
+`CEL_INVALID_ARGUMENT` naming the call as it was written; thirteen catalog functions carry one, and each
 guard runs **the very code the evaluation runs**, so the static and dynamic answers cannot drift. An
 argument that is not a literal arrives as `undefined` and a guard skips it.
 

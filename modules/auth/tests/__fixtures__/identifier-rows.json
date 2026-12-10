@@ -1,0 +1,14 @@
+[
+  { "name": "ascii", "input": "Alice", "expected": "alice" },
+  { "name": "fullwidth letters", "input": "ＡＬＩＣＥ", "expected": "alice" },
+  { "name": "dotted capital I", "input": "İ", "expected": "i̇" },
+  { "name": "sharp s", "input": "Straße", "expected": "straße" },
+  { "name": "final sigma", "input": "ΟΔΟΣ", "expected": "οδος" },
+  { "name": "decomposed e acute", "input": "Café", "expected": "café" },
+  { "name": "leading spacing acute", "input": "´a", "expected": "́a" },
+  { "name": "leading small tilde", "input": "˜a", "expected": "̃a" },
+  { "name": "no-break space at the ends", "input": " alice ", "expected": "alice" },
+  { "name": "ideographic space at the ends", "input": "　alice　", "expected": "alice" },
+  { "name": "byte order mark at the ends", "input": "﻿alice﻿", "expected": "alice" },
+  { "name": "next line kept at the ends", "input": "\u0085alice\u0085", "expected": "\u0085alice\u0085" }
+]

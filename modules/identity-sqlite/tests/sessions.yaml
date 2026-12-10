@@ -1,0 +1,163 @@
+kind: Telo.Application
+metadata:
+  name: IdentitySqliteSessions
+  version: 1.0.0
+  description: |
+    Disabling a user ends nothing already issued: a session started by a password sign-in
+    keeps working until `Session.EndAll` runs for the subject, after which the cookie is refused,
+    and a new password sign-in answers `disabled`.
+imports:
+  Users: ../
+  Identity: ../../identity
+  AuthBasic: ../../auth-basic
+  Session: ../../session
+  KvStoreMemory: ../../kv-store-memory
+  Http: ../../http-server
+  HttpDispatch: ../../http-dispatch
+  HttpClient: ../../http-client
+  SQLite: ../../sqlite
+  Crypto: ../../crypto
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Users.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref userTable]
+---
+kind: Users.UserStore
+metadata: { name: users }
+connection: !ref db
+schema: !ref appSchema
+table: !ref userTable
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Identity.PasswordVerifier
+metadata: { name: passwords }
+hasher: !ref hasher
+lookups: [!ref users]
+---
+kind: Session.Sessions
+metadata: { name: sessions }
+store: { kind: KvStoreMemory.Store }
+name: web
+idleTimeout: 1800s
+absoluteLifetime: 43200s
+---
+kind: HttpDispatch.HostCookie
+metadata: { name: sessionCookie }
+name: session
+---
+kind: Session.Verifier
+metadata: { name: sessionVerifier }
+sessions: !ref sessions
+---
+kind: Http.Api
+metadata: { name: entry }
+catches:
+  - when: !cel "error.code in ['ERR_SESSION_CONTENDED', 'ERR_SESSION_STORE_UNAVAILABLE']"
+    status: 503
+  - when: !cel "error.code == 'ERR_SESSION_STORE_INCONSISTENT'"
+    status: 500
+routes:
+  - request: { path: /login, method: POST }
+    handler: { kind: Session.Start, sessions: !ref sessions }
+    inputs:
+      principal: !cel "request.principal"
+    returns:
+      - status: 204
+        cookies:
+          - cookie: !ref sessionCookie
+            value: !cel "result.token"
+            expires: !cel "result.cookieExpiresAt"
+---
+kind: Http.Api
+metadata: { name: app }
+routes:
+  - request: { path: /me, method: GET }
+    returns:
+      - status: 200
+        content: { application/json: { body: { subject: !cel "request.principal.subject" } } }
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /entry
+        mount: !ref entry
+        authentication:
+          verifiers:
+            - verifier: { kind: AuthBasic.Verifier, realm: Test, passwords: !ref passwords }
+              from: { kind: Http.FromBasic }
+      - path: /app
+        mount: !ref app
+        authentication:
+          verifiers:
+            - verifier: !ref sessionVerifier
+              from: { kind: Http.FromCookie, cookie: !ref sessionCookie, scheme: Session }
+targets:
+  - !ref server
+steps:
+  - name: ada
+    invoke: { kind: Users.CreateUser, store: !ref users, hasher: !ref hasher }
+    inputs: { identifier: ada@example.com, password: ada-password }
+  - name: login
+    invoke: !ref call
+    inputs: { url: /entry/login, method: POST, headers: { authorization: "Basic YWRhQGV4YW1wbGUuY29tOmFkYS1wYXNzd29yZA==" } }
+  - name: cookie
+    value: !cel "steps.login.result.headers['set-cookie'].split(';')[0]"
+  - name: disable
+    invoke: { kind: Users.UpdateUser, store: !ref users }
+    inputs: { subject: !cel "steps.ada.result.subject", disabled: true }
+  - name: stillSignedIn
+    invoke: !ref call
+    inputs: { url: /app/me, headers: { cookie: !cel "steps.cookie.result" } }
+  - name: endAll
+    invoke: { kind: Session.EndAll, sessions: !ref sessions }
+    inputs: { subject: !cel "steps.ada.result.subject", except: null }
+  - name: afterEndAll
+    invoke: !ref call
+    inputs: { url: /app/me, headers: { cookie: !cel "steps.cookie.result" } }
+  - name: newLogin
+    invoke: !ref passwords
+    inputs: { identifier: ada@example.com, password: ada-password }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        login: !cel "steps.login.result.status"
+        stillSignedIn: { status: !cel "steps.stillSignedIn.result.status", subject: !cel "steps.stillSignedIn.result.body.subject == steps.ada.result.subject" }
+        afterEndAll: !cel "steps.afterEndAll.result.status"
+        newLogin: !cel "steps.newLogin.result"
+      expected:
+        login: 204
+        stillSignedIn: { status: 200, subject: true }
+        afterEndAll: 401
+        newLogin: { refused: true, reason: disabled }

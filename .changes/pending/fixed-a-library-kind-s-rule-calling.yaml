@@ -1,0 +1,7 @@
+units:
+  analyzer: Fixed
+body: A library kind's rule calling a function through one of the library's own imports
+  (`Dep.fn(key)`) is evaluated for a consumer's resource in the instance of the library
+  that resource reaches. It used to fail with "unbound function" and report a
+  `RESOURCE_RULE_INVALID` warning whenever the imported module was loaded more than once
+  in the consumer's graph, leaving the violation unreported.

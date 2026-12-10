@@ -120,6 +120,7 @@ import {
 } from "./instantiable-kind.js";
 import { visitManifest, type ManifestVisitor } from "./manifest-visitor.js";
 import { declaringModuleScope, definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
+import { importAliasPath } from "./declarer-instance.js";
 import { isModuleKind } from "./module-kinds.js";
 import {
   declaringModuleKey,
@@ -961,42 +962,6 @@ function kindModuleInstance(
   if (kindModule === shapeModule || scope.resolveKind(within.kind)?.startsWith(`${kindModule}.`) !== true) return undefined;
   const path = importAliasPath(kindModule, shapeModule, aliasesByModule);
   return path ? [...importPathThrough(within, kindAlias), ...path] : undefined;
-}
-
-/** The one path of import aliases `from` reaches module `to` along; none when
- *  there is none, or several. Each module is visited once. */
-function importAliasPath(
-  from: string,
-  to: string,
-  aliasesByModule: ReadonlyMap<string, AliasResolver>,
-): string[] | undefined {
-  const AMBIGUOUS = null;
-  const memo = new Map<string, string[] | undefined | typeof AMBIGUOUS>();
-  const pathFrom = (module: string): string[] | undefined | typeof AMBIGUOUS => {
-    if (memo.has(module)) return memo.get(module);
-    // A module on the walk reaches nothing through itself.
-    memo.set(module, undefined);
-    const table = aliasesByModule.get(module);
-    let found: string[] | undefined | typeof AMBIGUOUS;
-    const direct = table?.aliasesFor(to).filter((alias) => alias !== "Self") ?? [];
-    if (direct.length > 0) found = direct.length === 1 ? [direct[0]!] : AMBIGUOUS;
-    else {
-      for (const alias of table?.knownAliases() ?? []) {
-        const next = table!.moduleForAlias(alias);
-        if (next === undefined || next === module) continue;
-        const rest = pathFrom(next);
-        if (rest === undefined) continue;
-        if (rest === AMBIGUOUS || found !== undefined) {
-          found = AMBIGUOUS;
-          break;
-        }
-        found = [alias, ...rest];
-      }
-    }
-    memo.set(module, found);
-    return found;
-  };
-  return pathFrom(from) ?? undefined;
 }
 
 /** The aliases among `candidates` `within` spells a reference to the shape
@@ -3702,7 +3667,7 @@ function bodySubjectFinding(
   const report = data.ruleReport as RuleReport | ReferrerVerdict | undefined;
   if (diagnostic.code === RESOURCE_RULE_REPORT) {
     if (report?.type !== "referrer") return undefined;
-    const { exercise: _exercise, failure: _failure, ...verdict } = report;
+    const { exercise: _exercise, failure: _failure, defect: _defect, ...verdict } = report;
     data.ruleReport = {
       ...verdict,
       claim: `${definitionKey}\0${verdict.claim}`,

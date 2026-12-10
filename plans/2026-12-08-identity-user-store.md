@@ -1,8 +1,8 @@
 ---
-status: draft
+status: done
 priority: high
 depends-on: [2026-12-08-rbac.md]
-packages: [modules/auth, modules/identity, modules/identity-sql, modules/identity-sqlite, modules/identity-postgres, modules/protection, modules/sql, modules/sqlite, modules/postgres, cel, templating, modules/auth-basic, modules/http-server, modules/alerting-http, modules/alerting-ui, modules/alert-rules-http, modules/alert-rules-ui, apps/authoring-agent, docs]
+packages: [analyzer, modules/auth, modules/identity, modules/identity-sql, modules/identity-sqlite, modules/identity-postgres, modules/protection, modules/sql, modules/sqlite, modules/postgres, modules/crud, cel, templating, modules/auth-basic, modules/http-server, modules/alerting-http, modules/alerting-ui, modules/alert-rules-http, modules/alert-rules-ui, apps/authoring-agent, docs]
 refinement: ready
 ---
 
@@ -24,6 +24,7 @@ None.
 - `Identity.UserLookup` — abstract provider: looks a user up by normalized identifier, answering subject, password hash (or none), disabled and claims, or that there is no such user.
 - `Identity.UserStore` — abstract, extends `Identity.UserLookup`: a lookup whose users can also be created, read, listed, changed and deleted.
 - `Identity.User` — shape of a reported user: `subject`, `identifier`, `claims`, `disabledAt`, `hasPassword`, `createdAt`, `updatedAt`. Never the hash.
+- `Identity.MemoryUserStore` — an `Identity.UserStore` held in the process's memory, empty at start; for development, tests and single-instance applications.
 - `Identity.PasswordVerifier` — an `Auth.PasswordVerifier` over `lookups` (ordered list of `Identity.UserLookup`) and `hasher` (`Crypto.PasswordHash`).
 - `Identity.CreateUser` — slots `store`, `hasher`; `{ identifier, password?, claims? }` → `Identity.User`.
 - `Identity.GetUser` — slot `store`; `{ subject }` → `Identity.User`.
@@ -45,6 +46,7 @@ None.
 - Stored subject format `usr_<22 base62>` — the subject of every stored user.
 - `ERR_IDENTITY_IDENTIFIER_EXISTS` — create or rename to an identifier the store already holds.
 - `ERR_IDENTITY_USER_NOT_FOUND` — no user with that subject.
+- `ERR_IDENTITY_CURSOR_INVALID` — `ListUsers`: the cursor was not returned by a listing of this store, or the store can no longer read it.
 - `ERR_IDENTITY_LOOKUP_UNAVAILABLE` — the verifier: a lookup it asked could not be read (original failure as `cause`).
 - `ERR_IDENTITY_STORE_UNAVAILABLE` — an operation: the store could not be read or written (original failure as `cause`).
 - `ERR_IDENTITY_STORE_INCONSISTENT` — the store answered something its contract rules out.
@@ -53,6 +55,7 @@ None.
 - `Identity.DeclaredUsers` — a `Telo.Provider` extending `Identity.UserLookup`, no longer a `Telo.Invocable` extending `Auth.PasswordVerifier`; keys must be in normal form.
 - `Auth.PasswordVerifier` — its contract states that identifiers equal under `Auth.normalizeIdentifier` are one identifier.
 - `Protection.PasswordThrottle` — keys its budget on the SHA-256 of `Auth.normalizeIdentifier(identifier)`, no longer of the raw identifier.
+- `x-telo-resource-rules` / `x-telo-referrer-rules` `message` — accepts `!interpolate`, its holes evaluated over the rule's bindings on a violation.
 
 **Removed**
 - `Identity.DeclaredUsers.hasher` — moves to `Identity.PasswordVerifier`.
@@ -60,7 +63,7 @@ None.
 
 ## Vocabulary
 
-`+1 −0`
+`+2 −0`
 
 - **CEL `normalize(text, form)`** (core catalog).
   - **Need:** `telo check` must refuse a declared user `Alice:` (or `ａｄｍｉｎ:`, or `"admin "`), who could never sign in because every presented identifier is normalized first. The rule is CEL over the `users` keys, and computing the normal form in CEL needs Unicode normalization.
@@ -73,6 +76,14 @@ None.
     - an OIDC `preferred_username` or an email from a provider, matched against a stored identifier by a `!cel` mapping;
     - a duplicate check in a step comparing a typed organization name with stored ones (`!sql` hole `${{ normalize(lower(inputs.name), 'NFKC') }}`), where a name pasted from a macOS document arrives decomposed.
   - **Editor:** no new work. VS Code's CEL completion already offers every global catalog function with its signatures and description, so `normalize` appears there once it is in the catalog. The `form` argument is a plain string literal with no completion of its four values.
+- **`!interpolate` on a rule's `message`** (`x-telo-resource-rules`, `x-telo-referrer-rules`) — a new shape an existing annotation accepts.
+  - **Need:** the refused `Alice:` must name the form to write (`write 'alice'`); a static message only says something is wrong, leaving `telo check` less actionable than the creation twin.
+  - **Existing vocabulary:** a static `message` cannot name per-violation data.
+  - **A module:** a rule's message is read by the analyzer, not by any module.
+  - **Widening an existing term:** this is the widening — the key `message` and the tag `!interpolate` keep their meanings (text with `${{ }}` holes, always a string), evaluated by the analyzer once per violation over the rule's bindings. A plain string keeps its meaning.
+  - **Replacing one:** a rule-level rename fix cannot be expressed in the one fix shape, which replaces the anchored value, not the key.
+  - **Future uses:** any rule whose message names what it found — a duplicate name naming the other holder, a column naming its table, a reference naming the kind it expected.
+  - **Editor:** the holes get completion, hover and colouring from the bindings reader the rule's condition already uses.
 
 ## Impact
 
@@ -97,7 +108,7 @@ This follows the `api-key` split. **Lookups and stores keep users and answer out
 - **Timing:** the one hash verification per login, a dummy one for an unknown identifier, is what hides whether an identifier exists. It holds for hashes at the hasher's configured parameters: after a parameter change, a wrong password for a user not yet re-hashed costs the old parameters until that user's next successful login, and the docs say so. Which lookup holds a user is not hidden: a declared login is faster than a stored one by one indexed read, and the docs say so.
 - **A user with no password hash** is verified against the dummy hash and answers `mismatch`.
 - **A disabled user** answers `disabled` only once the password matched, so `disabled` never confirms that an account exists to someone without its password.
-- **Re-hashing:** when `Crypto.PasswordHash` reports that a stored hash is weaker than the configured one and the user came from a store, the verifier replaces the hash with one conditional write. It writes only if the stored hash is still the one it verified, so a concurrent `SetPassword` wins. A disabled user is re-hashed too. A failed re-hash write never fails the login: it is logged with its cause and recorded on the login's span, the old hash stays, and the next login tries again. A declared user is never re-hashed.
+- **Re-hashing:** when `Crypto.PasswordHash` reports that a stored hash is weaker than the configured one and the user came from a store, the verifier replaces the hash with one conditional write. It writes only if the stored hash is still the one it verified, so a concurrent `SetPassword` wins. A disabled user is re-hashed too. A failed re-hash write never fails the login: it is logged as one warning with its cause and the subject, `event_name` `identity.password_rehash.failed`, correlated to the login's span by being written inside the login's dispatch, the old hash stays, and the next login tries again. A declared user is never re-hashed.
 - **The principal it answers:**
   - `subject` from the record, `issuer` null, `kind: user`;
   - `claims` from the record;
@@ -114,7 +125,7 @@ The form needs a function the core CEL catalog lacks. `normalize(text, form)` jo
 
 **An identifier is valid** when it holds at least one character that is not white space, no control (`Cc`) or format (`Cf`) character, and at most 256 characters. This is schema on the declared `users` keys and on the identifier inputs of `CreateUser` and `UpdateUser`, so an invalid one is `SCHEMA_VIOLATION` at check and `ERR_INPUT_INVALID` at a call.
 
-**Rule on `Identity.DeclaredUsers`:** an identifier that `Auth.normalizeIdentifier` would change is `IDENTITY_IDENTIFIER_NOT_NORMALIZED`, and the message names the normal form to write. Its twin `ERR_IDENTITY_IDENTIFIER_NOT_NORMALIZED` is raised when the resource is created, and the pair is pinned in `identity`'s tests.
+**Rule on `Identity.DeclaredUsers`:** an identifier that `Auth.normalizeIdentifier` would change is `RESOURCE_RULE_VIOLATED` with rule `IDENTITY_IDENTIFIER_NOT_NORMALIZED`, and the message, an `!interpolate` over the rule's `key`, names the normal form to write. A hole that fails at evaluation still reports the violation, its source shown in place of its value, and the rule defect once. Its twin `ERR_IDENTITY_IDENTIFIER_NOT_NORMALIZED` is raised when the resource is created, and the pair is pinned in `identity`'s tests.
 
 **A stored user's subject is minted:** `usr_` followed by base62 of 128 random bits. It is never the identifier and is never reused, so an identifier can be renamed without moving anything keyed by the subject, and a later user can never inherit an earlier one's grants. `usr_` is a naming convention, not a reservation: declared subjects are the operator's.
 
@@ -141,7 +152,7 @@ The six operations each name an `Identity.UserStore` through `store`. `CreateUse
 
 The author lists the table in the engine `Schema`; no module issues DDL. One table holds one store's users; a second population declares a second table.
 
-**Re-exports.** Each engine module imports `identity` directly beside `identity-sql` and lists by hand, in its `exports`, the six operations (each has a single `store` slot its `UserStore` fills) and the `Identity.User` shape. It does not re-export `Identity.PasswordVerifier` (`lookups` is a list) or `Identity.DeclaredUsers` (no slot the engine fills); an application configures those, so it imports `identity` for them. The `modules/CLAUDE.md` re-export rule is corrected to say a single-valued reference slot: a list's items do not count. These hand entries equal what the import-what-you-configure rule will compute, so its conversion changes nothing an application sees. `identity-sql` re-exports nothing.
+**Re-exports.** Each engine module imports `identity` with `reexport: true` beside `identity-sql`, which brings the six operations (each has a single `store` slot its `UserStore` fills) and the `Identity.User` shape under the engine's alias. It does not bring `Identity.PasswordVerifier` (`lookups` is a list) or `Identity.DeclaredUsers` (no slot the engine fills); an application configures those, so it imports `identity` for them. The `modules/CLAUDE.md` re-export rule is corrected to say a single-valued reference slot: a list's items do not count. `identity-sql` re-exports nothing.
 
 **The table**
 - **Columns:** an internal UUIDv7 key; `subject`; `identifier`; `password_hash` (nullable); `claims` (JSON text); `disabled_at`, `created_at` and `updated_at`, written on the database's clock.
@@ -513,7 +524,7 @@ mounts:
 
 ```console
 $ telo check ./telo.yaml
-telo.yaml:42:21  error  Identity.DeclaredUsers: identifier 'Alice' is not in normal form; write 'alice'  IDENTITY_IDENTIFIER_NOT_NORMALIZED
+telo.yaml:42:21  error  Identity.DeclaredUsers/<name> at 'users.Alice': identifier 'Alice' is not in normal form; write 'alice'  RESOURCE_RULE_VIOLATED
 ```
 
 ### Existing manifests

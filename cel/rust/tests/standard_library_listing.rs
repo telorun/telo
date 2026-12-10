@@ -1,6 +1,6 @@
 //! The standard library as an environment lists it: every function `definitions()`
 //! answers by default (207) and with optional types (214), field for field, and every
-//! constant — and with the function catalog beside it, 301 with optional types and 294
+//! constant — and with the function catalog beside it, 302 with optional types and 295
 //! without.
 //!
 //! No Node test file is the twin of this one. Every row is the Node build's
@@ -316,7 +316,7 @@ type ListingRow = (
     Option<&'static str>,
 );
 
-const NODE_CATALOG_LISTING: [ListingRow; 301] = [
+const NODE_CATALOG_LISTING: [ListingRow; 302] = [
     ("!", "!(bool): bool", None, &["bool"], "bool", true, false, Some("standard-library"), None),
     ("!=", "!=(optional<A>, optional<A>): bool", None, &["optional<A>", "optional<A>"], "bool", true, false, Some("standard-library"), None),
     ("!=", "!=(int, int): bool", None, &["int", "int"], "bool", true, false, Some("standard-library"), None),
@@ -521,6 +521,7 @@ const NODE_CATALOG_LISTING: [ListingRow; 301] = [
     ("md5", "md5(string): string", None, &["string"], "string", true, true, Some("function-catalog"), Some("MD5 hash, hex-encoded.")),
     ("merge", "merge(map<dyn, dyn>, map<dyn, dyn>): map<dyn, dyn>", None, &["map<dyn, dyn>", "map<dyn, dyn>"], "map<dyn, dyn>", true, false, Some("function-catalog"), Some("Combine two maps, with the right-hand map winning on a shared key. Use it to add to a map rather than replace it — `merge(defaults, overrides)`.")),
     ("min", "min(list<dyn>): dyn", None, &["list<dyn>"], "dyn", true, false, Some("function-catalog"), Some("Smallest element (by numeric value); null for an empty list.")),
+    ("normalize", "normalize(string, string): string", None, &["string", "string"], "string", true, false, Some("function-catalog"), Some("Unicode-normalize a string to NFC, NFD, NFKC or NFKD.")),
     ("now", "now(): google.protobuf.Timestamp", None, &[], "google.protobuf.Timestamp", false, false, Some("function-catalog"), Some("Current instant as a native timestamp, for comparison and duration arithmetic.")),
     ("nowIso", "nowIso(): string", None, &[], "string", false, false, Some("function-catalog"), Some("Current time as ISO-8601; UTC by default, or in the given IANA timezone.")),
     ("nowIso", "nowIso(string): string", None, &["string"], "string", false, false, Some("function-catalog"), Some("Current time as ISO-8601; UTC by default, or in the given IANA timezone.")),
@@ -645,10 +646,10 @@ fn lists_the_library_and_the_catalog_together_as_node_does() {
     };
     let expected: Vec<FunctionDefinition> = NODE_CATALOG_LISTING.iter().map(listed_with_catalog).collect();
     assert_eq!(with_catalog(true), expected);
-    assert_eq!(expected.len(), 301);
+    assert_eq!(expected.len(), 302);
     let optional_only: Vec<&str> = NODE_FUNCTIONS.iter().filter(|row| row.0).map(|row| row.2).collect();
     let without: Vec<FunctionDefinition> =
         expected.into_iter().filter(|row| !optional_only.contains(&row.signature.as_str())).collect();
     assert_eq!(with_catalog(false), without);
-    assert_eq!(without.len(), 294);
+    assert_eq!(without.len(), 295);
 }

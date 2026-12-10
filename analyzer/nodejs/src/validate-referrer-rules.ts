@@ -59,9 +59,13 @@ import {
   conditionRefused,
   conditionRefusals,
   exhaustedRuleBudget,
+  messageCallRefusals,
+  messageRefusals,
+  readRuleMessage,
   ruleCostBudget,
   untaggedConditionFix,
 } from "./rule-condition.js";
+import { messageFailureText, renderRuleMessage, type RuleMessageFailure } from "./rule-message.js";
 import { failedOnRefusedData, typedElementAt, type DeclarationTyping, type RuleRoot } from "./rule-failing-read.js";
 import type { DiagnosticFix } from "./types.js";
 import { ruleIdentity } from "./rule-inheritance.js";
@@ -88,7 +92,14 @@ export interface Referrer {
 
 /** One rule's verdict on one referrer. */
 export type ReferrerRuleFinding =
-  | { kind: "violation"; rule: ReferrerRule; referrer: Referrer; message: string }
+  | {
+      kind: "violation";
+      rule: ReferrerRule;
+      referrer: Referrer;
+      message: string;
+      /** A hole of the message that failed: shown as written in `message`. */
+      messageFailure?: RuleMessageFailure;
+    }
   | { kind: "skipped"; rule: ReferrerRule; referrer: Referrer; dynamic: DynamicLeaf }
   | { kind: "unbound"; rule: ReferrerRule; referrer: Referrer; failure: PeerBindingFailure }
   | { kind: "failed"; rule: ReferrerRule; referrer?: Referrer; reason: string }
@@ -223,12 +234,18 @@ export function validateReferrerRuleDeclarations(
         seen.set(key, index);
       }
     }
-    if (typeof entry.message !== "string" || entry.message.length === 0) {
+    const message = readRuleMessage(entry.message);
+    if (!message) {
       issue(
         `${at}.message`,
         "A rule needs a 'message' saying what the referrer must do — only the kind's author " +
-          "knows that, and the analyzer supplies only where and what.",
+          "knows that, and the analyzer supplies only where and what. Write it as text, or as " +
+          "!interpolate text whose holes read the rule's bindings.",
       );
+    } else if (message.interpolated) {
+      for (const refusal of messageRefusals(message.source, context.moduleNames, referrerRuleBindings(entry))) {
+        issue(`${at}.message`, refusal.message, refusal.fix);
+      }
     }
     if (entry.referrer !== undefined && typeof entry.referrer !== "string") {
       issue(
@@ -282,15 +299,15 @@ export function referrerRuleCallIssues(
   if (!Array.isArray(raw)) return [];
   const issues: ReferrerRuleIssue[] = [];
   raw.forEach((entry, index) => {
-    const condition = isObject(entry) ? celSourceOf(entry.condition) : undefined;
-    if (!condition) return;
-    for (const message of conditionCallRefusals(condition, moduleNames, flagsOf)) {
-      issues.push({
-        code: "REFERRER_RULE_INVALID",
-        manifest,
-        path: `schema.${REFERRER_RULES_ANNOTATION}[${index}].condition`,
-        message,
-      });
+    if (!isObject(entry)) return;
+    const at = `schema.${REFERRER_RULES_ANNOTATION}[${index}]`;
+    const condition = celSourceOf(entry.condition);
+    for (const message of condition ? conditionCallRefusals(condition, moduleNames, flagsOf) : []) {
+      issues.push({ code: "REFERRER_RULE_INVALID", manifest, path: `${at}.condition`, message });
+    }
+    const ruleMessage = readRuleMessage(entry.message);
+    for (const message of ruleMessage ? messageCallRefusals(ruleMessage, moduleNames, flagsOf) : []) {
+      issues.push({ code: "REFERRER_RULE_INVALID", manifest, path: `${at}.message`, message });
     }
   });
   return issues;
@@ -607,7 +624,15 @@ export function evaluateReferrerRuleAt(
     }
     return { kind: "failed", rule, referrer, reason: err instanceof Error ? err.message : String(err) };
   }
-  return held === true ? undefined : { kind: "violation", rule, referrer, message: rule.message };
+  if (held === true) return undefined;
+  const message = renderRuleMessage(rule.message, context.moduleNames, referrerRuleBindings(rule), scope, costBudget);
+  return {
+    kind: "violation",
+    rule,
+    referrer,
+    message: message.text,
+    ...(message.failure ? { messageFailure: message.failure } : {}),
+  };
 }
 
 /** The referrers the filter matches that reach `self` through `slot`, one per
@@ -741,6 +766,7 @@ export function reportReferrerRules(
         path: finding.referrer.path,
         rule: finding.rule.code,
       });
+      if (finding.messageFailure) out.push(defect(finding.rule, messageFailureText(finding.messageFailure), finding.referrer, ".message"));
       continue;
     }
     if (finding.kind === "skipped") {
@@ -782,38 +808,34 @@ export function reportReferrerRules(
       finding.kind === "failed"
         ? `failed to evaluate: ${finding.reason}. Guard an optional field with 'in' or '.?'.`
         : RULE_BUDGET_EXHAUSTED;
-    out.push({
+    // Once for the whole analysis, not per referrer.
+    out.push(defect(finding.rule, because, finding.referrer));
+  }
+
+  return out;
+
+  function defect(rule: ReferrerRule, because: string, referrer: Referrer | undefined, part = ""): ReferrerRuleDiagnostic {
+    return {
       code: "REFERRER_RULE_INVALID",
-      // Once for the whole analysis, not per referrer. An ERROR when this
-      // workspace declares the rule — the author can fix it — and a warning for
-      // a dependency's, where an error would block `telo check` on a line the
-      // consumer cannot change.
+      // An ERROR when this workspace declares the rule — the author can fix it —
+      // and a warning for a dependency's, where an error would block
+      // `telo check` on a line the consumer cannot change.
       severity: declarationIsOurs ? "error" : "warning",
       message:
-        `Referrer rule '${finding.rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
+        `Referrer rule '${rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
         "This is a defect in the rule, not in the manifest it ran against" +
-        (finding.referrer
-          ? ` (first seen at ${referrerOf(finding.referrer)} at ` +
-            `'${finding.referrer.path}')`
-          : "") +
+        (referrer ? ` (first seen at ${referrerOf(referrer)} at '${referrer.path}')` : "") +
         (declarationIsOurs ? "." : " — it is declared by a module this workspace does not own.") +
         " Reported once for this rule, however many referrers it fails on.",
       // The rule's own declaration site is a path in the DEFINITION; with no
       // definition in hand the referenced resource is the only node to name.
       // Where the declaring kind is a dependency's the caller re-anchors this at
       // the `imports:` entry that brought it in.
-      ...(definition
-        ? {
-            manifest: definition,
-            path: `schema.${REFERRER_RULES_ANNOTATION}[${finding.rule.index}]`,
-          }
-        : { manifest }),
-      rule: finding.rule.code,
+      ...(definition ? { manifest: definition, path: `schema.${REFERRER_RULES_ANNOTATION}[${rule.index}]${part}` } : { manifest }),
+      rule: rule.code,
       evaluationFailure: true,
-    });
+    };
   }
-
-  return out;
 }
 
 /** The report for a rule nothing ever exercised — here that means no resource of
