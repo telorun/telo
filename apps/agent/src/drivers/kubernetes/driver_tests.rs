@@ -785,6 +785,36 @@ fn agent_objects(world: &World, namespace: &str, kinds: &[Resource]) -> Vec<Stri
 }
 
 #[tokio::test]
+async fn a_kept_volume_whose_namespace_another_install_owns_fails_naming_both() {
+    let mut world = world(true).await;
+    let lock = world.lock.take().unwrap();
+    let foreign = json!({ "metadata": { "name": APPLICATIONS, "labels": { INSTALL_LABEL: "acme-app" } } });
+    world.fake.put(&Resource::namespaces(), None, foreign);
+    let local = LocalSet::new();
+    local
+        .run_until(async {
+            let (driver, context) = agent(&world, AGENT_IMAGE).await;
+            // Nothing runs, so its task only keeps the volume's claim.
+            let mut wanted = desired(1, None, false);
+            wanted.volumes = vec![volume(VolumeAccess::SingleWriter)];
+            take(&driver, &context, &wanted).await;
+            until("the volume refused", || driver.volume(VOLUME).is_some_and(|view| view.state == VolumeState::Failing)).await;
+            let outcome = driver.volume(VOLUME).unwrap().outcome.unwrap();
+            assert_eq!(outcome.code, "storage_unavailable");
+            let detail = outcome.detail.unwrap();
+            for named in [APPLICATIONS, "acme-app", "namespacePrefix"] {
+                assert!(detail.contains(named), "{named}: {detail}");
+            }
+            let kept = world.fake.object(&Resource::namespaces(), None, APPLICATIONS).unwrap();
+            assert_eq!(kept["metadata"]["labels"][INSTALL_LABEL], "acme-app");
+            assert!(world.fake.object(&Resource::persistent_volume_claims(), Some(APPLICATIONS), &super::objects::claim_name(VOLUME)).is_none());
+        })
+        .await;
+    drop(local);
+    tear_down(&world, lock, true).await;
+}
+
+#[tokio::test]
 async fn a_volume_is_a_claim_that_outlives_its_environment_and_a_teardown_without_purge() {
     let mut world = world(true).await;
     let lock = world.lock.take().unwrap();
