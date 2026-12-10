@@ -1,0 +1,5 @@
+units:
+  modules/auth: Added
+body: "`Auth.Policy`'s input contract requires only `principal` and `action`: an absent
+  `resource` is null and an absent `context` is `{}`, so a transport lets the author
+  write the other inputs."

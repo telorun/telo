@@ -2,6 +2,8 @@ import type { ManifestSource } from "@telorun/analyzer";
 import {
   TeloMethod,
   type CelCompletionParams,
+  type KnownValueItem,
+  type KnownValuesParams,
   type ViewModel,
   type ViewModelChangedParams,
 } from "@telorun/editor-protocol";
@@ -56,6 +58,9 @@ export interface LanguageSessionOptions {
   onDiagnostics(uri: string, diagnostics: Diagnostic[]): void;
   onMessage(type: 1 | 2 | 3 | 4, message: string, shown: boolean): void;
 }
+
+/** `telo/knownValues` for the module at `modulePath`. */
+export type KnownValuesFieldParams = Omit<KnownValuesParams, "owner"> & { modulePath: string };
 
 /** `telo/celCompletion` for the module at `modulePath`. */
 export type CelFieldCompletionParams = Omit<CelCompletionParams, "owner"> & { modulePath: string };
@@ -178,6 +183,12 @@ export class LanguageSession {
       owner: this.ownerOf(modulePath),
       ...(configuration ? { configuration } : {}),
     });
+  }
+
+  /** The values the engine lists for a form field (`telo/knownValues`). */
+  knownValues({ modulePath, ...field }: KnownValuesFieldParams): Promise<KnownValueItem[]> {
+    const params: KnownValuesParams = { owner: this.ownerOf(modulePath), ...field };
+    return this.bridge.sendRequest<KnownValueItem[]>(TeloMethod.knownValues, params);
   }
 
   /** Completion inside a CEL value typed into a form field; a `textEdit`

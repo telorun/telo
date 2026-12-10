@@ -17,6 +17,7 @@ import { detectContext, lookupRefSlot, navigateSchema } from "./detect-context.j
 import { familyIndexCompletions } from "./family-index.js";
 import { importSourceCompletions } from "./import-source.js";
 import { moduleFileCompletions, moduleFileEntry, narrowedNames } from "./module-file-completions.js";
+import { describeKnownValue, knownValuesOf } from "./known-value-offers.js";
 import { valueTagCompletions } from "./value-tag-completions.js";
 import { propKeyCompletions } from "./prop-keys.js";
 
@@ -166,19 +167,21 @@ function kindCompletions(
  */
 function valueSuggestions(
   registry: AnalysisRegistry | undefined,
+  analysis: ManifestAnalysis | undefined,
   docKind: string,
+  resource: { kind?: string; name?: string },
   yamlPath: string[],
+  concreteKeys: (string | number)[],
   replaceRange: ReplaceRange,
 ): CompletionResult[] {
   const kindSchema = registry?.effectiveKind(docKind)?.schema;
-  if (!registry || !kindSchema || yamlPath.length === 0) return [];
-  const field = navigateSchema(kindSchema, yamlPath, (from) =>
-    registry.resolveSchemaFrom(from, docKind),
-  );
-  if (!field) return [];
-  const closed = Array.isArray(field.enum) ? (field.enum as unknown[]) : undefined;
-  const values = closed ?? (Array.isArray(field.examples) ? (field.examples as unknown[]) : []);
-  return values
+  const field =
+    registry && kindSchema && yamlPath.length > 0
+      ? navigateSchema(kindSchema, yamlPath, (from) => registry.resolveSchemaFrom(from, docKind))
+      : undefined;
+  const closed = Array.isArray(field?.enum) ? (field!.enum as unknown[]) : undefined;
+  const values = closed ?? (Array.isArray(field?.examples) ? (field!.examples as unknown[]) : []);
+  const out: CompletionResult[] = values
     .filter((v) => v !== null && typeof v !== "object")
     .map((value) => ({
       label: String(value),
@@ -188,6 +191,21 @@ function valueSuggestions(
       // no suffix — the rule every other value completion here follows.
       replaceRange,
     }));
+  // The analyzer's known values: open like `examples`, since a computed value
+  // stays legal. A value the schema already lists is not offered twice.
+  const listed = new Set(out.map((o) => o.label));
+  for (const known of knownValuesOf(analysis, resource.kind, resource.name, concreteKeys)) {
+    if (listed.has(known.value)) continue;
+    listed.add(known.value);
+    out.push({
+      label: known.value,
+      kind: "enumMember",
+      detail: "known value",
+      documentation: describeKnownValue(known.description),
+      replaceRange,
+    });
+  }
+  return out;
 }
 
 /** The declarable roles of the analyzer's capability roster — exactly what the
@@ -235,7 +253,15 @@ export async function buildCompletions(
     );
   }
   if (ctx.type === "value-suggestions") {
-    return valueSuggestions(registry, ctx.docKind, ctx.yamlPath, ctx.replaceRange);
+    return valueSuggestions(
+      registry,
+      analysis,
+      ctx.docKind,
+      docIdentity(astDocs[ctx.docIndex]),
+      ctx.yamlPath,
+      ctx.concreteKeys,
+      ctx.replaceRange,
+    );
   }
   if (ctx.type === "cel") {
     return celCompletions(

@@ -1,0 +1,59 @@
+kind: Telo.Application
+metadata: { name: ActionTypos, version: 1.0.0 }
+imports: { Authz: ../../, Auth: ../../../auth, Http: ../../../http-server }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref server
+---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions: { notes.read: { description: Read every note }, notes.write: {} }
+---
+kind: Authz.RbacPolicy
+metadata: { name: inlineCatalog }
+permissions: { kind: Authz.Permissions, permissions: { notes.read: {}, notes.write: {} } }
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { reader: { permissions: [notes.read] } } }
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { alice: [reader] } }
+---
+kind: Authz.RbacPolicy
+metadata: { name: namedCatalog }
+permissions: !ref catalog
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { reader: { permissions: [notes.read] } } }
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { alice: [reader] } }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /inline, method: GET }
+    authorization: { policy: !ref inlineCatalog, inputs: { action: notes.raed } }
+    returns: [{ status: 204 }]
+  - request: { path: /named, method: GET }
+    authorization: { policy: !ref namedCatalog, inputs: { action: notes.wrte } }
+    returns: [{ status: 204 }]
+  - request: { path: /handler, method: GET }
+    inputs: { principal: !cel "request.principal" }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [principal]
+          properties:
+            principal: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+      steps:
+        - name: check
+          invoke: { kind: Authz.Authorize, policy: !ref namedCatalog }
+          inputs: { principal: !cel "inputs.principal", action: notes.raed }
+    returns: [{ status: 204 }]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /api
+    mount: !ref api

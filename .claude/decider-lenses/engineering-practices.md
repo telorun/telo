@@ -3,6 +3,7 @@
 **Applies to** whether to add a practice around the code — load tests, benchmarks, security and
 dependency scans, fuzzing, coverage gates, environments, dashboards, alerts, runbooks, scheduled
 jobs. Practices only: design is the other lenses', and analyzer diagnostics are product behaviour.
+Tests of stated behaviour at any level, e2e included, are not practices; the testing lens places them.
 The horizon test shapes the design so a practice can arrive later; it never admits the practice.
 
 ## Principles, in ranking order

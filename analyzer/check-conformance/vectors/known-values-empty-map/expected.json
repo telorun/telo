@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "VALUE_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Self.Choice (KnownEmptyApp.Choice)/choice: \"notes.raed\" is not a known value: the map it is checked against declares no names.",
+      "data": {
+        "resource": {
+          "kind": "Self.Choice",
+          "name": "choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "pick"
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 6
+        },
+        "end": {
+          "line": 15,
+          "character": 16
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [VALUE_UNKNOWN] Self.Choice (KnownEmptyApp.Choice)/choice: \"notes.raed\" is not a known value: the map it is checked against declares no names."
+}

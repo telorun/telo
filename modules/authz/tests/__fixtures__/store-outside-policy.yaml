@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata: { name: StoreOutsidePolicy, version: 1.0.0 }
+imports: { Authz: ../../, Stores: ./stores }
+---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions: { notes.read: {}, roles.manage: {} }
+---
+kind: Stores.Roles
+metadata: { name: listedRoles }
+permissions: !ref catalog
+---
+kind: Stores.Roles
+metadata: { name: otherRoles }
+permissions: !ref catalog
+---
+kind: Stores.Assignments
+metadata: { name: listedAssignments }
+---
+kind: Stores.Assignments
+metadata: { name: otherAssignments }
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref catalog
+roles: [!ref listedRoles]
+assignments: [!ref listedAssignments]
+---
+kind: Authz.CreateRole
+metadata: { name: createElsewhere }
+store: !ref otherRoles
+policy: !ref rbac
+---
+kind: Authz.UpdateRole
+metadata: { name: updateElsewhere }
+store: !ref otherRoles
+policy: !ref rbac
+---
+kind: Authz.Assign
+metadata: { name: assignElsewhere }
+store: !ref otherAssignments
+policy: !ref rbac

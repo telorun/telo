@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "VALUE_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Self.Flow (KnownStepApp.Flow)/flow: \"medium\" is not one of low, high.",
+      "data": {
+        "resource": {
+          "kind": "Self.Flow",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].inputs.action"
+      },
+      "range": {
+        "start": {
+          "line": 39,
+          "character": 22
+        },
+        "end": {
+          "line": 39,
+          "character": 28
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [VALUE_UNKNOWN] Self.Flow (KnownStepApp.Flow)/flow: \"medium\" is not one of low, high."
+}

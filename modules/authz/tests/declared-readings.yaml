@@ -1,0 +1,31 @@
+kind: Telo.Application
+metadata:
+  name: AuthzDeclaredReadingsTest
+  version: 1.0.0
+  description: |
+    A declared role lookup and a declared assignment lookup publish their configuration as
+    written, so a manifest reads a role's permissions and a subject's roles by name.
+imports: { Authz: ../, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Authz.DeclaredRoles
+metadata: { name: declaredRoles }
+roles: { editor: { permissions: [notes.read] } }
+---
+kind: Authz.DeclaredAssignments
+metadata: { name: declaredAssignments }
+issuer: https://login.test
+subjects: { alice: [editor] }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        permissions: !cel "resources.declaredRoles.roles.editor.permissions"
+        roles: !cel "resources.declaredAssignments.subjects.alice"
+        issuer: !cel "resources.declaredAssignments.issuer"
+      expected: { permissions: [notes.read], roles: [editor], issuer: https://login.test }

@@ -1,0 +1,117 @@
+kind: Telo.Application
+metadata:
+  name: AuthzReplica
+  version: 1.0.0
+  description: >-
+    One replica of a role administration API over a shared SQLite file: unauthenticated
+    `/admin` routes create a role and grant it through the replica's own stores, acting
+    as a declared owner. A test starts two on one file.
+imports:
+  Store: ../../..
+  Authz: ../../../../authz
+  SQLite: ../../../../sqlite
+  Http: ../../../../http-server
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+variables:
+  dbFile: { env: REPLICA_DB_FILE, type: string, x-telo-type: Telo.HostPath, default: ./.telo/authz-replica.db }
+targets:
+  - !ref appSchema
+  - !ref server
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: Store.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Store.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref assignmentTable, !ref roleTable]
+---
+kind: Store.Permissions
+metadata: { name: permissions }
+permissions: { notes.read: {}, roles.manage: {} }
+---
+kind: Store.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref appSchema
+table: !ref assignmentTable
+---
+kind: Store.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref appSchema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Store.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref permissions
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { owner: { permissions: [notes.read, roles.manage] } } }
+  - !ref roles
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { boss: [owner] } }
+  - !ref assignments
+---
+kind: Store.CreateRole
+metadata: { name: createRole }
+store: !ref roles
+policy: !ref rbac
+---
+kind: Store.Assign
+metadata: { name: assign }
+store: !ref assignments
+policy: !ref rbac
+---
+kind: Http.Api
+metadata: { name: admin }
+routes:
+  - request:
+      path: /role
+      method: POST
+      schema: { body: { type: object, required: [name], properties: { name: { type: string } } } }
+    handler: !ref createRole
+    inputs:
+      name: !cel "request.body.name"
+      permissions: [notes.read]
+      description: null
+      by: { issuer: null, subject: boss }
+    returns:
+      - status: 200
+        content: { application/json: { body: { name: !cel "result.name" } } }
+    catches:
+      - status: 500
+        content: { application/json: { body: { code: !cel "problem.code" } } }
+  - request:
+      path: /assign
+      method: POST
+      schema: { body: { type: object, required: [subject, role], properties: { subject: { type: string }, role: { type: string } } } }
+    handler: !ref assign
+    inputs:
+      issuer: null
+      subject: !cel "request.body.subject"
+      role: !cel "request.body.role"
+      by: { issuer: null, subject: boss }
+    returns:
+      - status: 200
+        content: { application/json: { body: { assigned: !cel "result.assigned" } } }
+    catches:
+      - status: 500
+        content: { application/json: { body: { code: !cel "problem.code" } } }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /admin
+    mount: !ref admin
+    authentication: { anonymous: allow }

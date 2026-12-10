@@ -1,0 +1,25 @@
+# What the SQLite stores refuse before the application runs: a table that is not the store's own
+# kind, and a role store whose permissions differ from the policy that lists it.
+kind: Telo.Application
+metadata:
+  name: AuthzSqliteStaticRefusals
+  version: 1.0.0
+  description: The SQLite role and assignment stores' refusals, as `telo check` reports them.
+imports: { Assert: ../../assert }
+targets:
+  - !ref plainTable
+  - !ref permissionsMismatch
+---
+kind: Assert.Manifest
+metadata: { name: plainTable }
+source: ./__fixtures__/plain-table.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: permissionsMismatch }
+source: ./__fixtures__/permissions-mismatch.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Store.RbacPolicy (Authz.RbacPolicy)/rbac at 'roles[0]': required by Store.RoleStore (AuthzSqlite.RoleStore) — reads a role store whose 'permissions' declare other names than this policy's" }

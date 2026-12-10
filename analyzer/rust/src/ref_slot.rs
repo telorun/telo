@@ -1,6 +1,7 @@
-//! The kinds a reference slot declares. A PARTIAL twin of `../../nodejs/src/ref-slot.ts`:
-//! `readRefSlot`'s kinds alone, read off the node and each `anyOf` / `oneOf` branch carrying an
-//! `x-telo-ref`; a slot's uses, inputs, contracts and value branches are read by nothing here.
+//! What a reference slot declares. A PARTIAL twin of `../../nodejs/src/ref-slot.ts`:
+//! `readRefSlot`'s kinds and its `inputs:` pointer, read off the node and each `anyOf` /
+//! `oneOf` branch carrying an `x-telo-ref`; a slot's uses, contracts and value branches are
+//! read by nothing here.
 
 use serde_json::Value;
 
@@ -50,6 +51,13 @@ pub fn ref_slot_kinds(node: &Value) -> Option<Vec<String>> {
     Some(kinds)
 }
 
+/// The argument map the slot's call pairs with its target, as its `inputs:` pointer writes it
+/// relative to the object enclosing the slot: the first carrier writing one, as Node's reader
+/// takes it.
+pub fn ref_slot_inputs(node: &Value) -> Option<&str> {
+    annotation_nodes(node).into_iter().find_map(|carrier| carrier[X_TELO_REF].get("inputs").and_then(Value::as_str))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,5 +69,12 @@ mod tests {
         assert_eq!(ref_slot_kinds(&node), Some(vec!["A.X".to_string(), "B.Y".to_string(), "C.Z".to_string()]));
         assert_eq!(ref_slot_kinds(&json!({ "x-telo-ref": { "use": "call" } })), Some(Vec::new()));
         assert_eq!(ref_slot_kinds(&json!({ "type": "object" })), None);
+    }
+
+    #[test]
+    fn reads_the_first_inputs_pointer_a_carrier_writes() {
+        let node = json!({ "x-telo-ref": "A.X", "anyOf": [{ "x-telo-ref": { "kind": "A.Y", "inputs": "/args" } }, { "x-telo-ref": { "inputs": "/other" } }] });
+        assert_eq!(ref_slot_inputs(&node), Some("/args"));
+        assert_eq!(ref_slot_inputs(&json!({ "x-telo-ref": { "kind": "A.X", "inputs": 3 } })), None);
     }
 }

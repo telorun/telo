@@ -1,14 +1,13 @@
 # Loop rules
 
-The rules of one build loop, shared by two skills: `architect` plans it (phases 1–3: recon, cards,
-the plan gate) and `implement-plan` executes it (phases 4–7 and the loop's end). Read this file once
-per session; a session that read it while planning does not read it again when it continues into
-`implement-plan`.
+The rules of one build loop: phases 1–2 (recon, cards) are *Planning* below, phase 3 is the plan
+gate, and `implement-plan` executes phases 4–7 and the loop's end. Read this file once per session.
 
 *You* are the loop's architect whichever skill you entered through. *A builder* is any of the three
 agents — `builder-lite`, `builder` or `builder-high` — chosen per card and per fix item (see *Which builder*). A
-section named here that this file does not hold is in one of the two skills. When `implement-plan`
-runs on a plan file, the invocation naming the plan stands where the plan gate's answer stands.
+section named here that this file does not hold is in `implement-plan`. When `implement-plan`
+runs on a plan file, the invocation naming the plan stands where the plan gate's answer stands;
+`backlog` says what stands there for a batch.
 
 ## Principles
 
@@ -52,6 +51,49 @@ more expensive one: a kind of a few hundred lines that lands thousands of lines 
 files has not delivered more, it has delivered something the user cannot review or commit. When a
 pre-existing defect genuinely blocks the feature, the card parks and `decider` settles how the
 feature lives with it; the loop does not fix the platform to unblock itself.
+
+## Planning
+
+**1. Recon.** Spawn `scout` (Haiku, read-only) per area the loop will touch. Ask for the
+files in play, the conventions that already exist there, and the risks — not for a solution.
+Read any module-level docs yourself; you are the one who must carry their rules, and
+`CLAUDE.md`'s, into every delegation. When a card's *design* is unsettled rather than merely unmapped,
+have `analyst` propose the options and `decider` decide before you commit a card to it.
+
+Then, before cutting any card, **run the feature's platform assumptions end to end** in your
+scratchpad, with kinds that exist today: the shape the feature will be written in (inline in a
+step, imported from a library, on the Rust kernel — whatever its natural use is) and the
+composition its motivating example needs. A defect found here costs one scratch run; found at a
+card's gate it costs the card.
+
+Recon will find things that are already broken. Record each as **pre-existing**, with what it
+blocks, and send it to `decider`: work within it, narrow the feature, or fix it as part of the
+queue. Its answer goes into the queue.
+
+**The planning checklist goes into the first `decider` call**, so the queue needs no separate
+review. The questions you put to `decider` always include:
+
+- scope: which parts of the design the request does not ask for — those are cut, not built;
+- boundaries: which package or module each piece lives in, and which way every new dependency
+  points;
+- generality: where the design reaches for a use-case shortcut that a generic primitive should
+  carry, and anything that would need a `JS.Script` where a kind belongs;
+- assumptions: what the design takes for granted about the platform that recon did not run.
+
+Whenever the design adds or changes a kind, a field, an export, a protocol method, a file format or
+a value an older release reads, they also include:
+
+- static analysis: what the analyzer checks for each piece of new surface, and where that check
+  lives;
+- both kernels: what the Rust kernel does with the change, and whether `cargo test --workspace`
+  can see it;
+- compatibility: what a manifest, module or package of the previous release does against this
+  one — the `requires:` floor, a migration — and how a command in this repo proves it;
+- release bookkeeping: which released units need a release fragment (`telo release add --unit <path> …`), and which
+  docs and the authoring-agent primer the change makes wrong;
+- verification: which acceptance the repo's suites cannot reach, and what proves it instead.
+
+**2. Cards.** Cut the queue as *Cards* says.
 
 ## The loop file
 

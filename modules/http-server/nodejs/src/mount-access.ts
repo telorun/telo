@@ -54,11 +54,11 @@ export interface AuthenticationSetting {
 
 export interface AuthorizationSetting {
   readonly policy: Dispatched;
-  /** `action` and `resource`, evaluated over the request with its principal. */
-  evaluate(request: FastifyRequest, principal: Readonly<Record<string, unknown>> | null): {
-    action: unknown;
-    resource: unknown;
-  };
+  /** The written `inputs`, evaluated over the request with its principal. */
+  evaluate(
+    request: FastifyRequest,
+    principal: Readonly<Record<string, unknown>> | null,
+  ): Record<string, unknown>;
 }
 
 /**
@@ -373,12 +373,13 @@ async function authorize(
   authorization: AuthorizationSetting,
   authenticated: Authenticated,
 ): Promise<void> {
-  const { action, resource } = authorization.evaluate(request, authenticated.principal);
+  const inputs = authorization.evaluate(request, authenticated.principal);
+  const { action, resource } = inputs;
   let decision: Record<string, unknown>;
   try {
     decision = (await dispatch(options, trace, authorization.policy, {
+      ...inputs,
       principal: authenticated.principal,
-      action,
       resource: resource ?? null,
       context: { method: request.method, path: request.url, host: request.host, ip: request.ip },
     })) as Record<string, unknown>;

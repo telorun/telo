@@ -1,11 +1,11 @@
 ---
 name: implement
-description: Run only when the user types /implement, or when the rust-parity skill hands over a slice file. Never invoke it yourself otherwise, whatever the task. Implements one task whose design is settled — named in the arguments, pointed at by the user, or just agreed in this conversation — with as many builders as it needs, one audit, one fix round, then /pr.
+description: Run only when the user types /implement, or when the rust-parity skill hands over a slice file. Never invoke it yourself otherwise, whatever the task. Implements one task whose design is settled — named in the arguments, pointed at by the user, or just agreed in this conversation — with as many builders as it needs, up to 3 rounds of audit and fixes (another only after a blocked audit), then /pr.
 argument-hint: a task, a path to one (a backlog entry, a plan section, an issue), or nothing for the design just agreed in this conversation
 ---
 
-Carry one settled task to a green pull request: builders build it, one `auditor` reviews it, one fix
-round answers the review, `/pr` lands it. Write no report files; briefs go in the builder's prompt.
+Carry one settled task to a green pull request: builders build it, up to 3 rounds of audit and
+fixes answer the review, `/pr` lands it. Write no report files; briefs go in the builder's prompt.
 
 ## 1. Settle the task
 
@@ -52,23 +52,29 @@ the earlier builders' *For the next builder* notes.
 - A `builder-lite` that escalates hands the part to a fresh `builder`.
 - A builder that stops on a blocker stops the build: report it, start no later part.
 
-## 3. Audit
+## 3–4. Rounds: audit, then fixes
 
-A fresh `auditor` reviews the whole working-tree diff against all the briefs. Audit even work you built
-yourself. A `green` verdict with no red builder check goes straight to step 5.
+At most 3 rounds. Each round:
 
-## 4. One fix round
+1. **Audit.** A fresh `auditor` reviews the whole working-tree diff against all the briefs, and
+   from round 2 on with the findings declined so far. Audit even work you built yourself. A
+   `green` verdict with no red builder check goes straight to step 5.
+2. **Fixes.** Fix every blocking finding and every red builder check. Judge each non-blocking
+   finding: fix it when it is a real defect or a real improvement within the task, otherwise
+   decline it with a one-line reason for the final message.
+3. **Next.** An audit that was not `blocked` makes this the last round: go to step 5. A `blocked`
+   audit starts the next round; after round 3 go to step 5 anyway, and the final message lists
+   the blocking findings round 3 fixed as not re-audited.
 
-Carry every blocking finding, every non-blocking defect and every red builder check. Do yourself
-what *Build it yourself* allows and any doc or comment replacement the auditor states in full. Group
-the rest by part, one fresh builder per part: `builder-lite` when every item states its fix,
-otherwise `builder`, `builder-high` only when an item reopens a `high` part's design; an item
-spanning parts goes to one `builder`.
+Do yourself what *Build it yourself* allows and any doc or comment replacement the auditor states
+in full. Group the rest by part, one fresh builder per part: `builder-lite` when every item states
+its fix, otherwise `builder`, `builder-high` only when an item reopens a `high` part's design; an
+item spanning parts goes to one `builder`.
 
 A finding that the settled design cannot work as written goes to `decider`; build its answer in
-this round and report it — stop for approval only when it overrules something the user explicitly
-asked for. A declined finding and every pre-existing defect go in the final message, never in the tree. No
-second round, no second audit, never two builders at once.
+the same round and report it — stop for approval only when it overrules something the user
+explicitly asked for. A declined finding and every pre-existing defect go in the final message,
+never in the tree. Never two builders at once.
 
 ## 5. Verify, then `/pr`
 
@@ -91,13 +97,13 @@ task. Nobody is there to ask, and these replace the steps they name:
   the gate commands that apply to it. Write the parts — brief, tier, status (`pending`, `done`,
   `unbuilt`) — into the slice file before the first builder starts, and each part's status and
   touched files as they change: the one exception to "write no report files". A slice file that
-  already lists parts is a resume: start at the first part neither `done` nor `unbuilt` (the audit
-  or fix round when every part is done), on the tree as it stands.
+  already lists parts is a resume: start at the first part neither `done` nor `unbuilt` (the rounds
+  when every part is done), on the tree as it stands.
 - **Step 2.** A builder that stops on a question or blocker gets `decider`'s answer in a fresh
   builder of its tier. The same part stopping a second time, or a stop no decision answers (a
   refused call, a tool or environment failure), leaves it `unbuilt` with the reason in the slice
   file; no later part starts.
-- **Steps 3–4** as written; the audit's verdict and the fix round's outcome go in the slice file.
+- **Steps 3–4** as written; each round's audit verdict and fixes go in the slice file.
 - **Step 5.** Re-run every part's quick checks, then return: never invoke `pr`, commit nothing.
   The final message is the verdict, green or red with the red output, each part's status, and the
   rest step 5's final message lists.

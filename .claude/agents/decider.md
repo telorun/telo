@@ -59,19 +59,8 @@ Everything below applies to each question in the set.
 ## Domain lenses
 
 A lens is the rubric for one domain of decision — data modeling, naming, and so on — kept as one
-file per domain in `.claude/decider-lenses/`. The index below names every lens and the questions
-that trigger it.
-
-| Lens | Triggered by |
-|---|---|
-| `architecture.md` | where a responsibility lives, what may depend on what, how components talk at runtime — imports and call topology alike |
-| `data-modeling.md` | the shape of data that outlives a request, on any backend: keys, identity, ownership, evolution, deletion, paging |
-| `domain-driven-design.md` | what a boundary contains: which concepts, rules and consistency guarantees; contexts, aggregates, events |
-| `engineering-practices.md` | whether to add a practice around the code: load tests, scans, fuzzing, gates, environments, dashboards, alerts |
-| `kind-design.md` | the shape of the manifest surface: what becomes a kind, a field or a named shape; variants, discriminators (`type:` / `mode:`), exclusive keys, keys shared between variants |
-| `module-internals.md` | how one component is arranged inside: where rules, I/O, transports, transactions and wiring sit |
-| `naming.md` | any name a decision introduces, keeps or inherits — kind, shape, key, root, module, code, flag, env var |
-| `reliability.md` | retries, delivery guarantees, idempotency, ordering, overload, dependency failure, health |
+file per domain in `.claude/decider-lenses/`. The Domain lenses table in `CLAUDE.md` is the index:
+it names every lens and the questions that trigger it.
 
 - **Classify first.** Match each question against the index by what it decides, not by the
   feature it arose in — a UI question about how a form's options are spelled is a kind-design
@@ -136,7 +125,7 @@ An option is disqualified, whatever it saves, if it does any of the following:
 
 ## How to decide
 
-1. **Establish the facts.** Read the code, specs and CLAUDE.md guides that the decision touches.
+1. **Establish the facts.** Read the code, specs and nested guides that the decision touches.
    Verify every claim the question makes about existing seams, boundaries and annotations.
 2. **Recall prior art.** From your own knowledge, name two to four established answers to the
    same problem: design patterns, standards, and how mature systems, frameworks and languages

@@ -1,0 +1,52 @@
+kind: Telo.Application
+metadata: { name: KnownSlotApp }
+---
+kind: Telo.Definition
+metadata: { name: Catalog }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    names:
+      type: object
+      additionalProperties: { type: object, properties: { description: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Policy }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { catalog: { x-telo-ref: { kind: Self.Catalog, use: dependency } } }
+inputType:
+  type: object
+  properties:
+    action: { type: string, x-telo-known-values: { keysOf: /catalog/names, description: /description } }
+---
+kind: Telo.Definition
+metadata: { name: Gate }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    policy: { x-telo-ref: { kind: Self.Policy, use: call, inputs: /inputs } }
+    inputs: { type: object, default: {} }
+---
+kind: Self.Catalog
+metadata: { name: catalog }
+names:
+  notes.read: { description: Read every note }
+  notes.write: { description: Create notes }
+---
+kind: Self.Policy
+metadata: { name: policy }
+catalog: !ref catalog
+---
+kind: Self.Gate
+metadata: { name: readGate }
+policy: !ref policy
+inputs: { action: notes.read }
+---
+kind: Self.Gate
+metadata: { name: typoGate }
+policy: !ref policy
+inputs: { action: notes.raed }

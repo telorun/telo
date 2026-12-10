@@ -1,0 +1,34 @@
+kind: Telo.Application
+metadata: { name: KnownDefaultApp }
+---
+kind: Telo.Definition
+metadata: { name: Defaulted }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    names: { type: object, additionalProperties: { type: object }, default: { low: {}, high: {} } }
+    pick: { type: string, x-telo-known-values: { keysOf: /names } }
+---
+kind: Telo.Definition
+metadata: { name: Undefaulted }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    names: { type: object, additionalProperties: { type: object } }
+    pick: { type: string, x-telo-known-values: { keysOf: /names } }
+---
+kind: Self.Defaulted
+metadata: { name: defaulted }
+pick: medium
+---
+# Nothing declares the names here, so nothing is refused; the misspelled
+# capability below refuses the run in both kernels.
+kind: Self.Undefaulted
+metadata: { name: undefaulted }
+pick: medium
+---
+kind: Telo.Definition
+metadata: { name: Unrun }
+capability: Telo.Invokable

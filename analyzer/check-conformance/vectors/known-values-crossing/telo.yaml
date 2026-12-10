@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata: { name: KnownCrossingApp }
+---
+kind: Telo.Definition
+metadata: { name: Catalog }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { names: { type: object, additionalProperties: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Pick }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    catalog: { x-telo-ref: { kind: Self.Catalog, use: dependency } }
+    choice: { type: string, x-telo-known-values: { keysOf: /catalog/names } }
+---
+kind: Self.Catalog
+metadata: { name: catalog }
+names: { notes.read: {}, notes.write: {} }
+---
+kind: Self.Pick
+metadata: { name: named }
+catalog: !ref catalog
+choice: notes.raed
+---
+kind: Self.Pick
+metadata: { name: inline }
+catalog: { kind: Self.Catalog, names: { low: {}, high: {} } }
+choice: medium

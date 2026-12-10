@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata: { name: KnownComputedApp }
+---
+kind: Telo.Definition
+metadata: { name: Choice }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    names: { type: object, additionalProperties: { type: object }, x-telo-eval: compile }
+    pick: { type: string, x-telo-eval: runtime, x-telo-known-values: { keysOf: /names } }
+---
+kind: Self.Choice
+metadata: { name: computedValue }
+names: { low: {}, high: {} }
+pick: !cel "'medium'"
+---
+kind: Self.Choice
+metadata: { name: computedMap }
+names: !cel "{'low': {}}"
+pick: medium
+---
+# Only the Node kernel evaluates an expression, so a misspelled capability
+# refuses the load in both kernels on that alone.
+kind: Telo.Definition
+metadata: { name: Unrun }
+capability: Telo.Invokable

@@ -1,17 +1,26 @@
 {
-  "name": "@telorun/authz-build",
+  "name": "@telorun/authz",
   "version": "0.3.1",
   "license": "MIT",
   "private": true,
-  "description": "Build-only package for the std/authz module's bundled controllers. Never published — they ship inside the module artifact as a pkg:telo/local/js bundle. This package exists to declare the dependencies esbuild inlines and to TYPE-CHECK the source, which esbuild does not do.",
+  "description": "Telo authz module — the policies and the lookup interfaces every store implements. Never published: the controllers ship inside the module artifact as a pkg:telo/local/js bundle, and a store reaches the lookup interfaces through the module's exports.code specifier.",
   "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.lib.json"
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@telorun/sdk": "workspace:*",
     "@types/node": "^20.0.0",
     "esbuild": "catalog:",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
   }
 }

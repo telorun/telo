@@ -37,8 +37,6 @@ After receiving the analyst's proposal, spawn the `reviewer` agent with this pro
 > 5. **Preserves performance** — does it introduce unnecessary overhead in the init loop, CEL evaluation, or resource resolution?
 > 6. **Preserves static analysis** — can manifests using this solution still be validated, reference-checked, and CEL type-checked without running the kernel?
 >
-> Read CLAUDE.md for architectural context about Telo's goals and design principles.
->
 > Structure your response as:
 > - **Verdict**: sound / has issues / fundamentally flawed
 > - **Issues found** (if any): list each with explanation of the architectural concern

@@ -1,5 +1,5 @@
 import { isSchemaFragment, manifestFragmentOf, readRefSlot } from "@telorun/analyzer";
-import { pointerToConcretePath } from "../../lib/concrete-path";
+import { pointerToConcretePath, pointerToKeys } from "../../lib/concrete-path";
 import { fieldPointer } from "../../lib/json-pointer";
 import { ArrayObjectField } from "./array-object-field";
 import { cn } from "@/lib/utils";
@@ -237,6 +237,8 @@ export function FieldControl({
   const items = itemField?.prop;
   const kind = inferType(prop);
   const address = addressPath ?? fieldPath;
+  const fieldPointerOf = fieldPointer(celTarget?.pointer ?? "", address);
+  const fieldConcretePath = pointerToConcretePath(fieldPointerOf);
   const onBlur = () => onFieldBlur?.(rootFieldName);
   const evalMode = getCelEvalMode(prop, rootCelEval);
 
@@ -514,6 +516,7 @@ export function FieldControl({
         kind={kind}
         onValueChange={onValueChange}
         onBlur={onBlur}
+        target={celTarget ? { ...celTarget, path: pointerToKeys(fieldPointerOf) } : undefined}
       />
     );
   }
@@ -545,7 +548,6 @@ export function FieldControl({
   // `!include-bytes` slot need not be CEL-eligible at all, and gating on eval
   // would leave a byte slot with no way to author it.
   // A field whose shape could not be read offers none: they follow its type.
-  const fieldConcretePath = pointerToConcretePath(fieldPointer(celTarget?.pointer ?? "", address));
   const tagOptions =
     problem && !isSchemaFragmentSlot(prop)
       ? []

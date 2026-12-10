@@ -207,6 +207,7 @@ import {
 import { retryForProblems } from "./retry-for-slot.js";
 import { pathParamsAnnotationProblems, pathParamsProblems } from "./path-params-slot.js";
 import { namespacePrefixProblems, XPATH_PREFIX_UNDECLARED } from "./namespaces-from-slot.js";
+import { renderValuePath } from "./value-schema-walk.js";
 import { PROPERTY_NAME_UNDECLARED, propertyNameFindings } from "./property-name-of.js";
 import { catchesForProblems } from "./catches-for-slot.js";
 import { raisesProblems } from "./raises-slot.js";
@@ -314,6 +315,15 @@ import {
 import { slotKindResolverOf, valueSchemaFromProblems } from "./validate-value-schema-location.js";
 import { readSourcesOf } from "./cel-access-chains.js";
 import { annotationDeclarationProblems } from "./annotation-declarations.js";
+import {
+  knownValueProblems,
+  knownValuesAnnotationProblems,
+  knownValuesAnnotationsIn,
+  knownValuesPlaces,
+  knownValuesHost,
+  VALUE_UNKNOWN,
+  type KindPointerReach,
+} from "./known-values.js";
 import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
 import type { StandIns } from "./stand-in-findings.js";
 
@@ -2528,6 +2538,52 @@ function fieldInstances(region: RelationRegion, kinds: ReadonlySet<string>, fiel
 }
 
 const ANNOTATED_DOCUMENTS: ReadonlySet<string> = new Set(["Telo.Definition", "Telo.Abstract", "Telo.JsonSchema"]);
+const CONTRACT_DOCUMENTS: ReadonlySet<string> = new Set(["Telo.Definition", "Telo.Abstract"]);
+
+/** An input contract written inline on a kind document — a schema, or a
+ *  `Telo.JsonSchema` written in place — and where it sits; a reference to a
+ *  named shape is that shape's own to judge. */
+function inlineContractSchema(value: unknown): { schema: Record<string, any>; at: (string | number)[] } | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value) || isResolvedReference(value)) return undefined;
+  const contract = value as Record<string, any>;
+  if (contract.kind === "Telo.JsonSchema") {
+    return contract.schema && typeof contract.schema === "object" && !Array.isArray(contract.schema)
+      ? { schema: contract.schema, at: ["inputType", "schema"] }
+      : undefined;
+  }
+  return { schema: contract, at: ["inputType"] };
+}
+
+/** How a known-values pointer is followed through the kind a kind document
+ *  declares: from its effective schema, across each reference slot into the
+ *  kinds the slot accepts, read in the document's module. */
+function kindPointerReach(
+  identity: DeclarationIdentity,
+  scope: Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule">,
+): KindPointerReach | undefined {
+  if (!CONTRACT_DOCUMENTS.has(identity.kind)) return undefined;
+  const module = identity.metadata.module as string | undefined;
+  const name = identity.metadata.name as string | undefined;
+  if (!module || !name) return undefined;
+  const definition = scope.defs.resolve(`${module}.${name}`);
+  const root = scope.defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
+  if (!root) return undefined;
+  const aliases = moduleAliasScope(identity.metadata, scope.aliases, scope.aliasesByModule);
+  return {
+    root,
+    slotSchemas: (kinds) => {
+      const schemas: Record<string, any>[] = [];
+      for (const kind of kinds) {
+        const schema = scope.defs.effectiveSchemaOf(scope.defs.resolve(aliases.resolveKind(kind) ?? kind)) as
+          | Record<string, any>
+          | undefined;
+        if (!schema) return undefined;
+        schemas.push(schema);
+      }
+      return schemas;
+    },
+  };
+}
 const TEMPLATE_DOCUMENTS: ReadonlySet<string> = new Set(["Telo.Definition"]);
 
 /** What each relation of a template definition's entry points reads beside
@@ -2915,6 +2971,46 @@ function declaredReads(
 function rootDefResolver(scope: Pick<RelationReaderScope, "defs" | "aliases">): DefResolver {
   const { defs, aliases } = scope;
   return importerDefResolver(defs, aliases);
+}
+
+const knownValuesReadsByRegistry = new WeakMap<DefinitionLookup, ReferentReads>();
+
+/**
+ * What a call's arguments read in the callee for the known values its input
+ * contract names: each annotation's pointer, crossing on from the callee. A
+ * contract this cannot read inline — a reference to a named shape — reads the
+ * callee whole, onward through every reference it holds.
+ */
+function knownValuesCalleeReads(scope: Pick<RelationReaderScope, "defs" | "aliases">): ReferentReads {
+  const known = knownValuesReadsByRegistry.get(scope.defs);
+  if (known) return known;
+  const resolveDef = rootDefResolver(scope);
+  const reads: ReferentReads = (referent): ReferentPlace[] => {
+    const own = referent.value.inputType;
+    const declared =
+      own !== undefined && own !== null
+        ? own
+        : referent.definition
+          ? effectiveContractField(referent.definition as ResourceDefinition, resolveDef, "inputType")
+          : undefined;
+    if (declared === undefined || declared === null) return [];
+    if (typeof declared !== "object" || Array.isArray(declared) || isResolvedReference(declared)) {
+      return [{ kind: "reference", keys: [], transitive: true, reads: () => [{ kind: "value", keys: [] }] }];
+    }
+    const contract = declared as Record<string, any>;
+    const schema = contract.kind === "Telo.JsonSchema" ? contract.schema : contract;
+    return knownValuesAnnotationsIn(schema, referent.shapeOf).flatMap(knownValuesPlaces);
+  };
+  knownValuesReadsByRegistry.set(scope.defs, reads);
+  return reads;
+}
+
+/** The known-values read a call makes of the callee `target` resolves to. */
+function knownValuesTarget(
+  target: RelationTarget | undefined,
+  scope: Pick<RelationReaderScope, "defs" | "aliases">,
+): RelationTarget[] {
+  return target ? [{ at: target.at, hop: "resolved", reads: knownValuesCalleeReads(scope), transitive: false }] : [];
 }
 
 const dispatchReadsByRegistry = new WeakMap<DefinitionLookup, Map<string, ReferentReads>>();
@@ -4322,7 +4418,11 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
     },
     reads: (instance, region, scope) => {
       const target = dispatchTarget(region.valueAt(instance.anchor), instance.anchor, "inputType", scope);
-      return { places: instance.related ?? [], scopes: true, ...(target ? { targets: [target] } : {}) };
+      return {
+        places: instance.related ?? [],
+        scopes: true,
+        ...(target ? { targets: [target, ...knownValuesTarget(target, scope)] } : {}),
+      };
     },
     judge: (instance, { identity, value, door }) => {
       const inputsKeys = instance.related?.[0];
@@ -4377,7 +4477,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       return {
         places: forwarded.inputs ? ownInputContractPlaces(region.identity, scope) : [],
         scopes: true,
-        ...(target ? { targets: [target] } : {}),
+        ...(target ? { targets: [target, ...knownValuesTarget(target, scope)] } : {}),
         ...(forwarded.steps.length > 0 ? { steps: forwarded.steps } : {}),
       };
     },
@@ -4533,11 +4633,26 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
   // A kind document's or a named shape's annotations, as declared — in the
   // entry's own modules.
   annotations: {
-    instances: (region) => fieldInstances(region, ANNOTATED_DOCUMENTS, ["schema"]),
+    instances: (region) => [
+      ...fieldInstances(region, ANNOTATED_DOCUMENTS, ["schema"]),
+      ...fieldInstances(region, CONTRACT_DOCUMENTS, ["inputType"]),
+    ],
     // By name it reads only the named shapes the schema names.
     reads: (instance) => ({ places: [], targets: [identityTarget(instance.anchor)] }),
-    judge: (_instance, { identity, value, door }) => {
+    judge: (instance, { identity, value, door }) => {
       if (!isEntryIdentity(identity, door.rootModules)) return [];
+      const reach = kindPointerReach(identity, door);
+      if (instance.anchor[0] === "inputType") {
+        // An input contract's annotations other than the known values are read
+        // by nothing here; those are held to the kind declaring the contract.
+        const inline = inlineContractSchema(value);
+        if (!inline) return [];
+        return asking((ask) =>
+          knownValuesAnnotationProblems(inline.schema, inline.at, ask.shape, reach).map((problem) =>
+            relationFindingAt(identity, "SCHEMA_VIOLATION", problem.message, problem.path),
+          ),
+        );
+      }
       return asking((ask) =>
         annotationDeclarationProblems(
           value,
@@ -4546,6 +4661,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
           (name) => environmentRefusal(name, moduleAliasScope(identity.metadata, door.aliases, door.aliasesByModule), door.defs),
           (schema) => ask.compare({ kind: "value", value: null, schema, shapes: "none" }).verdict !== "uncompiled",
           identity.kind !== "Telo.JsonSchema",
+          reach,
         ).map((problem) => relationFindingAt(identity, problem.code, problem.message, problem.path, problem.warning)),
       );
     },
@@ -6465,6 +6581,18 @@ function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: De
         source: SOURCE,
         message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
         data: { resource, filePath, path: problem.path },
+      });
+    }
+    // A literal against the map its known values are read from.
+    const knownHost = knownValuesHost(world.types, defs, aliases, world.aliasesByModule);
+    for (const problem of knownValueProblems(projected, m as Record<string, unknown>, m as Record<string, any>, knownHost)) {
+      const path = renderValuePath(problem.path);
+      push({
+        severity: DiagnosticSeverity.Error,
+        code: VALUE_UNKNOWN,
+        source: SOURCE,
+        message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
+        data: { resource, filePath, path },
       });
     }
     // A string naming a property of a schema computed from the resource.

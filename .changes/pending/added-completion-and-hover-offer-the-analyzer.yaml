@@ -1,0 +1,4 @@
+units:
+  packages/ide-support: Added
+body: Completion and hover offer the analyzer's known values at a field, each with its
+  description

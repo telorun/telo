@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "CAPABILITY_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Unrun': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Unrun"
+        },
+        "filePath": "telo.yaml",
+        "path": "capability"
+      },
+      "range": {
+        "start": {
+          "line": 33,
+          "character": 12
+        },
+        "end": {
+          "line": 33,
+          "character": 26
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "VALUE_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Self.Defaulted (KnownDefaultApp.Defaulted)/defaulted: \"medium\" is not one of low, high.",
+      "data": {
+        "resource": {
+          "kind": "Self.Defaulted",
+          "name": "defaulted"
+        },
+        "filePath": "telo.yaml",
+        "path": "pick"
+      },
+      "range": {
+        "start": {
+          "line": 23,
+          "character": 6
+        },
+        "end": {
+          "line": 23,
+          "character": 12
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [VALUE_UNKNOWN] Self.Defaulted (KnownDefaultApp.Defaulted)/defaulted: \"medium\" is not one of low, high.\n  [CAPABILITY_UNKNOWN] Telo.Definition 'Unrun': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type."
+}

@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata: { name: KnownFieldApp }
+---
+kind: Telo.Definition
+metadata: { name: Choice }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    names: { type: object, additionalProperties: { type: object } }
+    pick: { type: string, x-telo-known-values: { keysOf: /names } }
+---
+kind: Self.Choice
+metadata: { name: known }
+names: { beta: {}, "10": {}, alpha: {}, "2": {} }
+pick: alpha
+---
+kind: Self.Choice
+metadata: { name: unknown }
+names: { beta: {}, "10": {}, alpha: {}, "2": {} }
+pick: gamma

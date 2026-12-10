@@ -1,0 +1,31 @@
+kind: Telo.Application
+metadata: { name: AuthorizationInputsMissing, version: 1.0.0 }
+imports:
+  Http: ../../../..
+  Authz: ../../../../../authz
+ports: { http: { env: PORT, default: 0, protocol: http } }
+targets:
+  - !ref server
+---
+kind: Authz.CelPolicy
+metadata: { name: closed }
+rules:
+  - when: !cel "true"
+    allow: false
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /ping, method: GET }
+    returns:
+      - { status: 204 }
+---
+kind: Http.Server
+metadata: { name: server }
+listen:
+  port: !cel "ports.http"
+mounts:
+  - path: /
+    mount: !ref api
+    authentication: { anonymous: allow }
+    authorization: { policy: !ref closed, inputs: { resource: orders } }

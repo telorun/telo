@@ -1,0 +1,154 @@
+kind: Telo.Application
+metadata:
+  name: AuthzPostgresTransaction
+  version: 1.0.0
+  description: |
+    A role created and granted inside a transaction the caller continues is read back inside it and
+    kept at commit; a transaction that fails after creating a role leaves nothing, because every
+    write joins the transaction open on the store's connection.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Postgres: ../../../postgres
+  Store: ../..
+  Authz: ../../../authz
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Store.AssignmentTable
+metadata: { name: assignmentTable }
+table: role_assignments
+---
+kind: Store.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref assignmentTable, !ref roleTable]
+---
+kind: Store.Permissions
+metadata: { name: permissions }
+permissions: { notes.read: {}, roles.manage: {} }
+---
+kind: Store.AssignmentStore
+metadata: { name: assignments }
+connection: !ref db
+schema: !ref appSchema
+table: !ref assignmentTable
+---
+kind: Store.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref appSchema
+table: !ref roleTable
+permissions: !ref permissions
+---
+kind: Store.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref permissions
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { owner: { permissions: [notes.read, roles.manage] } } }
+  - !ref roles
+assignments:
+  - { kind: Authz.DeclaredAssignments, subjects: { ada: [owner] } }
+  - !ref assignments
+---
+kind: Store.CreateRole
+metadata: { name: createRole }
+store: !ref roles
+policy: !ref rbac
+---
+kind: Store.Assign
+metadata: { name: assign }
+store: !ref assignments
+policy: !ref rbac
+---
+kind: Store.GetRole
+metadata: { name: getRole }
+store: !ref roles
+---
+kind: Authz.GetEffectivePermissions
+metadata: { name: effective }
+policy: !ref rbac
+---
+kind: Postgres.Transaction
+metadata: { name: committed }
+connection: !ref db
+steps:
+  kind: Telo.Sequence
+  steps:
+    - name: created
+      invoke: !ref createRole
+      inputs: { name: kept, permissions: [notes.read], description: null, by: &ada { issuer: null, subject: ada } }
+    - name: readInside
+      invoke: !ref getRole
+      inputs: { name: kept }
+    - name: assigned
+      invoke: !ref assign
+      inputs: { issuer: null, subject: bob, role: kept, by: *ada }
+  outputs:
+    readInside: !cel "steps.readInside.result.name"
+    assigned: !cel "steps.assigned.result.assigned"
+---
+kind: Postgres.Transaction
+metadata: { name: rolledBack }
+connection: !ref db
+steps:
+  kind: Telo.Sequence
+  steps:
+    - name: created
+      invoke: !ref createRole
+      inputs: { name: gone, permissions: [notes.read], description: null, by: { issuer: null, subject: ada } }
+    - name: fails
+      invoke: !ref getRole
+      inputs: { name: never-created }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: commit
+    invoke: !ref committed
+  - name: afterCommit
+    invoke: !ref effective
+    inputs: { issuer: null, subject: bob }
+  - name: rollback
+    try:
+      - { name: rollbackTry, invoke: !ref rolledBack }
+      - { name: rollbackUnreachable, value: no error }
+    catch:
+      - { name: failed, value: !cel "error.code" }
+  - name: goneRole
+    try:
+      - { name: goneTry, invoke: !ref getRole, inputs: { name: gone } }
+      - { name: goneUnreachable, value: found }
+    catch:
+      - { name: absent, value: !cel "error.code" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        commit: !cel "steps.commit.result"
+        afterCommit: !cel "steps.afterCommit.result"
+        failed: !cel "steps.failed.result"
+        absent: !cel "steps.absent.result"
+      expected:
+        commit: { readInside: kept, assigned: true }
+        afterCommit: { roles: [kept], permissions: [notes.read] }
+        failed: ERR_AUTHZ_ROLE_NOT_FOUND
+        absent: ERR_AUTHZ_ROLE_NOT_FOUND

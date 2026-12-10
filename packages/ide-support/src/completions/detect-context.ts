@@ -71,6 +71,10 @@ export type CompletionCtx =
       docKind: string;
       /** Path from the document root to the field, so its schema can be found. */
       yamlPath: string[];
+      /** The same path with sequence indices kept, and the document it is in —
+       *  what the analyzer's known values are asked at. */
+      concreteKeys: (string | number)[];
+      docIndex: number;
       replaceRange: ReplaceRange;
     }
   | {
@@ -487,7 +491,14 @@ export function detectContext(
     }
 
     if (docKind) {
-      return { type: "value-suggestions", docKind, yamlPath: resolved.path, replaceRange };
+      return {
+        type: "value-suggestions",
+        docKind,
+        yamlPath: resolved.path,
+        concreteKeys: resolved.concreteKeys ?? [],
+        docIndex: resolved.docIndex,
+        replaceRange,
+      };
     }
 
     return undefined;

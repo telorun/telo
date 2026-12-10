@@ -35,6 +35,10 @@
       "params": "#/$defs/CelCompletionParams",
       "result": "#/$defs/CelCompletionResult"
     },
+    "telo/knownValues": {
+      "params": "#/$defs/KnownValuesParams",
+      "result": "#/$defs/KnownValuesResult"
+    },
     "telo/viewModelChanged": {
       "params": "#/$defs/ViewModelChangedParams"
     }
@@ -412,6 +416,68 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/CompletionItem"
+      }
+    },
+    "KnownValuesParams": {
+      "description": "`telo/knownValues`: the values the analyzer lists for a form field — the names a literal there is held to, each with its description. Open: a computed value stays legal.",
+      "type": "object",
+      "required": [
+        "owner",
+        "resource",
+        "path"
+      ],
+      "properties": {
+        "owner": {
+          "type": "string"
+        },
+        "resource": {
+          "description": "The resource the field belongs to.",
+          "type": "object",
+          "required": [
+            "kind",
+            "name"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        },
+        "path": {
+          "description": "The field's key path within the resource: a property or map key as a string, a list index as a number.",
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        }
+      }
+    },
+    "KnownValueItem": {
+      "type": "object",
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "value": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string",
+          "description": "The description as text; a `Text` is its source message, unformatted."
+        }
+      }
+    },
+    "KnownValuesResult": {
+      "description": "Empty when the field has none or the engine is not analysing `owner`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/KnownValueItem"
       }
     },
     "CompletionItem": {

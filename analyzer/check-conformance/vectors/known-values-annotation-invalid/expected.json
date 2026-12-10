@@ -1,0 +1,245 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'inputType.properties.action.x-telo-known-values: { keysOf: /missing }' names no property the declaration declares; point it at the map whose member names are the known values.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "inputType.properties.action.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 31,
+          "character": 61
+        },
+        "end": {
+          "line": 31,
+          "character": 81
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'schema.properties.acrossSlot.x-telo-known-values: { keysOf: /catalog/nope }' names no property the declaration declares; point it at the map whose member names are the known values.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.acrossSlot.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 27,
+          "character": 53
+        },
+        "end": {
+          "line": 27,
+          "character": 78
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'schema.properties.badDescription.x-telo-known-values' has a 'description' that is no JSON Pointer naming a member ('/description'). The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.badDescription.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 23,
+          "character": 57
+        },
+        "end": {
+          "line": 23,
+          "character": 101
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'schema.properties.emptyPointer.x-telo-known-values' has a 'keysOf' that is no JSON Pointer naming a member ('/names'). The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.emptyPointer.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 55
+        },
+        "end": {
+          "line": 20,
+          "character": 69
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'schema.properties.notObject.x-telo-known-values' must be an object. The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.notObject.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 22,
+          "character": 52
+        },
+        "end": {
+          "line": 22,
+          "character": 60
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'schema.properties.notPointer.x-telo-known-values' has a 'keysOf' that is no JSON Pointer naming a member ('/names'). The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.notPointer.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 53
+        },
+        "end": {
+          "line": 19,
+          "character": 70
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'schema.properties.otherKey.x-telo-known-values' declares 'values', which it does not take. The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.otherKey.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 51
+        },
+        "end": {
+          "line": 21,
+          "character": 82
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'schema.properties.scalar.x-telo-known-values: { keysOf: /label }' names a property that holds no map; point it at the map whose member names are the known values.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.scalar.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 49
+        },
+        "end": {
+          "line": 25,
+          "character": 67
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'schema.properties.slot.x-telo-known-values: { keysOf: /catalog }' names a reference slot, not a map; point it at the map inside the declaration it references ('/catalog/<field>').",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.slot.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 26,
+          "character": 47
+        },
+        "end": {
+          "line": 26,
+          "character": 67
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Choice: 'schema.properties.undeclared.x-telo-known-values: { keysOf: /missing }' names no property the declaration declares; point it at the map whose member names are the known values.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Choice"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.undeclared.x-telo-known-values"
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 53
+        },
+        "end": {
+          "line": 24,
+          "character": 73
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'schema.properties.notPointer.x-telo-known-values' has a 'keysOf' that is no JSON Pointer naming a member ('/names'). The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'schema.properties.emptyPointer.x-telo-known-values' has a 'keysOf' that is no JSON Pointer naming a member ('/names'). The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'schema.properties.otherKey.x-telo-known-values' declares 'values', which it does not take. The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'schema.properties.notObject.x-telo-known-values' must be an object. The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'schema.properties.badDescription.x-telo-known-values' has a 'description' that is no JSON Pointer naming a member ('/description'). The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'schema.properties.undeclared.x-telo-known-values: { keysOf: /missing }' names no property the declaration declares; point it at the map whose member names are the known values.\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'schema.properties.scalar.x-telo-known-values: { keysOf: /label }' names a property that holds no map; point it at the map whose member names are the known values.\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'schema.properties.slot.x-telo-known-values: { keysOf: /catalog }' names a reference slot, not a map; point it at the map inside the declaration it references ('/catalog/<field>').\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'schema.properties.acrossSlot.x-telo-known-values: { keysOf: /catalog/nope }' names no property the declaration declares; point it at the map whose member names are the known values.\n  [SCHEMA_VIOLATION] Telo.Definition/Choice: 'inputType.properties.action.x-telo-known-values: { keysOf: /missing }' names no property the declaration declares; point it at the map whose member names are the known values."
+}

@@ -1,0 +1,9 @@
+units:
+  modules/authz: Added
+body: "Role and assignment stores: `Authz.RoleStore` and `Authz.AssignmentStore`
+  abstracts with the operations `CreateRole`, `GetRole`, `ListRoles`, `UpdateRole`,
+  `DeleteRole`, `Assign`, `Unassign` and `ListAssignments`, the `Authz.Role`,
+  `Authz.Actor` and `Authz.Assignment` shapes, and the store contracts in
+  `@telorun/authz`. Role writes and `Assign` are bounded by what the administrator holds
+  under the policy; `AUTHZ_PERMISSIONS_MISMATCH` and `AUTHZ_STORE_OUTSIDE_POLICY` refuse
+  a miswired store at check."

@@ -15,7 +15,9 @@
 //! read from the built-in vocabulary archive it embeds) with the gate's cover, an import alias
 //! repeated in one module scope, the capability roster, the reference forms, a plain string left
 //! holding `${{`, a kind document's `extends:` and a provider's implementation (`document_findings`,
-//! the kind stages), what the built-in schema of a module document, a `Telo.Import` or a kind
+//! the kind stages), `x-telo-known-values` — its declaration (`annotation_declarations`) and the
+//! literals it refuses (`known_values`, over the value/schema walk, a declaration's calls and the
+//! callee's input contract) — what the built-in schema of a module document, a `Telo.Import` or a kind
 //! document refuses in it, and the module documents' own
 //! blocks (a library's `env:` / `arg:` keys and exported names, the `native:` and `sources:` blocks
 //! and the module files they and the manifest claim, the placement of file embeds), and whether
@@ -48,6 +50,7 @@ pub mod ajv_runtime;
 pub mod ajv_uri_resolver;
 pub mod alias_resolver;
 pub mod analyzer;
+pub mod annotation_declarations;
 pub mod application_arguments;
 pub mod application_contract;
 pub mod artifact_layer_index;
@@ -68,6 +71,7 @@ pub mod definition_registration;
 pub mod definition_registry;
 pub mod definition_schema_store;
 pub mod deprecation;
+pub mod derived_slots;
 pub mod dependency_configurations;
 pub mod dependency_verdicts;
 pub mod diagnostic_identity;
@@ -91,10 +95,12 @@ pub mod import_resolution_diagnostics;
 pub mod import_stamps;
 pub mod inline_imports;
 pub mod instantiable_kind;
+pub mod invocation_contract;
 pub mod keyed_translations;
 pub mod kind_declaration;
 pub mod kind_spelling;
 pub mod kind_suggest;
+pub mod known_values;
 pub mod language_tag_format;
 pub mod levenshtein;
 pub mod library_migrations;
@@ -123,6 +129,7 @@ pub mod module_origin;
 pub mod module_relative_path;
 pub mod module_version_order;
 pub mod native_entries;
+pub mod named_shape_reading;
 pub mod nearest_name;
 pub mod need_type;
 pub mod package_url_format;
@@ -166,6 +173,7 @@ pub mod schema_reference;
 pub mod schema_region;
 pub mod schema_tag_text;
 pub mod schema_validation;
+pub mod schema_walk;
 pub mod source_entries;
 pub mod sources;
 pub mod stand_in_findings;
@@ -191,6 +199,7 @@ pub mod validate_requires;
 pub mod validate_source_entries;
 pub mod validated_schemas;
 pub mod value_depth;
+pub mod value_schema_walk;
 pub mod value_type_defaults;
 pub mod value_type_keyword;
 pub mod vcs_revision_format;

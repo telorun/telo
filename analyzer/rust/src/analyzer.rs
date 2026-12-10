@@ -15,7 +15,9 @@
 //! `declarationKindFindings` — with a named type colliding with a kind's schema id and, for a
 //! module document, a `Telo.Import` and a kind document, the half of `ownSchemaChecks` holding it
 //! to its built-in kind's schema, and the kind-document stages (`document_findings`: `extends:`
-//! and a provider's implementation). Each is a refusal the Rust kernel
+//! and a provider's implementation), the strict half of `x-telo-known-values` over the entry's
+//! kind documents and named shapes (`annotation_declarations`) and the literals of the entry's
+//! top-level declarations it refuses (`known_values`). Each is a refusal the Rust kernel
 //! makes; Node's other passes have no twin yet,
 //! so an analysis here reports a subset of Node's and never a diagnostic Node does not make.
 //!
@@ -33,6 +35,8 @@ use serde_json::Value;
 use telo_templating::{expansion_tag_of, is_tagged_sentinel, SPLICE_KEY};
 
 use crate::alias_resolver::scope_resolver_for_module;
+use crate::annotation_declarations::annotation_declaration_findings;
+use crate::known_values::value_unknown_findings;
 use crate::builtin_vocabulary::{builtin_kind_schema, BUILTIN_VOCABULARY_NOT_A_MODULE};
 use crate::builtins::BUILTIN_MODULE;
 use crate::definition_schema_store::validate_resource_config;
@@ -159,6 +163,8 @@ fn registered_analysis(
         .collect();
     let kind_scope = KindDocumentScope { defs: &registration.registry, aliases: &registration.aliases, root_modules: &registration.root_modules };
     diagnostics.extend(kind_document_findings(graph, &kinds, &kind_scope));
+    diagnostics.extend(annotation_declaration_findings(graph, registration));
+    diagnostics.extend(value_unknown_findings(graph, registered));
     diagnostics.extend(validate_include_placement(documents));
     diagnostics.extend(library_block_diagnostics(documents));
     diagnostics.extend(application_reexport_diagnostics(documents));

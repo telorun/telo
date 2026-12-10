@@ -12,7 +12,7 @@ The shared vocabulary of inbound authentication and authorization. It declares n
 | `Auth.VerifierOutput` | A verifier's answer: `{ principal }` or `{ refused, reason, challenge }`. |
 | `Auth.Verifier` | Abstract. `{ presentation, confirmation, resource }` → `Auth.VerifierOutput`. Its reading publishes `challenges`, and `issuer` when the kind declares one. See [verifiers](./docs/verifiers.md). |
 | `Auth.PasswordVerifier` | Abstract. `{ identifier, password }` → `{ principal }` or `{ refused, reason: unknown \| mismatch \| disabled \| throttled }`. It is not an `Auth.Verifier`. |
-| `Auth.Policy` | Abstract. `{ principal, action, resource, context }` → `{ allow, reason?, requiredScopes? }`. |
+| `Auth.Policy` | Abstract. `{ principal, action, resource?, context? }` → `{ allow, reason?, requiredScopes? }`. |
 | `Auth.TrustedHeader` | An `Auth.Verifier` accepting only `asserted` presentations from a trusted reverse proxy. |
 
 `Auth.PasswordOutput` and `Auth.PolicyDecision` are the exported shapes of the two other contracts' answers.

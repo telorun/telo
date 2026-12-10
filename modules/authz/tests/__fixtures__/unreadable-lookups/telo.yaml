@@ -1,0 +1,21 @@
+kind: Telo.Library
+metadata:
+  name: UnreadableLookups
+  version: 1.0.0
+  description: Test fixture of role and assignment lookups, owned by a module authz knows nothing of, whose storage always fails.
+imports: { Authz: ../../.. }
+exports: { kinds: [Roles, Assignments] }
+---
+kind: Telo.Definition
+metadata: { name: Roles, description: A role lookup whose storage always fails. }
+capability: Telo.Provider
+extends: Authz.RoleLookup
+controllers: [pkg:telo/local/js?path=./nodejs/unreadable-lookups.mjs&local_path=./nodejs/src/index.ts#RolesController]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Assignments, description: An assignment lookup whose storage always fails. }
+capability: Telo.Provider
+extends: Authz.AssignmentLookup
+controllers: [pkg:telo/local/js?path=./nodejs/unreadable-lookups.mjs&local_path=./nodejs/src/index.ts#AssignmentsController]
+schema: { type: object, additionalProperties: false }

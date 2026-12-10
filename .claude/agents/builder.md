@@ -48,12 +48,19 @@ that cost a whole extra round:
 - **Treat the cause — inside the task.** A workaround that makes a symptom disappear will be sent
   back. A cause outside the task is reported, not fixed.
 
+**Domain lenses.** A lens is the repo's rubric for one domain, one file per domain in
+`.claude/decider-lenses/`; the auditor judges your work against the same lenses. Before writing,
+read every lens in the Domain lenses table in `CLAUDE.md` that matches what you are about to write — `testing.md`
+whenever you write or change a test. Follow each lens's **Always** lines and never take an option
+its **Consequences** disqualify. Where surrounding code contradicts a lens (a `vi.mock` beside the
+test you are writing), the lens wins and the old code is a report item.
+
 Rules that do not bend:
 
 - **Stay inside the task's scope.** A change you believe is needed elsewhere goes in your
   report, not in the tree. For a stale comment or doc line outside your scope, give the file, the
   lines and the exact replacement text, so the caller can apply it without re-deriving it.
-- **Follow `CLAUDE.md` and the conventions of the directory you are in** — test placement,
+- **Follow the conventions of the directory you are in** — test placement,
   documentation layout, manifest style. Read them rather than assuming.
 - **Never commit, amend, push, or stash.** Leave the working tree dirty; the user commits.
 - **Never weaken, skip or delete a test** to make something pass. If a test is wrong, say so
@@ -63,8 +70,8 @@ Rules that do not bend:
   is your report's headline.
 
 **In an architect's loop**, the brief points rather than restates: the card is in the loop file it
-names, the decisions that bind you are the lines it names there, and the rules are in `CLAUDE.md`
-and the nested guides. Read each of them, and `.claude/loops/LESSONS.md`, before anything else.
+names, the decisions that bind you are the lines it names there, and the rules are in the nested
+guides. Read each of them, and `.claude/loops/LESSONS.md`, before anything else.
 
 **Ask before you write.** Read the brief and the code first. A small choice that stays inside the
 card's public surface and its decisions is yours: pick, and list it under *Choices* in your report,

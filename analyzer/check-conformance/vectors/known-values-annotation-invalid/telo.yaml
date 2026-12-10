@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata: { name: KnownInvalidApp }
+---
+kind: Telo.Definition
+metadata: { name: Catalog }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties: { names: { type: object, additionalProperties: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Choice }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    catalog: { x-telo-ref: { kind: Self.Catalog, use: dependency } }
+    names: { type: object, additionalProperties: { type: object } }
+    label: { type: string }
+    notPointer: { type: string, x-telo-known-values: { keysOf: names } }
+    emptyPointer: { type: string, x-telo-known-values: { keysOf: "" } }
+    otherKey: { type: string, x-telo-known-values: { keysOf: /names, values: [a] } }
+    notObject: { type: string, x-telo-known-values: "/names" }
+    badDescription: { type: string, x-telo-known-values: { keysOf: /names, description: description } }
+    undeclared: { type: string, x-telo-known-values: { keysOf: /missing } }
+    scalar: { type: string, x-telo-known-values: { keysOf: /label } }
+    slot: { type: string, x-telo-known-values: { keysOf: /catalog } }
+    acrossSlot: { type: string, x-telo-known-values: { keysOf: /catalog/nope } }
+    fine: { type: string, x-telo-known-values: { keysOf: /catalog/names } }
+inputType:
+  type: object
+  properties: { action: { type: string, x-telo-known-values: { keysOf: /missing } } }

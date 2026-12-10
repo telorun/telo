@@ -1,0 +1,33 @@
+kind: Telo.Application
+metadata: { name: MissingInputs, version: 1.0.0 }
+imports: { Authz: ../../, Stores: ./stores }
+---
+kind: Authz.Permissions
+metadata: { name: catalog }
+permissions: { notes.read: {} }
+---
+kind: Stores.Roles
+metadata: { name: roles }
+permissions: !ref catalog
+---
+kind: Stores.Assignments
+metadata: { name: assignments }
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref catalog
+roles: [!ref roles]
+assignments: [!ref assignments]
+---
+kind: Telo.Sequence
+metadata: { name: flow }
+steps:
+  - name: noBy
+    invoke: { kind: Authz.CreateRole, store: !ref roles, policy: !ref rbac }
+    inputs: { name: reader, permissions: [notes.read] }
+  - name: noIssuer
+    invoke: { kind: Authz.Assign, store: !ref assignments, policy: !ref rbac }
+    inputs: { subject: alice, role: reader, by: { issuer: null, subject: root } }
+  - name: assignNoBy
+    invoke: { kind: Authz.Assign, store: !ref assignments, policy: !ref rbac }
+    inputs: { issuer: null, subject: alice, role: reader }

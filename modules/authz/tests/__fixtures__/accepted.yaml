@@ -1,0 +1,38 @@
+kind: Telo.Application
+metadata: { name: Accepted, version: 1.0.0 }
+imports: { Authz: ../../, Http: ../../../http-server, Unreadable: ./unreadable-lookups }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref server
+---
+kind: Authz.RbacPolicy
+metadata: { name: rbac }
+permissions: { kind: Authz.Permissions, permissions: { notes.read: {} } }
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { reader: { permissions: [notes.read] } } }
+  - { kind: Unreadable.Roles }
+assignments:
+  - kind: Authz.DeclaredAssignments
+    subjects: { alice: [reader, storedElsewhere] }
+---
+kind: Authz.CelPolicy
+metadata: { name: celPolicy }
+rules:
+  - when: !cel "true"
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /computed, method: GET }
+    authorization: { policy: !ref rbac, inputs: { action: !cel "'notes.' + request.method" } }
+    returns: [{ status: 204 }]
+  - request: { path: /cel, method: GET }
+    authorization: { policy: !ref celPolicy, inputs: { action: anything } }
+    returns: [{ status: 204 }]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /api
+    mount: !ref api

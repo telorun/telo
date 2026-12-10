@@ -1590,6 +1590,20 @@ export {
   type NamespacePrefixProblem,
 } from "./namespaces-from-slot.js";
 export {
+  KNOWN_VALUES_ANNOTATION,
+  VALUE_UNKNOWN,
+  knownValueProblems,
+  knownValuesAt,
+  knownValuesHost,
+  knownValuesIn,
+  readKnownValues,
+  type KnownValue,
+  type KnownValueProblem,
+  type KnownValuesAnnotation,
+  type KnownValuesCall,
+  type KnownValuesHost,
+} from "./known-values.js";
+export {
   XML_PREFIX,
   readXPath,
   readXsltPattern,

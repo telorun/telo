@@ -32,6 +32,18 @@ const X_TELO_TEXT_CONTEXT = "x-telo-text-context" as const;
 const X_TELO_TEXT_VALUES_FOR = "x-telo-text-values-for" as const;
 const X_TELO_TEXT_VALUES = "x-telo-text-values" as const;
 const X_TELO_PATH_PARAMS_FOR = "x-telo-path-params-for" as const;
+const X_TELO_KNOWN_VALUES = "x-telo-known-values" as const;
+
+/** Offered on a kind's own `schema:` and on its input contract alike. */
+const KNOWN_VALUES_ENTRY = {
+  title: "Known values",
+  description:
+    "A literal written here must be one of the member names of the map at `keysOf` — a JSON Pointer from the root of the declaration holding the annotation (the resource, or the callee for an input contract), crossing references on the way. `description` points from each member's value to its description. A computed value is never refused; editors offer the names.",
+  type: "object",
+  required: ["keysOf"],
+  properties: { keysOf: { type: "string" }, description: { type: "string" } },
+  additionalProperties: false,
+};
 /** Read on a binding of an `x-telo-context` alone. */
 const X_TELO_CONTEXT_EVAL = "x-telo-context-eval" as const;
 const X_TELO_CONTEXT_FROM_REFERRER = "x-telo-context-from-referrer" as const;
@@ -195,6 +207,7 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
       "Replace this node with the projection of the declaration at the named field — a JSON Pointer that crosses references, or `{ from, pick?, omit? }` to select one entry or drop some. On a kind document, beside `schema:`: every declaration of the kind projects as that derivation.",
     anyOf: [{ type: "string" }, { type: "object" }],
   },
+  [X_TELO_KNOWN_VALUES]: KNOWN_VALUES_ENTRY,
   "x-telo-namespaces-from": {
     title: "Namespaces from",
     description:
@@ -519,9 +532,11 @@ export const TELO_DATA_SCHEMA_ANNOTATIONS: Record<
   | typeof X_TELO_TEXT_CONTEXT
   | typeof X_TELO_TEXT_VALUES
   | typeof X_TELO_TEXT_VALUES_FOR
-  | typeof X_TELO_PATH_PARAMS_FOR,
+  | typeof X_TELO_PATH_PARAMS_FOR
+  | typeof X_TELO_KNOWN_VALUES,
   Record<string, unknown>
 > = {
+  [X_TELO_KNOWN_VALUES]: KNOWN_VALUES_ENTRY,
   [X_TELO_TEXT_CONTEXT]: {
     title: "Text context",
     description:

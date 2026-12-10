@@ -34,7 +34,7 @@ mounts:
     # Expressions elsewhere in the entry do not stop the rule judging it.
     authorization:
       policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
-      action: !cel "request.method + ' ' + request.path"
+      inputs: { action: !cel "request.method + ' ' + request.path" }
     guard:
       invoke: { kind: Telo.Sequence, steps: [{ name: pass, value: 1 }] }
       inputs: { path: !cel "request.path" }

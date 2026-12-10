@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: BadIssuers, version: 1.0.0 }
+imports: { Authz: ../../, Stores: ./stores }
+targets: [!ref seq]
+---
+kind: Stores.Assignments
+metadata: { name: assignments }
+---
+kind: Telo.Sequence
+metadata: { name: seq }
+steps:
+  - name: subjectWithoutIssuer
+    invoke: { kind: Authz.ListAssignments, store: !ref assignments }
+    inputs: { subject: alice }
+  - name: emptyIssuer
+    invoke: { kind: Authz.Unassign, store: !ref assignments }
+    inputs: { issuer: "", subject: alice, role: admin }

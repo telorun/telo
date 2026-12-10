@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: KnownEmptyApp }
+---
+kind: Telo.Definition
+metadata: { name: Choice }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    names: { type: object, additionalProperties: { type: object } }
+    pick: { type: string, x-telo-known-values: { keysOf: /names } }
+---
+kind: Self.Choice
+metadata: { name: choice }
+names: {}
+pick: notes.raed

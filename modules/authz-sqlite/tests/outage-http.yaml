@@ -1,0 +1,114 @@
+kind: Telo.Application
+metadata:
+  name: AuthzSqliteOutageHttpTest
+  version: 1.0.0
+  description: |
+    Behind a server with the role table unreachable, a caller whose roles are all declared is
+    allowed, and a caller holding a role only the table could name gets 503, never 403.
+include: [../../authz/tests/__fixtures__/keys.yaml]
+imports:
+  Store: ../
+  Authz: ../../authz
+  SQLite: ../../sqlite
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Assert: ../../assert
+  AuthBearer: ../../auth-bearer
+  Jose: ../../jose
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Store.RoleTable
+metadata: { name: neverCreated }
+table: never_created
+---
+# Lists the table and is no target, so the table does not exist.
+kind: SQLite.Schema
+metadata: { name: unrunSchema }
+connection: !ref db
+tables: [!ref neverCreated]
+---
+kind: Store.Permissions
+metadata: { name: permissions }
+permissions: { notes.read: {} }
+---
+kind: Store.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref unrunSchema
+table: !ref neverCreated
+permissions: !ref permissions
+---
+kind: Store.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref permissions
+roles:
+  - { kind: Authz.DeclaredRoles, roles: { reader: { permissions: [notes.read] } } }
+  - !ref roles
+assignments:
+  - kind: Authz.DeclaredAssignments
+    issuer: https://login.test
+    subjects: { alice: [reader], carol: [stored] }
+---
+kind: Jose.Sign
+metadata: { name: issue }
+keys: !ref issuerKeys
+type: at+jwt
+issuer: https://login.test
+audience: !interpolate "http://127.0.0.1:${{ ports.http }}/api"
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /notes, method: GET }
+    authorization: { policy: !ref rbac, inputs: { action: notes.read } }
+    returns: [{ status: 204 }]
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /api
+        mount: !ref api
+        authentication:
+          verifiers:
+            - verifier:
+                kind: AuthBearer.Jwt
+                keys: !ref issuerKeys
+                issuer: https://login.test
+                algorithms: [ES256]
+                audience: !cel "[resource]"
+              from: { kind: Http.FromAuthorization, schemes: [Bearer] }
+targets:
+  - !ref server
+steps:
+  - { name: alice, invoke: !ref issue, inputs: { subject: alice } }
+  - { name: carol, invoke: !ref issue, inputs: { subject: carol } }
+  - name: aliceReads
+    invoke: { kind: HttpClient.Request, client: !ref client }
+    inputs: { url: /api/notes, headers: { authorization: !interpolate "Bearer ${{ steps.alice.result.token }}" } }
+  - name: carolReads
+    invoke: { kind: HttpClient.Request, client: !ref client }
+    inputs: { url: /api/notes, headers: { authorization: !interpolate "Bearer ${{ steps.carol.result.token }}" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        aliceReads: !cel "steps.aliceReads.result.status"
+        carolReads: { status: !cel "steps.carolReads.result.status", code: !cel "steps.carolReads.result.body.code" }
+      expected:
+        aliceReads: 204
+        carolReads: { status: 503, code: ERR_HTTP_ACCESS_CHECK_UNAVAILABLE }

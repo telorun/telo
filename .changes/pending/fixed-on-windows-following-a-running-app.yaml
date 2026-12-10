@@ -1,0 +1,4 @@
+units:
+  apps/agent: Fixed
+body: On Windows, following a running app's output no longer starts again from its first
+  line when the app writes while the follower looks for a newer output file.

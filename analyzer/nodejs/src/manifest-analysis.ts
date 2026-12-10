@@ -32,6 +32,9 @@ import { DefinitionRegistry } from "./definition-registry.js";
 import type { ContractDirection } from "./extends-resolution.js";
 import { analyzerContractScope, resolveContract } from "./invocation-contract.js";
 import { judgeWithoutShapes } from "./schema-validation.js";
+import { knownValuesAt, knownValuesHost, type KnownValue } from "./known-values.js";
+import { slotCallSites, stepCallSites } from "./derived-slots.js";
+import { callSiteContext } from "./validate-step-inputs.js";
 import { buildCallGraph, referrerSlotsOf, type CallGraph } from "./call-graph.js";
 import { coReferrerStandIns } from "./co-referrer-stand-ins.js";
 import { normalizeInlineResources } from "./normalize-inline-resources.js";
@@ -98,6 +101,10 @@ export interface ManifestRef {
   bound?: ReferenceBinding;
 }
 
+function declarationIdentityKey(kind: unknown, name: unknown, module: unknown): string {
+  return JSON.stringify([kind ?? null, name ?? null, module ?? null]);
+}
+
 export class ManifestAnalysis {
   private readonly scopes: ModuleScopes & { rootModules: Set<string> };
   private celScopeQuery: CelScopeQuery | undefined;
@@ -109,6 +116,9 @@ export class ManifestAnalysis {
   private requirementsMemo: ContractRequirements | null | undefined;
   private choiceReadingMemo: ChoiceReading | undefined;
   private crossingMemo: DeclarationCrossing | undefined;
+  private resolvedSetMemo: ResourceManifest[] | undefined;
+  private requestTypesMemo: ReturnType<typeof listRequests> | undefined;
+  private declarationsMemo: Map<string, ResourceManifest> | undefined;
 
   constructor(
     readonly manifests: ResourceManifest[],
@@ -144,6 +154,32 @@ export class ManifestAnalysis {
    *  and where a declaration of record is judged. Built on first use. */
   get crossing(): DeclarationCrossing {
     return (this.crossingMemo ??= new DeclarationCrossing(this.manifests, this.ctx, this.moduleDocuments));
+  }
+
+  /** The set as the analysis reads it: inline declarations extracted and every
+   *  `!ref` resolved. Built on first use. */
+  private get resolvedSet(): ResourceManifest[] {
+    if (this.resolvedSetMemo) return this.resolvedSetMemo;
+    const { defs, aliases, aliasesByModule } = this.ctx;
+    const normalized = normalizeInlineResources(this.manifests, defs, aliases, aliasesByModule);
+    resolveRefSentinels(normalized, aliases, aliasesByModule, listResolution(normalized), defs);
+    return (this.resolvedSetMemo = normalized);
+  }
+
+  /** The resolved set's requests, built on first use beside `resolvedSet`. */
+  private get requestTypes(): ReturnType<typeof listRequests> {
+    return (this.requestTypesMemo ??= listRequests(this.resolvedSet, { derivedShapes: this.ctx.defs.derivedShapeLookup }));
+  }
+
+  /** The resolved set's declarations by kind, name and module; the first of each identity wins. */
+  private get declarationsByIdentity(): Map<string, ResourceManifest> {
+    if (this.declarationsMemo) return this.declarationsMemo;
+    const declarations = new Map<string, ResourceManifest>();
+    for (const m of this.resolvedSet) {
+      const key = declarationIdentityKey(m.kind, m.metadata?.name, (m.metadata as { module?: string } | undefined)?.module);
+      if (!declarations.has(key)) declarations.set(key, m);
+    }
+    return (this.declarationsMemo = declarations);
   }
 
   /** What calls what. Built on first use and kept, so the projection and any
@@ -374,6 +410,37 @@ export class ManifestAnalysis {
         judgeWithoutShapes,
       ),
     )?.schema;
+  }
+
+  /**
+   * The known values at `path` of `resource` — keys from its root, a call's
+   * argument included (`["inputs", "action"]`) — each with its description,
+   * in the order the map declares them: what `x-telo-known-values` on the
+   * schema node there names, read as `telo check` reads it for
+   * `VALUE_UNKNOWN`. Empty where the node declares none or its map cannot be
+   * read.
+   */
+  knownValuesAt(resource: ResourceManifest, path: readonly (string | number)[]): KnownValue[] {
+    const { defs, aliases, aliasesByModule } = this.ctx;
+    const module = (resource.metadata as { module?: string } | undefined)?.module;
+    const found = this.declarationsByIdentity.get(declarationIdentityKey(resource.kind, resource.metadata?.name, module));
+    if (!found) return [];
+    const types = this.requestTypes;
+    const host = knownValuesHost(types, defs, aliases, aliasesByModule);
+    const declaration = found as Record<string, any>;
+    const schema = host.schemaOf(declaration);
+    const calls = schema
+      ? (() => {
+          const ctx = callSiteContext(declaration, types, defs, aliases, { ...this.scopes, aliasesByModule }, judgeWithoutShapes);
+          return [
+            ...slotCallSites(declaration, defs.referenceSites(found, aliases, aliasesByModule), ctx),
+            ...stepCallSites(declaration, schema, ctx),
+          ]
+            .filter((call) => !call.omitted)
+            .map((call) => ({ path: call.path, values: call.values, callee: call.invokedManifest, contract: call.contract?.schema }));
+        })()
+      : [];
+    return knownValuesAt(declaration, schema, path, host, calls);
   }
 
   /**

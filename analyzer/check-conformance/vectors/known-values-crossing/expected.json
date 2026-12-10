@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "VALUE_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Self.Pick (KnownCrossingApp.Pick)/inline: \"medium\" is not one of low, high.",
+      "data": {
+        "resource": {
+          "kind": "Self.Pick",
+          "name": "inline"
+        },
+        "filePath": "telo.yaml",
+        "path": "choice"
+      },
+      "range": {
+        "start": {
+          "line": 31,
+          "character": 8
+        },
+        "end": {
+          "line": 31,
+          "character": 14
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "VALUE_UNKNOWN",
+      "source": "telo-analyzer",
+      "message": "Self.Pick (KnownCrossingApp.Pick)/named: \"notes.raed\" is not one of notes.read, notes.write.",
+      "data": {
+        "resource": {
+          "kind": "Self.Pick",
+          "name": "named"
+        },
+        "filePath": "telo.yaml",
+        "path": "choice"
+      },
+      "range": {
+        "start": {
+          "line": 26,
+          "character": 8
+        },
+        "end": {
+          "line": 26,
+          "character": 18
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [VALUE_UNKNOWN] Self.Pick (KnownCrossingApp.Pick)/named: \"notes.raed\" is not one of notes.read, notes.write.\n  [VALUE_UNKNOWN] Self.Pick (KnownCrossingApp.Pick)/inline: \"medium\" is not one of low, high."
+}

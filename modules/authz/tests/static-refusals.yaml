@@ -4,11 +4,30 @@ metadata:
   version: 1.0.0
   description: |
     A rule reading the principal without a null guard is refused by `telo check`,
-    as is a policy with no rules.
+    as is a policy with no rules. A role granting an undeclared permission, an assignment
+    of a role no lookup declares, a literal action naming no permission (on a route and in
+    an `Authorize` step) and `effective` without `rbac` are refused, each also at load;
+    a computed action, a lookup that declares no role names and any action against a
+    CEL policy are accepted. A role or assignment write whose store its policy does not
+    list, a role store whose permissions differ from its policy's, a declared lookup in a
+    store slot and a write missing `by` or `issuer`, a listing by subject without issuer and an empty issuer are refused; stores a policy lists are accepted.
 imports: { Assert: ../../assert }
 targets:
   - !ref unguardedPrincipal
   - !ref noRules
+  - !ref permissionTypo
+  - !ref roleTypo
+  - !ref actionTypos
+  - !ref effectiveWithoutRbac
+  - !ref accepted
+  - !ref storesWired
+  - !ref storeOutsidePolicy
+  - !ref permissionsMismatch
+  - !ref declaredInStoreSlot
+  - !ref missingInputs
+  - !ref storeFromLibrary
+  - !ref authorizeCatch
+  - !ref badIssuers
 ---
 kind: Assert.Manifest
 metadata: { name: unguardedPrincipal }
@@ -23,3 +42,99 @@ source: ./__fixtures__/no-rules.yaml
 expect:
   errors:
     - { code: SCHEMA_VIOLATION }
+---
+kind: Assert.Manifest
+metadata: { name: permissionTypo }
+source: ./__fixtures__/permission-typo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: declares a role granting a permission the permissions of this policy do not declare }
+  runFails: REFERRER_RULE_VIOLATED
+---
+kind: Assert.Manifest
+metadata: { name: roleTypo }
+source: ./__fixtures__/role-typo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: assigns a role no role lookup of this policy declares }
+  runFails: REFERRER_RULE_VIOLATED
+---
+kind: Assert.Manifest
+metadata: { name: actionTypos }
+source: ./__fixtures__/action-typos.yaml
+expect:
+  errors:
+    - { code: VALUE_UNKNOWN, message: '"notes.raed" is not one of notes.read, notes.write' }
+    - { code: VALUE_UNKNOWN, message: '"notes.wrte" is not one of notes.read, notes.write' }
+    - { code: VALUE_UNKNOWN, message: '"notes.raed" is not one of notes.read, notes.write' }
+  runFails: VALUE_UNKNOWN
+---
+kind: Assert.Manifest
+metadata: { name: effectiveWithoutRbac }
+source: ./__fixtures__/effective-without-rbac.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "'effective' is not available here" }
+  runFails: CEL_UNKNOWN_IDENTIFIER
+---
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/accepted.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: storesWired }
+source: ./__fixtures__/stores-wired.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: storeOutsidePolicy }
+source: ./__fixtures__/store-outside-policy.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "createElsewhere" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "updateElsewhere" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "assignElsewhere" }
+---
+kind: Assert.Manifest
+metadata: { name: permissionsMismatch }
+source: ./__fixtures__/permissions-mismatch.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "reads a role store whose 'permissions' declare other names" }
+---
+kind: Assert.Manifest
+metadata: { name: declaredInStoreSlot }
+source: ./__fixtures__/declared-in-store-slot.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: missingInputs }
+source: ./__fixtures__/missing-inputs.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "inline Authz.CreateRole's declared inputType: / is missing required property 'by'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "inline Authz.Assign's declared inputType: / is missing required property 'issuer'" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "inline Authz.Assign's declared inputType: / is missing required property 'by'" }
+---
+kind: Assert.Manifest
+metadata: { name: storeFromLibrary }
+source: ./__fixtures__/store-from-library.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "createFromLibrary" }
+---
+kind: Assert.Manifest
+metadata: { name: authorizeCatch }
+source: ./__fixtures__/authorize-catch.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: badIssuers }
+source: ./__fixtures__/bad-issuers.yaml
+expect:
+  errors:
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "must have property issuer when property subject is present" }
+    - { code: CONTRACT_INPUTS_MISMATCH, message: "/issuer must NOT have fewer than 1 characters" }

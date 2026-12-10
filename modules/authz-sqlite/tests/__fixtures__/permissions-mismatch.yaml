@@ -1,0 +1,40 @@
+# A policy listing a role store whose permissions declare other names than its own.
+kind: Telo.Application
+metadata: { name: PermissionsMismatch }
+imports: { Store: ../../, Authz: ../../../authz, SQLite: ../../../sqlite }
+targets:
+  - !ref appSchema
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Store.RoleTable
+metadata: { name: roleTable }
+table: roles
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref roleTable]
+---
+kind: Store.Permissions
+metadata: { name: storePermissions }
+permissions: { notes.read: {}, notes.write: {} }
+---
+kind: Store.Permissions
+metadata: { name: policyPermissions }
+permissions: { notes.read: {} }
+---
+kind: Store.RoleStore
+metadata: { name: roles }
+connection: !ref db
+schema: !ref appSchema
+table: !ref roleTable
+permissions: !ref storePermissions
+---
+kind: Store.RbacPolicy
+metadata: { name: rbac }
+permissions: !ref policyPermissions
+roles: [!ref roles]
+assignments: [{ kind: Authz.DeclaredAssignments, subjects: {} }]

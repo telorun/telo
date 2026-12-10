@@ -16,6 +16,7 @@ targets:
   - !ref unsatisfiableRouteAtRuntime
   - !ref unsatisfiableRouteBare
   - !ref unsatisfiableRouteBareAtRuntime
+  - !ref authorizationInputsMissing
   - !ref forwardedUntrusted
   - !ref forwardedUntrustedAtRuntime
   - !ref forwardedOnRoute
@@ -89,6 +90,12 @@ source: ./__fixtures__/authentication/unsatisfiable-route-bare/telo.yaml
 expect:
   errors: [{ code: REFERRER_RULE_VIOLATED, message: "Http.Server (HttpServer.Server)/server at 'mounts[0].mount': required by Http.Api (HttpServer.Api) — mounts this router with a route whose `authentication` denies anonymous callers while neither the route nor this mount names a verifier, so no request can ever be served there. List `verifiers` on the route or the mount, or allow anonymous callers." }]
   runFails: "[ERR_AUTHENTICATION_UNSATISFIABLE] RuntimeError: Http.Server[server] mounts[0] mounts a route whose authentication denies anonymous callers"
+---
+kind: Assert.Manifest
+metadata: { name: authorizationInputsMissing }
+source: ./__fixtures__/authentication/authorization-inputs-missing/telo.yaml
+expect:
+  errors: [{ code: CONTRACT_SLOT_INPUTS_UNSATISFIABLE, message: "closed requires 'action'" }]
 ---
 kind: Assert.Manifest
 metadata: { name: forwardedUntrusted }

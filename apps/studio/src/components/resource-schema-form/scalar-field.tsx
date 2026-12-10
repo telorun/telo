@@ -1,7 +1,9 @@
+import { KnownValueInput } from "./known-value-input";
+import { useKnownValues } from "./use-known-values";
 import { CodeField } from "./code-field";
 import { useControlAttributes } from "./field-naming";
 import { isUndescribedValue, UndescribedValue } from "./undescribed-value";
-import type { JsonSchemaProperty } from "./types";
+import type { CelFieldTarget, JsonSchemaProperty } from "./types";
 
 interface ScalarFieldProps {
   prop: JsonSchemaProperty;
@@ -9,6 +11,8 @@ interface ScalarFieldProps {
   kind: string;
   onValueChange: (next: unknown) => void;
   onBlur: () => void;
+  /** Where the field sits in its resource, so the engine can list its known values. */
+  target?: CelFieldTarget & { path: (string | number)[] };
 }
 
 /** Shared input chrome; `disabled:` variants render a server-enforced
@@ -16,9 +20,10 @@ interface ScalarFieldProps {
 const INPUT_CLASS =
   "w-full rounded border border-zinc-300 bg-white px-3 py-1 text-sm outline-none focus:border-zinc-500 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-400 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500";
 
-export function ScalarField({ prop, value, kind, onValueChange, onBlur }: ScalarFieldProps) {
+export function ScalarField({ prop, value, kind, onValueChange, onBlur, target }: ScalarFieldProps) {
   const readOnly = prop.readOnly === true;
   const naming = useControlAttributes();
+  const known = useKnownValues(kind === "string" ? target : undefined);
 
   if (isUndescribedValue(value)) return <UndescribedValue value={value as object} />;
 
@@ -99,7 +104,20 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur }: Scalar
     );
   }
 
-  return (
+  if (known.values.length > 0) {
+    return (
+      <KnownValueInput
+        values={known.values}
+        value={typeof value === "string" ? value : value == null ? "" : String(value)}
+        onValueChange={onValueChange}
+        onBlur={onBlur}
+        disabled={readOnly}
+        className={INPUT_CLASS}
+      />
+    );
+  }
+
+  const text = (
     <input
       {...naming}
       type="text"
@@ -113,5 +131,14 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur }: Scalar
       disabled={readOnly}
       className={INPUT_CLASS}
     />
+  );
+  if (!known.error) return text;
+  return (
+    <>
+      {text}
+      <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+        Known values could not be loaded: {known.error}
+      </p>
+    </>
   );
 }

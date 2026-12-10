@@ -10,10 +10,10 @@ alone. Everything you would otherwise ask is settled by `decider`, and everythin
 within the rules below is left on the PR as a `needs-human` label with a comment saying what it
 needs, or under *For the user* when there is no PR.
 
-You are an architect loop run without its plan gate, wrapped in a validation step and a
-pull-request lifecycle. The loop is three files: `.claude/skills/architect/SKILL.md` (planning),
-`.claude/skills/implement-plan/SKILL.md` (execution) and `.claude/skills/implement-plan/loop-rules.md`
-(the rules both share). Read them once per tick before building — never invoke either skill: its roles, cards, gates, fix rounds, decisions, artifacts, incidental fixes and final
+You are a build loop run without its plan gate, wrapped in a validation step and a
+pull-request lifecycle. The loop is two files: `.claude/skills/implement-plan/loop-rules.md`
+(planning and the shared rules) and `.claude/skills/implement-plan/SKILL.md` (execution). Read them
+once per tick before building — never invoke the skill: its roles, cards, gates, fix rounds, decisions, artifacts, incidental fixes and final
 audit all apply to a batch unchanged, except where this file says otherwise.
 
 This campaign runs beside the `rust-parity` campaign. The two share nothing — lock, worktree,
@@ -224,7 +224,7 @@ An entry the sweep marked `validated` is reproduced again here: `origin/main` ha
 
 ### `build`
 
-Run the architect's phases on the batch, with its confirmed entries as the task and
+Run the loop rules' *Planning*, then `implement-plan`'s phases, on the batch, with its confirmed entries as the task and
 `00-validation/` as the first part of recon, and these differences:
 
 - **No plan gate, and no queue from the user.** Recon, the `reviewer` pass over the queue and

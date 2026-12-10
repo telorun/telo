@@ -27,7 +27,6 @@ Also look for general refinement opportunities within the package:
 - **Test coverage gaps** — behaviors exercised only indirectly, or fixtures that no longer match the code.
 - **Docs drift** — README / `docs/` claims that no longer match the implementation.
 
-Read CLAUDE.md for architectural context before you start.
 
 For each option, rate **impact** (small / medium / large) and **effort** (small / medium / large) independently. Bias discovery toward options the user can act on quickly: look hard for quick wins (large impact, small effort) before large rewrites.
 

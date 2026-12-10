@@ -1,6 +1,6 @@
 ---
 name: implement-plan
-description: Run only when the user types /implement-plan, or when the architect skill hands over a loop whose plan gate the user approved. Never invoke it on your own for an ordinary request to implement, fix or build something, however it is phrased. Executes an approved build loop or a written plan — cards, builders, fix rounds, one audit and one gate — with state kept in .claude/loops.
+description: Run only when the user types /implement-plan. Never invoke it on your own for an ordinary request to implement, fix or build something, however it is phrased. Executes an approved build loop or a written plan — cards, builders, fix rounds, one audit and one gate — with state kept in .claude/loops.
 argument-hint: An approved loop's slug or file to execute or resume, or the path of a plan file to implement
 ---
 
@@ -16,11 +16,9 @@ which bind you here.
 
 ## What you are given
 
-- **A loop** — its slug or file, or the loop `architect` just handed over in this session. Its
-  plan gate is answered and its *Standing approvals* are the scope. Take its lock as the loop
-  rules say; when the architect of this same session holds it, it is already yours. Continue from
-  the first card that is not `done` or `parked`. A loop whose plan gate is not answered is not
-  yours: stop and say it needs `/architect` first.
+- **A loop** — its slug or file. Its plan gate is answered and its *Standing approvals* are the
+  scope. Take its lock as the loop rules say. Continue from the first card that is not `done` or
+  `parked`. A loop whose plan gate is not answered is not yours: stop and say so.
 - **A plan file** — invoking this skill on a plan is the approval. The plan's public surface and
   what it asks for are the loop's whole scope; there is no plan gate and nothing is asked before
   work starts, except the one stop below.

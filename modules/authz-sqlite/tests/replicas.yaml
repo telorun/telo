@@ -1,0 +1,68 @@
+kind: Telo.Application
+metadata:
+  name: AuthzSqliteReplicasTest
+  version: 1.0.0
+  description: |
+    Two application instances over one SQLite file: a role created through one is taken for the
+    other, and a grant made through one is held for the other, so each write is decided by the
+    database and never by a replica's memory.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+variables:
+  # The DIRECTORY each run's database goes in.
+  dbDir:
+    env: AUTHZ_TEST_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: ./.telo
+targets:
+  - !ref test
+---
+kind: HttpClient.Client
+metadata: { name: client }
+throwOnHttpError: false
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: firstReplica }
+    source: ./__fixtures__/replica/telo.yaml
+    variables: { dbFile: !cel "variables.dbDir.joinPath('authz-replicas.db')" }
+    ports: { http: 0 }
+  - kind: App.Instance
+    metadata: { name: secondReplica }
+    source: ./__fixtures__/replica/telo.yaml
+    variables: { dbFile: !cel "variables.dbDir.joinPath('authz-replicas.db')" }
+    ports: { http: 0 }
+targets:
+  - !ref firstReplica
+  - !ref secondReplica
+steps:
+  # Names of this run alone, so a database a previous run left behind decides nothing.
+  - name: names
+    value: { role: !cel "'race-' + uuidv4()", subject: !cel "'holder-' + uuidv4()" }
+  - name: createdByFirst
+    invoke: { kind: HttpClient.Request, client: !ref client, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.firstReplica.status.ports.http }}/admin/role", body: { name: !cel "steps.names.result.role" } }
+  - name: createdBySecond
+    invoke: { kind: HttpClient.Request, client: !ref client, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.secondReplica.status.ports.http }}/admin/role", body: { name: !cel "steps.names.result.role" } }
+  - name: assignedByFirst
+    invoke: { kind: HttpClient.Request, client: !ref client, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.firstReplica.status.ports.http }}/admin/assign", body: { subject: !cel "steps.names.result.subject", role: !cel "steps.names.result.role" } }
+  - name: assignedBySecond
+    invoke: { kind: HttpClient.Request, client: !ref client, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.secondReplica.status.ports.http }}/admin/assign", body: { subject: !cel "steps.names.result.subject", role: !cel "steps.names.result.role" } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        createdByFirst: !cel "[steps.createdByFirst.result.status, steps.createdByFirst.result.body.name == steps.names.result.role]"
+        createdBySecond: !cel "[steps.createdBySecond.result.status, steps.createdBySecond.result.body.code]"
+        assignedByFirst: !cel "[steps.assignedByFirst.result.status, steps.assignedByFirst.result.body.assigned]"
+        assignedBySecond: !cel "[steps.assignedBySecond.result.status, steps.assignedBySecond.result.body.assigned]"
+      expected:
+        createdByFirst: [200, true]
+        createdBySecond: [500, ERR_AUTHZ_ROLE_EXISTS]
+        assignedByFirst: [200, true]
+        assignedBySecond: [200, false]

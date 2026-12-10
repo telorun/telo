@@ -67,6 +67,8 @@ Before asking for go-ahead, make sure **every** decision is settled. No item is 
 - Get the user to decide, or
 - Have `decider` decide and confirm its choice, with its rationale, with the user.
 
+Every new or widened built-in term (see **Vocabulary** below) is a decision: send it to `decider` with the module option and the replace-an-existing-term option.
+
 If anything is still uncertain, go back to Phase 2 or 3. The plan will be refined further by the user afterwards, but it must not ship with open questions.
 
 ## Phase 5 — Get explicit go-ahead
@@ -75,7 +77,7 @@ Do NOT write the plan until the user explicitly says to write it (e.g. "write th
 
 ## Phase 6 — Write the plan
 
-Write to `./plans/<kebab-case-name>.md`. The plan must be:
+Write to `./plans/YYYY-MM-DD-<kebab-case-name>.md`, opening with the frontmatter the root `CLAUDE.md` requires. The plan must be:
 
 - **As short as the feature allows** — no length limit; cut redundant text, never scope.
 - **One feature, one plan** — packages, layers, build order and size never justify a second plan, because `implement` cuts the work. Write a second only for an outcome the user would approve or drop on its own, and ask first. When an open draft already covers the feature, propose extending it.
@@ -89,10 +91,11 @@ Structure:
 1. **Problem** — what we're solving and why it matters, together with examples of the current behavior and its shortcomings.
 2. **Constraints** — the lines the user gave as constraints for this plan, copied exactly, one per line; `None.` when there are none. Nothing you worded goes here. Only the user adds, changes or removes one.
 3. **Surface** — a scan list of every observable name the plan adds, changes or removes, under **Added**, **Changed** and **Removed**: one line each, the name exactly as a user sees it (kind, key, annotation, tag, diagnostic code, CLI flag, env var, file path, wire field, ABI member) and a phrase on what it is or what changes. Existing surface the plan only reuses is not listed — check the codebase before listing a name as Added. An internals-only plan writes `None — internal only.`
-4. **Impact** — two lines, each one short estimate of the codebase once the plan is implemented, or `None.`: **Performance** (the slowdown left on any hot path) and **Complexity** (the mechanisms a maintainer keeps working and the packages they spread across). No more than a sentence each.
-5. **Solution** — the chosen approach in prose, with module/file references with examples of how the new feature will be used. Include only public API/manifest surface; internal implementation details are not relevant.
-6. **Decisions** — bullet list of the non-obvious choices made, each with a one-line rationale (and rejected alternative where relevant).
-7. **Complete example after the change** (if relevant) — show how a user would use the new feature (eg. YAML manifest), to clarify the intended behavior.
+4. **Vocabulary** — every term the plan adds to, or widens in, the built-in vocabulary an author must know up front: a `Telo.*` kind, a key on a built-in document, an `x-telo-*` annotation or a new shape one accepts, a YAML tag, a shared `telo://manifest#/$defs/*` fragment, a CEL root or core catalog function. Opens with the net count (`+2 −1`). Each term: its **Need** — the Problem manifest that cannot be written or checked without it — and one sentence per losing option, in order: existing vocabulary expresses it; a module provides it (found on the hub when needed); it widens an existing term; it replaces an existing term (net zero). Then its **Future uses**: the plausible later consumers beyond this plan, each a concrete manifest, or `None beyond this plan.` — a term with none is a sign it is not generic. Then its **Editor** support: what an author sees for it in VS Code and studio (completion, hover, the form's control), and whether that comes from an existing generic reader (name it) or needs new work — new work is a step of the plan and a Verify line. None: `None.`
+5. **Impact** — two lines, each one short estimate of the codebase once the plan is implemented, or `None.`: **Performance** (the slowdown left on any hot path) and **Complexity** (the mechanisms a maintainer keeps working and the packages they spread across). No more than a sentence each.
+6. **Solution** — the chosen approach in prose, with module/file references with examples of how the new feature will be used. Include only public API/manifest surface; internal implementation details are not relevant.
+7. **Decisions** — bullet list of the non-obvious choices made, each with a one-line rationale (and rejected alternative where relevant).
+8. **Complete example after the change** (if relevant) — show how a user would use the new feature (eg. YAML manifest), to clarify the intended behavior.
 
 After writing, report the path and stop. Do not start implementing.
 

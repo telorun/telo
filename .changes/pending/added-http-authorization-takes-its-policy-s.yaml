@@ -1,0 +1,9 @@
+units:
+  modules/http-server: Added
+body: "`Http.Authorization` takes its policy's inputs as an `inputs` map like every
+  other call site: `authorization: { policy, inputs: { action, resource? } }`. The
+  policy slot passes `principal` and `context` itself, so the policy's input contract
+  judges the written inputs at `telo check` (a missing `action` is
+  `CONTRACT_INPUTS_MISMATCH`). The old `authorization: { policy, action, resource? }`
+  spelling is rewritten at load by the library migration
+  `HTTP_AUTHORIZATION_INPUTS_MOVED`, and `telo migrate` writes it back."

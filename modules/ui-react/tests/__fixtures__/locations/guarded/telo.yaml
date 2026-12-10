@@ -44,4 +44,4 @@ mounts:
   - path: /
     mount: !ref app
     authentication: { anonymous: allow }
-    authorization: { policy: !ref closed, action: read }
+    authorization: { policy: !ref closed, inputs: { action: read } }

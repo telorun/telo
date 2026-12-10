@@ -122,7 +122,7 @@ kind: Http.Api
 metadata: { name: ordersApi }
 routes:
   - request: { path: /orders, method: GET }
-    authorization: { policy: !ref scopes, action: "orders:read" }
+    authorization: { policy: !ref scopes, inputs: { action: "orders:read" } }
     returns:
       - status: 200
         content:
@@ -132,7 +132,7 @@ routes:
               via: !cel "request.principal.via"
               orders: []
   - request: { path: /orders, method: POST }
-    authorization: { policy: !ref scopes, action: "orders:write" }
+    authorization: { policy: !ref scopes, inputs: { action: "orders:write" } }
     returns:
       - status: 201
         content:
@@ -231,7 +231,7 @@ mounts:
       verifiers:
         - verifier: !ref accessTokens
           from: { kind: Http.FromAuthorization, schemes: [Bearer] }
-    authorization: { policy: !ref scopes, action: "keys:admin" }
+    authorization: { policy: !ref scopes, inputs: { action: "keys:admin" } }
   - { path: /docs, mount: { kind: Http.Reference }, authentication: { anonymous: allow } }
 ---
 kind: Telo.OpenUrl
