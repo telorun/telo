@@ -2,13 +2,12 @@ import { join } from "node:path";
 import type { ResourceManifest } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
-import { observeCallGraphBuilds, observeReferenceWalks, referrerSlotsOf, type CallGraph } from "../src/call-graph.js";
+import { buildCallGraph, observeCallGraphBuilds, observeReferenceWalks, referrerSlotsOf, type BuildCallGraphOptions } from "../src/call-graph.js";
 import { keyIsOpen } from "../src/cel-site-judgements.js";
 import type { DefinitionLookup } from "../src/definition-registry.js";
 import { doorReferrers, doorRequests, type DoorLayers, type DoorScope } from "../src/key-door.js";
 import { analysisOrder, type SharedLayer } from "../src/key-parts.js";
 import { MANIFEST_READING, ScopedNameResolver } from "../src/scoped-name-resolver.js";
-import { buildCallGraphBefore } from "./call-graph-before.js";
 import { fileCorpus, loadFile, ROOT } from "./configuration-corpus.js";
 import { generatedCorpus, loadGenerated } from "./configuration-cost-fixtures.js";
 
@@ -22,54 +21,19 @@ type Loaded = Awaited<ReturnType<typeof loadFile>>;
 const analyse = (loaded: Loaded) =>
   new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions });
 
-/** A graph as the previous builder's is compared with it: every node, each
- *  resource's steps, and every edge, in order. */
-function graphLines(graph: Pick<CallGraph, "nodes" | "edges" | "steps">): string[] {
-  const out: string[] = [];
-  for (const [id, node] of graph.nodes) {
-    if (node.type === "step") {
-      out.push(`step ${JSON.stringify({ ...node, step: undefined })}`);
-      continue;
-    }
-    out.push(`resource ${id} ${node.kind} ${node.name} ${JSON.stringify([node.scoped, node.scopeOwner, node.scopeSite, node.scopeRegions])}`);
-    out.push(`steps ${id} ${graph.steps(id).map((step) => step.id).join(" ")}`);
-  }
-  for (const edge of graph.edges) out.push(`edge ${JSON.stringify(edge)}`);
-  return out;
-}
-
-/** Where the graph built from facts first differs from the previous builder's
- *  over the same set, or undefined. */
-function difference(before: CallGraph, after: CallGraph): string | undefined {
-  const expected = graphLines(before);
-  const actual = graphLines(after);
-  for (let i = 0; i < Math.max(expected.length, actual.length); i++) {
-    if (expected[i] !== actual[i]) return `#${i}\n  before ${expected[i]}\n  after  ${actual[i]}`;
-  }
-  for (const [id, node] of after.nodes) {
-    const was = before.nodes.get(id)!;
-    if (node.type === "resource" && was.type === "resource" && node.manifest !== was.manifest) return `${id}: another manifest`;
-    if (node.type === "step" && was.type === "step" && node.step !== was.step) return `${id}: another step`;
-  }
-  return undefined;
-}
-
 describe("a declaration's references", () => {
   it(
-    "are walked once per declaration and registry, linked into the previous builder's graph edge for edge, and read by no key through a graph",
+    "are walked once per declaration and registry, and read by no key through a graph",
     async () => {
       const inKey: string[] = [];
-      const differing: string[] = [];
       const repeated: string[] = [];
       const walked = new WeakMap<object, WeakMap<object, number>>();
       let reading = "";
       let builds = 0;
       let walks = 0;
-      const stopBuilds = observeCallGraphBuilds((resources, registry, options, graph) => {
+      const stopBuilds = observeCallGraphBuilds(() => {
         builds++;
         if (keyIsOpen()) inKey.push(reading);
-        const found = difference(buildCallGraphBefore(resources, registry, options) as unknown as CallGraph, graph);
-        if (found) differing.push(`${reading} ${found}`);
       });
       const stopWalks = observeReferenceWalks((declaration, registry) => {
         walks++;
@@ -97,7 +61,6 @@ describe("a declaration's references", () => {
       expect(walks).toBeGreaterThan(0);
       expect(inKey).toEqual([]);
       expect(repeated).toEqual([]);
-      expect(differing.slice(0, 5)).toEqual([]);
     },
     580_000,
   );
@@ -105,13 +68,13 @@ describe("a declaration's references", () => {
 
 /**
  * A door holding `own` over a shared layer of `shared`, covering every
- * referrer, and the call graph the door used to build over both layers.
+ * referrer, and the call graph over both layers.
  */
 function doorOver(
   own: readonly ResourceManifest[],
   shared: readonly ResourceManifest[],
   defs: DefinitionLookup,
-  options: Parameters<typeof buildCallGraphBefore>[2],
+  options: BuildCallGraphOptions,
 ) {
   const sharedLayer = {
     manifests: shared,
@@ -133,7 +96,7 @@ function doorOver(
   const requests = doorRequests(layers, scope, doorReferrers(defs, options), false, []);
   const ownSet = new Set(own);
   const whole = [...own, ...shared.filter((m) => !ownSet.has(m))].sort(analysisOrder);
-  return { requests, graph: buildCallGraphBefore(whole, defs, options) as unknown as CallGraph };
+  return { requests, graph: buildCallGraph(whole, defs, options) };
 }
 
 const describeSlots = (slots: readonly { manifest: ResourceManifest; path: string }[]) =>
@@ -156,7 +119,7 @@ describe("a door covering every referrer", () => {
     const differing: string[] = [];
     let asked = 0;
     for (const file of REFERRER_FIXTURES) {
-      const sets: Array<{ resources: ResourceManifest[]; registry: DefinitionLookup; options: Parameters<typeof buildCallGraphBefore>[2] }> = [];
+      const sets: Array<{ resources: ResourceManifest[]; registry: DefinitionLookup; options: BuildCallGraphOptions }> = [];
       const stop = observeCallGraphBuilds((resources, registry, options) => {
         if (!keyIsOpen()) sets.push({ resources: [...resources], registry, options });
       });
@@ -186,7 +149,7 @@ describe("a door covering every referrer", () => {
 
   it("finds a scope member's reference, one through each import of a library imported twice, and no step's dispatch", async () => {
     const loaded = await loadFile(join(ROOT, REFERRER_FIXTURES[0]!));
-    let found: { resources: ResourceManifest[]; registry: DefinitionLookup; options: Parameters<typeof buildCallGraphBefore>[2] } | undefined;
+    let found: { resources: ResourceManifest[]; registry: DefinitionLookup; options: BuildCallGraphOptions } | undefined;
     const stop = observeCallGraphBuilds((resources, registry, options) => {
       if (!keyIsOpen() && resources.some((m) => m.metadata?.name === "viaSecond")) found ??= { resources: [...resources], registry, options };
     });

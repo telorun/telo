@@ -123,7 +123,7 @@ describe("the passes that carry presence conditions", () => {
   });
 
   it("have a differential that selects pass findings by their family, never by a code, and leaves no family out", () => {
-    const differential = readFileSync(join(SRC, "../tests/configuration-differential.test.ts"), "utf8");
+    const differential = readFileSync(join(SRC, "../tests/configuration-differential.corpus.test.ts"), "utf8");
     const selection = differential.split("\n").filter((line) => /^const (inPassOracle|inPresenceRead|inChoiceOracle)\b/.test(line));
     expect(selection.length).toBe(3);
     const text = selection.join("\n");

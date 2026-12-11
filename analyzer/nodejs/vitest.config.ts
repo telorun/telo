@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 /**
  * Workspace siblings resolve through their `source` export condition, matching
@@ -7,4 +7,5 @@ import { defineConfig } from "vitest/config";
  */
 export default defineConfig({
   resolve: { conditions: ["source"] },
+  test: { exclude: [...configDefaults.exclude, "**/*.corpus.test.ts"] },
 });

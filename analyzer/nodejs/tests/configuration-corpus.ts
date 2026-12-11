@@ -46,7 +46,7 @@ export function writesExpansion(file: string): boolean {
 }
 const SKIP = new Set(["node_modules", ".telo", "dist", ".claude", ".git"]);
 
-/** The configuration corpus `configurations.test.ts` records, in-repo files. */
+/** The configuration corpus `configurations.corpus.test.ts` records, in-repo files. */
 export function fileCorpus(): string[] {
   const out = new Set<string>();
   const walk = (dir: string) => {
