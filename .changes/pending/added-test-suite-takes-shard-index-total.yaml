@@ -1,0 +1,8 @@
+units:
+  modules/test: Added
+body: 'Test.Suite takes shard: "<index>/<total>" (1-based, each part at most nine
+  digits), running one slice of the sorted discovered tests so parallel CI jobs split a
+  run; an index above the total is refused by telo check when written literally (rule
+  TEST_SHARD_INDEX_OUT_OF_RANGE) and at run when computed
+  (ERR_TEST_SHARD_INDEX_OUT_OF_RANGE), an empty slice passes, and Test.SuiteResult
+  carries shard { index, total, discovered } when sharded.'

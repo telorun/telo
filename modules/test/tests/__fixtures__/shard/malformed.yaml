@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: ShardMalformed, version: 1.0.0 }
+imports: { Test: ../../.. }
+targets: [!ref suite]
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["cases/*.yaml"]
+exclude: []
+shard: "2-4"

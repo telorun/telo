@@ -263,6 +263,7 @@ team does not have to build or remember, each described in detail below:
 - **Tests that run concurrently.** A `Test.Suite` runs up to the available cores minus one tests at once; `concurrency:` sets another number.
 - **Process-isolated tests.** `isolation: process` on a suite runs each test in its own process, so a test that hangs its thread or runs out of memory fails alone.
 - **Failed tests where your CI shows them.** `reporters:` on a `Test.Suite` takes `Test.GitHubActionsReporter`, which puts each failed test on the run page and the diff as an annotation at the failing line and writes a table of causes to the job summary with no token, and `Test.JUnitReporter`, which writes one JUnit file for GitLab, Jenkins, Azure DevOps, CircleCI or Buildkite to show; a run cancelled on a hung test still reports, and the console recap repeats every failure with its cause under the counts.
+- **Split one test run across parallel CI jobs.** `shard: "2/4"` on a `Test.Suite` runs every fourth test of the sorted list, so four jobs together run each test once; `telo check` refuses a literal index above the total and the run refuses a computed one, and an empty slice passes.
 
 ### Security
 

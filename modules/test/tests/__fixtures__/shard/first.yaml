@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata: { name: ShardFirst, version: 1.0.0 }
+imports: { Test: ../../.., Probes: ../reporters/lib }
+targets: [!ref suite]
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["cases/*.yaml"]
+exclude: []
+allowEmpty: true
+shard: "1/2"
+reporters:
+  - kind: Probes.Expect
+    expected:
+      suite: suite
+      cancelled: null
+      shard: { index: 1, total: 2, discovered: 3 }
+      tests:
+        - { name: cases/a.yaml, status: passed, fileEndsWithName: true, failureCode: "", cause: "", hasOutput: false }
+        - { name: cases/c.yaml, status: passed, fileEndsWithName: true, failureCode: "", cause: "", hasOutput: false }

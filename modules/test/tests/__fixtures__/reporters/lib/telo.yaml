@@ -32,6 +32,7 @@ resources:
           actual: !cel >-
             {'suite': inputs.suite,
              'cancelled': has(inputs.cancelled) ? inputs.cancelled : null,
+             'shard': has(inputs.shard) ? inputs.shard : null,
              'tests': inputs.tests.map(t, {
                'name': t.name,
                'status': t.status,
