@@ -197,7 +197,8 @@ to publish.
 `telo release apply --candidate` versions each planned unit `<final>-rc.<k>`
 (`1.5.0-rc.0`) and consumes no fragment, so the final is planned later from the
 same fragments. `k` is per unit and rises only when what the unit ships differs
-from its last candidate, so the next candidate republishes only what moved. There
+from its last candidate or a unit it depends on moves, so the next candidate
+republishes only what moved. There
 is no state file: whether a release is a candidate is the caller's, per call.
 
 Publish candidates under a dist-tag named by the id (`rc`) and leave `latest`

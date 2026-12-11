@@ -2,7 +2,9 @@
  * The release plan of one workspace as `telo release status` forms it, for the
  * callers that ask the same question for another reason: `telo release imports`
  * (and its deprecated alias `telo upgrade --pin-local`) — a module the plan would
- * bump is one whose published artifact is not what the working copy holds.
+ * bump is one whose published artifact is not what the working copy holds. Each
+ * version in the tree is judged against the ledger record it names, so a module
+ * at a settled candidate is not planned to its final.
  */
 
 import type { Ledger, ReleasePlan, UnitKey as ModuleKey } from "@telorun/release";
@@ -32,6 +34,7 @@ export async function planWorkspace(workspace: Workspace, options: WorkspacePlan
   const host = teloReleaseHost({ rungs: () => options.rungs });
   const run = await planWorkspaceRelease(host, workspace, {}, {
     baseRef: options.baseRef,
+    continueCandidates: true,
     ...(options.carriedBy ? { carriedBy: options.carriedBy } : {}),
     ...(options.onUnit ? { onUnit: options.onUnit } : {}),
   });

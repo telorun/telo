@@ -1,0 +1,7 @@
+units:
+  release: Fixed
+body: A plan with `continueCandidates` judges a unit whose version is a candidate
+  against its recorded candidate, continuing that unit's own series, so a settled
+  candidate is not planned; and a candidate's number rises when a unit it imports or
+  whose version it holds moves in the same plan, so `apply --candidate` run again plans
+  nothing.

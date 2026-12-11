@@ -212,8 +212,9 @@ by `telo release`.
 ## Candidates
 
 `apply --candidate[=<id>]` versions each planned unit `<final>-<id>.<k>` (default
-id `rc`). `k` is per unit, shared within a group, and rises only when a layer
-differs from the unit's `candidate:` ledger record. A candidate consumes no
+id `rc`). `k` is per unit, shared within a group, and rises when a layer differs
+from the unit's `candidate:` ledger record or when a unit it depends on moves in
+the same plan. A candidate consumes no
 fragment and leaves the final entry alone, so a plain `apply` later plans the final
 from the pending fragments and removes the candidate records. Nothing is stored:
 whether a release is a candidate is the caller's, per call. Publish candidate

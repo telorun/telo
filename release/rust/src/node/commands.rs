@@ -525,6 +525,7 @@ fn plan(host: &ReleaseHost, workspace: &ReleaseWorkspace, args: &ParsedArgs, can
             base_ref: args.string("base").unwrap_or("origin/main"),
             carried_by: args.string("carried-by").filter(|r| !r.is_empty()),
             candidate,
+            continue_candidates: false,
             on_unit: Some(&progress),
         },
     )

@@ -67,6 +67,10 @@ pub struct ReleaseEvidence<'a> {
 pub struct PlanOptions {
     /// Plan a candidate with this identifier (`rc`).
     pub candidate: Option<String>,
+    /// Without `candidate`: judge each version in the tree against the ledger
+    /// record it names — a unit carrying a candidate version continues its own
+    /// series, every other unit is planned a final. Never applied.
+    pub continue_candidates: bool,
 }
 
 /// Why a unit is in the plan.
@@ -281,7 +285,7 @@ pub fn plan_release(evidence: &ReleaseEvidence<'_>, options: &PlanOptions) -> Re
         ));
     }
 
-    let versions = plan_versions(evidence, &levels, groups, options)?;
+    let versions = plan_versions(evidence, &levels, groups, &edges, options)?;
     let entries_by_unit = collect_changelog_entries(evidence.fragments, &by_key);
     request_missing_changelog_entries(evidence.units, &entries_by_unit, &mut diagnostics);
 
@@ -413,12 +417,18 @@ fn propagate(
     }
 }
 
+/// The version each moving unit is planned at. A candidate appends
+/// `-<id>.<k>`: `k` stays when the unit's candidate record names the same final
+/// and id, its layers equal the record's and nothing it imports or whose version
+/// it holds moves in this plan, and otherwise rises — from 1 at a new final or id.
 fn plan_versions(
     evidence: &ReleaseEvidence<'_>,
     levels: &IndexMap<UnitKey, BumpLevel>,
     groups: &IndexMap<String, Vec<UnitKey>>,
+    edges: &IndexMap<UnitKey, Vec<Edge>>,
     options: &PlanOptions,
 ) -> Result<IndexMap<UnitKey, String>, ReleaseError> {
+    let by_key: IndexMap<&str, &UnitEvidence> = evidence.units.iter().map(|u| (u.key.as_str(), u)).collect();
     let mut finals: IndexMap<UnitKey, String> = IndexMap::new();
     for unit in evidence.units {
         let Some(level) = levels.get(&unit.key).copied() else { continue };
@@ -436,17 +446,27 @@ fn plan_versions(
             }
         }
     }
-    let Some(id) = &options.candidate else {
-        return Ok(finals);
-    };
+
+    // The candidate series each unit continues: the caller's, or under
+    // `continue_candidates` the one its own version names.
+    let mut ids: IndexMap<UnitKey, String> = IndexMap::new();
+    for key in finals.keys() {
+        let id = match &options.candidate {
+            Some(id) => Some(id.clone()),
+            None if options.continue_candidates => parse_candidate_version(&by_key[key.as_str()].version).map(|c| c.id),
+            None => None,
+        };
+        if let Some(id) = id {
+            ids.insert(key.clone(), id);
+        }
+    }
     let mut ks: IndexMap<UnitKey, u64> = IndexMap::new();
-    for unit in evidence.units {
-        let Some(final_version) = finals.get(&unit.key) else { continue };
-        let record: Option<&CandidateRecord> = evidence.ledger.units.get(&unit.key).and_then(|e| e.candidate.as_ref());
+    for (key, id) in &ids {
+        let record: Option<&CandidateRecord> = evidence.ledger.units.get(key).and_then(|e| e.candidate.as_ref());
         let previous = record.and_then(|r| parse_candidate_version(&r.version));
         let k = match (record, previous) {
-            (Some(record), Some(previous)) if previous.final_version == *final_version && previous.id == *id => {
-                if diff_layers(&record.layers, &unit.layers).is_empty() {
+            (Some(record), Some(previous)) if previous.final_version == finals[key] && previous.id == *id => {
+                if diff_layers(&record.layers, &by_key[key.as_str()].layers).is_empty() {
                     previous.k
                 } else {
                     previous.k + 1
@@ -454,21 +474,45 @@ fn plan_versions(
             }
             _ => 1,
         };
-        ks.insert(unit.key.clone(), k);
+        ks.insert(key.clone(), k);
     }
-    for members in groups.values() {
-        let shared = members.iter().filter_map(|m| ks.get(m).copied()).max().unwrap_or(0);
-        for member in members {
-            if ks.contains_key(member) {
-                ks.insert(member.clone(), shared);
+    let version_of = |key: &str, ks: &IndexMap<UnitKey, u64>| -> Option<String> {
+        let final_version = finals.get(key)?;
+        Some(match ids.get(key) {
+            Some(id) => candidate_version(final_version, id, ks[key]),
+            None => final_version.clone(),
+        })
+    };
+    let moves = |key: &str, ks: &IndexMap<UnitKey, u64>| -> bool {
+        version_of(key, ks).is_some_and(|to| to != by_key[key].version)
+    };
+    // A dependent's payload embeds what it imports, so a candidate left in place
+    // while a dependency moves would be rebuilt with other bytes under its version.
+    let mut rose = true;
+    while rose {
+        rose = false;
+        for members in groups.values() {
+            let shared = members.iter().filter_map(|m| ks.get(m).copied()).max().unwrap_or(0);
+            for member in members {
+                if ks.contains_key(member) {
+                    ks.insert(member.clone(), shared);
+                }
+            }
+        }
+        let keys: Vec<UnitKey> = ks.keys().cloned().collect();
+        for key in keys {
+            if moves(&key, &ks) {
+                continue;
+            }
+            let dependency_moves =
+                edges.get(&key).into_iter().flatten().any(|edge| !edge.explains_drift_only && moves(&edge.to, &ks));
+            if dependency_moves {
+                *ks.get_mut(&key).expect("a planned k") += 1;
+                rose = true;
             }
         }
     }
-    Ok(finals.into_iter().map(|(key, final_version)| {
-        let k = ks[&key];
-        let version = candidate_version(&final_version, id, k);
-        (key, version)
-    }).collect())
+    Ok(finals.keys().map(|key| (key.clone(), version_of(key, &ks).expect("a planned final"))).collect())
 }
 
 fn final_of(unit: &UnitEvidence, recorded: Option<&LedgerEntry>, level: BumpLevel) -> Result<Option<String>, ReleaseError> {
