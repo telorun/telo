@@ -35,7 +35,7 @@ resources:
              'tests': inputs.tests.map(t, {
                'name': t.name,
                'status': t.status,
-               'fileEndsWithName': t.file.startsWith('/') && t.file.endsWith(t.name),
+               'fileEndsWithName': cel.bind(f, replace(t.file, '\\', '/'), f.matches('^([A-Za-z]:)?/') && f.endsWith('/' + t.name)),
                'failureCode': has(t.failure) && has(t.failure.code) ? t.failure.code : '',
                'cause': has(t.cause) ? t.cause : '',
                'hasOutput': has(t.output)})}
