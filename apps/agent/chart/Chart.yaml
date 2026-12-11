@@ -5,8 +5,8 @@ type: application
 # BOTH are the `apps/agent` unit's version, written by `telo release apply` (the
 # unit's `helm` anchor). The chart deploys one image built from the same unit,
 # so a chart-only edit releases the unit.
-version: 0.3.0
-appVersion: "0.3.0"
+version: 0.4.0-rc.1
+appVersion: "0.4.0-rc.1"
 kubeVersion: ">=1.30.0-0"
 keywords:
   - telo

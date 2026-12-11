@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: BlobFs
-  version: 0.3.5
+  version: 0.4.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Storage]
@@ -11,7 +11,7 @@ metadata:
     Several processes or replicas sharing the directory read each other's writes,
     and a write is committed by a single rename, so a crash or a failed upload
     never leaves a half-written object behind.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { Blob: { source: ../blob, reexport: true } }
 exports: { kinds: [Store] }
 ---

@@ -3698,7 +3698,7 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
 name = "telo-agent"
-version = "0.3.0"
+version = "0.4.0-rc.1"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -3734,7 +3734,7 @@ dependencies = [
 
 [[package]]
 name = "telo-agent-protocol"
-version = "0.3.0"
+version = "0.4.0-rc.1"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -3751,7 +3751,7 @@ dependencies = [
 
 [[package]]
 name = "telo-analyzer"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 dependencies = [
  "indexmap",
  "serde",
@@ -3769,7 +3769,7 @@ dependencies = [
 
 [[package]]
 name = "telo-cli"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 dependencies = [
  "flate2",
  "indexmap",
@@ -3783,7 +3783,7 @@ dependencies = [
 
 [[package]]
 name = "telo-control-plane"
-version = "0.3.0"
+version = "0.4.0-rc.1"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -3821,7 +3821,7 @@ dependencies = [
 
 [[package]]
 name = "telo-desktop-host"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 dependencies = [
  "gdk",
  "glib",
@@ -3840,7 +3840,7 @@ dependencies = [
 
 [[package]]
 name = "telo-kernel"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 dependencies = [
  "flate2",
  "libloading 0.8.9",
@@ -3914,7 +3914,7 @@ dependencies = [
 
 [[package]]
 name = "telo-studio-server"
-version = "0.1.0"
+version = "0.2.0-rc.1"
 dependencies = [
  "aws-lc-rs",
  "serde",
@@ -3934,7 +3934,7 @@ dependencies = [
 
 [[package]]
 name = "telo-templating"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 dependencies = [
  "serde_json",
  "telorun-cel",
@@ -3948,7 +3948,7 @@ version = "0.0.0"
 
 [[package]]
 name = "telorun-application-archive"
-version = "0.2.0"
+version = "0.3.0-rc.1"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -3961,7 +3961,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-cel"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 dependencies = [
  "getrandom 0.4.3",
  "jiff-tzdb",
@@ -3971,7 +3971,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-cel-value"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 
 [[package]]
 name = "telorun-console"
@@ -3983,7 +3983,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-deploy-protocol"
-version = "0.3.0"
+version = "0.4.0-rc.1"
 dependencies = [
  "base64 0.22.1",
  "httpdate",
@@ -3996,14 +3996,14 @@ dependencies = [
 
 [[package]]
 name = "telorun-glob"
-version = "0.4.4"
+version = "0.4.5-rc.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "telorun-http-transport"
-version = "0.2.0"
+version = "0.3.0-rc.1"
 dependencies = [
  "bytes",
  "http-body",
@@ -4020,11 +4020,11 @@ dependencies = [
 
 [[package]]
 name = "telorun-message-format"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 
 [[package]]
 name = "telorun-oci-client"
-version = "0.2.0"
+version = "0.3.0-rc.1"
 dependencies = [
  "base64 0.22.1",
  "serde_json",
@@ -4039,7 +4039,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-release"
-version = "0.4.0"
+version = "0.5.0-rc.1"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -4055,7 +4055,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-release-signature"
-version = "0.2.1"
+version = "0.3.0-rc.1"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -4066,7 +4066,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-sdk"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 dependencies = [
  "jsonschema",
  "libloading 0.8.9",
@@ -4080,7 +4080,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-sdk-core"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 dependencies = [
  "percent-encoding",
  "regex",
@@ -4093,7 +4093,7 @@ dependencies = [
 
 [[package]]
 name = "telorun-sdk-macros"
-version = "0.144.0"
+version = "0.145.0-rc.1"
 dependencies = [
  "proc-macro2",
  "quote",

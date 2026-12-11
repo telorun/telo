@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Postgres
-  version: 0.14.0
+  version: 0.15.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Storage]
@@ -11,7 +11,7 @@ metadata:
     it relies on, each verified against the live server at start-up — with TLS
     modes and a pooled set of connections shared by every query, statement,
     transaction and migration the application runs.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { Sql: { source: ../sql, reexport: true } }
 exports: { kinds: [DatabaseAccess, Connection, Table, Enum, Schema] }
 migrations:

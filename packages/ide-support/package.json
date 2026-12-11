@@ -1,6 +1,6 @@
 {
   "name": "@telorun/ide-support",
-  "version": "0.144.0",
+  "version": "0.145.0-rc.1",
   "description": "Editor-host-agnostic IDE support (completions, diagnostic normalization) for Telo manifests.",
   "keywords": [
     "telo",

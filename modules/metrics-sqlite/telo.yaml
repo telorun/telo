@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: MetricsSqlite
-  version: 0.2.0
+  version: 0.3.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Observability, Storage]
@@ -11,7 +11,7 @@ metadata:
     once, query with PromQL semantics, roll old points up into coarser
     resolutions and expire them past retention. One import gives the instruments,
     the store, the queries and the maintenance service.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { MetricsSql: { source: ../metrics-sql, reexport: true }, Metrics: { source: ../metrics, reexport: true }, SQLite: ../sqlite }
 exports: { kinds: [SeriesTable, PointTable, Store] }
 ---

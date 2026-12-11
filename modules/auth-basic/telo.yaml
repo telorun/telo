@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AuthBasic
-  version: 0.3.1
+  version: 0.4.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Security]
@@ -11,7 +11,7 @@ metadata:
     authenticated caller, or a refusal that challenges the client to send
     credentials again. Every failure looks the same to the client, so a caller
     cannot tell an unknown user from a wrong password.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { Auth: { source: ../auth, reexport: true } }
 exports: { kinds: [Verifier] }
 ---

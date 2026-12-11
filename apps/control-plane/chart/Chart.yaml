@@ -4,8 +4,8 @@ description: A Telo control plane in a cluster — deploys, editor sessions, sig
 type: application
 # BOTH are the `apps/control-plane` unit's version, written by `telo release apply`
 # (the unit's `helm` anchor). The image it runs is built from the same unit.
-version: 0.3.0
-appVersion: "0.3.0"
+version: 0.4.0-rc.1
+appVersion: "0.4.0-rc.1"
 kubeVersion: ">=1.30.0-0"
 keywords:
   - telo
@@ -18,6 +18,6 @@ dependencies:
   # The agent chart of the same commit, carried inside this one; its values are `agent.*`.
   - name: telo-agent
     alias: agent
-    version: 0.3.0
+    version: 0.4.0-rc.1
     repository: file://../../agent/chart
     condition: agent.enabled

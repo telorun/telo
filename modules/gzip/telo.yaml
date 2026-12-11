@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Gzip
-  version: 0.10.0
+  version: 0.11.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data]
@@ -10,7 +10,7 @@ metadata:
     bytes out, and back again. Both directions stay streaming, so a gzipped payload
     can be piped straight into another decoder — an archive extractor, a text
     decoder — without buffering the whole thing.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { Codec: { source: ../codec, reexport: true } }
 exports: { kinds: [Encoder, Decoder] }
 ---

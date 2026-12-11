@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AiConversationSql
-  version: 0.7.0
+  version: 0.8.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [AI, Storage]
@@ -11,7 +11,7 @@ metadata:
     tables itself. Appends are fenced by the current turn, renames by a header
     version, a file is bound to one conversation at most, and a branch pages in
     constant work however long the conversation grows. Speaks PostgreSQL and SQLite.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { AiConversation: { source: ../ai-conversation, reexport: true }, Sql: ../sql }
 exports: { kinds: [Store] }
 ---
