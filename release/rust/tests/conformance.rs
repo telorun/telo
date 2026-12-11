@@ -295,9 +295,10 @@ fn plan_answer(row: &Value) -> Value {
         .map(|(k, v)| (k.clone(), strings(v)))
         .collect();
     let candidate = row.get("candidate").and_then(Value::as_str).map(str::to_string);
+    let continue_candidates = row.get("continueCandidates").and_then(Value::as_bool).unwrap_or(false);
     let plan = match plan_release(
         &ReleaseEvidence { units: &evidence, ledger: &ledger, fragments: &fragments, groups: &groups },
-        &PlanOptions { candidate },
+        &PlanOptions { candidate, continue_candidates },
     ) {
         Ok(plan) => plan,
         Err(err) => return error(err),
@@ -322,7 +323,8 @@ fn plan_answer(row: &Value) -> Value {
             "candidate": plan.candidate,
             "diagnostics": plan.diagnostics.iter().map(|d| json!({ "severity": d.severity.as_str(), "code": d.code, "message": d.message })).collect::<Vec<_>>(),
         },
-        "recorded": serialize_ledger(&record_release(&ledger, &plan, &readings)),
+        // A plan judging the tree's versions is never applied.
+        "recorded": if continue_candidates { Value::Null } else { json!(serialize_ledger(&record_release(&ledger, &plan, &readings))) },
     })
 }
 
@@ -658,7 +660,7 @@ fn the_release_vectors_answer_as_recorded() {
     let expected: IndexMap<String, usize> = [
         ("markers", 24),
         ("pypi markers", 8),
-        ("plans", 20),
+        ("plans", 26),
         ("pypi plans", 2),
         ("digests", 7),
         ("yaml", 38),

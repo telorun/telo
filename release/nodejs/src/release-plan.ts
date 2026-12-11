@@ -80,6 +80,11 @@ export interface PlanOptions {
    *  versioned `<final>-<id>.<k>`, no fragment is consumed, and the final entry
    *  is left alone. */
   readonly candidate?: string;
+  /** Without `candidate`: judge each version in the tree against the ledger
+   *  record it names — a unit carrying a candidate version continues its own
+   *  series (its own id), every other unit is planned a final. Answers whether
+   *  what the tree names is published; never applied. */
+  readonly continueCandidates?: boolean;
 }
 
 /** Why a unit is in the plan. A unit usually carries several. */
@@ -245,7 +250,7 @@ export function planRelease(evidence: ReleaseEvidence, options: PlanOptions = {}
     });
   }
 
-  const versions = planVersions(evidence, levels, groups, options);
+  const versions = planVersions(evidence, levels, groups, edges, options);
   const entriesByUnit = collectChangelogEntries(evidence.fragments, byKey);
   requestMissingChangelogEntries(evidence.units, entriesByUnit, diagnostics);
 
@@ -371,15 +376,19 @@ function raise(levels: Map<UnitKey, BumpLevel>, key: UnitKey, level: BumpLevel):
  * The version each moving unit is planned at. A final is its recorded final
  * bumped by its level; a unit never published as a final is bumped from its own
  * version, unless that is already a candidate, whose final it keeps. A group's
- * members share the highest such final. A candidate appends `-<id>.<k>`, `k`
- * rising only when a layer differs from the unit's candidate record.
+ * members share the highest such final. A candidate appends `-<id>.<k>`: `k`
+ * stays when the unit's candidate record names the same final and id, its layers
+ * equal the record's and nothing it imports or whose version it holds moves in
+ * this plan, and otherwise rises — from 1 at a new final or id.
  */
 function planVersions(
   evidence: ReleaseEvidence,
   levels: ReadonlyMap<UnitKey, BumpLevel>,
   groups: ReadonlyMap<string, readonly UnitKey[]>,
+  edges: ReadonlyMap<UnitKey, readonly Edge[]>,
   options: PlanOptions,
 ): Map<UnitKey, string> {
+  const byKey = new Map(evidence.units.map((unit) => [unit.key, unit]));
   const finals = new Map<UnitKey, string>();
   for (const unit of evidence.units) {
     const level = levels.get(unit.key);
@@ -396,31 +405,57 @@ function planVersions(
     if (shared === undefined) continue;
     for (const member of members) if (finals.has(member)) finals.set(member, shared);
   }
-  if (!options.candidate) return finals;
 
-  const id = options.candidate;
+  // The candidate series each unit continues: the caller's, or under
+  // `continueCandidates` the one its own version names.
+  const ids = new Map<UnitKey, string>();
+  for (const key of finals.keys()) {
+    const id =
+      options.candidate ??
+      (options.continueCandidates ? parseCandidateVersion(byKey.get(key)!.version)?.id : undefined);
+    if (id !== undefined) ids.set(key, id);
+  }
   const ks = new Map<UnitKey, number>();
-  for (const unit of evidence.units) {
-    const final = finals.get(unit.key);
-    if (final === undefined) continue;
-    const record = evidence.ledger.units.get(unit.key)?.candidate;
+  for (const [key, id] of ids) {
+    const record = evidence.ledger.units.get(key)?.candidate;
     const previous = record ? parseCandidateVersion(record.version) : undefined;
     ks.set(
-      unit.key,
-      previous && previous.final === final && previous.id === id
-        ? diffLayers(record!.layers, unit.layers).length === 0
+      key,
+      previous && previous.final === finals.get(key) && previous.id === id
+        ? diffLayers(record!.layers, byKey.get(key)!.layers).length === 0
           ? previous.k
           : previous.k + 1
         : 1,
     );
   }
-  for (const members of groups.values()) {
-    const shared = Math.max(0, ...members.map((member) => ks.get(member) ?? 0));
-    for (const member of members) if (ks.has(member)) ks.set(member, shared);
+  const versionOf = (key: UnitKey): string | undefined => {
+    const final = finals.get(key);
+    const id = ids.get(key);
+    return final === undefined || id === undefined ? final : candidateVersion(final, id, ks.get(key)!);
+  };
+  const moves = (key: UnitKey): boolean => {
+    const to = versionOf(key);
+    return to !== undefined && to !== byKey.get(key)!.version;
+  };
+  // A dependent's payload embeds what it imports, so a candidate left in place
+  // while a dependency moves would be rebuilt with other bytes under its version.
+  for (let rose = true; rose; ) {
+    rose = false;
+    for (const members of groups.values()) {
+      const shared = Math.max(0, ...members.map((member) => ks.get(member) ?? 0));
+      for (const member of members) if (ks.has(member)) ks.set(member, shared);
+    }
+    for (const [key, k] of ks) {
+      if (moves(key)) continue;
+      if ((edges.get(key) ?? []).some((edge) => !edge.explainsDriftOnly && moves(edge.to))) {
+        ks.set(key, k + 1);
+        rose = true;
+      }
+    }
   }
-  const candidates = new Map<UnitKey, string>();
-  for (const [key, final] of finals) candidates.set(key, candidateVersion(final, id, ks.get(key)!));
-  return candidates;
+  const versions = new Map<UnitKey, string>();
+  for (const key of finals.keys()) versions.set(key, versionOf(key)!);
+  return versions;
 }
 
 function finalOf(unit: UnitEvidence, recorded: LedgerEntry | undefined, level: BumpLevel): string | undefined {

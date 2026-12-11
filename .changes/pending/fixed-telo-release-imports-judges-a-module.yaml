@@ -1,0 +1,5 @@
+units:
+  cli: Fixed
+body: "`telo release imports` judges a module whose version is a release candidate
+  against its recorded candidate, so a candidate release PR no longer keeps every import
+  relative; and a candidate's number rises when a module it imports moves."

@@ -68,6 +68,8 @@ pub struct PlanOptions<'a> {
     pub base_ref: &'a str,
     pub carried_by: Option<&'a str>,
     pub candidate: Option<String>,
+    /// The planner's `continue_candidates`.
+    pub continue_candidates: bool,
     pub on_unit: Option<&'a UnitProgress<'a>>,
 }
 
@@ -89,7 +91,7 @@ pub fn plan_workspace_release(
     let evidence = collect_evidence(workspace, &sessions, &CollectOptions { base_ref: options.base_ref, on_unit: options.on_unit, only: None })?;
     let mut plan = plan_release(
         &ReleaseEvidence { units: &evidence, ledger: &ledger, fragments: &fragments, groups: &workspace.release.groups },
-        &CorePlanOptions { candidate: options.candidate.clone() },
+        &CorePlanOptions { candidate: options.candidate.clone(), continue_candidates: options.continue_candidates },
     )?;
     let mut diagnostics = upfront;
     diagnostics.append(&mut plan.diagnostics);
