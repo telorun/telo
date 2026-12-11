@@ -1,0 +1,4 @@
+units:
+  analyzer: Added
+body: The whole-corpus oracle tests run with `pnpm run test:corpus` and are left out of
+  `pnpm test`.

@@ -1689,6 +1689,54 @@ jobs:
           key: ${{ steps.staged.outputs.key }}
           paths: ${{ steps.staged.outputs.paths }}
 
+  analyzer-corpus:
+    name: "Linux: analyzer corpus tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: select
+    if: needs.select.outputs.core_mode != 'none'
+
+    # The analyzer's whole-corpus oracle tests (`*.corpus.test.ts`): pure
+    # analysis, so one Linux run covers every platform.
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b # v2.4.1
+        with:
+          version: 10.28.2
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - name: Setup pnpm cache
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the analyzer and what it depends on
+        run: pnpm -r --filter "@telorun/analyzer..." run build
+
+      - name: Run the analyzer corpus tests
+        run: pnpm --filter @telorun/analyzer run test:corpus
+
   windows-core:
     name: "Windows: core unit tests"
     runs-on: windows-latest

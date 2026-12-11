@@ -20,7 +20,7 @@
 //   deploy              whether the control plane's and the agent's tests that drive
 //                       a container engine run, and their memory is measured
 //   core                { mode, buildArgs, testArgs } for the analyzer, kernel, CLI
-//                       alone — the macOS and Windows core job. mode
+//                       alone — the macOS and Windows core jobs and the Linux analyzer corpus job. mode
 //                       is "full" (all three run) or "none"; every runtime change, shared
 //                       file or unowned file reaches them
 //
