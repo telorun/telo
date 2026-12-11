@@ -76,6 +76,8 @@ export interface PlanOptions {
   readonly baseRef: string;
   readonly carriedBy?: string;
   readonly candidate?: string;
+  /** The planner's `continueCandidates`. */
+  readonly continueCandidates?: boolean;
   readonly onUnit?: (unit: ResolvedUnit, index: number, total: number) => void;
 }
 
@@ -103,7 +105,10 @@ export async function planWorkspaceRelease(
   });
   const plan = planRelease(
     { units: evidence, ledger, fragments, groups: workspace.release.groups },
-    options.candidate ? { candidate: options.candidate } : {},
+    {
+      ...(options.candidate ? { candidate: options.candidate } : {}),
+      ...(options.continueCandidates ? { continueCandidates: true } : {}),
+    },
   );
   return { workspace, ledger, sessions, evidence, plan: { ...plan, diagnostics: [...upfront, ...plan.diagnostics] } };
 }
