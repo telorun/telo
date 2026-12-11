@@ -50,6 +50,11 @@ const inputsRow = (k: number) => row(k, () => undefined, false, true);
 
 const TIMING_RUNS = 5;
 
+function cpuSeconds(): number {
+  const used = process.cpuUsage();
+  return (used.user + used.system) / 1e6;
+}
+
 interface Measured {
   readonly findings: readonly { code: string; message: string; path: unknown }[];
   /** Keys judged, per family, and the entries of every union pass's table. */
@@ -73,7 +78,7 @@ async function measure(name: string, text: string): Promise<Measured> {
   });
   const analyze = () =>
     new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions });
-  let started = performance.now();
+  let started = cpuSeconds();
   let diagnostics: AnalysisDiagnostic[];
   try {
     diagnostics = analyze();
@@ -81,12 +86,13 @@ async function measure(name: string, text: string): Promise<Measured> {
     stop();
     stopRuns();
   }
-  // The fastest of several runs: one wall-clock sample on a shared runner is noise.
-  let seconds = (performance.now() - started) / 1000;
+  // The fastest of several runs of this process's CPU time: wall time counts the
+  // other test processes sharing the runner.
+  let seconds = cpuSeconds() - started;
   for (let i = 1; i < TIMING_RUNS; i++) {
-    started = performance.now();
+    started = cpuSeconds();
     analyze();
-    seconds = Math.min(seconds, (performance.now() - started) / 1000);
+    seconds = Math.min(seconds, cpuSeconds() - started);
   }
   const findings = diagnostics
     .filter((d) => d.code === "CEL_TYPE_ERROR" || d.code === "CEL_UNKNOWN_FIELD" || d.code === "TEMPLATE_REF_UNKNOWN")

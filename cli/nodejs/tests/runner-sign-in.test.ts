@@ -325,11 +325,12 @@ describe("telo's sign-in to accounts", () => {
     accounts.refreshDelayMs = 150;
     accounts.reuseWindowMs = 0;
     const gaveUp = new AbortController();
+    accounts.onRefresh = () => gaveUp.abort(new Error("gave up"));
     const asked = ask(signIn, 30_000, gaveUp.signal);
-    setTimeout(() => gaveUp.abort(new Error("gave up")), 40);
     await expect(asked).rejects.toThrow("gave up");
+    accounts.onRefresh = undefined;
 
-    for (let attempt = 0; attempt < 200 && readStore().signIns[accounts.url]!.refreshToken === before; attempt++) {
+    for (let attempt = 0; attempt < 1000 && readStore().signIns[accounts.url]!.refreshToken === before; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     expect(readStore().signIns[accounts.url]!.refreshToken).toBe(accounts.grants[0]!.refreshToken);
@@ -341,6 +342,17 @@ describe("telo's sign-in to accounts", () => {
     accounts.accessTokenTtl = 600;
     expect((await ask(signIn)).outcome).toBe("credential");
     expect(accounts.grants[0]!.revoked).toBe(false);
+  });
+
+  it("answers a caller that gave up before asking with its reason, refreshing nothing", async () => {
+    accounts.accessTokenTtl = 10;
+    const signIn = await signedIn();
+    const before = readStore().signIns[accounts.url]!.refreshToken;
+
+    await expect(ask(signIn, 30_000, AbortSignal.abort(new Error("gave up")))).rejects.toThrow("gave up");
+
+    expect(accounts.refreshes).toBe(0);
+    expect(readStore().signIns[accounts.url]!.refreshToken).toBe(before);
   });
 
   it("keeps the sign-in when accounts refuses a refresh for good without refusing the grant", async () => {

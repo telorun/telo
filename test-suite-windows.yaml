@@ -5,17 +5,14 @@
 # file — two entry points is the cost of this arrangement, and the only guard
 # against drift is that they sit side by side.
 kind: Telo.Application
-metadata:
-  name: TestSuiteWindows
-  version: 1.0.0
+metadata: { name: TestSuiteWindows, version: 1.0.0 }
 variables:
   include:
     type: array
     items: { type: string }
     arg: include
     description: Glob pattern selecting the test manifests to run, relative to this file.
-    default:
-    - "**/tests/*.yaml"
+    default: ["**/tests/*.yaml"]
   exclude:
     type: array
     items: { type: string }
@@ -79,16 +76,21 @@ variables:
     arg: allow-empty
     description: Succeed when no test matches, instead of failing.
     default: false
-imports:
-  Test: ./modules/test
+  shard:
+    type: string
+    pattern: "^[1-9][0-9]{0,8}/[1-9][0-9]{0,8}$"
+    arg: shard
+    description: Run one slice of the tests, as `<index>/<total>` with index from 1, so parallel jobs split one run.
+    default: null
+imports: { Test: ./modules/test }
 targets:
   - !ref runAll
 ---
 kind: Test.Suite
-metadata:
-  name: runAll
+metadata: { name: runAll }
 include: !cel "variables.include"
 exclude: !cel "variables.exclude"
 filter: !cel "variables.filter"
 concurrency: !cel "variables.concurrency"
 allowEmpty: !cel "variables.allowEmpty"
+shard: !cel "variables.shard"

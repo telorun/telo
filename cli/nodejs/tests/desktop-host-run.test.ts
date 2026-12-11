@@ -43,6 +43,15 @@ async function loadWindow(webview: FakeWebview, open: Request, appOrigin: string
   });
 }
 
+const DEBUG_LOG = path.join(APP, ".telo.debug.jsonl");
+
+/** A `--debug` run of APP has started every target: a SIGTERM before that cancels the boot, and the run exits 1. */
+function kernelStarted(): Promise<true> {
+  // The run keeps appending to its log, so it is removed once the run has ended.
+  debugLogs.push(DEBUG_LOG);
+  return until("Kernel.Started", () => fs.existsSync(DEBUG_LOG) && fs.readFileSync(DEBUG_LOG, "utf8").includes('"Kernel.Started"'));
+}
+
 // Chosen a moment after the icon opens, as a person would: the tray subscribes once Tray.Open is answered.
 const QUIT_FROM_TRAY = { after: "Tray.Open", type: "Tray.ItemChosen", payload: { tray: "tray", item: 0 }, delayMs: 300 };
 
@@ -68,11 +77,9 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
     expect(rest.at(-1)).toMatchObject({ status: 200, url: `${origins.app}/`, body: "<h1>Hello</h1>" });
 
     // The ports the run reports: the host's socket on loopback.
-    const debugLog = path.join(APP, ".telo.debug.jsonl");
-    // The run keeps appending to its log, so it is removed once the run has ended.
-    debugLogs.push(debugLog);
+    await kernelStarted();
     const resolved = fs
-      .readFileSync(debugLog, "utf8")
+      .readFileSync(DEBUG_LOG, "utf8")
       .split("\n")
       .filter((line) => line.includes('"Kernel.PortsResolved"'))
       .map((line) => JSON.parse(line) as { payload: { ports: unknown[] } });
@@ -103,11 +110,10 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
   it("keeps its lock, port, webview store, window state and seed in a supplied TELO_HOST_DESKTOP_STATE_DIR", async () => {
     const session = scratch();
     const supplied = path.join(session.dir, "desktop-state");
-    const run = telo(APP, { ...session.env, TELO_HOST_DESKTOP_STATE_DIR: supplied });
-    const main = await opened(session.log, "mainWindow");
+    const run = telo(APP, { ...session.env, TELO_HOST_DESKTOP_STATE_DIR: supplied }, ["--debug"]);
+    await opened(session.log, "mainWindow");
     const init = ofType(session.log, "Helper.Init")[0];
-    // Started: a stop asked while starting waits for the start.
-    await loadWindow(new FakeWebview(), main, originsOf(init).app);
+    await kernelStarted();
     const hostDirectory = path.join(supplied, "desktop-host");
     expect([init.payload.webviewDirectory, init.payload.windowStateFile, init.payload.dataStoreName]).toEqual([
       path.join(hostDirectory, "webview"),
@@ -253,7 +259,7 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
 
   it("admits a second window on the host origin while the first window's connection to the app idles in the pool", async () => {
     const session = scratch();
-    const run = telo(APP, session.env);
+    const run = telo(APP, session.env, ["--debug"]);
     const main = await opened(session.log, "mainWindow");
     const settings = await opened(session.log, "settingsWindow");
     const origins = originsOf(ofType(session.log, "Helper.Init")[0]);
@@ -270,6 +276,7 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
     // No exchange of the host's ever reached the app's origin, and no code was ever in an app-origin URL.
     expect(webview.on(origins.app).filter((hop) => /admit|code=/.test(hop.url))).toEqual([]);
     expect(webview.hops.filter((hop) => hop.url.includes("/admit")).every((hop) => hop.url.startsWith(`${origins.host}/`))).toBe(true);
+    await kernelStarted();
     run.child.kill("SIGTERM");
     expect(await run.exited).toBe(0);
   }, 120_000);

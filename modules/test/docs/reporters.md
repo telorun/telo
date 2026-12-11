@@ -38,6 +38,7 @@ A reporter shared by several suites is declared once and referenced with `!ref`.
 | `startedAt`, `duration` | When the run started and how long it took. |
 | `tests` | Every test that ran or was cancelled, sorted by `name`. |
 | `cancelled` | `{ reason, notStarted }`, present when the run was cancelled. |
+| `shard` | `{ index, total, discovered }`, present exactly when the suite is sharded; `tests` then holds that slice, `discovered` counts before sharding. |
 
 Each test has:
 

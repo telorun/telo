@@ -21,8 +21,9 @@ metadata:
   name: Suite
   description: >-
     Discovers test manifests by include and exclude globs, optionally narrowed by a
-    substring filter, and runs them with a bounded number in flight at once. Prints pass
-    or fail with the cause per test, exits non-zero on a failure, and hands the run to its reporters.
+    substring filter or cut into one slice so parallel CI jobs split a run, and runs them
+    with a bounded number in flight at once. Prints pass or fail with the cause per test,
+    exits non-zero on a failure, and hands the run to its reporters.
 capability: Telo.Runnable
 controllers: [pkg:telo/local/js?path=./nodejs/test.mjs&local_path=./nodejs/src/index.ts#Suite]
 schema:
@@ -52,6 +53,14 @@ schema:
       type: boolean
       x-telo-eval: compile
       description: Accept a run that finds no tests. Defaults to false, so a mistyped include cannot pass as green.
+    shard:
+      anyOf:
+        - { type: string, pattern: "^[1-9][0-9]{0,8}/[1-9][0-9]{0,8}$" }
+        - { type: "null" }
+      x-telo-eval: compile
+      description: >-
+        Run one slice of the discovered tests, written "<index>/<total>" with index from 1,
+        so parallel CI jobs split one run. Null or omitted runs every test.
     env:
       type: object
       additionalProperties: { type: string }
@@ -66,6 +75,16 @@ schema:
         Reporters called once each, in order, when the run ends, also when it finds no tests
         or is cancelled. One that fails does not stop the next; the suite then fails with ERR_TEST_REPORTER_FAILED.
   required: [metadata]
+  x-telo-resource-rules:
+    - condition: !cel >-
+        !has(self.shard) || type(self.shard) != string
+        || !self.shard.matches('^[1-9][0-9]*/[1-9][0-9]*$')
+        || cel.bind(p, self.shard.split('/'),
+             size(p[0]) < size(p[1]) || (size(p[0]) == size(p[1]) && p[0] <= p[1]))
+      code: TEST_SHARD_INDEX_OUT_OF_RANGE
+      message: >-
+        names a shard whose index is greater than its total. Write "<index>/<total>"
+        with index from 1 to total.
 ---
 kind: Telo.JsonSchema
 metadata:
@@ -73,7 +92,8 @@ metadata:
   description: >-
     One finished test run: the suite's name, when it started and how long it took,
     each test with its status, one-line cause and retained output, and, for a
-    cancelled run, the reason and how many tests never started.
+    cancelled run, the reason and how many tests never started, and for a sharded run
+    its slice.
 schema:
   type: object
   additionalProperties: false
@@ -133,6 +153,15 @@ schema:
       properties:
         reason: { type: string }
         notStarted: { type: integer, minimum: 0, description: Tests that never started. }
+    shard:
+      type: object
+      additionalProperties: false
+      required: [index, total, discovered]
+      description: Present exactly when the suite is sharded; `tests` then holds this shard's slice only.
+      properties:
+        index: { type: integer, minimum: 1 }
+        total: { type: integer, minimum: 1 }
+        discovered: { type: integer, minimum: 0, description: Tests discovered before sharding. }
 ---
 kind: Telo.Abstract
 metadata:
