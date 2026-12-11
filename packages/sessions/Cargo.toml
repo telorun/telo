@@ -7,7 +7,7 @@
 # generation (`specs/supervisor-protocol.md`).
 name = "telo-sessions"
 version = "0.0.0"
-license-file = "../../LICENSE"
+license-file = "LICENSE"
 edition = "2021"
 publish = false
 description = "Telo sessions — the session supervisor: a session's front (workspace, byte channels, debug streams, its processes) and the app-container slot."

@@ -30,7 +30,7 @@ you never question is a plan's **Constraints** — the user's own lines. With no
 merits and skip every check below that needs one.
 
 **Domain lenses.** A lens is the rubric for one domain, one file per domain in
-`.claude/decider-lenses/`. Classify the scope against the Domain lenses table in `CLAUDE.md` by what the code does, not by the
+`.claude/lenses/`. Classify the scope against the Domain lenses table in `CLAUDE.md` by what the code does, not by the
 feature it serves, and read every lens that matches, and only those.
 
 - **What you check:** each lens's **Always** lines, the options its **Consequences** call
@@ -43,7 +43,7 @@ feature it serves, and read every lens that matches, and only those.
   beyond the intent; that lens never makes you ask for a practice.
 - **Citation:** a lens finding names its rule as the lens path, the section and the principle
   number or the rule's opening words, and quotes the line —
-  `.claude/decider-lenses/testing.md › Principle 1: "No mocks: the only double is…"`,
+  `.claude/lenses/testing.md › Principle 1: "No mocks: the only double is…"`,
   `… › Always: "No test mode in product code"`, `… › Consequences: "Double reaches in from
   outside"`, `… › Verify 3`.
 

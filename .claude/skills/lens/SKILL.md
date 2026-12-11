@@ -1,6 +1,6 @@
 ---
 name: lens
-description: Run only when the user types /lens. Never invoke it yourself, whatever the task or however the request is phrased. Builds or extends a decider lens with the user and writes it into .claude/decider-lenses/.
+description: Run only when the user types /lens. Never invoke it yourself, whatever the task or however the request is phrased. Builds or extends a lens with the user and writes it into .claude/lenses/.
 disable-model-invocation: true
 argument-hint: a decision idea (`who retries`, `reliability`), or nothing / `give new idea` for suggestions
 ---
@@ -11,7 +11,7 @@ Ask questions directly in chat, never through the AskUserQuestion tool. Write no
 
 ## Step 1: Place the idea
 
-Read `.claude/agents/decider.md` and every file in `.claude/decider-lenses/`. Then tell the user, in a few lines:
+Read `.claude/agents/decider.md` and every file in `.claude/lenses/`. Then tell the user, in a few lines:
 
 - whether the idea extends an existing lens or needs a new one, and why;
 - what the existing lenses already settle about it — never re-ask a settled choice;
@@ -65,7 +65,7 @@ Propose these explicitly and get them approved. Never write them unseen.
 
 ## Step 5: Write
 
-Summarize what the file will hold, and show the index row that goes with it. Ask "Apply this?" and write only on an explicit yes. A new lens goes to `.claude/decider-lenses/<domain>.md`, with a kebab-case domain name. Never add a README or any other non-lens file to that directory.
+Summarize what the file will hold, and show the index row that goes with it. Ask "Apply this?" and write only on an explicit yes. A new lens goes to `.claude/lenses/<domain>.md`, with a kebab-case domain name. Never add a README or any other non-lens file to that directory.
 
 **Keep the index in step, in the same write.** The table under "Domain lenses" in the root `CLAUDE.md` holds one row per lens: the filename and the questions that trigger it. No agent prompt carries a copy of it.
 

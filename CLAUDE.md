@@ -52,7 +52,7 @@ Follow this strictly:
 
 ## Domain lenses
 
-A lens is the repo's rubric for one domain, one file per domain in `.claude/decider-lenses/`. When you decide, write or review in a domain the table matches, read that lens first: follow its **Always** lines and never take an option its **Consequences** disqualify. Where existing code contradicts a lens, the lens wins — report the old code, never copy it.
+A lens is the repo's rubric for one domain, one file per domain in `.claude/lenses/`. When you decide, write or review in a domain the table matches, read that lens first: follow its **Always** lines and never take an option its **Consequences** disqualify. Where existing code contradicts a lens, the lens wins — report the old code, never copy it.
 
 | Lens | Triggered by |
 |---|---|
@@ -313,7 +313,7 @@ A published module is one OCI artifact of several layers (`manifest`, `controlle
 
 ## Licensing — MANDATORY
 
-**No MIT package depends on a Sustainable Use package** — dev and peer dependencies and Cargo path dependencies included. MIT covers what an author installs, links against or sees (runtime, analyzer, CLI, editor tooling, `modules/`, `examples/`, `docs/`, the protocol packages except `agent-protocol`); the root Sustainable Use `LICENSE` covers what serves the hosted platform (sessions, process containment, control plane, agent, studio server, studio, authoring agent, `pages`). The MIT directory list lives in `pnpm run check:licenses` and the root `README.md`. Never relicense a package to make an import legal without asking. Every module root carries `license: MIT` and its own `LICENSE`; test, fixture, starter and example manifests declare none.
+**No MIT package depends on a Sustainable Use package** — dev and peer dependencies and Cargo path dependencies included. MIT is the default and covers what an author installs, links against or sees; Sustainable Use covers what serves the hosted platform (sessions, process containment, agent protocol, control plane, agent, router, studio server, studio, authoring agent). Every top-level directory and every one under `apps/`, `packages/` and `ide/` carries its own `LICENSE`, and the root `LICENSE` opens with the one list of which directory is under which; a new directory joins a list there and gets its `LICENSE` in the same change. `pnpm run check:licenses` enforces both. Never relicense a package to make an import legal without asking. Every module root carries `license: MIT` and its own `LICENSE`; test, fixture, starter and example manifests declare none.
 
 ## Keep CLAUDE.md up to date
 

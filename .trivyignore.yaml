@@ -103,3 +103,7 @@ vulnerabilities:
     statement: "Upstream image: golang.org/x/net v0.60.0 compiled into the pinned docker.io/library/caddy 2.11.9 binary; the flaw is in x/net/html, an HTML parser the edge's reverse proxy and TLS configuration do not call. No caddy release builds against x/net >= 0.62.0 yet. Ends when caddy releases one and Renovate moves the pin."
     paths: [usr/bin/caddy]
     expired_at: 2027-01-02
+  - id: CVE-2026-116591
+    statement: "Upstream image: github.com/klauspost/compress v1.20.1 compiled into the pinned docker.io/library/caddy 2.11.9 binary; the flaw is in the zstd decoder, and caddy calls only the zstd encoder (response compression) — the decoder appears only in its tests. No caddy release builds against compress >= 1.20.2 yet. Ends when caddy releases one and Renovate moves the pin."
+    paths: [usr/bin/caddy]
+    expired_at: 2027-03-11

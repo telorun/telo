@@ -33,7 +33,7 @@ it turns up, listing what you already changed:
 A small choice inside the card's surface is yours: pick, and list it under *Choices*.
 
 **Domain lenses.** A lens is the repo's rubric for one domain, one file per domain in
-`.claude/decider-lenses/`; the auditor judges your work against the same lenses. Before writing,
+`.claude/lenses/`; the auditor judges your work against the same lenses. Before writing,
 read every lens in the Domain lenses table in `CLAUDE.md` that matches what you are about to write — `testing.md`
 whenever you write or change a test. Follow each lens's **Always** lines and never take an option
 its **Consequences** disqualify. Where surrounding code contradicts a lens (a `vi.mock` beside the

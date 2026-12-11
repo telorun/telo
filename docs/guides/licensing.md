@@ -4,10 +4,11 @@ description: "Telo's licences in plain terms — what is free, what you can buil
 
 # Licensing
 
-Telo is free to use, including for commercial work. The runtime, the
-command-line tool and the editor tooling are MIT. One thing is reserved: you may
-not sell Telo's hosted platform — the runners, Studio and the authoring agent —
-as a service. This page says what that means in plain terms. It is a summary, not legal advice; the licence texts decide.
+Telo is free to use, including for commercial work. Almost all of it is MIT:
+the runtime, the command-line tool, the editor tooling, the SDK, the standard
+library, the documentation and the website. One thing is reserved: you may not
+sell Telo's hosted platform — the control plane, the agent, Studio and the
+authoring agent — as a service. This page says what that means in plain terms. It is a summary, not legal advice; the licence texts decide.
 
 ## What is free
 
@@ -23,7 +24,7 @@ and distribute, commercial use included. The software comes with no warranty.
 
 ## What you cannot do without a commercial licence
 
-You may not offer the **runners, Studio or the authoring agent** to other people
+You may not offer the **control plane, the agent, Studio or the authoring agent** to other people
 as a managed service — a hosted Telo platform, "Telo as a service", or a
 backend-as-a-service whose main value to the customer is the functionality of
 those components. If you want to do that, contact CodeNet Sp. z o.o. for a
@@ -37,8 +38,8 @@ application you build that happens to run on Telo.
 
 | Licence | Covers | Why it matters to you |
 | --- | --- | --- |
-| **MIT** | The runtime that loads, checks and runs your application, the command-line tool, the editor tooling (the VS Code extension included), the debug wire format and debug UI, the standard-library modules you build with, the SDK for writing your own modules, the expression engine, the documentation, the examples and the starters | Anything you write against these, and anything you build on or embed from them, is entirely yours. MIT places almost no conditions on it. |
-| **Sustainable Use** ("fair-code") | The runners, Studio, the authoring agent and the website | The source is public and free to use, but the resale restriction above applies. |
+| **MIT** | The runtime that loads, checks and runs your application, the command-line tool, the editor tooling (the VS Code extension included), the debug wire format and debug UI, the standard-library modules you build with, the SDK for writing your own modules, the expression engine, the documentation, the website, the examples and the starters, and everything not listed under Sustainable Use | Anything you write against these, and anything you build on or embed from them, is entirely yours. MIT places almost no conditions on it. |
+| **Sustainable Use** ("fair-code") | The hosted platform: the control plane, the agent and the local stack built from them, Studio and the authoring agent | The source is public and free to use, but the resale restriction above applies. |
 
 "Fair-code" and "source-available" mean the same here: you can read and use the
 code, but the resale restriction means the Sustainable Use part is not "open
@@ -47,8 +48,8 @@ keep the licence they were published under.
 
 Your application's own files stay in your repository and are yours. No MIT
 package depends on a Sustainable Use one, which an automated check enforces. The
-exact list of directories under each licence is in the
-[README](https://github.com/telorun/telo#license).
+[LICENSE](../../LICENSE) file opens with the exact list of directories under each
+licence, and every directory carries its own licence text.
 
 ## Contact
 
@@ -56,4 +57,5 @@ Commercial licensing, managed-hosting exemptions and enterprise inquiries:
 [contact@codenet.pl](mailto:contact@codenet.pl). The copyright holder is
 CodeNet Sp. z o.o.
 
-The full text is the [Sustainable Use License](../../LICENSE).
+The licence texts are the [MIT License](../../LICENSE) and the
+[Sustainable Use License](../../apps/studio/LICENSE).

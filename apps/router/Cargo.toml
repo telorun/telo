@@ -3,7 +3,7 @@
 # release of the programs that carry it leaves its bytes alone (`README.md`, "Building it").
 name = "telo-router"
 version = "0.0.0"
-license-file = "../../LICENSE"
+license-file = "LICENSE"
 edition = "2021"
 rust-version = "1.85"
 publish = false
