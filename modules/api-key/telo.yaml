@@ -13,7 +13,7 @@ metadata:
     listed, revoked and rotated with an overlap, or declared as digests.
 requires:
   # A bounded `Telo.Duration` (`exclusiveMinimum: 0s`) is first read in 0.129.0.
-  telo: ">=0.129.0"
+  telo: ">=unreleased"
 imports: { Auth: ../auth }
 exports:
   kinds: [KeySource, Store, DeclaredKeys, Verifier, Issue, List, Revoke, Rotate, Generate]

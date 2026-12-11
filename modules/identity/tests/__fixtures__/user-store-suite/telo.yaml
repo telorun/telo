@@ -1,0 +1,237 @@
+# The user store behaviour every backend promises, once. A run supplies `users`, an empty
+# `Identity.UserStore`; sequences run in the order of `exports` and each keeps to identifiers of its own.
+kind: Telo.Library
+metadata:
+  name: IdentityUserStoreSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the user store behaviour every backend promises, run unchanged by each.
+imports: { Identity: ../../.., Crypto: ../../../../crypto, Assert: ../../../../assert }
+resources: { users: { kind: Identity.UserStore, description: An empty user store. } }
+exports: { resources: [lifecycle, lookups, rehash, longIdentifiers] }
+
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasherOld }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasherNew }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 5 } }
+---
+kind: Identity.PasswordVerifier
+metadata: { name: verifier }
+hasher: !ref hasherOld
+lookups: [!ref users]
+---
+kind: Identity.PasswordVerifier
+metadata: { name: upgradingVerifier }
+hasher: !ref hasherNew
+lookups: [!ref users]
+---
+# A declared `admin` (password alice-pass) listed before the store, and one listed before a store that cannot be read.
+kind: Identity.PasswordVerifier
+metadata: { name: declaredFirst }
+hasher: !ref hasherOld
+lookups:
+  - kind: Identity.DeclaredUsers
+    users:
+      admin: { passwordHash: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy", subject: admin-declared }
+  - !ref users
+---
+kind: Identity.CreateUser
+metadata: { name: createUser }
+store: !ref users
+hasher: !ref hasherOld
+---
+kind: Identity.GetUser
+metadata: { name: getUser }
+store: !ref users
+---
+kind: Identity.ListUsers
+metadata: { name: listUsers }
+store: !ref users
+---
+kind: Identity.UpdateUser
+metadata: { name: updateUser }
+store: !ref users
+---
+kind: Identity.SetPassword
+metadata: { name: setPassword }
+store: !ref users
+hasher: !ref hasherOld
+---
+kind: Identity.DeleteUser
+metadata: { name: deleteUser }
+store: !ref users
+---
+# Creating, reading, paging, renaming, disabling, changing a password and deleting. Runs first, on an empty table.
+kind: Telo.Sequence
+metadata: { name: lifecycle }
+steps:
+  - { name: alice, invoke: !ref createUser, inputs: { identifier: Alice@Example.com, password: first-password, claims: { team: billing } } }
+  - { name: bob, invoke: !ref createUser, inputs: { identifier: bob@example.com } }
+  - name: takenAttempt
+    try:
+      - { name: takenTry, invoke: !ref createUser, inputs: { identifier: " ALICE@example.com " } }
+      - { name: takenUnreachable, value: no error }
+    catch:
+      - { name: taken, value: !cel "error.code" }
+  - { name: read, invoke: !ref getUser, inputs: { subject: !cel "steps.alice.result.subject" } }
+  - { name: firstPage, invoke: !ref listUsers, inputs: { limit: 1 } }
+  - { name: secondPage, invoke: !ref listUsers, inputs: { limit: 1, cursor: !cel "steps.firstPage.result.next" } }
+  - { name: renamed, invoke: !ref updateUser, inputs: { subject: !cel "steps.alice.result.subject", identifier: Alice.Smith@Example.com } }
+  - name: renameTakenAttempt
+    try:
+      - { name: renameTakenTry, invoke: !ref updateUser, inputs: { subject: !cel "steps.alice.result.subject", identifier: BOB@example.com } }
+      - { name: renameTakenUnreachable, value: no error }
+    catch:
+      - { name: renameTaken, value: !cel "error.code" }
+  - { name: afterTakenRename, invoke: !ref getUser, inputs: { subject: !cel "steps.alice.result.subject" } }
+  - { name: reclaimed, invoke: !ref updateUser, inputs: { subject: !cel "steps.bob.result.subject", identifier: carol@example.com } }
+  - { name: aliceTakesOldName, invoke: !ref updateUser, inputs: { subject: !cel "steps.alice.result.subject", identifier: bob@example.com } }
+  - { name: claims, invoke: !ref updateUser, inputs: { subject: !cel "steps.alice.result.subject", claims: { team: ops } } }
+  - { name: disabled, invoke: !ref updateUser, inputs: { subject: !cel "steps.alice.result.subject", disabled: true } }
+  - { name: disabledAgain, invoke: !ref updateUser, inputs: { subject: !cel "steps.alice.result.subject", disabled: true } }
+  - { name: disabledRight, invoke: !ref verifier, inputs: { identifier: bob@example.com, password: first-password } }
+  - { name: disabledWrong, invoke: !ref verifier, inputs: { identifier: bob@example.com, password: nope } }
+  - { name: enabled, invoke: !ref updateUser, inputs: { subject: !cel "steps.alice.result.subject", disabled: false } }
+  - { name: signedIn, invoke: !ref verifier, inputs: { identifier: BOB@example.com, password: first-password } }
+  - { name: changed, invoke: !ref setPassword, inputs: { subject: !cel "steps.alice.result.subject", password: second-password } }
+  - { name: oldPassword, invoke: !ref verifier, inputs: { identifier: bob@example.com, password: first-password } }
+  - { name: newPassword, invoke: !ref verifier, inputs: { identifier: bob@example.com, password: second-password } }
+  - { name: removed, invoke: !ref setPassword, inputs: { subject: !cel "steps.alice.result.subject", password: null } }
+  - { name: noPassword, invoke: !ref verifier, inputs: { identifier: bob@example.com, password: second-password } }
+  - { name: deleted, invoke: !ref deleteUser, inputs: { subject: !cel "steps.alice.result.subject" } }
+  - { name: deletedAgain, invoke: !ref deleteUser, inputs: { subject: !cel "steps.alice.result.subject" } }
+  - { name: afterDelete, invoke: !ref verifier, inputs: { identifier: bob@example.com, password: second-password } }
+  - name: goneAttempt
+    try:
+      - { name: goneTry, invoke: !ref getUser, inputs: { subject: !cel "steps.alice.result.subject" } }
+      - { name: goneUnreachable, value: no error }
+    catch:
+      - { name: gone, value: !cel "error.code" }
+  - { name: recreated, invoke: !ref createUser, inputs: { identifier: bob@example.com, password: third-password } }
+  - name: goneStill
+    try:
+      - { name: goneStillTry, invoke: !ref getUser, inputs: { subject: !cel "steps.alice.result.subject" } }
+      - { name: goneStillUnreachable, value: no error }
+    catch:
+      - { name: goneStillCode, value: !cel "error.code" }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        created:
+          identifier: !cel "steps.alice.result.identifier"
+          claims: !cel "steps.alice.result.claims"
+          hasPassword: !cel "[steps.alice.result.hasPassword, steps.bob.result.hasPassword]"
+          disabledAt: !cel "steps.alice.result.disabledAt"
+        taken: !cel "steps.taken.result"
+        read: !cel "steps.read.result == steps.alice.result"
+        pages:
+          first: !cel "steps.firstPage.result.users.map(u, u.identifier)"
+          second: !cel "steps.secondPage.result.users.map(u, u.identifier)"
+          secondNext: !cel "steps.secondPage.result.next"
+        renamed:
+          identifier: !cel "steps.renamed.result.identifier"
+          sameSubject: !cel "steps.renamed.result.subject == steps.alice.result.subject"
+        renameTaken: !cel "steps.renameTaken.result"
+        afterTakenRename: !cel "steps.afterTakenRename.result.identifier"
+        oldNameFree: !cel "[steps.reclaimed.result.identifier, steps.aliceTakesOldName.result.identifier]"
+        claims: !cel "steps.claims.result.claims"
+        disabled:
+          set: !cel "steps.disabled.result.disabledAt != null"
+          keptWhenRepeated: !cel "steps.disabledAgain.result.disabledAt == steps.disabled.result.disabledAt"
+          cleared: !cel "steps.enabled.result.disabledAt"
+        disabledLogin: !cel "[steps.disabledRight.result, steps.disabledWrong.result]"
+        signedIn: !cel "steps.signedIn.result.?principal.subject.value() == steps.alice.result.subject"
+        passwords:
+          old: !cel "steps.oldPassword.result"
+          new: !cel "steps.newPassword.result.?principal.subject.value() == steps.alice.result.subject"
+          removed: !cel "steps.removed.result.hasPassword"
+          afterRemoval: !cel "steps.noPassword.result"
+        deleted: !cel "[steps.deleted.result, steps.deletedAgain.result]"
+        afterDelete: !cel "steps.afterDelete.result"
+        gone: !cel "steps.gone.result"
+        recreated:
+          newSubject: !cel "steps.recreated.result.subject != steps.alice.result.subject"
+          oldSubject: !cel "steps.goneStillCode.result"
+      expected:
+        created: { identifier: alice@example.com, claims: { team: billing }, hasPassword: [true, false], disabledAt: null }
+        taken: ERR_IDENTITY_IDENTIFIER_EXISTS
+        read: true
+        pages: { first: [alice@example.com], second: [bob@example.com], secondNext: null }
+        renamed: { identifier: alice.smith@example.com, sameSubject: true }
+        renameTaken: ERR_IDENTITY_IDENTIFIER_EXISTS
+        afterTakenRename: alice.smith@example.com
+        oldNameFree: [carol@example.com, bob@example.com]
+        claims: { team: ops }
+        disabled: { set: true, keptWhenRepeated: true, cleared: null }
+        disabledLogin: [{ refused: true, reason: disabled }, { refused: true, reason: mismatch }]
+        signedIn: true
+        passwords:
+          old: { refused: true, reason: mismatch }
+          new: true
+          removed: false
+          afterRemoval: { refused: true, reason: mismatch }
+        deleted: [{ deleted: true }, { deleted: false }]
+        afterDelete: { refused: true, reason: unknown }
+        gone: ERR_IDENTITY_USER_NOT_FOUND
+        recreated: { newSubject: true, oldSubject: ERR_IDENTITY_USER_NOT_FOUND }
+---
+# With a declared `admin` and a stored one, the declared list comes first and decides.
+kind: Telo.Sequence
+metadata: { name: lookups }
+steps:
+  - { name: storedAdmin, invoke: !ref createUser, inputs: { identifier: admin, password: stored-pass } }
+  - { name: declaredWins, invoke: !ref declaredFirst, inputs: { identifier: admin, password: alice-pass } }
+  - { name: storedShadowed, invoke: !ref declaredFirst, inputs: { identifier: admin, password: stored-pass } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        declaredWins: !cel "steps.declaredWins.result.?principal.subject.value()"
+        storedShadowed: !cel "steps.storedShadowed.result"
+      expected:
+        declaredWins: admin-declared
+        storedShadowed: { refused: true, reason: mismatch }
+---
+# A user whose hash a stronger hasher would replace still signs in, again and again, and a later new password replaces it.
+kind: Telo.Sequence
+metadata: { name: rehash }
+steps:
+  - { name: weak, invoke: !ref createUser, inputs: { identifier: rehash.weak@example.com, password: weak-password } }
+  - { name: login, invoke: !ref upgradingVerifier, inputs: { identifier: rehash.weak@example.com, password: weak-password } }
+  - { name: again, invoke: !ref upgradingVerifier, inputs: { identifier: rehash.weak@example.com, password: weak-password } }
+  - { name: changed, invoke: !ref setPassword, inputs: { subject: !cel "steps.weak.result.subject", password: new-password } }
+  - { name: oldPassword, invoke: !ref upgradingVerifier, inputs: { identifier: rehash.weak@example.com, password: weak-password } }
+  - { name: newPassword, invoke: !ref upgradingVerifier, inputs: { identifier: rehash.weak@example.com, password: new-password } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        logins: !cel "[steps.login.result.?principal.subject.value() == steps.weak.result.subject, steps.again.result.?principal.subject.value() == steps.weak.result.subject]"
+        old: !cel "steps.oldPassword.result"
+        new: !cel "steps.newPassword.result.?principal.subject.value() == steps.weak.result.subject"
+      expected: { logins: [true, true], old: { refused: true, reason: mismatch }, new: true }
+---
+# An identifier whose normal form is longer than the text typed (NFKC expands it) is a tail a listing pages past. Runs last.
+kind: Telo.Sequence
+metadata: { name: longIdentifiers }
+steps:
+  - { name: long, invoke: !ref createUser, inputs: { identifier: ﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺ } }
+  - { name: longer, invoke: !ref createUser, inputs: { identifier: ﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺﷺa } }
+  - { name: all, invoke: !ref listUsers, inputs: { limit: 1000 } }
+  - { name: head, invoke: !ref listUsers, inputs: { limit: !cel "steps.all.result.users.size() - 1" } }
+  - { name: tail, invoke: !ref listUsers, inputs: { limit: 1, cursor: !cel "steps.head.result.next" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tailLength: !cel "steps.head.result.users[steps.head.result.users.size() - 1].identifier.size()"
+        tail: !cel "steps.tail.result.users.map(u, u.subject == steps.longer.result.subject)"
+        tailNext: !cel "steps.tail.result.next"
+      expected: { tailLength: 360, tail: [true], tailNext: null }

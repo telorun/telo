@@ -46,6 +46,8 @@ const myDialect: SqlDialect = {
   renderCurrentTimeMillis() {
     return "CAST(EXTRACT(EPOCH FROM clock_timestamp()) * 1000 AS BIGINT)";
   },
+  // Required: true for this driver's unique-index / primary-key failure.
+  isUniqueViolation: (err) => (err as { code?: unknown } | null)?.code === "23505",
 };
 
 class MyConnection extends SqlConnectionBase {
@@ -92,6 +94,8 @@ interface SqlDialect {
   /** Required. The database's current time in integer epoch milliseconds, read
    *  when the statement runs. */
   renderCurrentTimeMillis(): string;
+  /** Required. Reads a driver failure as a unique-index or primary-key violation. */
+  isUniqueViolation(err: unknown): boolean;
 }
 ```
 

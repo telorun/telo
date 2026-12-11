@@ -1,0 +1,24 @@
+# The user table every process of the race shares. A partial: the parent that includes it runs
+# the schema; a child only names it. Each includer declares the connection `db`: the parent to
+# the server it started, a child to the one it is handed.
+kind: Users.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: Postgres.Table
+metadata: { name: outcomes }
+table: race_outcomes
+columns:
+  replica: { type: text, primaryKey: true }
+  outcome: { type: text, nullable: false }
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref userTable, !ref outcomes]
+---
+kind: Users.UserStore
+metadata: { name: users }
+connection: !ref db
+schema: !ref appSchema
+table: !ref userTable

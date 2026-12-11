@@ -1,0 +1,109 @@
+# One replica of the race: it creates `identifier` in a transaction of its own and records what
+# happened. A `holder` keeps its transaction open after creating until the other replica's insert waits
+# on its row, then commits; a `late` replica starts once the holder has inserted and holds an advisory lock to say so, so
+# its insert meets the holder's uncommitted row. Both wait on what PostgreSQL reports, never on time.
+kind: Telo.Application
+metadata: { name: IdentityUserRacer, version: 1.0.0 }
+include: [./model.yaml]
+imports:
+  Users: ../../../..
+  Postgres: ../../../../../postgres
+  Sql: ../../../../../sql
+  Crypto: ../../../../../crypto
+  Assert: ../../../../../assert
+variables:
+  dbHost: { env: DB_HOST, type: string }
+  dbPort: { env: DB_PORT, type: integer }
+  role: { env: RACER_ROLE, type: string }
+  identifier: { env: RACER_IDENTIFIER, type: string }
+targets:
+  - { ref: !ref holder, when: !cel "variables.role == 'holder'" }
+  - { ref: !ref late, when: !cel "variables.role == 'late'" }
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: postgres
+      password: postgres
+      path: /postgres
+      query: { options: ["-c search_path=public"] }
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasher }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Users.CreateUser
+metadata: { name: createUser }
+store: !ref users
+hasher: !ref hasher
+---
+kind: Telo.Sequence
+metadata: { name: attempt }
+steps:
+  - name: attempt
+    try:
+      - name: create
+        invoke: !ref createUser
+        inputs: { identifier: !cel "variables.identifier", password: race-password }
+      - name: created
+        invoke: { kind: Sql.Command, connection: !ref db }
+        inputs: { sql: !sql "INSERT INTO race_outcomes (replica, outcome) VALUES (${{ variables.role }}, 'created')" }
+    catch:
+      - name: refused
+        invoke: { kind: Sql.Command, connection: !ref db }
+        inputs: { sql: !sql "INSERT INTO race_outcomes (replica, outcome) VALUES (${{ variables.role }}, ${{ error.code }})" }
+---
+kind: Sql.Transaction
+metadata: { name: transaction }
+connection: !ref db
+steps:
+  kind: Telo.Sequence
+  steps:
+    - { name: attempt, invoke: !ref attempt }
+    - name: hold
+      if: !cel "variables.role == 'holder'"
+      then:
+        - name: announce
+          invoke: { kind: Sql.Query, connection: !ref db }
+          inputs: { sql: "SELECT pg_advisory_xact_lock(7001, 7002)" }
+        - name: lateInsertWaits
+          invoke: !ref lateInsertWaiting
+          retry: { attempts: 3000, initialDelay: 20ms, factor: 1, jitter: none }
+---
+# True once another backend waits on this transaction: the late replica's insert meets the row it holds.
+kind: Telo.Sequence
+metadata: { name: lateInsertWaiting }
+steps:
+  - name: waiting
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT count(*) > 0 AS waiting FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))" }
+  - { name: verdict, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.waiting.result.rows[0].waiting", expected: true } }
+---
+# True once the holder has inserted and says so: it holds the advisory lock 7001/7002 for the rest of its transaction.
+kind: Telo.Sequence
+metadata: { name: holderInserted }
+steps:
+  - name: held
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: "SELECT count(*) > 0 AS held FROM pg_locks WHERE locktype = 'advisory' AND classid = 7001 AND objid = 7002 AND granted AND pid <> pg_backend_pid()" }
+  - { name: verdict, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.held.result.rows[0].held", expected: true } }
+---
+kind: Telo.Sequence
+metadata: { name: holder }
+steps:
+  - { name: run, invoke: !ref transaction }
+---
+kind: Telo.Sequence
+metadata: { name: late }
+steps:
+  - name: holderInserts
+    invoke: !ref holderInserted
+    retry: { attempts: 3000, initialDelay: 20ms, factor: 1, jitter: none }
+  - { name: run, invoke: !ref transaction }

@@ -1,0 +1,71 @@
+# The read-only scenario of the SQL suite against the parent's database, logging every record as JSON on stdout.
+# It runs last, after the parent has finished with the tables it shares.
+kind: Telo.Application
+metadata: { name: IdentityPostgresReadOnlyChild, version: 1.0.0 }
+logging:
+  level: warn
+  sinks: [{ kind: Telo.ConsoleSink, destination: stdout, encoding: json }]
+imports:
+  Suite:
+    source: ../../../../../identity-sql/tests/__fixtures__/sql-user-store-suite
+    resources:
+      users: !ref users
+      connection: !ref db
+      makeReadOnly: !ref makeReadOnly
+  Sql: ../../../../../sql
+  Postgres: ../../../../../postgres
+  Store: ../../../../
+  Log: ../../../../../log
+variables:
+  dbHost: { env: DB_HOST, type: string }
+  dbPort: { env: DB_PORT, type: integer }
+targets:
+  - !ref appSchema
+  - !ref Suite.readOnly
+  - { name: finished, invoke: !ref Log.emit, inputs: { level: warn, message: scenario finished } }
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: postgres
+      password: postgres
+      path: /postgres
+      query: { options: ["-c search_path=public"] }
+---
+kind: Store.UserTable
+metadata: { name: userTable }
+table: users
+---
+kind: Postgres.Table
+metadata: { name: probes }
+table: probes
+columns: { id: { type: text, primaryKey: true } }
+---
+kind: Postgres.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref userTable, !ref probes]
+---
+kind: Store.UserStore
+metadata: { name: users }
+connection: !ref db
+schema: !ref appSchema
+table: !ref userTable
+---
+kind: Telo.Sequence
+metadata: { name: makeReadOnly }
+steps:
+  - name: guard
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: "CREATE FUNCTION users_hash_read_only() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'the password hash is read-only'; END $$"
+  - name: trigger
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: "CREATE TRIGGER users_hash_read_only BEFORE UPDATE OF password_hash ON users FOR EACH ROW EXECUTE FUNCTION users_hash_read_only()"

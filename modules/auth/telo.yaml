@@ -12,10 +12,31 @@ metadata:
     contracts for deciding whether a credential is valid, whether a password is
     right and whether an action is allowed. Includes verification of an identity
     asserted by a trusted reverse proxy.
-requires: { telo: ">=0.117.0" }
+requires: { telo: ">=unreleased" }
 exports:
   kinds: [Verifier, PasswordVerifier, Policy, TrustedHeader]
-  resources: [Principal, Presentation, TokenPresentation, BasicPresentation, CertificatePresentation, AssertedPresentation, SignaturePresentation, Confirmation, VerifierOutput, PasswordOutput, PolicyDecision, Issuer]
+  resources: [normalizeIdentifier, Principal, Presentation, TokenPresentation, BasicPresentation, CertificatePresentation, AssertedPresentation, SignaturePresentation, Confirmation, VerifierOutput, PasswordOutput, PolicyDecision, Issuer]
+  # The TypeScript twin of `normalizeIdentifier`, for the controllers of modules
+  # that check or key by identifier.
+  code:
+    - specifier: "@telorun/auth"
+      format: js
+      path: ./nodejs/auth.mjs
+      source: ./nodejs/src/index.ts
+---
+# NFKC, then full Unicode lower-casing, then NFKC again, then trim; trimming runs
+# last so the form is idempotent. Normative: docs/identifiers.md.
+kind: Telo.Function
+metadata:
+  name: normalizeIdentifier
+  description: >-
+    The one normal form of a user identifier: compatibility-normalized,
+    lower-cased and stripped of surrounding white space, so spellings that differ
+    only in letter case, width or decomposition are the same identifier.
+params:
+  - { name: text, schema: { type: string } }
+returns: { schema: { type: string } }
+body: !cel "trim(normalize(lower(normalize(text, 'NFKC')), 'NFKC'))"
 ---
 # The authenticated caller. Every member is present: a verifier fills what it
 # does not know with an empty list or null, so a policy or handler reads any
@@ -270,7 +291,8 @@ metadata:
     Checks a user identifier and password and answers with the principal or a
     refusal saying whether the identifier is unknown, the password wrong, the
     account disabled or the identifier throttled. Gives an unknown identifier the
-    same cost as a wrong password.
+    same cost as a wrong password. Identifiers equal under `Auth.normalizeIdentifier`
+    are one identifier.
 capability: Telo.Invocable
 inputType:
   kind: Telo.JsonSchema

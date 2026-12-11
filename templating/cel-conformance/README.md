@@ -18,7 +18,7 @@ The files split along one line:
 - **`module-calls.json`** — calls on a module's name: what resolves as one, how it is typed, and how it is dispatched.
 - **`verdicts.json`** — every diagnostic code and Telo error code the tag engines emit, each in each circumstance it is reported.
 
-Row counts, pinned by the runners: `language.json` 2199 (1814 cel-spec rows and 382 authored), `catalog.json` 221, `types.json` 75, `holes.json` 97, `module-calls.json` 53, `verdicts.json` 129.
+Row counts, pinned by the runners: `language.json` 2199 (1814 cel-spec rows and 382 authored), `catalog.json` 228, `types.json` 75, `holes.json` 97, `module-calls.json` 53, `verdicts.json` 129.
 
 ## Files
 

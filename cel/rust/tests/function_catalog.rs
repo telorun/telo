@@ -92,7 +92,7 @@ fn refuses_an_argument_written_as_a_literal_at_check_naming_the_call_as_written(
 
 /// `(name, signature, signatures, category, deterministic, host-backed, guards its
 /// literals)`, as Node's `functionCatalog()` answers each, in its order.
-const NODE_CATALOG: [(&str, &str, &[&str], &str, bool, bool, bool); 68] = [
+const NODE_CATALOG: [(&str, &str, &[&str], &str, bool, bool, bool); 69] = [
     ("join", "join(list, string): string", &["join(list, string): string"], "collection", true, false, false),
     ("keys", "keys(map): list", &["keys(map): list"], "collection", true, false, false),
     ("values", "values(map): list", &["values(map): list"], "collection", true, false, false),
@@ -105,6 +105,7 @@ const NODE_CATALOG: [(&str, &str, &[&str], &str, bool, bool, bool); 68] = [
     ("lower", "lower(string): string", &["lower(string): string"], "string", true, false, false),
     ("upper", "upper(string): string", &["upper(string): string"], "string", true, false, false),
     ("trim", "trim(string): string", &["trim(string): string"], "string", true, false, false),
+    ("normalize", "normalize(string, string): string", &["normalize(string, string): string"], "string", true, false, true),
     ("replace", "replace(string, string, string): string", &["replace(string, string, string): string"], "string", true, false, false),
     ("split", "split(string, string): list", &["split(string, string): list"], "string", true, false, false),
     ("regexReplace", "regexReplace(string, string, string, string?): string", &["regexReplace(string, string, string): string", "regexReplace(string, string, string, string): string"], "string", true, false, true),
@@ -192,7 +193,7 @@ fn lists_the_catalog_as_node_does() {
         .collect();
     assert_eq!(listed, expected);
     assert!(function_catalog().iter().all(|entry| !entry.summary.is_empty()));
-    assert_eq!(catalog_signatures().len(), 87);
+    assert_eq!(catalog_signatures().len(), 88);
 }
 
 #[test]

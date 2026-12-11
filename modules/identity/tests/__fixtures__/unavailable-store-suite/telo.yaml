@@ -1,0 +1,57 @@
+# A store that cannot be read, behind a declared lookup. A run supplies `brokenUsers`, a
+# `Identity.UserStore` whose every read fails.
+kind: Telo.Library
+metadata:
+  name: IdentityUnavailableStoreSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: what a login and an operation answer when the user store cannot be read.
+imports: { Identity: ../../.., Crypto: ../../../../crypto, Assert: ../../../../assert }
+resources:
+  brokenUsers: { kind: Identity.UserStore, description: A store whose reads fail. }
+exports: { resources: [outage] }
+
+---
+kind: Crypto.PasswordHash
+metadata: { name: hasherOld }
+algorithm: bcrypt
+parameters: { bcrypt: { cost: 4 } }
+---
+kind: Identity.PasswordVerifier
+metadata: { name: declaredBeforeBroken }
+hasher: !ref hasherOld
+lookups:
+  - kind: Identity.DeclaredUsers
+    users:
+      admin: { passwordHash: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy", subject: admin-declared }
+  - !ref brokenUsers
+---
+kind: Identity.GetUser
+metadata: { name: getUser }
+store: !ref brokenUsers
+---
+# A declared user signs in, an identifier no declared lookup holds is a failed lookup and an operation is a failed store.
+kind: Telo.Sequence
+metadata: { name: outage }
+steps:
+  - { name: declared, invoke: !ref declaredBeforeBroken, inputs: { identifier: admin, password: alice-pass } }
+  - name: storedAttempt
+    try:
+      - { name: storedTry, invoke: !ref declaredBeforeBroken, inputs: { identifier: ghost@example.com, password: alice-pass } }
+      - { name: storedUnreachable, value: no error }
+    catch:
+      - { name: stored, value: !cel "error.code" }
+  - name: operationAttempt
+    try:
+      - { name: operationTry, invoke: !ref getUser, inputs: { subject: usr_0000000000000000000000 } }
+      - { name: operationUnreachable, value: no error }
+    catch:
+      - { name: operation, value: !cel "error.code" }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        declared: !cel "steps.declared.result.?principal.subject.value()"
+        stored: !cel "steps.stored.result"
+        operation: !cel "steps.operation.result"
+      expected: { declared: admin-declared, stored: ERR_IDENTITY_LOOKUP_UNAVAILABLE, operation: ERR_IDENTITY_STORE_UNAVAILABLE }

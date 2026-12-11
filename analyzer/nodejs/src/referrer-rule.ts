@@ -45,7 +45,7 @@ import {
   type ReferentPlace,
   type ReferentReads,
 } from "./read-place.js";
-import { compileRuleCondition } from "./rule-condition.js";
+import { readRuleMessage, ruleReadPrograms, type RuleMessage } from "./rule-condition.js";
 import type { ResourceDefinition } from "@telorun/sdk";
 import { authorSchemaChain, type DefResolver } from "./extends-resolution.js";
 import { REFERRER_RULES_ANNOTATION, ruleIdentity } from "./rule-inheritance.js";
@@ -103,7 +103,8 @@ export interface ReferrerRule {
   /** The rule's own name, carried in `data.rule`. Never a diagnostic code —
    *  every violation reports under the analyzer-owned envelope. */
   readonly code: string;
-  readonly message: string;
+  /** Text, or `!interpolate` text whose holes read the condition's bindings. */
+  readonly message: RuleMessage;
   readonly severity: ResourceRuleSeverity;
   /** Position in the annotation array — the anchor for a declaration defect. */
   readonly index: number;
@@ -129,9 +130,10 @@ export function readReferrerRules(schema: unknown): ReferrerRule[] {
   raw.forEach((entry, index) => {
     if (!isObject(entry)) return;
     const condition = celSourceOf(entry.condition);
-    const { code, message, referrer, peers, coReferrers } = entry;
-    if (!condition || typeof code !== "string" || typeof message !== "string") return;
-    if (code.length === 0 || message.length === 0) return;
+    const { code, referrer, peers, coReferrers } = entry;
+    const message = readRuleMessage(entry.message);
+    if (!condition || typeof code !== "string" || !message) return;
+    if (code.length === 0) return;
     if (referrer !== undefined && typeof referrer !== "string") return;
     if (peers !== undefined && typeof peers !== "string") return;
     if (coReferrers !== undefined && (typeof coReferrers !== "string" || !pointerSegments(coReferrers))) {
@@ -243,11 +245,12 @@ export function referrerSideReads(readings: readonly ReferrerRuleReading[]): {
   const calls = new Set<string>();
   const targets: { at: ReadKeys; reads: ReferentReads; transitive: boolean }[] = [];
   for (const { rule, moduleNames } of readings) {
-    const compiled = compileRuleCondition(rule.condition, moduleNames);
     // An unparseable condition is refused at the kind: it reads nothing.
-    if ("reason" in compiled) continue;
-    for (const call of compiled.calls) calls.add(call);
-    for (const chain of compiled.chains) if (chain[0] === "referrer") read(concretePrefix(chainPlace(chain)));
+    const programs = ruleReadPrograms(rule, moduleNames);
+    if (programs.length === 0) continue;
+    const chains = programs.flatMap((compiled) => compiled.chains);
+    for (const call of programs.flatMap((compiled) => compiled.calls)) calls.add(call);
+    for (const chain of chains) if (chain[0] === "referrer") read(concretePrefix(chainPlace(chain)));
     for (const pointer of rule.resolve ?? []) {
       const at = crossingPlace(pointer);
       read(at);
@@ -256,7 +259,7 @@ export function referrerSideReads(readings: readonly ReferrerRuleReading[]): {
     if (rule.peers !== undefined) {
       const at = placeAt([], rule.peers);
       read(at);
-      targets.push({ at, reads: peerEntryReads(compiled.chains), transitive: false });
+      targets.push({ at, reads: peerEntryReads(chains), transitive: false });
     }
   }
   const all = [...places.values()];
@@ -323,9 +326,9 @@ export function referrerRuleSubjectReads(readings: readonly ReferrerRuleReading[
   const places = new Map<string, ReadKeys>();
   const out: ReferentPlace[] = [];
   for (const { rule, moduleNames } of readings) {
-    const compiled = compileRuleCondition(rule.condition, moduleNames);
-    if ("reason" in compiled) continue;
-    for (const chain of compiled.chains) {
+    const programs = ruleReadPrograms(rule, moduleNames);
+    if (programs.length === 0) continue;
+    for (const chain of programs.flatMap((compiled) => compiled.chains)) {
       if (chain[0] !== "self") continue;
       const keys = concretePrefix(chainPlace(chain));
       places.set(JSON.stringify(keys), keys);

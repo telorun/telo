@@ -1,5 +1,5 @@
 //! One call per signature the standard library and the function catalog register with
-//! optional types on — 214 and 87, 301 in all — each evaluated to the answer Node gave it.
+//! optional types on — 214 and 88, 302 in all — each evaluated to the answer Node gave it.
 //!
 //! The sources are Node's own registry-call generator (`cel/nodejs/tests/registry-calls.ts`,
 //! `callSource`, a volatile call written inside `type(…)`) run over Node's listing of
@@ -17,7 +17,7 @@ mod evaluation_support;
 use evaluation_support::{call_source, catalog_environment, source_answer_at};
 
 /// `(source, Node's answer)`, in the listing's order.
-const ROWS: [(&str, &str); 301] = [
+const ROWS: [(&str, &str); 302] = [
     ("!(true)", "value bool false"),
     ("(optional.of(1)) != (optional.of(1))", "value bool false"),
     ("(3) != (3)", "value bool false"),
@@ -222,6 +222,7 @@ const ROWS: [(&str, &str); 301] = [
     ("md5('ab')", "value string \"md5:ab\""),
     ("merge({'a': 1}, {'a': 1})", "value map(string \"a\": int 1)"),
     ("min([1, 2])", "value int 1"),
+    ("normalize('ab', 'ab')", "error invalid_argument [0, 21] normalize: unknown normalization form \"ab\" (one of NFC, NFD, NFKC, NFKD)"),
     ("type(now())", "value type google.protobuf.Timestamp"),
     ("type(nowIso())", "value type string"),
     ("type(nowIso('ab'))", "error invalid_argument [5, 17] nowIso: unknown IANA time zone \"ab\""),

@@ -33,9 +33,13 @@ import {
   conditionRefused,
   conditionRefusals,
   exhaustedRuleBudget,
+  messageCallRefusals,
+  messageRefusals,
+  readRuleMessage,
   ruleCostBudget,
   untaggedConditionFix,
 } from "./rule-condition.js";
+import { messageFailureText, renderRuleMessage, type RuleMessageFailure } from "./rule-message.js";
 import {
   bindingFailureReason,
   isSilentBindingFailure,
@@ -97,6 +101,8 @@ export type ResourceRuleFinding =
       /** Path of the offending element, or "" for a rule with no `in:`. */
       path: string;
       message: string;
+      /** A hole of the message that failed: shown as written in `message`. */
+      messageFailure?: RuleMessageFailure;
       /** For a `reachable:` rule: where the reference it judged is reported. */
       reached?: ReachedAt;
     }
@@ -486,12 +492,18 @@ export function validateResourceRuleDeclarations(
         seen.set(entry.code, index);
       }
     }
-    if (typeof entry.message !== "string" || entry.message.length === 0) {
+    const message = readRuleMessage(entry.message);
+    if (!message) {
       issue(
         `${at}.message`,
         "A rule needs a 'message' saying what the relationship means — only the kind's " +
-          "author knows that, and the analyzer supplies only where and what.",
+          "author knows that, and the analyzer supplies only where and what. Write it as " +
+          "text, or as !interpolate text whose holes read the rule's bindings.",
       );
+    } else if (message.interpolated) {
+      for (const refusal of messageRefusals(message.source, moduleNames, resourceRuleBindings(entry))) {
+        issue(`${at}.message`, refusal.message, refusal.fix);
+      }
     }
     if (
       entry.severity !== undefined &&
@@ -667,15 +679,15 @@ export function resourceRuleCallIssues(
   if (!Array.isArray(raw)) return [];
   const issues: ResourceRuleIssue[] = [];
   raw.forEach((entry, index) => {
-    const condition = isObject(entry) ? celSourceOf(entry.condition) : undefined;
-    if (!condition) return;
-    for (const message of conditionCallRefusals(condition, moduleNames, flagsOf)) {
-      issues.push({
-        code: "RESOURCE_RULE_INVALID",
-        manifest,
-        path: `schema.${RESOURCE_RULES_ANNOTATION}[${index}].condition`,
-        message,
-      });
+    if (!isObject(entry)) return;
+    const at = `schema.${RESOURCE_RULES_ANNOTATION}[${index}]`;
+    const condition = celSourceOf(entry.condition);
+    for (const message of condition ? conditionCallRefusals(condition, moduleNames, flagsOf) : []) {
+      issues.push({ code: "RESOURCE_RULE_INVALID", manifest, path: `${at}.condition`, message });
+    }
+    const ruleMessage = readRuleMessage(entry.message);
+    for (const message of ruleMessage ? messageCallRefusals(ruleMessage, moduleNames, flagsOf) : []) {
+      issues.push({ code: "RESOURCE_RULE_INVALID", manifest, path: `${at}.message`, message });
     }
   });
   return issues;
@@ -902,21 +914,19 @@ export function evaluateResourceRules(
         }
         continue;
       }
+      const activation = {
+        self,
+        this: subject.value,
+        key: subject.key ?? null,
+      } satisfies Record<(typeof RESOURCE_RULE_BINDINGS)[number], unknown>;
+      const scope = {
+        ...activation,
+        ...bindings,
+        ...(functions ? { [MODULE_CALL_DISPATCH_KEY]: functions } : {}),
+      };
       let held: unknown;
       try {
-        const activation = {
-          self,
-          this: subject.value,
-          key: subject.key ?? null,
-        } satisfies Record<(typeof RESOURCE_RULE_BINDINGS)[number], unknown>;
-        held = parsed(
-          {
-            ...activation,
-            ...bindings,
-            ...(functions ? { [MODULE_CALL_DISPATCH_KEY]: functions } : {}),
-          },
-          costBudget,
-        );
+        held = parsed(scope, costBudget);
       } catch (err) {
         if (exhaustedRuleBudget(err)) {
           findings.push({ kind: "over-budget", rule, path: subject.path });
@@ -939,11 +949,13 @@ export function evaluateResourceRules(
         break;
       }
       if (held !== true && once(subject, "violation")) {
+        const message = renderRuleMessage(rule.message, moduleNames, resourceRuleBindings(rule), scope, costBudget);
         findings.push({
           kind: "violation",
           rule,
           path: subject.path,
-          message: rule.message,
+          message: message.text,
+          ...(message.failure ? { messageFailure: message.failure } : {}),
           ...(subject.reached ? { reached: subject.reached } : {}),
         });
       }
@@ -1059,6 +1071,24 @@ export function reportResourceRules(
   const name = (manifest.metadata?.name as string | undefined) ?? "<unnamed>";
   const subject = named?.(manifest) ?? `${printedKindOf(manifest)}/${name}`;
   const out: ResourceRuleDiagnostic[] = [];
+  /** A defect in the rule found at `at`: once per rule, by the caller's ledger. */
+  const defect = (rule: ResourceRule, because: string, at: string | undefined, part = ""): ResourceRuleDiagnostic => ({
+    code: "RESOURCE_RULE_INVALID",
+    // An ERROR when this workspace declares the rule — the author can fix it —
+    // and a warning for a dependency's, where an error would block `telo check`
+    // on a line the consumer cannot change.
+    severity: declarationIsOurs ? "error" : "warning",
+    message:
+      `Rule '${rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
+      `This is a defect in the rule, not in the manifest it ran against (first seen at ` +
+      `${subject}${at ? ` at '${at}'` : ""})` +
+      (declarationIsOurs ? "." : " — it is declared by a module this workspace does not own.") +
+      " Reported once for this rule, however many resources it fails on.",
+    manifest: definition ?? manifest,
+    path: definition ? `schema.${RESOURCE_RULES_ANNOTATION}[${rule.index}]${part}` : at,
+    rule: rule.code,
+    evaluationFailure: true,
+  });
 
   for (const finding of findings) {
     const at = "path" in finding && finding.path !== "" ? finding.path : undefined;
@@ -1081,6 +1111,9 @@ export function reportResourceRules(
           severity: finding.rule.severity,
           message: `${subject}: ${finding.message}${detail}`,
         });
+        if (finding.messageFailure) {
+          out.push(defect(finding.rule, messageFailureText(finding.messageFailure), reached.anchor.path || undefined, ".message"));
+        }
         continue;
       }
       if (finding.kind === "unbound") {
@@ -1122,6 +1155,7 @@ export function reportResourceRules(
         path: at,
         rule: finding.rule.code,
       });
+      if (finding.messageFailure) out.push(defect(finding.rule, messageFailureText(finding.messageFailure), at, ".message"));
       continue;
     }
     if (finding.kind === "unbound") {
@@ -1164,26 +1198,8 @@ export function reportResourceRules(
       finding.kind === "failed"
         ? `failed to evaluate: ${finding.reason}. Guard an optional field with \`in\` or \`.?\`.`
         : RULE_BUDGET_EXHAUSTED;
-    out.push({
-      code: "RESOURCE_RULE_INVALID",
-      // Once for the whole analysis, not per site: see `evaluationFailure`. An
-      // ERROR when this workspace declares the rule — the author can fix it —
-      // and a warning for a dependency's, where an error would block
-      // `telo check` on a line the consumer cannot change.
-      severity: declarationIsOurs ? "error" : "warning",
-      message:
-        `Rule '${finding.rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
-        `This is a defect in the rule, not in the manifest it ran against (first seen at ` +
-        `${subject}${at ? ` at '${at}'` : ""})` +
-        (declarationIsOurs ? "." : " — it is declared by a module this workspace does not own.") +
-        " Reported once for this rule, however many resources it fails on.",
-      manifest: definition ?? manifest,
-      path: definition
-        ? `schema.${RESOURCE_RULES_ANNOTATION}[${finding.rule.index}]`
-        : at,
-      rule: finding.rule.code,
-      evaluationFailure: true,
-    });
+    // Once for the whole analysis, not per site: see `evaluationFailure`.
+    out.push(defect(finding.rule, because, at));
   }
 
   return out;

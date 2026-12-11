@@ -1,0 +1,5 @@
+units:
+  modules/postgres: Added
+body: The connection's dialect classifies unique-index violations (SQLSTATE 23505,
+  `isUniqueViolation`), so `@telorun/sql`'s `isUniqueViolation(connection, error)`
+  answers for PostgreSQL.

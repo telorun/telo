@@ -1,0 +1,96 @@
+kind: Telo.Application
+metadata:
+  name: IdentityPostgresUserRace
+  version: 1.0.0
+  description: |
+    `Alice@Example.com` and `alice@example.com` created at once from two replicas, each a child
+    application with a connection pool of its own, against one table. The holder creates the user
+    and keeps its transaction open; the late replica creates the same identifier once the holder
+    has inserted, so its insert waits for it, and the holder commits once that insert
+    waits (both read PostgreSQL's own lock views). The late replica's create then finds the
+    identifier held: one user, one success, and the other replica throws
+    `ERR_IDENTITY_IDENTIFIER_EXISTS`.
+
+    NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL, which is why it is under `tests/integration/`.
+include: [./__fixtures__/user-race/model.yaml]
+imports:
+  Users: ../..
+  Run: ../../../run
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Sql: ../../../sql
+  Postgres: ../../../postgres
+  App: ../../../app
+  Timer: ../../../timer
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref appSchema
+  - !ref holder
+  - !ref late
+  - !ref race
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: App.Instance
+metadata: { name: holder }
+source: ./__fixtures__/user-race/racer.yaml
+awaitStart: false
+variables:
+  dbHost: !cel "resources.Pg.endpoint.status.host"
+  dbPort: !cel "resources.Pg.endpoint.status.port"
+  role: holder
+  identifier: Alice@Example.com
+---
+kind: App.Instance
+metadata: { name: late }
+source: ./__fixtures__/user-race/racer.yaml
+awaitStart: false
+variables:
+  dbHost: !cel "resources.Pg.endpoint.status.host"
+  dbPort: !cel "resources.Pg.endpoint.status.port"
+  role: late
+  identifier: alice@example.com
+---
+kind: Run.Loop
+metadata: { name: holderExit }
+condition: !cel "resources.holder.status.exitCode == null"
+# 60s for a child kernel to boot, run and exit.
+maxIterations: 3000
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+---
+kind: Run.Loop
+metadata: { name: lateExit }
+condition: !cel "resources.late.status.exitCode == null"
+maxIterations: 3000
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+---
+kind: Telo.Sequence
+metadata: { name: race }
+steps:
+  - { name: awaitHolder, invoke: !ref holderExit }
+  - { name: awaitLate, invoke: !ref lateExit }
+  - { name: outcomes, invoke: { kind: Sql.Query, connection: !ref db }, inputs: { sql: "SELECT replica, outcome FROM race_outcomes ORDER BY replica" } }
+  - { name: held, invoke: { kind: Sql.Query, connection: !ref db }, inputs: { sql: "SELECT identifier FROM users" } }
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        exitCodes: !cel "[resources.holder.status.exitCode, resources.late.status.exitCode]"
+        outcomes: !cel "steps.outcomes.result.rows"
+        users: !cel "steps.held.result.rows"
+      expected:
+        exitCodes: [0, 0]
+        outcomes:
+          - { replica: holder, outcome: created }
+          - { replica: late, outcome: ERR_IDENTITY_IDENTIFIER_EXISTS }
+        users: [{ identifier: alice@example.com }]

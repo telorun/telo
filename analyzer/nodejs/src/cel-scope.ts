@@ -151,7 +151,8 @@ import { printedKindOf } from "./kind-spelling.js";
  *  the metadata sub-object (kept open since metadata legitimately carries
  *  arbitrary user-added fields). */
 
-const RULE_CONDITION_PATH = /x-telo-(resource|referrer)-rules\[\d+\]\.condition$/;
+/** A rule's condition, or a hole of its `!interpolate` message: CEL over the rule's bindings. */
+const RULE_EXPRESSION_PATH = /x-telo-(resource|referrer)-rules\[\d+\]\.(condition|message)$/;
 
 export function buildSelfSchema(definition: Record<string, any>, defs?: DefinitionRegistry): Record<string, any> {
   // The author-facing schema resolves inheritance: with `base:` the child's own
@@ -1423,8 +1424,8 @@ export class CelScopeResolver {
             )
           : undefined,
       };
-      // A rule condition calls `satisfies`, the rules' own function.
-      if (kindDocument && RULE_CONDITION_PATH.test(site.path)) {
+      // A rule's expressions call `satisfies`, the rules' own function.
+      if (kindDocument && RULE_EXPRESSION_PATH.test(site.path)) {
         typing = { ...typing, ruleCondition: true };
         build = () => {
           const built = buildTypedCelEnvironment(celEnv, m, engineContext ?? undefined, moduleManifest, resolver);

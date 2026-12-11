@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata:
+  name: NormalizeIdentifierTest
+  version: 1.0.0
+  description: |
+    `Auth.normalizeIdentifier` reaches the one normal form for every row of
+    `__fixtures__/identifier-rows.json`, and applying it again changes nothing.
+imports: { Auth: ../, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: rows
+    invoke: { kind: Telo.Value, value: !include-text ./__fixtures__/identifier-rows.json }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        forms: !cel "parseJson(steps.rows.result).map(r, Auth.normalizeIdentifier(r.input))"
+        again: !cel "parseJson(steps.rows.result).map(r, Auth.normalizeIdentifier(Auth.normalizeIdentifier(r.input)))"
+      expected:
+        forms: !cel "parseJson(steps.rows.result).map(r, r.expected)"
+        again: !cel "parseJson(steps.rows.result).map(r, r.expected)"

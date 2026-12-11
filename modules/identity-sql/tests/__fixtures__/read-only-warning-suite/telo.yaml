@@ -1,0 +1,35 @@
+# What a login logs when its re-hash cannot be written. The user store behaviour of `sql-user-store-suite`'s
+# `readOnly` runs in `child`, an application of the engine that writes its records, warnings included, as JSON
+# lines on its output and ends with a `scenario finished` record; `rehashWarning` reads the output up to that
+# marker through the channel and judges the records.
+kind: Telo.Library
+metadata:
+  name: IdentitySqlReadOnlyWarningSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the warning a login logs when the stored hash cannot be upgraded, read from the output of a child application.
+imports: { Channel: ../../../../channel, Assert: ../../../../assert }
+resources:
+  child: { kind: Channel.Text, description: The application running the read-only scenario. }
+exports: { resources: [rehashWarning] }
+---
+kind: Telo.Sequence
+metadata: { name: rehashWarning }
+steps:
+  - name: read
+    # 60s for the child kernel to boot and run the scenario before the marker.
+    invoke: { kind: Channel.ReadUntil, channel: !ref child, timeout: 60s }
+    inputs: { until: scenario finished }
+  - name: lines
+    value: !cel "slice(steps.read.result.text.split('\\n'), 0, size(steps.read.result.text.split('\\n')) - 1)"
+  - name: records
+    value: !cel >-
+      steps.lines.result
+        .filter(line, line.startsWith('{'))
+        .map(line, parseJson(line))
+        .filter(r, r.event_name == 'identity.password_rehash.failed')
+  - name: verdicts
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.records.result.map(r, { 'level': r.level, 'cause': r.err.message })"
+      expected: [{ level: WARN, cause: the password hash is read-only }, { level: WARN, cause: the password hash is read-only }]

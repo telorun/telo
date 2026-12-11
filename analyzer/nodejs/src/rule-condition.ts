@@ -1,6 +1,6 @@
 /**
- * A rule's CEL condition: compiling it once, and refusing the ones that cannot
- * be checks.
+ * A rule's CEL — its condition and the holes of an `!interpolate` message:
+ * compiling it once, and refusing what cannot run at `telo check`.
  *
  * Shared by `x-telo-resource-rules` (fields of one resource) and
  * `x-telo-referrer-rules` (a requirement on whoever references it). The two
@@ -17,7 +17,10 @@ import {
   celEngine,
   extractReadChains,
   extractValueReadChains,
+  interpolateEngine,
   interpolationShape,
+  isTaggedSentinel,
+  readInterpolationHoles,
   MODULE_CALL_DISPATCH_KEY,
   moduleCallNames,
   moduleCallOf,
@@ -39,7 +42,7 @@ import {
   isCelTimestamp,
   type CelTimestamp,
 } from "@telorun/cel";
-import type { ModuleCallDispatch } from "@telorun/templating";
+import type { InterpolationHole, ModuleCallDispatch, TemplatingEngine } from "@telorun/templating";
 import { catalogCallNeedsRuntimeHost, runtimeHostReason } from "./runtime-host-supply.js";
 import { renderChain, type CallableFlags } from "./callable-flags.js";
 import { moduleNamesEnvironment, namespaceDispatchOf } from "./cel-environment.js";
@@ -394,6 +397,27 @@ function cacheKey(condition: string, moduleNames?: ReadonlySet<string>): string 
     : `${[...moduleNames].sort().join(",")}\u0000${condition}`;
 }
 
+/** Where in a rule an expression is written: how it is analyzed, and the words
+ *  its refusals open with. */
+interface RuleExpressionSite {
+  readonly engine: TemplatingEngine;
+  readonly label: string;
+  /** Why a non-deterministic call cannot stand here. */
+  readonly nondeterministic: string;
+}
+
+const CONDITION_SITE: RuleExpressionSite = {
+  engine: celEngine,
+  label: "Rule condition",
+  nondeterministic: "A check whose verdict depends on when it ran is not a check.",
+};
+
+const MESSAGE_SITE: RuleExpressionSite = {
+  engine: interpolateEngine,
+  label: "Rule message",
+  nondeterministic: "A message evaluated at telo check must say the same whenever it ran.",
+};
+
 /**
  * Why a condition cannot serve as a check, as messages for the declaring kind.
  *
@@ -409,12 +433,31 @@ export function conditionRefusals(
   moduleNames: ReadonlySet<string> | undefined,
   bindings: readonly string[],
 ): RuleConditionFinding[] {
+  return expressionRefusals(CONDITION_SITE, condition, moduleNames, bindings);
+}
+
+/** Why an `!interpolate` message's holes cannot run: each held to what a
+ *  condition is held to, over the same bindings. */
+export function messageRefusals(
+  message: string,
+  moduleNames: ReadonlySet<string> | undefined,
+  bindings: readonly string[],
+): RuleConditionFinding[] {
+  return expressionRefusals(MESSAGE_SITE, message, moduleNames, bindings);
+}
+
+function expressionRefusals(
+  site: RuleExpressionSite,
+  source: string,
+  moduleNames: ReadonlySet<string> | undefined,
+  bindings: readonly string[],
+): RuleConditionFinding[] {
   const out: RuleConditionFinding[] = [];
   const env = moduleNamesEnvironment(ruleEnv(), moduleNames ?? EMPTY_NAMES).clone();
   // Exactly the bindings the family's evaluation binds, so any other root is the
   // engine's unknown identifier at the kind, whether or not a resource exists.
   for (const name of bindings) if (!env.hasVariable(name)) env.registerVariable(name, "dyn");
-  const result = celEngine.analyze(condition, {
+  const result = site.engine.analyze(source, {
     celEnv: env,
     moduleNames,
     rootsDeclared: true,
@@ -423,26 +466,22 @@ export function conditionRefusals(
     if (diagnostic.severity === "warning") continue;
     out.push({
       ...(diagnostic.code ? { code: diagnostic.code } : {}),
-      message: `Rule condition: ${diagnostic.message}`,
+      message: `${site.label}: ${diagnostic.message}`,
       ...(diagnostic.fix ? { fix: diagnostic.fix } : {}),
     });
   }
   for (const call of result.calls) {
     const forbidden = forbiddenCatalogCall(call);
     if (forbidden === "runtime-host") {
-      out.push({ message: `Rule condition: ${runtimeHostReason(call.name)}, so the rule cannot run at telo check.` });
+      out.push({ message: `${site.label}: ${runtimeHostReason(call.name)}, so the rule cannot run at telo check.` });
     } else if (forbidden === "non-deterministic") {
-      out.push({
-        message:
-          `Rule condition calls '${call.name}()', which re-evaluates per call. A check ` +
-          "whose verdict depends on when it ran is not a check.",
-      });
+      out.push({ message: `${site.label} calls '${call.name}()', which re-evaluates per call. ${site.nondeterministic}` });
     }
   }
   return out;
 }
 
-const refusedConditions = new Map<string, boolean>();
+const refusedExpressions = new Map<string, boolean>();
 
 /**
  * Whether {@link conditionRefusals} refuses the condition: such a rule is reported at the
@@ -454,15 +493,34 @@ export function conditionRefused(
   moduleNames: ReadonlySet<string> | undefined,
   bindings: readonly string[],
 ): boolean {
-  const key = `${bindings.join(",")}\u0001${cacheKey(condition, moduleNames)}`;
-  const cached = refusedConditions.get(key);
+  return expressionRefused(CONDITION_SITE, condition, moduleNames, bindings);
+}
+
+/** Whether {@link messageRefusals} refuses the message: its holes are then shown
+ *  as written and never evaluated, the defect reported at the kind alone. */
+export function messageRefused(
+  message: string,
+  moduleNames: ReadonlySet<string> | undefined,
+  bindings: readonly string[],
+): boolean {
+  return expressionRefused(MESSAGE_SITE, message, moduleNames, bindings);
+}
+
+function expressionRefused(
+  site: RuleExpressionSite,
+  source: string,
+  moduleNames: ReadonlySet<string> | undefined,
+  bindings: readonly string[],
+): boolean {
+  const key = `${site.label}\u0002${bindings.join(",")}\u0001${cacheKey(source, moduleNames)}`;
+  const cached = refusedExpressions.get(key);
   if (cached !== undefined) return cached;
-  const refused = conditionRefusals(condition, moduleNames, bindings).length > 0;
-  if (refusedConditions.size >= RULE_CACHE_LIMIT) {
-    const oldest = refusedConditions.keys().next();
-    if (!oldest.done) refusedConditions.delete(oldest.value);
+  const refused = expressionRefusals(site, source, moduleNames, bindings).length > 0;
+  if (refusedExpressions.size >= RULE_CACHE_LIMIT) {
+    const oldest = refusedExpressions.keys().next();
+    if (!oldest.done) refusedExpressions.delete(oldest.value);
   }
-  refusedConditions.set(key, refused);
+  refusedExpressions.set(key, refused);
   return refused;
 }
 
@@ -505,34 +563,103 @@ export function conditionCallRefusals(
   moduleNames: ReadonlySet<string>,
   flagsOf: (qualified: string) => CallableFlags | undefined,
 ): string[] {
+  return callRefusals(CONDITION_SITE, [condition], moduleNames, flagsOf);
+}
+
+/** {@link conditionCallRefusals} for the holes of an `!interpolate` message. */
+export function messageCallRefusals(
+  message: RuleMessage,
+  moduleNames: ReadonlySet<string>,
+  flagsOf: (qualified: string) => CallableFlags | undefined,
+): string[] {
+  return callRefusals(MESSAGE_SITE, ruleMessageHoles(message).map((hole) => hole.expr), moduleNames, flagsOf);
+}
+
+function callRefusals(
+  site: RuleExpressionSite,
+  sources: readonly string[],
+  moduleNames: ReadonlySet<string>,
+  flagsOf: (qualified: string) => CallableFlags | undefined,
+): string[] {
   const out: string[] = [];
-  const parsed = moduleNamesEnvironment(ruleEnv(), moduleNames).parse(condition);
-  // `conditionRefusals` reports the syntax error.
-  if (parsed.diagnostics.length > 0) return out;
   const reported = new Set<string>();
-  for (const qualified of moduleCallNames(parsed.root)) {
-    if (reported.has(qualified)) continue;
-    reported.add(qualified);
-    const flags = flagsOf(qualified);
-    if (!flags) {
-      out.push(
-        `Rule condition calls '${qualified}', which reaches no function this module can call. ` +
-          "A rule is evaluated at telo check, so every call it makes must reach a function " +
-          "written in CEL.",
-      );
-    } else if (flags.needsRuntimeHost) {
-      out.push(
-        `Rule condition calls '${qualified}', which needs the runtime's host ` +
-          `(${renderChain(flags.needsRuntimeHostVia)}): a native function's code is never available ` +
-          "to the analyzer, so the rule could never run at telo check.",
-      );
-    } else if (!flags.deterministic) {
-      out.push(
-        `Rule condition calls '${qualified}', which re-evaluates per call ` +
-          `(${renderChain(flags.nondeterministicVia)}). A check whose verdict depends on when ` +
-          "it ran is not a check.",
-      );
+  for (const source of sources) {
+    const parsed = moduleNamesEnvironment(ruleEnv(), moduleNames).parse(source);
+    // The expression refusals report the syntax error.
+    if (parsed.diagnostics.length > 0) continue;
+    for (const qualified of moduleCallNames(parsed.root)) {
+      if (reported.has(qualified)) continue;
+      reported.add(qualified);
+      const flags = flagsOf(qualified);
+      if (!flags) {
+        out.push(
+          `${site.label} calls '${qualified}', which reaches no function this module can call. ` +
+            "A rule is evaluated at telo check, so every call it makes must reach a function " +
+            "written in CEL.",
+        );
+      } else if (flags.needsRuntimeHost) {
+        out.push(
+          `${site.label} calls '${qualified}', which needs the runtime's host ` +
+            `(${renderChain(flags.needsRuntimeHostVia)}): a native function's code is never available ` +
+            "to the analyzer, so the rule could never run at telo check.",
+        );
+      } else if (!flags.deterministic) {
+        out.push(
+          `${site.label} calls '${qualified}', which re-evaluates per call ` +
+            `(${renderChain(flags.nondeterministicVia)}). ${site.nondeterministic}`,
+        );
+      }
     }
+  }
+  return out;
+}
+
+/**
+ * A rule's `message`: plain text, or `!interpolate` text whose holes read the
+ * rule's own bindings and are evaluated only when the rule is violated.
+ */
+export interface RuleMessage {
+  readonly source: string;
+  readonly interpolated: boolean;
+}
+
+/** A non-empty `message` as written, or undefined. A plain string holding `${{`
+ *  is plain text here; the untagged-interpolation refusal reports it. */
+export function readRuleMessage(value: unknown): RuleMessage | undefined {
+  if (typeof value === "string") return value.length > 0 ? { source: value, interpolated: false } : undefined;
+  if (isTaggedSentinel(value) && value.engine === interpolateEngine.name && value.source.length > 0) {
+    return { source: value.source, interpolated: true };
+  }
+  return undefined;
+}
+
+/** The holes of an `!interpolate` message — none for plain text, or for one
+ *  whose holes cannot be read, which its own refusal reports. */
+export function ruleMessageHoles(message: RuleMessage | undefined): readonly InterpolationHole[] {
+  if (!message?.interpolated) return [];
+  const reading = readInterpolationHoles(message.source);
+  return reading.ok ? reading.holes : [];
+}
+
+/** A compiled rule expression. */
+export type CompiledRuleProgram = Exclude<CompiledRule, { reason: string }>;
+
+/**
+ * Every expression a rule evaluates, compiled: its condition, then each hole of
+ * its message that compiles — what the places a rule reads are worked out
+ * from. None when the condition does not compile, which the kind's own check
+ * refuses: such a rule reads nothing.
+ */
+export function ruleReadPrograms(
+  rule: { readonly condition: string; readonly message?: RuleMessage },
+  moduleNames?: ReadonlySet<string>,
+): CompiledRuleProgram[] {
+  const condition = compileRuleCondition(rule.condition, moduleNames);
+  if ("reason" in condition) return [];
+  const out: CompiledRuleProgram[] = [condition];
+  for (const hole of ruleMessageHoles(rule.message)) {
+    const compiled = compileRuleCondition(hole.expr, moduleNames);
+    if (!("reason" in compiled)) out.push(compiled);
   }
   return out;
 }
