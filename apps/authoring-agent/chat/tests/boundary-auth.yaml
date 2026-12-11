@@ -252,7 +252,7 @@ steps:
               # shape is asserted.
               openCapabilities: !cel >-
                 cel.bind(b, steps.openCapabilities.result.body,
-                  {'agent': {'name': b.agent.name, 'versioned': b.agent.version.matches('^[0-9]+[.][0-9]+[.][0-9]+$')},
+                  {'agent': {'name': b.agent.name, 'versioned': b.agent.version.matches('^[0-9]+[.][0-9]+[.][0-9]+(-[0-9A-Za-z.]+)?$')},
                    'prompt': b.prompt, 'auth': b.auth, 'features': b.features, 'manifestRuns': b.manifestRuns,
                    'keys': sort(b.map(k, k))})
               openReady: !cel >-
