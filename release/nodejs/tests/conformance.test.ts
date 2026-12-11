@@ -143,7 +143,10 @@ describe("release conformance vectors", () => {
     const fragments = row.fragments.map((f: { text: string; source: string }) => parseFragment(f.text, f.source));
     const groups = new Map<string, string[]>(Object.entries(row.groups ?? {}));
     const answer = attempt(() => {
-      const plan = planRelease({ units: evidence, ledger, fragments, groups }, row.candidate ? { candidate: row.candidate } : {});
+      const plan = planRelease(
+        { units: evidence, ledger, fragments, groups },
+        { ...(row.candidate ? { candidate: row.candidate } : {}), ...(row.continueCandidates ? { continueCandidates: true } : {}) },
+      );
       const readings = new Map(evidence.map((u) => [u.key, { layers: u.layers, ...(u.registry ? { registry: u.registry } : {}) }]));
       return {
         plan: {
@@ -152,7 +155,8 @@ describe("release conformance vectors", () => {
           candidate: plan.candidate ?? null,
           diagnostics: plan.diagnostics,
         },
-        recorded: serializeLedger(recordRelease(ledger, plan, readings)),
+        // A plan judging the tree's versions is never applied.
+        recorded: row.continueCandidates ? null : serializeLedger(recordRelease(ledger, plan, readings)),
       };
     });
     expect(answer).toEqual(row.expected);

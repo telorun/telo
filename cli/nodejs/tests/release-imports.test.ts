@@ -210,6 +210,35 @@ describe("telo release imports --as=published", () => {
   });
 });
 
+describe("a module at a release candidate", () => {
+  it("is judged against its recorded candidate: not planned while settled, planned to its next candidate once moved", async () => {
+    const ledgerFile = path.join(root, ".changes", "ledger.yaml");
+    const recorded = fs.readFileSync(ledgerFile, "utf8");
+    try {
+      write(".changes/pending/fixed-sql.yaml", serializeFragment(new Map([["modules/sql", "Fixed"]]), "A fix."));
+      write("modules/sql/telo.yaml", library("Sql", "1.0.1-rc.1"));
+      const sql = { key: "modules/sql", name: "modules/sql", from: "1.0.0", to: "1.0.1-rc.1", tag: "modules/sql@1.0.1-rc.1" };
+      const applied = { units: [{ ...sql, level: "patch" as const, reasons: [], changed: [], entries: [] }], fragments: [], diagnostics: [], candidate: "rc" };
+      writeLedger(root, await recordLedger(root, applied));
+
+      expect((await planWorkspace(loadWorkspace(root), { rungs: {}, baseRef: "HEAD" })).plan.units).toEqual([]);
+
+      write("modules/sql/telo.yaml", `${library("Sql", "1.0.1-rc.1")}  description: Moved.\n`);
+      const file = write("examples/a/telo.yaml", application({ Sql: "../../modules/sql" }));
+      const { envelope } = await run([file], "published", { dryRun: true });
+      expect(envelope.keptRelative).toEqual([
+        expect.objectContaining({
+          cause: "plan-bumped",
+          reason: "modules/sql has an unreleased change (1.0.1-rc.1 → 1.0.1-rc.2: declared)",
+        }),
+      ]);
+    } finally {
+      fs.writeFileSync(ledgerFile, recorded);
+      write("modules/sql/telo.yaml", library("Sql", "1.0.0"));
+    }
+  });
+});
+
 describe("telo release imports --as=relative", () => {
   it("writes the path to the module's directory, keeping the quote style, and gives the canonical bytes back", async () => {
     const canonical = application({ Run: '"../../modules/run"', Web: "'../../blueprints/web-app'" });
