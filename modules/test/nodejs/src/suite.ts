@@ -25,6 +25,7 @@ import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { OutputTail, droppedMarker, type RetainedOutput } from "./output-tail.js";
+import { parseShard, shardTests } from "./shard.js";
 import { discoverTests } from "./test-discovery.js";
 
 /** Available cores minus one, at least 1. */
@@ -46,6 +47,7 @@ const schema = Type.Object({
   concurrency: Type.Optional(Type.Integer({ minimum: 1 })),
   isolation: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("process")])),
   allowEmpty: Type.Optional(Type.Boolean()),
+  shard: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   env: Type.Optional(Type.Record(Type.String(), Type.String())),
   reporters: Type.Optional(Type.Array(Type.Unknown())),
 });
@@ -246,6 +248,8 @@ export async function create(
         );
       }
 
+      const shard = parseShard(suiteName, manifest.shard);
+
       const startedAt = ctx.now();
       const startMs = timestampMillis(startedAt);
 
@@ -274,6 +278,14 @@ export async function create(
       } catch (err) {
         discoveryError = err;
         tests = [];
+      }
+
+      const discovered = tests.length;
+      if (shard && !discoveryError) {
+        tests = shardTests(tests, shard, (file) => labelFor(file, baseDir));
+        ctx.stdout.write(
+          `Test.Suite.${suiteName}: shard ${shard.index}/${shard.total} \u2014 ${tests.length} of ${discovered} tests\n`,
+        );
       }
 
       const singleTest = tests.length === 1;
@@ -398,12 +410,13 @@ export async function create(
           ...(r.output ? { output: r.output } : {}),
         })),
         ...(cancelReason !== undefined ? { cancelled: { reason: cancelReason, notStarted } } : {}),
+        ...(shard ? { shard: { index: shard.index, total: shard.total, discovered } } : {}),
       };
 
       const reporterFailures = await callReporters(result, cancelReason !== undefined, invokeCtx);
 
       const failed = records.filter((r) => r.failure);
-      if (tests.length === 0 && !discoveryError) {
+      if (discovered === 0 && !discoveryError) {
         if (manifest.allowEmpty) {
           ctx.stderr.write(bold(yellow(`Test.Suite.${suiteName}: no tests found`)) + "\n");
         } else {
@@ -424,6 +437,7 @@ export async function create(
             "  " +
             dim(`Total: ${records.length}`) +
             (cancelReason !== undefined ? dim(` (cancelled: ${cancelReason}, ${notStarted} not started)`) : "") +
+            (shard ? dim(` (shard ${shard.index}/${shard.total})`) : "") +
             "\n",
         );
         for (const r of failed) {

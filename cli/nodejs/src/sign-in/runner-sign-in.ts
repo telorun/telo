@@ -547,10 +547,11 @@ export function accountFromIdToken(idToken: string | undefined, issuer: string, 
 
 /** `promise`, or the signal's reason once it aborts. */
 function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason);
   return new Promise<T>((resolve, reject) => {
     const aborted = (): void => reject(signal.reason);
-    signal.addEventListener("abort", aborted, { once: true });
+    // The work is already under way: its outcome is observed even when the caller gave up first.
+    if (signal.aborted) aborted();
+    else signal.addEventListener("abort", aborted, { once: true });
     promise.then(
       (value) => {
         signal.removeEventListener("abort", aborted);

@@ -19,6 +19,7 @@ imports:
   Assert: ../../assert
 secrets:
   aliceHash: { env: ALERT_RULES_HTTP_ACTOR_ALICE_HASH, type: string, default: "$2a$04$bWQ5OzYiRTH.LdL6b33ZJuPX1wW1ae1I6UZ2AOsrVwTEZZpEt2lUy" }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0, exposure: local } }
 targets: [!ref test]
 ---
 kind: AuthBasic.Verifier
@@ -47,8 +48,10 @@ metadata: { name: manager }
 ---
 kind: HttpClient.Client
 metadata: { name: client }
-baseUrl: http://127.0.0.1:19540
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 throwOnHttpError: false
+# Covers the measured 20 s event-loop stall a concurrent in-process check can cause.
+timeout: 30000
 ---
 kind: HttpClient.Request
 metadata: { name: call }
@@ -69,7 +72,7 @@ metadata: { name: test }
 with:
   - kind: Http.Server
     metadata: { name: server }
-    listen: { address: 127.0.0.1, port: 19540 }
+    listen: { address: 127.0.0.1, port: !cel "ports.http" }
     mounts:
       - path: /open
         mount: !ref api

@@ -9,6 +9,7 @@ Run Telo manifests as test suites. `Test.Suite` discovers `tests/*.yaml` cases, 
 - **Composes with `Assert`** — pair `Test.Suite` with `Assert.Equals` / `Assert.Schema` / `Assert.Events` for behaviour-level checks.
 - **CLI-friendly** — `pnpm run test` (or `telo test-suite.yaml`) drives the suite end-to-end.
 - **Failures where CI shows them** — a suite's `reporters` write a JUnit file for GitLab, Jenkins and others, and annotate failed tests and fill the job summary on GitHub Actions; a run cancelled on a hung test still reports.
+- **Split across CI jobs** — `shard: "2/4"` runs one slice of the sorted discovered tests, so parallel jobs together run every test once; an empty slice passes.
 
 ## Kinds
 

@@ -9,4 +9,4 @@ include: ["nothing-matches-this/*.yaml"]
 exclude: []
 allowEmpty: true
 reporters:
-  - { kind: Probes.Expect, expected: { suite: suite, cancelled: null, tests: [] } }
+  - { kind: Probes.Expect, expected: { suite: suite, cancelled: null, shard: null, tests: [] } }
