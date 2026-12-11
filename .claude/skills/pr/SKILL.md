@@ -79,7 +79,7 @@ never yours.
     is being built and needs them committed each time, so stage every changed one — modified,
     deleted and untracked alike — whatever the scope names and whether or not it relates to it:
     - every `CLAUDE.md`, at any depth;
-    - everything under `.claude/` that git does not ignore (skills, agents, decider lenses,
+    - everything under `.claude/` that git does not ignore (skills, agents, lenses,
       hooks, agent identity, `settings.json`);
     - everything under any `plans/` directory, at any depth.
 

@@ -1,0 +1,10 @@
+units:
+  apps/agent: Fixed
+  apps/control-plane: Fixed
+  apps/studio: Fixed
+  apps/studio-server: Fixed
+  apps/authoring-agent: Fixed
+  packages/agent-protocol: Fixed
+body: "Ships its own Sustainable Use `LICENSE`: the package's license field and the
+  container image's `/LICENSE` name it, no longer the repository's root license, which
+  is now MIT with a list of the Sustainable Use directories."

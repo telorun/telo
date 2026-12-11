@@ -3,7 +3,7 @@
 # context is part of the image's release payload, so an unrelated file here would plan the image again.
 *
 # The licence the image carries at /LICENSE.
-!LICENSE
+!apps/control-plane/LICENSE
 !apps/control-plane/Cargo.toml
 !apps/control-plane/build.rs
 !apps/control-plane/src

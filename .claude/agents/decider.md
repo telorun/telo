@@ -59,7 +59,7 @@ Everything below applies to each question in the set.
 ## Domain lenses
 
 A lens is the rubric for one domain of decision — data modeling, naming, and so on — kept as one
-file per domain in `.claude/decider-lenses/`. The Domain lenses table in `CLAUDE.md` is the index:
+file per domain in `.claude/lenses/`. The Domain lenses table in `CLAUDE.md` is the index:
 it names every lens and the questions that trigger it.
 
 - **Classify first.** Match each question against the index by what it decides, not by the

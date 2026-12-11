@@ -1,6 +1,6 @@
 # telo-studio-server
 
-The whole Telo stack on one computer, in one executable, listening on loopback alone: the control plane (deployment, editor sessions, the authorization server), this computer's agent on the host driver (**This computer**), and, as its child processes, the bundled Caddy edge, the session router, each session's supervisor and every app, each run by the telo release it names: the bundled one, or another fetched once through the control plane. No Docker, on Windows, macOS and Linux; the first start needs no network. Rust only, no Node twin; under the repository's Sustainable Use licence.
+The whole Telo stack on one computer, in one executable, listening on loopback alone: the control plane (deployment, editor sessions, the authorization server), this computer's agent on the host driver (**This computer**), and, as its child processes, the bundled Caddy edge, the session router, each session's supervisor and every app, each run by the telo release it names: the bundled one, or another fetched once through the control plane. No Docker, on Windows, macOS and Linux; the first start needs no network. Rust only, no Node twin; under the Sustainable Use licence in its own `LICENSE`.
 
 ## Installing it
 

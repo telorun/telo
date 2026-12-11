@@ -1,17 +1,58 @@
-# SUSTAINABLE USE LICENSE (Fair-code)
+Copyright (c) 2026 CodeNet Sp. z o.o.
+
+Telo is licensed by directory. Each directory carries its own LICENSE
+file, which governs everything beneath it.
+
+MIT License — the runtime, CLI, SDK, editor tooling, standard library,
+examples and docs:
+
+    kernel/  analyzer/  cli/  sdk/  cel/  templating/  message-format/
+    release/  modules/  blueprints/  starters/  examples/  docs/
+    benchmarks/  pages/  assets/  scripts/  tests/  plans/
+    ide/vscode/
+    apps/hub/  apps/hub-web/
+    packages/application-archive/  packages/debug-ui/  packages/debug-wire/
+    packages/deploy-protocol/  packages/editor-protocol/  packages/glob/
+    packages/http-transport/  packages/ide-support/  packages/language-host/
+    packages/language-server/  packages/oci-client/  packages/osv/
+    packages/release-signature/  packages/runner-protocol/
+    packages/secret-seed/  packages/share-tunnel/
+
+Sustainable Use License — the hosted platform:
+
+    apps/agent/  apps/authoring-agent/  apps/control-plane/  apps/router/
+    apps/studio/  apps/studio-server/
+    packages/agent-protocol/  packages/process-containment/
+    packages/sessions/
+
+Third-party components keep their original licenses, as stated in the
+LICENSE and notice files that accompany them.
+
+All other content of this repository is licensed under the MIT License below.
+
+For commercial licensing of the Sustainable Use portions, managed hosting
+exemptions, or enterprise inquiries, contact <contact@codenet.pl>.
+
+---
+
+MIT License
 
 Copyright (c) 2026 CodeNet Sp. z o.o.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to use, copy, modify, and distribute the Software for any purpose—including commercial purposes—subject to the following conditions:
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-1. ANTI-COMPETITION RESTRICTION: The Software may not be provided to third parties as a managed service, commercial SaaS (Software-as-a-Service), PaaS (Platform-as-a-Service), BaaS (Backend-as-a-Service), or similar offering where the primary value provided to the user is the functionality of the Software itself, without a separate commercial license from the copyright holder.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-2. PERMITTED COMMERCIAL USE: You are free to use the Software to build, host, and monetize your own commercial applications, products, and services, provided such use does not violate Clause 1.
-
-3. ATTRIBUTION: This copyright notice and license must be included in all copies or substantial portions of the Software.
-
-4. CONTRIBUTIONS: Contributions to the Software are welcome and encouraged. By contributing, you agree that your contributions may be incorporated into the Software and distributed under this license.
-
-5. DISCLAIMER: The Software is provided "as is", without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose and noninfringement. In no event shall the authors or copyright holders be liable for any claim, damages or other liability, whether in an action of contract, tort or otherwise, arising from, out of or in connection with the Software or the use or other dealings in the Software.
-
-For commercial licensing, managed hosting exemptions, or enterprise inquiries, please contact <contact@codenet.pl>.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

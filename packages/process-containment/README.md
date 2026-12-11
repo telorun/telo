@@ -34,7 +34,7 @@ Graceful stop is the caller's: containment governs how the tree ends, not the pr
 - **`unsafe` is denied** (`#![deny(unsafe_code)]`) and allowed only in the Windows half (`src/windows.rs`), whose Job Object, thread enumeration and resume calls have no safe binding. The Unix half uses `rustix` and the standard library alone.
 - **No new C.** `rustix`, `tokio` and `windows-sys`; `pnpm run check:native-dependencies` holds it for the programs that link the crate.
 - **No Node twin**: its owners are Rust programs.
-- **Unversioned.** `publish = false`, version `0.0.0`, under the repository's root licence (Sustainable Use). It ships inside the executables that link it and is released with the agent's unit.
+- **Unversioned.** `publish = false`, version `0.0.0`, under the Sustainable Use licence in its own `LICENSE`. It ships inside the executables that link it and is released with the agent's unit.
 
 ## Tests
 

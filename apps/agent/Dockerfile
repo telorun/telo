@@ -33,7 +33,7 @@ FROM scratch AS production
 # `/telo-deploy-agent` is the same file under the name an agent installed before this one asks its successor to
 # start by: it keeps its own container's entrypoint, and moves to this image without enrolling again.
 COPY --from=build /out/ /
-COPY LICENSE /LICENSE
+COPY apps/agent/LICENSE /LICENSE
 LABEL org.opencontainers.image.source="https://github.com/telorun/telo" \
       org.opencontainers.image.licenses="LicenseRef-Sustainable-Use"
 ENTRYPOINT ["/telo-agent"]

@@ -105,20 +105,9 @@ The architecture is inspired by Kubernetes-style manifests: declarative resource
 
 ## License
 
-In plain terms: Telo is free to use, including commercially. The runtime, the command-line tool, the editor tooling, the modules, the SDK, the examples and the docs are MIT. The runners, Studio and the authoring agent, which make up Telo's hosted platform, are source-available: you can build, host and sell your own products with them, but you cannot offer them to others as a managed service without a commercial licence from CodeNet Sp. z o.o. (contact@codenet.pl). Details: [Licensing](https://telo.run/learn/licensing).
+In plain terms: Telo is free to use, including commercially. The runtime, the command-line tool, the editor tooling, the modules, the SDK, the examples, the docs and the website are MIT. The control plane, the agent, Studio and the authoring agent, which make up Telo's hosted platform, are source-available under the Sustainable Use License: you can build, host and sell your own products with them, but you cannot offer them to others as a managed service without a commercial licence from CodeNet Sp. z o.o. (contact@codenet.pl). Details: [Licensing](https://telo.run/learn/licensing).
 
-Two licenses, split by directory. Each MIT directory carries its own `LICENSE`; everything else falls under the root [LICENSE](LICENSE), the Sustainable Use License.
-
-| MIT | Sustainable Use |
-| --- | --- |
-| `kernel/`, `analyzer/`, `cli/` — what loads, checks and runs a manifest | `apps/agent/`, `apps/studio-server/` — the agent and the local stack |
-| `packages/ide-support/`, `packages/language-server/`, `packages/language-host/`, `ide/vscode/` — the editor tooling | `packages/agent-protocol/`, `apps/control-plane/`, `apps/studio/`, `apps/authoring-agent/`, `pages/` and everything not listed |
-| `packages/debug-wire/`, `packages/debug-ui/` — the debug wire format and the debug UI | |
-| `cel/`, `message-format/`, `sdk/`, `templating/`, `release/`, `packages/glob/`, `packages/application-archive/`, `packages/http-transport/`, `packages/oci-client/`, `packages/osv/`, `packages/deploy-protocol/`, `packages/editor-protocol/`, `packages/runner-protocol/`, `packages/share-tunnel/`, `packages/secret-seed/`, `packages/release-signature/` — the expression engine, the message core, the SDK, the release planner, what a controller links against, the HTTP transport, the OCI registry client, the OSV advisory lookup, the deploy protocol, the runner `/v1` contract, the share tunnel, the secret seed, the application archive and the release signature | |
-| `modules/`, `blueprints/` — the standard library | |
-| `starters/`, `examples/`, `docs/`, `benchmarks/`, `apps/hub/`, `apps/hub-web/` | |
-
-No MIT package depends on a Sustainable Use one, which `pnpm run check:licenses` enforces.
+Every directory carries its own `LICENSE`. The root [LICENSE](LICENSE) opens with the list of directories under each license and holds the MIT text, which covers everything else. No MIT package depends on a Sustainable Use one; `pnpm run check:licenses` enforces that and that every directory's `LICENSE` matches the list.
 
 ## Contribution Note
 
