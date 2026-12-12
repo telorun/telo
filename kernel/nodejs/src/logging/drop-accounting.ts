@@ -1,3 +1,4 @@
+import type { Clock } from "@telorun/sdk";
 import type { DropCause } from "./log-sink.js";
 
 /**
@@ -15,7 +16,7 @@ import type { DropCause } from "./log-sink.js";
  *  sink and are counted against the pipeline itself. */
 export const PIPELINE_SINK_ID = "<pipeline>";
 
-/** How long a cause must go quiet before its recovery warning is emitted. */
+/** How long a cause must go quiet, on the kernel's clock, before its recovery warning is emitted. */
 const QUIESCE_MS = 1000;
 
 interface Counter {
@@ -23,7 +24,7 @@ interface Counter {
   total: number;
   /** Total as of the last emitted recovery warning. */
   reported: number;
-  timer: ReturnType<typeof setTimeout> | undefined;
+  disarm: (() => void) | undefined;
 }
 
 export interface DropReport {
@@ -37,12 +38,14 @@ export interface DropReport {
 
 export class DropRegistry {
   readonly #counters = new Map<string, Counter>();
+  readonly #clock: Clock;
   readonly #onRecovered: (report: DropReport) => void;
   /** Guards against a recovery warning that itself drops, which would otherwise
    *  re-arm the timer forever. */
   #reporting = false;
 
-  constructor(onRecovered: (report: DropReport) => void) {
+  constructor(clock: Clock, onRecovered: (report: DropReport) => void) {
+    this.#clock = clock;
     this.#onRecovered = onRecovered;
   }
 
@@ -50,7 +53,7 @@ export class DropRegistry {
     const key = `${sinkId}\x00${cause}`;
     let counter = this.#counters.get(key);
     if (!counter) {
-      counter = { total: 0, reported: 0, timer: undefined };
+      counter = { total: 0, reported: 0, disarm: undefined };
       this.#counters.set(key, counter);
     }
     // Always count — a drop caused by emitting the recovery warning itself is
@@ -65,10 +68,8 @@ export class DropRegistry {
     // shutdown — surfaces it, since `total !== reported`.
     if (this.#reporting) return;
 
-    if (counter.timer) clearTimeout(counter.timer);
-    counter.timer = setTimeout(() => this.#report(sinkId, cause, counter!), QUIESCE_MS);
-    // A pending drop report must never be the reason a process stays alive.
-    (counter.timer as { unref?: () => void }).unref?.();
+    counter.disarm?.();
+    counter.disarm = this.#clock.schedule(QUIESCE_MS, () => this.#report(sinkId, cause, counter!));
   }
 
   /** Lifetime total for a (sink, cause) pair. */
@@ -88,13 +89,14 @@ export class DropRegistry {
 
   dispose(): void {
     for (const counter of this.#counters.values()) {
-      if (counter.timer) clearTimeout(counter.timer);
-      counter.timer = undefined;
+      counter.disarm?.();
+      counter.disarm = undefined;
     }
   }
 
   #report(sinkId: string, cause: DropCause, counter: Counter): void {
-    counter.timer = undefined;
+    counter.disarm?.();
+    counter.disarm = undefined;
     const count = counter.total - counter.reported;
     if (count <= 0) return;
     counter.reported = counter.total;

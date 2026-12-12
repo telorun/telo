@@ -1,10 +1,14 @@
 import type { ArtifactLayer } from "@telorun/analyzer";
+import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { computeFilesIntegrity, type PayloadFile } from "../src/bundle/files-integrity.js";
 import { materializeStoredLayer, readStoredLayer, storedLayerDirectory } from "../src/bundle/layer-store.js";
+
+const PROCESS = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__", "build-cache", "process.mjs");
 
 let cacheRoot: string;
 
@@ -25,7 +29,7 @@ async function recordLayer(text: string, blobChar: string): Promise<{ layer: Art
 }
 
 describe("the layer store", () => {
-  it("keeps two modules' records apart by blob, and fetches again a copy that no longer verifies", async () => {
+  it("keeps two modules' records apart by blob", async () => {
     // An owner and a nested file manifest share one module directory; each has
     // a record at the same in-layer path.
     const owner = await recordLayer('{"owner":true}\n', "a");
@@ -53,12 +57,50 @@ describe("the layer store", () => {
 
     await store(owner.layer);
     expect(fetched).toEqual([owner.layer.blob, nested.layer.blob]);
-
-    fs.writeFileSync(path.join(first.dir, "sbom.cdx.json"), '{"own');
-    await store(owner.layer);
-    expect(fetched).toEqual([owner.layer.blob, nested.layer.blob, owner.layer.blob]);
-    expect(fs.readFileSync(path.join(first.dir, "sbom.cdx.json"), "utf8")).toBe('{"owner":true}\n');
   });
+
+  it("leaves a stored copy that no longer verifies, warns, and runs on a verified copy of its own", async () => {
+    const record = await recordLayer('{"owner":true}\n', "d");
+    const stored = storedLayerDirectory(cacheRoot, record.layer.blob);
+    fs.mkdirSync(stored, { recursive: true });
+    fs.writeFileSync(path.join(stored, "sbom.cdx.json"), '{"own');
+    const before = fs.statSync(path.join(stored, "sbom.cdx.json")).mtimeMs;
+
+    const child = spawn(
+      process.execPath,
+      [
+        PROCESS,
+        "layer",
+        JSON.stringify({
+          cacheRoot,
+          pinnedRef: "oci://registry.example/acme/app@1.0.0",
+          layer: record.layer,
+          files: record.files.map((file) => ({
+            name: file.name,
+            content: Buffer.from((file as { content: Buffer }).content).toString("base64"),
+          })),
+        }),
+      ],
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
+    const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
+    expect(code, stderr).toBe(0);
+
+    const ran = JSON.parse(stdout.trim().split("\n").at(-1)!) as { dir: string; content: string };
+    expect(ran.content).toBe('{"owner":true}\n');
+    expect(ran.dir).not.toBe(stored);
+    expect(stderr).toContain("[TELO_CACHE_ENTRY_CORRUPT]");
+    expect(stderr).toContain(stored);
+    // The copy of its own ended with the process; the corrupt one is as it was.
+    expect(fs.existsSync(ran.dir)).toBe(false);
+    expect(fs.readdirSync(stored)).toEqual(["sbom.cdx.json"]);
+    expect(fs.readFileSync(path.join(stored, "sbom.cdx.json"), "utf8")).toBe('{"own');
+    expect(fs.statSync(path.join(stored, "sbom.cdx.json")).mtimeMs).toBe(before);
+  }, 60_000); // a Node process loading the kernel's sources, transformed on first use
 
   it("never writes or removes in a sealed root, and fetches into the working root instead", async () => {
     const record = await recordLayer('{"owner":true}\n', "c");
@@ -68,7 +110,7 @@ describe("the layer store", () => {
       fs.mkdirSync(sealedDir, { recursive: true });
       fs.writeFileSync(path.join(sealedDir, "sbom.cdx.json"), '{"edited":true}\n');
 
-      expect(await readStoredLayer(sealedRoot, record.layer, { removeStale: false })).toBeUndefined();
+      expect(await readStoredLayer(sealedRoot, record.layer)).toBeUndefined();
       expect(fs.existsSync(sealedDir)).toBe(true);
 
       const fetched: string[] = [];

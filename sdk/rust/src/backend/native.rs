@@ -22,7 +22,9 @@ use crate::logging::SeverityNumber;
 use crate::{CancellationToken, InvokeContext};
 use crate::meter::Meter;
 use super::off_meter::OffMeter;
-use crate::{Controller, ControllerContext, DataValidator, ResourceContext, Result, Timestamp};
+use std::sync::Arc;
+use super::native_clock::{system_now, NativeClock};
+use crate::{Clock, Controller, ControllerContext, DataValidator, ResourceContext, Result, Timestamp};
 
 pub use telorun_abi::TeloController as Vtable;
 
@@ -95,6 +97,11 @@ impl ResourceContext for NativeResourceContext {
     /// clock, which is the kernel's, since the Rust kernel refuses a shifted one.
     fn now(&self) -> Result<Timestamp> {
         system_now()
+    }
+
+    /// The host's real time ([`NativeClock`]).
+    fn clock(&self) -> Result<Arc<dyn Clock>> {
+        Ok(Arc::new(NativeClock))
     }
 
     /// The Rust kernel does not implement the metrics signal and refuses `metrics:`,
@@ -463,13 +470,4 @@ unsafe fn write_error(out: *mut TeloBuf, err: &ControllerError) {
     let payload = err.payload();
     let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
     *out = TeloBuf::from_vec(bytes);
-}
-
-/// The system clock, as the SDK's instant.
-fn system_now() -> Result<Timestamp> {
-    let since = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|err| ControllerError::new("ERR_CLOCK_UNREADABLE", format!("the system clock is before the Unix epoch: {err}")))?;
-    Timestamp::from_unix_nanos(since.as_nanos() as i128)
-        .ok_or_else(|| ControllerError::new("ERR_CLOCK_UNREADABLE", "the system clock is outside the range of a timestamp"))
 }

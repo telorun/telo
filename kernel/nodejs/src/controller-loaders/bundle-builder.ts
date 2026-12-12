@@ -115,7 +115,8 @@ async function isEsmEntry(entryFile: string): Promise<boolean> {
 
 /**
  * Build — or reuse a cached — single-file bundle of `entryFile`, written beside
- * the entry inside the installed package so the bundle's externalized bare
+ * the entry inside an install root that is not yet published (the npm loader
+ * builds it before renaming the root into place), so the bundle's externalized bare
  * imports (`@telorun/sdk`, native packages) resolve through the entry's own
  * `node_modules` walk-up. Built from the pinned `name@version` package, so the
  * same controller yields the same bundle in every environment — parity by
@@ -131,6 +132,40 @@ export async function tryBuildControllerBundle(
   entryFile: string,
   log: Logger = NOOP_LOGGER,
 ): Promise<string | null> {
+  const bundleFile = await bundleFileFor(installRoot, entryFile);
+  if (!bundleFile) return null;
+
+  if (await usableCachedBundle(bundleFile)) return bundleFile;
+
+  // Single-flight per bundle file within the process: a test run spawns many
+  // kernels sharing one install root, so concurrent loads of the same controller
+  // would otherwise each launch an esbuild over the same output.
+  const inFlight = buildsInFlight.get(bundleFile);
+  if (inFlight) return inFlight;
+  const work = buildBundle(bundleFile, entryFile, log).finally(() =>
+    buildsInFlight.delete(bundleFile),
+  );
+  buildsInFlight.set(bundleFile, work);
+  return work;
+}
+
+/**
+ * The bundle a published install root holds for `entryFile`, or `null` when it
+ * holds none — bundling disabled, the entry not bundleable, or the build having
+ * fallen back to the loose import. Reads only: a published root is never
+ * written, so a missing bundle stays missing and the loose entry is imported.
+ */
+export async function publishedControllerBundle(
+  installRoot: string,
+  entryFile: string,
+): Promise<string | null> {
+  const bundleFile = await bundleFileFor(installRoot, entryFile);
+  return bundleFile && (await usableCachedBundle(bundleFile)) ? bundleFile : null;
+}
+
+/** Where the bundle of `entryFile` lives inside `installRoot`, or `null` when it
+ *  is not bundled at all. */
+async function bundleFileFor(installRoot: string, entryFile: string): Promise<string | null> {
   if (!bundlingEnabled()) return null;
 
   // Only bundle a *real* install (the package physically copied under the install
@@ -152,23 +187,7 @@ export async function tryBuildControllerBundle(
   // Beside the entry, so the bundle's externalized imports resolve through the
   // entry's own node_modules walk-up (native deps may be nested under the
   // controller package, not hoisted to the install root).
-  const bundleFile = path.join(
-    path.dirname(realEntry),
-    `${BUNDLE_PREFIX}${sanitize(path.basename(realEntry))}.mjs`,
-  );
-
-  if (await usableCachedBundle(bundleFile)) return bundleFile;
-
-  // Single-flight per bundle file within the process: a test run spawns many
-  // kernels sharing one install root, so concurrent loads of the same controller
-  // would otherwise each launch an esbuild over the same output.
-  const inFlight = buildsInFlight.get(bundleFile);
-  if (inFlight) return inFlight;
-  const work = buildBundle(bundleFile, entryFile, log).finally(() =>
-    buildsInFlight.delete(bundleFile),
-  );
-  buildsInFlight.set(bundleFile, work);
-  return work;
+  return path.join(path.dirname(realEntry), `${BUNDLE_PREFIX}${sanitize(path.basename(realEntry))}.mjs`);
 }
 
 const buildsInFlight = new Map<string, Promise<string | null>>();
@@ -190,16 +209,12 @@ const REQUIRE_BANNER =
   'import { createRequire as __teloCreateRequire } from "node:module";\n' +
   "const require = __teloCreateRequire(import.meta.url);\n";
 
-/** A cached bundle is usable only when its `.ok` sidecar is present — written
- *  once after the build passed the safety guard. Checking the marker (two stats)
+/** A bundle is usable only when its `.ok` sidecar is present — written once
+ *  after the build passed the safety guard. Checking the marker (two stats)
  *  avoids re-reading the whole bundle on every load. A bundle without its marker
- *  (written before the guard existed, a torn write, or a failed build) self-heals
- *  to the loose import and is cleared on a writable FS. */
+ *  is not one, and the loose entry is imported. */
 async function usableCachedBundle(bundleFile: string): Promise<boolean> {
-  if ((await pathExists(okMarker(bundleFile))) && (await pathExists(bundleFile))) return true;
-  await fs.rm(bundleFile, { force: true }).catch(() => {});
-  await fs.rm(okMarker(bundleFile), { force: true }).catch(() => {});
-  return false;
+  return (await pathExists(okMarker(bundleFile))) && (await pathExists(bundleFile));
 }
 
 function okMarker(bundleFile: string): string {

@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
-import { MemorySource } from "../src/manifest-sources/memory-source.js";
+import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 import { ResourceContextImpl } from "../src/resource-context.js";
 import { KernelRuntimeSeam } from "../src/runtime-seam.js";
 
@@ -13,19 +14,14 @@ describe("ctx.watchGeneration", () => {
   });
 
   it("is inherited by a child started through ctx.runtime, and a child of a plain run has none", async () => {
-    const memory = new MemorySource();
-    memory.set("child", "kind: Telo.Application\nmetadata: { name: Child }\n");
-    const load = vi.spyOn(Kernel.prototype, "load");
-    try {
-      for (const generation of ["g7", undefined]) {
-        load.mockClear();
-        const parent = new Kernel({ sources: [memory], env: {}, watchGeneration: generation });
-        const run = await new KernelRuntimeSeam(parent).run("memory://child");
-        expect(await run.exitCode).toBe(0);
-        expect(load.mock.contexts.map((kernel) => (kernel as Kernel).watchGeneration)).toEqual([generation]);
-      }
-    } finally {
-      load.mockRestore();
+    const child = fileURLToPath(new URL("./__fixtures__/runtime-child/watch-generation.yaml", import.meta.url));
+    for (const generation of ["g7", undefined]) {
+      const parent = new Kernel({ sources: [new LocalFileSource()], env: {}, watchGeneration: generation });
+      const run = await new KernelRuntimeSeam(parent).run(child);
+      let stdout = "";
+      for await (const chunk of run.stdout) stdout += chunk;
+      expect(await run.exitCode).toBe(0);
+      expect(stdout).toBe(generation ?? "none");
     }
   });
 });

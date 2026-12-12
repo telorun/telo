@@ -354,11 +354,13 @@ applies to the `url` and by `TELO_EGRESS`, and is bounded: five minutes, a
 512 MiB response and 2 GiB decompressed. With `TELO_SOURCE_MIRROR` set every fetch
 asks that mirror instead of the `url`, a redirect may not leave it, and the pins
 decide as before (a `--pin` then pins what the mirror served). Every failure names the module and,
-where one applies, the source, the entry path and the URL. Concurrent kernels —
-and `stage` — serialize per archive URL, on a lock under the module's
-`.telo/cache/staging/`, and re-check before fetching, so an archive is fetched once
-while entries from different archives stage side by side. A kernel prints one
-line naming the entry, the module and the URL when a fetch starts.
+where one applies, the source, the entry path and the URL. Nothing is locked: a
+file is fetched, checked against its pin, written under a temporary name and
+renamed into place, so a reader sees the old file or the staged one and never a
+partial write, and two processes staging one file at once write the same bytes.
+Within one process an archive is fetched once, and one file is staged once. A
+kernel prints one line naming the entry, the module and the URL when a fetch
+starts.
 
 `stage` stages every tuple, which is what publish reads; a kernel stages only
 what its resolutions reach. A fresh clone therefore runs a manifest with no

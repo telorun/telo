@@ -44,7 +44,7 @@ class JournalSource implements ResourceInstance<JournalSourceInputs, JournalSour
     const fromId = Number(inputs.fromId ?? 0);
     // The stream ends when its consumer stops, and is cancelled with this invocation.
     const cancellation = invokeCtx?.cancellation ?? NEVER_CANCELLED;
-    return { output: new Stream(await journal.open(inputs.key, fromId, cancellation)) };
+    return { output: new Stream(await journal.open(inputs.key, fromId, cancellation, this.ctx.clock)) };
   }
 
   snapshot(): Record<string, unknown> {

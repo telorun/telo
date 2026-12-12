@@ -10,7 +10,7 @@ metadata:
     transaction as the id, is not written twice; and the message completes.
 
     Each worker is a separate operating-system process — a kernel run through
-    `bun <telo CLI> run`, since an in-process child cannot be killed alone. The
+    `bun <telo CLI> run`, started and killed by the test itself. The
     CLI path is read from TELO_CLI, by default `cli/nodejs/bin/telo.ts` from the
     working directory, the repository root a test run starts in.
 

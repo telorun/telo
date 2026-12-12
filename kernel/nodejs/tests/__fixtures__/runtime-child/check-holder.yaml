@@ -1,0 +1,15 @@
+# A child that checks a manifest through ctx.runtime.check, then stays.
+kind: Telo.Application
+metadata: { name: CheckHolder, version: 1.0.0 }
+imports: { Children: ./lib }
+variables:
+  source: { env: CHECKED, type: string }
+  resultFile: { env: RESULT_FILE, type: string }
+  checkIsolation: { env: CHECK_ISOLATION, type: string, enum: [none, process], default: process }
+targets: [!ref holder]
+---
+kind: Children.CheckThenHold
+metadata: { name: holder }
+isolation: !cel "variables.checkIsolation"
+source: !cel "variables.source"
+resultFile: !cel "variables.resultFile"

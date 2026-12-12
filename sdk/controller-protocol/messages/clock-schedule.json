@@ -1,0 +1,30 @@
+{
+  "name": "Clock.Schedule",
+  "direction": "controller-to-kernel",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Arm a timer on the served clock. The serving end arms it for due minus its own monotonic reading, at least zero, so a timer the sender armed on readings the clock has since passed fires at once. Naming a timer still armed is a refused frame.",
+    "type": "object",
+    "properties": {
+      "timer": {
+        "description": "A number the sender mints, unique within its session for the session's life and never reused.",
+        "type": "integer",
+        "minimum": 0
+      },
+      "due": {
+        "description": "When it falls due on the monotonic timeline: the sender's monotonic reading plus the delay, at least zero.",
+        "type": "number"
+      }
+    },
+    "required": [
+      "timer",
+      "due"
+    ],
+    "additionalProperties": false
+  },
+  "response": null,
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

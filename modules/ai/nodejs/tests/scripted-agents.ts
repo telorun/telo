@@ -1,5 +1,5 @@
 import type { InvokeContext, ResourceContext } from "@telorun/sdk";
-import { ERR_INVOKE_CANCELLED, InvokeError, UNCANCELLABLE_CONTEXT } from "@telorun/sdk";
+import { ERR_INVOKE_CANCELLED, InvokeError, ManualClock, UNCANCELLABLE_CONTEXT } from "@telorun/sdk";
 import { create as createAgent } from "../src/ai-agent-controller.js";
 import { create as createAgentStream } from "../src/ai-agent-stream-controller.js";
 import type { ToolProviderEntry } from "../src/agent-tools.js";
@@ -23,6 +23,7 @@ export const USAGE = { promptTokens: 1, completionTokens: 1, totalTokens: 2 };
  *  pass-through of the context it is opened on, and a resolved dispatch calls the
  *  instance with the context it is given. */
 export const ctx = {
+  clock: new ManualClock(0),
   log: { info: () => undefined, warn: () => undefined, debug: () => undefined, error: () => undefined },
   openSpan: async (base: InvokeContext | undefined) => ({
     context: base ?? UNCANCELLABLE_CONTEXT,

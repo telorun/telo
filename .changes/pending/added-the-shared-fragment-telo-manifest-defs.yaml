@@ -1,0 +1,5 @@
+units:
+  analyzer: Added
+body: The shared fragment telo://manifest#/$defs/RuntimeIsolation (none | process) types
+  a field choosing whether a child application or check runs in an OS process of its
+  own.

@@ -1,12 +1,13 @@
 import { DEFAULT_MANIFEST_FILENAME, type LibraryCandidate } from "@telorun/analyzer";
 import { RuntimeError, type Logger } from "@telorun/sdk";
-import { existsSync, readFileSync, type Dirent } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 // Type-only, so this builder stays free of a runtime edge to the dispatcher.
 import type { ControllerWorkReporter } from "../controller-loader.js";
 
+import { publishCacheDirectory } from "../cache-entries.js";
 import { readOwnerManifest } from "../bundle/module-manifest.js";
 import { ControllerEnvMissingError } from "./napi-loader.js";
 import { REALM_COLLAPSE_NAMES } from "./realm.js";
@@ -14,6 +15,7 @@ import { loadEsbuild } from "./esbuild-runtime.js";
 import { contributingInputs } from "./bundle-attribution.js";
 import { PORTABLE_BUNDLE_OPTIONS, portableBundleText } from "./portable-bundle-text.js";
 import { packageSupplyPlugin, RESOLUTION_PROBE, type PackageSupply } from "./package-supply.js";
+import { holdBuild, replaceBuildIndex } from "./superseded-builds.js";
 
 /**
  * Build a **local** module's bundled controller from its TypeScript source, so a
@@ -56,11 +58,12 @@ import { packageSupplyPlugin, RESOLUTION_PROBE, type PackageSupply } from "./pac
  * concurrency benign. The test suite spawns one kernel *process* per manifest, so
  * the contention is between processes, where an in-process single-flight gate
  * sees nothing. Two processes that race build identical bytes for identical keys,
- * and each writes through a private temp file before an atomic rename — so a
- * reader sees a whole bundle or no bundle, never a torn one.
+ * and each publishes a directory of its own by an atomic rename — so a reader
+ * sees a whole bundle or no bundle, never a torn one.
  *
- * Unreferenced bundles are pruned once stale on each build, so a long-lived
- * checkout does not accumulate one `.mjs` per save.
+ * A build an index no longer names is reclaimed by the family rule
+ * (`superseded-builds.ts`), so a long-lived checkout does not accumulate one
+ * bundle per save while a kernel still running from one keeps it.
  */
 
 /** Cache layout under the kernel's cache root: the built bundles, plus one index
@@ -158,9 +161,14 @@ function pluginRuleDigest(): string {
     .slice(0, 12);
 }
 
+/** Moves when what a build directory holds changes: from 2 it holds the bundle
+ *  alone, the packages it imports living in a linked entry the loader publishes. */
+const BUILD_LAYOUT = 2;
+
 function optionsFingerprint(externals: readonly string[], portable: boolean, supplied: boolean): string {
   return createHash("sha256")
     .update(JSON.stringify(CONTROLLER_BUNDLE_OPTIONS))
+    .update(`layout ${BUILD_LAYOUT}`)
     .update(portable ? "portable" : "")
     .update(supplied ? "supplied" : "")
     // The plugin set decides what is inlined just as the externals list does,
@@ -256,15 +264,9 @@ function indexPath(cacheDir: string, entryFile: string): string {
 }
 
 /**
- * Each build gets its **own directory**, not just its own filename.
- *
- * The bundle loader writes a `node_modules/` beside a bundle to make bare
- * specifiers resolve — the realm names, and one shim per sibling library. Those
- * are per bundle: two modules can legitimately resolve different versions of one
- * library, and with every dev build sharing one flat cache directory the second
- * would overwrite the first's shim and silently hand it the wrong copy. A
- * directory per content-addressed key makes that unrepresentable, and costs an
- * inode.
+ * Each build is its **own directory**, a content entry holding `bundle.mjs`
+ * alone: the bundle loader imports it from a linked entry holding the packages it
+ * imports (`linked-entries.ts`), so nothing is ever written into this one.
  */
 function bundleDir(cacheDir: string, key: string): string {
   return path.join(cacheDir, key);
@@ -308,7 +310,6 @@ async function readIndex(file: string): Promise<BuildIndexEntry | null> {
 /** In-process single-flight per entry point — the cheap common case, on top of
  *  the cross-process safety the content-addressed path already provides. */
 const buildsInFlight = new Map<string, Promise<string>>();
-let tmpCounter = 0;
 
 /**
  * Return the path of a current bundle for `entryFile`, building it if the cache
@@ -332,10 +333,7 @@ export async function buildControllerFromSource(
     const key = await signInputs(index.inputs, externals, portable, packages !== undefined);
     if (key === index.key) {
       const cached = bundlePath(cacheDir, key);
-      if (await pathExists(cached)) {
-        await touch(bundleDir(cacheDir, key), log);
-        return cached;
-      }
+      if ((await pathExists(cached)) && (await holdBuild(bundleDir(cacheDir, key), log))) return cached;
     }
   }
 
@@ -727,123 +725,25 @@ async function build(
     .update(text)
     .digest("hex")
     .slice(0, 32);
-  const target = bundlePath(cacheDir, key);
-
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  const index = indexPath(cacheDir, entryFile);
-  const tmp = `${target}.${process.pid}.${tmpCounter++}.tmp`;
-  await fs.writeFile(tmp, text);
-  await fs.rename(tmp, target);
+  const dir = bundleDir(cacheDir, key);
+  await fs.mkdir(cacheDir, { recursive: true });
+  const publish = () =>
+    publishCacheDirectory(dir, (partial) => fs.writeFile(path.join(partial, "bundle.mjs"), text));
+  if (!(await pathExists(dir))) await publish();
+  // An old copy reclaimed between the look and the mark is published again.
+  if (!(await holdBuild(dir, log))) {
+    await publish();
+    await holdBuild(dir, log);
+  }
   // Index last: a reader that finds it trusts the bundle it names to be on disk.
-  // A torn index self-heals — an unparseable one reads as a miss and rebuilds.
-  const tmpIndex = `${index}.${process.pid}.${tmpCounter++}.tmp`;
-  await fs.writeFile(tmpIndex, JSON.stringify({ inputs, contributors, key } satisfies BuildIndexEntry));
-  await fs.rename(tmpIndex, index);
-  await pruneStale(cacheDir, log);
-  return target;
-}
-
-/** How long an unreferenced bundle directory is kept: a kernel that read the index before a newer
- *  build replaced it is still loading from it, and its generated `node_modules/` must stay. */
-const STALE_BUNDLE_MS = 10 * 60 * 1000;
-
-/**
- * Drop the bundle directories no index names any more.
- *
- * Every save mints a new key, so without this a day of editing leaves one bundle
- * directory per save and the cache grows for the life of the checkout. Only
- * directories left alone for `STALE_BUNDLE_MS` go: pruning the replaced bundle at
- * once removed it under a concurrent kernel (the suite spawns one per manifest)
- * that had already read the old index and was writing its `node_modules/` or
- * importing it. A failed removal is logged and left — a stale directory costs disk,
- * never correctness — and the whole directory goes, since it holds the bundle's
- * generated `node_modules/` as well as the bundle.
- */
-async function pruneStale(cacheDir: string, log?: Logger): Promise<void> {
-  let entries: Dirent[];
-  try {
-    entries = await fs.readdir(cacheDir, { withFileTypes: true });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
-    log?.warn("could not list the controller bundle cache to prune it", { "telo.cache.dir": cacheDir }, { error: err });
-    return;
-  }
-  let keys: (string | undefined)[];
-  try {
-    keys = await Promise.all(
-      entries
-        .filter((entry) => entry.isFile() && entry.name.endsWith(".index.json"))
-        .map((entry) => liveKey(path.join(cacheDir, entry.name))),
-    );
-  } catch (err) {
-    // An index that cannot be read says nothing about what is live: prune nothing this pass.
-    log?.warn("could not read a controller bundle index to prune the cache", { "telo.cache.dir": cacheDir }, { error: err });
-    return;
-  }
-  const live = new Set(keys.filter((key): key is string => key !== undefined));
-  const cutoff = Date.now() - STALE_BUNDLE_MS;
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !/^[0-9a-f]{32}$/.test(entry.name) || live.has(entry.name)) continue;
-    const dir = path.join(cacheDir, entry.name);
-    let modified: number;
-    try {
-      modified = (await fs.stat(dir)).mtimeMs;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
-      log?.warn("could not read a controller bundle directory to prune it", { "telo.cache.dir": dir }, { error: err });
-      continue;
-    }
-    if (modified > cutoff) continue;
-    try {
-      await fs.rm(dir, { force: true, recursive: true });
-    } catch (err) {
-      log?.warn("could not remove a stale controller bundle directory", { "telo.cache.dir": dir }, { error: err });
-    }
-  }
-}
-
-/** The key an index names, `undefined` for an absent or unparseable one; any other failure throws. */
-async function liveKey(file: string): Promise<string | undefined> {
-  let text: string;
-  try {
-    text = await fs.readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw err;
-  }
-  try {
-    const key = (JSON.parse(text) as Partial<BuildIndexEntry>).key;
-    return typeof key === "string" ? key : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Marks a bundle directory as used now: its modification time is what `pruneStale` calls idle,
- *  and nothing else a load does to a bundle touches the directory itself. A directory pruned
- *  since the index was read is simply gone, and the load that follows reports it. */
-async function touch(dir: string, log?: Logger): Promise<void> {
-  const now = new Date();
-  try {
-    await fs.utimes(dir, now, now);
-    return;
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code ?? "";
-    if (code === "ENOENT" || code === "EROFS") return;
-    // Explicit times need ownership; creating an entry changes the mtime with write access alone.
-    if (code === "EPERM" || code === "EACCES") {
-      const marker = path.join(dir, ".used");
-      try {
-        await fs.writeFile(marker, "");
-        await fs.rm(marker, { force: true });
-        return;
-      } catch (markerErr) {
-        const markerCode = (markerErr as NodeJS.ErrnoException).code ?? "";
-        if (markerCode === "ENOENT" || markerCode === "EACCES" || markerCode === "EPERM" || markerCode === "EROFS") return;
-        log?.warn("could not mark a controller bundle directory as used", { "telo.cache.dir": dir }, { error: markerErr });
-        return;
-      }
-    }
-    log?.warn("could not mark a controller bundle directory as used", { "telo.cache.dir": dir }, { error: err });
-  }
+  const index = indexPath(cacheDir, entryFile);
+  const superseded = (await readIndex(index))?.key;
+  await replaceBuildIndex({
+    familyDir: cacheDir,
+    indexFile: index,
+    content: JSON.stringify({ inputs, contributors, key } satisfies BuildIndexEntry),
+    ...(superseded !== undefined && superseded !== key ? { superseded } : {}),
+    ...(log ? { log } : {}),
+  });
+  return bundlePath(cacheDir, key);
 }

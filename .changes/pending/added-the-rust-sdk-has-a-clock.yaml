@@ -1,0 +1,7 @@
+units:
+  sdk: Added
+body: The Rust SDK has a `Clock` (`now()`, `monotonic_now()`, `schedule(delay, fire)`
+  returning a `Disarm`) and `ResourceContext::clock()` hands a controller the kernel's
+  clock as a shared handle usable from any thread, `run()`'s included. Under the napi
+  backend it is the Node kernel's `ctx.clock`; under the native backend, the host's real
+  time.

@@ -16,10 +16,16 @@ use std::process::Command;
 use std::rc::Rc;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use telo_analyzer::DEFAULT_MANIFEST_FILENAME;
 
 use crate::bundle::module_artifact::ModuleFiles;
+use crate::cache_entries::publish_cache_directory;
 use crate::controller_loaders::native_abi::LoadedController;
+use crate::controller_loaders::superseded_builds::{
+    canonical_crate_path, hold_build, library_index_name, library_index_text, named_key, reclaim_after_placing,
+    replace_build_index,
+};
 use telo_analyzer::purl::Purl;
 use crate::error::KernelError;
 use crate::lexical_path;
@@ -154,6 +160,11 @@ fn probe_rustc() -> Result<(), ResolveError> {
     }
 }
 
+/// Build the crate and answer the library it produced, published as a content
+/// entry of the shared cache — `cargo/<backend>/libraries/sha256-<hex of its
+/// bytes>/<platform file name>` — and loaded from there, never from cargo's
+/// output, which the next build replaces in place while a running process holds
+/// it open.
 fn build_cdylib(crate_path: &Path, crate_name: &str) -> Result<PathBuf, ResolveError> {
     // A dedicated target directory keeps this build off the workspace lock the
     // caller may already hold — `telo` itself is often run through cargo. It
@@ -168,7 +179,7 @@ fn build_cdylib(crate_path: &Path, crate_name: &str) -> Result<PathBuf, ResolveE
     // the two are kept apart today only by the accident that Node's loader takes
     // cargo's default target directory. Give both one directory and every
     // alternation between kernels rebuilds the whole dependency tree.
-    let target_dir = resolve_cache_root(crate_path)
+    let backend_dir = resolve_cache_root(crate_path)
         .map_err(|err| {
             ResolveError::Fatal(KernelError::controller_build_failed(format!(
                 "cannot resolve the build cache for {}: the working directory cannot be read: {err}",
@@ -176,8 +187,8 @@ fn build_cdylib(crate_path: &Path, crate_name: &str) -> Result<PathBuf, ResolveE
             )))
         })?
         .join("cargo")
-        .join(SDK_BACKEND_FEATURE.rsplit('/').next().unwrap_or(SDK_BACKEND_FEATURE))
-        .join("target");
+        .join(SDK_BACKEND_FEATURE.rsplit('/').next().unwrap_or(SDK_BACKEND_FEATURE));
+    let target_dir = backend_dir.join("target");
     let mut args = vec!["build", "--release"];
     if depends_on_sdk(crate_path, crate_name)? {
         args.extend(["--features", SDK_BACKEND_FEATURE]);
@@ -204,12 +215,66 @@ fn build_cdylib(crate_path: &Path, crate_name: &str) -> Result<PathBuf, ResolveE
         )));
     }
 
-    find_cdylib(&output.stdout, crate_name).ok_or_else(|| {
+    let built = find_cdylib(&output.stdout, crate_name).ok_or_else(|| {
         ResolveError::Fatal(KernelError::controller_build_failed(format!(
             "cargo build succeeded but produced no cdylib for `{crate_name}` in {}. Does its Cargo.toml declare `crate-type = [\"cdylib\", \"rlib\"]`?",
             crate_path.display()
         )))
+    })?;
+    publish_library(&built, crate_name, crate_path, &backend_dir.join("libraries")).map_err(|err| {
+        ResolveError::Fatal(KernelError::controller_build_failed(format!(
+            "cannot publish the library cargo built for {} ({}) into the cache: {err}",
+            crate_path.display(),
+            built.display()
+        )))
     })
+}
+
+/// Publish `built` under the digest of its bytes as `lib<name>.so` /
+/// `lib<name>.dylib` / `<name>.dll`, `<name>` the package name with `-` as `_`,
+/// hold it for the life of the process, record it as the crate's current library
+/// (`superseded_builds.rs`) and answer its path. A library already published is
+/// kept. There is always a cache root here, so the family never moves beside
+/// cargo's target directory as it does in the Node kernel's rootless case.
+fn publish_library(
+    built: &Path,
+    crate_name: &str,
+    crate_path: &Path,
+    libraries_dir: &Path,
+) -> std::io::Result<PathBuf> {
+    let bytes = std::fs::read(built)?;
+    let digest: String = Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect();
+    let file_name = format!(
+        "{}{}{}",
+        std::env::consts::DLL_PREFIX,
+        crate_name.replace('-', "_"),
+        std::env::consts::DLL_SUFFIX
+    );
+    let key = format!("sha256-{digest}");
+    let dir = libraries_dir.join(&key);
+    let file = dir.join(&file_name);
+    let mut placed = false;
+    let mut publish = || -> std::io::Result<()> {
+        std::fs::create_dir_all(libraries_dir)?;
+        placed |= publish_cache_directory(&dir, |partial| std::fs::write(partial.join(&file_name), &bytes), |err| err)?;
+        Ok(())
+    };
+    if !file.is_file() {
+        publish()?;
+    }
+    // An old copy reclaimed between the look and the mark is published again.
+    if !hold_build(&dir) {
+        publish()?;
+        hold_build(&dir);
+    }
+    let index_file = libraries_dir.join(library_index_name(&canonical_crate_path(crate_path)?));
+    let current = named_key(&index_file)?;
+    if current.as_deref() != Some(key.as_str()) {
+        replace_build_index(libraries_dir, &index_file, &library_index_text(&key), current.as_deref())?;
+    } else if placed {
+        reclaim_after_placing(libraries_dir);
+    }
+    Ok(file)
 }
 
 /// Whether the crate lists `telorun-sdk` among its dependencies, which decides

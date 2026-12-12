@@ -64,10 +64,11 @@ describe("BundleControllerLoader resolve source", () => {
     const baseUri = pathToFileURL(path.join(dir, "telo.yaml")).href;
 
     const cold = new ModuleArtifact({ pinnedRef: REF, layers: [layer], dir, transports });
-    expect((await new BundleControllerLoader().resolve(PURL, baseUri, cold)).source).toBe("bundle");
+    const cacheRoot = path.join(dir, "cache");
+    expect((await new BundleControllerLoader(cacheRoot).resolve(PURL, baseUri, cold)).source).toBe("bundle");
 
     // A fresh artifact handle over the same directory is the next `telo run`.
     const warm = new ModuleArtifact({ pinnedRef: REF, layers: [layer], dir, transports });
-    expect((await new BundleControllerLoader().resolve(PURL, baseUri, warm)).source).toBe("cache");
+    expect((await new BundleControllerLoader(cacheRoot).resolve(PURL, baseUri, warm)).source).toBe("cache");
   });
 });

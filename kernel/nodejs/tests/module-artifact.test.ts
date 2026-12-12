@@ -11,6 +11,7 @@ import {
   type PayloadFile,
 } from "../src/bundle/files-integrity.js";
 import {
+  LAYER_TREES_DIRECTORY,
   ModuleArtifact,
   moduleArtifactFor,
   moduleDirectoryFor,
@@ -74,7 +75,8 @@ describe("ModuleArtifact", () => {
     const result = await artifact.materializeController({ format: "js" });
 
     expect(result?.layer.files).toEqual(["nodejs/c.mjs"]);
-    expect(fs.readFileSync(path.join(dir, "nodejs/c.mjs"), "utf-8")).toBe("export const x = 1");
+    expect(path.dirname(result!.layer.dir)).toBe(path.join(dir, LAYER_TREES_DIRECTORY));
+    expect(fs.readFileSync(path.join(result!.layer.dir, "nodejs/c.mjs"), "utf-8")).toBe("export const x = 1");
     expect(fetched).toEqual([js.blob]);
   });
 
@@ -122,10 +124,10 @@ describe("ModuleArtifact", () => {
     const { transports, fetched } = fakeTransports({ [common.blob]: commonFiles });
 
     const artifact = new ModuleArtifact({ pinnedRef: REF, layers: [common], dir, transports });
-    await artifact.materializeModuleFiles();
+    const tree = await artifact.materializeModuleFiles();
 
     expect(fetched).toEqual([common.blob]);
-    expect(fs.readFileSync(path.join(dir, "public/index.html"), "utf-8")).toBe("<h1>hi</h1>");
+    expect(fs.readFileSync(path.join(tree.dir, "public/index.html"), "utf-8")).toBe("<h1>hi</h1>");
   });
 
   it("fetches no layer for a selector the artifact does not ship", async () => {
@@ -158,10 +160,10 @@ describe("ModuleArtifact", () => {
       dir,
       transports,
     });
-    await artifact.materializeController({ format: "js" });
+    const resolved = await artifact.materializeController({ format: "js" });
 
     expect(fetched.sort()).toEqual([common.blob, js.blob].sort());
-    expect(fs.existsSync(path.join(dir, "nodejs/mod.wasm"))).toBe(true);
+    expect(fs.existsSync(path.join(resolved!.layer.dir, "nodejs/mod.wasm"))).toBe(true);
   });
 
   it("leaves the asset layer untouched until something asks for it", async () => {
@@ -175,13 +177,33 @@ describe("ModuleArtifact", () => {
     });
 
     const artifact = new ModuleArtifact({ pinnedRef: REF, layers: [js, assets], dir, transports });
-    await artifact.materializeController({ format: "js" });
+    const code = await artifact.materializeController({ format: "js" });
     expect(fetched).toEqual([js.blob]);
-    expect(fs.existsSync(path.join(dir, "public/index.html"))).toBe(false);
+    expect(code!.layer.files).toEqual(["nodejs/c.mjs"]);
 
-    await artifact.materializeAssets();
+    const files = await artifact.materializeModuleFiles();
     expect(fetched).toContain(assets.blob);
-    expect(fs.readFileSync(path.join(dir, "public/index.html"), "utf-8")).toBe("<h1>hi</h1>");
+    expect(fs.readFileSync(path.join(files.dir, "public/index.html"), "utf-8")).toBe("<h1>hi</h1>");
+  });
+
+  // Another set is another tree: a published tree is never extracted into, so a
+  // reader holding the controller tree never sees it change.
+  it("materializes another set of layers as another tree, leaving the published one as it is", async () => {
+    const jsFiles = [file("nodejs/c.mjs", "x")];
+    const assetFiles = [file("public/index.html", "<h1>hi</h1>")];
+    const js = await layer("controller", "1", jsFiles, { format: "js" });
+    const assets = await layer("assets", "2", assetFiles);
+    const { transports } = fakeTransports({ [js.blob]: jsFiles, [assets.blob]: assetFiles });
+
+    const artifact = new ModuleArtifact({ pinnedRef: REF, layers: [js, assets], dir, transports });
+    const code = await artifact.materializeController({ format: "js" });
+    const files = await artifact.materializeModuleFiles();
+
+    expect(files.dir).not.toBe(code!.layer.dir);
+    expect(fs.readdirSync(code!.layer.dir, { recursive: true }).map(String).sort()).toEqual(["nodejs", path.join("nodejs", "c.mjs")]);
+    expect(fs.readdirSync(path.join(dir, LAYER_TREES_DIRECTORY)).sort()).toEqual(
+      [path.basename(code!.layer.dir), path.basename(files.dir)].sort(),
+    );
   });
 
   it("fetches a layer once — concurrent asks share one transfer", async () => {
@@ -193,7 +215,7 @@ describe("ModuleArtifact", () => {
     await Promise.all(
       Array.from({ length: 5 }, () => artifact.materializeController({ format: "js" })),
     );
-    // And again after they settled, to exercise the on-disk marker.
+    // And again after they settled, to exercise the published tree.
     await artifact.materializeController({ format: "js" });
 
     expect(fetched).toEqual([js.blob]);
@@ -214,8 +236,8 @@ describe("ModuleArtifact", () => {
     // In-process: joined the memoized transfer, so it fetched nothing itself.
     expect((await artifact.materializeController({ format: "js" }))?.transferred).toBe(false);
 
-    // A fresh handle over the same directory — the next `telo run` — reads the
-    // on-disk marker.
+    // A fresh handle over the same directory — the next `telo run` — finds the
+    // published tree.
     const warm = new ModuleArtifact({ pinnedRef: REF, layers: [js], dir, transports });
     expect((await warm.materializeController({ format: "js" }))?.transferred).toBe(false);
   });
@@ -251,8 +273,8 @@ describe("ModuleArtifact", () => {
     await expect(artifact.materializeController({ format: "js" })).rejects.toThrow(
       /Integrity check failed/,
     );
-    // Verification runs before extraction, so nothing reached the disk.
-    expect(fs.existsSync(path.join(dir, "nodejs/c.mjs"))).toBe(false);
+    // Verification runs before extraction, so no tree was published.
+    expect(fs.readdirSync(path.join(dir, LAYER_TREES_DIRECTORY))).toEqual([]);
   });
 
   it("rejects a layer entry that escapes the module directory", async () => {
@@ -261,7 +283,7 @@ describe("ModuleArtifact", () => {
     const { transports } = fakeTransports({ [bad.blob]: evil });
 
     const artifact = new ModuleArtifact({ pinnedRef: REF, layers: [bad], dir, transports });
-    await expect(artifact.materializeAssets()).rejects.toThrow(
+    await expect(artifact.materializeModuleFiles()).rejects.toThrow(
       /resolves outside the module's cache directory/,
     );
     expect(fs.existsSync(path.join(path.dirname(dir), "escape.txt"))).toBe(false);
@@ -279,45 +301,45 @@ describe("ModuleArtifact", () => {
       const common = await layer("common", "1", nativeFiles);
       const { transports } = fakeTransports({ [common.blob]: nativeFiles });
       const artifact = new ModuleArtifact({ pinnedRef: REF, layers: [common], dir, transports });
-      const result = await artifact.materializeCommon();
-      return { common, names: result!.files };
+      const result = await artifact.materializeModuleFiles();
+      return { common, names: result.files, tree: result.dir };
     }
 
-    const onDisk = async (names: string[]) =>
-      computeFilesIntegrity(await Promise.all(names.map((name) => readPayloadFile(dir, name))));
+    const onDisk = async (tree: string, names: string[]) =>
+      computeFilesIntegrity(await Promise.all(names.map((name) => readPayloadFile(tree, name))));
 
     it("restores the executable bit and creates the links, so the layer revalidates from disk", async () => {
-      const { common, names } = await materialized();
+      const { common, names, tree } = await materialized();
 
-      expect(fs.readlinkSync(path.join(dir, "native/libx.so.1"))).toBe("libx.so.1.2");
-      expect(fs.readFileSync(path.join(dir, "native/libx.so"), "utf-8")).toBe("elf");
+      expect(fs.readlinkSync(path.join(tree, "native/libx.so.1"))).toBe("libx.so.1.2");
+      expect(fs.readFileSync(path.join(tree, "native/libx.so"), "utf-8")).toBe("elf");
       // Windows keeps no execute bit, so neither the bit nor a digest over it
       // reads back there.
       if (process.platform !== "win32") {
-        expect(fs.statSync(path.join(dir, "native/tool")).mode & 0o111).not.toBe(0);
-        expect(fs.statSync(path.join(dir, "native/libx.so.1.2")).mode & 0o111).toBe(0);
-        expect(await onDisk(names)).toBe(common.integrity);
+        expect(fs.statSync(path.join(tree, "native/tool")).mode & 0o111).not.toBe(0);
+        expect(fs.statSync(path.join(tree, "native/libx.so.1.2")).mode & 0o111).toBe(0);
+        expect(await onDisk(tree, names)).toBe(common.integrity);
       }
     });
 
     // Every assertion compares against a digest over the execute bit, which
     // Windows does not keep, so there each would pass whatever the disk held.
     it.skipIf(process.platform === "win32")("fails revalidation when a file lost its bit, or a link was repointed or replaced", async () => {
-      const { common, names } = await materialized();
-      const tool = path.join(dir, "native/tool");
-      const link = path.join(dir, "native/libx.so.1");
+      const { common, names, tree } = await materialized();
+      const tool = path.join(tree, "native/tool");
+      const link = path.join(tree, "native/libx.so.1");
 
       fs.chmodSync(tool, 0o644);
-      expect(await onDisk(names)).not.toBe(common.integrity);
+      expect(await onDisk(tree, names)).not.toBe(common.integrity);
       fs.chmodSync(tool, 0o755);
 
       fs.rmSync(link);
       fs.symlinkSync("./libx.so.1.2", link);
-      expect(await onDisk(names)).not.toBe(common.integrity);
+      expect(await onDisk(tree, names)).not.toBe(common.integrity);
 
       fs.rmSync(link);
       fs.writeFileSync(link, "elf");
-      expect(await onDisk(names)).not.toBe(common.integrity);
+      expect(await onDisk(tree, names)).not.toBe(common.integrity);
     });
 
     it("refuses a link that escapes, names a file outside its layer, or dangles", async () => {
@@ -333,7 +355,7 @@ describe("ModuleArtifact", () => {
       const { transports } = fakeTransports({ [bad.blob]: files });
 
       const artifact = new ModuleArtifact({ pinnedRef: REF, layers: [bad], dir, transports });
-      const error = await artifact.materializeCommon().then(
+      const error = await artifact.materializeModuleFiles().then(
         () => undefined,
         (err: unknown) => err as { code?: string; message: string },
       );
@@ -346,8 +368,8 @@ describe("ModuleArtifact", () => {
       );
       expect(message).toContain("'lib/loop.so' → 'loop2.so': forms a cycle through 'lib/loop2.so'");
       expect(message).not.toContain("lib/real.so");
-      // Refused before extraction, so nothing reached the disk.
-      expect(fs.existsSync(path.join(dir, "lib"))).toBe(false);
+      // Refused before extraction, so no tree was published.
+      expect(fs.readdirSync(path.join(dir, LAYER_TREES_DIRECTORY))).toEqual([]);
     });
 
     // A link standing where a later entry needs a directory redirected that
@@ -372,7 +394,7 @@ describe("ModuleArtifact", () => {
         dir: moduleDir,
         transports,
       });
-      const error = await artifact.materializeCommon().then(
+      const error = await artifact.materializeModuleFiles().then(
         () => undefined,
         (err: unknown) => err as { code?: string; message: string },
       );
@@ -389,7 +411,7 @@ describe("ModuleArtifact", () => {
         .map(String)
         .filter((entry) => !path.join(dir, entry).startsWith(moduleDir + path.sep));
       expect(outside.sort()).toEqual(["a", path.join("a", "b"), path.join("a", "b", "module")]);
-      expect(fs.readdirSync(moduleDir)).toEqual([]);
+      expect(fs.readdirSync(path.join(moduleDir, LAYER_TREES_DIRECTORY))).toEqual([]);
     });
   });
 
@@ -416,7 +438,6 @@ describe("ModuleArtifact", () => {
     await artifact.materializeModuleFiles();
 
     expect(fetched.sort()).toEqual([common.blob, js.blob].sort());
-    expect(fs.existsSync(path.join(dir, "native"))).toBe(false);
   });
 
   it("warms every browser layer whatever the target, and fetches one only when asked", async () => {
@@ -515,17 +536,19 @@ describe("moduleDirectoryFor", () => {
   const PINNED = "oci://ghcr.io/acme/demo@1.0.0#sha256-Ab3cDeFgHiJkLmNoPqRsTuVwXyZ0123456789_-ab";
 
   it("places a module identically whether the manifest came from the network or the cache", () => {
-    const manifests = "/tmp/entry/.telo/cache/manifests";
-    const cold = moduleDirectoryFor(PINNED, "oci://ghcr.io/acme/demo@1.0.0", "", undefined, manifests);
-    // Warm: the cache source served the file, so `source` is a local file:// URL.
+    const manifests = path.join(dir, "manifests");
+    const digest = `sha256:${"cd".repeat(32)}`;
+    const cold = moduleDirectoryFor(PINNED, "oci://ghcr.io/acme/demo@1.0.0", "", manifests);
+    // Warm: the cache source served the copy under the digest the tag reached,
+    // so `source` is a local file:// URL there.
     const warm = moduleDirectoryFor(
       PINNED,
-      pathToFileURL(path.join(manifests, "oci/ghcr.io/acme/demo/1.0.0/telo.yaml")).href,
+      pathToFileURL(path.join(manifests, "oci/ghcr.io/acme/demo", digest.replace(":", "-"), "telo.yaml")).href,
       "",
-      undefined,
       manifests,
     );
-    expect(cold).not.toBeNull();
+    // Named by the tag as written, so a child kernel that never read it places it too.
+    expect(cold).toBe(path.join(manifests, "oci/ghcr.io/acme/demo/1.0.0"));
     expect(warm).toBe(cold);
   });
 

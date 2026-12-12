@@ -15,6 +15,13 @@
         "type": "string",
         "minLength": 1
       },
+      "isolation": {
+        "description": "Where the child runs: none, in the kernel's process as a kernel of its own; process, in an operating-system process of its own. Absent means none. Never written on the runtime-seam link's own Runtime.Run (kernel/specs/runtime-seam.md), which a child refuses.",
+        "enum": [
+          "none",
+          "process"
+        ]
+      },
       "env": {
         "description": "Host environment the child binds from. Absent means the caller's own.",
         "type": "object",
@@ -49,6 +56,167 @@
             }
           }
         },
+        "additionalProperties": false
+      },
+      "traceParent": {
+        "description": "The span the child's boot run continues as its parent, as a W3C carrier. Absent, the kernel uses the span of the call being served.",
+        "type": "object",
+        "properties": {
+          "traceparent": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tracestate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "traceparent"
+        ],
+        "additionalProperties": false
+      },
+      "context": {
+        "description": "Set only by a kernel starting a child process over the runtime-seam link (kernel/specs/runtime-seam.md): what the child shares with the kernel that started it. A controller never sends it.",
+        "type": "object",
+        "properties": {
+          "clock": {
+            "description": "The clock the child reads: `host`, the host's real time shifted by `offsetMs` (the starting kernel's clock minus the host's real time, in whole milliseconds); or `served`, the starting kernel's clock as it read when it wrote this run, which it serves from then on with the Clock messages.",
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "const": "host"
+                  },
+                  "offsetMs": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "offsetMs"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "const": "served"
+                  },
+                  "now": {
+                    "description": "The wall reading, in epoch milliseconds.",
+                    "type": "number"
+                  },
+                  "monotonicNow": {
+                    "description": "The monotonic reading, in milliseconds.",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "now",
+                  "monotonicNow"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "watchGeneration": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cache": {
+            "description": "The cache root the child reads, absent for one the child resolves itself, and whether it may write it.",
+            "type": "object",
+            "properties": {
+              "root": {
+                "type": "string",
+                "minLength": 1
+              },
+              "write": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "write"
+            ],
+            "additionalProperties": false
+          },
+          "suppliedBy": {
+            "description": "Who supplies the inputs, for a refusal naming where a value came from.",
+            "type": "string",
+            "minLength": 1
+          },
+          "child": {
+            "description": "The resource that runs the child: its kind and name, the starting application's name and the source as the resource writes it.",
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "parent": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "listeners": {
+            "description": "Every socket the starting kernel's claim chain holds, in the order it is looked up.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "port": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535
+                },
+                "transport": {
+                  "enum": [
+                    "tcp",
+                    "udp"
+                  ]
+                },
+                "address": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "suppliedBy": {
+                  "enum": [
+                    "host",
+                    "kernel"
+                  ]
+                }
+              },
+              "required": [
+                "port",
+                "transport",
+                "address",
+                "suppliedBy"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "clock",
+          "cache",
+          "listeners"
+        ],
         "additionalProperties": false
       }
     },
@@ -93,7 +261,9 @@
     ],
     "additionalProperties": false
   },
-  "errors": [],
+  "errors": [
+    "ERR_CONTROLLER_HOST_INCOMPATIBLE"
+  ],
   "synchronous": false,
   "reentrant": true
 }

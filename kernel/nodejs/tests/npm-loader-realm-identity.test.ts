@@ -37,6 +37,16 @@ const FIXTURE_PURL =
  *  to its long form; the promises API has no `.native` variant. */
 const TMP_ROOT = realpathSync.native(os.tmpdir());
 
+/** The install roots published in the runner directory for `entryUrl`. */
+async function rootsIn(entryUrl: string): Promise<string[]> {
+  const runner = await __testing__.installRootIn(entryUrl);
+  const names = await fs.readdir(runner, { withFileTypes: true });
+  return names
+    .filter((entry) => entry.isDirectory() && !entry.name.endsWith(".tmp"))
+    .map((entry) => path.join(runner, entry.name))
+    .sort();
+}
+
 describe("NpmControllerLoader single-realm install", () => {
   let workDir: string;
   let manifestPath: string;
@@ -65,8 +75,8 @@ describe("NpmControllerLoader single-realm install", () => {
       const result = await loader.load(FIXTURE_PURL, fakeBaseUri);
       expect(result.instance).toBeDefined();
 
-      const installRoot = await __testing__.installRootIn(manifestUrl);
-      const installSdk = path.join(installRoot, "node_modules", "@telorun", "sdk");
+      const [installRoot] = await rootsIn(manifestUrl);
+      const installSdk = path.join(installRoot!, "node_modules", "@telorun", "sdk");
       const installSdkRealpath = await fs.realpath(installSdk);
 
       // Anchor "the kernel's own SDK" via the resolved package directory at
@@ -89,9 +99,8 @@ describe("NpmControllerLoader single-realm install", () => {
         fakeBaseUri,
       );
 
-      const installRootPkgJson = JSON.parse(
-        await fs.readFile(path.join(await __testing__.installRootIn(manifestUrl), "package.json"), "utf8"),
-      );
+      const [installRoot] = await rootsIn(manifestUrl);
+      const installRootPkgJson = JSON.parse(await fs.readFile(path.join(installRoot!, "package.json"), "utf8"));
 
       // Single mechanism now: modules declare @telorun/sdk as a peer dep,
       // the install root provides exactly one copy via `file:`. No overrides
@@ -103,98 +112,32 @@ describe("NpmControllerLoader single-realm install", () => {
     { timeout: 60_000 },
   );
 
-  // Regression: the root's package.json used to be rewritten from scratch with
-  // only the realm deps, so the `--save`d controller aliases vanished from it
-  // and the install below pruned their folders. Any realm change — a globally
-  // installed CLI and a repo checkout addressing the same app, which resolve
-  // `@telorun/sdk` to different paths — therefore evicted every controller and
-  // reinstalled the lot, on every switch between the two.
+  // Regression: a shared root used to be reinstalled in place — a realm change
+  // rewrote its package.json and the install pruned every controller another
+  // kernel was loading. A root is now never changed once published: another
+  // dependency set is another root.
   it(
-    "keeps installed controllers when the realm dep changes",
+    "installs another dependency set as another root, leaving the published one as it is",
     async () => {
-      const loader = new NpmControllerLoader({ entryUrl: manifestUrl });
       const fakeBaseUri = pathToFileURL(path.join(repoRoot, "fake-manifest.yaml")).toString();
-      await loader.load(
-        FIXTURE_PURL,
-        fakeBaseUri,
-      );
+      await new NpmControllerLoader({ entryUrl: manifestUrl }).load(FIXTURE_PURL, fakeBaseUri);
+      const [first] = await rootsIn(manifestUrl);
+      const before = await fs.readFile(path.join(first!, "package.json"), "utf8");
+      const beforeModules = (await fs.readdir(path.join(first!, "node_modules"))).sort();
 
-      const installRoot = await __testing__.installRootIn(manifestUrl);
-      const pkgJsonPath = path.join(installRoot, "package.json");
-      const before = JSON.parse(await fs.readFile(pkgJsonPath, "utf8"));
-      const aliases = Object.keys(before.dependencies).filter((d) => d !== "@telorun/sdk");
-      expect(aliases.length).toBeGreaterThan(0);
-
-      // Simulate the other kernel: a realm identity this root was not built for.
-      await fs.writeFile(
-        path.join(installRoot, ".telo-state.json"),
-        JSON.stringify({ rootHash: "a-different-realm" }),
-      );
-
-      // A fresh loader re-materializes the root, since the recorded identity no
-      // longer matches what it would write. The controller must survive that:
-      // `cache` is the loader saying it found the package already installed —
-      // any other source means the root install evicted it and it was fetched
-      // again, which is the whole defect.
+      // Another version of the package is another alias, so another dependency set.
       const second = await new NpmControllerLoader({ entryUrl: manifestUrl }).resolve(
-        FIXTURE_PURL,
+        FIXTURE_PURL.replace("@latest?", "@1.0.0?"),
         fakeBaseUri,
       );
-      expect(second.source).toBe("cache");
+      expect(second.source).toBe("local");
+      expect(await second.importInstance()).toBeDefined();
 
-      const after = JSON.parse(await fs.readFile(pkgJsonPath, "utf8"));
-      for (const alias of aliases) {
-        expect(after.dependencies[alias]).toBe(before.dependencies[alias]);
-        await expect(
-          fs.stat(path.join(installRoot, "node_modules", alias)),
-        ).resolves.toBeDefined();
-      }
-      expect(after.dependencies["@telorun/sdk"]).toMatch(/^file:/);
-    },
-    { timeout: 120_000 },
-  );
-
-  // The other half of preserving aliases: a recorded `file:` controller whose
-  // target has since moved must not be carried into the rewrite. The package
-  // manager resolves every entry, so one dead record fails the whole root
-  // install — and because the state file is written only after a successful
-  // install, every later run would repeat it and no controller would load.
-  it(
-    "drops a controller whose file: target no longer exists instead of failing the root install",
-    async () => {
-      const loader = new NpmControllerLoader({ entryUrl: manifestUrl });
-      const fakeBaseUri = pathToFileURL(path.join(repoRoot, "fake-manifest.yaml")).toString();
-      await loader.load(
-        FIXTURE_PURL,
-        fakeBaseUri,
-      );
-
-      const installRoot = await __testing__.installRootIn(manifestUrl);
-      const pkgJsonPath = path.join(installRoot, "package.json");
-      const pkg = JSON.parse(await fs.readFile(pkgJsonPath, "utf8"));
-      // A dead alias of the shape `--save` records for a local controller.
-      pkg.dependencies["telorun__ghost__1.0.0__deadbeef"] =
-        `file:${path.join(workDir, "gone", "nodejs")}`;
-      await fs.writeFile(pkgJsonPath, JSON.stringify(pkg, null, 2));
-      await fs.writeFile(
-        path.join(installRoot, ".telo-state.json"),
-        JSON.stringify({ rootHash: "a-different-realm" }),
-      );
-
-      // Must not throw: the dead entry is dropped, the live ones are kept.
-      const second = await new NpmControllerLoader({ entryUrl: manifestUrl }).resolve(
-        FIXTURE_PURL,
-        fakeBaseUri,
-      );
-      expect(second.source).toBe("cache");
-
-      const after = JSON.parse(await fs.readFile(pkgJsonPath, "utf8"));
-      expect(after.dependencies["telorun__ghost__1.0.0__deadbeef"]).toBeUndefined();
-      // The install completed, so the identity is recorded and the next run
-      // takes the fast path rather than repeating this.
-      expect(
-        JSON.parse(await fs.readFile(path.join(installRoot, ".telo-state.json"), "utf8")).rootHash,
-      ).not.toBe("a-different-realm");
+      const roots = await rootsIn(manifestUrl);
+      expect(roots).toHaveLength(2);
+      expect(roots).toContain(first);
+      expect(await fs.readFile(path.join(first!, "package.json"), "utf8")).toBe(before);
+      expect((await fs.readdir(path.join(first!, "node_modules"))).sort()).toEqual(beforeModules);
     },
     { timeout: 120_000 },
   );
@@ -223,16 +166,17 @@ describe("NpmControllerLoader single-realm install", () => {
         );
         expect(result.instance).toBeDefined();
 
-        // One root for every remote entry; within it, keyed by (entry, host platform) like every other.
-        const expectedRoot = await __testing__.installRootIn(entryUrl);
-        expect(expectedRoot.startsWith(path.join(remoteCacheRoot()!, "npm") + path.sep)).toBe(true);
+        // One base for every remote entry; within it, keyed by (runner, host platform) like every other.
+        const runner = await __testing__.installRootIn(entryUrl);
+        expect(runner.startsWith(path.join(remoteCacheRoot()!, "npm") + path.sep)).toBe(true);
         expect(remoteCacheRoot()!.startsWith(cacheDir)).toBe(true);
         expect(__testing__.computeInstallRoot("oci://ghcr.io/acme/app@1.0.0")).toBe(
           __testing__.computeInstallRoot(entryUrl),
         );
 
-        // Sanity: the install root was actually materialized at the expected path.
-        const stat = await fs.stat(path.join(expectedRoot, "node_modules"));
+        // Sanity: the install root was actually published in that runner directory.
+        const [root] = await rootsIn(entryUrl);
+        const stat = await fs.stat(path.join(root!, "node_modules"));
         expect(stat.isDirectory()).toBe(true);
       } finally {
         anchors.forEach((name, i) => {
@@ -289,9 +233,7 @@ describe("NpmControllerLoader single-realm install", () => {
       const r1 = await loader.load(purl, fakeBaseUri);
       const r2 = await loader.load(purl, fakeBaseUri);
 
-      // First call materializes + installs; second hits the in-process cache.
-      // Either `cache` or `local` (when the package was already present from
-      // a prior test run) is acceptable — the failure mode would be `npm-install`.
+      // First call installs the root; second finds it published.
       expect(r2.source).toBe("cache");
       expect(r1.instance).toBeDefined();
       expect(r2.instance).toBeDefined();

@@ -74,9 +74,9 @@ describe("ref predicates", () => {
     expect(isPinnedOciRef("oci://ghcr.io/acme/thing@1.2.3")).toBe(false);
   });
 
-  it("keys an origin record by host/repo@reference, ignoring the pin", () => {
-    expect(originKey(`oci://ghcr.io/acme/thing@1.2.3${PIN}`)).toBe("ghcr.io/acme/thing@1.2.3");
-    expect(originKey("oci://ghcr.io/acme/thing@1.2.3")).toBe("ghcr.io/acme/thing@1.2.3");
+  it("names a tag's index entry oci://host/repo@reference, ignoring the pin", () => {
+    expect(originKey(`oci://ghcr.io/acme/thing@1.2.3${PIN}`)).toBe("oci://ghcr.io/acme/thing@1.2.3");
+    expect(originKey("oci://ghcr.io/acme/thing@1.2.3")).toBe("oci://ghcr.io/acme/thing@1.2.3");
   });
 });
 
@@ -86,8 +86,8 @@ describe("isCacheableForCheck", () => {
   });
 
   it("never serves an arbitrary HTTP(S) import from the cache", () => {
-    // Its cache key carries no version segment, so a hit would be served
-    // forever regardless of what the server now returns.
+    // An unpinned import reaches whatever was cached last, regardless of what
+    // the server now returns.
     expect(isCacheableForCheck("https://example.test/some/telo.yaml")).toBe(false);
     expect(isCacheableForCheck("http://example.test/other/telo.yaml")).toBe(false);
   });
@@ -96,36 +96,34 @@ describe("isCacheableForCheck", () => {
 describe("origin digest record", () => {
   it("round-trips", async () => {
     const dir = tmpdir();
-    await writeOriginDigests(dir, new Map([["ghcr.io/acme/thing@1.0.0", "sha256:aaa"]]));
+    await writeOriginDigests(dir, new Map([["oci://ghcr.io/acme/thing@1.0.0", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]]));
     expect(await readOriginDigests(dir)).toEqual(
-      new Map([["ghcr.io/acme/thing@1.0.0", "sha256:aaa"]]),
+      new Map([["oci://ghcr.io/acme/thing@1.0.0", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]]),
     );
   });
 
   it("merges rather than replacing, so one entry never drops another's", async () => {
     const dir = tmpdir();
-    await writeOriginDigests(dir, new Map([["a@1", "sha256:a"]]));
-    await writeOriginDigests(dir, new Map([["b@1", "sha256:b"]]));
+    await writeOriginDigests(dir, new Map([["oci://h/a@1", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]]));
+    await writeOriginDigests(dir, new Map([["oci://h/b@1", "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"]]));
     const record = await readOriginDigests(dir);
-    expect(record.get("a@1")).toBe("sha256:a");
-    expect(record.get("b@1")).toBe("sha256:b");
+    expect(record.get("oci://h/a@1")).toBe("sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    expect(record.get("oci://h/b@1")).toBe("sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
   });
 
-  it("reads a missing, corrupt, or version-mismatched record as empty", async () => {
+  it("reads a missing or corrupt index entry as unrecorded", async () => {
     const dir = tmpdir();
     expect(await readOriginDigests(dir)).toEqual(new Map());
 
-    fs.writeFileSync(path.join(dir, ".origins.json"), "{not json");
-    expect(await readOriginDigests(dir)).toEqual(new Map());
-
-    fs.writeFileSync(path.join(dir, ".origins.json"), JSON.stringify({ version: 99, digests: {} }));
+    fs.mkdirSync(path.join(dir, "index"));
+    fs.writeFileSync(path.join(dir, "index", "0123.json"), "{not json");
     expect(await readOriginDigests(dir)).toEqual(new Map());
   });
 
   it("writes nothing when there is nothing to record", async () => {
     const dir = tmpdir();
     await writeOriginDigests(dir, new Map());
-    expect(fs.existsSync(path.join(dir, ".origins.json"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, "index"))).toBe(false);
   });
 });
 
@@ -138,58 +136,58 @@ describe("revalidateMutableOciRefs", () => {
       new Map(),
       new Map(),
     );
-    expect(result).toEqual({ staleFiles: [], digests: new Map() });
+    expect(result).toEqual({ stale: [], digests: new Map() });
   });
 
   it("records a network-fetched mutable tag without ever marking it stale", async () => {
-    const scope = headDigest("acme/thing", "1.2.3", "sha256:aaa");
+    const scope = headDigest("acme/thing", "1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     const result = await revalidateMutableOciRefs(
       graphOf(["oci://ghcr.io/acme/thing@1.2.3"]),
       new Map(),
       new Map(),
     );
-    expect(result.staleFiles).toEqual([]);
-    expect(result.digests.get("ghcr.io/acme/thing@1.2.3")).toBe("sha256:aaa");
+    expect(result.stale).toEqual([]);
+    expect(result.digests.get("oci://ghcr.io/acme/thing@1.2.3")).toBe("sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     scope.done();
   });
 
   it("marks a cache-served entry stale when the record is missing", async () => {
     const dir = tmpdir();
     const cacheFile = path.join(dir, "oci", "ghcr.io", "acme", "thing", "1.2.3", "telo.yaml");
-    headDigest("acme/thing", "1.2.3", "sha256:aaa");
+    headDigest("acme/thing", "1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
 
     const result = await revalidateMutableOciRefs(
       graphOf([pathToFileURL(cacheFile).href]),
       new Map([["oci://ghcr.io/acme/thing@1.2.3", cacheFile]]),
       new Map([[dir, new Map()]]),
     );
-    expect(result.staleFiles).toEqual([cacheFile]);
+    expect(result.stale.map((s) => s.file)).toEqual([cacheFile]);
   });
 
   it("leaves a cache-served entry alone when the recorded digest still matches", async () => {
     const dir = tmpdir();
     const cacheFile = path.join(dir, "oci", "ghcr.io", "acme", "thing", "1.2.3", "telo.yaml");
-    headDigest("acme/thing", "1.2.3", "sha256:aaa");
+    headDigest("acme/thing", "1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
 
     const result = await revalidateMutableOciRefs(
       graphOf([pathToFileURL(cacheFile).href]),
       new Map([["oci://ghcr.io/acme/thing@1.2.3", cacheFile]]),
-      new Map([[dir, new Map([["ghcr.io/acme/thing@1.2.3", "sha256:aaa"]])]]),
+      new Map([[dir, new Map([["oci://ghcr.io/acme/thing@1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]])]]),
     );
-    expect(result.staleFiles).toEqual([]);
+    expect(result.stale).toEqual([]);
   });
 
   it("marks it stale when the tag has moved", async () => {
     const dir = tmpdir();
     const cacheFile = path.join(dir, "oci", "ghcr.io", "acme", "thing", "1.2.3", "telo.yaml");
-    headDigest("acme/thing", "1.2.3", "sha256:bbb");
+    headDigest("acme/thing", "1.2.3", "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
 
     const result = await revalidateMutableOciRefs(
       graphOf([pathToFileURL(cacheFile).href]),
       new Map([["oci://ghcr.io/acme/thing@1.2.3", cacheFile]]),
-      new Map([[dir, new Map([["ghcr.io/acme/thing@1.2.3", "sha256:aaa"]])]]),
+      new Map([[dir, new Map([["oci://ghcr.io/acme/thing@1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]])]]),
     );
-    expect(result.staleFiles).toEqual([cacheFile]);
+    expect(result.stale).toEqual([{ file: cacheFile, key: "oci://ghcr.io/acme/thing@1.2.3", digest: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }]);
   });
 
   it("marks it stale when the tag no longer resolves", async () => {
@@ -200,9 +198,9 @@ describe("revalidateMutableOciRefs", () => {
     const result = await revalidateMutableOciRefs(
       graphOf([pathToFileURL(cacheFile).href]),
       new Map([["oci://ghcr.io/acme/thing@1.2.3", cacheFile]]),
-      new Map([[dir, new Map([["ghcr.io/acme/thing@1.2.3", "sha256:aaa"]])]]),
+      new Map([[dir, new Map([["oci://ghcr.io/acme/thing@1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]])]]),
     );
-    expect(result.staleFiles).toEqual([cacheFile]);
+    expect(result.stale).toEqual([{ file: cacheFile, key: "oci://ghcr.io/acme/thing@1.2.3", digest: null }]);
   });
 
   it("judges a cache file against the record of the root it came from", async () => {
@@ -211,21 +209,21 @@ describe("revalidateMutableOciRefs", () => {
     const mine = tmpdir();
     const other = tmpdir();
     const cacheFile = path.join(other, "oci", "ghcr.io", "acme", "thing", "1.2.3", "telo.yaml");
-    headDigest("acme/thing", "1.2.3", "sha256:aaa");
+    headDigest("acme/thing", "1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
 
     const result = await revalidateMutableOciRefs(
       graphOf([pathToFileURL(cacheFile).href]),
       new Map([["oci://ghcr.io/acme/thing@1.2.3", cacheFile]]),
       new Map([
         [mine, new Map()],
-        [other, new Map([["ghcr.io/acme/thing@1.2.3", "sha256:aaa"]])],
+        [other, new Map([["oci://ghcr.io/acme/thing@1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]])],
       ]),
     );
-    expect(result.staleFiles).toEqual([]);
+    expect(result.stale).toEqual([]);
   });
 
   it("HEADs a shared tag once per invocation, not once per path", async () => {
-    const scope = headDigest("acme/thing", "1.2.3", "sha256:aaa");
+    const scope = headDigest("acme/thing", "1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     const verified = new Map<string, string>();
     const graph = graphOf(["oci://ghcr.io/acme/thing@1.2.3"]);
 
@@ -234,21 +232,21 @@ describe("revalidateMutableOciRefs", () => {
     // only one interceptor is registered, so a second HEAD would throw.
     const second = await revalidateMutableOciRefs(graph, new Map(), new Map(), verified);
 
-    expect(first.digests.get("ghcr.io/acme/thing@1.2.3")).toBe("sha256:aaa");
-    expect(second.digests.get("ghcr.io/acme/thing@1.2.3")).toBe("sha256:aaa");
+    expect(first.digests.get("oci://ghcr.io/acme/thing@1.2.3")).toBe("sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    expect(second.digests.get("oci://ghcr.io/acme/thing@1.2.3")).toBe("sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
     scope.done();
   });
 
   it("prefers the cache-served target when a tag is reached both ways", async () => {
     const dir = tmpdir();
     const cacheFile = path.join(dir, "oci", "ghcr.io", "acme", "thing", "1.2.3", "telo.yaml");
-    headDigest("acme/thing", "1.2.3", "sha256:bbb");
+    headDigest("acme/thing", "1.2.3", "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
 
     const result = await revalidateMutableOciRefs(
       graphOf([pathToFileURL(cacheFile).href, "oci://ghcr.io/acme/thing@1.2.3"]),
       new Map([["oci://ghcr.io/acme/thing@1.2.3", cacheFile]]),
-      new Map([[dir, new Map([["ghcr.io/acme/thing@1.2.3", "sha256:aaa"]])]]),
+      new Map([[dir, new Map([["oci://ghcr.io/acme/thing@1.2.3", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]])]]),
     );
-    expect(result.staleFiles).toEqual([cacheFile]);
+    expect(result.stale.map((s) => s.file)).toEqual([cacheFile]);
   });
 });

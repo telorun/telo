@@ -11,8 +11,9 @@ export interface KernelContext {
 
 /** Embedder-facing seed for an invocation tree's cancellation scope. Provide an
  *  external `AbortSignal` to cancel on, an absolute epoch-millis `deadlineAt` on
- *  the host's real clock (never the kernel's, which a host may shift), or both.
- *  Omit to run uncancellable. */
+ *  the clock the embedder gave the kernel (`KernelOptions.clock`, the host's real
+ *  time without one — never shifted by `TELO_HOST_CLOCK_START`), or both. Omit to
+ *  run uncancellable. */
 export interface InvokeOptions {
   signal?: AbortSignal;
   deadlineAt?: number;

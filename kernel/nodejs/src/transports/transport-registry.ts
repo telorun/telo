@@ -53,6 +53,12 @@ export class TransportRegistry {
     return this.forRef(ref)?.nestedModuleDirectory?.(ref, source);
   }
 
+  /** The digest this process's last read of the moving `ref` reached, from its
+   *  owning transport; `undefined` when none is known. */
+  servedDigest(ref: string): string | undefined {
+    return this.forRef(ref)?.servedDigest?.(ref);
+  }
+
   /** Published versions for `ref` via its owning transport; `null` when the
    *  module is unpublished. Throws when no transport owns the ref. */
   listVersions(ref: string): Promise<string[] | null> {

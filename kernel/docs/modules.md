@@ -296,15 +296,21 @@ Resolution is separate from discovery: the [hub](#62-publishing-locations) index
 
 ```text
 <entry-manifest-dir>/.telo/cache/manifests/
-  oci/<host>/<repo…>/<tag>/telo.yaml            # OCI imports (source: oci://host/repo@tag)
-  oci/<host>/<repo…>/<tag>/<partial>            # any include: target reachable from above
-  url/<host>/<pathname>                         # direct URL imports (source: https://…)
+  oci/<host>/<repo…>/sha256-<hex>/telo.yaml     # OCI imports, under the OCI manifest digest
+  oci/<host>/<repo…>/sha256-<hex>/<path>        # nested modules, at their path in the manifest layer
+  index/<hash of the name>.json                 # one per moving name: { "name": …, "digest": "sha256:…" }
+  oci/<host>/<repo…>/<tag>/.trees/<name>/       # a published module's layer trees, by its ref as written
+  url/<host>/<path…>/sha256-<hex>/telo.yaml     # direct URL imports (source: https://…), by the digest of their bytes
+  url/<host>/<path…>/.files/sha256-<hex>/<path> # files a direct URL import claims, fetched on first use
 ```
 
+- An OCI import is cached under the digest of the OCI manifest it resolved to, and each file there is never changed once written. An import by tag (`source: oci://host/repo@tag`) is reached through its tag's index entry under `index/`, named `oci://host/repo@tag`, written after the copy and replaced whole when the tag is cached again at another digest; an index entry naming no cached copy is a miss. A moved tag therefore repoints one file and never mixes old and new files.
+
 - Every entry is keyed `<transport>/<host>/<path…>/<version>/<file>` — the same grammar the hub's static manifest bucket and the editor's browser-safe read path use, so no two of them can drift on where a module lands. The coordinates come from the transport that owns the ref; `manifestCacheKey` in `@telorun/analyzer` renders them.
-- Direct URL imports carry no version segment. A URL addresses exactly one file, and the version it declares lives inside bytes the cache maps paths without.
+- Each segment taken from the ref — the host, each repository or URL path segment, a tag, a URL's file name — is written so that every operating system can hold it: a byte outside `a-z 0-9 - . _` becomes `%` and two uppercase hex digits, a trailing `.` becomes `%2E`, an empty segment `%`, and a segment beginning with `.`, spelled like a digest folder or naming a Windows device has its first character escaped; one longer than 128 bytes is shortened to 64 bytes, `~` and a hash. So `oci://localhost:5000/acme/agent@V1.0` has its home at `oci/localhost%3A5000/acme/agent/%561.0/`. A digest folder, `.files`, `.trees` and the paths inside a module are written as they are.
+- A direct URL import is cached under the SHA-256 of its bytes, since a URL carries no version. A pinned import reaches its copy through its pin; an unpinned one through the index entry named by its URL, so two applications pinning two versions of one URL share a cache. A file such a module claims is cached under the digest of its own bytes and reached through the index entry `sha256:<manifest hex> <file URL>`, so every later load of the same manifest reuses it and a changed manifest fetches its files again.
 - URLs with a query string or fragment get a short content-hash inserted before the file extension so two distinct manifests differing only in query never collide.
-- Partials reached through `include:` are written alongside their owning manifest using the same relative paths declared in the owner, so the loader's existing relative-resolution path keeps working unchanged once the owner is served from disk.
+- Partials reached through `include:` are written alongside their owning manifest's copy using the same relative paths declared in the owner, so the loader's existing relative-resolution path keeps working unchanged once the owner is served from disk.
 
 ### Wiring
 
@@ -318,9 +324,9 @@ The cache miss is silent: a missing file falls through to whichever network sour
 
 ### Provenance
 
-The cache is **content-addressed by URL**, not by content hash. `telo install` overwrites existing files with freshly fetched bytes on every run, so re-installing converges on whatever the origin currently serves for the pinned version. The trust model assumes versions are immutable at the origin; mutating a published version after install will silently shadow stale bytes until `telo install` runs again.
+An OCI import's copy is addressed by its OCI manifest digest, and its tag by an index entry; a direct URL import is **addressed by URL**, not by content hash, and `telo install` overwrites its file with freshly fetched bytes on every run, so re-installing converges on whatever the origin currently serves. The trust model assumes versions are immutable at the origin; mutating a published version after install will silently shadow stale bytes until `telo install` runs again.
 
-The cache is never pruned automatically. Stale entries — for versions no longer referenced by the manifest — stay until `.telo/cache/manifests/` is removed by hand. This matches the `.telo/cache/npm/` convention and keeps re-installs fast.
+The cache is never pruned automatically. Stale entries — for versions no longer referenced by the manifest — stay until `.telo/cache/manifests/` is removed by hand. Re-installs stay fast.
 
 ### Portability
 

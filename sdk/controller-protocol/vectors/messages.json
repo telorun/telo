@@ -142,6 +142,36 @@
       }
     },
     {
+      "message": "Clock.Disarm",
+      "part": "request",
+      "body": {
+        "timer": 3
+      }
+    },
+    {
+      "message": "Clock.Fired",
+      "part": "request",
+      "body": {
+        "timer": 3
+      }
+    },
+    {
+      "message": "Clock.Moved",
+      "part": "request",
+      "body": {
+        "now": 1767225660000,
+        "monotonicNow": 65000
+      }
+    },
+    {
+      "message": "Clock.Schedule",
+      "part": "request",
+      "body": {
+        "timer": 3,
+        "due": 10000
+      }
+    },
+    {
       "message": "Controller.Bind",
       "part": "request",
       "body": {
@@ -786,6 +816,23 @@
       }
     },
     {
+      "message": "Manifest.Read",
+      "part": "request",
+      "body": {
+        "operation": "read",
+        "index": 1,
+        "url": "file:///work/acme/web/telo.yaml"
+      }
+    },
+    {
+      "message": "Manifest.Read",
+      "part": "response",
+      "body": {
+        "text": "kind: Telo.Application\nmetadata: { name: Web }\n",
+        "source": "file:///work/acme/web/telo.yaml"
+      }
+    },
+    {
       "message": "Meter.Create",
       "part": "request",
       "body": {
@@ -1117,7 +1164,17 @@
       "body": {
         "instance": "h1",
         "source": "./child.yaml",
+        "isolation": "none",
         "desugarImports": true
+      }
+    },
+    {
+      "message": "Runtime.Check",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "source": "./child.yaml",
+        "isolation": "process"
       }
     },
     {
@@ -1237,6 +1294,7 @@
       "body": {
         "instance": "h1",
         "source": "./child.yaml",
+        "isolation": "process",
         "env": {
           "TZ": "UTC"
         },
@@ -1255,6 +1313,55 @@
               "path": "/var/lib/child"
             }
           }
+        }
+      }
+    },
+    {
+      "message": "Runtime.Run",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "source": "./child.yaml",
+        "isolation": "none"
+      }
+    },
+    {
+      "message": "Runtime.Run",
+      "part": "request",
+      "body": {
+        "instance": "Acme.Runner 'web'",
+        "source": "file:///work/acme/web/telo.yaml",
+        "env": {
+          "TZ": "UTC"
+        },
+        "traceParent": {
+          "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        },
+        "context": {
+          "clock": {
+            "mode": "served",
+            "now": 1767225600000,
+            "monotonicNow": 5000
+          },
+          "cache": {
+            "root": "/work/acme/.telo/cache",
+            "write": true
+          },
+          "suppliedBy": "Acme.Runner 'web'",
+          "child": {
+            "kind": "Acme.Runner",
+            "name": "web",
+            "parent": "Acme",
+            "source": "./web"
+          },
+          "listeners": [
+            {
+              "port": 8080,
+              "transport": "tcp",
+              "address": "127.0.0.1",
+              "suppliedBy": "host"
+            }
+          ]
         }
       }
     },
@@ -1480,10 +1587,28 @@
       "part": "request",
       "body": {
         "session": "s1",
-        "clockOffsetMs": -23587200000,
+        "clock": {
+          "mode": "host",
+          "offsetMs": -23587200000
+        },
         "application": {
           "name": "Api",
           "source": "file:///app/telo.yaml"
+        }
+      }
+    },
+    {
+      "message": "Session.Open",
+      "part": "request",
+      "body": {
+        "session": "s3",
+        "clock": {
+          "mode": "served",
+          "now": 1767225600000,
+          "monotonicNow": 5000
+        },
+        "application": {
+          "name": "Api"
         }
       }
     },
@@ -2179,7 +2304,7 @@
       "pointer": "/kernel/runtime"
     },
     {
-      "name": "a session opened without its clock offset",
+      "name": "a session opened without its clock",
       "message": "Session.Open",
       "part": "request",
       "body": {
@@ -2478,6 +2603,17 @@
         }
       },
       "pointer": "/inputs/needs/state"
+    },
+    {
+      "name": "a child run asking for an isolation no kernel names",
+      "message": "Runtime.Run",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "source": "./child.yaml",
+        "isolation": "thread"
+      },
+      "pointer": "/isolation"
     },
     {
       "name": "a need named by a slot that is not a JSON Pointer",

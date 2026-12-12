@@ -1,5 +1,6 @@
 import { closeSync, openSync, writeSync } from "node:fs";
-import type { LogRecord } from "@telorun/sdk";
+import type { Clock, LogRecord } from "@telorun/sdk";
+import { scheduleEvery } from "../kernel-clock.js";
 import { encodeJsonLine, type BytesEncoder } from "./encode-json.js";
 import { encodePrettyLine } from "./encode-pretty.js";
 import { DEFAULT_BUFFER_POLICY, type LogSinkInstance, type SinkBufferPolicy } from "./log-sink.js";
@@ -24,6 +25,8 @@ export interface FileSinkOptions {
   policy?: SinkBufferPolicy;
   onDrop: () => void;
   encodeBytes?: BytesEncoder;
+  /** The kernel's clock, which the flush interval runs on. */
+  clock: Clock;
 }
 
 export class FileSink implements LogSinkInstance {
@@ -34,7 +37,7 @@ export class FileSink implements LogSinkInstance {
   readonly #buffer: RecordBuffer;
   readonly #encode: (record: LogRecord) => string;
   readonly #fd: number;
-  #timer: ReturnType<typeof setInterval> | undefined;
+  #disarm: (() => void) | undefined;
   #closed = false;
 
   constructor(options: FileSinkOptions) {
@@ -50,10 +53,8 @@ export class FileSink implements LogSinkInstance {
 
     this.#fd = openSync(options.destination, "a");
 
-    this.#timer = setInterval(() => this.flushSync(), policy.flushIntervalMs);
-    // A pending flush tick must never be the reason a process stays alive; the
-    // shutdown flush is what guarantees the tail is written.
-    (this.#timer as { unref?: () => void }).unref?.();
+    // The clock's timers never hold the process open; the shutdown flush writes the tail.
+    this.#disarm = scheduleEvery(options.clock, policy.flushIntervalMs, () => this.flushSync());
   }
 
   write(record: LogRecord): void {
@@ -78,10 +79,8 @@ export class FileSink implements LogSinkInstance {
     if (this.#closed) return;
     this.flushSync();
     this.#closed = true;
-    if (this.#timer) {
-      clearInterval(this.#timer);
-      this.#timer = undefined;
-    }
+    this.#disarm?.();
+    this.#disarm = undefined;
     closeSync(this.#fd);
   }
 }

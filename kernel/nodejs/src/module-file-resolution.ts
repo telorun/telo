@@ -86,8 +86,8 @@ export async function resolveModuleFileUri(
     // static files with no bundled controller has no other route to its payload.
     // Fetching only assets would leave such a module resolving into an empty
     // directory.
-    await artifact.materializeModuleFiles();
-    return new URL(relative, pathToFileURL(path.join(artifact.directory, "/")).href).href;
+    const files = await artifact.materializeModuleFiles();
+    return new URL(relative, pathToFileURL(path.join(files.dir, "/")).href).href;
   }
   // A module read over plain HTTP has no artifact: its files are fetched from
   // beside its manifest.
@@ -258,7 +258,7 @@ export async function resolveNativeEntry(
           `the module has to be republished.`,
       );
     }
-    return { uri: pathToFileURL(path.join(artifact.directory, entry.path)).href, entry };
+    return { uri: pathToFileURL(path.join(layer.dir, entry.path)).href, entry };
   }
   if (!isLocalSource(module.source)) {
     throw unavailable(

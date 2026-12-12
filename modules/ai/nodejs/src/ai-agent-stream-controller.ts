@@ -153,7 +153,7 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
     // A run of its own cancellation, linked to the caller's: a consumer that
     // stops reading cancels it, so the model call or the tools in flight are
     // aborted rather than left running until their next part.
-    const stopping = createCancellationSource();
+    const stopping = createCancellationSource(this.ctx.clock);
     const unlink = callerCtx?.cancellation.onCancelled((reason) => stopping.cancel(reason));
     const ctx = deriveContext(callerCtx ?? UNCANCELLABLE_CONTEXT, { cancellation: stopping.token });
     const release = () => {
@@ -376,6 +376,7 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
       maxToolResultBytes: this.maxToolResultBytes,
       maxParallelTools: this.maxParallelTools,
       label,
+      clock: this.ctx.clock,
       spans: this.ctx,
       agent,
       ctx: agentSpan.context,

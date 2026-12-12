@@ -1,4 +1,4 @@
-import { createCancellationSource, InvokeError, NEVER_CANCELLED } from "@telorun/sdk";
+import { createCancellationSource, ManualClock, InvokeError, NEVER_CANCELLED } from "@telorun/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineLostError, RecognitionPool, type PoolEngine } from "../src/recognition-pool.js";
 
@@ -88,7 +88,7 @@ describe("RecognitionPool", () => {
     const { pool: p, engines } = pool({ size: 1 });
     await p.start();
     const running = p.submit("a", NEVER_CANCELLED);
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const queued = p.submit("b", source.token);
     source.cancel("caller gave up");
 
@@ -104,7 +104,7 @@ describe("RecognitionPool", () => {
   it("stops and replaces the engine of a call cancelled while running", async () => {
     const { pool: p, engines } = pool({ size: 1 });
     await p.start();
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const call = p.submit("a", source.token);
     source.cancel("deadline-exceeded");
 

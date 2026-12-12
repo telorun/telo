@@ -3,6 +3,7 @@ import {
   createCancellationSource,
   ERR_INVOKE_CANCELLED,
   InvokeError,
+  ManualClock,
   StepEngine,
   type InvokeContext,
   type Step,
@@ -13,6 +14,7 @@ import {
  *  so nothing is resolved and `expandValue` can be identity. */
 function context(): StepEngineContext {
   return {
+    clock: new ManualClock(0),
     expandValue: (value: unknown) => value,
     invoke: async () => {
       throw new Error("unused: every target is a live instance");
@@ -61,7 +63,7 @@ function guarded(failure: Error, invokeCtx?: InvokeContext, during?: () => void)
 
 describe("a try: step", () => {
   it("lets a cancellation of its own invocation through untouched, running neither catch: nor finally:", async () => {
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const cancelled = new InvokeError(ERR_INVOKE_CANCELLED, "Request cancelled");
     const { run, ran } = guarded(cancelled, { cancellation: source.token }, () => source.cancel("stopped"));
     await expect(run()).rejects.toBe(cancelled);
@@ -69,7 +71,7 @@ describe("a try: step", () => {
   });
 
   it("catches an ERR_INVOKE_CANCELLED raised while its invocation is not cancelled", async () => {
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const { run, ran } = guarded(new InvokeError(ERR_INVOKE_CANCELLED, "recorded"), {
       cancellation: source.token,
     });

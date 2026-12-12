@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ManualClock,
   anchorableInputPointer,
   attachLocation,
   deriveContext,
@@ -56,6 +57,7 @@ describe("a derived context", () => {
 function host() {
   const sent: Record<string, string | undefined> = {};
   const ctx = {
+    clock: new ManualClock(0),
     expandValue: (value: unknown) => value,
     invoke: async (kind: string, name: string, inputs: unknown, options?: { ctx?: InvokeContext }) => {
       sent[name] = options?.ctx?.inputsAt;

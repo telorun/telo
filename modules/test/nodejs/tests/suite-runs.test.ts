@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { pathToFileURL } from "url";
-import { createCancellationSource, celTimestampFromMillis } from "@telorun/sdk";
+import { createCancellationSource, ManualClock, celTimestampFromMillis } from "@telorun/sdk";
 import type { RuntimeFailure } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "../src/suite.js";
@@ -150,7 +150,7 @@ describe("failure cause", () => {
 describe("a cancelled run", () => {
   it("cancels the running child, reports it failed, counts the tests never started and ends cancelled", async () => {
     const h = harness({ "a.yaml": { hangs: true }, "b.yaml": {}, "c.yaml": {} });
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const done = runSuite(h, { concurrency: 1 }, source.context);
     const settled = done.then(
       () => undefined,
@@ -177,7 +177,7 @@ describe("a cancelled run", () => {
   it("names a reporter that does not finish within 5 seconds, and any after it", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const h = harness({ "a.yaml": { hangs: true } }, { invoke: () => never() });
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const settled = runSuite(
       h,
       { reporters: [{ kind: "Acme.Slow", name: "slow" }, { kind: "Acme.After", name: "after" }] },

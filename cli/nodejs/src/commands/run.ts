@@ -53,6 +53,7 @@ import { createAppDirectory, enterPackagedDesktopStart } from "../desktop/deskto
 import { WatchedDesktopHost, type WatchedNeedReading } from "../desktop/desktop-watch-host.js";
 import { captureOutput } from "../desktop/refusal-capture.js";
 import { cliVersion } from "../distribution-versions.js";
+import { cliChildCommand } from "../child-process.js";
 import { anchorDirectory, nativePath, resolveEnvFiles } from "../env-files.js";
 import { countRootErrors, createLogger, formatDiagnostics, type Logger } from "../logger.js";
 import { resolveManifestInput, type PackagedInput } from "../manifest-input.js";
@@ -605,6 +606,7 @@ async function buildKernel(
   const kernel = new Kernel({
     argv: [...(argv.applicationArgs ?? [])],
     sources,
+    childCommand: cliChildCommand(),
     ...(openUrl ? { openUrl } : {}),
     ...(watchGeneration !== undefined ? { watchGeneration } : {}),
     ...(fromProcessStart ? { processStartedAt: performance.timeOrigin } : {}),

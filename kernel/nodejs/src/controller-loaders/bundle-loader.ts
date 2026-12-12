@@ -29,8 +29,9 @@ import {
 import type { ControllerResolveSource, ControllerWorkReporter } from "../controller-loader.js";
 import { BundlePreparations } from "./bundle-preparations.js";
 import { ControllerEnvMissingError, projectNapiController } from "./napi-loader.js";
-import { ensureRealmShims } from "./realm.js";
-import { isWritableShimSlot, shimPackageJson, writeIfChanged } from "./shim-package.js";
+import { LINKED_DIRECTORY, librarySpecifierPackage, linkGraph, type LinkedBundle } from "./linked-entries.js";
+import { ensureRealmShims, realmPackages } from "./realm.js";
+import { isWritableShimSlot, writeIfChanged } from "./shim-package.js";
 
 const requireFromHere = createRequire(import.meta.url);
 import {
@@ -60,74 +61,72 @@ async function pathExists(filePath: string): Promise<boolean> {
   }
 }
 
+/** A sibling library a working copy's bundle imports: its specifier, and the
+ *  file it is imported from. */
+interface LibraryShim {
+  readonly specifier: string;
+  readonly entryFile: string;
+}
+
+/** Where a bundle lies: in a published content entry rooted at `entryRoot`, or
+ *  in a working copy. */
+interface BundleLocation {
+  readonly file: string;
+  readonly entryRoot?: string;
+}
+
+/** The sibling libraries a bundle imports, as edges into the graph of every
+ *  library bundle they reach. */
+interface LibraryGraph {
+  readonly edges: readonly { readonly specifier: string; readonly target: string }[];
+  readonly graph: ReadonlyMap<string, LinkedBundle>;
+}
+
 /**
- * Make each sibling module's declared specifier resolve, from this bundle, to
- * that module's own library entry point.
- *
- * The realm collapse above points a closed, kernel-owned name at the kernel's own
- * copy. This is the same move one step out: the name is declared by the library
- * (`library: [pkg:telo/local/js?…&specifier=@telorun/acme]`), and the copy comes
- * from that module's artifact rather than from the kernel. What it buys is the
- * same thing — resolution *and* identity — which here means one module scope for
- * `@telorun/acme` across its own six controllers and every dependent, instead of
- * one copy per bundle.
- *
- * A **synthesized package** rather than a symlink to the module's directory: a
- * published artifact ships files, not a `package.json`, so there is nothing to
- * link to that standard resolution would accept. The generated shim re-exports
- * the materialized entry by absolute URL, and every consumer's shim re-exports
- * the *same* file — Node keys its module registry by resolved URL, so the scope
- * stays single however many shims point at it. The realm collapse writes its own
- * packages into the same `node_modules/` (`realm.ts`), under the same slot rule.
- *
- * Written into `node_modules/` beside the bundle, which is per module for a
- * published artifact and per content-addressed build for a working copy, so two
- * dependents that legitimately resolve different versions of one library never
- * write over each other.
- *
- * **A slot something else owns is never written.** The bundle directory is not
- * always the loader's: the prebuilt-`path=` branch imports out of a working copy,
- * where `node_modules/@telorun/acme` is a package manager's symlink INTO the
+ * Write each sibling-library package into `node_modules/` beside a bundle in a
+ * working copy, where the bundle directory is not the loader's: the
+ * prebuilt-`path=` branch imports out of the module's own tree, where
+ * `node_modules/@telorun/acme` may be a package manager's symlink INTO the
  * library's own source tree — writing through it would replace that package's
- * real `package.json`. So a slot is written only when it is absent or carries the
- * marker this loader stamps (`shim-package.ts`, shared with the realm). A foreign
- * package in the slot already resolves the specifier to real code; what it costs
- * is the single-scope property, so it is reported rather than passed over in
- * silence.
+ * real `package.json`. So a slot is written only when it is absent or carries
+ * the marker this loader stamps (`shim-package.ts`, shared with the realm). A
+ * foreign package in the slot already resolves the specifier to real code; what
+ * it costs is the single-scope property, so it is reported rather than passed
+ * over in silence.
+ *
+ * The package re-exports the library's file by absolute URL, and every
+ * consumer's package names the *same* file — Node keys its module registry by
+ * resolved URL, so the library stays one module scope however many packages
+ * point at it.
  */
 async function ensureLibraryShims(
   bundleDir: string,
-  entries: ReadonlyArray<{ specifier: string; entryFile: string }>,
+  entries: readonly LibraryShim[],
   cacheRoot: string | undefined,
   log?: Logger,
 ): Promise<void> {
-  for (const { specifier, entryFile } of entries) {
-    const dir = path.join(bundleDir, "node_modules", ...specifier.split("/"));
+  for (const shim of entries) {
+    const dir = path.join(bundleDir, "node_modules", ...shim.specifier.split("/"));
     if (!(await isWritableShimSlot(dir, cacheRoot))) {
       log?.debug("left an existing package in a sibling-library slot", {
-        "telo.library.specifier": specifier,
+        "telo.library.specifier": shim.specifier,
         "telo.library.slot": dir,
-        "telo.library.entry": entryFile,
+        "telo.library.entry": shim.entryFile,
       });
       continue;
     }
-    const target = pathToFileURL(entryFile).href;
-    await writeIfChanged(
-      path.join(dir, "package.json"),
-      shimPackageJson(specifier, "sibling-library-shim", "./index.mjs"),
-    );
-    // `export *` and nothing else: these entry points export named bindings, and
-    // a re-exported `default` that does not exist is a hard syntax-level error at
-    // import rather than an absent binding.
-    await writeIfChanged(path.join(dir, "index.mjs"), `export * from ${JSON.stringify(target)};\n`);
+    const pkg = librarySpecifierPackage(shim.specifier, pathToFileURL(shim.entryFile).href);
+    for (const [name, content] of Object.entries(pkg.files)) {
+      await writeIfChanged(path.join(dir, name), content);
+    }
   }
 }
 
-/** Everything a bundle's directory needs before the bundle is imported: the
- *  kernel-owned realm names, and one shim per sibling library. */
+/** Everything a working copy's bundle directory needs before the bundle is
+ *  imported: the kernel-owned realm names, and one shim per sibling library. */
 async function prepareBundleDir(
   bundleDir: string,
-  shims: ReadonlyArray<{ specifier: string; entryFile: string }>,
+  shims: readonly LibraryShim[],
   cacheRoot: string | undefined,
   log?: Logger,
 ): Promise<void> {
@@ -186,10 +185,12 @@ function buildExternals(libraries: SiblingLibraryMap, format: string): SiblingLi
 
  * Two separate concerns for `js` bundles importing `@telorun/sdk`:
  *  - *Resolution* — the bare specifier must point at a real file. The bundle has
- *    no node_modules, so `ensureRealmShims()` writes a generated package for each
- *    realm name into a `node_modules/` next to the bundle; standard resolution
- *    then finds it on every runtime. Authors write a normal
- *    `import { Stream } from "@telorun/sdk"`; nothing special.
+ *    no node_modules, so a generated package for each realm name is placed in a
+ *    `node_modules/` beside it — in the linked entry it is imported from
+ *    (`linked-entries.ts`) for a bundle the cache holds, in place for a working
+ *    copy — and standard resolution then finds it on every runtime.
+ *    Authors write a normal `import { Stream } from "@telorun/sdk"`; nothing
+ *    special.
  *  - *Identity* — the generated package re-exports the instance the running
  *    kernel published into the process, so `Stream`/`InvokeError` are the
  *    kernel's own however the kernel itself was delivered — including from
@@ -241,14 +242,43 @@ export class BundleControllerLoader {
     return this.preparations.once(`exists\0${file}`, () => pathExists(file));
   }
 
-  /** {@link prepareBundleDir}, once per load for each directory and shim set. */
-  private prepareBundleDirOnce(
-    bundleDir: string,
-    shims: ReadonlyArray<{ specifier: string; entryFile: string }>,
-  ): Promise<void> {
-    return this.preparations.once(`dir\0${bundleDir}\0${JSON.stringify(shims)}`, () =>
-      prepareBundleDir(bundleDir, shims, this.cacheRoot, this.log),
-    );
+  /**
+   * The file to import for a bundle at `location`, every bundle it reaches made
+   * importable: a bundle in a published entry is imported from its linked entry
+   * (`linked-entries.ts`), a working copy's from where it lies, with its packages
+   * written beside it. Once per load for each bundle and library set.
+   */
+  private preparedFile(location: BundleLocation, libraries: LibraryGraph, purl: string): Promise<string> {
+    const { file, entryRoot } = location;
+    const key = `link\0${file}\0${entryRoot ?? ""}\0${JSON.stringify(libraries.edges)}`;
+    return this.preparations.once(key, async () => {
+      const graph = new Map(libraries.graph);
+      graph.set(file, { file, ...(entryRoot !== undefined ? { entryRoot } : {}), libraries: libraries.edges });
+      let imported: Map<string, string>;
+      try {
+        imported = await linkGraph(graph, file, {
+          linkedRoot: this.cacheRoot === undefined ? undefined : path.join(this.cacheRoot, LINKED_DIRECTORY),
+          realm: realmPackages(this.log),
+          once: (name, work) => this.preparations.once(name, work),
+          ...(this.log ? { log: this.log } : {}),
+        });
+      } catch (err) {
+        throw new ControllerEnvMissingError(
+          `pkg:telo controller "${purl}": the bundle at "${file}" cannot be linked with the packages ` +
+            `it imports: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      for (const [id, importedFile] of imported) {
+        const bundle = graph.get(id)!;
+        if (bundle.entryRoot !== undefined) continue;
+        const dir = path.dirname(importedFile);
+        const shims = bundle.libraries.map(({ specifier, target }) => ({ specifier, entryFile: imported.get(target)! }));
+        await this.preparations.once(`dir\0${dir}\0${JSON.stringify(shims)}`, () =>
+          prepareBundleDir(dir, shims, this.cacheRoot, this.log),
+        );
+      }
+      return imported.get(file)!;
+    });
   }
 
   async load(
@@ -262,65 +292,46 @@ export class BundleControllerLoader {
   }
 
   /**
-   * Resolve every sibling library this bundle imports to a file on disk, and
-   * prepare the module scope each one will run in.
+   * Every sibling library this bundle imports, located on disk, with every
+   * library those import in turn: the edges out of the bundle, and the graph of
+   * library bundles they reach.
    *
    * Filtered to the candidate's own format: a `js` bundle imports the `js` entry
    * point, and a Rust crate of the same module — a different specifier entirely —
    * is not its business. The host platform gate is the same one the candidate
    * itself passed, since a library layer is selected exactly as a controller
-   * layer is.
+   * layer is. A library is one bundle however many importers reach it, so a cycle
+   * of libraries importing each other is one set of the graph.
    */
-  private async libraryEntries(
-    libraries: SiblingLibraryMap,
-    format: string,
-    purl: string,
-    seen: Set<string>,
-  ): Promise<Array<{ specifier: string; entryFile: string }>> {
+  private async libraryGraph(libraries: SiblingLibraryMap, format: string, purl: string): Promise<LibraryGraph> {
     const host = this.platform();
-    const out: Array<{ specifier: string; entryFile: string }> = [];
-    for (const library of libraries.values()) {
-      if (library.selector.format !== format) continue;
-      if (!selectorMatches(library.selector, host)) continue;
-      out.push({
-        specifier: library.specifier,
-        entryFile: await this.prepareLibrary(library, format, purl, seen),
-      });
-    }
-    return out;
+    const graph = new Map<string, LinkedBundle>();
+    const edgesOf = async (from: SiblingLibraryMap): Promise<{ specifier: string; target: string }[]> => {
+      const edges: { specifier: string; target: string }[] = [];
+      for (const library of from.values()) {
+        if (library.selector.format !== format) continue;
+        if (!selectorMatches(library.selector, host)) continue;
+        const location = await this.preparations.once(
+          `library\0${library.moduleSource}\0${library.specifier}\0${format}`,
+          () => this.libraryLocation(library, format, purl),
+        );
+        edges.push({ specifier: library.specifier, target: location.file });
+        if (graph.has(location.file)) continue;
+        const own: { specifier: string; target: string }[] = [];
+        graph.set(location.file, {
+          file: location.file,
+          ...(location.entryRoot !== undefined ? { entryRoot: location.entryRoot } : {}),
+          libraries: own,
+        });
+        own.push(...(await edgesOf(library.libraries)));
+      }
+      return edges;
+    };
+    return { edges: await edgesOf(libraries), graph };
   }
 
   /**
-   * The file a sibling's specifier resolves to, with that file's own imports made
-   * resolvable in turn.
-   *
-   * A library is delivered exactly as a controller is, so it takes the same two
-   * routes: a published module's entry point comes out of its `library` layer,
-   * and a working copy's is built from `local_path` so an edit is picked up with
-   * no build step. The recursion is real — a library that imports another library
-   * needs its own shims beside it — and `seen` bounds it at one visit per module.
-   */
-  private async prepareLibrary(
-    library: ResolvedSiblingLibrary,
-    format: string,
-    purl: string,
-    seen: Set<string>,
-  ): Promise<string> {
-    const entryFile = await this.libraryEntryFile(library, format, purl);
-    const dir = path.dirname(entryFile);
-    if (!seen.has(library.moduleSource)) {
-      seen.add(library.moduleSource);
-      const nested = await this.libraryEntries(library.libraries, format, purl, seen);
-      // A library entry imports `@telorun/sdk` like any controller does.
-      await this.prepareBundleDirOnce(dir, nested);
-    } else {
-      await this.preparations.once(`realm\0${dir}`, () => ensureRealmShims(dir, this.cacheRoot, this.log));
-    }
-    return entryFile;
-  }
-
-  /**
-   * The file a library's specifier resolves to.
+   * Where a library's specifier resolves to.
    *
    * Every failure here is `ControllerEnvMissingError`, and that is a choice worth
    * defending: it is not "this host lacks an environment" in the ordinary sense.
@@ -336,11 +347,11 @@ export class BundleControllerLoader {
    * sibling module and the action, and the aggregated
    * `ERR_CONTROLLER_NOT_FOUND` carries every one of them.
    */
-  private async libraryEntryFile(
+  private async libraryLocation(
     library: ResolvedSiblingLibrary,
     format: string,
     purl: string,
-  ): Promise<string> {
+  ): Promise<BundleLocation> {
     if (library.artifact) {
       const resolved = await library.artifact.materializeLibrary(library.selector);
       if (!resolved) {
@@ -350,7 +361,7 @@ export class BundleControllerLoader {
             `(has: ${library.artifact.describeLayers()}). Republish that module.`,
         );
       }
-      return path.resolve(resolved.layer.dir, library.path);
+      return { file: path.resolve(resolved.layer.dir, library.path), entryRoot: resolved.layer.dir };
     }
 
     if (!library.moduleDir) {
@@ -371,11 +382,12 @@ export class BundleControllerLoader {
       (await this.existsOnce(source)) &&
       (await canBuildFromSource())
     ) {
-      return this.buildOnce(source, buildExternals(library.libraries, format));
+      const built = await this.buildOnce(source, buildExternals(library.libraries, format));
+      return { file: built, entryRoot: path.dirname(built) };
     }
 
     const prebuilt = path.resolve(library.moduleDir, library.path);
-    if (await pathExists(prebuilt)) return prebuilt;
+    if (await pathExists(prebuilt)) return { file: prebuilt };
     throw new ControllerEnvMissingError(
       `pkg:telo controller "${purl}" imports "${library.specifier}", whose entry point is not at ` +
         `"${prebuilt}"${source ? ` and whose source "${source}" cannot be built here` : ""}.`,
@@ -481,7 +493,7 @@ export class BundleControllerLoader {
     // on anything inside the bundle. Done at resolve time with the other
     // fail-fast checks, so an unresolvable library reports itself as a candidate
     // this host cannot run rather than as an opaque module-not-found at import.
-    const shims = await this.libraryEntries(libraries, format, purl, new Set());
+    const linked = await this.libraryGraph(libraries, format, purl);
 
     if (buildFromSource) {
       // The same file the prebuilt branch would import, kept as the fallback for
@@ -507,11 +519,10 @@ export class BundleControllerLoader {
           } catch (err) {
             if (!(err instanceof ControllerEnvMissingError)) throw err;
             if (!(await pathExists(prebuilt))) throw err;
-            await this.prepareBundleDirOnce(path.dirname(prebuilt), shims);
-            return importControllerModule(prebuilt, purl, fragment);
+            return importControllerModule(await this.preparedFile({ file: prebuilt }, linked, purl), purl, fragment);
           }
-          await this.prepareBundleDirOnce(path.dirname(built), shims);
-          return importControllerModule(built, purl, fragment);
+          const file = await this.preparedFile({ file: built, entryRoot: path.dirname(built) }, linked, purl);
+          return importControllerModule(file, purl, fragment);
         },
       };
     }
@@ -521,6 +532,7 @@ export class BundleControllerLoader {
     // fetched here: the artifact handle owns the pinned ref and the verified
     // layer index, so an `oci://` module ref never reaches this loader as a path.
     let bundleDir: string;
+    let entryRoot: string | undefined;
     // What this resolve actually cost. A module already on disk is `local`; an
     // artifact layer found extracted is `cache`; only a layer this call pulled
     // down reports `bundle`, the branch that made the user wait.
@@ -536,6 +548,7 @@ export class BundleControllerLoader {
         );
       }
       bundleDir = resolved.layer.dir;
+      entryRoot = resolved.layer.dir;
       source = resolved.transferred ? "bundle" : "cache";
     } else {
       // No artifact: a module already on disk (local development, or a manifest
@@ -560,11 +573,11 @@ export class BundleControllerLoader {
 
     // Make bare `@telorun/sdk` (etc.) and every sibling library resolve before
     // importing the bundle, so authors write normal imports.
-    await this.prepareBundleDirOnce(path.dirname(absFile), shims);
+    const file = await this.preparedFile({ file: absFile, ...(entryRoot ? { entryRoot } : {}) }, linked, purl);
 
     return {
       source,
-      importInstance: () => importControllerModule(absFile, purl, fragment),
+      importInstance: () => importControllerModule(file, purl, fragment),
     };
   }
 

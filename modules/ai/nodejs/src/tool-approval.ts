@@ -1,4 +1,4 @@
-import type { InvokeContext, ResourceContext } from "@telorun/sdk";
+import type { Clock, InvokeContext, ResourceContext } from "@telorun/sdk";
 import {
   InvokeError,
   isCancellationError,
@@ -116,6 +116,8 @@ export interface ToolSettlement {
   agent: AgentSpanIdentity;
   /** The run's context: cancelling it reaches every running tool and approver. */
   ctx: InvokeContext | undefined;
+  /** The agent's `ctx.clock`, which the calls' cancellation scope runs on. */
+  clock: Clock;
   /** The agent's caller data. */
   context: Record<string, unknown>;
   approver?: Approver;
@@ -145,6 +147,7 @@ export async function* settleToolCalls(
     calls,
     settlement.maxParallelTools,
     settlement.ctx,
+    settlement.clock,
     (call, ctx, report) => settleToolCall(settlement, call, approvals.get(call.id), ctx, report),
     // Only an approver's answer is reported.
     settlement.approver !== undefined,

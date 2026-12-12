@@ -2,6 +2,7 @@ import { singleLanguageTranslations } from "./single-language-translations.js";
 import {
   NOOP_LOGGER,
   createCancellationSource,
+  ManualClock,
   type CancellationSource,
   type InvokeContext,
 } from "@telorun/sdk";
@@ -70,7 +71,7 @@ function context(hosts: Record<string, string>, listenPort: number) {
     ensureKindRef: (value: { kind: string; name: string }) => value,
     moduleContext: { expandWith: (value: unknown) => value },
     validateSchema: () => {},
-    createCancellationSource: () => createCancellationSource(),
+    createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
     openSpan: async (base: InvokeContext) => ({ context: base, settle: async () => {} }),
     invoke: async () => ({}),

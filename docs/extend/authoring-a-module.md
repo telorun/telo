@@ -183,7 +183,7 @@ export async function create(
 
 > **Host environment.** A controller must not read host configuration from the ambient `process.env` — once the kernel boots it installs a guardrail over `process.env`, so a host-config key reads back `undefined` (with a warning) even when it is set. Read host configuration through `ctx.env` (the sanctioned snapshot the kernel threads in) or, preferably, declare it as a resource field the manifest fills from a typed `variables` / `secrets`. When spawning a child process, pass `ctx.env` as its environment rather than inheriting the guarded one. (Runtime conventions like `NODE_ENV` pass through unchanged, so libraries keep their prod/dev behavior.)
 
-> **State shared across one application.** One process may run several kernels — a child manifest started through `ctx.runtime.run` or `App.Instance` is a kernel of its own, loading the same controller bundle — so a module-level variable is shared by every application in the process. In-process state that every resource of one application must share (a registry, an in-memory channel) is keyed by `ctx.kernelInstanceId`: an opaque string naming the kernel that owns the resource, unique in the process, kept for the kernel's whole life (a reload keeps it) and never reused.
+> **State shared across one application.** One process may run several kernels — a child manifest started through `ctx.runtime.run` or `App.Instance` is a kernel of its own in the same process unless it asks for `isolation: process`, and a host embedding the kernel may build more than one, each loading the same controller bundle — so a module-level variable is shared by every application in the process. In-process state that every resource of one application must share (a registry, an in-memory channel) is keyed by `ctx.kernelInstanceId`: an opaque string naming the kernel that owns the resource, unique in the process, kept for the kernel's whole life (a reload keeps it) and never reused.
 
 The instance implements the method that matches the declared capability:
 
@@ -308,8 +308,8 @@ so the bytes a contributor runs are the bytes that ship, with no staged artifact
 to go stale.
 
 `@telorun/sdk` stays **external** rather than inlined: the bundle ships with no
-`node_modules`, so the kernel symlinks the SDK to its own copy beside the bundle
-at load time. That collapses identity as well as resolution, keeping `Stream` /
+`node_modules`, so the kernel generates a package beside the bundle at load time
+that re-exports its own loaded SDK. That collapses identity as well as resolution, keeping `Stream` /
 `InvokeError` `instanceof` checks true across the kernel/controller boundary.
 Authors write a plain `import { … } from "@telorun/sdk"`.
 

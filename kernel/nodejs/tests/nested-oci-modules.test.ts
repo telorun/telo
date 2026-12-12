@@ -3,7 +3,8 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { startInMemoryRegistry, type InMemoryRegistry } from "@telorun/oci-client/in-memory-registry";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { injectLayerIndex } from "../src/bundle/files-integrity.js";
 import { Kernel } from "../src/kernel.js";
@@ -15,18 +16,18 @@ import {
 import { writeOriginDigests } from "../src/manifest-sources/origin-digests.js";
 import { OciTransport } from "../src/transports/oci/oci-transport.js";
 import type { PayloadLayer } from "../src/transports/transport.js";
-import { mockRegistry } from "./mock-oci-registry.js";
 
 /**
  * A library shipped inside its importer's artifact (`kernel/specs/module-artifact.md`
- * §6), read by the kernel over the mock registry: the artifact is published as
+ * §6), read by the kernel over an in-memory registry: the artifact is published as
  * `telo publish` does for a root with a nested `./chat` directory library and a
  * nested `./ordering.yaml` file library.
  */
 
-const HOST = "reg.test";
+/** The registry's `host:port`, known once it is started. */
+let HOST = "";
 const REPO = "acme/agent";
-const TAG_REF = `oci://${HOST}/${REPO}@1.0.0`;
+const tagRef = () => `oci://${HOST}/${REPO}@1.0.0`;
 
 const pinOf = async (text: string) =>
   `sha256-${await sha256Base64Url(new TextEncoder().encode(text))}`;
@@ -56,20 +57,22 @@ interface Published {
 let workdir: string;
 let cacheRoot: string;
 let manifestsDir: string;
-let reg: ReturnType<typeof mockRegistry>;
+let reg: InMemoryRegistry;
+
+/** The blobs a GET was served, in order. */
+const blobPulls = () =>
+  reg.requests.filter((r) => r.method === "GET" && r.path.includes("/blobs/")).map((r) => r.path.split("/").pop()!);
 
 beforeEach(async () => {
   workdir = await fs.mkdtemp(path.join(os.tmpdir(), "telo-nested-"));
   cacheRoot = path.join(workdir, ".telo");
   manifestsDir = path.join(cacheRoot, "manifests");
-  process.env.DOCKER_CONFIG = "/nonexistent/telo-oci-test";
-  reg = mockRegistry();
-  vi.spyOn(globalThis, "fetch").mockImplementation(reg.impl);
+  reg = await startInMemoryRegistry();
+  HOST = reg.host;
 });
 
 afterEach(async () => {
-  vi.restoreAllMocks();
-  delete process.env.DOCKER_CONFIG;
+  await reg.close();
   await fs.rm(workdir, { recursive: true, force: true });
 });
 
@@ -135,7 +138,7 @@ async function writeApp(pin: string): Promise<string> {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(
     file,
-    `kind: Telo.Application\nmetadata:\n  name: App\nimports:\n  Agent: ${TAG_REF}#${pin}\n`,
+    `kind: Telo.Application\nmetadata:\n  name: App\nimports:\n  Agent: ${tagRef()}#${pin}\n`,
   );
   return file;
 }
@@ -156,7 +159,10 @@ function sourceNamed(k: Kernel, name: string): string {
   throw new Error(`no module named ${name}`);
 }
 
-const agentDir = () => path.join(manifestsDir, "oci", HOST, ...REPO.split("/"), "1.0.0");
+/** The agent's manifests: cached under the digest the tag reached. */
+const agentCopy = (digest: string) => path.join(manifestsDir, "oci", HOST.replaceAll(":", "%3A"), ...REPO.split("/"), digest.replaceAll(":", "-"));
+/** The agent's module directory, where its layer trees live: named by the tag. */
+const agentDir = () => path.join(manifestsDir, "oci", HOST.replaceAll(":", "%3A"), ...REPO.split("/"), "1.0.0");
 
 describe("a library shipped inside an artifact loaded by tag", () => {
   it("is identified by the artifact's digest, and its files come from its own layers on first use", async () => {
@@ -167,31 +173,34 @@ describe("a library shipped inside an artifact loaded by tag", () => {
     expect(sourceNamed(k, "Chat")).toBe(`oci://${HOST}/${REPO}@${published.digest}/chat`);
     expect(sourceNamed(k, "Ordering")).toBe(`oci://${HOST}/${REPO}@${published.digest}/ordering.yaml`);
     // Reading the manifests fetched no payload layer — the parent's or chat's.
-    expect(reg.blobPulls()).not.toContain(published.blobs.chat);
-    expect(reg.blobPulls()).not.toContain(published.blobs.agent);
+    expect(blobPulls()).not.toContain(published.blobs.chat);
+    expect(blobPulls()).not.toContain(published.blobs.agent);
 
     const chatSource = sourceNamed(k, "Chat");
     await k.start();
     expect(k.exitCode).toBe(0);
-    // `!include-text prompt.md` materialized chat's own layer into chat's
-    // directory inside the parent's tree, and nothing of the parent's payload.
-    expect(k.getModuleArtifact(chatSource)?.directory).toBe(path.join(agentDir(), "chat"));
-    expect(await fs.readFile(path.join(agentDir(), "chat", "prompt.md"), "utf-8")).toBe("be helpful");
-    expect(reg.blobPulls()).toContain(published.blobs.chat);
-    expect(reg.blobPulls()).not.toContain(published.blobs.agent);
+    // `!include-text prompt.md` materialized chat's own layer into a tree in
+    // chat's directory inside the parent's, and nothing of the parent's payload.
+    const chatArtifact = k.getModuleArtifact(chatSource)!;
+    expect(chatArtifact.directory).toBe(path.join(agentDir(), "chat"));
+    const chatFiles = await chatArtifact.materializeModuleFiles();
+    expect(path.dirname(path.dirname(chatFiles.dir))).toBe(chatArtifact.directory);
+    expect(await fs.readFile(path.join(chatFiles.dir, "prompt.md"), "utf-8")).toBe("be helpful");
+    expect(blobPulls()).toContain(published.blobs.chat);
+    expect(blobPulls()).not.toContain(published.blobs.agent);
   });
 
   it("names its parent by the tag it was loaded by in a diagnostic raised inside it", async () => {
     const published = await publishAgent({ chat: `${ORDERING.replace("Ordering", "Chat")}---\nkind: [\n`, prompt: null });
     await expect(kernel().load(await writeApp(published.pin), { cacheDir: cacheRoot })).rejects.toThrow(
-      `${TAG_REF}, nested module 'chat': `,
+      `${tagRef()}, nested module 'chat': `,
     );
   });
 
   it("is refused as a pin mismatch when its manifest in the manifest layer was altered", async () => {
     const published = await publishAgent({ chatPinnedAs: CHAT.replace("Prompt", "Original") });
     await expect(kernel().load(await writeApp(published.pin), { cacheDir: cacheRoot })).rejects.toThrow(
-      `Integrity check failed for ${TAG_REF}, nested module 'chat'`,
+      `Integrity check failed for ${tagRef()}, nested module 'chat'`,
     );
   });
 
@@ -214,14 +223,17 @@ describe("a library shipped inside an artifact loaded by tag", () => {
 
     const moved = await publishAgent({ chat: CHAT.replace("Prompt", "Moved") });
     expect(moved.digest).not.toBe(first.digest);
-    // What `telo check` does with a cached copy whose tag moved.
-    await fs.rm(path.join(agentDir(), "telo.yaml"));
+    // A tag found to have moved is repointed: its index entry names a digest
+    // the cache holds no copy of, which a reader treats as a miss. The first
+    // copy stays as it was.
+    await writeOriginDigests(manifestsDir, new Map([[`oci://${HOST}/${REPO}@1.0.0`, moved.digest]]));
 
     const k = kernel();
     await k.load(await writeApp(moved.pin), { cacheDir: cacheRoot });
     const chat = sourceNamed(k, "Chat");
     expect(chat).toBe(`oci://${HOST}/${REPO}@${moved.digest}/chat`);
     expect(k.getLoadedGraph()!.modules.get(chat)!.owner.text).toContain("name: Moved");
+    expect(await fs.readFile(path.join(agentCopy(first.digest), "telo.yaml"), "utf-8")).toContain("name: Agent");
   });
 });
 
@@ -265,23 +277,15 @@ describe("a library shipped inside an artifact served from the manifest cache", 
     const k = kernel();
     await k.load(await writeApp(published.pin), { cacheDir: cacheRoot });
     await writeManifestCache(k.getLoadedGraph()!, workdir, manifestsDir);
-    reg.offline();
+    await reg.close();
     return published;
   }
 
-  it("is refused offline, naming the parent and `telo install`, when no digest was recorded for the copy", async () => {
+  it("loads offline from the copy under the digest the tag's index entry names", async () => {
     const published = await warm();
-    const failure = kernel().load(await writeApp(published.pin), { cacheDir: cacheRoot });
-    await expect(failure).rejects.toThrow(`${TAG_REF} was served from the manifest cache`);
-    await expect(failure).rejects.toThrow("run `telo install`");
-  });
-
-  it("loads offline from the copy of the digest the record names", async () => {
-    const published = await warm();
-    await writeOriginDigests(manifestsDir, new Map([[`${HOST}/${REPO}@1.0.0`, published.digest]]));
     const k = kernel();
     await k.load(await writeApp(published.pin), { cacheDir: cacheRoot });
-    const mirror = path.join(manifestsDir, "oci", HOST, ...REPO.split("/"), published.digest.replace(":", "-"));
+    const mirror = path.join(manifestsDir, "oci", HOST.replaceAll(":", "%3A"), ...REPO.split("/"), published.digest.replaceAll(":", "-"));
     expect(sourceNamed(k, "Chat")).toBe(pathToFileURL(path.join(mirror, "chat", "telo.yaml")).href);
     expect(sourceNamed(k, "Ordering")).toBe(pathToFileURL(path.join(mirror, "ordering.yaml")).href);
   });

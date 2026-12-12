@@ -1,0 +1,448 @@
+{
+  "name": "Manifest.Read",
+  "direction": "kernel-to-controller",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "A child kernel asks the end that started it for one operation of a manifest source of that end's chain: a child process resolves no manifest of its own. `index` names the source in the chain `sources` answered.",
+    "definitions": {
+      "index": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "sources"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "supports"
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "read"
+          },
+          "index": {
+            "$ref": "#/definitions/index"
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation",
+          "index",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "resolveRelative"
+          },
+          "index": {
+            "$ref": "#/definitions/index"
+          },
+          "base": {
+            "type": "string"
+          },
+          "relative": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "index",
+          "base",
+          "relative"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "resolveRelativeImport"
+          },
+          "index": {
+            "$ref": "#/definitions/index"
+          },
+          "base": {
+            "type": "string"
+          },
+          "relative": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "index",
+          "base",
+          "relative"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "expandGlob"
+          },
+          "index": {
+            "$ref": "#/definitions/index"
+          },
+          "base": {
+            "type": "string"
+          },
+          "patterns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "operation",
+          "index",
+          "base",
+          "patterns"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "resolveOwnerOf"
+          },
+          "index": {
+            "$ref": "#/definitions/index"
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation",
+          "index",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "entryAt"
+          },
+          "index": {
+            "$ref": "#/definitions/index"
+          },
+          "base": {
+            "type": "string"
+          },
+          "relative": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "index",
+          "base",
+          "relative"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "readHead"
+          },
+          "index": {
+            "$ref": "#/definitions/index"
+          },
+          "base": {
+            "type": "string"
+          },
+          "relative": {
+            "type": "string"
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "operation",
+          "index",
+          "base",
+          "relative",
+          "length"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "locate"
+          },
+          "index": {
+            "$ref": "#/definitions/index"
+          },
+          "base": {
+            "type": "string"
+          },
+          "relative": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "index",
+          "base",
+          "relative"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "const": "listDirectory"
+          },
+          "index": {
+            "$ref": "#/definitions/index"
+          },
+          "base": {
+            "type": "string"
+          },
+          "relative": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "index",
+          "base",
+          "relative"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The answer of the operation asked; its member says which.",
+    "definitions": {
+      "index": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "oneOf": [
+      {
+        "description": "`sources`: the asking end's chain, highest priority first, with the optional operations each source has.",
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "operations": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "resolveRelativeImport",
+                      "expandGlob",
+                      "resolveOwnerOf",
+                      "entryAt",
+                      "readHead",
+                      "locate",
+                      "listDirectory"
+                    ]
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "operations"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "sources"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "description": "`supports`: the first source of the chain serving the URL, or null.",
+        "type": "object",
+        "properties": {
+          "index": {
+            "oneOf": [
+              {
+                "$ref": "#/definitions/index"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "description": "`read`: the text, and the canonical URL it was read from.",
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "text",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "description": "`resolveRelative`, `resolveRelativeImport` and `resolveOwnerOf`: a URL, null where the source has no answer.",
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "description": "`expandGlob`: the URLs the patterns reach.",
+        "type": "object",
+        "properties": {
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "urls"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "description": "`entryAt`: what is there, or null for nothing.",
+        "type": "object",
+        "properties": {
+          "entry": {
+            "enum": [
+              "file",
+              "directory",
+              null
+            ]
+          }
+        },
+        "required": [
+          "entry"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "description": "`readHead`: the file's first bytes, or null for no file.",
+        "type": "object",
+        "properties": {
+          "head": {}
+        },
+        "required": [
+          "head"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "description": "`locate`: where the relative path is on the host, for a message.",
+        "type": "object",
+        "properties": {
+          "location": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "location"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "description": "`listDirectory`: the directory's entry names, or null for no directory.",
+        "type": "object",
+        "properties": {
+          "names": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "errors": [
+    "ERR_MANIFEST_READ_FAILED"
+  ],
+  "synchronous": true,
+  "reentrant": false
+}

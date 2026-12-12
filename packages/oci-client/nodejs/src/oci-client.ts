@@ -6,11 +6,12 @@ import {
   directEndpoint,
   endpointAuthority,
   endpointNextPage,
+  endpointPermitsRedirect,
   endpointRepository,
   endpointUrl,
   type OciEndpoint,
 } from "./oci-endpoint.js";
-import { fetchRequest, type OciRequest } from "./oci-request.js";
+import { fetchRequest, OciUnreachableError, type OciRequest } from "./oci-request.js";
 import { parseRegistryChallenge } from "./registry-challenge.js";
 import { registryReplyError } from "./registry-reply.js";
 import { verifiedBlobStream } from "./verified-blob.js";
@@ -21,6 +22,9 @@ export const OCI_EMPTY_CONFIG_MEDIA_TYPE = "application/vnd.oci.empty.v1+json";
 /** The standard OCI empty descriptor — config `{}` (2 bytes). */
 const EMPTY_CONFIG = Buffer.from("{}", "utf-8");
 const EMPTY_CONFIG_DIGEST = "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
+
+/** Redirect hops followed before giving up. */
+const MAX_REDIRECTS = 10;
 
 const MANIFEST_ACCEPT = [
   OCI_MANIFEST_MEDIA_TYPE,
@@ -112,6 +116,36 @@ export class OciClient {
     return `repository:${endpointRepository(this.endpoint, this.repository)}:pull,push`;
   }
 
+  /** One request, its redirects followed here so each hop is held to the scheme rule:
+   *  HTTPS, or plain HTTP only on a loopback host or from a mirror named over plain HTTP.
+   *  A hop carries no authorization, as it leaves the host it was obtained for. */
+  private async send(url: string, init: RequestInit, purpose: "registry" | "token"): Promise<Response> {
+    let current = url;
+    let next: RequestInit = { ...init, redirect: "manual" };
+    for (let hops = 0; ; hops++) {
+      const res = await this.request(current, next, purpose);
+      const location = res.headers.get("location");
+      if (location === null || ![301, 302, 303, 307, 308].includes(res.status)) return res;
+      await res.body?.cancel();
+      const target = new URL(location, current).href;
+      if (!endpointPermitsRedirect(this.endpoint, this.registry, target)) {
+        throw new Error(
+          `OCI request to ${current} was redirected to ${target}, which is not HTTPS. A registry hop may use plain HTTP only on a loopback host, so it is not followed.`,
+        );
+      }
+      if (hops === MAX_REDIRECTS) {
+        throw new OciUnreachableError(url, new Error(`more than ${MAX_REDIRECTS} redirects, the last to ${target}`));
+      }
+      await this.egress(target);
+      const headers = new Headers(next.headers);
+      headers.delete("authorization");
+      const method = (next.method ?? "GET").toUpperCase();
+      const asGet = (res.status === 303 && method !== "HEAD") || ((res.status === 301 || res.status === 302) && method === "POST");
+      next = asGet ? { headers, redirect: "manual" } : { ...next, headers };
+      current = target;
+    }
+  }
+
   /** Send a request, answering a 401's challenge and retrying once. */
   private async authedFetch(url: string, init: RequestInit, scope: string): Promise<Response> {
     // Registry refs are attacker-suppliable once public registration exists.
@@ -122,7 +156,7 @@ export class OciClient {
       return { ...init, headers };
     };
 
-    const res = await this.request(url, authorized(this.authorizationByScope.get(scope)), "registry");
+    const res = await this.send(url, authorized(this.authorizationByScope.get(scope)), "registry");
     if (res.status !== 401) return res;
 
     const challenge = res.headers.get("www-authenticate");
@@ -132,7 +166,7 @@ export class OciClient {
     this.authorizationByScope.set(scope, authorization);
     // Drain the 401 body so the connection can be reused.
     await res.text().catch(() => {});
-    return this.request(url, authorized(authorization), "registry");
+    return this.send(url, authorized(authorization), "registry");
   }
 
   /** The `Authorization` answering a challenge: the host's own credentials for a
@@ -163,7 +197,7 @@ export class OciClient {
     const headers = new Headers();
     const basic = await this.basicAuthorization();
     if (basic) headers.set("authorization", basic);
-    const res = await this.request(tokenUrl.href, { headers }, "token");
+    const res = await this.send(tokenUrl.href, { headers }, "token");
     if (!res.ok) return null;
     const body = (await res.json()) as { token?: string; access_token?: string };
     return body.token ?? body.access_token ?? null;

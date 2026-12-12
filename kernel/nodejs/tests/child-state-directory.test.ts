@@ -108,7 +108,7 @@ describe("a child application's missing input", () => {
     const asked: string[] = [];
     const stderr = new Capture();
     const kernel = new Kernel({
-      sources: [new LocalFileSource()],
+        sources: [new LocalFileSource()],
       env: {},
       stdout: new Capture().stream,
       stderr: stderr.stream,

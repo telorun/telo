@@ -4,6 +4,8 @@
 use napi::{
     sys, Env, JsBigInt, JsError, JsFunction, JsObject, JsUnknown, NapiRaw, NapiValue, Property, PropertyAttributes, Ref,
 };
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use crate::{guard, ControllerError};
@@ -15,9 +17,11 @@ use crate::meter::{
     ObservableResult, UpDownCounter,
 };
 use super::off_meter::OffMeter;
-use crate::{ControllerContext, DataValidator, ResourceContext, Result, Timestamp};
+use crate::{Clock, ControllerContext, DataValidator, ResourceContext, Result, Timestamp};
 
+mod clock;
 mod lifecycle;
+pub use clock::NapiClock;
 pub use lifecycle::{init_controller, run_controller};
 
 // A function, not `From`: `ControllerError` lives in `telorun-sdk-core`, and the
@@ -106,12 +110,13 @@ impl ControllerContext for NapiControllerContext {}
 pub struct NapiResourceContext {
     env: Env,
     ctx_ref: Ref<()>,
+    clock: std::cell::OnceCell<Arc<NapiClock>>,
 }
 
 impl NapiResourceContext {
     pub fn new(env: Env, ctx_obj: JsObject) -> napi::Result<Self> {
         let ctx_ref = env.create_reference(ctx_obj)?;
-        Ok(Self { env, ctx_ref })
+        Ok(Self { env, ctx_ref, clock: std::cell::OnceCell::new() })
     }
 }
 
@@ -168,6 +173,27 @@ impl ResourceContext for NapiResourceContext {
         Timestamp::new(read.0, read.1).ok_or_else(|| {
             ControllerError::new("ERR_CONTROLLER_INVALID", "ctx.now() answered an instant outside the range of a timestamp")
         })
+    }
+
+    /// `ctx.clock`, the Node kernel's clock, served or not. Made once, on the JavaScript
+    /// thread, and usable from any thread afterwards.
+    fn clock(&self) -> Result<Arc<dyn Clock>> {
+        if let Some(clock) = self.clock.get() {
+            return Ok(clock.clone());
+        }
+        let made = (|| -> napi::Result<NapiClock> {
+            let ctx_obj: JsObject = self.env.get_reference_value(&self.ctx_ref)?;
+            let clock: JsUnknown = ctx_obj.get_named_property("clock")?;
+            match clock.get_type()? {
+                napi::ValueType::Object => NapiClock::new(&self.env, clock.coerce_to_object()?),
+                other => Err(napi::Error::new(
+                    napi::Status::ObjectExpected,
+                    format!("ctx.clock is a {other:?}, not an object: the Node kernel predates it"),
+                )),
+            }
+        })()
+        .map_err(napi_failure)?;
+        Ok(self.clock.get_or_init(|| Arc::new(made)).clone())
     }
 
     /// `ctx.meter`; a kernel released before it has no metrics signal, so its meter

@@ -8,6 +8,7 @@ import { makeTarGz } from "../src/bundle/tar.js";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 import { LocalManifestCacheSource } from "../src/manifest-sources/local-manifest-cache-source.js";
+import { writeOriginDigests } from "../src/manifest-sources/origin-digests.js";
 import { RESOURCE_CREATE_COMPLETED } from "../src/resource-timing.js";
 import { blobDigest, type OciManifest } from "@telorun/oci-client";
 import { OciClient } from "../src/transports/oci/oci-client.js";
@@ -95,9 +96,11 @@ describe("a pinned oci:// root", () => {
   });
 
   it("is refused the same way from a warm manifest cache", async () => {
-    const cached = path.join(workdir, "manifests/oci/reg.example.test/demo/hello-app/0.1.0/telo.yaml");
+    const digest = `sha256:${"1".repeat(64)}`;
+    const cached = path.join(workdir, "manifests/oci/reg.example.test/demo/hello-app", digest.replace(":", "-"), "telo.yaml");
     await fs.mkdir(path.dirname(cached), { recursive: true });
     await fs.writeFile(cached, APP);
+    await writeOriginDigests(path.join(workdir, "manifests"), new Map([["oci://reg.example.test/demo/hello-app@0.1.0", digest]]));
     const { kernel, created } = runKernel();
 
     await expect(kernel.load(`${REF}#${TAMPERED}`, { cacheDir: null })).rejects.toThrow(

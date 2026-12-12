@@ -3,6 +3,7 @@ import type {
   KindRef,
   ResourceContext,
   RuntimeFailure,
+  RuntimeIsolation,
   RuntimeRun,
   Runnable,
   Stream,
@@ -20,12 +21,14 @@ import {
 } from "@telorun/sdk";
 import { Static, Type } from "@sinclair/typebox";
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { OutputTail, droppedMarker, type RetainedOutput } from "./output-tail.js";
 import { discoverTests } from "./test-discovery.js";
 
-const DEFAULT_CONCURRENCY = 3;
+/** Available cores minus one, at least 1. */
+const defaultConcurrency = (): number => Math.max(1, os.availableParallelism() - 1);
 /** How long the reporters of a cancelled run have, all of them together. */
 export const CANCELLED_REPORTERS_BUDGET_MS = 5000;
 
@@ -41,6 +44,7 @@ const schema = Type.Object({
   ),
   filter: Type.Optional(Type.String()),
   concurrency: Type.Optional(Type.Integer({ minimum: 1 })),
+  isolation: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("process")])),
   allowEmpty: Type.Optional(Type.Boolean()),
   env: Type.Optional(Type.Record(Type.String(), Type.String())),
   reporters: Type.Optional(Type.Array(Type.Unknown())),
@@ -189,15 +193,18 @@ async function runOneTest(
   hostEnv: Record<string, string | undefined>,
   suiteEnv: Record<string, string>,
   runtime: ResourceContext["runtime"],
+  isolation: RuntimeIsolation | undefined,
   cancelledReason: () => string | undefined,
 ): Promise<Outcome> {
   let run: RuntimeRun;
   try {
     // The host's own manifest machinery, reached through the SDK rather than by
     // importing the kernel — so a published `test` module binds to a versioned
-    // contract instead of to whatever kernel happens to load it. Isolation is the
-    // kernel's to choose; this side only says "run this manifest".
-    run = await runtime.run(test.file, { env: buildEnvForManifest(test.file, hostEnv, suiteEnv) });
+    // contract instead of to whatever kernel happens to load it.
+    run = await runtime.run(test.file, {
+      env: buildEnvForManifest(test.file, hostEnv, suiteEnv),
+      ...(isolation !== undefined ? { isolation } : {}),
+    });
   } catch (err) {
     return { failure: { message: messageOf(err) }, failureFromChild: false };
   }
@@ -231,7 +238,7 @@ export async function create(
     run: async (invokeCtx?: InvokeContext) => {
       const requestedConcurrency =
         manifest.concurrency === undefined
-          ? DEFAULT_CONCURRENCY
+          ? defaultConcurrency()
           : integerInput(manifest.concurrency);
       if (requestedConcurrency === undefined) {
         throw new Error(
@@ -350,6 +357,7 @@ export async function create(
             ctx.env,
             manifest.env ?? {},
             ctx.runtime,
+            manifest.isolation,
             () => cancelReason,
           );
           // A cancelled run recorded this test when it was cancelled.

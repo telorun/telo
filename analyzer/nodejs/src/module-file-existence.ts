@@ -43,7 +43,8 @@ export async function collectLocalModuleFileDiagnostics(
     out.push(
       ...(await collectModuleFileDiagnostics(
         next,
-        sourceFor(remote ?? next.owner.source),
+        // The request as written, so a pinned URL reaches its cached copy by its pin.
+        sourceFor(remote !== undefined ? next.owner.requestedUrl : next.owner.source),
         remote ?? next.owner.source,
         containedEntries,
       )),

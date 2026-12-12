@@ -1,5 +1,6 @@
 // FIRST: takes TELO_APP_CLI out of the environment before anything reads it.
 import { APP_CLI_ENV, appCliSwitch } from "../app-cli-switch.js";
+import { dispatchChildMode } from "../child-process.js";
 import { EXIT_REFUSED } from "../exit-status.js";
 import { hideBin } from "yargs/helpers";
 import { APP_INFO_ENV } from "../package/app-home.js";
@@ -32,6 +33,8 @@ import { installStandaloneRuntime } from "./standalone-runtime.js";
  * registered, and top-level `await` cannot be compiled to the CommonJS form the
  * executable is built in.
  */
+// A `ctx.runtime` child never starts the payload: child mode is served first.
+const servingChild = dispatchChildMode();
 installStandaloneRuntime();
 installBuiltinBrowserEntryProvider();
 // This entry starts a payload as the application, which is what makes the
@@ -39,6 +42,7 @@ installBuiltinBrowserEntryProvider();
 declareCarrierEntry();
 
 void (async () => {
+  if (servingChild) return;
   if (appCliSwitch.kind === "refused") {
     outErrLine(appCliSwitch.message);
     process.exitCode = EXIT_REFUSED;

@@ -18,8 +18,8 @@
         },
         {
           "from": "kernel",
-          "meta": "{\"id\":2,\"payload\":{\"application\":{\"name\":\"Api\"},\"clockOffsetMs\":0,\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Session.Open\"}",
-          "frame": "0000007c01000000777b226964223a322c227061796c6f6164223a7b226170706c69636174696f6e223a7b226e616d65223a22417069227d2c22636c6f636b4f66667365744d73223a302c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a2253657373696f6e2e4f70656e227d"
+          "meta": "{\"id\":2,\"payload\":{\"application\":{\"name\":\"Api\"},\"clock\":{\"mode\":\"host\",\"offsetMs\":0},\"session\":\"s1\"},\"session\":\"s1\",\"type\":\"Session.Open\"}",
+          "frame": "0000008f010000008a7b226964223a322c227061796c6f6164223a7b226170706c69636174696f6e223a7b226e616d65223a22417069227d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a2253657373696f6e2e4f70656e227d"
         },
         {
           "from": "controller",
@@ -35,6 +35,53 @@
           "from": "controller",
           "meta": "{\"id\":4,\"payload\":{\"ok\":{}},\"session\":\"s1\",\"type\":\"Session.Close\"}",
           "frame": "0000004701000000427b226964223a342c227061796c6f6164223a7b226f6b223a7b7d7d2c2273657373696f6e223a227331222c2274797065223a2253657373696f6e2e436c6f7365227d"
+        }
+      ]
+    },
+    {
+      "name": "a session on a served clock, from open to disarm",
+      "note": "A served session carries the four Clock messages on its own envelope's session: the kernel announces each move before the timer due there fires, the controller end arms timers by its own readings and disarms the one it no longer needs. Timer numbers are the controller end's, unique within the session for its life.",
+      "open": [],
+      "frames": [
+        {
+          "from": "kernel",
+          "meta": "{\"id\":0,\"payload\":{\"application\":{\"name\":\"Api\"},\"clock\":{\"mode\":\"served\",\"monotonicNow\":5000,\"now\":1767225600000},\"session\":\"s3\"},\"session\":\"s3\",\"type\":\"Session.Open\"}",
+          "frame": "000000ac01000000a77b226964223a302c227061796c6f6164223a7b226170706c69636174696f6e223a7b226e616d65223a22417069227d2c22636c6f636b223a7b226d6f6465223a22736572766564222c226d6f6e6f746f6e69634e6f77223a353030302c226e6f77223a313736373232353630303030307d2c2273657373696f6e223a227333227d2c2273657373696f6e223a227333222c2274797065223a2253657373696f6e2e4f70656e227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":0,\"payload\":{\"ok\":{}},\"session\":\"s3\",\"type\":\"Session.Open\"}",
+          "frame": "0000004601000000417b226964223a302c227061796c6f6164223a7b226f6b223a7b7d7d2c2273657373696f6e223a227333222c2274797065223a2253657373696f6e2e4f70656e227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":2,\"payload\":{\"monotonicNow\":6000,\"now\":1767225601000},\"session\":\"s3\",\"type\":\"Clock.Moved\"}",
+          "frame": "0000006501000000607b226964223a322c227061796c6f6164223a7b226d6f6e6f746f6e69634e6f77223a363030302c226e6f77223a313736373232353630313030307d2c2273657373696f6e223a227333222c2274797065223a22436c6f636b2e4d6f766564227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":1,\"payload\":{\"due\":16000,\"timer\":0},\"session\":\"s3\",\"type\":\"Clock.Schedule\"}",
+          "frame": "0000005601000000517b226964223a312c227061796c6f6164223a7b22647565223a31363030302c2274696d6572223a307d2c2273657373696f6e223a227333222c2274797065223a22436c6f636b2e5363686564756c65227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":3,\"payload\":{\"due\":20000,\"timer\":1},\"session\":\"s3\",\"type\":\"Clock.Schedule\"}",
+          "frame": "0000005601000000517b226964223a332c227061796c6f6164223a7b22647565223a32303030302c2274696d6572223a317d2c2273657373696f6e223a227333222c2274797065223a22436c6f636b2e5363686564756c65227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":4,\"payload\":{\"monotonicNow\":16000,\"now\":1767225611000},\"session\":\"s3\",\"type\":\"Clock.Moved\"}",
+          "frame": "0000006601000000617b226964223a342c227061796c6f6164223a7b226d6f6e6f746f6e69634e6f77223a31363030302c226e6f77223a313736373232353631313030307d2c2273657373696f6e223a227333222c2274797065223a22436c6f636b2e4d6f766564227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":6,\"payload\":{\"timer\":0},\"session\":\"s3\",\"type\":\"Clock.Fired\"}",
+          "frame": "0000004701000000427b226964223a362c227061796c6f6164223a7b2274696d6572223a307d2c2273657373696f6e223a227333222c2274797065223a22436c6f636b2e4669726564227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":5,\"payload\":{\"timer\":1},\"session\":\"s3\",\"type\":\"Clock.Disarm\"}",
+          "frame": "0000004801000000437b226964223a352c227061796c6f6164223a7b2274696d6572223a317d2c2273657373696f6e223a227333222c2274797065223a22436c6f636b2e44697361726d227d"
         }
       ]
     },

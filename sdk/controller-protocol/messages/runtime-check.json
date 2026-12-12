@@ -15,6 +15,13 @@
         "type": "string",
         "minLength": 1
       },
+      "isolation": {
+        "description": "Where the check runs: none, in the kernel's process; process, in a checker process. Absent means none. A Runtime.Check on the runtime-seam link always states process (kernel/specs/runtime-seam.md).",
+        "enum": [
+          "none",
+          "process"
+        ]
+      },
       "desugarImports": {
         "type": "boolean"
       }
@@ -111,7 +118,9 @@
     ],
     "additionalProperties": false
   },
-  "errors": [],
+  "errors": [
+    "ERR_CONTROLLER_HOST_INCOMPATIBLE"
+  ],
   "synchronous": false,
   "reentrant": true
 }

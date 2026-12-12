@@ -1,0 +1,5 @@
+units:
+  sdk: Added
+body: "The controller protocol's Runtime.Run carries an optional context member and
+  gains Manifest.Read, both spoken only between a kernel and a child process it started
+  with isolation: process."

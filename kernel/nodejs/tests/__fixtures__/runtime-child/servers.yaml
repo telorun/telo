@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: Servers, version: 1.0.0 }
+imports: { Children: ./lib }
+ports:
+  tcp: { env: TCP_PORT, protocol: acme-echo }
+  udp: { env: UDP_PORT, protocol: acme-echo, transport: udp }
+targets: [!ref tcp, !ref udp]
+---
+kind: Children.TcpEcho
+metadata: { name: tcp }
+listen: { port: !cel "ports.tcp" }
+---
+kind: Children.UdpEcho
+metadata: { name: udp }
+listen: { port: !cel "ports.udp" }

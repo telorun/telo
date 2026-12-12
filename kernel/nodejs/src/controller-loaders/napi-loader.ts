@@ -1,5 +1,6 @@
 import {
   ControllerInstance,
+  type Logger,
   decodeTypedFrame,
   encodeTypedFrame,
   InvokeError,
@@ -11,6 +12,7 @@ import {
   type FunctionContext,
 } from "@telorun/sdk";
 import { execFile } from "child_process";
+import { createHash } from "crypto";
 import * as fs from "fs/promises";
 import { createRequire } from "module";
 import { PackageURL } from "packageurl-js";
@@ -18,6 +20,7 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 import { promisify } from "util";
 
+import { publishCacheDirectory } from "../cache-entries.js";
 import { hostEnv } from "../host-env.js";
 import { withoutHostValues } from "../host-values.js";
 import {
@@ -27,6 +30,7 @@ import {
 } from "./controller-tool-requirements.js";
 // Type-only, so the cycle with the dispatcher that imports this loader is erased.
 import type { ControllerWorkReporter } from "../controller-loader.js";
+import { holdBuild, namedKey, reclaimAfterPlacing, replaceBuildIndex } from "./superseded-builds.js";
 
 const execFileAsync = promisify(execFile);
 const requireFromHere = createRequire(import.meta.url);
@@ -49,15 +53,14 @@ export class ControllerEnvMissingError extends Error {
 /**
  * Process-lifetime cache of resolved native modules keyed by the realpath of
  * the crate directory. The first call for a given crate does the cargo build,
- * dylib rename, and `require()` work; subsequent calls (e.g. a second kernel
+ * library publication, and `require()` work; subsequent calls (e.g. a second kernel
  * registering the same controller, or two manifests reaching the crate via
  * different — possibly symlinked — paths) skip straight to the cached module.
  *
- * Beyond the obvious cost saving, this is load-bearing for Node compatibility:
- * `fs.copyFile` overwriting a `.node` file that Node has already mmapped, plus
- * the secondary `cargo metadata` / build invocations, can leave Node's native
- * addon machinery in a state where finalize callbacks for class instances
- * created in a previous kernel race and segfault. Keying on the canonical
+ * Beyond the obvious cost saving, it keeps one crate one loaded addon per
+ * process: a second `require()` of a rebuilt library would load a second copy
+ * beside the first, whose class instances the first's finalize callbacks never
+ * see. Keying on the canonical
  * crate path (not on the caller's baseUri) ensures two distinct paths that
  * point at the same crate share one cache entry.
  */
@@ -77,12 +80,10 @@ interface BuildAndLoadResult {
 
 /**
  * Single-flight dedupe for concurrent loads of the same crate. Without this,
- * two callers (e.g. parallel test kernels) both miss the module cache, both
- * run cargo + `fs.copyFile` over the same `.node` file, and the second
- * `copyFile` overwrites a dylib Node has already mmapped — leading to a
- * segfault when napi finalize callbacks run against torn pages. Keeping the
- * in-flight promise here lets late arrivals await the in-progress load and
- * read from the populated module cache when it resolves.
+ * two callers (e.g. parallel test kernels) both miss the module cache and both
+ * run cargo over one target directory. Keeping the in-flight promise here lets
+ * late arrivals await the in-progress load and read from the populated module
+ * cache when it resolves.
  */
 const _napiInFlight = new Map<string, Promise<BuildAndLoadResult>>();
 
@@ -137,9 +138,27 @@ export class NapiControllerLoader {
    * only by the accident that this loader took cargo's default.
    */
   private readonly cacheRoot?: string;
+  private readonly log?: Logger;
 
-  constructor(cacheRoot?: string) {
+  constructor(cacheRoot?: string, log?: Logger) {
     this.cacheRoot = cacheRoot;
+    this.log = log;
+  }
+
+  /**
+   * Where a built library is published, one content entry per library bytes:
+   * `<cache root>/cargo/napi/libraries/`, beside cargo's target directory, or
+   * inside cargo's own target directory when there is no cache root. A library
+   * is loaded from there, never from cargo's output, which the next build
+   * replaces in place — and which a running process holds open. The directory is
+   * a build family (`superseded-builds.ts`): one index entry per crate names its
+   * current library, and a library no index names is reclaimed once unused for a
+   * day.
+   */
+  private librariesDir(targetDir: string): string {
+    return this.cacheRoot
+      ? path.join(this.cacheRoot, "cargo", "napi", "libraries")
+      : path.join(targetDir, "telo-libraries");
   }
 
   /** `CARGO_TARGET_DIR` for this loader's builds, or `undefined` to leave cargo's
@@ -156,8 +175,9 @@ export class NapiControllerLoader {
    * the crate and loading the resulting native addon.
    *
    * Dev mode (local_path qualifier present): run `cargo build --release`,
-   * locate the dylib via `cargo metadata`, copy to `<libname>.node`, load via
-   * createRequire. Cached on success. A host with no cargo is reported by the
+   * locate the dylib via `cargo metadata`, publish it as
+   * `libraries/sha256-<digest of its bytes>/<libname>.node` and load it from
+   * there via createRequire. Cached on success. A host with no cargo is reported by the
    * build's own spawn rather than by a probe ahead of it.
    *
    * Distribution mode (no local_path): out of scope for the PoC; the hook is
@@ -218,8 +238,7 @@ export class NapiControllerLoader {
     // Key the cache on the canonical crate location (realpath) — two manifests
     // that reach the same crate via different baseUris (e.g. through symlinked
     // workspace paths) must share one cache entry. A miss here would re-run
-    // cargo build and `fs.copyFile` over an already-mmapped `.node`, which
-    // can leave napi finalize callbacks racing and crash Node.
+    // cargo build and load the crate's addon a second time.
     const canonicalCratePath = await fs.realpath(cratePath);
     const cacheKey = canonicalCratePath;
     if (_napiModuleCache.has(cacheKey)) {
@@ -265,6 +284,7 @@ export class NapiControllerLoader {
     };
   }
 
+  /** `cacheKey` is the crate directory's path, symlinks resolved. */
   private async buildAndLoad(
     cratePath: string,
     fallbackName: string,
@@ -340,8 +360,7 @@ export class NapiControllerLoader {
       );
     }
 
-    const nodePath = path.join(path.dirname(dylibPath), `${libName}.node`);
-    await fs.copyFile(dylibPath, nodePath);
+    const nodePath = await publishLibrary(dylibPath, libName, cacheKey, this.librariesDir(targetDir), this.log);
 
     let rawModule: any;
     try {
@@ -641,6 +660,62 @@ async function resolveCrateMetadata(
     libName: packageName.replace(/-/g, "_"),
     usesSdk,
   };
+}
+
+/** The index entry of the crate at `cratePath` (its absolute path, symlinks
+ *  resolved) in a libraries family: the first 32 hex characters of SHA-256 over
+ *  the path's UTF-8 bytes, then `.index.json`. */
+export function napiLibraryIndexName(cratePath: string): string {
+  return `${createHash("sha256").update(cratePath).digest("hex").slice(0, 32)}.index.json`;
+}
+
+/** The bytes of an index entry naming the library entry `key`. */
+export function napiLibraryIndexText(key: string): string {
+  return `${JSON.stringify({ key })}\n`;
+}
+
+/**
+ * Publish the built library under the digest of its bytes, as `<libName>.node`
+ * (the extension Node loads an addon by), hold it for the life of the process,
+ * record it as the crate's current library and answer its path.
+ */
+async function publishLibrary(
+  dylibPath: string,
+  libName: string,
+  cratePath: string,
+  librariesDir: string,
+  log: Logger | undefined,
+): Promise<string> {
+  const key = `sha256-${createHash("sha256").update(await fs.readFile(dylibPath)).digest("hex")}`;
+  const dir = path.join(librariesDir, key);
+  const file = path.join(dir, `${libName}.node`);
+  let placed = false;
+  const publish = async () => {
+    await fs.mkdir(librariesDir, { recursive: true });
+    placed =
+      (await publishCacheDirectory(dir, (partial) => fs.copyFile(dylibPath, path.join(partial, `${libName}.node`)))) ||
+      placed;
+  };
+  if (!(await pathExists(file))) await publish();
+  // An old copy reclaimed between the look and the mark is published again.
+  if (!(await holdBuild(dir, log))) {
+    await publish();
+    await holdBuild(dir, log);
+  }
+  const indexFile = path.join(librariesDir, napiLibraryIndexName(cratePath));
+  const current = await namedKey(indexFile);
+  if (current !== key) {
+    await replaceBuildIndex({
+      familyDir: librariesDir,
+      indexFile,
+      content: napiLibraryIndexText(key),
+      ...(current !== undefined ? { superseded: current } : {}),
+      ...(log ? { log } : {}),
+    });
+  } else if (placed) {
+    await reclaimAfterPlacing(librariesDir, log);
+  }
+  return file;
 }
 
 async function findDylib(targetDir: string, libName: string): Promise<string | null> {

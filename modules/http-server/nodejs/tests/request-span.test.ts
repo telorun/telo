@@ -6,6 +6,7 @@ import {
   NOOP_LOGGER,
   SEVERITY,
   createCancellationSource,
+  ManualClock,
   type CancellationSource,
   type InvokeContext,
   type Logger,
@@ -104,7 +105,7 @@ function testContext(behaviours: Record<string, (inputs: any, context: InvokeCon
     moduleContext: { expandWith },
     validateSchema: () => {},
     readPlainEncoded: (value: unknown) => value,
-    createCancellationSource: () => createCancellationSource(),
+    createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
     openSpan: async (base: InvokeContext, opts: Record<string, unknown>) => {
       const call: SpanCall = { opts, context: { ...base, invocationId: spans.length + 1 }, settled: [] };

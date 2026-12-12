@@ -61,7 +61,7 @@ class DraftSessionController {
     const cel = { inputs: input ?? {} };
     const inputs = this.ctx.expandValue(this.resource.inputs ?? {}, cel) as Record<string, unknown>;
 
-    const session = createCancellationSource();
+    const session = createCancellationSource(this.ctx.clock);
     const caller = invokeCtx ?? UNCANCELLABLE_CONTEXT;
     const unlink = caller.cancellation.onCancelled((reason) => session.cancel(reason));
     try {

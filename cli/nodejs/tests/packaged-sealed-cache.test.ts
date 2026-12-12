@@ -1,13 +1,13 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
-import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { defaultTransportRegistry } from "@telorun/kernel";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { OciTransport, writeOriginDigests } from "@telorun/kernel";
+import { startInMemoryRegistry, type InMemoryRegistry } from "@telorun/oci-client/in-memory-registry";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { unpackPayload } from "../src/package/app-payload.js";
 import { encodeTrailer, payloadDigest } from "../src/package/app-trailer.js";
 import { buildAppPayload } from "../src/package/build-app-payload.js";
@@ -20,9 +20,24 @@ import { buildAppPayload } from "../src/package/build-app-payload.js";
  */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const CLI = path.join(ROOT, "cli/nodejs/bin/telo.ts");
-const FIXTURE = path.join(ROOT, "cli/nodejs/tests/__fixtures__/sealed-payload");
-const LIBRARY_REF = "oci://registry.test/acme/greetings@1.0.0";
-const LIBRARY_CACHE_PATH = ["manifests", "oci", "registry.test", "acme", "greetings", "1.0.0", "telo.yaml"];
+const SHIPPED_FIXTURE = path.join(ROOT, "cli/nodejs/tests/__fixtures__/sealed-payload");
+/** The fixture's registry name, written as the fake registry's `host:port` in the test's copy. */
+const FIXTURE_REGISTRY = "registry.test";
+/** The test's copy of the fixture, naming the fake registry. */
+let FIXTURE = "";
+/** The fake registry's `host:port`, known once it is started. */
+let REGISTRY_HOST = "";
+const libraryRef = () => `oci://${REGISTRY_HOST}/acme/greetings@1.0.0`;
+/** Where a copy of the library is cached: its OCI manifest digest names the directory. */
+const libraryCachePath = (digest: string) => [
+  "manifests",
+  "oci",
+  REGISTRY_HOST.replaceAll(":", "%3A"),
+  "acme",
+  "greetings",
+  `sha256-${digest.replace(/^sha256:/, "")}`,
+  "telo.yaml",
+];
 const VIA_CMD = process.platform === "win32";
 const quote = (arg: string) => (VIA_CMD ? `"${arg}"` : arg);
 const execFileAsync = promisify(execFile);
@@ -31,10 +46,12 @@ let dir: string;
 let executable: string;
 let unpackedTree: string;
 let sealedCacheDigest: string;
-let registry: net.Server;
-/** Connections made to the registry address — every transport request goes
- *  through it, and each one is refused. */
-let requests = 0;
+let libraryDigest: string;
+let registry: InMemoryRegistry;
+/** Requests the registry has received so far: a command reading the sealed cache must add none. */
+let requestsBefore = 0;
+const requestsSince = () => registry.requests.length - requestsBefore;
+const markRequests = () => (requestsBefore = registry.requests.length);
 let childEnv: NodeJS.ProcessEnv;
 
 async function runCli(
@@ -73,21 +90,26 @@ function treeDigest(root: string): string {
 
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-sealed-payload-"));
+  registry = await startInMemoryRegistry();
+  REGISTRY_HOST = registry.host;
+  FIXTURE = path.join(dir, "fixture");
+  fs.cpSync(SHIPPED_FIXTURE, FIXTURE, { recursive: true });
+  const ordersManifest = path.join(FIXTURE, "orders", "telo.yaml");
+  fs.writeFileSync(ordersManifest, fs.readFileSync(ordersManifest, "utf8").replaceAll(FIXTURE_REGISTRY, REGISTRY_HOST));
 
-  // Packaged while a stub registry serves the library under its tag, so the
-  // payload's cache is the only place it exists once packaging is done.
+  // Packaged while the registry serves the library under its tag; the registry stays up and
+  // counts what reaches it, so what the payload's cache serves is shown by no request.
   const library = fs.readFileSync(path.join(FIXTURE, "greetings.yaml"), "utf8");
-  const oci = defaultTransportRegistry().forRef(LIBRARY_REF)!;
-  const read = vi.spyOn(oci.source, "read").mockImplementation(async (url) => {
-    if (url !== LIBRARY_REF) throw new Error(`unexpected registry read ${url}`);
-    return { text: library, source: LIBRARY_REF };
+  const published = await new OciTransport().publish(`oci://${REGISTRY_HOST}/acme/greetings`, {
+    manifest: library,
+    layers: [],
   });
+  libraryDigest = published.digest!;
   const { payload, index } = await buildAppPayload({
     manifestPath: path.join(FIXTURE, "orders"),
     platform: { os: "linux", arch: "amd64", libc: "gnu", abi: "node-137" },
     report: () => {},
   });
-  read.mockRestore();
 
   executable = path.join(dir, "orders");
   fs.writeFileSync(executable, Buffer.concat([Buffer.alloc(64, 1), payload, encodeTrailer(payload)]));
@@ -95,54 +117,41 @@ beforeAll(async () => {
 
   const pristine = path.join(dir, "pristine");
   await unpackPayload(payload, pristine);
-  expect(fs.existsSync(path.join(pristine, "cache", ...LIBRARY_CACHE_PATH))).toBe(true);
+  expect(fs.existsSync(path.join(pristine, "cache", ...libraryCachePath(libraryDigest)))).toBe(true);
+  expect(fs.readdirSync(path.join(pristine, "cache", "manifests", "index"))).toHaveLength(1);
   sealedCacheDigest = treeDigest(path.join(pristine, "cache"));
 
-  // An unreachable registry that counts what reaches it: every transport goes
-  // through this proxy, and every request fails.
-  registry = net.createServer((socket) => {
-    requests++;
-    socket.destroy();
-  });
-  await new Promise<void>((resolve) => registry.listen(0, "127.0.0.1", resolve));
-  const proxy = `http://127.0.0.1:${(registry.address() as net.AddressInfo).port}`;
-  childEnv = {
-    ...process.env,
-    TELO_APP_DIR: path.join(dir, "apps-root"),
-    HTTPS_PROXY: proxy,
-    HTTP_PROXY: proxy,
-    https_proxy: proxy,
-    http_proxy: proxy,
-  };
-  for (const key of ["NO_PROXY", "no_proxy", "TELO_CACHE_DIR", "TELO_APP_CLI", "GREETING"]) delete childEnv[key];
+  // The child finds no Docker credentials, whatever the machine running the test holds.
+  childEnv = { ...process.env, TELO_APP_DIR: path.join(dir, "apps-root"), DOCKER_CONFIG: path.join(dir, "no-docker-config") };
+  for (const key of ["TELO_CACHE_DIR", "TELO_APP_CLI", "GREETING"]) delete childEnv[key];
 }, 60_000);
 
-afterAll(() => {
-  registry?.close();
+afterAll(async () => {
+  await registry?.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 describe("a packaged executable's sealed cache", () => {
   it("is read as it is by every command that reads the binary: no request, nothing removed or written, and the start boots offline", async () => {
-    // The counter sees the request a read of this tag makes where no cache
-    // holds it.
+    // The registry sees the request a read of this tag makes where no cache holds it.
     const empty = path.join(dir, "empty-cache");
     fs.mkdirSync(empty);
+    markRequests();
     const unsealed = await runCli(["describe", path.join(FIXTURE, "orders")], { ...childEnv, TELO_CACHE_DIR: empty });
-    expect(unsealed.status).not.toBe(0);
-    expect(requests).toBeGreaterThan(0);
-    requests = 0;
+    expect(unsealed.status, unsealed.stderr).toBe(0);
+    expect(requestsSince()).toBeGreaterThan(0);
+    markRequests();
 
     for (const command of [["check"], ["describe"], ["needs", "report"], ["env", "template"], ["cel", "functions"]]) {
       const result = await runCli([...command, executable]);
       expect(result.status, `${command.join(" ")}: ${result.stderr}`).toBe(0);
     }
-    expect(requests).toBe(0);
+    expect(requestsSince()).toBe(0);
     expect(treeDigest(path.join(unpackedTree, "cache"))).toBe(sealedCacheDigest);
 
     const start = await runCli(["run", executable]);
     expect(start.status, start.stderr).toBe(0);
-    expect(requests).toBe(0);
+    expect(requestsSince()).toBe(0);
   }, 120_000);
 
   it("judges the binary against its own payload's copy, beside a path whose cache holds another build of the tag", async () => {
@@ -151,8 +160,12 @@ describe("a packaged executable's sealed cache", () => {
     const other = path.join(dir, "other");
     const otherLibrary = fs.readFileSync(path.join(FIXTURE, "other-greetings.yaml"));
     const pin = `sha256-${createHash("sha256").update(otherLibrary).digest("base64url")}`;
-    fs.mkdirSync(path.join(other, ".telo", "cache", ...LIBRARY_CACHE_PATH.slice(0, -1)), { recursive: true });
-    fs.writeFileSync(path.join(other, ".telo", "cache", ...LIBRARY_CACHE_PATH), otherLibrary);
+    const otherDigest = `sha256:${createHash("sha256").update(otherLibrary).digest("hex")}`;
+    const otherManifests = path.join(other, ".telo", "cache", "manifests");
+    const otherPath = path.join(other, ".telo", "cache", ...libraryCachePath(otherDigest));
+    fs.mkdirSync(path.dirname(otherPath), { recursive: true });
+    fs.writeFileSync(otherPath, otherLibrary);
+    await writeOriginDigests(otherManifests, new Map([[libraryRef(), otherDigest]]));
     fs.writeFileSync(
       path.join(other, "telo.yaml"),
       [
@@ -161,7 +174,7 @@ describe("a packaged executable's sealed cache", () => {
         "  name: Other",
         "  version: 1.0.0",
         "imports:",
-        `  Greetings: ${LIBRARY_REF}#${pin}`,
+        `  Greetings: ${libraryRef()}#${pin}`,
         "---",
         "kind: Greetings.Greeting",
         "metadata:",
@@ -171,9 +184,9 @@ describe("a packaged executable's sealed cache", () => {
       ].join("\n"),
     );
 
-    requests = 0;
+    markRequests();
     const result = await runCli(["check", "-o", "json", other, executable]);
     expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, errorCount: 0 });
-    expect(requests).toBe(0);
+    expect(requestsSince()).toBe(0);
   }, 60_000);
 });

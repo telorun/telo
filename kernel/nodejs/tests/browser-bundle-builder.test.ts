@@ -96,7 +96,7 @@ describe("buildBrowserEntries", () => {
     );
   });
 
-  it("serves the same directory again until an input changes", async () => {
+  it("serves the same directory again until an input changes, and keeps a superseded one until its mark is a day old", async () => {
     writeSources();
     const cache = path.join(dir, "cache");
     const first = await buildBrowserEntries(group(), cache);
@@ -105,7 +105,15 @@ describe("buildBrowserEntries", () => {
     write("src/shared.js", "export const label = (x) => `changed:${x}`;\n");
     const rebuilt = await buildBrowserEntries(group(), cache);
     expect(rebuilt.directory).not.toBe(first.directory);
+    // A page still served from the superseded build keeps it.
+    expect(fs.existsSync(first.directory)).toBe(true);
+
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    fs.utimesSync(first.directory, twoDaysAgo, twoDaysAgo);
+    write("src/shared.js", "export const label = (x) => `again:${x}`;\n");
+    await buildBrowserEntries(group(), cache);
     expect(fs.existsSync(first.directory)).toBe(false);
+    expect(fs.existsSync(rebuilt.directory)).toBe(true);
   });
 
   it("refuses an entry whose source lacks an export it declares", async () => {

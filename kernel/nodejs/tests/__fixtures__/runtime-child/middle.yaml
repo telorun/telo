@@ -1,0 +1,18 @@
+# A child that runs a grandchild, each writing its process id.
+kind: Telo.Application
+metadata: { name: Middle, version: 1.0.0 }
+imports: { App: ../../../../../modules/app, Children: ./lib }
+variables:
+  pidFile: { env: PID_FILE, type: string }
+  grandchildPidFile: { env: GRANDCHILD_PID_FILE, type: string }
+targets: [!ref holder, !ref grandchild]
+---
+kind: Children.PidHolder
+metadata: { name: holder }
+pidFile: !cel "variables.pidFile"
+---
+kind: App.Instance
+metadata: { name: grandchild }
+isolation: process
+source: ./pid-holder.yaml
+variables: { pidFile: !cel "variables.grandchildPidFile" }

@@ -1,5 +1,5 @@
 import type { InvokeContext, ResourceContext } from "@telorun/sdk";
-import { ERR_INVOKE_CANCELLED, InvokeError, createCancellationSource } from "@telorun/sdk";
+import { ERR_INVOKE_CANCELLED, InvokeError, createCancellationSource, ManualClock } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { create } from "../src/concat-controller.js";
 
@@ -66,7 +66,7 @@ describe("Stream.Concat", () => {
       (log) => recorded("0", ["a", "b"], log),
       (log) => recorded("1", ["c"], log),
     ]);
-    const invokeCtx = { cancellation: createCancellationSource().token };
+    const invokeCtx = { cancellation: createCancellationSource(new ManualClock(0)).token };
     const { output } = await instance.invoke({ context: { tag: "t" } }, invokeCtx);
     expect(log).toEqual([]);
 
@@ -118,7 +118,7 @@ describe("Stream.Concat", () => {
       (log) => recorded("0", ["a"], log, { hang: true }),
       (log) => recorded("1", ["b"], log),
     ]);
-    const cancellation = createCancellationSource();
+    const cancellation = createCancellationSource(new ManualClock(0));
     const { output } = await instance.invoke({}, { cancellation: cancellation.token });
     const iterator = output[Symbol.asyncIterator]();
 

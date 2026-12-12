@@ -2,6 +2,7 @@ import {
   ERR_INVOKE_CANCELLED,
   celDurationFromNanos,
   createCancellationSource,
+  ManualClock,
   type OpenZoneAttributes,
   type ResourceContext,
 } from "@telorun/sdk";
@@ -33,7 +34,7 @@ describe("Watch.Wait", () => {
       { metadata: { name: "wait" }, store, maxTimeout: THIRTY_SECONDS },
       context(),
     );
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
 
     const waiting = wait.invoke(
       { topic: "plan", after: 0, timeout: THIRTY_SECONDS },

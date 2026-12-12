@@ -4,10 +4,10 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildCelEnvironment, compileExpression } from "@telorun/templating";
-import { celTimestampFromMillis, type CelTimestamp } from "@telorun/sdk";
+import { celTimestampFromMillis, ManualClock, type CelTimestamp } from "@telorun/sdk";
 import { EvaluationContext } from "../src/evaluation-context.js";
 import { Kernel } from "../src/kernel.js";
-import { clockOf } from "../src/kernel-clock.js";
+import { clockOf, kernelClock } from "../src/kernel-clock.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 import { KernelRuntimeSeam } from "../src/runtime-seam.js";
 
@@ -64,10 +64,15 @@ interface Reading {
   startSeen: string | null;
 }
 
-type Probe = { provide(): Promise<Reading> | Reading; deadline(ms: number): Promise<number> };
+type Probe = {
+  provide(): Promise<Reading> | Reading;
+  clockReading(): { clockMillis: number; nowMillis: number };
+  timer(ms: number): () => boolean;
+  deadline(how: "at" | "after", ms: number, minted: boolean): () => boolean;
+};
 
-async function bootKernel(appPath: string, env: Record<string, string>): Promise<Kernel> {
-  const kernel = new Kernel({ sources: [new LocalFileSource()], env });
+async function bootKernel(appPath: string, env: Record<string, string>, clock?: ManualClock): Promise<Kernel> {
+  const kernel = new Kernel({ sources: [new LocalFileSource()], env, clock });
   await kernel.load(appPath);
   await kernel.boot();
   return kernel;
@@ -99,7 +104,7 @@ describe("one resource's expansion", () => {
     const env = buildCelEnvironment();
     const ctx = new EvaluationContext("test", {}, async () => null, new Set(), async () => {});
     let reads = 0;
-    ctx.clock = { offsetMs: 0, now: () => celTimestampFromMillis(START_MS + 1000 * reads++) as CelTimestamp };
+    ctx.clock = { ...kernelClock(0), now: () => celTimestampFromMillis(START_MS + 1000 * reads++) as CelTimestamp };
     const value = () => ({ a: compileExpression("clock.now", env), b: compileExpression("clock.now", env) });
     for (const paths of [["**"], ["a", "b"]]) {
       const first = ctx.expandPaths(value(), paths);
@@ -162,10 +167,38 @@ describe("the clock a kernel reads", () => {
     await parent.teardown();
   }, 60_000);
 
-  it("is the one a deadline a controller arms with cancelAt is read on", async () => {
-    const kernel = await bootKernel(await writeApp("one"), { TELO_HOST_CLOCK_START: START });
-    // Read on the host's clock, an instant in 2026-03 has long passed and would trip at once.
-    expect(await probe(kernel).deadline(300)).toBeGreaterThanOrEqual(250);
+  it.each([
+    ["at", true],
+    ["after", true],
+    ["at", false],
+    ["after", false],
+  ] as const)("is the one a deadline armed with cancel%s runs on (minted by the context: %s)", async (how, minted) => {
+    // Shifted to an instant long past: read on the host's real time, the deadline would trip at once.
+    const clock = new ManualClock(Date.parse("2031-01-01T00:00:00Z"));
+    const kernel = await bootKernel(await writeApp("one"), { TELO_HOST_CLOCK_START: START }, clock);
+    const tripped = probe(kernel).deadline(how, 300, minted);
+    clock.advance(299);
+    expect(tripped()).toBe(false);
+    clock.advance(1);
+    expect(tripped()).toBe(true);
+    await kernel.teardown();
+  }, 30_000);
+
+  it("is ctx.clock, which reads the instant ctx.now() reads", async () => {
+    const clock = new ManualClock(Date.parse("2031-01-01T00:00:00Z"));
+    const kernel = await bootKernel(await writeApp("one"), { TELO_HOST_CLOCK_START: START }, clock);
+    expect(probe(kernel).clockReading()).toEqual({ clockMillis: START_MS, nowMillis: START_MS });
+    await kernel.teardown();
+  }, 30_000);
+
+  it("arms a controller's timer on ctx.clock", async () => {
+    const clock = new ManualClock(Date.parse("2031-01-01T00:00:00Z"));
+    const kernel = await bootKernel(await writeApp("one"), {}, clock);
+    const fired = probe(kernel).timer(1000);
+    clock.advance(999);
+    expect(fired()).toBe(false);
+    clock.advance(1);
+    expect(fired()).toBe(true);
     await kernel.teardown();
   }, 30_000);
 });

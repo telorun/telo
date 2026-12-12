@@ -5,19 +5,17 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LoadedGraph } from "@telorun/analyzer";
 import {
   computeAnalysisSignature,
-  readAnalysisStamp,
+  hasAnalysisStamp,
   writeAnalysisStamp,
 } from "../src/manifest-sources/analysis-stamp.js";
 
 /**
- * One stamp per entry.
+ * One verdict per signature, a content entry of the shared cache.
  *
- * The single-file layout this replaced was per-app only because every app used to
- * get its own `.telo` beside its manifest. Once the cache root is shared across a
- * workspace, one file means each app overwrites the last — A stamps, B misses and
- * overwrites, forever. That is a permanent 100% miss that reports nothing and
- * simply makes every boot slower, so the alternation below is the regression it
- * exists to catch.
+ * A layout holding one verdict per file location loses verdicts whenever two
+ * kernels sharing a cache root record different ones there — A stamps, B misses
+ * and overwrites, forever: a permanent 100% miss that reports nothing and simply
+ * makes every boot slower. Named by the signature, verdicts sit side by side.
  */
 
 let analysisDir: string;
@@ -34,37 +32,22 @@ afterEach(async () => {
 });
 
 describe("analysis stamp", () => {
-  it("keeps one entry's verdict when another entry stamps", async () => {
-    const a = "file:///ws/a/telo.yaml";
-    const b = "file:///ws/b/telo.yaml";
+  it("keeps one verdict when another is recorded", async () => {
+    await writeAnalysisStamp("sig-a", analysisDir);
+    await writeAnalysisStamp("sig-b", analysisDir);
 
-    await writeAnalysisStamp(a, "sig-a", analysisDir);
-    await writeAnalysisStamp(b, "sig-b", analysisDir);
-
-    expect((await readAnalysisStamp(a, analysisDir))?.signature).toBe("sig-a");
-    expect((await readAnalysisStamp(b, analysisDir))?.signature).toBe("sig-b");
-    expect(await fs.readdir(analysisDir)).toHaveLength(2);
+    expect(await hasAnalysisStamp("sig-a", analysisDir)).toBe(true);
+    expect(await hasAnalysisStamp("sig-b", analysisDir)).toBe(true);
+    expect((await fs.readdir(analysisDir)).sort()).toEqual(["sig-a", "sig-b"]);
   });
 
-  it("misses for an entry that has never been stamped", async () => {
-    await writeAnalysisStamp("file:///ws/a/telo.yaml", "sig-a", analysisDir);
+  it("misses a signature never recorded, whatever else the directory holds", async () => {
+    await writeAnalysisStamp("sig-a", analysisDir);
+    // An entry-keyed stamp of an earlier kernel, and the pre-workspace-anchor file.
+    await fs.writeFile(path.join(analysisDir, "0123abcd.json"), JSON.stringify({ version: 1, signature: "sig-b" }));
+    await fs.writeFile(path.join(path.dirname(analysisDir), ".validated.json"), JSON.stringify({ version: 1, signature: "sig-b" }));
 
-    expect(await readAnalysisStamp("file:///ws/other/telo.yaml", analysisDir)).toBeUndefined();
-  });
-
-  it("separates two manifests sitting in one directory", async () => {
-    // Keyed by entry URL, not by its directory: an app and its test harness are
-    // two entries with two verdicts, and a shared root makes the directory a far
-    // weaker discriminator than it was.
-    await writeAnalysisStamp("file:///ws/app.telo.yaml", "sig-app", analysisDir);
-    await writeAnalysisStamp("file:///ws/suite.telo.yaml", "sig-suite", analysisDir);
-
-    expect((await readAnalysisStamp("file:///ws/app.telo.yaml", analysisDir))?.signature).toBe(
-      "sig-app",
-    );
-    expect((await readAnalysisStamp("file:///ws/suite.telo.yaml", analysisDir))?.signature).toBe(
-      "sig-suite",
-    );
+    expect(await hasAnalysisStamp("sig-b", analysisDir)).toBe(false);
   });
 
   describe("a packaged application's signature", () => {
@@ -162,17 +145,5 @@ describe("analysis stamp", () => {
     expect(computeAnalysisSignature(withChild("kind: Telo.Application\n"))).not.toBe(
       computeAnalysisSignature(withChild("kind: Telo.Application\n# a variable renamed\n")),
     );
-  });
-
-  it("reads nothing from a pre-workspace-anchor stamp file", async () => {
-    // The old layout is a FILE where this one wants a directory, so neither
-    // version of the kernel can misread the other's — no migration needed.
-    await fs.mkdir(path.dirname(analysisDir), { recursive: true });
-    await fs.writeFile(
-      path.join(path.dirname(analysisDir), ".validated.json"),
-      JSON.stringify({ version: 1, signature: "stale" }),
-    );
-
-    expect(await readAnalysisStamp("file:///ws/a/telo.yaml", analysisDir)).toBeUndefined();
   });
 });

@@ -11,6 +11,7 @@ import { fetchOrThrow } from "@telorun/sdk";
 import { createHash } from "crypto";
 
 import type { PayloadFile } from "../bundle/files-integrity.js";
+import { encodeCachePathSegment } from "../cache-path-segment.js";
 import { assertPublicEgress } from "./egress-guard.js";
 import type {
   PayloadLayer,
@@ -104,14 +105,20 @@ export class HttpTransport implements Transport {
     }
     const pathname = normalizePathname(url, parsed);
 
-    // `url` subtree, query-hash suffix on collision. No version segment: a URL
-    // addresses exactly one file, and the version it declares lives inside
-    // bytes the cache maps paths without.
+    // `url` subtree, query-hash suffix on collision, every segment encoded as
+    // written. No version segment: a URL addresses exactly one file, and the
+    // version it declares lives inside bytes the cache maps paths without.
     const cleanPath = pathname.startsWith("/") ? pathname.slice(1) : pathname;
-    const segments = disambiguatePath(cleanPath, parsed.search, parsed.hash).split("/");
-    const file = segments.pop();
-    if (!file) return null;
-    return { transport: "url", host: parsed.host, path: segments.join("/"), file };
+    const segments = disambiguatePath(cleanPath, parsed.search, parsed.hash)
+      .split("/")
+      .map(encodeCachePathSegment);
+    const file = segments.pop()!;
+    return {
+      transport: "url",
+      host: encodeCachePathSegment(parsed.host),
+      path: segments.join("/"),
+      file,
+    };
   }
 
   async listVersions(): Promise<string[] | null> {

@@ -132,6 +132,7 @@ async function replaceWith(tmp: string, file: string, content: string): Promise<
     } catch (err) {
       if (!isReplaceContention(err) || attempt >= REPLACE_ATTEMPTS) throw err;
       if (await holds(file, content)) return;
+      // Real time: waits out another process's hold on the file.
       await new Promise((resolve) => setTimeout(resolve, REPLACE_BACKOFF_MS * attempt));
     }
   }

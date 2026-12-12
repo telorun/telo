@@ -1,4 +1,4 @@
-import { celTimestampFromMillis, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
+import { celTimestampFromMillis, ManualClock, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { Journal } from "../src/journal.js";
 import type { JournalStore } from "../src/journal-store-contract.js";
@@ -39,7 +39,7 @@ describe("JournalReader", () => {
     const writer = await journal.claim("live");
     await writer.append({ n: 1 });
 
-    const reader = await journal.open("live", 0, NEVER_CANCELLED);
+    const reader = await journal.open("live", 0, NEVER_CANCELLED, new ManualClock(0));
     expect(await reader.next()).toEqual({ value: { id: 1, data: { n: 1 } }, done: false });
     // Caught up on a live key: this next() is waiting on the store.
     const pending = reader.next();

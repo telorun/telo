@@ -1,9 +1,9 @@
 //! Twins `../../nodejs/src/oci-endpoint.ts`.
 //!
-//! One difference from Node, stated rather than hidden: a **loopback** registry
-//! (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`) is spoken to over plain HTTP, the rule Docker
-//! applies to local registries. Every other registry is HTTPS only; a mirror's scheme is
-//! the one its endpoint names.
+//! A **loopback** registry (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`) is spoken to over
+//! plain HTTP, the rule Docker applies to local registries. Every other registry is HTTPS only; a
+//! mirror's scheme is the one its endpoint names. `../../vectors.json` holds the scheme and
+//! redirect rows both languages answer.
 
 use std::net::IpAddr;
 
@@ -26,6 +26,22 @@ impl OciEndpoint {
     pub fn direct(registry: &str) -> Self {
         let scheme = if is_loopback_host(registry) { "http" } else { "https" };
         Self { origin: format!("{scheme}://{registry}"), prefix: None, namespace: None }
+    }
+
+    /// Whether a redirect from a request to `registry` through this endpoint may lead to `next`
+    /// (absolute): to HTTPS, or to plain HTTP on a loopback host or from a mirror named over plain HTTP.
+    pub(crate) fn permits_redirect(&self, registry: &str, next: &str) -> bool {
+        let (scheme, rest) = next.split_once("://").unwrap_or(("", next));
+        if scheme.eq_ignore_ascii_case("https") {
+            return true;
+        }
+        if !scheme.eq_ignore_ascii_case("http") {
+            return false;
+        }
+        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+        let mirror_over_http = *self != OciEndpoint::direct(registry) && self.origin.starts_with("http://");
+        mirror_over_http || is_loopback_host(host)
     }
 
     /// How failure text names the endpoint: its origin, with the prefix.
@@ -114,14 +130,38 @@ pub(crate) fn is_loopback_host(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
+
+    fn vectors() -> Value {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../vectors.json");
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+    }
+
+    fn text<'a>(row: &'a Value, key: &str) -> &'a str {
+        row[key].as_str().unwrap()
+    }
 
     #[test]
-    fn speaks_plain_http_to_loopback_registries_only() {
-        for host in ["localhost:5000", "127.0.0.1:5000", "[::1]:5000", "127.1.2.3", "registry.localhost:5000", "Registry.localhost."] {
-            assert!(OciEndpoint::direct(host).origin.starts_with("http://"), "{host}");
+    fn selects_the_scheme_the_vectors_name() {
+        for row in vectors()["schemes"].as_array().unwrap() {
+            assert_eq!(OciEndpoint::direct(text(row, "registry")).origin, text(row, "origin"), "{row}");
         }
-        for host in ["ghcr.io", "10.0.0.1:5000", "localhost.example.com"] {
-            assert!(OciEndpoint::direct(host).origin.starts_with("https://"), "{host}");
+    }
+
+    #[test]
+    fn follows_the_redirects_the_vectors_name() {
+        for row in vectors()["redirects"].as_array().unwrap() {
+            let registry = text(row, "registry");
+            let endpoint = match row["mirror"].as_str() {
+                Some(origin) => OciEndpoint {
+                    origin: origin.to_string(),
+                    prefix: None,
+                    namespace: Some(registry.to_string()),
+                },
+                None => OciEndpoint::direct(registry),
+            };
+            let followed = endpoint.permits_redirect(registry, text(row, "location"));
+            assert_eq!(followed, row["followed"].as_bool().unwrap(), "{}", text(row, "id"));
         }
     }
 }

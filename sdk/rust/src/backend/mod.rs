@@ -22,5 +22,8 @@ pub mod napi;
 #[cfg(feature = "native")]
 pub mod native;
 
+#[cfg(feature = "native")]
+pub mod native_clock;
+
 #[cfg(any(feature = "napi", feature = "native"))]
 mod off_meter;

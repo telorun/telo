@@ -1,14 +1,16 @@
 //! Fetching, extracting and writing a file a module's `sources:` block stages, on
 //! first use. Mirrors `../../../nodejs/src/bundle/source-staging.ts`: a file is
-//! written only once its bytes and execute bit match the pin, and concurrent
-//! kernels serialize per archive URL under the module's `.telo/cache/staging` and
-//! re-check before fetching. Staging every entry of a module (`telo release
-//! stage`) is the Node CLI's, which this runtime does not carry.
+//! written only once its bytes and execute bit match the pin, under a name of this
+//! process's own renamed into place, so a reader sees the old file or the staged
+//! one and never a partial write. No process locks the module directory: two
+//! staging one file at once each write the same bytes. Staging every entry of a
+//! module (`telo release stage`) is the Node CLI's, which this runtime does not
+//! carry.
 
 use std::fs;
 use std::io::{ErrorKind, Read};
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::path::Path;
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use telo_analyzer::source_entries::{
@@ -20,7 +22,7 @@ use crate::bundle::files_integrity::PayloadFile;
 use crate::bundle::source_mirror::SourceMirror;
 use crate::bundle::staged_entry::{check_staged_entry, StagedEntryState};
 use crate::bundle::tar::read_tar_gz_bounded;
-use crate::directory_lock::{with_directory_lock, LockError};
+use crate::cache_entries::temporary_name;
 use telorun_oci_client::{assert_public_egress, localhost_agent, resolve_location};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -40,27 +42,21 @@ pub enum StagingError {
     /// or execute bit differ from the pin.
     #[error("{0}")]
     Content(String),
-    /// Anything else: a lock that could not be taken, a write that failed, a
-    /// path that would stage outside the module.
+    /// Anything else: a write that failed, a path that would stage outside the
+    /// module.
     #[error("{0}")]
     Failed(String),
 }
 
 impl StagingError {
     /// The clause after "the file is staged by source 'x'", saying which kind of
-    /// failure it was, so a lock or a write is never read as a bad pin.
+    /// failure it was, so a failed write is never read as a bad pin.
     pub fn describe(&self) -> String {
         match self {
             StagingError::Fetch(detail) => format!("and its archive could not be fetched: {detail}"),
             StagingError::Content(detail) => format!("but its archive does not hold the pinned file: {detail}"),
             StagingError::Failed(detail) => format!("and staging it failed: {detail}"),
         }
-    }
-}
-
-impl From<LockError> for StagingError {
-    fn from(err: LockError) -> Self {
-        StagingError::Failed(err.to_string())
     }
 }
 
@@ -221,8 +217,7 @@ fn replace_entry(abs: &Path, write: impl FnOnce(&Path) -> std::io::Result<()>) -
     if let Some(parent) = abs.parent() {
         fs::create_dir_all(parent).map_err(io_failed)?;
     }
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_nanos());
-    let temp = PathBuf::from(format!("{}.{}.{nanos}.tmp", abs.display(), std::process::id()));
+    let temp = temporary_name(abs);
     let written = write(&temp).and_then(|()| fs::rename(&temp, abs));
     if let Err(err) = written {
         let _ = fs::remove_file(&temp);
@@ -308,8 +303,7 @@ fn stage_link_entry(dir: &Path, path: &str, target: &str) -> Result<(), StagingE
 /// Bring one staged entry to its pin, staging it when it is missing or no longer
 /// matches — following a link through its source to the file it leads to, and
 /// creating the links on the way. An unpinned entry is returned as it is, never
-/// staged. Concurrent callers serialize per archive URL, so an archive is fetched
-/// once while entries from different archives stage side by side.
+/// staged.
 pub fn ensure_staged_entry(
     dir: &Path,
     source: &ModuleSource,
@@ -361,18 +355,13 @@ fn ensure_staged_entry_through(
     let url = resolve_source_url(source, upstream);
     let mirror = mirror()?;
 
-    // Under the module's own `.telo/`, which every checkout ignores.
-    let lock = dir.join(".telo").join("cache").join("staging").join(&sha256_hex(url.as_bytes())[..16]);
-    with_directory_lock(&lock, "staged file", || {
-        if check_staged_entry(dir, source, file).map_err(io_failed)? != StagedEntryState::Match {
-            eprintln!("telo: staging '{path}' of the module at {} from {url}", dir.display());
-            stage_file_entry(dir, path, &url, source, member, pin, mirror.as_ref())?;
-        }
-        for (path, target) in links.iter().rev() {
-            stage_link_entry(dir, path, target)?;
-        }
-        Ok::<(), StagingError>(())
-    })?;
+    if check_staged_entry(dir, source, file).map_err(io_failed)? != StagedEntryState::Match {
+        eprintln!("telo: staging '{path}' of the module at {} from {url}", dir.display());
+        stage_file_entry(dir, path, &url, source, member, pin, mirror.as_ref())?;
+    }
+    for (path, target) in links.iter().rev() {
+        stage_link_entry(dir, path, target)?;
+    }
     Ok(EnsuredEntryState::Match)
 }
 

@@ -1,5 +1,11 @@
 import type { HandedDatagram } from "@telorun/sdk";
-import { HeldListenerTable, type HeldConnection, type KernelListeners, type SendDatagram } from "./held-listeners.js";
+import {
+  HeldListenerTable,
+  type HeldConnection,
+  type HeldSocket,
+  type KernelListeners,
+  type SendDatagram,
+} from "./held-listeners.js";
 
 /** One connection a host admitted. */
 export type HostConnection = HeldConnection;
@@ -102,6 +108,11 @@ export class HostListeners {
 /** Attaches a kernel; the first attached while none owns the set owns it. */
 export function attachListeners(listeners: HostListeners, kernelId: string): KernelListeners {
   return tableOf(listeners).attach(kernelId);
+}
+
+/** The host's held sockets, as a child application is told of them. */
+export function heldHostSockets(listeners: HostListeners): HeldSocket[] {
+  return tableOf(listeners).held();
 }
 
 function tableOf(listeners: HostListeners): HeldListenerTable {

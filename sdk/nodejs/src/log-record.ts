@@ -100,6 +100,7 @@ const NANOS_PER_SECOND = BigInt(1_000_000_000);
  */
 const ORIGIN_NANOS = BigInt(Math.round(performance.timeOrigin * 1e6));
 
+/** Real time, never a kernel's clock: log records and spans line up with the outside world. */
 export function nowUnixNano(): bigint {
   return ORIGIN_NANOS + BigInt(Math.round(performance.now() * 1e6));
 }

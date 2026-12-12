@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createCancellationSource, type ResourceContext } from "@telorun/sdk";
+import { createCancellationSource, ManualClock, type ResourceContext } from "@telorun/sdk";
 import { McpHttpClient } from "../src/http-client-controller.js";
 
 const URL = "http://mcp.example.com/mcp";
@@ -89,7 +89,7 @@ describe("Mcp.HttpClient retry", () => {
 
   it("stops waiting between attempts when the invocation is cancelled", async () => {
     fetchMock.mockImplementation(async () => reset());
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const slow = clientWith({ ...RETRY, initialDelay: 60_000 });
     const pending = slow.invoke(call, { cancellation: source.token } as never);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));

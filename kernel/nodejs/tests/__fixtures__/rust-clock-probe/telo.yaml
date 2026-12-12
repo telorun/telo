@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata: { name: Acme, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: ClockProbe }
+capability: Telo.Invocable
+controllers: [pkg:cargo/rust-clock-probe?local_path=./rust]
+schema: { type: object, additionalProperties: false }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { arm: { type: integer } }, additionalProperties: false }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { fired: { type: boolean } }, required: [fired], additionalProperties: false }
+---
+kind: Self.ClockProbe
+metadata: { name: probe }

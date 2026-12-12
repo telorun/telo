@@ -1,0 +1,4 @@
+units:
+  kernel: Added
+body: "An embedding host serves isolation: process by passing KernelOptions.childCommand
+  and calling runChildProcess when TELO_CHILD_LINK_ADDRESS is set."

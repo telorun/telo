@@ -14,9 +14,10 @@ import {
   severityText,
   SEVERITY,
   SLOG_OFFSET,
+  ManualClock,
   type LogRecord,
 } from "@telorun/sdk";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   compileRedactionPolicy,
   ConsoleSink,
@@ -149,7 +150,7 @@ describe("vector 4 — span id salting", () => {
 describe("vector 5 — threshold gating", () => {
   function pipelineAt(level: number) {
     const fallback = collector();
-    const pipeline = new LoggingPipeline({ fallbackStream: { write: fallback.stream.write } as never });
+    const pipeline = new LoggingPipeline({ fallbackStream: { write: fallback.stream.write } as never, clock: new ManualClock(0) });
     const sink = collector();
     pipeline.attach(
       new ConsoleSink({
@@ -276,24 +277,22 @@ describe("vector 6 — redaction", () => {
 });
 
 describe("vector 7 — drop accounting", () => {
-  afterEach(() => vi.useRealTimers());
-
   it("counts drops and emits exactly one warn on recovery", () => {
-    vi.useFakeTimers();
+    const clock = new ManualClock(0);
     const reports: unknown[] = [];
-    const drops = new DropRegistry((report) => reports.push(report));
+    const drops = new DropRegistry(clock, (report) => reports.push(report));
 
     for (let i = 0; i < 5; i += 1) drops.record("audit", "buffer_full");
     expect(reports).toHaveLength(0);
 
-    vi.advanceTimersByTime(1500);
+    clock.advance(1500);
 
     expect(reports).toHaveLength(1);
     expect(reports[0]).toMatchObject({ sinkId: "audit", cause: "buffer_full", count: 5, total: 5 });
   });
 
   it("keeps a monotonic lifetime total", () => {
-    const drops = new DropRegistry(() => {});
+    const drops = new DropRegistry(new ManualClock(0), () => {});
     drops.record("audit", "sink_error", 3);
     drops.record("audit", "sink_error", 2);
     expect(drops.total("audit", "sink_error")).toBe(5);
@@ -301,16 +300,16 @@ describe("vector 7 — drop accounting", () => {
   });
 
   it("counts a drop caused by emitting the recovery warning itself", () => {
-    vi.useFakeTimers();
+    const clock = new ManualClock(0);
     // Regression: the reporting guard used to early-return from record()
     // entirely, so a drop produced while the recovery warning was in flight was
     // never counted — the exact silent loss this class forbids.
-    const drops: DropRegistry = new DropRegistry(() => {
+    const drops: DropRegistry = new DropRegistry(clock, () => {
       // The warning emission itself drops one more record.
       drops.record("audit", "sink_error");
     });
     drops.record("audit", "sink_error");
-    vi.advanceTimersByTime(1500);
+    clock.advance(1500);
     // Original drop + the one from the recovery path.
     expect(drops.total("audit", "sink_error")).toBe(2);
     drops.dispose();
@@ -383,7 +382,7 @@ describe("vector 15 — encoding auto resolves per sink destination", () => {
 describe("vector 16 — per-sink level", () => {
   it("creates the record once and offers it to each sink's own level", () => {
     const consoleOut = collector();
-    const pipeline = new LoggingPipeline({ fallbackStream: { write: () => {} } });
+    const pipeline = new LoggingPipeline({ fallbackStream: { write: () => {} }, clock: new ManualClock(0) });
     const dir = mkdtempSync(join(tmpdir(), "telo-log-"));
     const file = join(dir, "audit.jsonl");
 
@@ -402,6 +401,7 @@ describe("vector 16 — per-sink level", () => {
       level: SEVERITY.debug,
       destination: file,
       onDrop: () => {},
+      clock: new ManualClock(0),
     });
     pipeline.attach(fileSink);
 
@@ -420,9 +420,9 @@ describe("vector 17 — fatal flush tiering", () => {
   it("is durable on a file sink by the time log() returns, and never exits", () => {
     const dir = mkdtempSync(join(tmpdir(), "telo-log-"));
     const file = join(dir, "fatal.jsonl");
-    const pipeline = new LoggingPipeline({ fallbackStream: { write: () => {} } });
+    const pipeline = new LoggingPipeline({ fallbackStream: { write: () => {} }, clock: new ManualClock(0) });
     pipeline.attach(
-      new FileSink({ sinkId: "audit", level: SEVERITY.trace, destination: file, onDrop: () => {} }),
+      new FileSink({ sinkId: "audit", level: SEVERITY.trace, destination: file, onDrop: () => {}, clock: new ManualClock(0) }),
     );
 
     const log = pipeline.createLogger({ threshold: SEVERITY.trace, redaction: compileRedactionPolicy({}) });
@@ -432,6 +432,26 @@ describe("vector 17 — fatal flush tiering", () => {
     // because severity never implies control flow (D5).
     expect(readFileSync(file, "utf8")).toContain('"msg":"going down"');
 
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("file sink flush interval", () => {
+  it("writes what it buffered each time its clock passes the interval", () => {
+    const dir = mkdtempSync(join(tmpdir(), "telo-log-"));
+    const file = join(dir, "audit.jsonl");
+    const clock = new ManualClock(0);
+    const sink = new FileSink({ sinkId: "audit", level: SEVERITY.trace, destination: file, onDrop: () => {}, clock });
+    sink.write(baseRecord({ message: "first" }));
+    clock.advance(1000);
+    sink.write(baseRecord({ message: "second" }));
+    clock.advance(1000);
+
+    expect(readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).msg)).toEqual([
+      "first",
+      "second",
+    ]);
+    void sink.close();
     rmSync(dir, { recursive: true, force: true });
   });
 });
@@ -545,7 +565,7 @@ describe("§6.3 — limits are applied by bounded iteration", () => {
 describe("§8.3 — child loggers", () => {
   it("merges bound attributes with record attributes winning", () => {
     const sink = collector();
-    const pipeline = new LoggingPipeline({ fallbackStream: { write: () => {} } });
+    const pipeline = new LoggingPipeline({ fallbackStream: { write: () => {} }, clock: new ManualClock(0) });
     pipeline.attach(
       new ConsoleSink({
         sinkId: "console",
@@ -573,6 +593,7 @@ describe("§8.4 — logging never breaks the application", () => {
     const fallback: string[] = [];
     const pipeline = new LoggingPipeline({
       fallbackStream: { write: (chunk: string) => void fallback.push(chunk) },
+      clock: new ManualClock(0),
     });
     pipeline.attach({
       sinkId: "broken",

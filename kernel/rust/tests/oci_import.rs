@@ -1,12 +1,14 @@
-//! A pinned `oci://` import resolved by the kernel from the workspace manifest
-//! cache, the location both kernels share.
+//! An `oci://` import resolved by the kernel: from its published layers, and from the
+//! workspace manifest cache both kernels share.
 
 mod support;
 
 use std::fs;
 
+use sha2::{Digest, Sha256};
 use support::{regular, tar_gz, Layer, TestRegistry, LEGACY_LAYER};
 use telo_analyzer::sources::integrity::sha256_base64url;
+use telo_kernel::bundle::files_integrity::compute_files_integrity;
 use telo_kernel::Kernel;
 
 const EMBEDDING_LIBRARY: &str = "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n";
@@ -66,35 +68,46 @@ fn refuses_an_embed_of_a_module_published_without_layers() {
     assert_eq!(err.code, "ERR_MODULE_FILES_UNAVAILABLE", "{err}");
 }
 
+/// A tag-pinned import boots with no request from a cache laid out as
+/// `kernel/cache-layout-conformance/vectors.json` places it — the layout `telo install`
+/// of either kernel leaves: the tag reached only through its index entry, the copy under
+/// the OCI manifest digest, the module's files in the tree both kernels name.
 #[test]
-fn resolves_a_pinned_import_from_the_workspace_manifest_cache_with_no_network() {
+fn boots_a_tag_pinned_import_from_a_warmed_cache_with_no_network() {
+    let hex = |bytes: &[u8]| -> String { Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect() };
     let workspace = tempfile::tempdir().unwrap();
     fs::write(workspace.path().join("telo-workspace.yaml"), "modules: []\n").unwrap();
     // A registry that holds nothing: any request reaching it is a cache miss.
     let registry = TestRegistry::start(false);
-    let library = "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n";
-    let cached = workspace
-        .path()
-        .join(".telo/cache/manifests/oci")
-        .join(registry.host())
-        .join("acme/lib/1.0.0/telo.yaml");
-    fs::create_dir_all(cached.parent().unwrap()).unwrap();
-    fs::write(&cached, library).unwrap();
+    let notice = vec![regular("NOTICE.txt", b"MIT\n")];
+    let blob = format!("sha256:{}", hex(b"the common layer's tar.gz"));
+    let manifest = format!(
+        "{EMBEDDING_LIBRARY}layers: [{{ role: common, blob: \"{blob}\", integrity: \"{}\" }}]\n{EMBEDDING_DEFINITION}",
+        compute_files_integrity(&notice)
+    );
+    let oci_digest = hex(b"the OCI manifest the tag reached");
+    let repo = format!("oci://{}/acme/lib", registry.host());
+    let pinned = format!("{repo}@1.0.0#sha256-{}", sha256_base64url(manifest.as_bytes()));
+
+    let manifests = workspace.path().join(".telo/cache/manifests");
+    let name = format!("{repo}@1.0.0");
+    let entry = manifests.join("index").join(format!("{}.json", &hex(name.as_bytes())[..32]));
+    fs::create_dir_all(entry.parent().unwrap()).unwrap();
+    fs::write(&entry, format!("{{\"name\":\"{name}\",\"digest\":\"sha256:{oci_digest}\"}}\n")).unwrap();
+    let module = manifests.join("oci").join(registry.host().replace(':', "%3A")).join("acme/lib");
+    let copy = module.join(format!("sha256-{oci_digest}/telo.yaml"));
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
+    fs::write(&copy, &manifest).unwrap();
+    let tree = module.join("1.0.0/.trees").join(&hex(format!("{pinned}\n{blob}").as_bytes())[..32]);
+    fs::create_dir_all(&tree).unwrap();
+    fs::write(tree.join("NOTICE.txt"), "MIT\n").unwrap();
+
     let app_dir = workspace.path().join("apps/app");
     fs::create_dir_all(&app_dir).unwrap();
-    let app = app_dir.join("telo.yaml");
-    fs::write(
-        &app,
-        format!(
-            "kind: Telo.Application\nmetadata:\n  name: App\nimports:\n  Lib: oci://{}/acme/lib@1.0.0#sha256-{}\n",
-            registry.host(),
-            sha256_base64url(library.as_bytes())
-        ),
-    )
-    .unwrap();
+    let app = app_importing(&app_dir, &pinned);
 
     let mut kernel = Kernel::new();
-    kernel.load(app.to_str().unwrap()).expect("the cached import resolves");
+    kernel.load(app.to_str().unwrap()).expect("the warmed import resolves");
 
     assert!(registry.requests().is_empty(), "{:?}", registry.requests());
 }

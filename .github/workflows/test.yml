@@ -930,6 +930,7 @@ jobs:
       - name: Build for Node.js
         run: pnpm --filter "@telorun/cli..." run build
 
+      # Each test in a process of its own, eight at once, so a test holding its thread stalls no other.
       - name: Run tests (node)
         if: needs.select.outputs.mode != 'none'
         shell: bash
@@ -937,6 +938,7 @@ jobs:
           SUITE_ARGS: ${{ needs.select.outputs.args }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$SUITE_ARGS")
+          args+=(--isolation process --concurrency 8)
           pnpm run test:node "${args[@]}"
 
       # Smoke-test loading a manifest from an HTTP URL using the branch's

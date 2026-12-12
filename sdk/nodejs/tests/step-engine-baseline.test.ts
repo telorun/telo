@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ManualClock,
   StepEngine,
   type DurableBaseline,
   type DurableBody,
@@ -12,6 +13,7 @@ import {
 /** Expressions are written as functions of the CEL scope, evaluated in place. */
 function context(): StepEngineContext {
   return {
+    clock: new ManualClock(0),
     expandValue: (value: unknown, scope: unknown) =>
       typeof value === "function" ? (value as (s: unknown) => unknown)(scope) : value,
   } as unknown as StepEngineContext;

@@ -3150,6 +3150,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust-clock-probe"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "telorun-sdk",
+]
+
+[[package]]
 name = "rust-functions"
 version = "0.0.0"
 dependencies = [
@@ -3842,7 +3850,9 @@ dependencies = [
 name = "telo-kernel"
 version = "0.144.0"
 dependencies = [
+ "filetime",
  "flate2",
+ "indexmap",
  "libloading 0.8.9",
  "serde_json",
  "sha2 0.10.9",
@@ -3859,6 +3869,7 @@ dependencies = [
  "tempfile",
  "thiserror 1.0.69",
  "ureq",
+ "url",
 ]
 
 [[package]]

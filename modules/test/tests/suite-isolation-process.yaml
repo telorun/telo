@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata:
+  name: SuiteIsolationProcess
+  version: 1.0.0
+  description: A suite whose isolation is `process` runs its tests in a process that carries this process's mark exactly when that is `false`.
+imports: { Test: .., Probe: ../../assert/tests/__fixtures__/isolation-probe }
+targets:
+  - !ref run
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["__fixtures__/isolation/*.yaml"]
+exclude: []
+isolation: process
+env: { EXPECT_MARKED: "false" }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - { name: mark, invoke: { kind: Probe.Mark } }
+  - name: suite
+    invoke: !ref suite

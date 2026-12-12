@@ -1,0 +1,175 @@
+# Children a runtime-seam test runs in a process of their own, each doing what
+# an in-process child could not survive or a parent must outlive.
+kind: Telo.Library
+metadata: { name: Children, version: 1.0.0 }
+exports:
+  kinds: [BusyWait, Crash, Stubborn, PidHolder, TcpEcho, UdpEcho, PrintWatchGeneration, RunChild, ServiceChild, RequestChild, OrphanHolder, OrphanFlood, WriteOutput, CheckThenHold, ClockProbe, RelayChild]
+---
+kind: Telo.Definition
+metadata: { name: BusyWait }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#busyWait]
+schema:
+  type: object
+  additionalProperties: false
+  required: [marker]
+  properties: { marker: { type: string, x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: Crash }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#crash]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Stubborn }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#stubborn]
+schema:
+  type: object
+  additionalProperties: false
+  required: [teardownFile]
+  properties: { teardownFile: { type: string, x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: PidHolder }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#pidHolder]
+schema:
+  type: object
+  additionalProperties: false
+  required: [pidFile]
+  properties:
+    pidFile: { type: string, x-telo-eval: compile }
+    spin: { type: boolean, x-telo-eval: compile }
+---
+kind: Telo.Definition
+metadata: { name: TcpEcho }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#tcpEcho]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, transport: tcp, protocol: acme-echo }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: UdpEcho }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#udpEcho]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    listen:
+      x-telo-type: { name: Telo.ListenAddress, transport: udp, protocol: acme-echo }
+      additionalProperties: false
+      required: [port]
+      properties: { address: { x-telo-eval: compile }, port: { x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: PrintWatchGeneration }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#printWatchGeneration]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: RunChild }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#runChild]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties: { source: { type: string }, isolation: { $ref: "telo://manifest#/$defs/RuntimeIsolation", x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: ServiceChild }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#serviceChild]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties: { source: { type: string }, isolation: { $ref: "telo://manifest#/$defs/RuntimeIsolation", x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: RequestChild }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#requestChild]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties: { source: { type: string }, isolation: { $ref: "telo://manifest#/$defs/RuntimeIsolation", x-telo-eval: compile } }
+---
+kind: Telo.Definition
+metadata: { name: OrphanHolder }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#orphanHolder]
+schema:
+  type: object
+  additionalProperties: false
+  required: [pidFile, orphanPidFile]
+  properties:
+    pidFile: { type: string, x-telo-eval: compile }
+    orphanPidFile: { type: string, x-telo-eval: compile }
+---
+kind: Telo.Definition
+metadata: { name: OrphanFlood }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#orphanFlood]
+schema:
+  type: object
+  additionalProperties: false
+  required: [pidFile, orphanPidFile, logFile]
+  properties:
+    pidFile: { type: string, x-telo-eval: compile }
+    orphanPidFile: { type: string, x-telo-eval: compile }
+    logFile: { type: string, x-telo-eval: compile }
+---
+kind: Telo.Definition
+metadata: { name: WriteOutput }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#writeOutput]
+schema:
+  type: object
+  additionalProperties: false
+  required: [pidFile, pieces, size]
+  properties:
+    pidFile: { type: string, x-telo-eval: compile }
+    pieces: { type: integer, x-telo-eval: compile }
+    size: { type: integer, x-telo-eval: compile }
+---
+kind: Telo.Definition
+metadata: { name: CheckThenHold }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#checkThenHold]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source, resultFile]
+  properties:
+    source: { type: string, x-telo-eval: compile }
+    resultFile: { type: string, x-telo-eval: compile }
+    isolation: { $ref: "telo://manifest#/$defs/RuntimeIsolation", x-telo-eval: compile }
+---
+kind: Telo.Definition
+metadata: { name: ClockProbe }
+capability: Telo.Service
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#clockProbe]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: RelayChild }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./nodejs/children.mjs#relayChild]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  properties: { source: { type: string }, isolation: { $ref: "telo://manifest#/$defs/RuntimeIsolation", x-telo-eval: compile } }

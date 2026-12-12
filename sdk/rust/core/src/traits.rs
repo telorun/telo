@@ -1,3 +1,6 @@
+use std::sync::Arc;
+
+use crate::clock::Clock;
 use crate::effect::{EffectChain, Inverse};
 use crate::error::ControllerError;
 use crate::host_listener::{ClaimedDatagramListener, ClaimedListener};
@@ -82,12 +85,16 @@ pub trait ResourceContext {
     /// it, and the Rust kernel, whose ABI (`abi=telo-3`) carries no session.
     fn kernel_instance_id(&self) -> Result<Option<String>>;
 
-    /// The current instant on the kernel's clock — the one `clock.now` reads, which
-    /// `TELO_HOST_CLOCK_START` shifts — read fresh on each call: the host's real time plus
-    /// the session's clock offset. Mirrors the JS-side `ctx.now()`. A host whose ABI carries
-    /// no session (the Rust kernel's `abi=telo-3`, which refuses a shifted clock) answers
+    /// The current instant on the kernel's clock — the one `clock.now` reads — read fresh
+    /// on each call; equal to `self.clock()?.now()`. Mirrors the JS-side `ctx.now()`.
+    /// Under the native backend (the Rust kernel, which refuses a shifted clock) it is
     /// the system clock.
     fn now(&self) -> Result<Timestamp>;
+
+    /// The kernel's clock: read the time and arm timers on it from any thread the
+    /// controller runs on, `run()`'s included. The handle outlives the call. Mirrors
+    /// the JS-side `ctx.clock`.
+    fn clock(&self) -> Result<Arc<dyn Clock>>;
 
     /// Instruments recorded under the scope of the module declaring this resource,
     /// exported through the root Application's `metrics.sinks`. The meter

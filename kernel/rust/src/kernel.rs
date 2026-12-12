@@ -52,6 +52,9 @@ use crate::runtime_registry::ControllerPolicy;
 pub struct ArtifactManifestLoader {
     manifests: SourcesImportPort,
     layer_fetcher: Rc<dyn LayerFetcher>,
+    /// What a read by tag was served, which places a module whose manifest the
+    /// cache holds under the digest its tag reached.
+    oci: OciSource,
     artifacts: Rc<ModuleArtifacts>,
     manifests_dir: PathBuf,
     legacy_manifests_dir: Option<PathBuf>,
@@ -117,6 +120,7 @@ impl ArtifactManifestLoader {
                 &loaded.source,
                 &self.manifests_dir,
                 self.legacy_manifests_dir.as_deref(),
+                &|reference| self.oci.served_digest(reference),
             );
             match module_artifact_for(
                 &loaded.requested_url,
@@ -210,7 +214,8 @@ fn load_env(entry: &str) -> Result<LoadEnv, KernelError> {
             Box::new(LocalManifestCacheSource::new(&entry_dir, manifests_dir.clone())),
             Box::new(oci.clone()),
         ]),
-        layer_fetcher: Rc::new(oci),
+        layer_fetcher: Rc::new(oci.clone()),
+        oci,
         artifacts: Rc::clone(&artifacts),
         legacy_manifests_dir: legacy_manifests_dir_fallback(&entry_dir, &manifests_dir),
         manifests_dir,

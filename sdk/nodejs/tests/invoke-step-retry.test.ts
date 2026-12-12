@@ -7,6 +7,8 @@ import {
   ERR_INVOKE_CANCELLED,
   executeInvokeStep,
   InvokeError,
+  ManualClock,
+  type InvokeContext,
   type InvokeStep,
   type InvokeStepContext,
   type InvokeStepState,
@@ -15,8 +17,9 @@ import {
 /** The leaf needs nothing else from the kernel, which is what lets a step be
  *  driven here with no kernel at all. `expandValue` is identity: these tests are
  *  about the retry loop, not about CEL. */
-function fakeContext(): InvokeStepContext {
+function fakeContext(clock: ManualClock): InvokeStepContext {
   return {
+    clock,
     expandValue: (value: unknown) => value,
     invoke: async () => {
       throw new Error("unused: the step under test carries a live instance");
@@ -53,6 +56,23 @@ function state(extra?: Partial<InvokeStepState>): InvokeStepState {
   return { steps: {}, ...extra };
 }
 
+/** One turn of the event loop: lets the step reach its next wait. */
+const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/** Settles `running`, moving `clock` forward `ms` after each turn so every wait it arms passes. */
+async function drive<T>(running: Promise<T>, clock: ManualClock, ms: number): Promise<T> {
+  let settled = false;
+  running.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  for (;;) {
+    await turn();
+    if (settled) return running;
+    clock.advance(ms);
+  }
+}
+
 describe("step retry", () => {
   it("re-attempts a domain failure up to the budget and no further", async () => {
     const { step, calls } = stepCalling(
@@ -60,7 +80,8 @@ describe("step retry", () => {
       { attempts: 3, initialDelay: 1, jitter: "none" },
     );
     const s = state();
-    await executeInvokeStep(step, fakeContext(), s);
+    const clock = new ManualClock(0);
+    await drive(executeInvokeStep(step, fakeContext(clock), s), clock, 1);
 
     expect(calls()).toBe(3);
     expect(s.steps.Target).toEqual({ result: { ok: 3 } });
@@ -69,8 +90,9 @@ describe("step retry", () => {
   it("re-dispatches the inputs it already expanded, so an instant read there is one on every attempt", async () => {
     // Each expansion reads the clock afresh; a re-attempt must not expand the inputs again.
     let expansions = 0;
+    const clock = new ManualClock(0);
     const ctx: InvokeStepContext = {
-      ...fakeContext(),
+      ...fakeContext(clock),
       expandValue: (value: unknown) =>
         value !== null && typeof value === "object" && "issuedAt" in value ? { issuedAt: ++expansions } : value,
     };
@@ -87,7 +109,7 @@ describe("step retry", () => {
       inputs: { issuedAt: "clock.now" },
       retry: { attempts: 3, initialDelay: 1, jitter: "none" },
     };
-    await executeInvokeStep(step, ctx, state());
+    await drive(executeInvokeStep(step, ctx, state()), clock, 1);
 
     expect(expansions).toBe(1);
     expect(seen).toEqual([{ issuedAt: 1 }, { issuedAt: 1 }, { issuedAt: 1 }]);
@@ -100,7 +122,8 @@ describe("step retry", () => {
       jitter: "none",
     });
 
-    await expect(executeInvokeStep(step, fakeContext(), state())).rejects.toThrow("always");
+    const clock = new ManualClock(0);
+    await expect(drive(executeInvokeStep(step, fakeContext(clock), state()), clock, 1)).rejects.toThrow("always");
     // attempts counts RE-attempts, so the budget is attempts + 1 calls.
     expect(calls()).toBe(3);
   });
@@ -113,7 +136,7 @@ describe("step retry", () => {
       { attempts: 5, initialDelay: 1, jitter: "none" },
     );
 
-    await expect(executeInvokeStep(step, fakeContext(), state())).rejects.toThrow(
+    await expect(executeInvokeStep(step, fakeContext(new ManualClock(0)), state())).rejects.toThrow(
       "inputs do not satisfy inputType",
     );
     expect(calls()).toBe(1);
@@ -126,7 +149,7 @@ describe("step retry", () => {
       { attempts: 5, initialDelay: 1, jitter: "none" },
     );
 
-    await expect(executeInvokeStep(step, fakeContext(), state())).rejects.toThrow(
+    await expect(executeInvokeStep(step, fakeContext(new ManualClock(0)), state())).rejects.toThrow(
       "Function 'Self.divide' failed",
     );
     expect(calls()).toBe(1);
@@ -138,7 +161,7 @@ describe("step retry", () => {
       { attempts: 5, initialDelay: 1, jitter: "none" },
     );
 
-    await expect(executeInvokeStep(step, fakeContext(), state())).rejects.toThrow(
+    await expect(executeInvokeStep(step, fakeContext(new ManualClock(0)), state())).rejects.toThrow(
       "Invoke cancelled",
     );
     expect(calls()).toBe(1);
@@ -149,43 +172,58 @@ describe("step retry", () => {
     // step boundary is already a cancellation point, because the kernel refuses a
     // dispatch reached after the tree was cancelled, but a backoff is time spent
     // inside the leaf where that gate cannot see it.
-    const source = createCancellationSource();
+    const clock = new ManualClock(0);
+    const source = createCancellationSource(clock);
     const { step, calls } = stepCalling(() => new Error("always"), {
       attempts: 5,
       initialDelay: 30_000,
       jitter: "none",
     });
 
-    const started = Date.now();
-    const running = executeInvokeStep(step, fakeContext(), state({ invokeCtx: source.context }));
-    setTimeout(() => source.cancel("test asked it to stop"), 20);
+    const running = executeInvokeStep(step, fakeContext(clock), state({ invokeCtx: source.context }));
+    while (calls() < 1) await turn();
+    source.cancelAfter(20);
 
-    await expect(running).rejects.toMatchObject({ code: ERR_INVOKE_CANCELLED });
+    await expect(drive(running, clock, 20)).rejects.toMatchObject({ code: ERR_INVOKE_CANCELLED });
     // Far below the 30s backoff it was parked in, and with no second attempt.
-    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(clock.monotonicNow()).toBeLessThan(30_000);
     expect(calls()).toBe(1);
   });
 
   it("carries the failure that caused the wait into the cancellation", async () => {
     // Otherwise cancelling mid-backoff reports only that the run stopped, and the
     // error being retried — the thing the author cares about — is gone.
-    const source = createCancellationSource();
-    const { step } = stepCalling(() => new InvokeError("ERR_UPSTREAM", "upstream said 503"), {
+    const clock = new ManualClock(0);
+    const source = createCancellationSource(clock);
+    const { step, calls } = stepCalling(() => new InvokeError("ERR_UPSTREAM", "upstream said 503"), {
       attempts: 5,
       initialDelay: 30_000,
       jitter: "none",
     });
 
-    const running = executeInvokeStep(step, fakeContext(), state({ invokeCtx: source.context }));
-    setTimeout(() => source.cancel(), 20);
+    const running = executeInvokeStep(step, fakeContext(clock), state({ invokeCtx: source.context }));
+    while (calls() < 1) await turn();
+    source.cancelAfter(20);
 
-    await expect(running).rejects.toMatchObject({
+    await expect(drive(running, clock, 20)).rejects.toMatchObject({
       code: ERR_INVOKE_CANCELLED,
       data: {
         step: "Target",
         pendingFailure: { code: "ERR_UPSTREAM", message: "upstream said 503" },
       },
     });
+  });
+
+  it("waits out the backoff on the step context's clock", async () => {
+    const clock = new ManualClock(0);
+    const { step, calls } = stepCalling(
+      (attempt) => (attempt < 2 ? new Error("first") : { ok: true }),
+      { attempts: 1, initialDelay: 30_000, jitter: "none" },
+    );
+    const s = state();
+    await drive(executeInvokeStep(step, fakeContext(clock), s), clock, 30_000);
+    expect(calls()).toBe(2);
+    expect(s.steps.Target).toEqual({ result: { ok: true } });
   });
 
   it("waits out the backoff when no invocation context was forwarded", async () => {
@@ -196,7 +234,8 @@ describe("step retry", () => {
       { attempts: 1, initialDelay: 5, jitter: "none" },
     );
 
-    await executeInvokeStep(step, fakeContext(), state());
+    const clock = new ManualClock(0);
+    await drive(executeInvokeStep(step, fakeContext(clock), state()), clock, 5);
     expect(calls()).toBe(2);
   });
 
@@ -207,7 +246,7 @@ describe("step retry", () => {
       jitter: "none",
     });
 
-    await expect(executeInvokeStep(step, fakeContext(), state())).rejects.toThrow(
+    await expect(executeInvokeStep(step, fakeContext(new ManualClock(0)), state())).rejects.toThrow(
       /invalid 'delay'/,
     );
   });
@@ -218,7 +257,8 @@ describe("step retry", () => {
       { attempts: 1, delay: "5ms", jitter: "none" },
     );
 
-    await executeInvokeStep(step, fakeContext(), state());
+    const clock = new ManualClock(0);
+    await drive(executeInvokeStep(step, fakeContext(clock), state()), clock, 5);
     expect(calls()).toBe(2);
   });
 });
@@ -231,7 +271,8 @@ describe("step retry — durations and the failure's own wait", () => {
       (attempt) => (attempt < 3 ? new Error("again") : { ok: true }),
       { attempts: 2, initialDelay: ms(5), maxDelay: ms(10), jitter: "none" },
     );
-    await executeInvokeStep(step, fakeContext(), state());
+    const clock = new ManualClock(0);
+    await drive(executeInvokeStep(step, fakeContext(clock), state()), clock, 5);
     expect(calls()).toBe(3);
   });
 
@@ -239,8 +280,9 @@ describe("step retry — durations and the failure's own wait", () => {
     // The backoff would park the step for a minute; the failure says 5ms. The
     // expression sees the failure as `error`, so it reads the failure's own data.
     let seen: unknown;
+    const clock = new ManualClock(0);
     const ctx: InvokeStepContext = {
-      ...fakeContext(),
+      ...fakeContext(clock),
       expandValue: (value, scope) => {
         if (value !== "retryAfter") return value;
         seen = scope.error;
@@ -252,29 +294,29 @@ describe("step retry — durations and the failure's own wait", () => {
         attempt < 2 ? new InvokeError("ERR_RATE_LIMITED", "slow down", { waitMs: 5 }) : { ok: true },
       { attempts: 1, initialDelay: ms(60_000), maxDelay: ms(60_000), retryAfter: "retryAfter" },
     );
-    const started = Date.now();
-    await executeInvokeStep(step, ctx, state());
+    await drive(executeInvokeStep(step, ctx, state()), clock, 5);
     expect(calls()).toBe(2);
-    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(clock.monotonicNow()).toBeLessThan(60_000);
     expect(seen).toEqual({ code: "ERR_RATE_LIMITED", message: "slow down", data: { waitMs: 5 } });
   });
 
   it("keeps the computed backoff when `retryAfter` yields null", async () => {
+    const clock = new ManualClock(0);
     const ctx: InvokeStepContext = {
-      ...fakeContext(),
+      ...fakeContext(clock),
       expandValue: (value) => (value === "retryAfter" ? null : value),
     };
     const { step, calls } = stepCalling(
       (attempt) => (attempt < 2 ? new Error("first") : { ok: true }),
       { attempts: 1, initialDelay: ms(5), retryAfter: "retryAfter" },
     );
-    await executeInvokeStep(step, ctx, state());
+    await drive(executeInvokeStep(step, ctx, state()), clock, 5);
     expect(calls()).toBe(2);
   });
 
   it("refuses a `retryAfter` result that is not a duration", async () => {
     const ctx: InvokeStepContext = {
-      ...fakeContext(),
+      ...fakeContext(new ManualClock(0)),
       expandValue: (value) => (value === "retryAfter" ? 5 : value),
     };
     const { step } = stepCalling(() => new Error("always"), {
@@ -302,29 +344,53 @@ describe("step retry — unretryable kernel verdicts", () => {
       jitter: "none",
     });
 
-    await expect(executeInvokeStep(step, fakeContext(), state())).rejects.toThrow(message);
+    await expect(executeInvokeStep(step, fakeContext(new ManualClock(0)), state())).rejects.toThrow(message);
     expect(calls()).toBe(1);
   });
 });
 
 describe("step timeout", () => {
-  it("is a timeout when the answer arrives past the deadline before the timer has run", async () => {
-    // The target holds the thread past the bound and then answers, so the
-    // deadline timer cannot have run when the answer is read.
+  /** A target that answers only when cancelled, after telling the test it was called. */
+  function waitingTarget(): { step: InvokeStep; called: Promise<void> } {
+    let called!: () => void;
+    const step: InvokeStep = {
+      name: "Target",
+      invoke: {
+        invoke: (_inputs: unknown, ctx: InvokeContext) =>
+          new Promise((_resolve, reject) => {
+            ctx.cancellation.onCancelled((reason) => reject(new InvokeError(ERR_INVOKE_CANCELLED, String(reason))));
+            called();
+          }),
+      } as unknown as InvokeStep["invoke"],
+    };
+    return { step, called: new Promise<void>((resolve) => (called = resolve)) };
+  }
+
+  it("fails the step with ERR_STEP_TIMEOUT once its clock passes the bound, cancelling the target", async () => {
+    const clock = new ManualClock(0);
+    const { step, called } = waitingTarget();
+    const running = executeInvokeStep({ ...step, timeout: 5_000 }, fakeContext(clock), state());
+    await called;
+    clock.advance(5_000);
+    await expect(running).rejects.toMatchObject({ code: "ERR_STEP_TIMEOUT", data: { step: "Target", timeout: 5_000 } });
+  });
+
+  it("is a timeout when the answer arrives once the bound has passed", async () => {
+    const clock = new ManualClock(0);
     const { step } = stepCalling(() => {
-      const until = performance.now() + 20;
-      while (performance.now() < until);
+      clock.advance(20);
       return "late";
     });
-    await expect(executeInvokeStep({ ...step, timeout: 5 }, fakeContext(), state())).rejects.toMatchObject({
-      code: "ERR_STEP_TIMEOUT",
-    });
+    await expect(
+      executeInvokeStep({ ...step, timeout: 5 }, fakeContext(clock), state()),
+    ).rejects.toMatchObject({ code: "ERR_STEP_TIMEOUT", data: { step: "Target", timeout: 5 } });
   });
 
   it("returns an answer that arrives within the deadline", async () => {
+    const clock = new ManualClock(0);
     const { step } = stepCalling(() => "on time");
     const s = state();
-    await executeInvokeStep({ ...step, timeout: 1000 }, fakeContext(), s);
+    await executeInvokeStep({ ...step, timeout: 1000 }, fakeContext(clock), s);
     expect(s.steps.Target).toEqual({ result: "on time" });
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ManualClock,
   AMBIENT_CONTRACT_ERROR_CODES,
   builtinErrorCodes,
   InvokeError,
@@ -16,6 +17,7 @@ const deep = new Error("deep");
  *  already its record, as the kernel settles it — except that a step holding
  *  `explode` fails with the plain `deep` error. */
 const context = {
+  clock: new ManualClock(0),
   expandValue: (value: unknown) => {
     if (value && typeof value === "object" && "explode" in value) throw deep;
     return value;

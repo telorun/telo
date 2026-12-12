@@ -1,0 +1,9 @@
+units:
+  kernel: Fixed
+body: "The Rust kernel reads and writes the shared `.telo/cache` in the layout the Node
+  kernel uses, with no lock: a tag is reached through its `manifests/index/` entry and
+  its copy filed under the OCI manifest digest, a module's layers are one tree per set
+  at `<module dir>/.trees/<name>`, staged files are fetched under a temporary name and
+  renamed into place, and a `pkg:cargo` library is loaded from
+  `cargo/native/libraries/sha256-<hex>/`. A cache warmed by `telo install` of either
+  kernel now boots the other offline."

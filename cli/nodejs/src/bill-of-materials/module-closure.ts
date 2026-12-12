@@ -598,7 +598,7 @@ async function readPackagedRecord(
     node.unrecorded = { kind: "packaged-without-record" };
     return undefined;
   }
-  const stored = await readStoredLayer(packaged.cacheDir, layer, { removeStale: false });
+  const stored = await readStoredLayer(packaged.cacheDir, layer);
   if (!stored) {
     return refuse(
       `the payload's layer store holds no ${layer.blob} directory that matches the integrity ${layer.integrity} ` +

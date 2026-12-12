@@ -12,11 +12,20 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 
+import { publishCacheFile } from "../cache-entries.js";
 import { hostEnv } from "../host-env.js";
 import { TransportRegistry, defaultTransportRegistry } from "../transports/transport-registry.js";
 import { remoteCacheRoot } from "../user-cache-root.js";
 import { findWorkspaceRoot } from "../workspace-marker.js";
-import { originKey, readOriginDigests } from "./origin-digests.js";
+import {
+  contentDigest,
+  originKey,
+  pinnedDigest,
+  readOriginDigest,
+  taggedRef,
+  urlIndexName,
+  writeOriginDigests,
+} from "./origin-digests.js";
 
 const CACHE_SUBDIR = ".telo/cache/manifests";
 
@@ -34,25 +43,56 @@ function joinUnder(root: string, ...segments: string[]): string | null {
   return candidate;
 }
 
+/** What a moving name reaches: a digest, `null` for nothing, `undefined` when
+ *  nothing is known. */
+type IndexLookup = (name: string, ref: string) => string | null | undefined;
+
 /** Single source of truth for URL → cache path. Used identically by the
  *  reader (cache lookup) and writer (install-time persistence). For any
  *  given import ref — an HTTP(S) URL or an `oci://` ref — both sides land on
  *  the same file: the owning transport supplies
- *  the coordinates and the analyzer's `manifestCacheKey` renders them, the same
- *  grammar the hub's static manifest bucket and the editor's read path use.
+ *  the coordinates, each segment taken from the ref already encoded
+ *  (`encodeCachePathSegment`), and the analyzer's `manifestCacheKey` renders
+ *  them, the grammar the hub's static manifest bucket and the editor's read
+ *  path use.
  *
- *  Returns `null` for unsupported refs (file://, memory://, relative paths) or
- *  for path-traversal attempts that would escape `cacheRoot`. */
+ *  Every copy is a content entry. A ref naming an artifact by tag is filed under
+ *  the digest the tag reached; a ref whose coordinates carry no version (a URL)
+ *  under the digest of the copy's bytes — `bytesDigest` when the writer holds
+ *  them, else the digest its pin states, else the one its index entry names.
+ *  A moving name is reached only through `lookup`, so a moved name repoints the
+ *  index and never mixes old and new files.
+ *
+ *  Returns `null` for unsupported refs (file://, memory://, relative paths), a
+ *  name whose digest is unknown, or a path-traversal attempt that would escape
+ *  `cacheRoot`. */
 function cachePathForUrl(
   rawUrl: string,
   cacheRoot: string,
   transports: TransportRegistry,
-): string | null {
-  const coords = transports.cacheCoords(rawUrl);
+  lookup: IndexLookup,
+  bytesDigest?: string,
+): { file: string; digest?: string } | null {
+  let ref = rawUrl;
+  let digest: string | undefined;
+  const tagged = taggedRef(rawUrl);
+  if (tagged) {
+    digest = lookup(tagged.key, rawUrl) ?? undefined;
+    if (!digest) return null;
+    ref = tagged.atDigest(digest);
+  }
+  let coords = transports.cacheCoords(ref);
   if (!coords) return null;
+  if (coords.version === undefined) {
+    const name = urlIndexName(rawUrl) ?? rawUrl;
+    digest = bytesDigest ?? pinnedDigest(rawUrl) ?? lookup(name, rawUrl) ?? undefined;
+    if (!digest) return null;
+    coords = { ...coords, version: digest };
+  }
   const key = manifestCacheKey(coords);
   if (!key) return null;
-  return joinUnder(cacheRoot, ...key.split("/"));
+  const file = joinUnder(cacheRoot, ...key.split("/"));
+  return file === null ? null : { file, ...(digest !== undefined ? { digest } : {}) };
 }
 
 /** The PRE-WORKSPACE-ANCHOR manifest cache for an entry: always
@@ -102,13 +142,17 @@ export class LocalManifestCacheSource implements ManifestSource {
   private readonly legacyRoot: string | null;
   private readonly transports: TransportRegistry;
   /** Every copy this source served, by the `file://` source it answered with:
-   *  the ref it was requested as, the file, its text and the manifest cache
-   *  directory it lives in. A relative import inside a served module resolves
-   *  against the ref, not the file. */
+   *  the ref it was requested as, the file, its text, the manifest cache
+   *  directory it lives in and, for a tag, the digest its index entry named. A
+   *  relative import inside a served module resolves against the ref, not the
+   *  file. */
   private readonly served = new Map<
     string,
-    { request: string; file: string; text: string; root: string }
+    { request: string; file: string; text: string; root: string; digest?: string }
   >();
+  /** Names this source reaches through a digest of its caller's, ahead of the
+   *  index on disk (`followIndex`). */
+  private readonly followed = new Map<string, string | null>();
 
   constructor(entryDir: string, manifestsDir?: string) {
     // `manifestsDir` is the resolved manifest-cache directory threaded from a
@@ -121,6 +165,18 @@ export class LocalManifestCacheSource implements ManifestSource {
 
   supports(url: string): boolean {
     return this.tryMap(url) !== null;
+  }
+
+  /** For the rest of this source's life, reach the index name `name` through
+   *  `digest` — or reach no copy, for `null` — whatever the index on disk names:
+   *  what a caller that has just asked the origin where a moved name points
+   *  knows, and has not necessarily written. */
+  followIndex(name: string, digest: string | null): void {
+    this.followed.set(name, digest);
+  }
+
+  private indexDigest(root: string, name: string): string | null | undefined {
+    return this.followed.has(name) ? this.followed.get(name) : readOriginDigest(root, name);
   }
 
   async read(url: string): Promise<{ text: string; source: string }> {
@@ -145,7 +201,13 @@ export class LocalManifestCacheSource implements ManifestSource {
     }
     const text = bytes.toString("utf-8");
     const source = pathToFileURL(mapped.file).href;
-    this.served.set(source, { request: url, file: mapped.file, text, root: mapped.root });
+    this.served.set(source, {
+      request: url,
+      file: mapped.file,
+      text,
+      root: mapped.root,
+      ...(mapped.digest !== undefined ? { digest: mapped.digest } : {}),
+    });
     return { text, source };
   }
 
@@ -170,18 +232,27 @@ export class LocalManifestCacheSource implements ManifestSource {
       text: served.text,
       file: served.file,
       holds: (ref) => this.tryMap(ref) !== null,
-      recordedDigest: async (ref) => (await readOriginDigests(served.root)).get(originKey(ref)),
+      // The digest the copy was reached through, never the index read again: a
+      // tag cached anew since names another copy.
+      recordedDigest: async (ref) =>
+        served.digest !== undefined && originKey(ref) === originKey(served.request)
+          ? served.digest
+          : (this.indexDigest(served.root, originKey(ref)) ?? undefined),
     });
   }
 
-  private tryMap(url: string): { file: string; root: string } | null {
+  private tryMap(url: string): { file: string; root: string; digest?: string } | null {
     return this.tryMapIn(url, this.cacheRoot) ?? this.tryMapIn(url, this.legacyRoot);
   }
 
-  private tryMapIn(url: string, root: string | null): { file: string; root: string } | null {
+  private tryMapIn(
+    url: string,
+    root: string | null,
+  ): { file: string; root: string; digest?: string } | null {
     if (root === null) return null;
-    const candidate = cachePathForUrl(url, root, this.transports);
-    if (!candidate) return null;
+    const mapped = cachePathForUrl(url, root, this.transports, (name) => this.indexDigest(root, name));
+    if (!mapped) return null;
+    const { file: candidate, digest } = mapped;
     // A regular file is the copy; a directory is resolved as a relative import
     // resolves on disk, to its `telo.yaml` — how a nested module's manifest is
     // found in the mirror of its artifact's manifest layer. A dangling symlink
@@ -190,10 +261,11 @@ export class LocalManifestCacheSource implements ManifestSource {
     // the URL.
     try {
       const stat = statSync(candidate);
-      if (stat.isFile()) return { file: candidate, root };
+      const at = digest !== undefined ? { root, digest } : { root };
+      if (stat.isFile()) return { file: candidate, ...at };
       if (!stat.isDirectory()) return null;
       const inDirectory = path.join(candidate, DEFAULT_MANIFEST_FILENAME);
-      return statSync(inDirectory).isFile() ? { file: inDirectory, root } : null;
+      return statSync(inDirectory).isFile() ? { file: inDirectory, ...at } : null;
     } catch {
       return null;
     }
@@ -207,15 +279,48 @@ export class LocalManifestCacheSource implements ManifestSource {
  * any path that would escape the cache root.
  *
  * Uses the same mapping function as `LocalManifestCacheSource`, so the
- * writer and reader always agree on where every URL lives.
+ * writer and reader always agree on where every URL lives. `text` is the
+ * manifest's text, which names the copy of a URL; without it a URL is placed
+ * by its pin, else its index entry.
  */
 export function cachePathForCanonical(
   canonicalSource: string,
   entryDir: string,
   manifestsDir?: string,
+  text?: string,
 ): string | null {
   const cacheRoot = manifestsDir ?? path.join(entryDir, CACHE_SUBDIR);
-  return cachePathForUrl(canonicalSource, cacheRoot, defaultTransportRegistry());
+  const transports = defaultTransportRegistry();
+  return (
+    cachePathForUrl(
+      canonicalSource,
+      cacheRoot,
+      transports,
+      (key, ref) => transports.servedDigest(ref) ?? readOriginDigest(cacheRoot, key),
+      text === undefined ? undefined : contentDigest(text),
+    )?.file ?? null
+  );
+}
+
+/**
+ * The directory under a manifest cache a module's layer trees live in, for its
+ * pinned or canonical ref: named by the ref as written — a tag, never the
+ * digest the tag reached — so a run reading the cached copy, one reading the
+ * registry and a child that never read the tag itself all place the module
+ * identically. Every tree in it is named by the pinned ref and its layers'
+ * digests, so a moved tag adds trees and never mixes them. `null` where the
+ * cache has no coordinates for the ref.
+ */
+export function moduleHomeForCanonical(
+  canonicalSource: string,
+  entryDir: string,
+  manifestsDir?: string,
+): string | null {
+  const cacheRoot = manifestsDir ?? path.join(entryDir, CACHE_SUBDIR);
+  const coords = defaultTransportRegistry().cacheCoords(canonicalSource);
+  const key = coords && manifestCacheKey(coords);
+  const file = key ? joinUnder(cacheRoot, ...key.split("/")) : null;
+  return file ? path.dirname(file) : null;
 }
 
 /**
@@ -223,10 +328,14 @@ export function cachePathForCanonical(
  * the manifest cache, except a local entry manifest itself and any file:// or
  * memory:// sources (already on disk or transient). An `oci://` entry is kept.
  *
- * Idempotent: rewrites any existing file with the freshly fetched bytes so
- * a partial re-install converges. Never deletes entries — stale versions
- * stay until `.telo/cache/manifests/` is removed by hand, matching the
- * `.telo/cache/npm/` convention.
+ * Every copy is a content entry, published whole by rename and never changed
+ * once there. A module read by tag is filed under the digest that read reached;
+ * a manifest read over HTTP under the digest of its bytes, with its partials
+ * beside it at their paths relative to it, where an include resolves from the
+ * copy. The index entry of each moving name — a tag, a manifest's URL — is
+ * written after its copy, so a reader following the index finds the copy
+ * complete. Never deletes entries — stale versions stay until
+ * `.telo/cache/manifests/` is removed by hand.
  *
  * Returns the list of paths written, for diagnostics.
  */
@@ -237,28 +346,77 @@ export async function writeManifestCache(
 ): Promise<string[]> {
   const written: string[] = [];
   const seen = new Set<string>();
+  const cacheRoot = manifestsDir ?? path.join(entryDir, CACHE_SUBDIR);
+  const transports = defaultTransportRegistry();
+  const index = new Map<string, string>();
 
   for (const [, module] of graph.modules) {
-    for (const file of [module.owner, ...module.partials]) {
-      // A local entry is on disk already. A registry entry is the application a
-      // `telo install` warms, so its own manifest is part of the closure.
+    const owner = module.owner;
+    const ownerCoords = transports.cacheCoords(owner.source);
+    const byBytes = ownerCoords !== null && ownerCoords.version === undefined;
+    // A local entry is on disk already. A registry entry is the application a
+    // `telo install` warms, so its own manifest is part of the closure.
+    const ownerSkipped = owner.source === graph.rootSource && !isOciEntry(owner.source);
+    const ownerCopy = cachePathForCanonical(owner.source, entryDir, manifestsDir, owner.text);
+    for (const file of [owner, ...module.partials]) {
       if (file.source === graph.rootSource && !isOciEntry(file.source)) continue;
+      if (byBytes && ownerSkipped) continue;
       if (seen.has(file.source)) continue;
       seen.add(file.source);
 
-      const target = cachePathForCanonical(file.source, entryDir, manifestsDir);
+      const tagged = taggedRef(file.source);
+      if (tagged) {
+        const digest = transports.servedDigest(file.source);
+        if (!digest) {
+          throw new Error(
+            `Cannot cache ${file.source}: no read of it in this process recorded which artifact the tag reached.`,
+          );
+        }
+        index.set(tagged.key, digest);
+      }
+      const target =
+        file === owner || !byBytes
+          ? cachePathForCanonical(file.source, entryDir, manifestsDir, file.text)
+          : ownerCopy && besideOwnerCopy(ownerCopy, owner.source, file.source);
       if (!target) continue;
+      // A pinned read reaches its copy through its pin, so only an unpinned one moves the URL's entry.
+      if (file === owner && byBytes && pinnedDigest(owner.requestedUrl ?? owner.source) === undefined) {
+        index.set(urlIndexName(owner.source) ?? owner.source, contentDigest(owner.text));
+      }
 
       // A copy already holding these bytes is left alone, so a warmed cache on a
       // read-only filesystem is read, never written.
       if (await holdsText(target, file.text)) continue;
       await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.writeFile(target, file.text, "utf-8");
+      await publishCacheFile(target, file.text);
       written.push(target);
     }
   }
+  await writeOriginDigests(cacheRoot, index);
 
   return written;
+}
+
+/** Where a partial of a manifest filed by its bytes is kept: in the copy's
+ *  directory, at the partial's path relative to the manifest, where an include
+ *  resolves from the copy. A partial outside the manifest's directory has no
+ *  such place, so the module cannot be cached. */
+function besideOwnerCopy(ownerCopy: string, ownerSource: string, partialSource: string): string {
+  const refuse = () =>
+    new Error(
+      `Cannot cache ${partialSource}: it lies outside the directory of ${ownerSource}, so the copy of the module cannot hold it beside its manifest.`,
+    );
+  const owner = new URL(ownerSource);
+  const partial = new URL(partialSource);
+  const ownerDir = owner.pathname.slice(0, owner.pathname.lastIndexOf("/") + 1);
+  if (partial.origin !== owner.origin || partial.search !== "" || !partial.pathname.startsWith(ownerDir)) {
+    throw refuse();
+  }
+  const segments = partial.pathname.slice(ownerDir.length).split("/").map(decodeURIComponent);
+  if (segments.some((s) => s === "" || s === "." || s === ".." || s.includes("/") || s.includes("\\"))) {
+    throw refuse();
+  }
+  return path.join(path.dirname(ownerCopy), ...segments);
 }
 
 const isOciEntry = (source: string): boolean => /^oci:\/\//i.test(source);

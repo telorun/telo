@@ -1,0 +1,18 @@
+# A traced application running a traced child from a step of its boot run.
+kind: Telo.Application
+metadata: { name: TracedParent, version: 1.0.0 }
+imports: { Children: ./lib }
+variables:
+  isolation: { env: ISOLATION, type: string, enum: [none, process], default: none }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stdout, encoding: json }
+tracing:
+  sinks:
+    - { kind: Telo.LogTraceSink }
+targets: [!ref runner]
+---
+kind: Children.RunChild
+metadata: { name: runner }
+source: ./traced-child.yaml
+isolation: !cel "variables.isolation"

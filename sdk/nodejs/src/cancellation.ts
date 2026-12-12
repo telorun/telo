@@ -1,5 +1,7 @@
 import { timestampMillis, type CelTimestamp } from "@telorun/cel";
 import { InvokeError } from "./invoke-error.js";
+import type { Clock } from "./clock.js";
+import { RuntimeError } from "./types.js";
 import type { DurableRunHandle } from "./durable-run.js";
 import type { ResourceHandle } from "./resource-instance.js";
 
@@ -16,10 +18,10 @@ import type { ResourceHandle } from "./resource-instance.js";
  *
  * A deadline is not a separate concept: `cancelAt(at)` arms the token to trip at
  * an instant, so any code holding a deadline schedules a cancellation and every
- * honoring leaf gets timeout behavior for free. `cancelAt` takes an instant on the
- * clock of the kernel that minted the source (`ctx.createCancellationSource()`),
- * the one `ctx.now()` reads; a source no kernel minted reads the host's clock.
- * `cancelAfter(ms)` arms it after a duration of real time.
+ * honoring leaf gets timeout behavior for free. Both run on the source's clock:
+ * the kernel's for `ctx.createCancellationSource()`, where `cancelAt` takes an
+ * instant `ctx.now()` reads and `cancelAfter(ms)` a duration on it, and the one
+ * handed to the free `createCancellationSource(clock)` otherwise.
  */
 
 export const ERR_INVOKE_CANCELLED = "ERR_INVOKE_CANCELLED";
@@ -232,10 +234,10 @@ export interface CancellationSource {
    *  `invokeResolved(..., source.context)` to seed an invocation tree. */
   readonly context: InvokeContext;
   cancel(reason?: string): void;
-  /** Arm cancellation at an instant (a deadline), on the clock of the kernel that
-   *  minted the source — `ctx.now()`'s — or the host's for a source no kernel minted. */
+  /** Arm cancellation at an instant (a deadline), on the source's clock — the
+   *  minting kernel's, `ctx.now()`'s, for `ctx.createCancellationSource()`. */
   cancelAt(at: CelTimestamp): void;
-  /** Arm cancellation `ms` milliseconds of real time from now. */
+  /** Arm cancellation `ms` milliseconds from now, on the same clock. */
   cancelAfter(ms: number): void;
   /** Release a pending deadline timer and subscribers without cancelling.
    *  Triggers that arm `cancelAt` (lambda deadline, embedder `deadlineAt`) call
@@ -249,11 +251,13 @@ class CancellationTokenSource implements CancellationSource {
   #cancelled = false;
   #reason: string | undefined;
   readonly #listeners = new Set<(reason: string | undefined) => void>();
-  #timer: ReturnType<typeof setTimeout> | undefined;
+  readonly #clock: Clock;
+  #disarm: (() => void) | undefined;
   readonly token: CancellationToken;
   readonly context: InvokeContext;
 
-  constructor() {
+  constructor(clock: Clock) {
+    this.#clock = clock;
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const source = this;
     this.token = {
@@ -287,10 +291,7 @@ class CancellationTokenSource implements CancellationSource {
     if (this.#cancelled) return;
     this.#cancelled = true;
     this.#reason = reason;
-    if (this.#timer) {
-      clearTimeout(this.#timer);
-      this.#timer = undefined;
-    }
+    this.#disarmDeadline();
     this.#controller.abort(reason);
     const listeners = [...this.#listeners];
     this.#listeners.clear();
@@ -298,7 +299,7 @@ class CancellationTokenSource implements CancellationSource {
   }
 
   cancelAt(at: CelTimestamp): void {
-    this.cancelAfter(timestampMillis(at) - Date.now());
+    this.cancelAfter(timestampMillis(at) - this.#clock.now());
   }
 
   cancelAfter(delay: number): void {
@@ -307,23 +308,32 @@ class CancellationTokenSource implements CancellationSource {
       this.cancel("deadline-exceeded");
       return;
     }
-    if (this.#timer) clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.cancel("deadline-exceeded"), delay);
-    // Don't keep the process alive solely for a pending deadline timer.
-    (this.#timer as { unref?: () => void }).unref?.();
+    this.#disarmDeadline();
+    this.#disarm = this.#clock.schedule(delay, () => this.cancel("deadline-exceeded"));
   }
 
   dispose(): void {
-    if (this.#timer) {
-      clearTimeout(this.#timer);
-      this.#timer = undefined;
-    }
+    this.#disarmDeadline();
     this.#listeners.clear();
+  }
+
+  #disarmDeadline(): void {
+    this.#disarm?.();
+    this.#disarm = undefined;
   }
 }
 
-export function createCancellationSource(): CancellationSource {
-  return new CancellationTokenSource();
+/** A source whose deadlines run on `clock`: a controller passes `ctx.clock`, a test a
+ *  `ManualClock`, a host outside any kernel `HOST_CLOCK`. Its context owns nothing. */
+export function createCancellationSource(clock: Clock): CancellationSource {
+  // A controller bundled against an earlier SDK calls this with no clock.
+  if (typeof clock?.schedule !== "function") {
+    throw new RuntimeError(
+      "ERR_INVALID_VALUE",
+      "createCancellationSource needs the clock its deadlines run on: pass ctx.clock in a controller, HOST_CLOCK outside any kernel.",
+    );
+  }
+  return new CancellationTokenSource(clock);
 }
 
 // Shared never-aborting signal for the sentinel token, so the common dispatch

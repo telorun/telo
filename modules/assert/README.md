@@ -6,7 +6,7 @@ Inline assertions for Telo manifests — pluggable matchers that compare actual 
 
 - **Manifest-native** — assertions are resources, not host-language code, so they compose with the same scoping and dependency rules as the rest of your manifest.
 - **Drop-in matchers** — `Equals`, `Matches`, `Contains` cover the common comparisons without writing a controller.
-- **Schema-aware checks** — `Schema` validates a value against a JSON Schema; `Manifest` walks structured manifest data and asserts on it.
+- **Schema-aware checks** — `Schema` validates a value against a JSON Schema; `Manifest` checks a whole manifest file against the diagnostics it should produce.
 - **Observability hooks** — `Events` asserts on emitted kernel events for behaviour-level testing.
 
 ## Kinds
@@ -17,7 +17,7 @@ Inline assertions for Telo manifests — pluggable matchers that compare actual 
 | `Assert.Matches` | Assert a string matches a regex / pattern. |
 | `Assert.Contains` | Assert a collection or string contains a value. |
 | `Assert.Schema` | Validate a value against a JSON Schema (`schema:`; a pattern RE2 cannot read is refused before the run). |
-| `Assert.Manifest` | Walk structured manifest data and assert on it. |
+| `Assert.Manifest` | Check a manifest file — and optionally run it, in this process or with `isolation: process` in a process of its own — asserting its diagnostics, load failure, exit or output. |
 | `Assert.Events` | Assert on emitted kernel events. |
 | `Assert.ModuleContext` | Capture the module-level context for assertions. |
 

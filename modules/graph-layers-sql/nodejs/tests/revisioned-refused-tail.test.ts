@@ -1,5 +1,6 @@
 import {
   createCancellationSource,
+  ManualClock,
   type InvokeContext,
   type ResourceContext,
   type ZoneEntry,
@@ -150,7 +151,7 @@ async function storeOver(
       "id", "changeset_id", "position", "base_layer_id", "base_revision",
     ]) as never,
   );
-  await store.openSession(session, DRAFT, createCancellationSource());
+  await store.openSession(session, DRAFT, createCancellationSource(new ManualClock(0)));
   return { store, person, knows };
 }
 

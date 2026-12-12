@@ -64,6 +64,7 @@ export async function startBootEntries(
     invokeResolved: (kind, name, instance, inputs, sent) =>
       context.invokeResolved(kind, name, instance, inputs, dispatchCtx(sent), caller),
     resolveImportedInstance: (alias, name) => context.resolveImportedInstance(alias, name),
+    clock: context.clock.shifted,
   };
   // A pre-resolved entry goes through the instrumented chokepoint, labelled by
   // the `!ref` identity the kernel stamped at injection.

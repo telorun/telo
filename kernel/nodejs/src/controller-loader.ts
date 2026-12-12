@@ -175,7 +175,7 @@ export class ControllerLoader {
       installRoot: options.installRoot,
     });
     if (options.log) this.npmLoader.setLogger(options.log);
-    this.napiLoader = new NapiControllerLoader(options.cacheRoot);
+    this.napiLoader = new NapiControllerLoader(options.cacheRoot, options.log);
     this.bundleLoader = new BundleControllerLoader(options.cacheRoot, options.log, options.bundlePreparations, options.archives);
   }
 
@@ -254,6 +254,7 @@ export class ControllerLoader {
       // First work only: an install followed by a compile is one wait, and the
       // clock the caller reads has to start where that wait did. The reporter
       // outlives resolution because the import phase does work too.
+      // Real time: the wait measured is the host's own work, not application time.
       let workStartedAt: number | undefined;
       const report: ControllerWorkReporter = async (work) => {
         workStartedAt ??= Date.now();

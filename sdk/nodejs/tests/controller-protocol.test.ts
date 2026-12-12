@@ -209,6 +209,8 @@ function checkSequence(row: any): void {
   const open = new Set<string>(row.open);
   const outstanding = new Map<number, Outstanding>();
   const settled: Outstanding[] = [];
+  const clockModes = new Map<string, string>();
+  const armedTimers = new Map<string, Set<number>>();
   const channels = new Map<
     string,
     { purpose: string; granted: number; spent: number; nextSeq: number; closed: boolean; credited: boolean }
@@ -227,7 +229,20 @@ function checkSequence(row: any): void {
     // frame's id alone says whether it is a request or a response.
     const isRequest = id % 2 === (from === "kernel" ? 0 : 1);
 
-    if (isRequest && type === "Session.Open") open.add(payload.session);
+    if (isRequest && type === "Session.Open") {
+      open.add(payload.session);
+      clockModes.set(payload.session, payload.clock.mode);
+    }
+    // §9: the Clock messages ride a served session only, and a timer is minted once per session.
+    if (type.startsWith("Clock.")) {
+      expect(clockModes.get(session as string), `frame ${index}: '${type}' on a session that is not served`).toBe("served");
+      if (type === "Clock.Schedule") {
+        const minted = armedTimers.get(session as string) ?? new Set<number>();
+        expect(minted.has(payload.timer), `frame ${index} reuses timer ${payload.timer}`).toBe(false);
+        minted.add(payload.timer);
+        armedTimers.set(session as string, minted);
+      }
+    }
     // Both directions: Session.Hello precedes every session and carries none,
     // and every other frame names one that is open.
     if (session === null) {

@@ -8,7 +8,9 @@
 //!
 //! Two operations, both verified: reading a manifest pulls only the manifest
 //! layer and checks it against the import pin; fetching a payload layer pulls a
-//! blob by the digest the pinned index names and checks the bytes against it.
+//! blob by the digest the pinned index names and checks the bytes against it. A
+//! read records the OCI manifest digest it was served, which is what the manifest
+//! cache files a tag's copy under.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -17,7 +19,8 @@ use std::rc::Rc;
 use telo_analyzer::sources::integrity::verify_integrity;
 use telo_analyzer::sources::oci_ref::{is_oci_ref, parse_oci_ref, OCI_SCHEME};
 use telo_analyzer::sources::source_failure::{ManifestSourceFailure, SourceFailureKind};
-use telorun_oci_client::{OciFailure, RegistryRead};
+use serde_json::Value;
+use telorun_oci_client::{OciDescriptor, OciFailure, RegistryRead};
 use telo_analyzer::{LoadError, ManifestSource, ReadManifest, DEFAULT_MANIFEST_FILENAME};
 
 use crate::bundle::files_integrity::PayloadFile;
@@ -33,6 +36,9 @@ use crate::transports::oci::telo_media_types::{TELO_LEGACY_LAYER_MEDIA_TYPE, TEL
 #[derive(Clone, Default)]
 pub struct OciSource {
     clients: Rc<RefCell<HashMap<String, Rc<OciPullClient>>>>,
+    /// The OCI manifest digest each read was served, by canonical source
+    /// (`oci://<host>/<repo>@<reference>`); overwritten by every read.
+    served: Rc<RefCell<HashMap<String, String>>>,
     /// Where pulls are asked; the process's `TELO_OCI_MIRRORS` when absent.
     mirrors: Option<Rc<OciMirrors>>,
 }
@@ -66,6 +72,14 @@ impl OciSource {
             .map_err(|err| err.message())
     }
 
+    /// The digest of the OCI manifest this source's last read of `reference` was
+    /// served — what the tag it names reached — or `None` when it read none.
+    pub fn served_digest(&self, reference: &str) -> Option<String> {
+        let parsed = parse_oci_ref(reference).ok()?;
+        let source = format!("{OCI_SCHEME}{}/{}@{}", parsed.host, parsed.repo, parsed.reference);
+        self.served.borrow().get(&source).cloned()
+    }
+
     /// Pull only the manifest layer and return its verified `telo.yaml`.
     ///
     /// The OCI manifest is fetched by a usually-mutable reference and never
@@ -78,13 +92,14 @@ impl OciSource {
         let client = self.client(&parsed.host, &parsed.repo).map_err(|err| LoadError::Failed(err.message))?;
         let location = format!("{OCI_SCHEME}{}/{}@{}", parsed.host, parsed.repo, parsed.reference);
         let failed = |err: PullError| oci_source_failure(err, reference, &location);
-        let manifest = client.pull_manifest(&parsed.reference).map_err(failed)?.value;
-        let layer = manifest
-            .layers
+        let manifest = client.pull_raw_manifest(&parsed.reference).map_err(failed)?.value;
+        let layers = manifest_layers(&manifest.bytes)
+            .map_err(|detail| LoadError::Failed(format!("OCI manifest of {reference} {detail}")))?;
+        let layer = layers
             .iter()
             .find(|l| l.media_type == TELO_MANIFEST_LAYER_MEDIA_TYPE)
-            .or_else(|| manifest.layers.iter().find(|l| l.media_type == TELO_LEGACY_LAYER_MEDIA_TYPE))
-            .or_else(|| manifest.layers.first())
+            .or_else(|| layers.iter().find(|l| l.media_type == TELO_LEGACY_LAYER_MEDIA_TYPE))
+            .or_else(|| layers.first())
             .ok_or_else(|| LoadError::Failed(format!("OCI artifact {reference} has no layers")))?;
         let pulled = client.pull_blob(&layer.digest).map_err(failed)?;
         let (blob, mirror) = (pulled.value, pulled.mirror);
@@ -115,8 +130,29 @@ impl OciSource {
         let text = String::from_utf8(content).map_err(|err| {
             LoadError::Failed(format!("OCI artifact {reference} carries a {DEFAULT_MANIFEST_FILENAME} that is not UTF-8: {err}"))
         })?;
+        self.served.borrow_mut().insert(location.clone(), manifest.digest);
         Ok(ReadManifest { text, source: location })
     }
+}
+
+/// The layer list of an OCI manifest's bytes.
+fn manifest_layers(bytes: &[u8]) -> Result<Vec<OciDescriptor>, String> {
+    let json: Value = serde_json::from_slice(bytes).map_err(|err| format!("is not JSON: {err}"))?;
+    let Some(layers) = json.get("layers") else { return Ok(Vec::new()) };
+    let layers = layers.as_array().ok_or("has a `layers` that is not a list")?;
+    layers
+        .iter()
+        .map(|layer| {
+            let field = |name: &str| {
+                layer
+                    .get(name)
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .ok_or_else(|| format!("has a layer with no string `{name}`"))
+            };
+            Ok(OciDescriptor { media_type: field("mediaType")?, digest: field("digest")? })
+        })
+        .collect()
 }
 
 /// A read's failure as the closed source-failure set, at the transport's boundary: the

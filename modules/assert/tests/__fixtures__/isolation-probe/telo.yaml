@@ -1,0 +1,23 @@
+kind: Telo.Library
+metadata:
+  name: IsolationProbe
+  version: 1.0.0
+  description: Test fixture — marks the running process and reports whether it carries the mark, telling a child run in this process from one run in a process of its own.
+exports: { kinds: [Mark, Read] }
+---
+kind: Telo.Definition
+metadata: { name: Mark, description: Marks the process this kernel runs in. }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./isolation-probe.mjs&local_path=./isolation-probe.ts#Mark]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Read
+  description: Answers whether the process this kernel runs in carries the mark.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./isolation-probe.mjs&local_path=./isolation-probe.ts#Read]
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [marked], properties: { marked: { type: boolean } } }
+schema: { type: object, additionalProperties: false }

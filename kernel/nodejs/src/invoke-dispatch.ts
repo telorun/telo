@@ -2,18 +2,19 @@ import {
   createCancellationSource,
   RuntimeError,
   type CancellationSource,
+  type Clock,
   type InvokeOptions,
 } from "@telorun/sdk";
 
 /** Translate embedder `InvokeOptions` (external signal / absolute deadline)
- *  into a seeded cancellation source, or `undefined` when nothing was requested
+ *  into a seeded cancellation source armed on `clock`, or `undefined` when nothing was requested
  *  so the dispatch path stays on its allocation-free sentinel. The caller
  *  disposes the returned source once the invoke settles. */
-export function seedInvokeSource(opts?: InvokeOptions): CancellationSource | undefined {
+export function seedInvokeSource(clock: Clock, opts?: InvokeOptions): CancellationSource | undefined {
   if (!opts?.signal && opts?.deadlineAt === undefined) return undefined;
-  const source = createCancellationSource();
-  // An embedder's deadline is the host's real time, converted to a delay once, here.
-  if (opts.deadlineAt !== undefined) source.cancelAfter(opts.deadlineAt - Date.now());
+  const source = createCancellationSource(clock);
+  // An embedder's deadline is on the clock it gave the kernel, unshifted.
+  if (opts.deadlineAt !== undefined) source.cancelAfter(opts.deadlineAt - clock.now());
   const signal = opts.signal;
   if (signal && !signal.aborted) {
     const onAbort = () => source.cancel(String(signal.reason ?? "aborted"));

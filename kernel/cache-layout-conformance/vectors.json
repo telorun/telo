@@ -1,0 +1,344 @@
+{
+  "index": [
+    {
+      "id": "an OCI tag, named without its pin",
+      "kind": "oci-tag",
+      "ref": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ",
+      "name": "oci://ghcr.io/acme/agent@1.0.0",
+      "digest": "sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754",
+      "file": "index/d94d48a28c19b77e28c20ea79abef58f.json",
+      "text": "{\"name\":\"oci://ghcr.io/acme/agent@1.0.0\",\"digest\":\"sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754\"}\n"
+    },
+    {
+      "id": "an OCI tag on a host with a port, named as written",
+      "kind": "oci-tag",
+      "ref": "oci://localhost:5000/acme/agent@1.0.0",
+      "name": "oci://localhost:5000/acme/agent@1.0.0",
+      "digest": "sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754",
+      "file": "index/d98662914552879ec51f9c207d03e228.json",
+      "text": "{\"name\":\"oci://localhost:5000/acme/agent@1.0.0\",\"digest\":\"sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754\"}\n"
+    },
+    {
+      "id": "an HTTP manifest requested by its directory",
+      "kind": "url",
+      "ref": "https://modules.example/acme/lib",
+      "name": "https://modules.example/acme/lib/telo.yaml",
+      "digest": "sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83",
+      "file": "index/16f6ea67d4d93e8d78a792c154539ea2.json",
+      "text": "{\"name\":\"https://modules.example/acme/lib/telo.yaml\",\"digest\":\"sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83\"}\n"
+    },
+    {
+      "id": "an HTTP manifest requested pinned, named without its pin",
+      "kind": "url",
+      "ref": "https://modules.example/acme/lib/telo.yaml#sha256-jj5aJC2x3-Qj4AJY30e3DSzETxUs95FZ_H-0ZyJKToM",
+      "name": "https://modules.example/acme/lib/telo.yaml",
+      "digest": "sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83",
+      "file": "index/16f6ea67d4d93e8d78a792c154539ea2.json",
+      "text": "{\"name\":\"https://modules.example/acme/lib/telo.yaml\",\"digest\":\"sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83\"}\n"
+    },
+    {
+      "id": "a file of a module read over HTTP",
+      "kind": "module-file",
+      "manifestText": "kind: Telo.Library\nmetadata:\n  name: Lib\n",
+      "fileUrl": "https://modules.example/acme/lib/assets/logo.svg",
+      "name": "sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83 https://modules.example/acme/lib/assets/logo.svg",
+      "digest": "sha256:fb91f9a03c202c5f160eef644da6f2f704b19ac5c5f8b4c124e1b0b485ad57a0",
+      "file": "index/5175934ec46e2df00e8db5edcb89dfc9.json",
+      "text": "{\"name\":\"sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83 https://modules.example/acme/lib/assets/logo.svg\",\"digest\":\"sha256:fb91f9a03c202c5f160eef644da6f2f704b19ac5c5f8b4c124e1b0b485ad57a0\"}\n"
+    },
+    {
+      "id": "a name holding characters JSON escapes and non-ASCII text",
+      "kind": "name",
+      "name": "https://modules.example/a\"b\\c/é\u0001/telo.yaml",
+      "digest": "sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83",
+      "file": "index/8a0c25172422757b598ee19801238da8.json",
+      "text": "{\"name\":\"https://modules.example/a\\\"b\\\\c/é\\u0001/telo.yaml\",\"digest\":\"sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83\"}\n"
+    }
+  ],
+  "manifestCopies": [
+    {
+      "id": "an OCI tag, through its index entry",
+      "ref": "oci://ghcr.io/acme/agent@1.0.0",
+      "index": {
+        "oci://ghcr.io/acme/agent@1.0.0": "sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754"
+      },
+      "path": "oci/ghcr.io/acme/agent/sha256-f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754/telo.yaml"
+    },
+    {
+      "id": "an OCI digest reference",
+      "ref": "oci://ghcr.io/acme/agent@sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754",
+      "index": {},
+      "path": "oci/ghcr.io/acme/agent/sha256-f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754/telo.yaml"
+    },
+    {
+      "id": "a module nested in an artifact, a directory meaning its telo.yaml",
+      "ref": "oci://ghcr.io/acme/agent@sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754/chat",
+      "index": {},
+      "path": "oci/ghcr.io/acme/agent/sha256-f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754/chat"
+    },
+    {
+      "id": "an OCI tag nothing indexed",
+      "ref": "oci://ghcr.io/acme/agent@2.0.0",
+      "index": {},
+      "path": null
+    },
+    {
+      "id": "an HTTP manifest, by the digest of its bytes",
+      "ref": "https://modules.example/acme/lib",
+      "text": "kind: Telo.Library\nmetadata:\n  name: Lib\n",
+      "index": {},
+      "path": "url/modules.example/acme/lib/sha256-8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83/telo.yaml"
+    },
+    {
+      "id": "an HTTP manifest, by the digest its pin states",
+      "ref": "https://modules.example/acme/lib/telo.yaml#sha256-jj5aJC2x3-Qj4AJY30e3DSzETxUs95FZ_H-0ZyJKToM",
+      "index": {},
+      "path": "url/modules.example/acme/lib/sha256-8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83/telo.yaml"
+    },
+    {
+      "id": "an HTTP manifest, through its index entry",
+      "ref": "https://modules.example/acme/lib",
+      "index": {
+        "https://modules.example/acme/lib/telo.yaml": "sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83"
+      },
+      "path": "url/modules.example/acme/lib/sha256-8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83/telo.yaml"
+    },
+    {
+      "id": "an HTTP manifest nothing indexed",
+      "ref": "https://modules.example/acme/lib",
+      "index": {},
+      "path": null
+    },
+    {
+      "id": "an HTTP manifest with a query",
+      "ref": "https://modules.example/acme/lib/telo.yaml?v=2",
+      "text": "kind: Telo.Library\nmetadata:\n  name: Lib\n",
+      "index": {},
+      "path": "url/modules.example/acme/lib/sha256-8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83/telo.5de144d3edb3.yaml"
+    },
+    {
+      "id": "an OCI tag on a host with a port, its host encoded",
+      "ref": "oci://localhost:5000/acme/agent@1.0.0",
+      "index": {
+        "oci://localhost:5000/acme/agent@1.0.0": "sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754"
+      },
+      "path": "oci/localhost%3A5000/acme/agent/sha256-f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754/telo.yaml"
+    },
+    {
+      "id": "an HTTP manifest whose path segments the encoder escapes",
+      "ref": "https://modules.example/Acme/con/.well-known/a:b/telo.yaml",
+      "text": "kind: Telo.Library\nmetadata:\n  name: Lib\n",
+      "index": {},
+      "path": "url/modules.example/%41cme/%63on/%2Ewell-known/a%3Ab/sha256-8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83/telo.yaml"
+    },
+    {
+      "id": "an HTTP manifest whose path is already percent-encoded, encoded again",
+      "ref": "https://modules.example/a%20b/telo.yaml",
+      "text": "kind: Telo.Library\nmetadata:\n  name: Lib\n",
+      "index": {},
+      "path": "url/modules.example/a%2520b/sha256-8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83/telo.yaml"
+    }
+  ],
+  "partials": [
+    {
+      "id": "a partial beside its owner's copy",
+      "owner": "https://modules.example/acme/lib/telo.yaml",
+      "ownerText": "kind: Telo.Library\nmetadata:\n  name: Lib\n",
+      "partial": "https://modules.example/acme/lib/parts/routes.yaml",
+      "path": "url/modules.example/acme/lib/sha256-8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83/parts/routes.yaml"
+    }
+  ],
+  "moduleHomes": [
+    {
+      "id": "an OCI tag, by the tag",
+      "ref": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ",
+      "home": "oci/ghcr.io/acme/agent/1.0.0"
+    },
+    {
+      "id": "an OCI digest reference",
+      "ref": "oci://ghcr.io/acme/agent@sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754",
+      "home": "oci/ghcr.io/acme/agent/sha256-f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754"
+    },
+    {
+      "id": "an HTTP manifest, by its URL as written",
+      "ref": "https://modules.example/acme/lib#sha256-jj5aJC2x3-Qj4AJY30e3DSzETxUs95FZ_H-0ZyJKToM",
+      "home": "url/modules.example/acme/lib"
+    },
+    {
+      "id": "an OCI tag on a host with a port",
+      "ref": "oci://localhost:5000/acme/agent@1.0.0",
+      "home": "oci/localhost%3A5000/acme/agent/1.0.0"
+    },
+    {
+      "id": "an OCI digest reference on an IP host with a port",
+      "ref": "oci://127.0.0.1:41234/acme/agent@sha256:f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754",
+      "home": "oci/127.0.0.1%3A41234/acme/agent/sha256-f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754"
+    },
+    {
+      "id": "an HTTP manifest on an IPv6 host",
+      "ref": "http://[::1]:5000/acme/lib",
+      "home": "url/%5B%3A%3A1%5D%3A5000/acme/lib"
+    },
+    {
+      "id": "an OCI tag holding an uppercase letter",
+      "ref": "oci://ghcr.io/acme/agent@V1.0",
+      "home": "oci/ghcr.io/acme/agent/%561.0"
+    }
+  ],
+  "segments": [
+    {
+      "id": "a host with a port: ':' is escaped",
+      "segment": "localhost:5000",
+      "encoded": "localhost%3A5000"
+    },
+    {
+      "id": "an IPv6 host",
+      "segment": "[::1]:5000",
+      "encoded": "%5B%3A%3A1%5D%3A5000"
+    },
+    {
+      "id": "an uppercase letter is escaped",
+      "segment": "V1.0",
+      "encoded": "%561.0"
+    },
+    {
+      "id": "'%' is escaped, so an already-encoded segment is encoded again",
+      "segment": "a%20b",
+      "encoded": "a%2520b"
+    },
+    {
+      "id": "non-ASCII text, by its UTF-8 bytes",
+      "segment": "é",
+      "encoded": "%C3%A9"
+    },
+    {
+      "id": "an empty segment",
+      "segment": "",
+      "encoded": "%"
+    },
+    {
+      "id": "a trailing dot",
+      "segment": "lib.",
+      "encoded": "lib%2E"
+    },
+    {
+      "id": "'.'",
+      "segment": ".",
+      "encoded": "%2E"
+    },
+    {
+      "id": "'..'",
+      "segment": "..",
+      "encoded": "%2E%2E"
+    },
+    {
+      "id": "a segment starting with '.'",
+      "segment": ".well-known",
+      "encoded": "%2Ewell-known"
+    },
+    {
+      "id": "a tag spelled like a digest folder",
+      "segment": "sha256-f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754",
+      "encoded": "%73ha256-f84a581552deb49708eebecfe4250c26de6ef83bb7452395c3ac9c48905ba754"
+    },
+    {
+      "id": "a Windows device name before an extension",
+      "segment": "con.yaml",
+      "encoded": "%63on.yaml"
+    },
+    {
+      "id": "a 200-byte segment, shortened, its extension kept",
+      "segment": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.yaml",
+      "encoded": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa~a5ba0000a9b7521881dc9060a2c4c2f1.yaml"
+    },
+    {
+      "id": "a shortened segment cut before an escape at byte 62",
+      "segment": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "encoded": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa~b296445d450e1d2f03b7a2977b8c83e5"
+    },
+    {
+      "id": "a shortened segment cut before an escape at byte 63",
+      "segment": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "encoded": "%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3~f42ec48e1e4b487e590e0b3d4e58437c"
+    }
+  ],
+  "layerTrees": [
+    {
+      "id": "no layers",
+      "pinnedRef": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ",
+      "blobs": [],
+      "input": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ",
+      "name": "eb9e0d224c1c3a76a2f4e1148a9fdd64"
+    },
+    {
+      "id": "one layer",
+      "pinnedRef": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ",
+      "blobs": [
+        "sha256:f191e625176e7514249870c60bc24622131b04927a418001d1969c9cecd260f1"
+      ],
+      "input": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ\nsha256:f191e625176e7514249870c60bc24622131b04927a418001d1969c9cecd260f1",
+      "name": "a821a2ef3990745023682c496d557cf6"
+    },
+    {
+      "id": "layers out of order and repeated",
+      "pinnedRef": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ",
+      "blobs": [
+        "sha256:f191e625176e7514249870c60bc24622131b04927a418001d1969c9cecd260f1",
+        "sha256:77c7ed05b2e49df2e55d70cb007508cc66b2f5419a940bfd6f8749ba7db77c45",
+        "sha256:f191e625176e7514249870c60bc24622131b04927a418001d1969c9cecd260f1"
+      ],
+      "input": "oci://ghcr.io/acme/agent@1.0.0#sha256-1PC8WineBrUQ-apCjx7tupJgErWR_velGOd2p8m9GCQ\nsha256:77c7ed05b2e49df2e55d70cb007508cc66b2f5419a940bfd6f8749ba7db77c45\nsha256:f191e625176e7514249870c60bc24622131b04927a418001d1969c9cecd260f1",
+      "name": "6551f99ad4e3206a292e555774e856d8"
+    }
+  ],
+  "moduleFiles": [
+    {
+      "id": "a module file",
+      "manifestUrl": "https://modules.example/acme/lib/telo.yaml",
+      "manifestText": "kind: Telo.Library\nmetadata:\n  name: Lib\n",
+      "relative": "assets/logo.svg",
+      "fileText": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n",
+      "name": "sha256:8e3e5a242db1dfe423e00258df47b70d2cc44f152cf79159fc7fb467224a4e83 https://modules.example/acme/lib/assets/logo.svg",
+      "entry": ".files/sha256-fb91f9a03c202c5f160eef644da6f2f704b19ac5c5f8b4c124e1b0b485ad57a0/assets/logo.svg"
+    }
+  ],
+  "napiLibraries": [
+    {
+      "id": "a crate's index entry, named by its directory, naming the library its last build published",
+      "cratePath": "/home/acme/crates/echo",
+      "libraryText": "echo library bytes",
+      "key": "sha256-caf641fbc7a650f5eeb94366ca366196d532204f518ba8780e3f4c39004d2f1a",
+      "file": "058ebe68f267c2cae2bd688a7b17d748.index.json",
+      "text": "{\"key\":\"sha256-caf641fbc7a650f5eeb94366ca366196d532204f518ba8780e3f4c39004d2f1a\"}\n"
+    }
+  ],
+  "linked": [
+    {
+      "id": "two libraries that import each other, one linked entry",
+      "members": [
+        "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+        "f0e1d2c3b4a5968778695a4b3c2d1e0f"
+      ],
+      "files": [
+        {
+          "path": "ab3aeaa44bddd8aeea6985143b6d3b2c/0f1e2d3c4b5a69788796a5b4c3d2e1f0/nodejs/node_modules/@acme/beta/index.mjs",
+          "content": "export * from \"../../../../../../f8973ec171fd94e4c1d4e933542a2768/f0e1d2c3b4a5968778695a4b3c2d1e0f/nodejs/beta.mjs\";\n"
+        },
+        {
+          "path": "ab3aeaa44bddd8aeea6985143b6d3b2c/0f1e2d3c4b5a69788796a5b4c3d2e1f0/nodejs/node_modules/@acme/beta/package.json",
+          "content": "{\n  \"name\": \"@acme/beta\",\n  \"version\": \"0.0.0\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": \"./index.mjs\"\n  },\n  \"x-telo-generated\": \"sibling-library-shim\"\n}\n"
+        },
+        {
+          "path": "f8973ec171fd94e4c1d4e933542a2768/f0e1d2c3b4a5968778695a4b3c2d1e0f/nodejs/node_modules/@acme/alpha/index.mjs",
+          "content": "export * from \"../../../../../../ab3aeaa44bddd8aeea6985143b6d3b2c/0f1e2d3c4b5a69788796a5b4c3d2e1f0/nodejs/alpha.mjs\";\n"
+        },
+        {
+          "path": "f8973ec171fd94e4c1d4e933542a2768/f0e1d2c3b4a5968778695a4b3c2d1e0f/nodejs/node_modules/@acme/alpha/package.json",
+          "content": "{\n  \"name\": \"@acme/alpha\",\n  \"version\": \"0.0.0\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": \"./index.mjs\"\n  },\n  \"x-telo-generated\": \"sibling-library-shim\"\n}\n"
+        }
+      ],
+      "input": "0f1e2d3c4b5a69788796a5b4c3d2e1f0\u0000f0e1d2c3b4a5968778695a4b3c2d1e0f\u0000ab3aeaa44bddd8aeea6985143b6d3b2c/0f1e2d3c4b5a69788796a5b4c3d2e1f0/nodejs/node_modules/@acme/beta/index.mjs\u0000export * from \"../../../../../../f8973ec171fd94e4c1d4e933542a2768/f0e1d2c3b4a5968778695a4b3c2d1e0f/nodejs/beta.mjs\";\n\u0000ab3aeaa44bddd8aeea6985143b6d3b2c/0f1e2d3c4b5a69788796a5b4c3d2e1f0/nodejs/node_modules/@acme/beta/package.json\u0000{\n  \"name\": \"@acme/beta\",\n  \"version\": \"0.0.0\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": \"./index.mjs\"\n  },\n  \"x-telo-generated\": \"sibling-library-shim\"\n}\n\u0000f8973ec171fd94e4c1d4e933542a2768/f0e1d2c3b4a5968778695a4b3c2d1e0f/nodejs/node_modules/@acme/alpha/index.mjs\u0000export * from \"../../../../../../ab3aeaa44bddd8aeea6985143b6d3b2c/0f1e2d3c4b5a69788796a5b4c3d2e1f0/nodejs/alpha.mjs\";\n\u0000f8973ec171fd94e4c1d4e933542a2768/f0e1d2c3b4a5968778695a4b3c2d1e0f/nodejs/node_modules/@acme/alpha/package.json\u0000{\n  \"name\": \"@acme/alpha\",\n  \"version\": \"0.0.0\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": \"./index.mjs\"\n  },\n  \"x-telo-generated\": \"sibling-library-shim\"\n}\n\u0000",
+      "name": "ca7e413fc93aaf083730e4da4be46cde"
+    }
+  ]
+}

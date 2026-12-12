@@ -1,4 +1,4 @@
-import type { InvokeContext } from "@telorun/sdk";
+import type { Clock, InvokeContext } from "@telorun/sdk";
 import {
   UNCANCELLABLE_CONTEXT,
   createCancellationSource,
@@ -45,12 +45,13 @@ type Settled<R> = { index: number; outcome: R } | { index: number; error: unknow
  * linked to `ctx`, so cancelling the invocation reaches every one. So does an
  * item that `reports`: a consumer may stop reading at its event while it still
  * runs. One item at a time that reports nothing needs no scope and runs on
- * `ctx` itself.
+ * `ctx` itself. The scope runs on `clock`, the operation's `ctx.clock`.
  */
 export async function* runBounded<T, R, E = never>(
   items: readonly T[],
   limit: number,
   ctx: InvokeContext | undefined,
+  clock: Clock,
   reasons: BoundedReasons,
   dispatch: (
     item: T,
@@ -60,7 +61,7 @@ export async function* runBounded<T, R, E = never>(
   reports = false,
 ): AsyncGenerator<BoundedStep<R, E>> {
   const width = Math.max(1, Math.min(limit, items.length));
-  const source = width > 1 || reports ? createCancellationSource() : undefined;
+  const source = width > 1 || reports ? createCancellationSource(clock) : undefined;
   const scoped = source
     ? deriveContext(ctx ?? UNCANCELLABLE_CONTEXT, { cancellation: source.token })
     : ctx;

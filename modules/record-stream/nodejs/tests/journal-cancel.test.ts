@@ -1,4 +1,4 @@
-import { celTimestampFromMillis, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
+import { celTimestampFromMillis, ManualClock, NEVER_CANCELLED, type ResourceContext } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { ERR_JOURNAL_CANCELLED, Journal } from "../src/journal.js";
 import type { JournalStore } from "../src/journal-store-contract.js";
@@ -18,6 +18,7 @@ class TestJournal extends Journal {
 }
 
 const ctx = {
+  clock: new ManualClock(0),
   resolveRef: (value: unknown) => value,
   log: { warn: () => undefined, error: () => undefined },
 } as unknown as ResourceContext;
@@ -123,7 +124,7 @@ describe("RecordStream.JournalCancel", () => {
     const drained = sink.invoke({ key: "tailed", input: input.iterable });
     drained.catch(() => undefined);
     await expect.poll(async () => (await journal.read("tailed", 0, 0)).state).toBe("open");
-    const reader = await journal.open("tailed", 0, NEVER_CANCELLED);
+    const reader = await journal.open("tailed", 0, NEVER_CANCELLED, new ManualClock(0));
     const reading = reader.next();
     await journal.cancel("tailed");
     await expect(reading).rejects.toMatchObject({ code: ERR_JOURNAL_CANCELLED });

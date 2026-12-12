@@ -1,32 +1,43 @@
-import { httpManifestUrl, splitIntegrity } from "@telorun/analyzer";
+import { httpManifestUrl } from "@telorun/analyzer";
 import { RuntimeError, fetchOrThrow } from "@telorun/sdk";
-import { createHash, randomUUID } from "crypto";
-import { createWriteStream, existsSync } from "fs";
+import { createHash } from "crypto";
+import { createWriteStream, statSync } from "fs";
 import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
-import { Transform } from "stream";
+import { Readable, Transform } from "stream";
 import { pipeline } from "stream/promises";
-import { Readable } from "stream";
 import { pathToFileURL } from "url";
 
+import { publishCacheMove, temporaryName } from "./cache-entries.js";
+import { moduleHomeForCanonical } from "./manifest-sources/local-manifest-cache-source.js";
+import {
+  moduleFileIndexName,
+  readOriginDigest,
+  writeOriginDigests,
+} from "./manifest-sources/origin-digests.js";
 import { assertPublicEgress } from "./transports/egress-guard.js";
 
 /** The largest file fetched from a plain URL, and how long one fetch may take. */
 export const MAX_REMOTE_FILE_BYTES = 512 * 1024 * 1024;
 export const REMOTE_FILE_TIMEOUT_MS = 5 * 60_000;
 
+/** The directory under a module's home holding its fetched files. */
+export const MODULE_FILES_DIRECTORY = ".files";
+
 /** A module read from a plain `http(s)://` URL: where its manifest lives and
- *  the directory its files are kept in. */
+ *  where its files are kept. */
 export interface RemoteModule {
   /** The URL of the module's `telo.yaml`; files are located beside it. */
   readonly manifestUrl: string;
-  /** Where fetched files are written, laid out as they are beside the manifest. */
-  readonly directory: string;
-  /** True when a file already in `directory` may be used without fetching it
-   *  again: only when the import pins the manifest, since the directory is then
-   *  keyed by that pin and a re-pin starts a new one. */
-  readonly reuse: boolean;
+  /** `sha256:<hex>` of the manifest's bytes — the version of the module a file
+   *  belongs to. */
+  readonly manifestDigest: string;
+  /** The module's home: each file is a content entry
+   *  `<home>/.files/sha256-<hex of its bytes>/<relative path>`. */
+  readonly home: string;
+  /** The manifest cache directory whose index names each file's entry. */
+  readonly indexRoot: string;
   /** A directory that must be owned by this user and closed to others before
    *  anything is written beneath it — a scratch directory in a shared temp. */
   readonly privateRoot?: string;
@@ -36,20 +47,21 @@ export interface RemoteModule {
  *  when `ref` is not an http(s) URL. */
 export const remoteManifestUrl = httpManifestUrl;
 
-/** The directory a pinned module's files are kept in, beside its manifest:
- *  keyed by the pin, so a changed manifest never finds the files of another. */
-export function pinnedFilesDirectory(base: string, pinnedRef: string): string {
-  const { integrity } = splitIntegrity(pinnedRef);
-  return integrity ? path.join(base, `.files-${integrity.replace(/[^A-Za-z0-9_-]/g, "_")}`) : base;
-}
-
-/** A directory for a module with no cache root to live in: private to this
- *  user, keyed by the manifest URL. */
+/** Where a module with no cache root to live in keeps its files, laid out as a
+ *  manifest cache directory: `root` holds the index, `directory` is the
+ *  module's home beneath it, placed as the cache places it. Private to this
+ *  user. */
 export function remoteModuleScratchDirectory(manifestUrl: string): { directory: string; root: string } {
   const uid = typeof process.getuid === "function" ? String(process.getuid()) : "user";
   const root = path.join(os.tmpdir(), `telo-remote-modules-${uid}`);
-  const key = createHash("sha256").update(manifestUrl).digest("hex").slice(0, 16);
-  return { root, directory: path.join(root, key) };
+  const directory = moduleHomeForCanonical(manifestUrl, "", root);
+  if (directory === null) {
+    throw new RuntimeError(
+      "ERR_MODULE_FILES_UNAVAILABLE",
+      `Cannot keep the files of '${manifestUrl}': the manifest cache has no place for it.`,
+    );
+  }
+  return { root, directory };
 }
 
 async function ensurePrivateDirectory(dir: string): Promise<void> {
@@ -65,11 +77,28 @@ async function ensurePrivateDirectory(dir: string): Promise<void> {
   }
 }
 
+/** The content entry of a file whose bytes hash to `digest`. */
+const entryPath = (filesRoot: string, digest: string, relative: string) =>
+  path.join(filesRoot, digest.replace(":", "-"), relative);
+
+const isFile = (file: string): boolean => {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
 /**
  * The module files of modules read over plain HTTP: a module file is fetched
  * from beside its manifest URL on first use and kept on disk, so a claim on it
  * (`!module-path`, `!include-*`, `ctx.resolveModuleFile`) resolves to a local
  * file exactly as it does for a module with a payload artifact.
+ *
+ * Each file is a content entry named by the digest of its bytes, reached through
+ * the index entry `sha256:<manifest hex> <file URL>`: every later load of the
+ * same manifest — pinned or not — reuses it, a changed manifest fetches anew,
+ * and a process keeps the entry it resolved.
  *
  * A plain URL cannot be listed, so a claim names a file — never a directory —
  * and nothing verifies what the origin sends beyond the manifest's own pin.
@@ -106,35 +135,40 @@ export class RemoteModuleFiles {
         "ERR_MODULE_FILES_UNAVAILABLE",
         `Cannot resolve '${relative}' against module '${module.manifestUrl}': the path leaves the module.`,
       );
-    const directory = path.resolve(module.directory);
-    const target = path.join(directory, relative);
-    if (!target.startsWith(directory + path.sep)) throw leaves();
+    const home = path.resolve(module.home);
+    if (!path.join(home, relative).startsWith(home + path.sep)) throw leaves();
     // The URL is what is fetched: `%2e%2e` and a backslash are read by it as
     // parts of the path, which the local path above does not see.
     const url = new URL(relative, module.manifestUrl);
     if (!url.href.startsWith(new URL("./", module.manifestUrl).href)) throw leaves();
 
-    let pending = this.fetched.get(target);
+    const name = moduleFileIndexName(module.manifestDigest, url.href);
+    let pending = this.fetched.get(name);
     if (!pending) {
-      pending = this.materialize(module, directory, relative, url.href, target, leaves);
-      this.fetched.set(target, pending);
-      pending.catch(() => this.fetched.delete(target));
+      pending = this.materialize(module, home, relative, url.href, name, leaves);
+      this.fetched.set(name, pending);
+      pending.catch(() => this.fetched.delete(name));
     }
     return pathToFileURL(await pending).href;
   }
 
   private async materialize(
     module: RemoteModule,
-    directory: string,
+    home: string,
     relative: string,
     url: string,
-    target: string,
+    name: string,
     leaves: () => RuntimeError,
   ): Promise<string> {
     if (module.privateRoot) await ensurePrivateDirectory(module.privateRoot);
-    if (module.reuse && existsSync(target)) return target;
+    const filesRoot = path.join(home, MODULE_FILES_DIRECTORY);
+    const recorded = readOriginDigest(module.indexRoot, name);
+    if (recorded !== undefined && isFile(entryPath(filesRoot, recorded, relative))) {
+      return entryPath(filesRoot, recorded, relative);
+    }
 
     await assertPublicEgress(url);
+    // Real time: a bound on a fetch, judged against the origin's clock.
     const response = await fetchOrThrow(
       url,
       { signal: AbortSignal.timeout(REMOTE_FILE_TIMEOUT_MS) },
@@ -150,13 +184,9 @@ export class RemoteModuleFiles {
       );
     }
 
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    // A link inside the module directory must not carry the write out of it.
-    const root = await fs.realpath(directory);
-    const parent = await fs.realpath(path.dirname(target));
-    if (parent !== root && !parent.startsWith(root + path.sep)) throw leaves();
-
-    const partial = `${target}.${randomUUID()}.partial`;
+    await fs.mkdir(filesRoot, { recursive: true });
+    const partial = temporaryName(path.join(filesRoot, "download"));
+    const hash = createHash("sha256");
     let received = 0;
     const cap = new Transform({
       transform(chunk: Buffer, _encoding, done) {
@@ -171,6 +201,7 @@ export class RemoteModuleFiles {
           );
           return;
         }
+        hash.update(chunk);
         done(null, chunk);
       },
     });
@@ -180,11 +211,19 @@ export class RemoteModuleFiles {
         cap,
         createWriteStream(partial, { flags: "wx" }),
       );
-      await fs.rename(partial, target);
-    } catch (error) {
+      const digest = `sha256:${hash.digest("hex")}`;
+      const entry = path.join(filesRoot, digest.replace(":", "-"));
+      const target = path.join(entry, relative);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      // A link inside the entry must not carry the write out of it.
+      const root = await fs.realpath(entry);
+      const parent = await fs.realpath(path.dirname(target));
+      if (parent !== root && !parent.startsWith(root + path.sep)) throw leaves();
+      await publishCacheMove(partial, target);
+      await writeOriginDigests(module.indexRoot, new Map([[name, digest]]));
+      return target;
+    } finally {
       await fs.rm(partial, { force: true });
-      throw error;
     }
-    return target;
   }
 }

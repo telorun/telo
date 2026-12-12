@@ -39,6 +39,7 @@ pub use serde_json::Value;
 
 mod cel_host_value;
 mod cel_value_identity;
+pub mod clock;
 pub mod compiled_value;
 mod controller_protocol;
 pub mod effect;
@@ -68,6 +69,7 @@ pub use cel_value_identity::{
     parse_timestamp, timestamp_nanos, CelDuration, CelError, CelEvaluationCode, CelHostValue, CelList, CelMap,
     CelMapKey, CelOptional, CelRecord, CelTimestamp, CelTypeValue, CelValue, PropertyMap, ReservedTypeName, SourceRange,
 };
+pub use clock::{Clock, Disarm, Fire};
 pub use effect::{inverse, EffectBody, EffectChain, Inverse};
 pub use function_controller::{Function, FunctionContext};
 pub use host_listener::{

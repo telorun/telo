@@ -5,7 +5,7 @@
 //! itself is pulled anonymously, which Node's transport does not do: a module a registry
 //! serves only with credentials cannot be imported by this kernel.
 
-use telorun_oci_client::{OciClient, OciEndpoint, OciError, OciFailure, OciManifest};
+use telorun_oci_client::{OciClient, OciEndpoint, OciError, OciFailure, OciRawManifest};
 
 use crate::transports::oci::oci_mirrors::OciMirrors;
 
@@ -102,8 +102,10 @@ impl OciPullClient {
         Self { places: mirrors.endpoints_of(registry).into_iter().map(place).collect() }
     }
 
-    pub fn pull_manifest(&self, reference: &str) -> Result<Pulled<OciManifest>, PullError> {
-        pull_in_order(&self.places, |client| client.pull_manifest(reference), |_| false).map_err(anonymous_refusal)
+    /// The manifest `reference` names as it was served, with the digest of its bytes —
+    /// what a tag reached, read in the one request that served it.
+    pub fn pull_raw_manifest(&self, reference: &str) -> Result<Pulled<OciRawManifest>, PullError> {
+        pull_in_order(&self.places, |client| client.pull_raw_manifest(reference), |_| false).map_err(anonymous_refusal)
     }
 
     pub fn pull_blob(&self, digest: &str) -> Result<Pulled<Vec<u8>>, PullError> {

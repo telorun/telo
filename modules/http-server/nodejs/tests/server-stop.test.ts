@@ -1,5 +1,5 @@
 import { singleLanguageTranslations } from "./single-language-translations.js";
-import { NOOP_LOGGER, createCancellationSource, type CancellationSource, type InvokeContext } from "@telorun/sdk";
+import { NOOP_LOGGER, createCancellationSource, ManualClock, type CancellationSource, type InvokeContext } from "@telorun/sdk";
 import type { FastifyInstance } from "fastify";
 import type { ServerResponse } from "node:http";
 import net, { type AddressInfo } from "node:net";
@@ -33,7 +33,7 @@ describe("Http.Server stop", () => {
       emitEvent: async () => {},
       setStatus: async () => {},
       readPlainEncoded: (value: unknown) => value,
-      createCancellationSource: () => createCancellationSource(),
+      createCancellationSource: () => createCancellationSource(new ManualClock(0)),
       rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
       openSpan: async (base: InvokeContext) => ({ context: base, settle: async () => {} }),
     } as never;

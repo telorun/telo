@@ -105,7 +105,7 @@ they MUST NOT add or remove semantics.
 
 | Field | Type | Req. | Description |
 |---|---|---|---|
-| `timestamp` | uint64 ns since Unix epoch | REQUIRED | When the event occurred, by the origin clock. |
+| `timestamp` | uint64 ns since Unix epoch | REQUIRED | When the event occurred, by the origin clock. A runtime stamps its own records with the host's real time, never its controllable clock, so they line up with the outside world. |
 | `observed_timestamp` | uint64 ns since Unix epoch | OPTIONAL | When the runtime observed it. SHOULD be set when it differs from `timestamp` (e.g. a bridged third-party logger, §13.3). |
 | `severity_number` | integer 1–24 | REQUIRED | See §5. `0` (UNSPECIFIED) MUST NOT be emitted by a Telo runtime. |
 | `severity_text` | string | REQUIRED | Canonical short name (`TRACE`…`FATAL`), or the original source spelling when bridging (§13.3). |
@@ -638,7 +638,9 @@ which is worse than no logging config.
 A runtime MUST maintain a monotonic counter of records dropped per sink, per
 cause (`buffer_full`, `sampled`, `encode_failure`, `sink_error`). When drops
 occur and then cease, the runtime MUST emit one `warn` record reporting the count
-and cause. Dropping without accounting is non-conformant.
+and cause. Dropping without accounting is non-conformant. Whether drops have
+ceased — the quiet period before the report — is judged on the runtime's clock,
+as are an async sink's `flush_interval` and a sampling `tick` (§15).
 
 ### 10.5 Flush and shutdown
 

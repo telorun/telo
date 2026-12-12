@@ -38,6 +38,21 @@ export interface HeldPort {
   readonly transport: PortTransport;
 }
 
+/** A held socket as a child application is told of it: its number, transport,
+ *  the address it is bound to and who holds it. */
+export interface HeldSocket extends HeldPort {
+  readonly address: string;
+  readonly suppliedBy: ListenerSupplier;
+}
+
+/** Held sockets a kernel claims from after its own — a table its parent kernel
+ *  shares in process, or a parent's claim chain reached over the runtime link. */
+export interface InheritedListeners {
+  /** Every socket held, for a child application to be told of. */
+  held(): HeldSocket[];
+  attach(kernelId: string): KernelListeners;
+}
+
 interface StreamEntry {
   readonly transport: "tcp";
   readonly port: number;
@@ -76,7 +91,7 @@ const keyOf = (port: number, transport: PortTransport) => `${transport}:${port}`
  * is held while the owning kernel starts or after a claim was released, until a
  * claim takes it; otherwise a connection is refused and a datagram dropped.
  */
-export class HeldListenerTable {
+export class HeldListenerTable implements InheritedListeners {
   private readonly ports = new Map<string, PortEntry>();
   private state: "starting" | "started" | "stopped" = "starting";
   private failure: unknown;
@@ -91,6 +106,15 @@ export class HeldListenerTable {
 
   private get label(): string {
     return this.supplier === "host" ? "HostListeners" : "Kernel-held listeners";
+  }
+
+  held(): HeldSocket[] {
+    return [...this.ports.values()].map(({ port, transport, address }) => ({
+      port,
+      transport,
+      address,
+      suppliedBy: this.supplier,
+    }));
   }
 
   /** Holds a `tcp` socket bound to `address` for `port`. */
@@ -358,13 +382,14 @@ export interface KernelListeners {
   readonly supplier: ListenerSupplier;
   /** The address of the socket held for `port` on `transport`, if one is. */
   addressOf(port: number, transport: PortTransport): string | undefined;
-  /** `log` records a connection the server throws on (`telo.listener.accept_failed`). */
+  /** `log` records a connection the server throws on (`telo.listener.accept_failed`).
+   *  A claim reached over the runtime link is answered asynchronously. */
   claim(
     port: number,
     accept: (connection: HandedConnection) => void,
     holder: string,
     log: Logger,
-  ): ClaimedListener | null;
+  ): ClaimedListener | null | Promise<ClaimedListener | null>;
   /** `log` records the socket's refusals to send (`telo.listener.send_refused`)
    *  and a datagram the server throws on (`telo.listener.receive_failed`). */
   claimDatagrams(
@@ -372,7 +397,7 @@ export interface KernelListeners {
     receive: (datagram: HandedDatagram) => void,
     holder: string,
     log: Logger,
-  ): ClaimedDatagramListener | null;
+  ): ClaimedDatagramListener | null | Promise<ClaimedDatagramListener | null>;
   /** Startup has ended: refuses what no claim can take, and returns the ports
    *  no server claimed. Nothing for a kernel that does not own the table. */
   startupEnded(): HeldPort[];
@@ -414,8 +439,18 @@ function handOver({ socket, head, peer }: HeldConnection): HandedConnection {
 }
 
 async function* inboundOf(socket: Duplex, head: Uint8Array | undefined): AsyncIterable<Uint8Array> {
-  if (head && head.length > 0) yield head;
-  for await (const chunk of socket) yield typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Uint8Array);
+  let ended = false;
+  try {
+    if (head && head.length > 0) yield head;
+    // Kept open at the peer's end, which a stream's own iterator destroys: a half-closed peer still reads the answer.
+    for await (const chunk of socket.iterator({ destroyOnReturn: false })) {
+      yield typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Uint8Array);
+    }
+    ended = true;
+  } finally {
+    // A reader that stopped before the end abandons the connection.
+    if (!ended) socket.destroy();
+  }
 }
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));

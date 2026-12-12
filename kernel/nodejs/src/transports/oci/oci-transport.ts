@@ -30,6 +30,7 @@ import {
 } from "../../bundle/files-integrity.js";
 import { readOwnerManifest } from "../../bundle/module-manifest.js";
 import { makeTarGz, readTarGz, toPayloadFiles } from "../../bundle/tar.js";
+import { encodeCachePathSegment } from "../../cache-path-segment.js";
 import { trimTrailingSlashes } from "../../trailing-slash.js";
 import type {
   CachedModuleView,
@@ -198,6 +199,19 @@ function artifactKey(host: string, repo: string, digest: string): string {
   return `${host}/${repo}@${digest}`;
 }
 
+/** A ref's cache coordinates: its host, each repository component and its tag
+ *  encoded as written; a digest left for the layout to spell `sha256-<hex>`. */
+function ociCacheSegments(parsed: ParsedOciRef): ManifestCacheCoords {
+  return {
+    transport: "oci",
+    host: encodeCachePathSegment(parsed.host),
+    path: parsed.repo.split("/").map(encodeCachePathSegment).join("/"),
+    version: /^sha256:[0-9a-f]{64}$/.test(parsed.reference)
+      ? parsed.reference
+      : encodeCachePathSegment(parsed.reference),
+  };
+}
+
 function errorText(err: unknown): string {
   return (err instanceof Error ? err.message : String(err)).replace(/\.$/, "");
 }
@@ -247,9 +261,6 @@ export class OciTransport implements Transport {
    *  Overwritten by every read, so a load after a tag moved sees the digest the
    *  registry serves now. */
   private readonly servedDigests = new Map<string, string>();
-  /** Digests learnt from the registry for a manifest-cache copy that had no
-   *  recorded one, by cached file — asked once per copy. */
-  private readonly learntDigests = new Map<string, Promise<{ text: string; digest: string }>>();
   /** The ref an artifact was last requested by as an import root, by artifact —
    *  how a message names a nested module's parent as written, never by digest. */
   private readonly parentsWritten = new Map<string, string>();
@@ -356,9 +367,8 @@ export class OciTransport implements Transport {
    * so an artifact published before them reads unchanged.
    *
    * `cached` is the manifest cache's copy when that is where `ref` was served
-   * from: its digest is then the one recorded when it was cached, learnt from
-   * the registry once when none was, and what it carries is answered from the
-   * cache first.
+   * from: its digest is then the one its tag's index entry named when the copy
+   * was reached, and what it carries is answered from the cache first.
    */
   async resolveRelativeImport(
     ref: string,
@@ -401,44 +411,14 @@ export class OciTransport implements Transport {
       this.rememberManifestLayer(parsed.host, parsed.repo, read.digest, read.files);
       return read.digest;
     }
+    // A cache reaches a tag only through its index entry, so a copy it served by
+    // tag always carries the digest that entry named.
     const recorded = await cached.recordedDigest(source);
     if (recorded) return recorded;
-    const learnt = await this.learnCachedDigest(source, parsed, cached);
-    if (learnt.text !== cached.text) {
-      throw new Error(
-        `The manifest cache's copy of ${source} (${cached.file}) is not what the registry serves ` +
-          `at that tag now, and nothing recorded which artifact it was cached from, so the modules ` +
-          `shipped inside it cannot be identified. Run \`telo install\` to refresh the cache.`,
-      );
-    }
-    return learnt.digest;
-  }
-
-  /** Ask the registry, once per cached copy, which artifact the tag resolves to. */
-  private learnCachedDigest(
-    source: string,
-    parsed: ParsedOciRef,
-    cached: CachedModuleView,
-  ): Promise<{ text: string; digest: string }> {
-    const known = this.learntDigests.get(cached.file);
-    if (known) return known;
-    const work = pullManifestLayer(source, this.readClient(parsed.host, parsed.repo)).then(
-      (read) => {
-        this.rememberManifestLayer(parsed.host, parsed.repo, read.digest, read.files);
-        return { text: read.text, digest: read.digest };
-      },
-      (err: unknown) => {
-        throw new Error(
-          `${source} was served from the manifest cache (${cached.file}) with no record of the ` +
-            `artifact it was cached from, and the registry could not be asked: ${errorText(err)}. ` +
-            `The modules shipped inside it are identified by that artifact's digest — run ` +
-            `\`telo install\` while the registry is reachable, which records it.`,
-        );
-      },
+    throw new Error(
+      `The manifest cache served ${source} (${cached.file}) without the digest its tag's index ` +
+        `entry named, which every copy served by tag carries.`,
     );
-    this.learntDigests.set(cached.file, work);
-    work.catch(() => this.learntDigests.delete(cached.file));
-    return work;
   }
 
   private async nestedDirectoryFromLayer(
@@ -481,6 +461,17 @@ export class OciTransport implements Transport {
     return nestedManifestEntry(path, (e) => files.has(e)) !== undefined;
   }
 
+  servedDigest(ref: string): string | undefined {
+    let parsed: ParsedOciRef;
+    try {
+      parsed = parseOciRef(ref);
+    } catch {
+      return undefined;
+    }
+    if (parsed.path !== undefined || parsed.reference.startsWith("sha256:")) return undefined;
+    return this.servedDigests.get(`${OCI_SCHEME}${parsed.host}/${parsed.repo}@${parsed.reference}`);
+  }
+
   nestedModuleDirectory(ref: string, source: string): string | undefined {
     let parsed: ParsedOciRef;
     try {
@@ -509,7 +500,8 @@ export class OciTransport implements Transport {
   }
 
   /** Keyed by the ref's reference — a tag, or a `sha256:` digest, or the
-   *  implicit `latest` — so every resolvable ref stays cacheable. (The hub's
+   *  implicit `latest` — so every resolvable ref stays cacheable; every segment
+   *  taken from the ref is encoded (`ociCacheSegments`). (The hub's
    *  `ociManifestCacheCoords` refuses everything but an explicit tag; that is a
    *  discovery-index rule, not a property of the key grammar.) */
   cacheCoords(ref: string): ManifestCacheCoords | null {
@@ -528,20 +520,9 @@ export class OciTransport implements Transport {
         artifactKey(parsed.host, parsed.repo, parsed.reference),
       );
       const entry = files && nestedManifestEntry(parsed.path, (e) => files.has(e));
-      return {
-        transport: "oci",
-        host: parsed.host,
-        path: parsed.repo,
-        version: parsed.reference,
-        file: entry ?? parsed.path,
-      };
+      return { ...ociCacheSegments(parsed), file: entry ?? parsed.path };
     }
-    return {
-      transport: "oci",
-      host: parsed.host,
-      path: parsed.repo,
-      version: parsed.reference,
-    };
+    return ociCacheSegments(parsed);
   }
 
   /** Resolve a relative path against an `oci://` base as a SEPARATE artifact,

@@ -1,0 +1,5 @@
+units:
+  modules/app: Added
+body: App.Instance's child continues the span of the instance's own run, so a child
+  started from the Service's run() joins its parent's trace instead of starting a new
+  one.

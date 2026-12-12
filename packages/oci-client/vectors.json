@@ -1,0 +1,30 @@
+{
+  "schemes": [
+    { "registry": "localhost:5000", "origin": "http://localhost:5000" },
+    { "registry": "localhost", "origin": "http://localhost" },
+    { "registry": "127.0.0.1:5000", "origin": "http://127.0.0.1:5000" },
+    { "registry": "127.1.2.3", "origin": "http://127.1.2.3" },
+    { "registry": "[::1]:5000", "origin": "http://[::1]:5000" },
+    { "registry": "registry.localhost:5000", "origin": "http://registry.localhost:5000" },
+    { "registry": "Registry.localhost.", "origin": "http://Registry.localhost." },
+    { "registry": "LOCALHOST:5000", "origin": "http://LOCALHOST:5000" },
+    { "registry": "ghcr.io", "origin": "https://ghcr.io" },
+    { "registry": "10.0.0.1:5000", "origin": "https://10.0.0.1:5000" },
+    { "registry": "localhost.example.com", "origin": "https://localhost.example.com" },
+    { "registry": "[fd00::2]:5000", "origin": "https://[fd00::2]:5000" }
+  ],
+  "redirects": [
+    { "id": "https from a registry", "registry": "ghcr.io", "location": "https://storage.example/blob", "followed": true },
+    { "id": "plain http from a public registry", "registry": "ghcr.io", "location": "http://storage.example/blob", "followed": false },
+    { "id": "plain http to a loopback host", "registry": "ghcr.io", "location": "http://127.0.0.1:9000/blob", "followed": true },
+    { "id": "plain http to a localhost name", "registry": "ghcr.io", "location": "http://Store.localhost:9000/blob", "followed": true },
+    { "id": "plain http to an IPv6 loopback host", "registry": "ghcr.io", "location": "http://[::1]:9000/blob", "followed": true },
+    { "id": "plain http to a private host", "registry": "ghcr.io", "location": "http://10.0.0.1:9000/blob", "followed": false },
+    { "id": "userinfo does not make a host loopback", "registry": "ghcr.io", "location": "http://localhost@storage.example/blob", "followed": false },
+    { "id": "another scheme", "registry": "ghcr.io", "location": "ftp://localhost/blob", "followed": false },
+    { "id": "a mirror named over plain http may redirect to plain http", "registry": "ghcr.io", "mirror": "http://mirror.example:8080", "location": "http://storage.example/blob", "followed": true },
+    { "id": "a mirror named over https may not", "registry": "ghcr.io", "mirror": "https://mirror.example", "location": "http://storage.example/blob", "followed": false },
+    { "id": "a loopback registry itself may not leave loopback over plain http", "registry": "localhost:5000", "location": "http://storage.example/blob", "followed": false },
+    { "id": "a loopback registry may redirect to https", "registry": "localhost:5000", "location": "https://storage.example/blob", "followed": true }
+  ]
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { InvokeError, SEVERITY, type LogRecord, type ResourceInstance } from "@telorun/sdk";
+import { InvokeError, ManualClock, SEVERITY, type LogRecord, type ResourceInstance } from "@telorun/sdk";
 import { EvaluationContext } from "../src/evaluation-context.js";
 import { bindContract, recordBoundInput, type BoundContract } from "../src/invocation-contract-binding.js";
 import { LoggingPipeline } from "../src/logging/logging-pipeline.js";
@@ -43,7 +43,7 @@ describe("a scope run's redaction set", () => {
 describe("a log record under a scope run", () => {
   const capture = () => {
     const records: LogRecord[] = [];
-    const pipeline = new LoggingPipeline({ fallbackStream: { write: () => {} } });
+    const pipeline = new LoggingPipeline({ fallbackStream: { write: () => {} }, clock: new ManualClock(0) });
     pipeline.attach({
       sinkId: "capture",
       level: SEVERITY.trace,

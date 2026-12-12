@@ -8,6 +8,7 @@ import {
   LocalManifestCacheSource,
   legacyManifestsDirFallback,
 } from "../src/manifest-sources/local-manifest-cache-source.js";
+import { writeOriginDigests } from "../src/manifest-sources/origin-digests.js";
 
 /**
  * The pre-workspace-anchor read fallback — the whole upgrade story.
@@ -15,14 +16,17 @@ import {
  * Moving the cache root turns a warm cache cold, which costs only CPU everywhere
  * except manifests, where it costs network: a hermetic setup ran `telo install`
  * precisely so boot does no network I/O, and its output sits at the old path. So
- * BOTH halves of a module have to be found there — the manifest and the layers
- * that extract beside it. Covering only the manifest is worse than covering
+ * BOTH halves of a module have to be found there — the manifest and the layer
+ * trees beside it. Covering only the manifest is worse than covering
  * neither, because boot then gets far enough to look like it works and fails on
  * the first bundled controller.
  */
 
 const REF = "oci://ghcr.io/telorun/console@0.9.0";
-const REF_PATH = path.join("oci", "ghcr.io", "telorun", "console", "0.9.0");
+const DIGEST = `sha256:${"ef".repeat(32)}`;
+const REF_PATH = path.join("oci", "ghcr.io", "telorun", "console", DIGEST.replace(":", "-"));
+/** Where the module's layer trees live: named by the tag as written. */
+const HOME_PATH = path.join("oci", "ghcr.io", "telorun", "console", "0.9.0");
 
 let root: string;
 let entryDir: string;
@@ -37,10 +41,12 @@ beforeEach(async () => {
   await fs.mkdir(newManifests, { recursive: true });
 });
 
+/** The copy under the digest and the tag's index entry, as a cache warm writes them. */
 async function seed(manifestsRoot: string): Promise<string> {
   const dir = path.join(manifestsRoot, REF_PATH);
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, "telo.yaml"), "kind: Telo.Library\n");
+  await writeOriginDigests(manifestsRoot, new Map([["oci://ghcr.io/telorun/console@0.9.0", DIGEST]]));
   return dir;
 }
 
@@ -83,23 +89,22 @@ describe("legacy cache fallback", () => {
     expect(legacyManifestsDirFallback("", newManifests)).toBeNull();
   });
 
-  it("places a module's LAYERS beside whichever cached manifest was used", async () => {
+  it("places a module's layer trees beside whichever cached manifest was used", async () => {
     // The regression this exists for: the manifest resolved from the old root
     // while its controller layers were looked for under the new one, so an
     // offline upgrade booted far enough to fetch every bundled controller.
-    const legacyDir = await seed(legacyManifests);
+    await seed(legacyManifests);
     const fallback = legacyManifestsDirFallback(entryDir, newManifests);
+    const served = (await new LocalManifestCacheSource(entryDir, newManifests).read(REF)).source;
 
-    expect(
-      moduleDirectoryFor(REF, "file:///irrelevant/telo.yaml", entryDir, newManifests, fallback),
-    ).toBe(legacyDir);
+    expect(moduleDirectoryFor(REF, served, entryDir, newManifests, fallback)).toBe(
+      path.join(legacyManifests, HOME_PATH),
+    );
   });
 
   it("keeps a cold module under the CURRENT root, so nothing is materialized into the old one", () => {
     const fallback = legacyManifestsDirFallback(entryDir, newManifests);
 
-    expect(
-      moduleDirectoryFor(REF, "file:///irrelevant/telo.yaml", entryDir, newManifests, fallback),
-    ).toBe(path.join(newManifests, REF_PATH));
+    expect(moduleDirectoryFor(REF, REF, entryDir, newManifests, fallback)).toBe(path.join(newManifests, HOME_PATH));
   });
 });

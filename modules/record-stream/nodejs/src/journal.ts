@@ -6,7 +6,9 @@
  */
 import { randomUUID } from "node:crypto";
 import {
+  type CancellationSource,
   type CancellationToken,
+  type Clock,
   ERR_INVOKE_CANCELLED,
   InvokeError,
   createCancellationSource,
@@ -272,9 +274,10 @@ export abstract class Journal {
    * Open `key` for reading from `fromId`. A key removed at open is refused here,
    * before any stream exists, so a caller's catch list can map it. The stream
    * ends when its consumer stops, and raises `ERR_INVOKE_CANCELLED` when
-   * `cancellation` — the producing invocation's — is cancelled.
+   * `cancellation` — the producing invocation's — is cancelled. The reader's own
+   * cancellation runs on `clock`, the caller's `ctx.clock`.
    */
-  async open(key: string, fromId: number, cancellation: CancellationToken): Promise<JournalReader> {
+  async open(key: string, fromId: number, cancellation: CancellationToken, clock: Clock): Promise<JournalReader> {
     const first = await this.store.read(key, fromId, PAGE_SIZE);
     if (first.header && decodeState(first.header).state === "removed") throw removed(key);
     return new JournalReader(
@@ -287,6 +290,7 @@ export abstract class Journal {
       fromId,
       first,
       cancellation,
+      clock,
     );
   }
 
@@ -530,7 +534,7 @@ const DONE: IteratorResult<JournalEntry> = { value: undefined, done: true };
  * stopping and by the producing invocation's cancellation.
  */
 export class JournalReader implements AsyncIterableIterator<JournalEntry> {
-  private readonly source = createCancellationSource();
+  private readonly source: CancellationSource;
   private readonly unlink: () => void;
   private invocationCancelled: string | undefined;
   private ended = false;
@@ -551,7 +555,9 @@ export class JournalReader implements AsyncIterableIterator<JournalEntry> {
     fromId: number,
     first: JournalPage,
     invocation: CancellationToken,
+    clock: Clock,
   ) {
+    this.source = createCancellationSource(clock);
     this.cursor = fromId;
     this.after = { kind: "page", page: first };
     this.unlink = invocation.onCancelled((reason) => {

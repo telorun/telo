@@ -147,7 +147,6 @@ import {
   isResolvedReference,
   registeredCoReferrerCalls,
   type CoReferrerCall,
-  splitIntegrity,
   stepValueSlots,
 } from "@telorun/analyzer";
 import { spanRecordOf } from "./span-export.js";
@@ -163,6 +162,7 @@ import {
   ControllerContext,
   ControllerPolicy,
   createCancellationSource,
+  HOST_CLOCK,
   Kernel as IKernel,
   nowUnixNano,
   unixNanoFromMillis,
@@ -175,6 +175,8 @@ import {
   RuntimeEvent,
   type BootTarget,
   type CancellationSource,
+  type Clock,
+  type VirtualClock,
   type EvaluationContext as IEvaluationContext,
   type InvokeOptions,
   type ModuleContext as IModuleContext,
@@ -200,6 +202,9 @@ import type {
   RuntimeDiagnostic,
   TextRecord,
   TimeZoneCandidate,
+  TraceCarrier,
+  RuntimeIsolation,
+  RuntimeRun,
 } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { buildCelEnvironment } from "@telorun/templating";
@@ -235,8 +240,13 @@ import { clockOf, kernelClock, type KernelClock } from "./kernel-clock.js";
 import { ReadinessListener } from "./readiness-listener.js";
 import { processSourceMirror } from "./bundle/source-mirror.js";
 import { processOciMirrors } from "./transports/oci/oci-mirrors.js";
-import { attachListeners, type HostListeners } from "./host-listeners.js";
-import { HeldListenerTable, type KernelListeners } from "./held-listeners.js";
+import { attachListeners, heldHostSockets, type HostListeners } from "./host-listeners.js";
+import { HeldListenerTable, type HeldSocket, type InheritedListeners, type KernelListeners } from "./held-listeners.js";
+import type { ChildCommand } from "./child-process-run.js";
+import type { ChildRuntime } from "./child-runtime.js";
+import { InProcessRuntime } from "./in-process-runtime.js";
+import { ProcessRuntime } from "./process-runtime.js";
+import type { ManifestChecker } from "./runtime-checkers.js";
 import { ASSIGNED_PORT_ADDRESS, assignPortSocket, type AssignedPortCarry } from "./assigned-ports.js";
 import { isPortInUse } from "./port-probe.js";
 import { undeclaredListenerRefusal } from "./undeclared-listeners.js";
@@ -364,7 +374,7 @@ import { forwardedValue, type WrittenScope } from "./reference-crossing.js";
 import { withListenerQuery } from "./resource-timing.js";
 import {
   computeAnalysisSignature,
-  readAnalysisStamp,
+  hasAnalysisStamp,
   writeAnalysisStamp,
 } from "./manifest-sources/analysis-stamp.js";
 import { createParsedYamlCache } from "./manifest-sources/parsed-yaml-cache.js";
@@ -383,12 +393,8 @@ import {
   type NativeFileModule,
 } from "./module-file-resolution.js";
 import * as path from "path";
-import {
-  RemoteModuleFiles,
-  pinnedFilesDirectory,
-  remoteManifestUrl,
-  remoteModuleScratchDirectory,
-} from "./remote-module-files.js";
+import { RemoteModuleFiles, remoteManifestUrl, remoteModuleScratchDirectory } from "./remote-module-files.js";
+import { contentDigest } from "./manifest-sources/origin-digests.js";
 import {
   moduleArtifactFor,
   moduleDirectoriesOf,
@@ -502,7 +508,7 @@ export interface KernelOptions {
   /** The sockets the kernels starting this one assigned for ports supplied `0`,
    *  nearest first: a server claims from them after this kernel's own. Handed to
    *  a child application by the kernel starting it. */
-  inheritedListeners?: readonly HeldListenerTable[];
+  inheritedListeners?: readonly InheritedListeners[];
   /** Assigned sockets a host keeps between the kernels it starts one after the
    *  other (`--watch`): this kernel takes the socket of a port it finds there
    *  instead of binding a new one, and hands its own over at teardown instead of
@@ -516,10 +522,34 @@ export interface KernelOptions {
   /** When the process started, in epoch milliseconds — where the `startup <name>`
    *  span begins. Without it the span begins at this kernel's creation. */
   processStartedAt?: number;
-  /** The clock of the kernel starting this one, as its offset from the host's real
-   *  time in milliseconds: a child application reads its parent's clock, unless the
-   *  environment it is handed names `TELO_HOST_CLOCK_START`. */
+  /** The clock of the kernel starting this one, as its offset in milliseconds from the
+   *  host's real time, which this kernel then reads: a child application reads its
+   *  parent's clock, unless the environment it is handed names `TELO_HOST_CLOCK_START`. */
   clockOffsetMs?: number;
+  /** Where the kernel reads the time — `clock.now`, `ctx.now()`, metric points — and arms
+   *  and measures every timer and duration it owns: step timeouts and retry backoff, a
+   *  minted cancellation source's deadline, metric export and log flush intervals, the
+   *  runtime seam's bounds. The host's real time without it; a host steering an
+   *  application's time passes its own, such as a `ManualClock`. Log records and spans
+   *  keep the host's real time. It is a {@link VirtualClock} because a child process
+   *  reads it through a mirror its parent updates on every announced move, which is
+   *  exact only for a clock that stands still between them. */
+  clock?: VirtualClock;
+  /** The command line that restarts the host's own program, which a child
+   *  application (`ctx.runtime.run`) and a static check (`ctx.runtime.check`)
+   *  asked with `isolation: process` run in: the kernel spawns `command ...args`
+   *  with `TELO_CHILD_LINK_ADDRESS` in its environment, and the host hands the
+   *  process to `runChildProcess`. Without it, `isolation: process` is refused
+   *  with `ERR_CONTROLLER_HOST_INCOMPATIBLE`; `isolation: none` never needs it. A
+   *  child kernel is given its parent's, so its own children run too. */
+  childCommand?: ChildCommand;
+  /** Set on a kernel started over a runtime link, or in another kernel's process
+   *  by its runtime seam: its parent, which answers its `isolation: process`
+   *  checks, so only the root kernel keeps checker processes. */
+  parentChecker?: ManifestChecker;
+  /** The span of whoever started this application, as a W3C carrier: the
+   *  application's boot run continues it rather than rooting a new trace. */
+  traceParent?: TraceCarrier;
 }
 
 /** What `Kernel.load` is told beyond the manifest's URL. */
@@ -750,7 +780,7 @@ export class Kernel implements IKernel {
   private readonly assignedListeners = new HeldListenerTable("kernel", (port, { socket }) => socket.destroy());
   private readonly assignedClaims: KernelListeners;
   /** The ancestors' assigned sockets, nearest first. */
-  private readonly inheritedListeners: readonly HeldListenerTable[];
+  private readonly inheritedListeners: readonly InheritedListeners[];
   private readonly inheritedClaims: KernelListeners[];
   /** The number each port supplied `0` was assigned, by port name. */
   private readonly assignedPorts = new Map<string, number>();
@@ -773,7 +803,10 @@ export class Kernel implements IKernel {
     this.stderr = options.stderr ?? process.stderr;
     this.env = options.env ?? hostEnv();
     this.controllerEnv = this.env;
+    this.givenClock = options.clock;
+    this.clockSource = options.clock ?? HOST_CLOCK;
     this.logging = new KernelLogging({
+      clock: this.clockSource,
       env: this.env,
       stdout: this.stdout,
       stderr: this.stderr,
@@ -836,12 +869,46 @@ export class Kernel implements IKernel {
     this.inheritedListeners = options.inheritedListeners ?? [];
     this.inheritedClaims = this.inheritedListeners.map((table) => table.attach(this.kernelInstanceId));
     this.inheritedClockOffsetMs = options.clockOffsetMs;
+    this.childCommand = options.childCommand;
+    this.traceParent = options.traceParent;
+    this.processRuntime = options.childCommand && new ProcessRuntime(this, options.childCommand, options.parentChecker);
+    this.childRuntimes = new Map<RuntimeIsolation, ChildRuntime>([
+      ["none", new InProcessRuntime(this)],
+      ...(this.processRuntime ? [["process", this.processRuntime] as const] : []),
+    ]);
+  }
+
+  /** See {@link KernelOptions.childCommand}. */
+  readonly childCommand?: ChildCommand;
+  /** See {@link KernelOptions.clock}. */
+  private readonly givenClock: VirtualClock | undefined;
+  /** The given clock, else the host's real time. */
+  private readonly clockSource: Clock;
+  /** See {@link KernelOptions.traceParent}. */
+  private readonly traceParent?: TraceCarrier;
+  /** The runtime `ctx.runtime` serves each isolation through; `process` only
+   *  with a {@link KernelOptions.childCommand}. */
+  readonly childRuntimes: ReadonlyMap<RuntimeIsolation, ChildRuntime>;
+  private readonly processRuntime: ProcessRuntime | undefined;
+  /** The child applications this kernel started that have not finished. */
+  private readonly liveChildRuns = new Set<RuntimeRun>();
+
+  /** Keeps `run` until it finishes, so teardown can end it should its owner not have. */
+  adoptChildRun(run: RuntimeRun): void {
+    this.liveChildRuns.add(run);
+    void run.exitCode.finally(() => this.liveChildRuns.delete(run));
+  }
+
+  /** Where a child this kernel builds in its own process sends its
+   *  `isolation: process` checks; none when this kernel cannot start a process. */
+  get processChecker(): ManifestChecker | undefined {
+    return this.processRuntime;
   }
 
   /** The clock every expansion, `ctx.now()` and every child application of this
    *  kernel reads. Before the first `load()` it is the one the starter handed over. */
   get clock(): KernelClock {
-    return this._clock ?? kernelClock(this.inheritedClockOffsetMs ?? 0);
+    return this._clock ?? kernelClock(this.inheritedClockOffsetMs ?? 0, this.givenClock);
   }
 
   async registerController(
@@ -1257,8 +1324,25 @@ export class Kernel implements IKernel {
 
   /** The held sockets a child application this kernel starts claims from after
    *  its own: this kernel's assigned ones, then its ancestors'. */
-  get listenersForChild(): readonly HeldListenerTable[] {
+  get listenersForChild(): readonly InheritedListeners[] {
     return [this.assignedListeners, ...this.inheritedListeners];
+  }
+
+  /** Every socket a child application this kernel starts may claim, in the
+   *  order it is looked up: this kernel's assigned ones, its ancestors', the host's. */
+  heldSocketsForChild(): HeldSocket[] {
+    return [
+      ...this.listenersForChild.flatMap((listeners) => listeners.held()),
+      ...(this.hostListeners ? heldHostSockets(this.hostListeners) : []),
+    ];
+  }
+
+  /** The claim chain a child application identified by `childId` claims through. */
+  claimSourcesForChild(childId: string): KernelListeners[] {
+    return [
+      ...this.listenersForChild.map((listeners) => listeners.attach(childId)),
+      ...(this.hostListeners ? [attachListeners(this.hostListeners, childId)] : []),
+    ];
   }
 
   /** Binds and holds a socket on `127.0.0.1` for a port supplied `0`, as an
@@ -1289,7 +1373,7 @@ export class Kernel implements IKernel {
 
   private async loadManifest(url: string, options?: KernelLoadOptions): Promise<void> {
     // The clock is read before anything else of the load, once for the kernel's life.
-    this._clock ??= clockOf(this.env, this.inheritedClockOffsetMs);
+    this._clock ??= clockOf(this.env, this.inheritedClockOffsetMs, this.givenClock);
     // `writeCache: false` (`telo run --no-cache-write`) keeps the cache
     // READ-only: compiled validators, parsed YAML and the analysis stamp are
     // still loaded from disk, but never written back — so an ephemeral,
@@ -1712,9 +1796,6 @@ export class Kernel implements IKernel {
     let rootModuleDoc: ResourceManifest | undefined;
     let skipValidation = false;
     let analysisSignature = "";
-    // Both halves take the same key: filing under the entry URL while signing
-    // over a payload digest would hit a stamp written for another payload.
-    const stampKey = opts.analysisKey ?? sourceUrl;
     let registered: RegisteredGraph | undefined;
     // The analyzer's load refusal rule decides what the load is refused with,
     // group by group; the kernel builds, registers and analyses between them.
@@ -1762,8 +1843,8 @@ export class Kernel implements IKernel {
           }
         }
         // Hash-keyed analysis cache: when the entry's full LoadedGraph matches
-        // a previously-stamped successful run (same file bytes, same stamp
-        // protocol version), skip the per-resource validation walk inside
+        // a previously-stamped successful run (same file identities and bytes,
+        // same package versions), skip the per-resource validation walk inside
         // `analyzeRegistered`. Registration and inline-resource normalisation
         // still run — only the diagnostic passes are elided. Memory- / HTTP-rooted
         // entries have no local stamp store and always re-validate.
@@ -1771,10 +1852,9 @@ export class Kernel implements IKernel {
           ...(opts.analysisKey !== undefined ? { appKey: opts.analysisKey } : {}),
           entryUrl: sourceUrl,
         });
-        const stamp = analysisDir
-          ? await readAnalysisStamp(stampKey, analysisDir, this.logging.kernelLogger())
-          : undefined;
-        skipValidation = stamp?.signature === analysisSignature;
+        skipValidation = analysisDir
+          ? await hasAnalysisStamp(analysisSignature, analysisDir, this.logging.kernelLogger())
+          : false;
         this.loadAnalysis = {
           manifests: staticManifests,
           registration: registered!.registration,
@@ -1806,12 +1886,7 @@ export class Kernel implements IKernel {
       // failure on stderr and keeps running — the lookup above will
       // simply miss next time. Skipped under `--no-cache-write`.
       try {
-        await writeAnalysisStamp(
-          stampKey,
-          analysisSignature,
-          analysisDir,
-          this.logging.kernelLogger(),
-        );
+        await writeAnalysisStamp(analysisSignature, analysisDir, this.logging.kernelLogger());
       } catch (err) {
         this.logging.kernelLogger().warn("analysis stamp write failed", undefined, { error: err });
       }
@@ -2568,7 +2643,7 @@ export class Kernel implements IKernel {
     else if (!this.metricExports.has(sink)) {
       this.metricExports.set(
         sink,
-        new MetricExport(this.meter, sink as unknown as MetricSinkInstance, metricSinkSettings(configuration), (sinkId, error, points) => {
+        new MetricExport(this.meter, sink as unknown as MetricSinkInstance, metricSinkSettings(configuration), this.clockSource, (sinkId, error, points) => {
           this.logging
             .kernelLogger()
             .error(`metric sink "${sinkId}" failed to accept a batch`, { "telo.sink.id": sinkId }, { error });
@@ -2820,7 +2895,8 @@ export class Kernel implements IKernel {
     // `ctx.env` or the declared binding, never the raw `process.env` var. Every
     // other key passes through. Only real runs reach boot() — analyzeOnly loads
     // return earlier — so analysis/editor are unaffected. The denied set is
-    // process-global and additive across in-process kernels.
+    // process-global and additive across the kernels a host builds in one
+    // process; a child application has a process, and a guardrail, of its own.
     lockControllerEnv(this._declaredEnvKeys, (key) => {
       if (this._needEnvKeys.has(key)) {
         this.warnNeedEnvRead("process.env", key);
@@ -2937,7 +3013,7 @@ export class Kernel implements IKernel {
       configuration: { ...(this._runningConfiguration?.configuration ?? {}) },
     });
     try {
-      await this.rootContext.runTargets(this.bootCancellation.context, this._appName);
+      await this.rootContext.runTargets(this.bootCancellation.context, this._appName, this.traceParent);
     } catch (err) {
       this.listenerClaims?.startupFailed(err);
       this.assignedClaims.startupFailed(err);
@@ -2981,14 +3057,14 @@ export class Kernel implements IKernel {
 
   /** `ctx.claimListener` (`Listener.Claim`): the socket held for `port` — this
    *  kernel's assigned one, an ancestor's, then the host's — or null when none is. */
-  claimListener(
+  async claimListener(
     port: number,
     accept: (connection: HandedConnection) => void,
     holder: string,
-  ): ClaimedListener | null {
+  ): Promise<ClaimedListener | null> {
     const log = this.logging.kernelLogger();
     for (const source of this.claimSources) {
-      const claim = source.claim(port, accept, holder, log);
+      const claim = await source.claim(port, accept, holder, log);
       if (claim) return claim;
     }
     return null;
@@ -2997,14 +3073,14 @@ export class Kernel implements IKernel {
   /** `ctx.claimDatagramListener` (`Listener.Claim`, datagram form): the `udp`
    *  socket held for `port`, along the same chain, or null when none is; the
    *  socket's refusals to send are logged on `log`, the claiming resource's. */
-  claimDatagramListener(
+  async claimDatagramListener(
     port: number,
     receive: (datagram: HandedDatagram) => void,
     holder: string,
     log: Logger,
-  ): ClaimedDatagramListener | null {
+  ): Promise<ClaimedDatagramListener | null> {
     for (const source of this.claimSources) {
-      const claim = source.claimDatagrams(port, receive, holder, log);
+      const claim = await source.claimDatagrams(port, receive, holder, log);
       if (claim) return claim;
     }
     return null;
@@ -3013,7 +3089,7 @@ export class Kernel implements IKernel {
   /** The boot run's cancellation source, created on first access so a signal
    *  handler can cancel even before `runTargets()` begins. */
   private get bootCancellation(): CancellationSource {
-    if (!this._bootCancellation) this._bootCancellation = createCancellationSource();
+    if (!this._bootCancellation) this._bootCancellation = createCancellationSource(this.clock.shifted);
     return this._bootCancellation;
   }
 
@@ -3049,6 +3125,10 @@ export class Kernel implements IKernel {
     } catch (error) {
       teardownFailure = { error };
     }
+    // A child application outliving the resource that started it, and every
+    // checker process, ends with this kernel.
+    await Promise.all([...this.liveChildRuns].map((run) => run.cancel("the application that started it is stopping")));
+    await this.processRuntime?.close();
     this.listenerClaims?.stopped();
     this.assignedClaims.stopped();
     // The assigned sockets close once every server serving one has let it go.
@@ -3138,7 +3218,7 @@ export class Kernel implements IKernel {
       throwInvalidState("invoke", "boot() has not completed");
     }
     const parsed = typeof ref === "string" ? parseRef(ref) : ref;
-    const source = seedInvokeSource(opts);
+    const source = seedInvokeSource(this.clockSource, opts);
     try {
       return (await this.rootContext.invoke(
         parsed.kind,
@@ -3252,7 +3332,7 @@ export class Kernel implements IKernel {
         log: this.logging.kernelLogger(),
       });
       if (artifact) this.moduleArtifacts.set(file.source, artifact);
-      else this.registerRemoteModule(file, moduleDir, manifestsDir);
+      else this.registerRemoteModule(file, moduleDir, manifestsDir, legacyDir);
       const native: NativeFileModule = {
         source: file.source,
         ...(owner.name !== undefined ? { name: owner.name } : {}),
@@ -3284,22 +3364,25 @@ export class Kernel implements IKernel {
     }
   }
 
-  /** A module read over plain HTTP keeps its files beside its cached manifest, or
-   *  in a private scratch directory when there is no cache to live in. */
+  /** A module read over plain HTTP keeps its files in its home beside its cached
+   *  manifest, indexed by that cache, or in a private scratch directory laid out
+   *  the same way when there is no cache to live in. */
   private registerRemoteModule(
-    file: { source: string; requestedUrl: string },
+    file: { source: string; requestedUrl: string; text: string },
     moduleDir: string | null,
     manifestsDir: string | undefined,
+    legacyDir: string | null,
   ): void {
     const manifestUrl = remoteManifestUrl(file.requestedUrl);
     if (!manifestUrl) return;
     const scratch = manifestsDir && moduleDir ? undefined : remoteModuleScratchDirectory(manifestUrl);
-    const base = scratch ? scratch.directory : path.resolve(moduleDir!);
-    const pinned = splitIntegrity(file.requestedUrl).integrity !== undefined;
+    const home = scratch ? scratch.directory : path.resolve(moduleDir!);
+    const inLegacy = legacyDir !== null && home.startsWith(path.resolve(legacyDir) + path.sep);
     this.remoteModuleFiles.register(file.source, {
       manifestUrl,
-      directory: pinned ? pinnedFilesDirectory(base, file.requestedUrl) : base,
-      reuse: pinned,
+      manifestDigest: contentDigest(file.text),
+      home,
+      indexRoot: scratch ? scratch.root : inLegacy ? legacyDir : manifestsDir!,
       ...(scratch ? { privateRoot: scratch.root } : {}),
     });
   }
@@ -3405,7 +3488,12 @@ export class Kernel implements IKernel {
 
   /** A browser entry the running telo release ships (`ctx.resolveBuiltinBrowserEntry`). */
   resolveBuiltinBrowserEntry(specifier: string, asked: string): Promise<BrowserEntryFiles> {
-    return resolveBuiltinBrowserEntryFiles(specifier, this.getCacheRoot(), asked);
+    return resolveBuiltinBrowserEntryFiles(specifier, this.getCacheRoot(), asked, this.cacheLog());
+  }
+
+  /** Where the build cache reports what it could not mark or reclaim. */
+  cacheLog(): Logger {
+    return this.logging.kernelLogger();
   }
 
   /** As {@link resolveBrowserEntry}, against the module that declared

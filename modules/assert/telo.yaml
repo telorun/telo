@@ -11,6 +11,10 @@ metadata:
     a module's resolved variables and secrets, and the diagnostics a manifest is
     expected to produce. A failed check aborts the run and reports actual against
     expected.
+requires: { telo: ">=unreleased" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: An older runtime ignores isolation and checks and runs the manifest in this process.
 exports:
   kinds: [ModuleContext, Schema, Events, Manifest, Equals, Matches, Contains]
   # Ready-made singletons for the config-free assertions, so tests reference
@@ -123,13 +127,23 @@ schema:
 kind: Telo.Definition
 metadata:
   name: Manifest
-  description: Analyzes a manifest file and asserts its expected diagnostics or load failure.
+  description: >-
+    Checks a manifest file without running it and asserts the diagnostics or load
+    failure it is expected to produce; optionally runs it, under a 120-second bound,
+    and asserts it exits cleanly, fails with a given message, or prints given output.
 capability: Telo.Runnable
 controllers: [pkg:telo/local/js?path=./nodejs/assert.mjs&local_path=./nodejs/src/index.ts#Manifest]
 schema:
   type: object
   properties:
     source: { type: string, description: Relative path to the manifest file to analyze }
+    isolation:
+      $ref: "telo://manifest#/$defs/RuntimeIsolation"
+      default: none
+      x-telo-eval: compile
+      description: >-
+        Where the check and the run happen: none, in this process; process, in an
+        operating-system process of its own, so the run bound stops even a manifest stuck on its thread.
     expect:
       type: object
       properties:

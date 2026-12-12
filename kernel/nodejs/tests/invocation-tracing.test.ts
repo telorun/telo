@@ -1,7 +1,7 @@
 import * as path from "path";
 import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
-import { createCancellationSource } from "@telorun/sdk";
+import { createCancellationSource, ManualClock } from "@telorun/sdk";
 import { Kernel } from "../src/kernel.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
 
@@ -82,7 +82,7 @@ describe("invocation tracing — spanId in event payload", () => {
       instance: outer,
     });
 
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     await rootContext.invokeResolved("Test.Outer", "Outer", outer, {}, source.context);
 
     const outerPayload = byEvent.get("Outer.Invoked");

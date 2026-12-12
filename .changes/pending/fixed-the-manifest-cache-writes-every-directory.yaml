@@ -1,0 +1,11 @@
+units:
+  kernel: Fixed
+  cli: Fixed
+body: "The manifest cache writes every directory or file name it takes from a ref — the
+  host, each repository or URL path segment, a tag, a URL's file name — the same way on
+  every operating system: a byte outside `a-z 0-9 - . _` becomes `%XX`, a trailing dot
+  `%2E`, an empty segment `%`, a leading dot, a digest-folder spelling or a Windows
+  device name has its first character escaped, and a name longer than 128 bytes is
+  shortened with a hash. A registry with a port (`localhost:5000`), an IPv6 host or an
+  uppercase tag can now be cached on Windows, and a cache filled on one OS is read on
+  another; such modules are fetched again once into their new place."

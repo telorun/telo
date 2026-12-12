@@ -1,0 +1,8 @@
+# A child answering readings of its clock, and arming timers on it, on request.
+kind: Telo.Application
+metadata: { name: ClockProbe, version: 1.0.0 }
+imports: { Children: ./lib }
+targets: [!ref probe]
+---
+kind: Children.ClockProbe
+metadata: { name: probe }

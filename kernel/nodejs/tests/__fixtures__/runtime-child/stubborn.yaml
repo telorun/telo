@@ -1,0 +1,10 @@
+# A child that writes a file once its teardown has begun, and never finishes it.
+kind: Telo.Application
+metadata: { name: Stubborn, version: 1.0.0 }
+imports: { Children: ./lib }
+variables: { teardownFile: { env: TEARDOWN_FILE, type: string } }
+targets: [!ref stubborn]
+---
+kind: Children.Stubborn
+metadata: { name: stubborn }
+teardownFile: !cel "variables.teardownFile"

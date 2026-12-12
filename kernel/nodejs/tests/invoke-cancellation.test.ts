@@ -5,6 +5,7 @@ import {
   createCancellationSource,
   ERR_INVOKE_CANCELLED,
   isCancellationError,
+  ManualClock,
   NEVER_CANCELLED,
   UNCANCELLABLE_CONTEXT,
 } from "@telorun/sdk";
@@ -74,7 +75,7 @@ describe("nested inheritance — ALS-propagated tree token", () => {
   it("refuses a composing controller's nested sub-invoke once the tree is cancelled", async () => {
     const kernel = await bootKernel();
     const rootContext = (kernel as unknown as { rootContext: any }).rootContext;
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const seen: string[] = [];
 
     // A composing controller whose nested `invoke`s pass NO context — they
@@ -130,7 +131,7 @@ describe("boot targets — kernel.cancel()", () => {
 
 describe("cancellation primitives — source/token split", () => {
   it("polls, exposes a reason, and aborts the signal on cancel", () => {
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     expect(source.token.isCancelled).toBe(false);
     expect(source.token.signal.aborted).toBe(false);
 
@@ -142,7 +143,7 @@ describe("cancellation primitives — source/token split", () => {
   });
 
   it("fires onCancelled subscribers once, and immediately if already cancelled", () => {
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const reasons: (string | undefined)[] = [];
     source.token.onCancelled((r) => reasons.push(r));
 
@@ -154,7 +155,7 @@ describe("cancellation primitives — source/token split", () => {
   });
 
   it("throwIfCancelled throws the structured cancellation error only after cancel", () => {
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     expect(() => source.token.throwIfCancelled()).not.toThrow();
 
     source.cancel("stop");
@@ -168,19 +169,22 @@ describe("cancellation primitives — source/token split", () => {
     expect((thrown as { code: string }).code).toBe(ERR_INVOKE_CANCELLED);
   });
 
-  it("cancelAfter trips after the delay (deadline as scheduled cancellation)", async () => {
-    const source = createCancellationSource();
+  it("cancelAfter trips once its clock passes the delay (deadline as scheduled cancellation)", () => {
+    const clock = new ManualClock(0);
+    const source = createCancellationSource(clock);
     source.cancelAfter(5);
+    clock.advance(4);
     expect(source.token.isCancelled).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    clock.advance(1);
     expect(source.token.isCancelled).toBe(true);
   });
 
-  it("dispose() clears a pending cancelAfter so it never trips", async () => {
-    const source = createCancellationSource();
+  it("dispose() clears a pending cancelAfter so it never trips", () => {
+    const clock = new ManualClock(0);
+    const source = createCancellationSource(clock);
     source.cancelAfter(5);
     source.dispose();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    clock.advance(20);
     expect(source.token.isCancelled).toBe(false);
   });
 

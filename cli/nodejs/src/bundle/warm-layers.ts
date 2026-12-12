@@ -20,6 +20,17 @@ import {
   type SiblingLibraryMap,
   type TransportRegistry,
 } from "@telorun/kernel";
+import { NOOP_LOGGER, type Logger as KernelLogger } from "@telorun/sdk";
+
+import { outErrLine } from "../output.js";
+
+/** What the layer store warns of — a stored copy left in place because it no
+ *  longer verifies — on the CLI's standard error. */
+const storeWarnings: KernelLogger = {
+  ...NOOP_LOGGER,
+  warn: (message) => outErrLine(`warning: ${message}`),
+  with: () => storeWarnings,
+};
 
 /** One layer the target needs that this warm did not produce. */
 export interface LayerGap {
@@ -117,7 +128,13 @@ export async function warmModuleLayers(
       materialized += (await artifact.materializeAll(target)).length;
       const record = singletonLayer(owner.layers ?? [], "sbom");
       if (record) {
-        await materializeStoredLayer({ cacheRoot, pinnedRef: file.requestedUrl, layer: record, transports });
+        await materializeStoredLayer({
+          cacheRoot,
+          pinnedRef: file.requestedUrl,
+          layer: record,
+          transports,
+          log: storeWarnings,
+        });
         materialized += 1;
       }
     } catch (err) {

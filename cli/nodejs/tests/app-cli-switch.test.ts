@@ -160,4 +160,26 @@ describe("a packaged executable", () => {
     },
     90_000,
   );
+
+  // The kernel marks a `ctx.runtime` child with this variable alone: the carrier
+  // must serve the child, never start its application.
+  it.skipIf(!carrierSupported)(
+    "enters child mode when started with TELO_CHILD_LINK_ADDRESS and never runs its payload",
+    async () => {
+      const { dir, carrier } = await packagedCarrier("packaged-dispatch", "greeter");
+
+      const child = await start(carrier, [STANDALONE_ENTRY], {
+        // Nothing listens there: the child cannot open its link and exits.
+        TELO_CHILD_LINK_ADDRESS: `unix:${path.join(dir, "no-link")}`,
+        TELO_CHILD_LINK_TOKEN: "0".repeat(64),
+        TELO_APP_CLI: undefined,
+        TELO_APP_DIR: path.join(dir, "apps-root"),
+      });
+
+      expect(child.stdout).not.toContain("from ");
+      expect(child.status).not.toBe(0);
+      expect(fs.existsSync(path.join(dir, "apps-root"))).toBe(false);
+    },
+    90_000,
+  );
 });

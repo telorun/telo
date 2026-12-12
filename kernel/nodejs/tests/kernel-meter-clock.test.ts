@@ -1,7 +1,7 @@
-import type { MetricBatch } from "@telorun/sdk";
+import { ManualClock, type MetricBatch } from "@telorun/sdk";
 import * as path from "path";
 import { fileURLToPath } from "url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
 import { kernelClock } from "../src/kernel-clock.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
@@ -11,6 +11,7 @@ import { KernelMeter } from "../src/metrics/kernel-meter.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(here, "__fixtures__/metrics-export/telo.yaml");
 const DAY_MS = 86_400_000;
+const START_MS = Date.parse("2026-03-01T09:00:00Z");
 const span = { traceId: "a".repeat(32), spanId: "b".repeat(16) };
 
 interface Stamps {
@@ -36,22 +37,16 @@ function stampsOf(batch: MetricBatch): Stamps {
   return stamps;
 }
 
-const clockMillis = (offsetMs: number) => BigInt(Date.now() + offsetMs);
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 describe("KernelMeter stamps", () => {
   it.each([-400 * DAY_MS, 400 * DAY_MS])(
-    "stamps every point and exemplar within the kernel clock's range, %i ms from the host's",
+    "stamps every point and exemplar at the kernel clock's instant, %i ms from its source's",
     async (offsetMs) => {
-      const meter = new KernelMeter(() => kernelClock(offsetMs));
+      const meter = new KernelMeter(() => kernelClock(offsetMs, new ManualClock(START_MS)));
       meter.configure([]);
       const acme = meter.meterFor({ name: "Acme" });
       // Made while off: its stream starts when metrics are turned on.
       acme.createObservableCounter("acme.observed", (result) => result.observe(3));
-      const before = clockMillis(offsetMs);
       meter.enabled = true;
       const cumulative = meter.addReader("cumulative");
       const delta = meter.addReader("delta");
@@ -59,23 +54,19 @@ describe("KernelMeter stamps", () => {
       acme.createCounter("acme.count").add(1);
       acme.createHistogram("acme.latency").record(2);
       const batches = [await meter.collect(cumulative), await meter.collect(delta)];
-      const after = clockMillis(offsetMs);
 
       const stamps = batches.map(stampsOf);
       const all = stamps.flatMap(({ starts, times, exemplars }) => [...starts, ...times, ...exemplars]);
       expect(stamps.every(({ times, exemplars }) => times.length === 3 && exemplars.length === 2)).toBe(true);
-      // The clock reads whole milliseconds; a later collection in the same one is a nanosecond on.
-      for (const stamp of all) {
-        expect(stamp / 1_000_000n).toBeGreaterThanOrEqual(before);
-        expect(stamp / 1_000_000n).toBeLessThanOrEqual(after);
-      }
+      // The clock stands still; a later collection in the same millisecond is a nanosecond on.
+      for (const stamp of all) expect(stamp / 1_000_000n).toBe(BigInt(START_MS + offsetMs));
     },
   );
 
-  it("never decreases its stamps when the host's clock steps back, and gives each collection a later time", async () => {
-    let host = 1_800_000_000_000;
-    vi.spyOn(Date, "now").mockImplementation(() => host);
-    const meter = new KernelMeter(() => kernelClock(-1000));
+  it("never decreases its stamps when the clock's wall reading steps back, and gives each collection a later time", async () => {
+    const source = new ManualClock(1_800_000_000_000);
+    let clock = kernelClock(-1000, source);
+    const meter = new KernelMeter(() => clock);
     meter.configure([]);
     meter.enabled = true;
     const reader = meter.addReader("delta");
@@ -84,14 +75,15 @@ describe("KernelMeter stamps", () => {
 
     counter.add(1);
     const first = stampsOf(await meter.collect(reader));
-    host -= 60_000;
+    // The wall reading steps back a minute.
+    clock = kernelClock(-61_000, source);
     counter.add(1);
     const stepped = stampsOf(await meter.collect(reader));
     counter.add(1);
     const sameMillisecond = stampsOf(await meter.collect(reader));
 
     const firstTime = first.times[0]!;
-    expect(firstTime).toBe(BigInt(host + 60_000 - 1000) * 1_000_000n);
+    expect(firstTime).toBe(BigInt(1_800_000_000_000 - 1000) * 1_000_000n);
     expect(stepped.times).toEqual([firstTime + 1n]);
     expect(stepped.starts).toEqual([firstTime]);
     expect(stepped.exemplars).toEqual([firstTime]);

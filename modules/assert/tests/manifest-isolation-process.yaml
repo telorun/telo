@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata:
+  name: ManifestIsolationProcess
+  version: 1.0.0
+  description: A manifest run with isolation `process` runs in a process that carries this process's mark exactly when that is `false`.
+imports: { Assert: .., Probe: ./__fixtures__/isolation-probe }
+targets:
+  - !ref run
+---
+kind: Assert.Manifest
+metadata: { name: check }
+source: ./__fixtures__/isolation/prints-the-mark.yaml
+isolation: process
+expect: { stdout: "marked false\n" }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - { name: mark, invoke: { kind: Probe.Mark } }
+  - name: check
+    invoke: !ref check

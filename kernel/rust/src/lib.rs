@@ -12,12 +12,13 @@
 //! `variables`/`secrets`/`ports`, no streams.
 
 pub mod bundle;
+pub mod cache_entries;
+pub mod cache_path_segment;
 pub mod controller_loader;
 pub mod controller_loaders;
 pub mod controller_registry;
 pub mod controllers;
 pub mod declared_display_messages;
-pub mod directory_lock;
 pub mod error;
 pub mod evaluation_context;
 pub mod sentinel_pass;

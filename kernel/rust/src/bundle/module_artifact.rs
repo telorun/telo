@@ -10,8 +10,8 @@
 //! What the Node file has and this one lacks, each for want of a consumer:
 //! `materializeLibrary` (a dependent's JS bundle resolving a sibling's
 //! specifier), `materializeNative` (`ctx.resolveNativeFile`) and `materializeAll`
-//! / `warmPlan` (`telo install`'s warm). Node's in-flight promise map and
-//! `transferred` progress flag become a completed-layer memo: this kernel is
+//! / `warmPlan` (`telo install`'s warm). Node's in-flight promise maps and
+//! `transferred` progress flag become a completed-tree memo: this kernel is
 //! synchronous and reports no download progress. `materializeBrowser` is absent
 //! too: a `browser` layer is read off the index like any other and never
 //! materialized here, since nothing this kernel hosts serves one.
@@ -31,12 +31,14 @@ use telo_analyzer::artifact_selector::{
 use telo_analyzer::source_entries::ModuleSources;
 use telo_analyzer::sources::integrity::split_integrity;
 
-use crate::bundle::files_integrity::{compute_files_integrity, PayloadFile};
+use sha2::{Digest, Sha256};
+
+use crate::bundle::files_integrity::{compute_files_integrity, read_payload_file, PayloadFile};
 use crate::bundle::layer_entry_rules::{describe_layer_violations, find_layer_violations};
-use crate::directory_lock::with_directory_lock;
+use crate::cache_entries::publish_cache_directory;
 use crate::error::KernelError;
 use crate::lexical_path;
-use crate::manifest_sources::local_manifest_cache_source::cache_path_for_canonical;
+use crate::manifest_sources::local_manifest_cache_source::{cache_path_for_canonical, module_home_for_canonical};
 
 /// Where a layer's files come from — the OCI source in production. The fetcher
 /// verifies the transfer against `blob`; the artifact verifies the contents.
@@ -44,8 +46,7 @@ pub trait LayerFetcher {
     fn fetch_layer(&self, pinned_ref: &str, blob: &str) -> Result<Vec<PayloadFile>, KernelError>;
 }
 
-/// The module directory a materialization extracted into, and the
-/// module-relative paths of the code layers it wrote.
+/// The tree a materialization resolved, and every file in it by tree-relative path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MaterializedLayer {
     pub dir: PathBuf,
@@ -176,14 +177,48 @@ impl ModuleArtifacts {
     }
 }
 
+/// The directory under a module's directory that holds its layer trees.
+pub const LAYER_TREES_DIRECTORY: &str = ".trees";
+
+/// The name of the tree holding the layers `blobs` of the module imported as
+/// `pinned_ref` (the ref as the importer wrote it, pin included): the first 32 hex
+/// of SHA-256 over the UTF-8 of the ref followed, for each distinct blob digest in
+/// ascending order, by `\n` and the digest. Both kernels derive it, so a tree
+/// either built serves the other.
+pub fn layer_tree_name(pinned_ref: &str, blobs: &[&str]) -> String {
+    let mut sorted = blobs.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let mut input = pinned_ref.to_string();
+    for blob in sorted {
+        input.push('\n');
+        input.push_str(blob);
+    }
+    Sha256::digest(input.as_bytes()).iter().take(16).map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// A module's artifact, scoped to one loaded module.
+///
+/// **Every set of layers a resolution needs is one tree**, a content entry of the
+/// shared cache (`kernel/specs/runtime-seam.md` §9): named by a digest of the
+/// pinned ref and the set's blob digests, built whole in a directory of this
+/// process's own and renamed into `<module dir>/.trees/<name>`, never changed once
+/// there. A controller's code and the `common` layer riding along with it are one
+/// tree; a module's files (`assets` + `common`) another. Needing another set is
+/// another tree, never extraction into a published one, so several processes
+/// materialize one module with no lock between them.
 pub struct ModuleArtifact {
     /// The importer's pinned ref, as written — what keeps verification anchored.
     pinned_ref: String,
     layers: Vec<ArtifactLayer>,
     dir: PathBuf,
     fetcher: Rc<dyn LayerFetcher>,
-    /// Materialized layers by blob digest, with the paths each wrote.
-    materialized: RefCell<HashMap<String, Vec<String>>>,
+    /// Trees resolved in this process, with the files each holds.
+    trees: RefCell<HashMap<PathBuf, Vec<String>>>,
+    /// Where this handle extracted each layer, by blob: a later tree needing it
+    /// reads it back from there, held to its integrity again, rather than
+    /// transferring it a second time.
+    extracted: RefCell<HashMap<String, (PathBuf, Vec<String>)>>,
 }
 
 impl ModuleArtifact {
@@ -207,19 +242,20 @@ impl ModuleArtifact {
             layers,
             dir,
             fetcher,
-            materialized: RefCell::new(HashMap::new()),
+            trees: RefCell::new(HashMap::new()),
+            extracted: RefCell::new(HashMap::new()),
         })
     }
 
-    /// Where every layer of the module extracts.
+    /// The module's directory — where its layer trees live.
     pub fn directory(&self) -> &Path {
         &self.dir
     }
 
     /// Materialize the code layers carrying exactly `selector` — `controller`
     /// and `library` both, since a file named by both lands in `library` — plus
-    /// the `common` sink. `None` when the artifact ships no code layer for the
-    /// selector, which is how a loader learns to fall through.
+    /// the `common` sink, as one tree. `None` when the artifact ships no code layer
+    /// for the selector, which is how a loader learns to fall through.
     ///
     /// By exact key, never by re-matching the host: the candidate already IS
     /// one selector, and re-matching would take the first host-compatible layer
@@ -235,30 +271,25 @@ impl ModuleArtifact {
         if wanted.is_empty() {
             return Ok(None);
         }
-        if let Some(common) = singleton_layer(&self.layers, LayerRole::Common) {
-            self.materialize(common)?;
-        }
-        let mut files = Vec::new();
-        for layer in wanted {
-            files.extend(self.materialize(layer)?);
-        }
-        files.sort();
-        Ok(Some(MaterializedLayer {
-            dir: self.dir.clone(),
-            files,
-        }))
+        let mut set: Vec<&ArtifactLayer> = singleton_layer(&self.layers, LayerRole::Common).into_iter().collect();
+        set.extend(wanted);
+        self.materialize_tree(&set).map(Some)
     }
 
-    /// Materialize everything a module-relative file read could need: the
+    /// Materialize everything a module-relative file read could need — the
     /// `assets` layer and the `common` layer, where the sink rule puts a file no
-    /// declaration claimed.
-    pub fn materialize_module_files(&self) -> Result<(), KernelError> {
-        for role in [LayerRole::Assets, LayerRole::Common] {
-            if let Some(layer) = singleton_layer(&self.layers, role) {
-                self.materialize(layer)?;
-            }
+    /// declaration claimed — as one tree, and answer the directory a
+    /// module-relative path resolves against. A module shipping neither is
+    /// answered the name of an empty tree, which nothing creates.
+    pub fn materialize_module_files(&self) -> Result<PathBuf, KernelError> {
+        let set: Vec<&ArtifactLayer> = [LayerRole::Common, LayerRole::Assets]
+            .into_iter()
+            .filter_map(|role| singleton_layer(&self.layers, role))
+            .collect();
+        if set.is_empty() {
+            return Ok(self.tree_directory(&set));
         }
-        Ok(())
+        Ok(self.materialize_tree(&set)?.dir)
     }
 
     /// What this artifact ships, for a diagnostic explaining why nothing matched.
@@ -276,78 +307,96 @@ impl ModuleArtifact {
             .join(", ")
     }
 
-    fn materialize(&self, layer: &ArtifactLayer) -> Result<Vec<String>, KernelError> {
-        if layer.role.is_artifact_record() {
+    /// The tree holding exactly `set`, so another set — or a republish to other
+    /// bytes — is another tree.
+    fn tree_directory(&self, set: &[&ArtifactLayer]) -> PathBuf {
+        let blobs: Vec<&str> = set.iter().map(|layer| layer.blob.as_str()).collect();
+        self.dir.join(LAYER_TREES_DIRECTORY).join(layer_tree_name(&self.pinned_ref, &blobs))
+    }
+
+    fn materialize_tree(&self, set: &[&ArtifactLayer]) -> Result<MaterializedLayer, KernelError> {
+        for layer in set {
+            if layer.role.is_artifact_record() {
+                return Err(KernelError::new(
+                    "ERR_MODULE_LAYER_INVALID",
+                    format!(
+                        "The {} layer of {} describes the artifact and holds no module file, so it is never extracted into a module directory.",
+                        layer.role.name(),
+                        self.pinned_ref
+                    ),
+                ));
+            }
+        }
+        let tree = self.tree_directory(set);
+        if let Some(files) = self.trees.borrow().get(&tree) {
+            return Ok(MaterializedLayer { dir: tree.clone(), files: files.clone() });
+        }
+        let tree_failed = |err: std::io::Error| self.extract_failed(set[0], &tree.display().to_string(), err);
+        if !tree.exists() {
+            let parent = tree.parent().unwrap_or(&self.dir);
+            fs::create_dir_all(parent).map_err(tree_failed)?;
+            // One layer held in memory at a time: each is fetched, verified and
+            // extracted into this process's own directory before the next.
+            let mut names: Vec<(String, Vec<String>)> = Vec::new();
+            publish_cache_directory(
+                &tree,
+                |partial| {
+                    let real_root = fs::canonicalize(partial)
+                        .map_err(|err| self.extract_failed(set[0], &partial.display().to_string(), err))?;
+                    for layer in set {
+                        let files = self.fetch_verified(layer)?;
+                        self.extract(partial, &real_root, &files, layer)?;
+                        names.push((layer.blob.clone(), files.iter().map(|f| f.name().to_string()).collect()));
+                    }
+                    Ok(())
+                },
+                tree_failed,
+            )?;
+            // Whichever copy stood holds the same files: it was built from the same set.
+            let mut extracted = self.extracted.borrow_mut();
+            for (blob, layer_names) in names {
+                extracted.insert(blob, (tree.clone(), layer_names));
+            }
+        }
+        let files = list_tree(&tree, "").map_err(tree_failed)?;
+        self.trees.borrow_mut().insert(tree.clone(), files.clone());
+        Ok(MaterializedLayer { dir: tree, files })
+    }
+
+    /// One layer's files, transferred and held to the index's integrity before
+    /// anything is written.
+    fn fetch_verified(&self, layer: &ArtifactLayer) -> Result<Vec<PayloadFile>, KernelError> {
+        if let Some((tree, names)) = self.extracted.borrow().get(&layer.blob) {
+            // A later layer of that tree may have replaced one of its paths, and a
+            // tree removed by hand is gone: either is a miss, and the layer is fetched.
+            let read: Result<Vec<PayloadFile>, _> = names.iter().map(|name| read_payload_file(tree, name)).collect();
+            if let Ok(files) = read {
+                if compute_files_integrity(&files) == layer.integrity {
+                    return Ok(files);
+                }
+            }
+        }
+        let files = self.fetcher.fetch_layer(&self.pinned_ref, &layer.blob)?;
+        let actual = compute_files_integrity(&files);
+        if actual != layer.integrity {
             return Err(KernelError::new(
-                "ERR_MODULE_LAYER_INVALID",
+                "ERR_MODULE_LAYER_INTEGRITY",
                 format!(
-                    "The {} layer of {} describes the artifact and holds no module file, so it is never extracted into a module directory.",
+                    "Integrity check failed for the {} layer of {}: expected {}, got {actual}. \
+                     The layer's contents do not match the digest recorded in the module's pinned \
+                     telo.yaml — it may have been tampered with or republished.",
                     layer.role.name(),
-                    self.pinned_ref
+                    self.pinned_ref,
+                    layer.integrity
                 ),
             ));
         }
-        if let Some(files) = self.materialized.borrow().get(&layer.blob) {
-            return Ok(files.clone());
-        }
-        let marker = self.marker_path(layer);
-        let files = if marker.exists() {
-            self.read_marker(&marker, layer)?
-        } else {
-            with_directory_lock(&self.dir, "module layer", || {
-                // A peer may have extracted this layer while we waited.
-                if marker.exists() {
-                    return self.read_marker(&marker, layer);
-                }
-                let files = self.fetcher.fetch_layer(&self.pinned_ref, &layer.blob)?;
-                let actual = compute_files_integrity(&files);
-                if actual != layer.integrity {
-                    return Err(KernelError::new(
-                        "ERR_MODULE_LAYER_INTEGRITY",
-                        format!(
-                            "Integrity check failed for the {} layer of {}: expected {}, got {actual}. \
-                             The layer's contents do not match the digest recorded in the module's pinned \
-                             telo.yaml — it may have been tampered with or republished.",
-                            layer.role.name(),
-                            self.pinned_ref,
-                            layer.integrity
-                        ),
-                    ));
-                }
-                self.assert_extractable(&files, layer)?;
-                let written = self.extract(&files, layer)?;
-                // Last, so an interrupted extraction leaves no marker and re-runs.
-                let mut body = written.join("\n");
-                body.push('\n');
-                fs::write(&marker, body).map_err(|err| {
-                    self.extract_failed(layer, &marker.display().to_string(), err)
-                })?;
-                Ok(written)
-            })?
-        };
-        self.materialized
-            .borrow_mut()
-            .insert(layer.blob.clone(), files.clone());
+        self.assert_extractable(&files, layer)?;
         Ok(files)
     }
 
-    /// Keyed by the blob digest, so a republish to different bytes re-extracts
-    /// instead of reading as already present. The role is for a human reader.
-    fn marker_path(&self, layer: &ArtifactLayer) -> PathBuf {
-        let hex = layer.blob.strip_prefix("sha256:").unwrap_or(&layer.blob);
-        let short = &hex[..hex.len().min(16)];
-        self.dir
-            .join(format!(".telo-layer-{}-{short}", layer.role.name()))
-    }
-
-    fn read_marker(&self, marker: &Path, layer: &ArtifactLayer) -> Result<Vec<String>, KernelError> {
-        let text = fs::read_to_string(marker)
-            .map_err(|err| self.extract_failed(layer, &marker.display().to_string(), err))?;
-        Ok(text.lines().filter(|line| !line.is_empty()).map(str::to_string).collect())
-    }
-
     /// Every entry is checked before anything is written, so a refused layer
-    /// leaves the module directory untouched.
+    /// publishes no tree.
     fn assert_extractable(&self, files: &[PayloadFile], layer: &ArtifactLayer) -> Result<(), KernelError> {
         if let Some(escaping) = files.iter().find(|entry| {
             let dest = lexical_path::normalize(&self.dir.join(entry.name()));
@@ -381,20 +430,20 @@ impl ModuleArtifact {
         Ok(())
     }
 
-    fn extract(&self, files: &[PayloadFile], layer: &ArtifactLayer) -> Result<Vec<String>, KernelError> {
-        let dir_text = self.dir.display().to_string();
-        fs::create_dir_all(&self.dir).map_err(|err| self.extract_failed(layer, &dir_text, err))?;
-        let real_root =
-            fs::canonicalize(&self.dir).map_err(|err| self.extract_failed(layer, &dir_text, err))?;
+    fn extract(
+        &self,
+        root: &Path,
+        real_root: &Path,
+        files: &[PayloadFile],
+        layer: &ArtifactLayer,
+    ) -> Result<(), KernelError> {
         let mut confined: HashSet<PathBuf> = HashSet::new();
-        let mut written = Vec::with_capacity(files.len());
         for entry in files {
-            let dest = lexical_path::normalize(&self.dir.join(entry.name()));
-            self.confine_parent(&real_root, &dest, entry.name(), layer, &mut confined)?;
+            let dest = lexical_path::normalize(&root.join(entry.name()));
+            self.confine_parent(root, real_root, &dest, entry.name(), layer, &mut confined)?;
             let failed = |err| self.extract_failed(layer, entry.name(), err);
-            // Replaced rather than written over: writing through a link left by
-            // an earlier extraction would change its target, and an existing
-            // file keeps its mode.
+            // Another layer of the tree may have written the path; replaced rather
+            // than written through, so a link it left is never followed.
             match fs::symlink_metadata(&dest) {
                 Ok(_) => fs::remove_file(&dest).map_err(failed)?,
                 Err(err) if err.kind() == ErrorKind::NotFound => {}
@@ -413,59 +462,57 @@ impl ModuleArtifact {
                     }
                 }
             }
-            written.push(entry.name().to_string());
         }
-        written.sort();
-        Ok(written)
+        Ok(())
     }
 
     /// Create `dest`'s parent directories one at a time and require each to be
-    /// a real directory under the real module directory, so a symbolic link
-    /// already on disk cannot redirect a write or a removal out of it.
+    /// a real directory under the tree, so a link another layer of the tree left
+    /// cannot redirect a write or a removal out of it.
     fn confine_parent(
         &self,
+        root: &Path,
         real_root: &Path,
         dest: &Path,
         name: &str,
         layer: &ArtifactLayer,
         confined: &mut HashSet<PathBuf>,
     ) -> Result<(), KernelError> {
-        let parent = dest.parent().unwrap_or(&self.dir).to_path_buf();
+        let parent = dest.parent().unwrap_or(root).to_path_buf();
         if confined.contains(&parent) {
             return Ok(());
         }
-        let relative = parent.strip_prefix(&self.dir).unwrap_or(Path::new(""));
-        let mut current = self.dir.clone();
+        let relative = parent.strip_prefix(root).unwrap_or(Path::new(""));
+        let mut current = root.to_path_buf();
         for segment in relative.components() {
             current.push(segment);
             match fs::symlink_metadata(&current) {
                 Err(err) if err.kind() == ErrorKind::NotFound => fs::create_dir(&current)
                     .map_err(|err| self.extract_failed(layer, name, err))?,
                 Err(err) => return Err(self.extract_failed(layer, name, err)),
-                Ok(meta) if !meta.is_dir() => return Err(self.unconfined(name, layer, &current)),
+                Ok(meta) if !meta.is_dir() => return Err(self.unconfined(name, layer, root, &current)),
                 Ok(_) => {}
             }
         }
         let real_parent =
             fs::canonicalize(&parent).map_err(|err| self.extract_failed(layer, name, err))?;
         if !real_parent.starts_with(real_root) {
-            return Err(self.unconfined(name, layer, &parent));
+            return Err(self.unconfined(name, layer, root, &parent));
         }
         confined.insert(parent);
         Ok(())
     }
 
-    fn unconfined(&self, name: &str, layer: &ArtifactLayer, blocker: &Path) -> KernelError {
+    fn unconfined(&self, name: &str, layer: &ArtifactLayer, root: &Path, blocker: &Path) -> KernelError {
         KernelError::new(
             "ERR_MODULE_LAYER_INVALID",
             format!(
                 "Cannot extract entry '{name}' of the {} layer of {}: '{}' is not a directory inside the \
-                 module's cache directory ({}). Something other than this layer changed that directory — \
-                 remove it and run again to re-materialize the module.",
+                 module's tree — another layer of the same tree put a file or a link there. The module has \
+                 to be republished with layers whose entries do not overlap that way.",
                 layer.role.name(),
                 self.pinned_ref,
-                blocker.display(),
-                self.dir.display()
+                blocker.strip_prefix(root).unwrap_or(blocker).display()
             ),
         )
     }
@@ -481,6 +528,23 @@ impl ModuleArtifact {
             ),
         )
     }
+}
+
+/// Every file and link of a published tree, by tree-relative POSIX path, sorted.
+fn list_tree(dir: &Path, prefix: &str) -> std::io::Result<Vec<String>> {
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir.join(prefix))? {
+        let entry = entry?;
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        let name = if prefix.is_empty() { file_name } else { format!("{prefix}/{file_name}") };
+        if entry.file_type()?.is_dir() {
+            out.extend(list_tree(dir, &name)?);
+        } else {
+            out.push(name);
+        }
+    }
+    out.sort();
+    Ok(out)
 }
 
 #[cfg(unix)]
@@ -505,32 +569,33 @@ fn make_executable(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The directory a module's layers live in.
+/// The directory a module's layer trees live in.
 ///
-/// Derived from the **pinned** requested ref, not the canonical `source`: a
-/// cache hit is served from `.telo/cache/manifests/`, and the pinned ref places the
-/// module identically cold and warm. Layers extract beside the cached manifest,
-/// so the pre-workspace-anchor root is chosen when it — and not the current
-/// root — holds the manifest. A module read straight off disk resolves to its
-/// own directory.
+/// Derived from the **pinned** requested ref, not the canonical `source`: a cache
+/// hit is served from `.telo/cache/manifests/` under the digest a tag reached,
+/// while a cold read names the tag. The module's home is named by the ref as
+/// written — a tag's by the tag — so it is placed identically cold and warm, and
+/// each tree in it is named by the pinned ref and its layers' digests, so a moved
+/// tag never mixes trees. The pre-workspace-anchor root is chosen only when it —
+/// and not the current root — holds the manifest. A module read straight off disk
+/// resolves to its own directory. `served` answers the digest this process's read
+/// of a tag reached.
 pub fn module_directory_for(
     requested_url: &str,
     source: &str,
     manifests_dir: &Path,
     legacy_dir: Option<&Path>,
+    served: &dyn Fn(&str) -> Option<String>,
 ) -> Option<PathBuf> {
     let pinned = split_integrity(requested_url).base;
-    if let Some(cache_file) = cache_path_for_canonical(pinned, manifests_dir) {
+    if let Some(home) = module_home_for_canonical(pinned, manifests_dir) {
+        let holds = |root: &Path| cache_path_for_canonical(pinned, root, None, served).is_some_and(|file| file.exists());
         if let Some(legacy_dir) = legacy_dir {
-            if !cache_file.exists() {
-                if let Some(legacy_file) = cache_path_for_canonical(pinned, legacy_dir) {
-                    if legacy_file.exists() {
-                        return legacy_file.parent().map(Path::to_path_buf);
-                    }
-                }
+            if !holds(manifests_dir) && holds(legacy_dir) {
+                return module_home_for_canonical(pinned, legacy_dir);
             }
         }
-        return cache_file.parent().map(Path::to_path_buf);
+        return Some(home);
     }
     let source = Path::new(source);
     if source.is_absolute() {
@@ -538,7 +603,6 @@ pub fn module_directory_for(
     }
     None
 }
-
 /// The artifact handle for a loaded module, or `None` when it has no payload
 /// layers to materialize or no directory to put them in.
 pub fn module_artifact_for(
@@ -635,10 +699,20 @@ mod tests {
         selector("dylib", &[(PlatformAxis::Os, "linux"), (PlatformAxis::Arch, "amd64")])
     }
 
+    /// The names under the module's `.trees/`, sorted.
+    fn trees(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir.join(LAYER_TREES_DIRECTORY))
+            .map(|entries| entries.map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect())
+            .unwrap_or_default();
+        names.sort();
+        names
+    }
+
     /// A `browser` layer is the page's code, which nothing this kernel hosts
     /// serves: neither a controller resolution nor a module-file read fetches it.
+    /// The `common` layer both trees hold is transferred once.
     #[test]
-    fn never_materializes_a_browser_layer() {
+    fn never_materializes_a_browser_layer_and_transfers_a_shared_layer_once() {
         let dir = tempfile::tempdir().unwrap();
         let controller_files = vec![file("rust/linux/controller.so", "controller")];
         let browser_files = vec![file("browser/ui.js", "export {}")];
@@ -656,15 +730,18 @@ mod tests {
             ],
         );
 
-        artifact.materialize_controller(&linux()).unwrap().unwrap();
-        artifact.materialize_module_files().unwrap();
+        let code = artifact.materialize_controller(&linux()).unwrap().unwrap();
+        let module_files = artifact.materialize_module_files().unwrap();
 
         assert_eq!(fetched(&fetcher), expected);
-        assert!(!dir.path().join("browser").exists());
+        assert_eq!(code.files, ["NOTICE", "rust/linux/controller.so"]);
+        assert_eq!(fs::read_to_string(module_files.join("NOTICE")).unwrap(), "notice");
+        assert!(!module_files.join("browser").exists() && !code.dir.join("browser").exists());
     }
 
     /// By exact selector, both code roles plus `common`, and nothing else — not
-    /// the platform-neutral layer declared first, not `assets`.
+    /// the platform-neutral layer declared first, not `assets` — as one tree named
+    /// by the pinned ref and the set's blobs.
     #[test]
     fn materializes_the_code_layers_of_exactly_the_selector_with_common() {
         let dir = tempfile::tempdir().unwrap();
@@ -679,6 +756,7 @@ mod tests {
         let common = layer(LayerRole::Common, '4', &common_files, None);
         let assets = layer(LayerRole::Assets, '5', &assets_files, None);
         let expected = vec![controller.blob.clone(), library.blob.clone(), common.blob.clone()];
+        let tree = layer_tree_name(REF, &[&common.blob, &controller.blob, &library.blob]);
         let (artifact, fetcher) = artifact(
             dir.path(),
             vec![
@@ -692,11 +770,10 @@ mod tests {
 
         let materialized = artifact.materialize_controller(&linux()).unwrap().unwrap();
 
-        assert_eq!(materialized.files, ["rust/linux/controller.so", "rust/linux/library.so"]);
+        assert_eq!(materialized.dir, dir.path().join(".trees").join(&tree));
+        assert_eq!(materialized.files, ["NOTICE", "rust/linux/controller.so", "rust/linux/library.so"]);
         assert_eq!(fetched(&fetcher), expected);
-        assert_eq!(fs::read_to_string(dir.path().join("rust/linux/controller.so")).unwrap(), "controller");
-        assert_eq!(fs::read_to_string(dir.path().join("NOTICE")).unwrap(), "notice");
-        assert!(!dir.path().join("public").exists());
+        assert_eq!(trees(dir.path()), [tree]);
         let darwin = selector("dylib", &[(PlatformAxis::Os, "darwin")]);
         assert_eq!(artifact.materialize_controller(&darwin).unwrap(), None);
     }
@@ -712,7 +789,7 @@ mod tests {
 
         assert_eq!(err.code, "ERR_MODULE_LAYER_INTEGRITY", "{err}");
         assert!(err.message.contains(REF), "{err}");
-        assert!(!dir.path().join("rust").exists());
+        assert_eq!(trees(dir.path()), Vec::<String>::new());
     }
 
     #[cfg(unix)]
@@ -735,13 +812,13 @@ mod tests {
         let code = layer(LayerRole::Controller, '2', &code_files, Some(linux()));
         let (artifact, _) = artifact(dir.path(), vec![(common, files), (code, code_files)]);
 
-        artifact.materialize_controller(&linux()).unwrap();
+        let tree = artifact.materialize_controller(&linux()).unwrap().unwrap().dir;
 
-        let mode = |name: &str| fs::metadata(dir.path().join(name)).unwrap().permissions().mode();
+        let mode = |name: &str| fs::metadata(tree.join(name)).unwrap().permissions().mode();
         assert_ne!(mode("native/tool") & 0o111, 0);
         assert_eq!(mode("native/libx.so.1.2") & 0o111, 0);
-        assert_eq!(fs::read_link(dir.path().join("native/libx.so.1")).unwrap(), Path::new("libx.so.1.2"));
-        assert_eq!(fs::read_to_string(dir.path().join("native/libx.so")).unwrap(), "elf");
+        assert_eq!(fs::read_link(tree.join("native/libx.so.1")).unwrap(), Path::new("libx.so.1.2"));
+        assert_eq!(fs::read_to_string(tree.join("native/libx.so")).unwrap(), "elf");
     }
 
     /// Mirrors the Node case: every broken link is named with why, and the
@@ -772,7 +849,7 @@ mod tests {
             assert!(err.message.contains(expected), "missing {expected:?} in {err}");
         }
         assert!(!err.message.contains("lib/real.so"), "{err}");
-        assert!(!dir.path().join("lib").exists());
+        assert_eq!(trees(dir.path()), Vec::<String>::new());
     }
 
     /// A link standing where a later entry needs a directory would redirect that
@@ -798,72 +875,73 @@ mod tests {
         assert_eq!(err.code, "ERR_MODULE_LAYER_INVALID", "{err}");
         assert!(err.message.contains("'b/x': runs through 'b', another entry of the layer, as a directory"), "{err}");
         assert!(err.message.contains("'p/q/c/e': runs through 'p/q/c', another entry of the layer, as a directory"), "{err}");
-        assert_eq!(fs::read_dir(&module_dir).unwrap().count(), 0);
+        assert_eq!(trees(&module_dir), Vec::<String>::new());
         assert!(!root.path().join("a/victim").exists());
     }
 
-    /// A link already on disk — not part of the layer, so no entry rule sees it —
-    /// cannot redirect a write out of the real module directory.
-    #[cfg(unix)]
+    /// An entry of one layer running through an entry another layer of the same
+    /// tree wrote is refused, and the tree half built is never published.
     #[test]
-    fn confines_writes_to_the_real_module_directory() {
-        let root = tempfile::tempdir().unwrap();
-        let module_dir = root.path().join("module");
-        let outside = root.path().join("outside");
-        fs::create_dir_all(&module_dir).unwrap();
-        fs::create_dir_all(&outside).unwrap();
-        std::os::unix::fs::symlink(&outside, module_dir.join("rust")).unwrap();
-        let files = vec![file("rust/x.so", "x")];
-        let code = layer(LayerRole::Controller, '1', &files, Some(linux()));
-        let (artifact, _) = artifact(&module_dir, vec![(code, files)]);
+    fn publishes_no_tree_when_a_layer_runs_through_another_layers_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let common_files = vec![file("rust", "a file where the controller needs a directory")];
+        let code_files = vec![file("rust/x.so", "x")];
+        let common = layer(LayerRole::Common, '1', &common_files, None);
+        let code = layer(LayerRole::Controller, '2', &code_files, Some(linux()));
+        let (artifact, _) = artifact(dir.path(), vec![(common, common_files), (code, code_files)]);
 
         let err = artifact.materialize_controller(&linux()).unwrap_err();
 
         assert_eq!(err.code, "ERR_MODULE_LAYER_INVALID", "{err}");
-        assert!(err.message.contains("is not a directory inside the module's cache directory"), "{err}");
-        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
+        assert!(err.message.contains("'rust' is not a directory inside the module's tree"), "{err}");
+        assert_eq!(fs::read_dir(dir.path().join(LAYER_TREES_DIRECTORY)).unwrap().count(), 0);
     }
 
-    /// The marker is keyed by blob: a later kernel over the same directory reads
-    /// the layer off disk, while a republish of the same selector to other bytes
-    /// re-extracts rather than passing for already present.
+    /// A tree in place is complete: a later kernel over the same directory reads it
+    /// and transfers nothing, while a republish of the same selector to other bytes
+    /// is another tree, beside the first, which stays as it was.
     #[test]
-    fn records_completion_keyed_by_the_blob_digest() {
+    fn reads_a_tree_in_place_and_builds_a_republish_as_another_tree() {
         let dir = tempfile::tempdir().unwrap();
         let files = vec![file("rust/x.so", "v1")];
         let v1 = layer(LayerRole::Controller, '1', &files, Some(linux()));
         let (first, _) = artifact(dir.path(), vec![(v1.clone(), files.clone())]);
-        first.materialize_controller(&linux()).unwrap();
-        assert!(dir.path().join(format!(".telo-layer-controller-{}", "1".repeat(16))).is_file());
+        let before = first.materialize_controller(&linux()).unwrap().unwrap();
 
         let (warm, warm_fetcher) = artifact(dir.path(), vec![(v1, files)]);
-        warm.materialize_controller(&linux()).unwrap();
+        assert_eq!(warm.materialize_controller(&linux()).unwrap().unwrap(), before);
         assert!(fetched(&warm_fetcher).is_empty());
 
         let republished_files = vec![file("rust/x.so", "v2")];
         let v2 = layer(LayerRole::Controller, '2', &republished_files, Some(linux()));
         let (republished, republished_fetcher) = artifact(dir.path(), vec![(v2.clone(), republished_files)]);
-        republished.materialize_controller(&linux()).unwrap();
+        let after = republished.materialize_controller(&linux()).unwrap().unwrap();
         assert_eq!(fetched(&republished_fetcher), [v2.blob]);
-        assert_eq!(fs::read_to_string(dir.path().join("rust/x.so")).unwrap(), "v2");
+        assert_ne!(after.dir, before.dir);
+        assert_eq!(fs::read_to_string(after.dir.join("rust/x.so")).unwrap(), "v2");
+        assert_eq!(fs::read_to_string(before.dir.join("rust/x.so")).unwrap(), "v1");
     }
 
-    /// An extraction that fails part-way leaves no marker, so the next run
-    /// extracts again instead of trusting a half-written layer.
+    /// Kernels materializing one module at once, with no lock between them, all
+    /// resolve the same complete tree, and no temporary is left beside it.
     #[test]
-    fn writes_the_marker_only_after_every_entry() {
+    fn concurrent_materializations_resolve_one_complete_tree() {
         let dir = tempfile::tempdir().unwrap();
-        // A directory where the layer's second entry is a file makes that write fail.
-        fs::create_dir_all(dir.path().join("rust/blocker")).unwrap();
-        let files = vec![file("rust/a.so", "a"), file("rust/blocker", "b")];
+        let files: Vec<PayloadFile> = (0..50).map(|i| file(&format!("rust/part-{i}.so"), &"x".repeat(4096))).collect();
         let code = layer(LayerRole::Controller, '1', &files, Some(linux()));
-        let (artifact, _) = artifact(dir.path(), vec![(code, files)]);
-
-        let err = artifact.materialize_controller(&linux()).unwrap_err();
-
-        assert_eq!(err.code, "ERR_MODULE_LAYER_EXTRACT_FAILED", "{err}");
-        assert!(dir.path().join("rust/a.so").is_file());
-        assert!(!dir.path().join(format!(".telo-layer-controller-{}", "1".repeat(16))).exists());
+        let workers: Vec<_> = (0..8)
+            .map(|_| {
+                let (dir, code, files) = (dir.path().to_path_buf(), code.clone(), files.clone());
+                std::thread::spawn(move || {
+                    let (artifact, _) = artifact(&dir, vec![(code, files)]);
+                    artifact.materialize_controller(&linux()).map(|tree| tree.unwrap().files.len())
+                })
+            })
+            .collect();
+        for worker in workers {
+            assert_eq!(worker.join().unwrap().unwrap(), 50);
+        }
+        assert_eq!(trees(dir.path()), [layer_tree_name(REF, &[&code.blob])]);
     }
 
     /// Warming a foreign tuple's layer into the same module directory does not
@@ -887,7 +965,7 @@ mod tests {
 
         assert_eq!(after, before);
         assert!(fetched(&rerun_fetcher).is_empty());
-        assert_eq!(fs::read_to_string(dir.path().join(&after.files[0])).unwrap(), "amd64");
+        assert_eq!(fs::read_to_string(after.dir.join(&after.files[0])).unwrap(), "amd64");
     }
 
     #[test]

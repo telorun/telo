@@ -1,10 +1,12 @@
 import {
   InvokeError,
+  type InvokeContext,
   isKindRef,
   refSentinelTarget,
   RuntimeError,
   Stream,
   type ResourceContext,
+  type RuntimeIsolation,
   type RuntimeRun,
   type TextChannel,
   type TextChannelInput,
@@ -20,6 +22,7 @@ interface InstanceResource {
   ports?: Record<string, number>;
   needs?: Record<string, unknown>;
   awaitStart?: boolean;
+  isolation?: RuntimeIsolation;
 }
 
 /** A location the author wrote as a path into their own module (`./x`, `..`, `child`),
@@ -106,21 +109,25 @@ export class Instance implements TextChannel {
     return this.run_;
   }
 
-  run() {
+  run(runCtx?: InvokeContext) {
     return this.ctx
       .effect("kernel hold", async () => {
         this.releaseHold = this.ctx.acquireHold(`application ${this.resource.metadata.name}`);
         return { result: undefined, inverse: () => this.release() };
       })
       .effect("running application", async () => {
-        await this.start();
+        await this.start(runCtx);
         return { result: undefined, inverse: () => this.stop() };
       });
   }
 
-  private async start(): Promise<void> {
+  private async start(runCtx: InvokeContext | undefined): Promise<void> {
     const source = await this.resolveSource();
+    // A Service's run has no ambient span, so the child continues the one this run was given.
+    const traceParent = this.ctx.traceCarrier(runCtx);
     const run = await this.ctx.runtime.run(source, {
+      ...(traceParent ? { traceParent } : {}),
+      ...(this.resource.isolation !== undefined ? { isolation: this.resource.isolation } : {}),
       inputs: {
         variables: this.resource.variables,
         secrets: this.resource.secrets,

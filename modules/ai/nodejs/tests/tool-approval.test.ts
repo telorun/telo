@@ -1,5 +1,5 @@
 import type { InvokeContext } from "@telorun/sdk";
-import { ERR_INVOKE_CANCELLED, InvokeError, createCancellationSource } from "@telorun/sdk";
+import { ERR_INVOKE_CANCELLED, InvokeError, createCancellationSource, ManualClock } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { create as createAgentStream } from "../src/ai-agent-stream-controller.js";
 import { create as createTools } from "../src/ai-tools-controller.js";
@@ -689,7 +689,7 @@ describe("an agent's approver", () => {
     const plans: CallPlan[] = [{ tools: [{ name: "wipe", id: "c1" }] }];
     const toolProviders = gatedWipe(toolbox(["wipe"]));
     // Each agent gets a turn of its own: the first to run cancels its source.
-    let source = createCancellationSource();
+    let source = createCancellationSource(new ManualClock(0));
     const { buffered } = await runAgents({
       plans,
       toolProviders,
@@ -699,7 +699,7 @@ describe("an agent's approver", () => {
     expect(buffered.error).toMatchObject({ code: ERR_INVOKE_CANCELLED });
     expect(cancellations).toBe(1);
 
-    source = createCancellationSource();
+    source = createCancellationSource(new ManualClock(0));
     const stream = await createAgentStream(
       {
         metadata: { name: "stream" },

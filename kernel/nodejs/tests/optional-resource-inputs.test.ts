@@ -62,7 +62,7 @@ async function unanalysedRefusal(fixture: string): Promise<{ message: string }> 
   await expect(first.load(entry, { cacheDir: scratch })).rejects.toThrow();
   const graph = first.getLoadedGraph()!;
   const signature = computeAnalysisSignature(graph, { entryUrl: graph.rootSource });
-  await writeAnalysisStamp(graph.rootSource, signature, path.join(scratch, "analysis"));
+  await writeAnalysisStamp(signature, path.join(scratch, "analysis"));
   const second = kernel();
   try {
     await second.load(entry, { cacheDir: scratch });

@@ -1,4 +1,4 @@
-import { RuntimeError } from "@telorun/sdk";
+import { RuntimeError, type Logger } from "@telorun/sdk";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -7,6 +7,8 @@ import { loadEsbuild } from "./esbuild-runtime.js";
 import { PORTABLE_BUNDLE_OPTIONS, portableBundleText } from "./portable-bundle-text.js";
 import { packageSupplyPlugin, type PackageSupply } from "./package-supply.js";
 import { contributingInputs } from "./bundle-attribution.js";
+import { publishCacheDirectory } from "../cache-entries.js";
+import { holdBuild, replaceBuildIndex } from "./superseded-builds.js";
 
 /**
  * Build a module's **browser entries** — the ES modules its `exports.browser:`
@@ -42,7 +44,8 @@ import { contributingInputs } from "./bundle-attribution.js";
  *
  * As a controller build is: stat-addressed over every input esbuild reported,
  * plus the options and the group's own declarations, with each build written to
- * a private directory and renamed into place.
+ * a private directory and renamed into place, and a superseded build reclaimed by
+ * the family rule (`superseded-builds.ts`).
  */
 
 const CACHE_DIR = "browser-src";
@@ -190,7 +193,6 @@ async function exists(file: string): Promise<boolean> {
 }
 
 const buildsInFlight = new Map<string, Promise<BuiltBrowserGroup>>();
-let tmpCounter = 0;
 
 function failure(group: BrowserBuildGroup, detail: string): RuntimeError {
   const names = group.entries.map((e) => `'${e.specifier}'`).join(", ");
@@ -209,6 +211,7 @@ function failure(group: BrowserBuildGroup, detail: string): RuntimeError {
 export async function buildBrowserEntries(
   group: BrowserBuildGroup,
   cacheRoot: string,
+  log?: Logger,
 ): Promise<BuiltBrowserGroup> {
   const cacheDir = path.join(cacheRoot, CACHE_DIR);
   const id = groupId(group);
@@ -217,13 +220,13 @@ export async function buildBrowserEntries(
   if (index) {
     const key = await signInputs(index.inputs, group);
     const directory = path.join(cacheDir, index.key);
-    if (key === index.key && (await exists(directory))) {
+    if (key === index.key && (await exists(directory)) && (await holdBuild(directory, log))) {
       return { directory, files: index.files, inputs: index.inputs, contributors: index.contributors };
     }
   }
   const inFlight = buildsInFlight.get(id);
   if (inFlight) return inFlight;
-  const work = build(group, cacheDir, indexFile).finally(() => buildsInFlight.delete(id));
+  const work = build(group, cacheDir, indexFile, log).finally(() => buildsInFlight.delete(id));
   buildsInFlight.set(id, work);
   return work;
 }
@@ -234,6 +237,7 @@ async function build(
   group: BrowserBuildGroup,
   cacheDir: string,
   indexFile: string,
+  log: Logger | undefined,
 ): Promise<BuiltBrowserGroup> {
   const esbuild = await loadEsbuild();
   if (!esbuild) {
@@ -351,31 +355,30 @@ async function build(
     createHash("sha256").update(fingerprint(group)).update(files.join("\n")).digest("hex").slice(0, 32);
   const directory = path.join(cacheDir, key);
 
-  if (!(await exists(directory))) {
-    const tmp = `${directory}.${process.pid}.${tmpCounter++}.tmp`;
-    for (const [file, content] of contents) {
-      const target = path.join(tmp, file);
-      await fs.mkdir(path.dirname(target), { recursive: true });
-      await fs.writeFile(target, content);
-    }
-    try {
-      await fs.rename(tmp, directory);
-    } catch (err) {
-      // A peer building the same key won the rename; its bytes are these bytes.
-      await fs.rm(tmp, { force: true, recursive: true });
-      if (!(await exists(directory))) throw err;
-    }
+  await fs.mkdir(cacheDir, { recursive: true });
+  // A peer building the same key publishes the same bytes; whichever stands is the build.
+  const publish = () =>
+    publishCacheDirectory(directory, async (partial) => {
+      for (const [file, content] of contents) {
+        const target = path.join(partial, file);
+        await fs.mkdir(path.dirname(target), { recursive: true });
+        await fs.writeFile(target, content);
+      }
+    });
+  if (!(await exists(directory))) await publish();
+  // An old copy reclaimed between the look and the mark is published again.
+  if (!(await holdBuild(directory, log))) {
+    await publish();
+    await holdBuild(directory, log);
   }
   const superseded = (await readIndex(indexFile))?.key;
-  const tmpIndex = `${indexFile}.${process.pid}.${tmpCounter++}.tmp`;
-  await fs.writeFile(
-    tmpIndex,
-    JSON.stringify({ inputs, contributors, key, files } satisfies BuildIndexEntry),
-  );
-  await fs.rename(tmpIndex, indexFile);
-  if (superseded && superseded !== key) {
-    await fs.rm(path.join(cacheDir, superseded), { force: true, recursive: true }).catch(() => {});
-  }
+  await replaceBuildIndex({
+    familyDir: cacheDir,
+    indexFile,
+    content: JSON.stringify({ inputs, contributors, key, files } satisfies BuildIndexEntry),
+    ...(superseded !== undefined && superseded !== key ? { superseded } : {}),
+    ...(log ? { log } : {}),
+  });
   return { directory, files, inputs, contributors };
 }
 

@@ -127,10 +127,11 @@ const text = await this.ctx.invoke("Ai.text", { prompt: rows });
 There is no separate deadline type — a deadline is just a scheduled cancellation:
 
 - `source.cancelAt(at)` — arm cancellation at an absolute instant, a CEL timestamp on the
-  clock of the kernel that minted the source (`ctx.createCancellationSource()`) — the one
-  `ctx.now()` reads, which `TELO_HOST_CLOCK_START` shifts. A source the SDK's free
-  `createCancellationSource()` made reads the host's clock.
-- `source.cancelAfter(ms)` — arm it `ms` milliseconds of real time from now.
+  source's clock. For `ctx.createCancellationSource()` that is the kernel's clock — the one
+  `ctx.now()` reads, which `TELO_HOST_CLOCK_START` shifts. The SDK's free
+  `createCancellationSource(clock)` runs on the clock it is handed: a controller passes
+  `ctx.clock`, a test a `ManualClock`, a host outside any kernel `HOST_CLOCK`.
+- `source.cancelAfter(ms)` — arm it `ms` milliseconds from now on the same clock.
 
 Every honoring leaf gets timeout behavior for free.
 

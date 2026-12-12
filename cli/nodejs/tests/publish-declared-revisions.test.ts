@@ -1,32 +1,26 @@
+import { startInMemoryRegistry, type InMemoryRegistry } from "@telorun/oci-client/in-memory-registry";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { CommitHistoryReader } from "../src/commit-reachability/commit-history.js";
 import { publish } from "../src/commands/publish.js";
 import { Output, installOutput } from "../src/output.js";
 import { FakeGitHost, fakeHistory } from "./__fixtures__/commit-history/fake-git-host.js";
 
 const history = fakeHistory();
 const host = new FakeGitHost(history.all, { "refs/heads/main": { id: history.head.id } });
-const elsewhere: string[] = [];
+let registry: InMemoryRegistry;
 let dir: string;
 
 beforeAll(async () => {
   await host.start();
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-publish-revisions-"));
-  process.env.DOCKER_CONFIG = "/nonexistent/telo-oci-test";
-  const realFetch = globalThis.fetch;
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.startsWith("https://git.test/")) return host.fetch(input, init);
-    elsewhere.push(url);
-    return realFetch("http://127.0.0.1:9/", init);
-  });
+  registry = await startInMemoryRegistry();
 });
 
 afterAll(async () => {
-  vi.restoreAllMocks();
-  delete process.env.DOCKER_CONFIG;
+  await registry.close();
   await host.stop();
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -75,7 +69,10 @@ async function publishJson(file: string) {
     }),
   );
   try {
-    await publish({ paths: ["oci://registry.example/acme/embedded", file], dryRun: false, skipControllers: true });
+    await publish(
+      { paths: [`oci://${registry.host}/acme/embedded`, file], dryRun: false, skipControllers: true },
+      { revisions: new CommitHistoryReader({ fetch: host.fetch, sleep: async () => {} }) },
+    );
   } finally {
     restore();
   }
@@ -99,7 +96,7 @@ describe("telo publish and declared revisions", () => {
       }),
     ]);
     expect(stderr).toContain("SOURCE_REVISION_UNREACHABLE");
-    expect(elsewhere).toEqual([]);
+    expect(registry.requests).toEqual([]);
   });
 
   it("refuses a repository its host gives no history of, naming the host and the cause", async () => {
@@ -112,6 +109,6 @@ describe("telo publish and declared revisions", () => {
     expect(diagnostic.message).toContain("git.test gave no history of https://git.test/acme/repo");
     expect(diagnostic.message).toContain("does not speak version 2 of git's protocol");
     expect(diagnostic.message).toContain("or remove vcs to leave the component unchecked");
-    expect(elsewhere).toEqual([]);
+    expect(registry.requests).toEqual([]);
   });
 });

@@ -1,0 +1,18 @@
+# A traced application whose Service starts a traced child from a span of its own making.
+kind: Telo.Application
+metadata: { name: RequestParent, version: 1.0.0 }
+imports: { Children: ./lib }
+variables:
+  isolation: { env: ISOLATION, type: string, enum: [none, process], default: none }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stdout, encoding: json }
+tracing:
+  sinks:
+    - { kind: Telo.LogTraceSink }
+targets: [!ref runner]
+---
+kind: Children.RequestChild
+metadata: { name: runner }
+source: ./traced-child.yaml
+isolation: !cel "variables.isolation"
