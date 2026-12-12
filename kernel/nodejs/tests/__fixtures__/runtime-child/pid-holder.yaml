@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: Holder, version: 1.0.0 }
+imports: { Children: ./lib }
+variables:
+  pidFile: { env: PID_FILE, type: string }
+  spin: { env: SPIN, type: boolean, default: false }
+targets: [!ref holder]
+---
+kind: Children.PidHolder
+metadata: { name: holder }
+pidFile: !cel "variables.pidFile"
+spin: !cel "variables.spin"

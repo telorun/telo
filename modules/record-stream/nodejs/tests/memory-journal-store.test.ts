@@ -1,4 +1,4 @@
-import { celTimestampFromMillis, createCancellationSource, type ResourceContext } from "@telorun/sdk";
+import { celTimestampFromMillis, createCancellationSource, ManualClock, type ResourceContext } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { create } from "../src/memory-journal-store.js";
 
@@ -9,7 +9,7 @@ const waiters = (store: object) => (store as unknown as { waiters: Map<string, u
 describe("MemoryJournalStore.wait", () => {
   it("resolves at once when cancelled, and leaves no waiter entry behind", async () => {
     const store = await create({}, clock);
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const waiting = store.wait("absent", null, 60_000, source.token);
     expect(waiters(store).size).toBe(1);
     source.cancel("stop");

@@ -5,17 +5,14 @@
 # file — two entry points is the cost of this arrangement, and the only guard
 # against drift is that they sit side by side.
 kind: Telo.Application
-metadata:
-  name: TestSuiteWindows
-  version: 1.0.0
+metadata: { name: TestSuiteWindows, version: 1.0.0 }
 variables:
   include:
     type: array
     items: { type: string }
     arg: include
     description: Glob pattern selecting the test manifests to run, relative to this file.
-    default:
-    - "**/tests/*.yaml"
+    default: ["**/tests/*.yaml"]
   exclude:
     type: array
     items: { type: string }
@@ -72,23 +69,29 @@ variables:
     type: integer
     minimum: 1
     arg: concurrency
-    description: How many tests run at once.
-    default: 3
+    description: How many tests run at once; unset, the available cores minus one.
+    default: null
+  isolation:
+    $ref: "telo://manifest#/$defs/RuntimeIsolation"
+    arg: isolation
+    description: Where each test runs, in this process (none) or in a process of its own (process).
+    default: none
   allowEmpty:
     type: boolean
     arg: allow-empty
     description: Succeed when no test matches, instead of failing.
     default: false
-imports:
-  Test: ./modules/test
+imports: { Test: ./modules/test }
 targets:
   - !ref runAll
 ---
 kind: Test.Suite
-metadata:
-  name: runAll
+metadata: { name: runAll }
 include: !cel "variables.include"
 exclude: !cel "variables.exclude"
 filter: !cel "variables.filter"
-concurrency: !cel "variables.concurrency"
+concurrency: !if
+  if: !cel "variables.concurrency != null"
+  then: !cel "variables.concurrency"
+isolation: !cel "variables.isolation"
 allowEmpty: !cel "variables.allowEmpty"

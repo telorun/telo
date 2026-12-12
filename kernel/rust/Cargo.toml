@@ -9,6 +9,8 @@ description = "Rust Telo kernel — loads a manifest, resolves resources, dispat
 [dependencies]
 # The pure-Rust backend, so gzip decoding links no zlib. (The build still needs
 # a C compiler, for `ring` under `ureq`'s rustls — see README.)
+# The use mark of a build family entry is its modification time.
+filetime = "0.2"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 libloading = "0.8"
 # Manifest key order is part of what a manifest says, and what the Node half keeps.
@@ -30,9 +32,14 @@ telorun-message-format = { path = "../../message-format/rust" }
 # itself selects a controller backend by feature and must stay out of the kernel.
 telorun-sdk-core = { path = "../../sdk/rust/core" }
 thiserror = "1"
+# WHATWG URL parsing, the reading a URL's manifest cache coordinates are taken
+# from in both kernels; the version the analyzer pins.
+url = "=2.5.9"
 # Blocking, because this kernel is synchronous. No `gzip` feature: a registry
 # blob is digested as served, and transparent decoding would change its bytes.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
+# Builds a loaded graph by hand for the cache layout vectors.
+indexmap = "2"
 tempfile = "3"

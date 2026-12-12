@@ -1,0 +1,6 @@
+units:
+  kernel: Fixed
+body: "A native library the Rust kernel built for a crate is no longer kept forever:
+  each crate's last build is recorded in an index entry of `cargo/native/libraries/`,
+  and a library no crate's last build names is reclaimed once unused for 24 hours (a
+  running kernel renews its use every hour), as the Node kernel does."

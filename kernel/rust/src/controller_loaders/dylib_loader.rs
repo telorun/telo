@@ -167,8 +167,8 @@ fn staged_invalid(message: String) -> ResolveError {
 /// does not match its pin, or whose staging cannot be known because the block does
 /// not read — the rule the Node kernel applies to a staged `napi` addon. Returns
 /// why the library could not be fetched, which the caller reports as env-missing
-/// so the next candidate still gets its turn. Any other staging failure (a lock, a
-/// write) is `ERR_STAGING_FAILED`.
+/// so the next candidate still gets its turn. Any other staging failure (a write)
+/// is `ERR_STAGING_FAILED`.
 fn assert_staged_library(
     purl: &str,
     module_dir: &Path,

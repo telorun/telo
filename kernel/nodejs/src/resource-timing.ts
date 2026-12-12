@@ -51,7 +51,8 @@ function memoryInUse(): number {
 }
 
 /** A start reading, or undefined when nobody listens for `event`. The clock is
- *  read last, so the memory reading stays outside the window it measures. */
+ *  read last, so the memory reading stays outside the window it measures. Real
+ *  time: it profiles the host's own work. */
 export function startTiming(emit: EmitEvent, event: string): TimingStart | undefined {
   if (!isListened(emit, event)) return undefined;
   const memoryBytes = memoryInUse();

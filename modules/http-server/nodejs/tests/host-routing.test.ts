@@ -2,6 +2,7 @@ import { singleLanguageTranslations } from "./single-language-translations.js";
 import {
   NOOP_LOGGER,
   createCancellationSource,
+  ManualClock,
   type CancellationSource,
   type InvokeContext,
   type NeedResolution,
@@ -91,7 +92,7 @@ function testContext(needs: Record<string, Address>, listenPort: number) {
     moduleContext: { expandWith },
     validateSchema: () => {},
     readPlainEncoded: (value: unknown) => value,
-    createCancellationSource: () => createCancellationSource(),
+    createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
     openSpan: async (base: InvokeContext) => ({ context: base, settle: async () => {} }),
     invoke: async (_kind: string, name: string, inputs: unknown) => ({ who: name, inputs }),

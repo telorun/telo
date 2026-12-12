@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ManualClock,
   StepEngine,
   type DurableRunHandle,
   type InvokeContext,
@@ -9,6 +10,7 @@ import {
 
 function context(): StepEngineContext {
   return {
+    clock: new ManualClock(0),
     expandValue: (value: unknown) => value,
     invoke: async () => {
       throw new Error("unused: the body dispatches nothing");

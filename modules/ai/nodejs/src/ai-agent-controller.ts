@@ -217,6 +217,7 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
       maxToolResultBytes: this.maxToolResultBytes,
       maxParallelTools: this.maxParallelTools,
       label,
+      clock: this.ctx.clock,
       spans: this.ctx,
       agent,
       ctx: agentSpan.context,

@@ -1,0 +1,7 @@
+units:
+  cli: Fixed
+body: "The Rust `telo check` writes the manifest cache in the shared layout, with no
+  lock: a tag's copy is filed under the digest its own read of the tag reached and its
+  `manifests/index/` entry written after it, `.origins.json` is neither read nor
+  written, a tag that moved is followed to what it reaches now for the rest of the check
+  without removing any copy, and a warmed cache is not written again."

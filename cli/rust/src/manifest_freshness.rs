@@ -4,7 +4,9 @@
 //! A cached manifest of a tag the publisher can repoint may be stale, and `check` must not
 //! report a clean verdict against one that moved. Every mutable, unpinned `oci://` tag the
 //! graph resolved costs one digest request; a pinned ref is verified against its inline
-//! hash and costs none, and a tag fetched during this load is fresh by construction.
+//! hash and costs none, and a tag fetched during this load is fresh by construction. The
+//! index (`manifests/index/`) is the manifest cache's, read and written through the
+//! kernel's `origin_digests`.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -36,14 +38,22 @@ pub type ServedFiles = Rc<RefCell<HashMap<String, String>>>;
 /// `oci://` ref that asked for it is gone — and for a relative import the only place its
 /// absolute ref survives is here.
 pub struct RecordingCacheSource {
-    inner: LocalManifestCacheSource,
+    inner: Rc<LocalManifestCacheSource>,
     served: ServedFiles,
 }
 
+/// What the session keeps of one recording source: what it served, and the cache source
+/// itself, which a moved tag is followed through.
+pub struct CacheRecorder {
+    pub served: ServedFiles,
+    pub cache: Rc<LocalManifestCacheSource>,
+}
+
 impl RecordingCacheSource {
-    pub fn new(inner: LocalManifestCacheSource) -> (Self, ServedFiles) {
-        let served: ServedFiles = Rc::default();
-        (Self { inner, served: Rc::clone(&served) }, served)
+    pub fn new(inner: LocalManifestCacheSource) -> (Self, CacheRecorder) {
+        let (inner, served): (_, ServedFiles) = (Rc::new(inner), Rc::default());
+        let recorder = CacheRecorder { served: Rc::clone(&served), cache: Rc::clone(&inner) };
+        (Self { inner, served }, recorder)
     }
 }
 
@@ -75,10 +85,20 @@ impl ManifestSource for RecordingCacheSource {
     }
 }
 
+/// A cached copy a tag no longer reaches: the file, the tag's index name and the digest
+/// the registry answers for it now — `None` when the tag no longer resolves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaleCopy {
+    pub file: String,
+    pub key: String,
+    pub digest: Option<String>,
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct FreshnessResult {
-    /// Cache files whose tag has moved (or was never verified) since they were written.
-    pub stale_files: Vec<String>,
+    /// Cache-served copies whose tag has moved (or was never verified) since they were
+    /// written.
+    pub stale: Vec<StaleCopy>,
     /// Current digest per origin key, to record once the load is trusted.
     pub digests: BTreeMap<String, String>,
 }
@@ -89,8 +109,8 @@ struct Target {
 }
 
 /// Revalidate every mutable OCI ref this graph resolved, with one digest request per
-/// repository reference. `origins_by_root` is the recorded digests per cache root (keyed by
-/// its `manifests` dir): a cached manifest is judged against the record of the root it was
+/// repository reference. `origins_by_root` is the index entries per cache root (keyed by
+/// its `manifests` dir): a cached manifest is judged against the index of the root it was
 /// served from, which need not be the root this entry writes to. `verified` holds digests
 /// already probed in this invocation and is mutated in place. `digest_of` asks the
 /// registry; its failure is the pass's.
@@ -164,12 +184,12 @@ pub fn revalidate_mutable_oci_refs(
             result.digests.insert(key.clone(), digest.clone());
         }
         let Some(cache_file) = &target.cache_file else { continue };
-        // A tag that no longer resolves is stale too: dropping the cached copy lets the
+        // A tag that no longer resolves is stale too: reaching no copy for it lets the
         // reload surface the real resolution failure.
-        if digest.is_some_and(|digest| record_for(cache_file).get(key) == Some(&digest)) {
+        if digest.as_ref().is_some_and(|digest| record_for(cache_file).get(key) == Some(digest)) {
             continue;
         }
-        result.stale_files.push(cache_file.clone());
+        result.stale.push(StaleCopy { file: cache_file.clone(), key: key.clone(), digest });
     }
     Ok(result)
 }
@@ -208,10 +228,11 @@ mod tests {
 
     #[test]
     fn a_cached_tag_is_stale_unless_its_recorded_digest_is_what_the_registry_serves() {
-        let cache_file = "/cache/manifests/oci/ghcr.io/x/lib/1.0.0/telo.yaml";
+        let cache_file = format!("/cache/manifests/oci/ghcr.io/x/lib/sha256-{}/telo.yaml", "a".repeat(64));
+        let cache_file = cache_file.as_str();
         let graph = graph_of(&["/app/telo.yaml", cache_file]);
         let served = HashMap::from([("oci://ghcr.io/x/lib@1.0.0".to_string(), cache_file.to_string())]);
-        let key = "ghcr.io/x/lib@1.0.0";
+        let key = "oci://ghcr.io/x/lib@1.0.0";
         let origins = |digest: &str| {
             HashMap::from([(
                 "/cache/manifests".to_string(),
@@ -224,10 +245,13 @@ mod tests {
             Ok(Some("sha256:new".to_string()))
         };
         let fresh = revalidate_mutable_oci_refs(&graph, &served, &origins("sha256:new"), &mut HashMap::new(), &mut ask).unwrap();
-        assert!(fresh.stale_files.is_empty());
+        assert!(fresh.stale.is_empty());
         assert_eq!(fresh.digests, BTreeMap::from([(key.to_string(), "sha256:new".to_string())]));
         let stale = revalidate_mutable_oci_refs(&graph, &served, &origins("sha256:old"), &mut HashMap::new(), &mut ask).unwrap();
-        assert_eq!(stale.stale_files, vec![cache_file.to_string()]);
+        assert_eq!(
+            stale.stale,
+            vec![StaleCopy { file: cache_file.to_string(), key: key.to_string(), digest: Some("sha256:new".to_string()) }]
+        );
         assert_eq!(*asked.borrow(), vec!["oci://ghcr.io/x/lib@1.0.0"; 2]);
         // A digest verified earlier in the invocation is not asked again.
         let mut verified = HashMap::from([(key.to_string(), "sha256:new".to_string())]);
@@ -237,7 +261,7 @@ mod tests {
 
     #[test]
     fn a_pinned_ref_and_a_digest_ref_cost_no_request() {
-        let pinned = "/cache/manifests/oci/ghcr.io/x/lib/1.0.0/telo.yaml";
+        let pinned = &format!("/cache/manifests/oci/ghcr.io/x/lib/sha256-{}/telo.yaml", "a".repeat(64));
         let graph = graph_of(&["/app/telo.yaml", pinned]);
         let served = HashMap::from([("oci://ghcr.io/x/lib@1.0.0#sha256-abc".to_string(), pinned.to_string())]);
         let mut ask = |_: &str| -> Result<Option<String>, String> { panic!("no request expected") };

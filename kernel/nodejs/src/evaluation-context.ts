@@ -2719,7 +2719,7 @@ export class EvaluationContext implements IEvaluationContext {
   private measureDispatchStart(kind: string, name: string): number | undefined {
     if (!this.meter?.enabled) return undefined;
     this.meter.dispatchStarted(kind, name);
-    return performance.now();
+    return this.clock.source.monotonicNow();
   }
 
   /** Record a dispatch's `telo.dispatch.duration`, exemplified by its own span when traced. */
@@ -2737,7 +2737,7 @@ export class EvaluationContext implements IEvaluationContext {
     this.meter.dispatchEnded(
       kind,
       name,
-      (performance.now() - since) / 1000,
+      (this.clock.source.monotonicNow() - since) / 1000,
       outcome,
       errorType,
       spanId !== undefined ? { traceId: traceId!, spanId } : undefined,

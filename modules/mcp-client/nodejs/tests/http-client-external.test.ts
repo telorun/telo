@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createCancellationSource, isInvokeError, type ResourceContext } from "@telorun/sdk";
+import { createCancellationSource, ManualClock, isInvokeError, type ResourceContext } from "@telorun/sdk";
 import { McpHttpClient } from "../src/http-client-controller.js";
 
 const URL = "http://mcp.example.com/mcp";
@@ -305,7 +305,7 @@ describe("McpHttpClient (cancellation)", () => {
       makeCtx(),
     );
     await initClient(client);
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const pending = client.invoke(
       { method: "tools/call", params: { name: "slow" } },
       source.context,

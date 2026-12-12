@@ -7,12 +7,13 @@ import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { resolveModuleFileUri, type ModuleFileLookup } from "../src/module-file-resolution.js";
+import { contentDigest, readOriginDigests } from "../src/manifest-sources/origin-digests.js";
 import {
   MAX_REMOTE_FILE_BYTES,
   RemoteModuleFiles,
-  pinnedFilesDirectory,
   remoteManifestUrl,
   remoteModuleScratchDirectory,
+  type RemoteModule,
 } from "../src/remote-module-files.js";
 
 let server: http.Server;
@@ -49,6 +50,20 @@ beforeEach(() => {
 
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
+const MANIFEST_DIGEST = contentDigest("kind: Telo.Library\n");
+
+/** The module, its home and index in the test's directory. */
+const module = (overrides: Partial<RemoteModule> = {}): RemoteModule => ({
+  manifestUrl,
+  manifestDigest: MANIFEST_DIGEST,
+  home: path.join(dir, "m"),
+  indexRoot: dir,
+  ...overrides,
+});
+
+/** Where a file whose bytes are `text` is kept. */
+const entryOf = (text: string) => path.join(dir, "m", ".files", contentDigest(text).replace(":", "-"));
+
 const lookup = (): ModuleFileLookup => ({
   remoteModuleFiles: files,
   getModuleArtifact: () => undefined,
@@ -59,16 +74,19 @@ const lookup = (): ModuleFileLookup => ({
 });
 
 describe("files of a module read over plain HTTP", () => {
-  it("fetches a claimed file from beside the manifest into the module directory", async () => {
-    files.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
+  it("fetches a claimed file from beside the manifest into an entry named by its bytes, indexed under the manifest", async () => {
+    files.register(manifestUrl, module());
     const uri = await resolveModuleFileUri("assets/logo.svg", manifestUrl, lookup());
-    expect(fileURLToPath(uri)).toBe(path.join(dir, "assets", "logo.svg"));
+    expect(fileURLToPath(uri)).toBe(path.join(entryOf("first"), "assets", "logo.svg"));
     expect(fs.readFileSync(fileURLToPath(uri), "utf8")).toBe("first");
     expect(requests).toEqual(["/app/assets/logo.svg"]);
+    expect(await readOriginDigests(dir)).toEqual(
+      new Map([[`${MANIFEST_DIGEST} ${origin}/app/assets/logo.svg`, contentDigest("first")]]),
+    );
   });
 
   it("fetches a file once per run", async () => {
-    files.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
+    files.register(manifestUrl, module());
     await Promise.all([
       resolveModuleFileUri("assets/logo.svg", manifestUrl, lookup()),
       resolveModuleFileUri("assets/logo.svg", manifestUrl, lookup()),
@@ -76,40 +94,22 @@ describe("files of a module read over plain HTTP", () => {
     expect(requests).toHaveLength(1);
   });
 
-  it("fetches again when the manifest was fetched, and keeps the cached file when it was not", async () => {
-    files.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
-    const uri = await resolveModuleFileUri("assets/logo.svg", manifestUrl, lookup());
-    body = "second";
-    const fresh = new RemoteModuleFiles();
-    fresh.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
-    await resolveModuleFileUri("assets/logo.svg", manifestUrl, { ...lookup(), remoteModuleFiles: fresh });
-    expect(fs.readFileSync(fileURLToPath(uri), "utf8")).toBe("second");
-
-    const cached = new RemoteModuleFiles();
-    cached.register(manifestUrl, { manifestUrl, directory: dir, reuse: true });
-    requests.length = 0;
-    body = "third";
-    await resolveModuleFileUri("assets/logo.svg", manifestUrl, { ...lookup(), remoteModuleFiles: cached });
-    expect(requests).toEqual([]);
-    expect(fs.readFileSync(fileURLToPath(uri), "utf8")).toBe("second");
-  });
-
   it("refuses a file the origin does not serve, naming the URL", async () => {
-    files.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
+    files.register(manifestUrl, module());
     await expect(resolveModuleFileUri("missing.svg", manifestUrl, lookup())).rejects.toThrow(
       /app\/missing\.svg returned 404/,
     );
   });
 
   it("refuses a path that leaves the module", async () => {
-    files.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
+    files.register(manifestUrl, module());
     await expect(resolveModuleFileUri("../outside.txt", manifestUrl, lookup())).rejects.toThrow(
       /leaves the module/,
     );
   });
 
   it("refuses a path whose URL leaves the module though the local path does not", async () => {
-    files.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
+    files.register(manifestUrl, module());
     await expect(resolveModuleFileUri("%2e%2e/%2e%2e/x", manifestUrl, lookup())).rejects.toThrow(
       /leaves the module/,
     );
@@ -119,8 +119,9 @@ describe("files of a module read over plain HTTP", () => {
   it("refuses to write through a link that leads out of the module directory", async () => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), "telo-remote-outside-"));
     try {
-      fs.symlinkSync(outside, path.join(dir, "assets"));
-      files.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
+      fs.mkdirSync(entryOf("first"), { recursive: true });
+      fs.symlinkSync(outside, path.join(entryOf("first"), "assets"));
+      files.register(manifestUrl, module());
       await expect(resolveModuleFileUri("assets/logo.svg", manifestUrl, lookup())).rejects.toThrow(
         /leaves the module/,
       );
@@ -131,34 +132,26 @@ describe("files of a module read over plain HTTP", () => {
   });
 
   it("leaves no partial file behind when the origin fails", async () => {
-    files.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
+    files.register(manifestUrl, module());
     await expect(resolveModuleFileUri("assets/missing.svg", manifestUrl, lookup())).rejects.toThrow();
-    const leftovers = fs.existsSync(path.join(dir, "assets")) ? fs.readdirSync(path.join(dir, "assets")) : [];
-    expect(leftovers).toEqual([]);
+    expect(fs.existsSync(path.join(dir, "m"))).toBe(false);
   });
 
   it("refuses a file larger than the bound, and removes what it had written", async () => {
     bigBody = Buffer.alloc(MAX_REMOTE_FILE_BYTES + 1);
-    files.register(manifestUrl, { manifestUrl, directory: dir, reuse: false });
+    files.register(manifestUrl, module());
     await expect(resolveModuleFileUri("assets/big.bin", manifestUrl, lookup())).rejects.toThrow(
       /larger than the \d+ bytes/,
     );
-    expect(fs.readdirSync(path.join(dir, "assets"))).toEqual([]);
+    expect(fs.readdirSync(path.join(dir, "m", ".files"))).toEqual([]);
   }, 30_000);
-
-  it("keeps a pinned module's files under its pin, so a re-pin never finds another's", () => {
-    const a = pinnedFilesDirectory("/cache/m", "https://h/m/telo.yaml#sha256-AAA");
-    const b = pinnedFilesDirectory("/cache/m", "https://h/m/telo.yaml#sha256-BBB");
-    expect(a).not.toBe(b);
-    expect(pinnedFilesDirectory("/cache/m", "https://h/m/telo.yaml")).toBe("/cache/m");
-  });
 
   it("refuses a scratch directory another user could have prepared", async () => {
     if (typeof process.getuid !== "function") return;
     const root = path.join(dir, "shared");
     fs.mkdirSync(root, { mode: 0o777 });
     fs.chmodSync(root, 0o777);
-    files.register(manifestUrl, { manifestUrl, directory: path.join(root, "m"), reuse: false, privateRoot: root });
+    files.register(manifestUrl, module({ home: path.join(root, "m"), indexRoot: root, privateRoot: root }));
     await expect(resolveModuleFileUri("assets/logo.svg", manifestUrl, lookup())).rejects.toThrow(
       /owned by this user/,
     );

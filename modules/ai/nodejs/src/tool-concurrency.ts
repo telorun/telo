@@ -1,4 +1,4 @@
-import type { InvokeContext } from "@telorun/sdk";
+import type { Clock, InvokeContext } from "@telorun/sdk";
 import { runBounded, type BoundedStep } from "./bounded-runner.js";
 import type { ToolCall } from "./types.js";
 
@@ -34,6 +34,7 @@ export function runToolCalls<R, E = never>(
   calls: readonly ToolCall[],
   limit: number,
   ctx: InvokeContext | undefined,
+  clock: Clock,
   dispatch: (
     call: ToolCall,
     ctx: InvokeContext | undefined,
@@ -41,5 +42,5 @@ export function runToolCalls<R, E = never>(
   ) => Promise<R>,
   reports = false,
 ): AsyncGenerator<BoundedStep<R, E>> {
-  return runBounded(calls, limit, ctx, REASONS, dispatch, reports);
+  return runBounded(calls, limit, ctx, clock, REASONS, dispatch, reports);
 }

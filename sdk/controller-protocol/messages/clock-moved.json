@@ -1,0 +1,29 @@
+{
+  "name": "Clock.Moved",
+  "direction": "kernel-to-controller",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "A served clock moved: its readings now. Sent from the serving end each time its clock announces a move, once per distinct instant and before any timer due there fires; the receiving end sets its readings to these and only then tells its own listeners.",
+    "type": "object",
+    "properties": {
+      "now": {
+        "description": "The wall reading, in epoch milliseconds.",
+        "type": "number"
+      },
+      "monotonicNow": {
+        "description": "The monotonic reading, in milliseconds; never less than the one before.",
+        "type": "number"
+      }
+    },
+    "required": [
+      "now",
+      "monotonicNow"
+    ],
+    "additionalProperties": false
+  },
+  "response": null,
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

@@ -24,7 +24,15 @@ const { stream, size } = await client.openBlob(manifest.layers[0].digest);
 
 ## Endpoints
 
-A client asks one endpoint. Without one it is the registry itself, over HTTPS. `endpoint: { origin, prefix, namespace }` is a mirror: requests go to `<origin>/v2/<prefix>/<repository>/…` with `ns=<namespace>` on every one, further pages of tags included.
+A client asks one endpoint. Without one it is the registry itself: over plain HTTP when it names this machine, over HTTPS otherwise. A **loopback registry** is `localhost`, any name under `.localhost`, an address of `127.0.0.0/8` and `[::1]`, with an optional port, in any letter case and with an optional trailing dot (the rule of `kernel/specs/localhost-names.md`); its `http://<host>[:<port>]` is the endpoint of every request, the token service it names included. No setting makes another registry plain HTTP, and `oci://10.0.0.1:5000/…` is asked over HTTPS. A module's identity stays its `oci://` ref as written, so no scheme appears in a pin or a cache key. `endpoint: { origin, prefix, namespace }` is a mirror, which keeps the scheme its origin names: requests go to `<origin>/v2/<prefix>/<repository>/…` with `ns=<namespace>` on every one, further pages of tags included.
+
+**Redirects** are followed by the client, one hop at a time, each without the authorization sent before it. A hop may lead to HTTPS, or to plain HTTP on a loopback host or from a mirror its operator named over plain HTTP; any other plain HTTP hop is refused, and more than ten hops fail the request. Under `TELO_EGRESS=public-only` a loopback registry is refused, as any private address is.
+
+`vectors.json` holds the scheme and redirect rows the Node package (`tests/endpoint-vectors.test.ts`) and the Rust crate (`oci_endpoint.rs`) both answer.
+
+## In-memory registry
+
+`@telorun/oci-client/in-memory-registry` exports `startInMemoryRegistry({ bearer? })`, an OCI distribution registry holding its content in memory on `127.0.0.1` at a port of its choosing, reached as any loopback registry is. It answers `host` (`127.0.0.1:<port>`, what an `oci://` ref names), `requests` (each request's method and path, query included, in order) and `close()` (later connections are refused); `bearer: true` challenges every `/v2/` request for a token answered at `/token`. Tests of anything that reads or writes a registry use it rather than a fake of their own. `tests/registry-contract.ts` is its contract: it runs against this registry and, as `pnpm --filter @telorun/oci-client test:integration`, against CNCF distribution (`registry:2`) started in a container.
 
 ## Credentials
 
@@ -64,4 +72,4 @@ A blob of 1 GiB takes under 1 MiB of heap through either; a test holds both to i
 
 **Localhost names.** `localhost` and every name beneath it (`registry.localhost`) resolve to `127.0.0.1` and `::1` without a resolver call, as `kernel/specs/localhost-names.md` states: in the egress guard, in `OciClient`'s requests, and through `localhost_agent(config)` — a ureq agent resolving by `LocalhostResolver` — in any other blocking client a caller builds. `localhost_addresses(host)` is the rule itself; `AsyncOciClient` gets it from `telorun-http-transport`. The Node package needs none of its own: the Node runtime answers these names in the process's lookup.
 
-The crate differs from Node in three stated ways: a loopback registry (`localhost`, `*.localhost`, `127.0.0.0/8` and `::1`, a trailing dot and case ignored) is spoken to over plain HTTP, the egress policy is checked at every redirect hop rather than the first, and a redirect may lead to plain HTTP only on a loopback host or from a mirror named over plain HTTP.
+Both check the egress policy at every redirect hop.

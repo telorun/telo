@@ -1,0 +1,24 @@
+{
+  "name": "Clock.Disarm",
+  "direction": "controller-to-kernel",
+  "spec": "9. Host facilities",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Disarm a timer Clock.Schedule armed. One that already fired or was disarmed is ignored.",
+    "type": "object",
+    "properties": {
+      "timer": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "timer"
+    ],
+    "additionalProperties": false
+  },
+  "response": null,
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

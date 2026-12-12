@@ -260,10 +260,10 @@ directory. A module already on disk resolves `path=` beside its own manifest. A
 it imports nothing by bare specifier, so none of the preparation below applies.
 
 The bundle imports `@telorun/sdk` as a plain bare specifier, but it lives in an
-extract directory with no `node_modules` path to it. The loader symlinks the
-realm-collapse names into a `node_modules/` beside the bundle, pointing at the
-kernel's own copy; standard resolution then finds them on every runtime. That
-collapses *identity* as well as resolution, so `Stream` / `InvokeError`
+extract directory with no `node_modules` path to it. The loader generates a package
+for each realm-collapse name in a `node_modules/` beside the bundle, re-exporting
+the kernel's own loaded copy; standard resolution then finds them on every runtime.
+That collapses *identity* as well as resolution, so `Stream` / `InvokeError`
 `instanceof` checks hold across the kernel/controller boundary.
 
 **Sibling libraries resolve the same way, one step out** (§1.3). For each specifier
@@ -277,10 +277,15 @@ artifact contract. Every consumer's shim re-exports the *same* file, and Node ke
 its module registry by resolved URL, so one library is one module scope however
 many shims point at it.
 
-The generated package sits next to the bundle — per module for a published
-artifact, per content-addressed build for a working copy — so two dependents that
-legitimately resolve *different versions* of one library never write over each
-other. That case is real: the import pin is the granularity, so a graph where two
+A published layer tree or a build is never written into: the loader imports the
+bundle from a **linked entry** under `<cache root>/linked/`, which holds the bundle's
+files with its generated packages beside it, named by a digest of the entries it
+holds and every generated file (a module sitting on disk beside its manifest gets
+them written in place). The bundles a load imports and the libraries they import
+form a graph, and each strongly connected set of it is one linked entry, so two
+libraries that import each other are each loaded from one file and run as one
+module scope. Two dependents that legitimately resolve *different versions* of one
+library get two entries and never write over each other. That case is real: the import pin is the granularity, so a graph where two
 dependents pin different versions runs two scopes. It is a warning rather than an
 error, since the two are genuinely different code.
 
@@ -290,8 +295,10 @@ builds the bundle from source instead, caching it under
 covering **every input the build read** plus the build options — so an edit anywhere
 in the source graph produces a new entry rather than invalidating one, and two
 concurrent kernel processes that race produce identical bytes at identical paths.
-Bundles are written through a private temp file and renamed into place, so a reader
-sees a whole bundle or none.
+Each build is written to a private directory and renamed into place, so a reader
+sees a whole bundle or none. A build an edit superseded stays while it was used in
+the last 24 hours — a running kernel renews its mark every hour — and is then
+reclaimed by a later build.
 
 A missing file, an unparseable PURL, a non-`local` namespace, an unhostable format
 and a non-matching platform are all **env-missing** (fall through to the next
@@ -302,9 +309,9 @@ failure is never masked as env-missing.
 ### 4.2 npm (`pkg:npm`)
 
 Every controller — registry tag, `file:`, and `local_path` alike — is installed
-into a single tree under the workspace cache's `npm/` directory, in a
-subdirectory keyed by a hash of **the realm package's path relative to that
-directory, plus the host `os`/`arch`/`libc`**.
+into an install root of its own under the workspace cache's `npm/` directory,
+inside a runner directory keyed by a hash of **the realm package's path relative
+to that directory, plus the host `os`/`arch`/`libc`**.
 
 The key is not a proxy for the problem, it is the string npm will write. The
 root's `package.json` records `@telorun/sdk` as a `file:` dependency pointing at
@@ -316,8 +323,8 @@ dangling link whose failure surfaces later at the controller's import. The
 normal shape is one checkout bind-mounted into a container — `/home/me/app` on
 the host, `/app` inside it — while the developer also runs telo on the host.
 
-So two runners share a root exactly when everything npm records in it means the
-same thing on both sides:
+So two runners share a runner directory, and the roots in it, exactly when
+everything npm records in them means the same thing on both sides:
 
 | | |
 |---|---|
@@ -325,11 +332,11 @@ same thing on both sides:
 | same CLI, workspace mounted at another **depth** (`/w` vs `/deep/a/b/c/w`) | different `..` count → separate roots |
 | same CLI, workspace copied at the **same** depth (`WORKDIR /build` … `COPY --from=build /build /srv`) | identical path → **one** root, so an image finds the tree `telo install` warmed for it |
 | different architecture or libc | separate roots — a native build is not interchangeable |
-| several manifests in one workspace | **one** root: the key names the runner, never the app |
+| several manifests in one workspace | **one** runner directory: the key names the runner, never the app |
 
-Each root carries a `.telo-install-root.json` marker naming the key's own
-inputs, written once when the root is created. Nothing reads it; it is there so
-a hashed directory can be traced back to the runner that wrote it.
+Each runner directory carries a `.telo-install-root.json` marker naming the
+key's own inputs, written once when the directory is created. Nothing reads it;
+it is there so a hashed directory can be traced back to the runner that wrote it.
 
 A sibling `.telo/cache/manifests/` tree, written by the same
 `telo install` pass, holds the YAML of every transitively-imported
@@ -338,36 +345,26 @@ layout; this section covers controller resolution only.
 
 ```
 <workspace>/.telo/cache/npm/<runner+platform hash>/
-  package.json        # holds @telorun/sdk as a file: dep + overrides pinning it
-  .telo-state.json    # hash of the materialized package.json (re-runs short-circuit)
   .telo-install-root.json  # the key's inputs: realm path + platform
-  .lock               # cross-process install lock
-  node_modules/
-    @telorun/
-      sdk/            # symlink → the kernel's own @telorun/sdk realpath
-      <controller>/   # one entry per loaded controller package
+  <root digest>/           # one install root per controller
+    package.json           # @telorun/sdk as a file: dep, the controller under its alias
+    node_modules/
+      @telorun/
+        sdk/               # symlink → the kernel's own @telorun/sdk realpath
+      <alias>/             # the controller package, with its bundle beside its entry
 ```
 
-The first load of any kernel materializes the root: writes `package.json`
-with `@telorun/sdk` wired in as `file:<kernel-side-resolved-path>` plus an
-`overrides` map pinning the SDK to that resolution. npm/pnpm honour `file:`
-deps with symlinks; Node's ESM resolver follows them to the same realpath
-the kernel itself uses, so the kernel and every controller share one
-constructor for `Stream` (and any other class-identity-sensitive type).
-
-Per-controller resolution within that tree:
-
-- `local_path` qualifier present → `npm install file:<resolved-path>` into the
-  manifest tree. Loses zero-second hot-reload; gains realm consistency.
-- Otherwise → `npm install <name>@<version>` against the configured registry.
+A root's name is a digest of its whole dependency set — `@telorun/sdk` wired in
+as `file:<kernel-side-resolved-path>`, the controller under its version-scoped
+alias (`local_path` present → `file:<resolved-path>`; otherwise
+`npm:<name>@<version>` against the configured registry) — and the entry it is
+loaded by. npm/pnpm honour `file:` deps with symlinks; Node's ESM resolver
+follows them to the same realpath the kernel itself uses, so the kernel and
+every controller share one constructor for `Stream` (and any other
+class-identity-sensitive type), whichever root a controller was imported from.
 
 The fragment (`#entry`) selects an export key on the resolved package. Without
 a fragment, the package's `.` export is used.
-
-A filesystem lock at `<root>/.lock` (atomic `fs.open(path, 'wx')`, with PID +
-start time inside) serializes the install across kernel processes that share
-a manifest. Processes whose `package.json` hash matches `.telo-state.json` and
-whose `node_modules/` already exists short-circuit the install entirely.
 
 ---
 
@@ -411,14 +408,18 @@ carries a synchronous `call(args)`, which the kernel binds to the kind's signatu
 
 ## 7. Cross-process install safety
 
-Two Telo processes against the same manifest (CLI + IDE, watch + run, parallel
-CI shards) would otherwise race on `npm install` and corrupt the tree. The
-loader holds an OS-level lock (`fs.open(.lock, 'wx')`) around any
-manifest-tree mutation. Stale-holder detection: the file body records the
-holding process's PID and start time; lockfiles older than 60 seconds whose
-PID isn't alive are reclaimed. After acquiring, the late arriver re-checks
-state — if the install root's `package.json` hash matches the desired one and
-`node_modules/<pkg>` already exists, the lock-holder skips the install entirely.
+Several Telo processes against one cache (CLI + IDE, watch + run, parallel CI
+shards, a kernel and its process-isolated child applications) install with no lock between them.
+An install root is never changed once it exists: the loader installs it whole —
+the realm packages with lifecycle scripts off, then the controller with its
+scripts, then its bundle — in a directory of its own process beside the root's
+name, and renames it into place. Renaming within one parent keeps every relative
+path npm records valid. A root that exists is complete and is only read; two
+processes installing one root at once each install it and one copy stands, and a
+process importing from a root never sees it change, whatever another installs.
+A different dependency set is a different root, so no install evicts a
+controller another process is loading. A temporary directory a killed process
+left behind is never read.
 
 The legacy global cache at `~/.cache/telo/npm/` is no longer used. Earlier
 installs of Telo may have left it behind; it can be removed by hand and the

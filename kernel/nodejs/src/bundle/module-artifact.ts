@@ -17,6 +17,7 @@ import {
   type PlatformTarget,
 } from "@telorun/analyzer";
 import { NOOP_LOGGER, RuntimeError, type Logger } from "@telorun/sdk";
+import { createHash } from "crypto";
 import { existsSync } from "fs";
 import * as fs from "fs/promises";
 import * as path from "path";
@@ -25,10 +26,10 @@ import { fileURLToPath } from "url";
 // Type-only: the loader that supplies this reporter imports the artifact, so
 // the cycle is erased at compile time.
 import type { ControllerWorkReporter } from "../controller-loader.js";
-import { withDirectoryLock } from "../directory-lock.js";
-import { cachePathForCanonical } from "../manifest-sources/local-manifest-cache-source.js";
+import { publishCacheDirectory } from "../cache-entries.js";
+import { cachePathForCanonical, moduleHomeForCanonical } from "../manifest-sources/local-manifest-cache-source.js";
 import type { TransportRegistry } from "../transports/transport-registry.js";
-import { computeFilesIntegrity, isPayloadLink, type PayloadFile } from "./files-integrity.js";
+import { computeFilesIntegrity, isPayloadLink, readPayloadFile, type PayloadFile } from "./files-integrity.js";
 import { describeLayerViolations, findLayerViolations } from "./layer-entry-rules.js";
 
 /** A materialized layer: the directory its files were extracted into (the
@@ -138,6 +139,21 @@ export function hostPlatformTarget(): PlatformTarget {
  *  what a cache warm for this kernel is limited to. */
 export const NODE_HOSTED_FORMATS: ReadonlySet<string> = new Set(["js", "napi"]);
 
+/** The directory under a module's directory that holds its layer trees. */
+export const LAYER_TREES_DIRECTORY = ".trees";
+
+/** The name of the tree holding the layers `blobs` of the module imported as
+ *  `pinnedRef` (the ref as the importer wrote it, pin included): the first 32
+ *  hex of SHA-256 over the UTF-8 of the ref followed, for each distinct blob
+ *  digest in ascending order, by `\n` and the digest. */
+export function layerTreeName(pinnedRef: string, blobs: readonly string[]): string {
+  const sorted = [...new Set(blobs)].sort();
+  return createHash("sha256")
+    .update([pinnedRef, ...sorted].join("\n"), "utf8")
+    .digest("hex")
+    .slice(0, 32);
+}
+
 /**
  * A module's artifact, scoped to one loaded module.
  *
@@ -149,16 +165,21 @@ export const NODE_HOSTED_FORMATS: ReadonlySet<string> = new Set(["js", "napi"]);
  * cache directory: verification silently downgraded from "anchored at the
  * importer's pin" to "trust whatever is already on disk".
  *
- * Materialization is per layer, memoized in-process, and guarded by the shared
- * cross-process directory lock — one module alone has seventeen definitions
- * resolving concurrently against one controller layer, and several kernels may
- * populate one cache directory at once.
+ * **Every set of layers a resolution needs is one tree**, a content entry of the
+ * shared cache (`kernel/specs/runtime-seam.md` §9): named by a digest of the
+ * pinned ref and the set's blob digests, built whole in a directory of this
+ * process's own and renamed into `<module dir>/.trees/<digest>`, never changed
+ * once there. A controller's code and the `common` layer riding along with it
+ * are one tree; a module's files (`assets` + `common`) another; a native or
+ * browser layer its own. Needing another set is another tree, never extraction
+ * into a published one, so a reader holding a tree is never written under, and
+ * several processes materialize one module with no lock between them — two
+ * racing build the same tree from the same bytes and one copy stands.
  *
  * Verification runs before extraction: the transport checks the transfer against
  * the layer's `blob` digest, and the extracted file set is checked against its
- * `integrity` content digest here. A per-layer marker keyed by the blob digest
- * records success, so a republish to different bytes re-extracts rather than
- * being mistaken for an already-populated layer.
+ * `integrity` content digest here. Trees are memoized in-process (single-flight:
+ * one module alone has seventeen definitions resolving one controller tree).
  */
 export class ModuleArtifact {
   /** The importer's pinned ref — what the transport verifies the manifest layer
@@ -168,12 +189,18 @@ export class ModuleArtifact {
   private readonly dir: string;
   private readonly transports: TransportRegistry;
   private readonly log: Logger;
-  /** In-flight / completed materializations, keyed by blob digest. Rejections
-   *  are dropped so a transient fetch failure retries on the next ask. Each
-   *  records whether the work it wraps transferred the layer or read it off
-   *  disk — the memoized entry is shared, so a joining caller reads the flag
-   *  but never claims it. */
-  private readonly inFlight = new Map<string, Promise<ResolvedControllerLayer>>();
+  /** In-flight / completed trees, keyed by tree name. Rejections are dropped so
+   *  a transient fetch failure retries on the next ask. Each records whether the
+   *  work it wraps transferred layers or found the tree published — the memoized
+   *  entry is shared, so a joining caller reads the flag but never claims it. */
+  private readonly trees = new Map<string, Promise<ResolvedControllerLayer>>();
+  /** Layer fetches in flight, by blob: two trees sharing a layer built at once
+   *  transfer it once. */
+  private readonly fetching = new Map<string, Promise<PayloadFile[]>>();
+  /** Where this handle extracted each layer, by blob: a later tree needing it
+   *  reads it back from there, held to its integrity again, rather than
+   *  transferring it a second time. */
+  private readonly extracted = new Map<string, { tree: string; names: string[] }>();
 
   constructor(opts: {
     pinnedRef: string;
@@ -189,15 +216,14 @@ export class ModuleArtifact {
     this.log = opts.log ?? NOOP_LOGGER;
   }
 
-  /** The module's local directory — where every materialized layer lands, and
-   *  what a module-relative path resolves against. */
+  /** The module's local directory — where its layer trees live. */
   get directory(): string {
     return this.dir;
   }
 
   /**
    * Materialize the code layers carrying `selector` exactly — `controller` and
-   * `library` both — plus the `common` layer.
+   * `library` both — plus the `common` layer, as one tree.
    *
    * Looked up by exact selector key rather than by re-matching the host: the
    * candidate being resolved already *is* one selector, and it is by construction
@@ -251,18 +277,8 @@ export class ModuleArtifact {
       .map((role) => codeLayerFor(this.layers, role, selector))
       .filter((l): l is ArtifactLayer => l !== undefined);
     if (wanted.length === 0) return undefined;
-    const common = await this.materializeCommonTracked(report);
-    let transferred = common?.transferred ?? false;
-    const files: string[] = [];
-    for (const layer of wanted) {
-      // Every half is a transfer the caller waited on: the common layer's bytes
-      // come down on this call too, so they are as much of a wait as the code
-      // layer's.
-      const resolved = await this.materializeTracked(layer, report);
-      transferred = resolved.transferred || transferred;
-      files.push(...resolved.layer.files);
-    }
-    return { layer: { dir: this.dir, files: files.sort() }, transferred };
+    const common = singletonLayer(this.layers, "common");
+    return this.materializeTree([...(common ? [common] : []), ...wanted], report);
   }
 
   /**
@@ -276,11 +292,15 @@ export class ModuleArtifact {
    * Returns `undefined` when the artifact ships no native layer for this selector.
    */
   async materializeNative(selector: ArtifactSelector): Promise<MaterializedLayer | undefined> {
+    const layer = this.nativeLayerFor(selector);
+    return layer ? (await this.materializeTree([layer])).layer : undefined;
+  }
+
+  private nativeLayerFor(selector: ArtifactSelector): ArtifactLayer | undefined {
     const key = selectorKey(selector);
-    const layer = this.layers.find(
+    return this.layers.find(
       (l) => l.role === "native" && l.selector !== undefined && selectorKey(l.selector) === key,
     );
-    return layer ? this.materialize(layer) : undefined;
   }
 
   /**
@@ -292,12 +312,16 @@ export class ModuleArtifact {
    */
   async materializeBrowser(selector: ArtifactSelector): Promise<MaterializedLayer | undefined> {
     const layer = browserLayerFor(this.layers, selector);
-    return layer ? this.materialize(layer) : undefined;
+    return layer ? (await this.materializeTree([layer])).layer : undefined;
   }
 
   /**
-   * Materialize everything a module-relative file read could need: the `assets`
-   * layer **and** the `common` layer.
+   * Materialize everything a module-relative file read could need — the
+   * `assets` layer **and** the `common` layer — as one tree, and answer it: the
+   * directory a module-relative path resolves against. A module shipping
+   * neither is answered the name of an empty tree, which nothing creates: a
+   * path resolved against it names no file, and a read-only cache is not
+   * written.
    *
    * Both, because `common` is where the sink rule puts a file the author did not
    * claim via `assets:` — and a module that ships static files but has no bundled
@@ -305,40 +329,43 @@ export class ModuleArtifact {
    * a module's static-file root resolving into an empty directory, which is the
    * exact silent failure this design promises not to have.
    */
-  async materializeModuleFiles(): Promise<void> {
-    await Promise.all([this.materializeAssets(), this.materializeCommon()]);
+  async materializeModuleFiles(): Promise<MaterializedLayer> {
+    const set = this.moduleFileLayers();
+    if (set.length === 0) return { dir: this.treeDirectory(set), files: [] };
+    return (await this.materializeTree(set)).layer;
   }
 
-  /** Materialize the lazily-fetched `assets` layer, if the module ships one. */
-  async materializeAssets(): Promise<MaterializedLayer | undefined> {
-    const layer = singletonLayer(this.layers, "assets");
-    return layer ? this.materialize(layer) : undefined;
-  }
-
-  /** Materialize the `common` layer, if the module ships one. */
-  async materializeCommon(): Promise<MaterializedLayer | undefined> {
-    return (await this.materializeCommonTracked())?.layer;
-  }
-
-  /** As `materializeCommon`, reporting whether this call transferred it — the
-   *  controller path rides the common layer along and has to count its bytes as
-   *  part of the wait. One lookup, so "common comes too" is encoded once. */
-  private async materializeCommonTracked(
-    report?: ControllerWorkReporter,
-  ): Promise<ResolvedControllerLayer | undefined> {
-    const layer = singletonLayer(this.layers, "common");
-    return layer ? this.materializeTracked(layer, report) : undefined;
+  private moduleFileLayers(): ArtifactLayer[] {
+    return [singletonLayer(this.layers, "common"), singletonLayer(this.layers, "assets")].filter(
+      (l): l is ArtifactLayer => l !== undefined,
+    );
   }
 
   /**
-   * Materialize every layer a `target` platform could need — both singletons and
-   * each code and native layer matching it. `telo install`'s make-this-offline
-   * pass, where being exhaustive for one platform is the point.
+   * Materialize every tree a `target` platform could need — each code
+   * selector's controller and library trees, each matching native layer, every
+   * browser layer and the module's files. `telo install`'s make-this-offline
+   * pass, where being exhaustive for one platform is the point: it builds the
+   * very trees a run asks for. One entry per distinct tree.
    */
   async materializeAll(target: PlatformTarget): Promise<MaterializedLayer[]> {
-    const out: MaterializedLayer[] = [];
-    for (const layer of this.warmPlan(target).layers) out.push(await this.materialize(layer));
-    return out;
+    const plan = this.warmPlan(target).layers;
+    const out = new Map<string, MaterializedLayer>();
+    const add = (layer: MaterializedLayer | undefined) => {
+      if (layer) out.set(layer.dir, layer);
+    };
+    for (const layer of plan) {
+      if ((layer.role === "controller" || layer.role === "library") && layer.selector) {
+        add((await this.materializeController(layer.selector))?.layer);
+        add((await this.materializeLibrary(layer.selector))?.layer);
+      } else if (layer.role === "native" && layer.selector) {
+        add(await this.materializeNative(layer.selector));
+      } else if (layer.role === "browser" && layer.selector) {
+        add(await this.materializeBrowser(layer.selector));
+      }
+    }
+    if (this.moduleFileLayers().length > 0) add(await this.materializeModuleFiles());
+    return [...out.values()];
   }
 
   /**
@@ -388,104 +415,118 @@ export class ModuleArtifact {
       .join(", ");
   }
 
-  private async materialize(layer: ArtifactLayer): Promise<MaterializedLayer> {
-    return (await this.materializeTracked(layer)).layer;
+  /** The tree holding exactly `set`, so another set — or a republish to other
+   *  bytes — is another tree. */
+  private treeDirectory(set: readonly ArtifactLayer[]): string {
+    return path.join(this.dir, LAYER_TREES_DIRECTORY, layerTreeName(this.pinnedRef, set.map((l) => l.blob)));
   }
 
   /**
-   * As `materialize`, but also reporting whether THIS call transferred the layer.
+   * The tree holding `set`, reporting whether THIS call transferred layers.
    *
    * A caller that joins work already in flight reports `false`: several
-   * controller candidates of one module share a layer, and attributing the
+   * controller candidates of one module share a tree, and attributing the
    * transfer to all of them would print one progress line per candidate for a
    * single download. The call that started the work owns the report.
    */
-  private materializeTracked(
-    layer: ArtifactLayer,
+  private materializeTree(
+    set: readonly ArtifactLayer[],
     report?: ControllerWorkReporter,
   ): Promise<ResolvedControllerLayer> {
-    const pending = this.inFlight.get(layer.blob);
+    const tree = this.treeDirectory(set);
+    const pending = this.trees.get(tree);
     if (pending) return pending.then((r) => ({ layer: r.layer, transferred: false }));
-    const work = this.materializeUncached(layer, report).catch((err) => {
-      // Drop the rejection so a transient fetch failure is retried rather than
-      // cached for the lifetime of the module.
-      this.inFlight.delete(layer.blob);
+    const work = this.buildTree(tree, set, report).catch((err) => {
+      this.trees.delete(tree);
       throw err;
     });
-    this.inFlight.set(layer.blob, work);
+    this.trees.set(tree, work);
     return work;
   }
 
-  private markerPath(layer: ArtifactLayer): string {
-    // Keyed by the blob digest, so a republish to different bytes gets a new
-    // marker and re-extracts instead of being read as already-populated. The
-    // role is in the name purely so a human can tell the markers apart.
-    const short = layer.blob.replace(/^sha256:/, "").slice(0, 16);
-    return path.join(this.dir, `.telo-layer-${layer.role}-${short}`);
-  }
-
-  private async materializeUncached(
-    layer: ArtifactLayer,
+  private async buildTree(
+    tree: string,
+    set: readonly ArtifactLayer[],
     report?: ControllerWorkReporter,
   ): Promise<ResolvedControllerLayer> {
-    if (isArtifactRecordRole(layer.role)) {
-      throw new RuntimeError(
-        "ERR_MODULE_LAYER_INVALID",
-        `The ${layer.role} layer of ${this.pinnedRef} describes the artifact and holds no module file, ` +
-          `so it is never extracted into a module directory.`,
-      );
+    for (const layer of set) {
+      if (isArtifactRecordRole(layer.role)) {
+        throw new RuntimeError(
+          "ERR_MODULE_LAYER_INVALID",
+          `The ${layer.role} layer of ${this.pinnedRef} describes the artifact and holds no module file, ` +
+            `so it is never extracted into a module directory.`,
+        );
+      }
     }
-    const marker = this.markerPath(layer);
-    if (existsSync(marker)) {
-      return { layer: { dir: this.dir, files: await readMarker(marker) }, transferred: false };
+    if (existsSync(tree)) {
+      return { layer: { dir: tree, files: await listTree(tree) }, transferred: false };
     }
 
-    return withDirectoryLock(
-      this.dir,
-      "module layer",
-      async () => {
-        // Re-check inside the lock: a peer may have extracted this layer between
-        // the fast-path miss and our acquisition.
-        if (existsSync(marker)) {
-          return { layer: { dir: this.dir, files: await readMarker(marker) }, transferred: false };
-        }
+    // The tree is not published, so this call builds it — the one point at
+    // which a transfer is a fact rather than a possibility.
+    await report?.("layer-fetch");
+    await fs.mkdir(path.dirname(tree), { recursive: true });
+    // One layer held in memory at a time: each is fetched, verified and
+    // extracted into this process's own directory before the next.
+    const names = new Map<string, string[]>();
+    await publishCacheDirectory(tree, async (partial) => {
+      const realRoot = await fs.realpath(partial);
+      for (const layer of set) {
+        const files = await this.fetchVerified(layer);
+        await this.extract(partial, realRoot, files, layer);
+        names.set(layer.blob, files.map((f) => f.name));
+      }
+    });
+    // Whichever copy stood holds the same files: it was built from the same set.
+    for (const [blob, layerNames] of names) this.extracted.set(blob, { tree, names: layerNames });
+    this.log.debug("materialized module layers", {
+      "telo.module.ref": this.pinnedRef,
+      "telo.layer.roles": set.map((l) => l.role).join(","),
+      "telo.layer.tree": tree,
+    });
+    return { layer: { dir: tree, files: await listTree(tree) }, transferred: true };
+  }
 
-        // Both re-checks are behind us, so this call really does go to the
-        // network — the one point at which a transfer is a fact rather than a
-        // possibility, and the same place `transferred: true` is decided.
-        await report?.("layer-fetch");
-        const files = await this.transports.fetchLayer(this.pinnedRef, layer.blob);
-        const actual = await computeFilesIntegrity(files);
-        if (actual !== layer.integrity) {
-          throw new RuntimeError(
-            "ERR_MODULE_LAYER_INTEGRITY",
-            `Integrity check failed for the ${layer.role} layer of ${this.pinnedRef}: ` +
-              `expected ${layer.integrity}, got ${actual}. The layer's contents do not match ` +
-              `the digest recorded in the module's pinned telo.yaml — it may have been ` +
-              `tampered with or republished.`,
-          );
-        }
-
-        this.assertExtractable(files, layer);
-        const written = await this.extract(files, layer);
-        // Marker last, so a partial extraction leaves none and re-runs.
-        await fs.writeFile(marker, `${written.join("\n")}\n`, "utf-8");
-        this.log.debug("materialized module layer", {
-          "telo.module.ref": this.pinnedRef,
-          "telo.layer.role": layer.role,
-          "telo.layer.files": written.length,
-        });
-        return { layer: { dir: this.dir, files: written }, transferred: true };
-      },
-      this.log,
-    );
+  /** One layer's files, transferred and held to the index's integrity before
+   *  anything is written. */
+  private fetchVerified(layer: ArtifactLayer): Promise<PayloadFile[]> {
+    const pending = this.fetching.get(layer.blob);
+    if (pending) return pending;
+    const work = (async () => {
+      const home = this.extracted.get(layer.blob);
+      if (home) {
+        // A later layer of that tree may have replaced one of its paths, and a
+        // tree removed by hand is gone: either is a miss, and the layer is fetched.
+        const files = await Promise.all(home.names.map((name) => readPayloadFile(home.tree, name))).catch(
+          () => undefined,
+        );
+        if (files && (await computeFilesIntegrity(files)) === layer.integrity) return files;
+      }
+      const files = await this.transports.fetchLayer(this.pinnedRef, layer.blob);
+      const actual = await computeFilesIntegrity(files);
+      if (actual !== layer.integrity) {
+        throw new RuntimeError(
+          "ERR_MODULE_LAYER_INTEGRITY",
+          `Integrity check failed for the ${layer.role} layer of ${this.pinnedRef}: ` +
+            `expected ${layer.integrity}, got ${actual}. The layer's contents do not match ` +
+            `the digest recorded in the module's pinned telo.yaml — it may have been ` +
+            `tampered with or republished.`,
+        );
+      }
+      this.assertExtractable(files, layer);
+      return files;
+    })().finally(() => this.fetching.delete(layer.blob));
+    this.fetching.set(layer.blob, work);
+    return work;
   }
 
   /** Every entry is checked before anything is written, so a refused layer
-   *  leaves the module directory untouched. */
+   *  publishes no tree. */
   private assertExtractable(files: PayloadFile[], layer: ArtifactLayer): void {
-    const root = path.resolve(this.dir) + path.sep;
-    const escaping = files.find((entry) => !path.resolve(this.dir, entry.name).startsWith(root));
+    const escaping = files.find((entry) => {
+      const relative = path.relative(this.dir, path.resolve(this.dir, entry.name));
+      return relative === "" || relative.startsWith("..") || path.isAbsolute(relative);
+    });
     if (escaping) {
       throw new RuntimeError(
         "ERR_MODULE_LAYER_INVALID",
@@ -506,17 +547,18 @@ export class ModuleArtifact {
     }
   }
 
-  private async extract(files: PayloadFile[], layer: ArtifactLayer): Promise<string[]> {
-    await fs.mkdir(this.dir, { recursive: true });
-    const realRoot = await fs.realpath(this.dir);
+  private async extract(
+    root: string,
+    realRoot: string,
+    files: PayloadFile[],
+    layer: ArtifactLayer,
+  ): Promise<void> {
     const confined = new Set<string>();
-    const written: string[] = [];
     for (const entry of files) {
-      const dest = path.resolve(this.dir, entry.name);
-      await this.confineParent(realRoot, dest, entry.name, layer, confined);
-      // Replaced rather than written over: writing through a link left by an
-      // earlier extraction would change its target, and an existing file keeps
-      // its mode.
+      const dest = path.resolve(root, entry.name);
+      await this.confineParent(root, realRoot, dest, entry.name, layer, confined);
+      // Another layer of the tree may have written the path; replaced rather
+      // than written through, so a link it left is never followed.
       await fs.rm(dest, { force: true });
       if (isPayloadLink(entry)) {
         await fs.symlink(entry.link, dest, "file");
@@ -524,18 +566,16 @@ export class ModuleArtifact {
         await fs.writeFile(dest, entry.content);
         if (entry.executable) await fs.chmod(dest, 0o755);
       }
-      written.push(entry.name);
     }
-    return written.sort();
   }
 
   /**
    * Create `dest`'s parent directories one at a time and require each to be a
-   * real directory under the real module directory, so a symbolic link already
-   * on disk — an earlier layer's, or a manual edit — cannot redirect a write or a
-   * removal out of it.
+   * real directory under the tree, so a link another layer of the tree left
+   * cannot redirect a write or a removal out of it.
    */
   private async confineParent(
+    root: string,
     realRoot: string,
     dest: string,
     name: string,
@@ -544,8 +584,8 @@ export class ModuleArtifact {
   ): Promise<void> {
     const parent = path.dirname(dest);
     if (confined.has(parent)) return;
-    const relative = path.relative(path.resolve(this.dir), parent);
-    let current = path.resolve(this.dir);
+    const relative = path.relative(root, parent);
+    let current = root;
     for (const segment of relative === "" ? [] : relative.split(path.sep)) {
       current = path.join(current, segment);
       const stat = await fs.lstat(current).catch((err: NodeJS.ErrnoException) => {
@@ -555,12 +595,12 @@ export class ModuleArtifact {
       if (!stat) {
         await fs.mkdir(current);
       } else if (!stat.isDirectory()) {
-        throw this.unconfined(name, layer, current);
+        throw this.unconfined(name, layer, path.relative(root, current));
       }
     }
     const realParent = await fs.realpath(parent);
     if (realParent !== realRoot && !realParent.startsWith(realRoot + path.sep)) {
-      throw this.unconfined(name, layer, parent);
+      throw this.unconfined(name, layer, path.relative(root, parent));
     }
     confined.add(parent);
   }
@@ -569,40 +609,45 @@ export class ModuleArtifact {
     return new RuntimeError(
       "ERR_MODULE_LAYER_INVALID",
       `Cannot extract entry '${name}' of the ${layer.role} layer of ${this.pinnedRef}: ` +
-        `'${blocker}' is not a directory inside the module's cache directory (${this.dir}). ` +
-        `Something other than this layer changed that directory — remove it and run again ` +
-        `to re-materialize the module.`,
+        `'${blocker}' is not a directory inside the module's tree — another layer of the same ` +
+        `tree put a file or a link there. The module has to be republished with layers whose ` +
+        `entries do not overlap that way.`,
     );
   }
 }
 
-async function readMarker(marker: string): Promise<string[]> {
-  const text = await fs.readFile(marker, "utf-8");
-  return text.split("\n").filter((line) => line !== "");
+/** Every file and link of a published tree, by tree-relative POSIX path. */
+async function listTree(dir: string, prefix = ""): Promise<string[]> {
+  const out: string[] = [];
+  for (const entry of await fs.readdir(path.join(dir, prefix), { withFileTypes: true })) {
+    const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...(await listTree(dir, name)));
+    else out.push(name);
+  }
+  return out.sort();
 }
 
 /**
- * The directory a module's layers live in.
+ * The directory a module's layer trees live in.
  *
  * Derived from the **pinned** `requestedUrl`, not the canonical `source`, because
  * those diverge exactly when the manifest cache is warm: a cache hit is served as
- * a `file://` URL into `.telo/cache/manifests/`, which no transport claims, so a
- * `source`-derived path is `null` on every run after the first. The pinned ref is
- * what the importer wrote and survives the hit, so it places the module
- * identically cold and warm. A genuinely local `source` (development, or a module
- * loaded straight off disk) resolves to its own directory.
+ * a `file://` URL into `.telo/cache/manifests/`, under the digest the tag reached,
+ * while a cold read names the tag. The pinned ref is what the importer wrote and
+ * survives the hit, so it places the module identically cold and warm — and in a
+ * child kernel, whose manifests its parent read. A tag's directory is named by the
+ * tag (`moduleHomeForCanonical`); each tree in it is named by the pinned ref and
+ * its layers' digests, so a moved tag never mixes trees. A genuinely local
+ * `source` (development, or a module loaded straight off disk) resolves to its
+ * own directory.
  *
- * A module's LAYERS extract beside its cached `telo.yaml`, so this has to follow
- * the manifest cache's own fallback to the pre-workspace-anchor root: when the
- * manifest resolved from `<entry-dir>/.telo/cache/manifests/` because the workspace root
- * is cold, its already-materialized controller layers are there too. Deriving the
- * directory from the new root alone left an offline hermetic upgrade resolving
- * `telo.yaml` from disk and then going to the network for every bundled
- * controller — the fallback covering half a module.
- *
- * The legacy root is chosen only when it HOLDS the manifest and the current root
- * does not; a cold cache still places the module under the current root, so a
- * fresh materialization is never diverted to the old location.
+ * Trees live beside the module's manifest cache, so this follows the manifest
+ * cache's own fallback to the pre-workspace-anchor root: when the manifest
+ * resolved from `<entry-dir>/.telo/cache/manifests/` because the workspace root is
+ * cold, its already-materialized trees are there too. The legacy root is chosen
+ * only when it HOLDS the manifest and the current root does not; a cold cache
+ * places the module under the current root, so a fresh materialization is never
+ * diverted to the old location.
  *
  * Returns `null` when neither route yields a directory — a `memory://` module, or
  * a ref this cache has no coordinates for.
@@ -615,17 +660,23 @@ export function moduleDirectoryFor(
   legacyDir?: string | null,
 ): string | null {
   const pinned = splitIntegrity(requestedUrl).base;
-  const cacheFile = cachePathForCanonical(pinned, entryDir, manifestsDir);
-  if (cacheFile) {
-    if (legacyDir && !existsSync(cacheFile)) {
-      const legacyFile = cachePathForCanonical(pinned, entryDir, legacyDir);
-      if (legacyFile && existsSync(legacyFile)) return path.dirname(legacyFile);
+  const home = moduleHomeForCanonical(pinned, entryDir, manifestsDir);
+  if (home) {
+    if (legacyDir && !holdsManifest(pinned, entryDir, manifestsDir)) {
+      const legacyHome = moduleHomeForCanonical(pinned, entryDir, legacyDir);
+      if (legacyHome && holdsManifest(pinned, entryDir, legacyDir)) return legacyHome;
     }
-    return path.dirname(cacheFile);
+    return home;
   }
   if (source.startsWith("file://")) return path.dirname(fileURLToPath(source));
   if (path.isAbsolute(source)) return path.dirname(source);
   return null;
+}
+
+/** Whether the manifest cache at `manifestsDir` holds a copy of `ref`. */
+function holdsManifest(ref: string, entryDir: string, manifestsDir: string | undefined): boolean {
+  const file = cachePathForCanonical(ref, entryDir, manifestsDir);
+  return file !== null && existsSync(file);
 }
 
 /**

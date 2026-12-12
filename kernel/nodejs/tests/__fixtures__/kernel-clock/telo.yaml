@@ -11,7 +11,7 @@ exports: { kinds: [Probe, Report] }
 kind: Telo.Definition
 metadata:
   name: Probe
-  description: Provides the instant its context reads, the host value it sees, and how long a deadline it arms takes to trip.
+  description: Provides the instant its context reads, the host value it sees, and whether a deadline it arms has tripped.
 capability: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/probe.mjs#probe]
 schema:

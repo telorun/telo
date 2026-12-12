@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: Crasher, version: 1.0.0 }
+imports: { Children: ./lib }
+targets: [!ref crash]
+---
+kind: Children.Crash
+metadata: { name: crash }

@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: Watched, version: 1.0.0 }
+imports: { Children: ./lib }
+targets: [!ref print]
+---
+kind: Children.PrintWatchGeneration
+metadata: { name: print }

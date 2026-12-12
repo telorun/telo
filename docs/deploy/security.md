@@ -72,8 +72,8 @@ reorders or re-tags layers cannot substitute one.
 
 **3. Immutability of the ref itself.** A **mutable OCI tag** (`@latest`) is
 exactly what it sounds like: `check` revalidates it with a `HEAD` against the
-digest recorded in `.telo/cache/manifests/.origins.json` and refetches when it has
-moved. Pin exact versions — plus the `#sha256-` fragment — for anything you
+digest its entry in `.telo/cache/manifests/index/` names and, when the tag has
+moved, reads the copy under the new digest. Pin exact versions — plus the `#sha256-` fragment — for anything you
 deploy.
 
 **4. Publishing.** `telo publish` refuses to push changed bytes at an unchanged

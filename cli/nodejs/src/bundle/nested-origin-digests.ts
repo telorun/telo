@@ -3,7 +3,7 @@ import { originKey, writeOriginDigests } from "../manifest-freshness.js";
 
 /**
  * Record, for every artifact a nested module was read out of, the OCI manifest
- * digest that artifact was served at — `host/repo@tag` → digest, the record the
+ * digest that artifact was served at — `oci://host/repo@tag` → digest, the record the
  * runtime reads to identify a cached parent's nested modules without the
  * registry. The digest is the one the nested identity carries
  * (`oci://h/r@sha256:X/<path>`), taken from this very load rather than asked of

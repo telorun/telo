@@ -1,4 +1,4 @@
-import { celTimestampFromMillis, timestampMillis } from "@telorun/sdk";
+import { celTimestampFromMillis, createCancellationSource, timestampMillis } from "@telorun/sdk";
 
 const reading = (ctx) => ({
   nowMillis: timestampMillis(ctx.now()),
@@ -12,17 +12,23 @@ export const probe = {
       provide() {
         return reading(ctx);
       },
-      /** Arms a deadline `ms` ahead on the context's clock and answers the real time it took to trip. */
-      deadline(ms) {
-        const source = ctx.createCancellationSource();
-        const armed = Date.now();
-        return new Promise((resolve) => {
-          source.token.onCancelled(() => {
-            source.dispose();
-            resolve(Date.now() - armed);
-          });
-          source.cancelAt(celTimestampFromMillis(timestampMillis(ctx.now()) + ms));
-        });
+      /** What `ctx.clock` and `ctx.now()` read, side by side. */
+      clockReading() {
+        return { clockMillis: ctx.clock.now(), nowMillis: timestampMillis(ctx.now()) };
+      },
+      /** Arms a timer `ms` ahead on `ctx.clock` and answers whether it has fired. */
+      timer(ms) {
+        let fired = false;
+        ctx.clock.schedule(ms, () => (fired = true));
+        return () => fired;
+      },
+      /** Arms a deadline `ms` ahead — `at` an instant, else a duration — on a source the
+       *  context minted, or a free one handed `ctx.clock`, and answers whether it has tripped. */
+      deadline(how, ms, minted) {
+        const source = minted ? ctx.createCancellationSource() : createCancellationSource(ctx.clock);
+        if (how === "at") source.cancelAt(celTimestampFromMillis(timestampMillis(ctx.now()) + ms));
+        else source.cancelAfter(ms);
+        return () => source.token.isCancelled;
       },
     };
   },

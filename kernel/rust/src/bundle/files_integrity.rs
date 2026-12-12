@@ -1,9 +1,11 @@
 //! A layer's file set and its content digest. Mirrors
 //! `../../../nodejs/src/bundle/files-integrity.ts`.
 //!
-//! Read side only. `readPayloadFile` and `injectLayerIndex` serve publishing, and
-//! the pinned entry a release digests a cold tree with never reaches a kernel, so
-//! none of them has a counterpart here.
+//! Read side only. `injectLayerIndex` serves publishing, and the pinned entry a
+//! release digests a cold tree with never reaches a kernel, so neither has a
+//! counterpart here.
+
+use std::path::Path;
 
 use telo_analyzer::sources::integrity::sha256_base64url;
 use telo_analyzer::DEFAULT_MANIFEST_FILENAME;
@@ -60,6 +62,36 @@ pub fn compute_files_integrity(files: &[PayloadFile]) -> String {
     // orders strings; byte order disagrees with it for a path outside the BMP.
     lines.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     format!("sha256-{}", sha256_base64url(lines.join("\n").as_bytes()))
+}
+
+/// The entry `name` of the tree at `dir`, read back as a layer would carry it.
+pub fn read_payload_file(dir: &Path, name: &str) -> std::io::Result<PayloadFile> {
+    let path = dir.join(name);
+    let meta = std::fs::symlink_metadata(&path)?;
+    if meta.file_type().is_symlink() {
+        let link = std::fs::read_link(&path)?.to_string_lossy().replace('\\', "/");
+        return Ok(PayloadFile::Link { name: name.to_string(), link });
+    }
+    if !meta.is_file() {
+        return Err(std::io::Error::other(format!(
+            "'{name}' is neither a regular file nor a symbolic link, so it cannot ship."
+        )));
+    }
+    Ok(PayloadFile::Regular { name: name.to_string(), content: std::fs::read(&path)?, executable: is_executable(&meta) })
+}
+
+fn is_executable(meta: &std::fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    // Windows carries no execute bit.
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        false
+    }
 }
 
 #[cfg(test)]

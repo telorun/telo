@@ -1,0 +1,12 @@
+# A child running the clock probe as its own child, its requests and answers relayed.
+kind: Telo.Application
+metadata: { name: ClockRelay, version: 1.0.0 }
+imports: { Children: ./lib }
+variables:
+  isolation: { env: ISOLATION, type: string, enum: [none, process], default: none }
+targets: [!ref relay]
+---
+kind: Children.RelayChild
+metadata: { name: relay }
+source: ./clock-probe.yaml
+isolation: !cel "variables.isolation"

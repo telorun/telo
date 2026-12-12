@@ -1,3 +1,4 @@
+import type { TraceCarrier } from "./cancellation.js";
 import type { ListenerSupplier } from "./host-listener.js";
 import type { RuntimeFailure } from "./runtime-failure.js";
 import type { Stream } from "./stream.js";
@@ -17,10 +18,11 @@ import type { TextChannelInput } from "./text-channel.js";
  *
  * Every shape crossing this boundary is plain serializable data or a
  * {@link Stream}, so no kernel or analyzer class is part of the contract and a
- * kernel in any language can implement it. **Isolation is the kernel's choice** —
- * an in-process child kernel today, a subprocess later — which is what keeps
- * process-global host state an implementation detail rather than something a
- * caller has to reason about.
+ * kernel in any language can implement it. **Isolation is the caller's
+ * requirement** ({@link RuntimeIsolation}, `kernel/specs/runtime-seam.md`): by
+ * default a child, and a check, runs in the caller's process as a kernel of its
+ * own; `isolation: "process"` asks for an operating-system process of its own,
+ * which a kernel whose host cannot start one refuses.
  */
 export interface RuntimeSeam {
   /**
@@ -41,6 +43,10 @@ export interface RuntimeSeam {
    * **The caller owns the child's lifetime.** Drain both streams, or stop it with
    * {@link RuntimeRun.cancel}; a child nobody reads and nobody stops keeps
    * producing, and its output accumulates in the host's memory.
+   *
+   * Rejects with `ERR_INVALID_VALUE` for an `isolation` outside
+   * {@link RuntimeIsolation}, and with `ERR_CONTROLLER_HOST_INCOMPATIBLE` for
+   * `isolation: "process"` on a kernel whose host cannot start a process.
    */
   run(source: string, options?: RuntimeRunOptions): Promise<RuntimeRun>;
   /**
@@ -51,12 +57,27 @@ export interface RuntimeSeam {
    * `INVALID_IMPORT_TARGET`, `KIND_PREFIX_RESERVED`) at `imports.<alias>`. Never
    * throws for a manifest that fails to load — a graph that could not be loaded
    * at all is {@link RuntimeCheckResult.loadError}, which is an answer, not an
-   * error.
+   * error. It rejects for an `isolation` exactly as {@link run} does.
    */
   check(source: string, options?: RuntimeCheckOptions): Promise<RuntimeCheckResult>;
 }
 
+/**
+ * Where a child application or a check runs: `none`, the default, in the
+ * caller's process as a kernel of its own, sharing its thread; `process`, in an
+ * operating-system process of its own, so a child that holds its thread, runs
+ * out of memory or crashes ends alone — at the cost of starting a process. Only
+ * under `process` does a child that dies settle `failure` as
+ * `ERR_CHILD_PROCESS_EXITED`.
+ */
+export type RuntimeIsolation = "none" | "process";
+
+/** Every {@link RuntimeIsolation}, in the order the wire's enum lists them. */
+export const RUNTIME_ISOLATIONS: readonly RuntimeIsolation[] = ["none", "process"];
+
 export interface RuntimeRunOptions {
+  /** Where the child runs; absent is `none`. */
+  isolation?: RuntimeIsolation;
   /** Host environment the child binds its `variables:` / `secrets:` / `ports:`
    *  from. Omitted means the caller's own — a child never inherits more than it
    *  is handed. */
@@ -76,6 +97,13 @@ export interface RuntimeRunOptions {
    * so the child remains the authority on what it accepts.
    */
   inputs?: RuntimeRunInputs;
+  /**
+   * The span the child continues, as a W3C carrier. Omitted, the span current
+   * where `run` is called. A `Telo.Service` starting a child from `run()` passes
+   * the carrier of the context `run()` received (`ctx.traceCarrier(runCtx)`),
+   * since its run has no ambient span.
+   */
+  traceParent?: TraceCarrier;
 }
 
 /** Values for a child manifest's declared inputs, keyed by declaration name. */
@@ -192,6 +220,8 @@ export interface RuntimeRun {
 }
 
 export interface RuntimeCheckOptions {
+  /** Where the check runs; absent is `none`. */
+  isolation?: RuntimeIsolation;
   /** Expand each module document's inline `imports:` map into synthetic
    *  `Telo.Import` manifests before analysis, so a manifest using inline imports
    *  analyzes the way it runs. */

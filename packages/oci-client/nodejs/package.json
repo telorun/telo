@@ -30,7 +30,14 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./in-memory-registry": {
+      "source": "./src/in-memory-registry.ts",
+      "types": "./dist/in-memory-registry.d.ts",
+      "bun": "./src/in-memory-registry.ts",
+      "import": "./dist/in-memory-registry.js",
+      "default": "./dist/in-memory-registry.js"
+    }
   },
   "files": [
     "dist/**",
@@ -42,7 +49,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "prepack": "cp ../LICENSE . && cp ../README.md . && node ../../../scripts/rewrite-pack-links.mjs . --readme-from ../README.md",
-    "postpack": "node ../../../scripts/rewrite-pack-links.mjs . --restore && rm -f LICENSE && rm -f README.md"
+    "postpack": "node ../../../scripts/rewrite-pack-links.mjs . --restore && rm -f LICENSE && rm -f README.md",
+    "test:integration": "TELO_DOCKER_TESTS=1 vitest run --config vitest.integration.config.ts"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isCelMap } from "../src/cel-value-identity.js";
 import { fileStepResult, stepJournalPath, stepLabel } from "../src/emitted-step.js";
 import {
+  ManualClock,
   StepEngine,
   type DurableRunHandle,
   type InvokeContext,
@@ -54,6 +55,7 @@ describe("a named repeat's steps in a durable run", () => {
     };
     const computed: string[] = [];
     const ctx = {
+      clock: new ManualClock(0),
       expandValue: (value: unknown) => {
         computed.push(String(value));
         return value;

@@ -1,0 +1,15 @@
+# An application with no tracing whose Service starts a traced child.
+kind: Telo.Application
+metadata: { name: UntracedServiceParent, version: 1.0.0 }
+imports: { Children: ./lib }
+variables:
+  isolation: { env: ISOLATION, type: string, enum: [none, process], default: none }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stdout, encoding: json }
+targets: [!ref runner]
+---
+kind: Children.ServiceChild
+metadata: { name: runner }
+source: ./traced-child.yaml
+isolation: !cel "variables.isolation"

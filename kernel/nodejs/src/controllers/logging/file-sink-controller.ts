@@ -24,6 +24,7 @@ export async function create(
     encoding: resource.encoding,
     policy,
     onDrop: () => ctx.logging.recordDrop(sinkId, "buffer_full"),
+    clock: ctx.clock,
   });
 
   // The instance IS the sink: the kernel attaches it when the root Application's

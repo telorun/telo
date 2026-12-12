@@ -1,0 +1,14 @@
+units:
+  kernel: Fixed
+body: The shared cache no longer changes an entry another process may be using. A stored
+  layer that fails its integrity check is left in place with a warning naming it, and
+  the run uses a verified copy of its own; a superseded controller or browser build is
+  reclaimed only after no index names it and it has gone unused for 24 hours (a running
+  kernel renews its use every hour), instead of being deleted at once or after ten
+  minutes; a published bundle is imported from a linked entry under `<cache
+  root>/linked/` holding it with the packages it imports, rather than having them
+  written into a module's layer tree or a build, and libraries that import each other
+  are now each loaded once and run as one module scope instead of a second copy with a
+  warning; and a napi controller is loaded from `cargo/napi/libraries/sha256-<digest of
+  its bytes>/`, so a rebuilt crate loads its new library instead of the old one, while a
+  library no crate's last build names is reclaimed once unused for 24 hours.

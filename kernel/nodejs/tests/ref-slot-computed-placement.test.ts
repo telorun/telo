@@ -415,7 +415,6 @@ value: 1
     expect(JSON.stringify(analysed?.diagnostics)).toContain("REF_SLOT_COMPUTED");
     const graph = first.getLoadedGraph()!;
     await writeAnalysisStamp(
-      graph.rootSource,
       computeAnalysisSignature(graph, { entryUrl: graph.rootSource }),
       path.join(cache, "analysis"),
     );

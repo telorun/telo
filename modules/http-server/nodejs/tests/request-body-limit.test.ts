@@ -3,6 +3,7 @@ import {
   InvokeError,
   NOOP_LOGGER,
   createCancellationSource,
+  ManualClock,
   isCancellationError,
   type CancellationSource,
   type InvokeContext,
@@ -148,7 +149,7 @@ async function startServer() {
       code === "ERR_REQUEST_BODY_TOO_LARGE"
         ? { text: "Over {$maxBodyBytes} bytes.", context: null, lang: "en", computed: false }
         : undefined,
-    createCancellationSource: () => createCancellationSource(),
+    createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
     openSpan: async (base: InvokeContext) => {
       contexts.push(base);

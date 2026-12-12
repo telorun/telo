@@ -39,18 +39,18 @@ const ACCEPT_BACKLOG: usize = 128;
 const HELD_DATAGRAM_BYTES: usize = 262_144;
 
 type HostJob = Box<dyn FnOnce(Env) + Send>;
-type Answer<T> = SyncSender<Result<T>>;
+pub(super) type Answer<T> = SyncSender<Result<T>>;
 type Resolver = Box<dyn FnOnce(Env) -> napi::Result<JsUnknown> + Send>;
 
 /// Posts work to the JavaScript thread.
 #[derive(Clone)]
-struct HostThread {
+pub(super) struct HostThread {
     jobs: ThreadsafeFunction<HostJob>,
-    js_thread: ThreadId,
+    pub(super) js_thread: ThreadId,
 }
 
 impl HostThread {
-    fn new(env: &Env) -> napi::Result<Self> {
+    pub(super) fn new(env: &Env) -> napi::Result<Self> {
         let carrier = env.create_function_from_closure("teloHostJob", |_| Ok(()))?;
         let mut jobs = env.create_threadsafe_function(&carrier, 0, |cx: ThreadSafeCallContext<HostJob>| {
             (cx.value)(cx.env);
@@ -70,7 +70,7 @@ impl HostThread {
     }
 
     /// Run `job` on the JavaScript thread and wait for what it answers.
-    fn ask<T: Send + 'static>(&self, what: &str, job: impl FnOnce(Env, Answer<T>) + Send + 'static) -> Result<T> {
+    pub(super) fn ask<T: Send + 'static>(&self, what: &str, job: impl FnOnce(Env, Answer<T>) + Send + 'static) -> Result<T> {
         if thread::current().id() == self.js_thread {
             return Err(ControllerError::new(
                 "ERR_NAPI",
@@ -93,22 +93,26 @@ impl HostThread {
 /// Hand a job's answer to the thread waiting for it. That thread holds the
 /// receiver until it has the answer, so a send fails only once it is gone, with
 /// nobody left to tell.
-fn reply<T>(answer: &Answer<T>, value: Result<T>) {
+pub(super) fn reply<T>(answer: &Answer<T>, value: Result<T>) {
     let _ = answer.send(value);
 }
 
 /// A JavaScript value held across threads and read only on the JavaScript thread.
-struct JsHandle {
+pub(super) struct JsHandle {
     reference: Option<Ref<()>>,
     host: HostThread,
 }
 
 impl JsHandle {
-    fn new(env: &Env, value: impl NapiRaw, host: &HostThread) -> napi::Result<Self> {
+    pub(super) fn new(env: &Env, value: impl NapiRaw, host: &HostThread) -> napi::Result<Self> {
         Ok(Self { reference: Some(env.create_reference(value)?), host: host.clone() })
     }
 
-    fn get<T: NapiValue>(&self, env: &Env) -> napi::Result<T> {
+    pub(super) fn host(&self) -> HostThread {
+        self.host.clone()
+    }
+
+    pub(super) fn get<T: NapiValue>(&self, env: &Env) -> napi::Result<T> {
         env.get_reference_value(self.reference.as_ref().expect("a handle holds its reference until dropped"))
     }
 }

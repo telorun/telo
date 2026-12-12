@@ -1,0 +1,15 @@
+# A child that writes its process id, then its output in many pieces, then ends.
+kind: Telo.Application
+metadata: { name: Writer, version: 1.0.0 }
+imports: { Children: ./lib }
+variables:
+  pidFile: { env: PID_FILE, type: string }
+  pieces: { env: PIECES, type: integer }
+  size: { env: SIZE, type: integer }
+targets: [!ref writer]
+---
+kind: Children.WriteOutput
+metadata: { name: writer }
+pidFile: !cel "variables.pidFile"
+pieces: !cel "variables.pieces"
+size: !cel "variables.size"

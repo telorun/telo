@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 /** Where one registry's `/v2` API is asked: the registry itself, or a mirror of it. */
 export interface OciEndpoint {
   /** `<scheme>://<host>[:<port>]`, with no path. */
@@ -8,9 +10,40 @@ export interface OciEndpoint {
   namespace?: string;
 }
 
-/** The registry itself, over HTTPS. */
+/** The registry itself: over plain HTTP when it names this machine (`localhost`, a name
+ *  under `.localhost`, `127.0.0.0/8`, `[::1]`), over HTTPS otherwise. */
 export function directEndpoint(registry: string): OciEndpoint {
-  return { origin: `https://${registry}` };
+  return { origin: `${isLoopbackHost(registry) ? "http" : "https"}://${registry}` };
+}
+
+/** Whether `host` (with an optional port) names this machine. */
+export function isLoopbackHost(host: string): boolean {
+  const bracketed = host.match(/^\[([^\]]*)\]/)?.[1];
+  const name = bracketed ?? (host.lastIndexOf(":") < 0 ? host : host.slice(0, host.lastIndexOf(":")));
+  const bare = name.endsWith(".") ? name.slice(0, -1) : name;
+  const lower = bare.toLowerCase();
+  if (lower === "localhost" || (lower.endsWith(".localhost") && lower.length > ".localhost".length)) return true;
+  const family = isIP(bare);
+  return family === 4 ? bare.startsWith("127.") : family === 6 && new URL(`http://[${bare}]`).hostname === "[::1]";
+}
+
+/** Whether a redirect from a request to `registry` through `endpoint` may lead to `next`
+ *  (absolute): to HTTPS, or to plain HTTP on a loopback host or from a mirror named over
+ *  plain HTTP. */
+export function endpointPermitsRedirect(endpoint: OciEndpoint, registry: string, next: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(next);
+  } catch {
+    return false;
+  }
+  if (url.protocol === "https:") return true;
+  if (url.protocol !== "http:") return false;
+  const direct = directEndpoint(registry);
+  const mirrorOverHttp =
+    (endpoint.origin !== direct.origin || endpoint.prefix !== undefined || endpoint.namespace !== undefined) &&
+    endpoint.origin.startsWith("http://");
+  return mirrorOverHttp || isLoopbackHost(url.host);
 }
 
 /** The `<host>[:<port>]` credentials for this endpoint are looked up under. */

@@ -19,6 +19,7 @@ ports:
 | `secrets` | Values for the child's declared `secrets:`. |
 | `ports` | Ports for the child's declared `ports:`, keyed by the child's own port names. `0` has the child's kernel assign a free port at its load, read back from `status.ports`. A forwarded port (`!cel "ports.dns"`) must have the transport and protocol of the child's port it feeds. |
 | `needs` | Fulfilments of the child's own `needs:`, keyed by the child's need names: a `!ref` to a need or fulfilment of this module, or a map of the need type's fields. |
+| `isolation` | Where the child runs. `none` (the default): a kernel of its own in this application's process, sharing its thread. `process`: an operating-system process of its own, so a child that hangs its thread, runs out of memory or crashes ends alone — reported as `status.exitCode` with the failure `ERR_CHILD_PROCESS_EXITED` — at the cost of starting a process. `telo` can start one; an embedding host that cannot refuses `process` with `ERR_CONTROLLER_HOST_INCOMPATIBLE`. |
 
 Observed state:
 

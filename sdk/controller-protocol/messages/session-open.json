@@ -11,9 +11,48 @@
         "type": "string",
         "minLength": 1
       },
-      "clockOffsetMs": {
-        "description": "The session's clock minus the host's real time, in whole milliseconds, fixed for the session: the clock a controller's current instant and an absolute deadline are read on. 0 when the clock is not shifted.",
-        "type": "integer"
+      "clock": {
+        "description": "The clock the session reads: `host`, the host's real time shifted by `offsetMs` (the kernel instance's clock minus the host's real time, in whole milliseconds); or `served`, the kernel's clock as it read when it opened the session, which it serves from then on with the Clock messages.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "const": "host"
+              },
+              "offsetMs": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "mode",
+              "offsetMs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "const": "served"
+              },
+              "now": {
+                "description": "The wall reading, in epoch milliseconds.",
+                "type": "number"
+              },
+              "monotonicNow": {
+                "description": "The monotonic reading, in milliseconds.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "mode",
+              "now",
+              "monotonicNow"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "application": {
         "description": "The application the session runs.",
@@ -35,7 +74,7 @@
     },
     "required": [
       "session",
-      "clockOffsetMs"
+      "clock"
     ],
     "additionalProperties": false
   },

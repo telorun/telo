@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: Spinner, version: 1.0.0 }
+imports: { Children: ./lib }
+variables: { marker: { env: MARKER, type: string } }
+targets: [!ref spin]
+---
+kind: Children.BusyWait
+metadata: { name: spin }
+marker: !cel "variables.marker"

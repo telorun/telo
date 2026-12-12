@@ -141,7 +141,7 @@ export class ContentResolution {
 
   private async run(parts: readonly Reference[]): Promise<Answers> {
     const answers = new Map<string, ContentPart>();
-    const steps = runBounded(parts, this.concurrency, this.invokeCtx, REASONS, (part, ctx) =>
+    const steps = runBounded(parts, this.concurrency, this.invokeCtx, this.ctx.clock, REASONS, (part, ctx) =>
       this.ask(part, ctx),
     );
     for await (const step of steps) {

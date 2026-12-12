@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ManualClock,
   appendFailureFrame,
   droppedFramesOf,
   errorValueOf,
@@ -79,6 +80,7 @@ describe("the error value written for a failure", () => {
 function host(failing: Record<string, () => unknown>) {
   const sent: Record<string, InvokeContext | undefined> = {};
   const ctx = {
+    clock: new ManualClock(0),
     expandValue: (value: unknown) => value,
     invoke: async (_kind: string, name: string, _inputs: unknown, options?: { ctx?: InvokeContext }) => {
       sent[name] = options?.ctx;
@@ -160,9 +162,17 @@ describe("the step engine and a failure's trace", () => {
         return failure;
       },
     });
-    const err = await run(ctx, [
+    const clock = new ManualClock(0);
+    let settled = false;
+    const running = run({ ...ctx, clock } as StepEngineContext, [
       { name: "insert", invoke: kindRef("Test.Target", "insert"), inputs: {}, retry: { attempts: 2, initialDelay: 1, maxDelay: 1, jitter: "none" } } as unknown as Step,
-    ]);
+    ]).finally(() => (settled = true));
+    // Each backoff passes on the step context's clock, one turn at a time.
+    while (!settled) {
+      await new Promise((resolve) => setImmediate(resolve));
+      clock.advance(1);
+    }
+    const err = await running;
     expect(attempts).toBe(3);
     expect(failureFramesOf(err).map((f) => f.name)).toEqual(["attempt3"]);
   });
@@ -174,6 +184,7 @@ describe("the step engine and a failure's trace", () => {
     let seen: Record<string, unknown> | undefined;
     const spying = {
       ...ctx,
+      clock: new ManualClock(0),
       expandValue: (value: unknown, scope?: Record<string, unknown>) => {
         if (scope && "error" in scope && scope["error"]) seen = scope["error"] as Record<string, unknown>;
         return value;

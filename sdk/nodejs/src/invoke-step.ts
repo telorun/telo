@@ -8,6 +8,7 @@ import {
   deriveContext,
   isCancellationError,
 } from "./cancellation.js";
+import type { Clock } from "./clock.js";
 import type { CompiledValue } from "./compiled-value.js";
 import { isAmbientContractErrorCode } from "./contract-errors.js";
 import {
@@ -188,6 +189,9 @@ export interface InvokeStepContext {
    *  one above is, and read here ONLY to recover a target's declaration site —
    *  the dispatch itself still goes by name through the chokepoint. */
   resolveLocalInstance?(name: string): ResourceInstance | undefined;
+  /** The clock a step's `timeout:` and retry backoff run on, and a parked retry's due
+   *  instant is read on: the kernel's, which its resource contexts carry. */
+  readonly clock: Clock;
 }
 
 /**
@@ -307,7 +311,7 @@ export async function executeInvokeStep(
       : state.invokeCtx;
   const execute = () =>
     withStepRetry(step, stepCtx, ctx, rawHandle, path, cel, (attemptCtx) =>
-      withStepTimeout(step, attemptCtx, (dispatchCtx) =>
+      withStepTimeout(step, attemptCtx, ctx.clock, (dispatchCtx) =>
         dispatch(raw, inputs, ctx, { ...state, invokeCtx: dispatchCtx }),
       ),
     );
@@ -458,6 +462,7 @@ async function withStepRetry<T>(
   if (!policy || attempts <= 0) return dispatch(invokeCtx);
 
   const jitter = policy.jitter ?? "full";
+  const clock = ctx.clock;
 
   for (let resend = 0; ; resend++) {
     try {
@@ -499,8 +504,8 @@ async function withStepRetry<T>(
       // preserved because the replayed attempts still count against it.
       if (handle && backoff >= SUSPENDING_BACKOFF_MS) {
         const attemptPath = stepPath(path, "retry", resend);
-        const dueAt = (await handle.decide(attemptPath, "value", () => Date.now() + delay)) as number;
-        if (Date.now() < dueAt) {
+        const dueAt = (await handle.decide(attemptPath, "value", () => clock.now() + delay)) as number;
+        if (clock.now() < dueAt) {
           // Refused inside a region that promised nothing in it suspends. The
           // check is here rather than at the policy, because a short backoff
           // never suspends and rejecting one would forbid a retry that is
@@ -511,7 +516,7 @@ async function withStepRetry<T>(
         continue;
       }
 
-      await waitBeforeResend(delay, invokeCtx?.cancellation, step, err);
+      await waitBeforeResend(clock, delay, invokeCtx?.cancellation, step, err);
     }
   }
 }
@@ -671,6 +676,7 @@ export function isRetryable(err: unknown, nonRetryable?: readonly string[]): boo
 async function withStepTimeout<T>(
   step: InvokeStep,
   invokeCtx: InvokeContext | undefined,
+  clock: Clock,
   dispatch: (ctx: InvokeContext | undefined) => Promise<T>,
 ): Promise<T> {
   if (step.timeout === undefined) return dispatch(invokeCtx);
@@ -683,7 +689,7 @@ async function withStepTimeout<T>(
     );
   }
 
-  const source = createCancellationSource();
+  const source = createCancellationSource(clock);
   const base = invokeCtx ?? UNCANCELLABLE_CONTEXT;
   // Everything else on the context — zones, tracing, and whatever a later
   // member adds — rides across unchanged. Rebuilding it as a literal here is
@@ -692,7 +698,7 @@ async function withStepTimeout<T>(
   const unlink = invokeCtx?.cancellation.onCancelled((reason) => source.cancel(reason));
 
   let elapsed = false;
-  const startedAt = performance.now();
+  const startedAt = clock.monotonicNow();
   source.cancelAfter(ms);
   const timedOut = source.token.onCancelled(() => {
     if (!invokeCtx?.cancellation.isCancelled) elapsed = true;
@@ -702,7 +708,7 @@ async function withStepTimeout<T>(
       step: stepLabel(step),
       timeout: ms,
     });
-  const overdue = () => elapsed || (!invokeCtx?.cancellation.isCancelled && performance.now() - startedAt >= ms);
+  const overdue = () => elapsed || (!invokeCtx?.cancellation.isCancelled && clock.monotonicNow() - startedAt >= ms);
 
   try {
     const result = await dispatch(scoped);
@@ -732,18 +738,19 @@ async function withStepTimeout<T>(
  * already-cancelled run clears the timer and rejects without waiting a tick.
  */
 function waitBeforeResend(
+  clock: Clock,
   ms: number,
   token: CancellationToken | undefined,
   step: InvokeStep,
   pending: unknown,
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const disarm = clock.schedule(ms, () => {
       unsubscribe?.();
       resolve();
-    }, ms);
+    });
     const unsubscribe = token?.onCancelled((reason) => {
-      clearTimeout(timer);
+      disarm();
       // Released on BOTH paths. The listener is the one thing this holds, and a
       // subscription outliving the wait it belongs to is a leak per re-attempt.
       unsubscribe?.();

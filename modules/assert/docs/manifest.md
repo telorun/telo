@@ -147,6 +147,28 @@ the manifest and requires exit 0; `runFails` is its negative counterpart. Both a
 bounded — a fixture still going after 120s is cancelled and reported as a failure,
 so a regression into "runs forever" is a failing test rather than a hung suite.
 
+## Where it checks and runs
+
+`isolation` says where the check and the run happen. `none`, the default, runs
+them in the test's own process, as a kernel of their own sharing its thread, so
+the 120s bound cancels a fixture only once it yields — one stuck in a loop that
+never does holds the test's thread. `isolation: process` runs them in a process
+of their own, so the bound ends even such a fixture by ending its process, at the
+cost of starting one:
+
+```yaml
+kind: Assert.Manifest
+metadata:
+  name: workerRuns
+source: ./__fixtures__/worker.yaml
+isolation: process
+expect:
+  runs: true
+```
+
+`telo` can start a process; an embedding host that cannot refuses
+`isolation: process` with `ERR_CONTROLLER_HOST_INCOMPATIBLE`.
+
 ## Asserting what it prints
 
 `stdout:` runs the manifest and compares everything it wrote to stdout with the

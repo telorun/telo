@@ -1,11 +1,11 @@
 # Test
 
-Run Telo manifests as test suites. `Test.Suite` discovers `tests/*.yaml` cases, executes each in a fresh kernel, and reports pass/fail.
+Run Telo manifests as test suites. `Test.Suite` discovers `tests/*.yaml` cases, runs each on a fresh kernel of its own — in this process, or with `isolation: process` in a process of its own — and reports pass/fail.
 
 ## Why use this
 
 - **Tests are manifests** — a test case is a regular Telo file; the same kinds, scoping, and CEL rules apply.
-- **Isolated runs** — every case gets its own kernel, so cross-test state pollution is impossible.
+- **Isolated runs** — every case runs on a kernel of its own, so no test reads another's resources, and tests run in parallel (by default available cores minus one). `isolation: process` gives each its own process and heap too, so a test that hangs its thread or runs out of memory fails alone (`ERR_CHILD_PROCESS_EXITED`).
 - **Composes with `Assert`** — pair `Test.Suite` with `Assert.Equals` / `Assert.Schema` / `Assert.Events` for behaviour-level checks.
 - **CLI-friendly** — `pnpm run test` (or `telo test-suite.yaml`) drives the suite end-to-end.
 - **Failures where CI shows them** — a suite's `reporters` write a JUnit file for GitLab, Jenkins and others, and annotate failed tests and fill the job summary on GitHub Actions; a run cancelled on a hung test still reports.

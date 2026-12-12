@@ -15,6 +15,7 @@ import {
   resolveRefInstance,
   type RefResolveContext,
   type CancellationSource,
+  type Clock,
   type ControllerPolicy,
   type EvaluationContext as IEvaluationContext,
   type InvokeByNameOptions,
@@ -45,7 +46,6 @@ import {
   parseCanonicalTypeSchemaId,
   parseTeloTypeRef,
   canonicalTypeSchemaId,
-  timestampMillis,
   type CelTimestamp,
 } from "@telorun/sdk";
 import type {
@@ -259,6 +259,7 @@ export class ResourceContextImpl implements ResourceContext {
               source: this.#writtenApplicationSource(),
             }
           : undefined,
+        () => this.traceCarrier(),
       );
     }
     return this.#runtime;
@@ -615,16 +616,14 @@ export class ResourceContextImpl implements ResourceContext {
    *  behind is held until the source is disposed (completed) or cancelled
    *  (abandoned). */
   createCancellationSource(): CancellationSource {
-    const source = createCancellationSource();
+    const source = createCancellationSource(this.clock);
     const owner = rootOwner();
     source.token.onCancelled(() => owner.close(INBOUND_ABANDONED));
     return {
       token: source.token,
       context: deriveContext(source.context, { owner }),
       cancel: (reason?: string) => source.cancel(reason),
-      // A deadline on the kernel's clock becomes a delay on the host's, which timers run on.
-      cancelAt: (at: CelTimestamp) =>
-        source.cancelAfter(timestampMillis(at) - timestampMillis(this.kernelClock().now())),
+      cancelAt: (at: CelTimestamp) => source.cancelAt(at),
       cancelAfter: (ms: number) => source.cancelAfter(ms),
       dispose: () => {
         source.dispose();
@@ -740,6 +739,11 @@ export class ResourceContextImpl implements ResourceContext {
     return this.kernelClock().now();
   }
 
+  /** The kernel's clock as `now()` reads it, with the timers it arms. */
+  get clock(): Clock {
+    return this.kernelClock().shifted;
+  }
+
   /** The clock the owning context's expansions read. */
   private kernelClock(): KernelClock {
     return (this.owningContext as unknown as EvaluationContext).clock;
@@ -794,12 +798,12 @@ export class ResourceContextImpl implements ResourceContext {
    */
   async drainDetached(): Promise<void> {
     if (this.pendingDetached.size === 0) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disarm: (() => void) | undefined;
     const timeout = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, DETACHED_DRAIN_TIMEOUT_MS);
+      disarm = this.clock.schedule(DETACHED_DRAIN_TIMEOUT_MS, resolve);
     });
     await Promise.race([Promise.allSettled([...this.pendingDetached]), timeout]);
-    if (timer) clearTimeout(timer);
+    disarm?.();
     if (this.pendingDetached.size > 0) {
       this.log.warn(
         `Abandoned ${this.pendingDetached.size} background task(s) after waiting ` +

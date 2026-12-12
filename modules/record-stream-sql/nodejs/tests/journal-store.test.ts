@@ -1,4 +1,4 @@
-import { createCancellationSource } from "@telorun/sdk";
+import { createCancellationSource, ManualClock } from "@telorun/sdk";
 import type { ResourceContext } from "@telorun/sdk";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
@@ -61,7 +61,7 @@ describe("RecordStreamSql.JournalStore", () => {
 
   it("issues no statement once a wait is cancelled, and leaves no waiter entry behind", async () => {
     const { store, statements } = await initialized(clock, false);
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const waiting = store.wait("live", "v1", 60_000, source.token);
     // Let the first poll run and the wait settle into its pause.
     await new Promise((resolve) => setTimeout(resolve, 20));

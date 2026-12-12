@@ -10,7 +10,6 @@ import { Loader, type LoadedGraph } from "@telorun/analyzer";
 import { LocalManifestCacheSource, resolveEntryDir } from "@telorun/kernel";
 import { LocalFileSource } from "@telorun/kernel/manifest-sources/local-file-source";
 import { defaultTransportRegistry } from "@telorun/kernel/transports";
-import * as fs from "fs/promises";
 import * as path from "path";
 import { pathToFileURL } from "url";
 import type { Logger } from "./logger.js";
@@ -19,8 +18,8 @@ import {
   RecordingCacheSource,
   readOriginDigests,
   revalidateMutableOciRefs,
+  type StaleCopy,
 } from "./manifest-freshness.js";
-import { outErrLine } from "./output.js";
 
 /** Where one input path's manifest cache lives. `null` for an entry with no
  *  cache root at all; a remote one lives in the per-user remote cache. */
@@ -126,45 +125,33 @@ function openSealedSession(target: CacheTarget): CheckSession {
 }
 
 /**
- * Drop a stale cache entry: the file, the loader's memo of it, and the record
- * that it was ever served. The next load re-resolves that one manifest through
- * the transports and leaves every other file's memo intact.
- *
- * Removal failures are warned, not thrown. This is cache maintenance, and the
- * rest of the command already treats caching as an optimization — a read-only
- * or root-owned `.telo` must not change the exit code of a static check. An
- * entry that could not be removed is still forgotten by the loader, so the
- * reload re-fetches it rather than trusting bytes it just judged stale.
+ * Stop reading a copy its tag no longer reaches: every cache source of the
+ * session follows the tag through the digest the registry answered — the copy
+ * under it when the cache holds one, the registry otherwise — for the rest of
+ * the invocation, ahead of the index on disk, and the loader's memo of the old
+ * copy and the record that it was served are forgotten. Nothing is removed or
+ * written: the old copy stays, and the cache write after the check publishes
+ * the new copy and then its index entry, so a read-only cache stays correct.
  */
-async function dropStaleEntry(file: string, session: CheckSession, log: Logger): Promise<void> {
-  try {
-    await fs.rm(file, { force: true });
-  } catch (err) {
-    outErrLine(
-      `${log.err.warn(
-        `[manifest-cache] could not remove stale entry ${file}: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
-      )}\n`,
-    );
-  }
-  session.loader.forget(pathToFileURL(file).href);
+function followMovedTag(stale: StaleCopy, session: CheckSession): void {
   for (const recorder of session.recorders) {
+    recorder.followIndex(stale.key, stale.digest);
     for (const [url, served] of recorder.served) {
-      if (served === file) recorder.served.delete(url);
+      if (served === stale.file) recorder.served.delete(url);
     }
   }
+  session.loader.forget(pathToFileURL(stale.file).href);
 }
 
 /**
  * The graph of `entryPath`, loaded through `session` and never from a moved tag.
  *
  * Freshness is judged before anything is computed from the graph: a mutable tag
- * that moved under the cache has its entries dropped — file, loader memo and
- * served record, so every other path's resolution survives — and the graph is
- * loaded again. Revalidation is off for that reload: the digests were
- * established a moment ago, and the reload cannot be stale because the entries
- * it would have used are gone. Pinned imports make the whole pass a no-op, and
+ * that moved under the cache is followed through the digest the registry
+ * answers now — loader memo and served record forgotten, so every other path's
+ * resolution survives — and the graph is loaded again. Revalidation is off for
+ * that reload: the digests were established a moment ago, and the reload
+ * reaches the copies they name. Pinned imports make the whole pass a no-op, and
  * so does a sealed session, whose cache is the payload's own answer.
  *
  * Returns the digests observed, which a cache write records against what the
@@ -191,7 +178,7 @@ export async function loadFreshGraph(
     originsByRoot.set(dir, await readOriginDigests(dir));
   }
   const freshness = await revalidateMutableOciRefs(graph, served, originsByRoot, session.verified);
-  if (freshness.staleFiles.length === 0) return { graph, digests: freshness.digests };
-  for (const file of freshness.staleFiles) await dropStaleEntry(file, session, log);
+  if (freshness.stale.length === 0) return { graph, digests: freshness.digests };
+  for (const stale of freshness.stale) followMovedTag(stale, session);
   return { graph: await load(), digests: freshness.digests };
 }

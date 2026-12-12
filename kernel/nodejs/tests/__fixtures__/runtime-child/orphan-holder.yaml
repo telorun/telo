@@ -1,0 +1,13 @@
+# A child that leaves a program running with its standard streams.
+kind: Telo.Application
+metadata: { name: OrphanHolder, version: 1.0.0 }
+imports: { Children: ./lib }
+variables:
+  pidFile: { env: PID_FILE, type: string }
+  orphanPidFile: { env: ORPHAN_PID_FILE, type: string }
+targets: [!ref holder]
+---
+kind: Children.OrphanHolder
+metadata: { name: holder }
+pidFile: !cel "variables.pidFile"
+orphanPidFile: !cel "variables.orphanPidFile"

@@ -6,6 +6,7 @@ import {
 } from "@telorun/sdk";
 import { BOOT_RUN_ENDED, StreamOwner } from "./held-streams.js";
 import type { ScopeConfig } from "./logging/scope-config.js";
+import { parseTraceParent } from "./logging/trace-parent.js";
 import type {
   BootTarget,
   ControllerPolicy,
@@ -15,7 +16,7 @@ import type {
   ResourceInstance,
   ResourceManifest,
 } from "@telorun/sdk";
-import type { CelTimestamp, EmitEvent, InstanceFactory } from "@telorun/sdk";
+import type { CelTimestamp, EmitEvent, InstanceFactory, TraceCarrier } from "@telorun/sdk";
 import {
   errorTypeOf,
   isCompiledValue,
@@ -962,15 +963,20 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     await super.run(name, ctx, caller, calledAt);
   }
 
-  async runTargets(ctx?: InvokeContext, appName?: string) {
+  async runTargets(ctx?: InvokeContext, appName?: string, traceParent?: TraceCarrier) {
     // Open a trace span for the application's boot run so the app itself is a
     // trace participant: every target dispatches under `targetCtx`, parenting to
     // this span instead of becoming a detached root. The span is gated on tracing
     // (zero cost otherwise) and rides the boot cancellation token unchanged.
     const tracing = this.tracer?.enabled === true;
     const appSpanId = tracing ? this.tracer!.next() : undefined;
-    // The boot run roots a fresh trace; targets inherit it via `targetCtx`.
-    const appTraceId = tracing ? this.tracer!.newTraceId() : undefined;
+    // The boot run continues the span of whoever started the application, else
+    // roots a fresh trace; targets inherit it via `targetCtx`.
+    const upstream = tracing && traceParent ? parseTraceParent(traceParent.traceparent, traceParent.tracestate) : undefined;
+    const appTraceId = tracing ? (upstream?.traceId ?? this.tracer!.newTraceId()) : undefined;
+    const releaseUpstream = upstream
+      ? this.tracer!.continueUpstream(upstream.traceId, upstream.traceFlags, upstream.traceState)
+      : undefined;
     const appRootScope = tracing ? this.traceRootScope() : undefined;
     const appStartTime = tracing ? nowUnixNano() : undefined;
     const appLabel = appName ?? "application";
@@ -979,7 +985,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
         name: `run ${appLabel}`,
         traceId: appTraceId,
         spanId: appSpanId,
-        parentSpanId: undefined,
+        parentSpanId: upstream?.parentSpanId,
         startTime: appStartTime,
         endTime: nowUnixNano(),
         outcome,
@@ -999,7 +1005,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
         "Telo.Application",
         appLabel,
         appSpanId,
-        undefined,
+        upstream?.parentSpanId,
         appTraceId,
         "run",
         phase,
@@ -1040,6 +1046,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
       }
       throw err;
     } finally {
+      releaseUpstream?.();
       bootOwner.produce();
     }
   }

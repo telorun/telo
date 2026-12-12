@@ -1,5 +1,5 @@
 import { builtinBrowserEntries, type BuiltinBrowserEntry } from "@telorun/analyzer";
-import { RuntimeError, type BrowserEntryFiles } from "@telorun/sdk";
+import { RuntimeError, type BrowserEntryFiles, type Logger } from "@telorun/sdk";
 import * as fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import * as path from "node:path";
@@ -86,6 +86,7 @@ async function buildFromSource(
   entry: BuiltinBrowserEntry,
   cacheRoot: string,
   asked: string,
+  log?: Logger,
 ): Promise<string | undefined> {
   const moduleDir = packageDirectoryOf(entry.specifier);
   const source = moduleDir === undefined ? undefined : path.join(moduleDir, "src", "index.ts");
@@ -105,6 +106,7 @@ async function buildFromSource(
         ],
       },
       cacheRoot,
+      log,
     );
     return built.directory;
   } catch (err) {
@@ -123,12 +125,13 @@ export async function resolveBuiltinBrowserEntryFiles(
   specifier: string,
   cacheRoot: string | undefined,
   asked: string,
+  log?: Logger,
 ): Promise<BrowserEntryFiles> {
   const entry = entryOf(specifier, asked);
   const fileName = builtinBrowserEntryFileName(specifier);
   let directory = provider ? await provider({ specifier, fileName, cacheRoot }) : undefined;
   if (directory === undefined && cacheRoot !== undefined) {
-    directory = await buildFromSource(entry, cacheRoot, asked);
+    directory = await buildFromSource(entry, cacheRoot, asked, log);
   }
   if (directory === undefined) {
     throw new RuntimeError(

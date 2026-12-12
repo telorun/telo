@@ -11,8 +11,8 @@ import { promisify } from "util";
 import { hostEnv } from "../host-env.js";
 import { remoteCacheRoot } from "../user-cache-root.js";
 import { withoutHostValues } from "../host-values.js";
-import { tryBuildControllerBundle } from "./bundle-builder.js";
-import { withDirectoryLock } from "../directory-lock.js";
+import { publishCacheDirectory } from "../cache-entries.js";
+import { publishedControllerBundle, tryBuildControllerBundle } from "./bundle-builder.js";
 import { ControllerEnvMissingError } from "./napi-loader.js";
 import { REALM_COLLAPSE_NAMES } from "./realm.js";
 import {
@@ -80,19 +80,11 @@ export type NpmResolveSource = "local" | "node_modules" | "npm-install" | "cache
  * Discriminated representation of how a PURL resolved into an install spec.
  * `kind: "local"` is what the loader synthesizes when a PURL carries a
  * `local_path` qualifier that exists on disk; `kind: "registry"` is the
- * fallback (registry tag, or `local_path` that didn't resolve). The kind
- * threads into `installPackage` so it can pick the right `NpmResolveSource`
- * itself — no caller-side override after the fact.
+ * fallback (registry tag, or `local_path` that didn't resolve).
  */
 type ResolvedInstallSpec =
   | { kind: "local"; spec: string; absolutePath: string }
   | { kind: "registry"; spec: string };
-
-/**
- * Just the kind, used as the `installPackage` parameter — both branches
- * already carry the spec separately at the call site.
- */
-type SpecKind = ResolvedInstallSpec["kind"];
 
 export interface NpmLoadResult {
   instance: ControllerInstance;
@@ -101,14 +93,14 @@ export interface NpmLoadResult {
 
 export interface NpmControllerLoaderOptions {
   /**
-   * URL of the entry manifest. The install root is anchored here so every
-   * controller in this kernel process resolves through one `node_modules`
-   * tree. Required at construction time when the kernel is the caller; the
+   * URL of the entry manifest. The install roots are anchored here so every
+   * controller in this kernel process resolves through one runner directory.
+   * Required at construction time when the kernel is the caller; the
    * `pkg-name` cli command resolves it from its argument.
    */
   entryUrl?: string;
   /**
-   * Explicit install root, threaded from the kernel's single `resolveCacheRoot`
+   * Explicit install base, threaded from the kernel's single `resolveCacheRoot`
    * (`<cache-root>/npm`). When set it overrides the entry-anchored
    * `computeInstallRoot`, so a relocated `TELO_CACHE_DIR` (e.g. a prebuilt
    * image baking deps at `/telo-cache`) is honoured without this loader reading
@@ -117,34 +109,43 @@ export interface NpmControllerLoaderOptions {
   installRoot?: string;
 }
 
+/** The runner directory every install root of this kernel lives in, and the
+ *  realm dependencies each root provides. */
+interface Runner {
+  dir: string;
+  realm: Record<string, string>;
+}
+
 /**
- * The npm-loader maintains a single install root per kernel process. For a
- * local entry manifest (`file://` URL or bare path) the root lives at
- * `<entry-manifest-dir>/.telo/cache/npm/`; for an HTTP(S) or `oci://` entry URL it lives in a
- * user-level remote cache (see `computeInstallRoot`).
- * Every controller — registry tag or `local_path` — is installed under a
- * version-scoped npm alias (`npm install <alias>@<spec>`, see `installAlias`)
- * into this root, then imported from `<root>/node_modules/<alias>`. The alias
- * encodes `name@version`, so a graph that references one package at two
- * versions keeps both in the single flat `node_modules` instead of the last
- * `--save` clobbering the first. This still collapses two parallel module
- * realms (kernel-side @telorun/sdk vs. controller-side @telorun/sdk) into one:
- * `@telorun/sdk` is exempt from aliasing and wired in as a `file:` dep under
- * its real name, npm/pnpm hoist a single copy, and Node's ESM resolver follows
- * it to the same realpath as the kernel — so `Stream` (and any other
- * class-identity-sensitive type) has a single constructor across the process.
+ * The npm-loader installs each controller into an **install root of its own**,
+ * a content entry of the shared cache (`kernel/specs/runtime-seam.md` §9):
+ * `<npm base>/<runner key>/<digest>`, the runner key naming the realm package's
+ * place and the host platform (`npm-install-root.ts`), the digest naming the
+ * root's whole dependency set — the realm packages as `file:` dependencies and
+ * the controller under its version-scoped alias — and the entry imported.
  *
- * Per-kernel state lives on each `NpmControllerLoader` instance (one is
- * constructed per `ControllerLoader`, which is itself constructed per
- * `Telo.Definition.init`). The instance caches the install-root materialization
- * promise (`rootReady`), the set of installed specs (`installedSpecs`), an
- * in-flight install map for single-flight dedupe (`inFlight`), and a snapshot
- * of the install root's `dependencies` map (`rootDeps`) so per-controller
- * fast paths can hit without re-reading `package.json`. Cross-kernel and
- * cross-process safety is provided by a filesystem lock on `<root>/.lock`.
+ * A root is installed whole in a directory of this process's own beside its
+ * final name, its controller bundle built there, then renamed into place; it is
+ * never reinstalled or changed afterwards. Two processes cold-starting one
+ * controller each install it and one copy stands; a process importing from a
+ * root never sees it change, whatever another process installs. A different
+ * dependency set — another controller, another version, another realm — is
+ * another root, so no install evicts what another kernel is loading. Renaming
+ * within one parent directory keeps every relative path the package manager
+ * recorded valid, which is what makes the rename safe.
+ *
+ * The realm packages are what collapse two module realms (kernel-side
+ * `@telorun/sdk` vs. controller-side) into one: `@telorun/sdk` is exempt from
+ * aliasing and wired in as a `file:` dep under its real name, and Node's ESM
+ * resolver follows it to the same realpath as the kernel — so `Stream` (and any
+ * other class-identity-sensitive type) has a single constructor across the
+ * process, whichever root a controller was imported from.
+ *
+ * In-process, one resolution per root runs at a time (`roots`); it dedupes work
+ * and coordinates nothing across processes.
  */
 export class NpmControllerLoader {
-  /** Where install-lock diagnostics go. Injected rather than written to
+  /** Where install diagnostics go. Injected rather than written to
    *  `process.stderr`: this loader runs outside the kernel's stdio scope, and
    *  §13.1 routes every kernel diagnostic through the logger. */
   private log: Logger = NOOP_LOGGER;
@@ -155,42 +156,14 @@ export class NpmControllerLoader {
   }
 
   private readonly entryUrl?: string;
-  /** Threaded install root (`<cache-root>/npm`); overrides `computeInstallRoot`. */
+  /** Threaded install base (`<cache-root>/npm`); overrides `computeInstallRoot`. */
   private readonly installRootOverride?: string;
 
-  /**
-   * Per-process cache of "this controller's package + version is already
-   * installed in the root and matches our spec" so concurrent loads of the
-   * same definition skip the lock + re-check round-trip after the first
-   * caller wins. Keyed by absolute spec (e.g. `@telorun/sdk@file:/abs/path`
-   * or `@scope/pkg@^1.2.3`).
-   */
-  private readonly installedSpecs = new Set<string>();
+  /** The runner directory and realm dependencies, computed once. */
+  private runner?: Promise<Runner>;
 
-  /**
-   * In-flight installs keyed by canonical spec. Two callers racing for the
-   * same spec share one `npm install <spec>` invocation rather than each
-   * acquiring the fs-lock and reinstalling.
-   */
-  private readonly inFlight = new Map<string, Promise<boolean>>();
-
-  /**
-   * Promise that resolves when the install root has been materialized
-   * (package.json written, kernel-side runtime deps wired up, base
-   * `npm install` completed). Subsequent loads await this once.
-   */
-  private rootReady?: Promise<string>;
-
-  /**
-   * Snapshot of the install root's `dependencies` map at the time of last
-   * read. Set during `materializeInstallRoot()` and refreshed when an
-   * install adds a new spec. Lets the per-controller fast path decide on
-   * "already installed?" without re-reading and re-parsing `package.json`
-   * for every load — a single test typically touches 5–10 controllers,
-   * and a test suite spawns one Kernel per fixture, so the multiplier is
-   * `tests * controllers` file reads otherwise.
-   */
-  private rootDeps: Record<string, string> = {};
+  /** Roots resolved or being installed in this process, by root directory. */
+  private readonly roots = new Map<string, Promise<NpmResolveSource>>();
 
   constructor(options: NpmControllerLoaderOptions = {}) {
     this.entryUrl = options.entryUrl;
@@ -203,10 +176,10 @@ export class NpmControllerLoader {
   }
 
   /**
-   * Resolve without importing: materialize the install root and install/verify
-   * the package (the cheap, cache-hit-fast part that fails fast if the package
-   * is absent), but defer `loadFromInstall` — the actual `import()`/eval, which
-   * is the expensive cold-start cost — into the returned `importInstance` thunk.
+   * Resolve without importing: find or install the controller's root (the
+   * cheap, cache-hit-fast part that fails fast if the package is absent), but
+   * defer `loadFromInstall` — the actual `import()`/eval, which is the
+   * expensive cold-start cost — into the returned `importInstance` thunk.
    */
   async resolve(
     purl: string,
@@ -219,44 +192,44 @@ export class NpmControllerLoader {
     }
     const packageName = parsed.namespace ? `${parsed.namespace}/${parsed.name}` : parsed.name;
     const version = parsed.version ?? null;
-    // Version-scope the install under an alias so the same package at two
-    // versions can coexist in one flat node_modules (see installAlias).
+    // Version-scope the install under an alias so a root's folder names the
+    // package and version it holds (see installAlias).
     const alias = installAlias(packageName, version);
-
-    const installRoot = await this.ensureInstallRoot(report);
-    const resolved = await resolveInstallSpec(parsed, packageName, baseUri);
-    const source = await this.installPackage(
-      installRoot,
-      alias,
-      resolved.spec,
-      resolved.kind,
-      version,
-      report,
-    );
     const subpath = parsed.subpath ?? null;
+
+    const runner = await this.ensureRunner();
+    const resolved = await resolveInstallSpec(parsed, packageName, baseUri);
+    const root = path.join(runner.dir, rootName(runner.realm, alias, resolved.spec, subpath));
+    let pending = this.roots.get(root);
+    let joined = true;
+    if (!pending) {
+      joined = false;
+      pending = this.ensureRoot(root, runner, alias, resolved, subpath, report);
+      this.roots.set(root, pending);
+      pending.catch(() => this.roots.delete(root));
+    }
+    const source = await pending;
     return {
-      source,
-      importInstance: () => loadFromInstall(installRoot, alias, subpath, purl, this.log),
+      source: joined ? "cache" : source,
+      importInstance: () => loadFromInstall(root, alias, subpath, purl),
     };
   }
 
   /**
-   * Compute the install root from the entry URL, write a baseline package.json
-   * pinning the kernel's own runtime deps as `file:` references, run a single
-   * `npm install` once, and return the absolute root path. Memoized for the
-   * lifetime of this loader instance.
+   * The runner directory and the realm dependencies every root carries, as
+   * `file:` references to the kernel-side realpath. Memoized for the lifetime of
+   * this loader instance.
    */
-  private ensureInstallRoot(report?: ControllerWorkReporter): Promise<string> {
-    if (this.rootReady) return this.rootReady;
-    this.rootReady = this.materializeInstallRoot(report).catch((err) => {
-      // Reset on failure so a follow-up call retries rather than caches the rejection.
-      this.rootReady = undefined;
+  private ensureRunner(): Promise<Runner> {
+    if (this.runner) return this.runner;
+    this.runner = this.computeRunner().catch((err) => {
+      this.runner = undefined;
       throw err;
     });
-    return this.rootReady;
+    return this.runner;
   }
 
-  private async materializeInstallRoot(report?: ControllerWorkReporter): Promise<string> {
+  private async computeRunner(): Promise<Runner> {
     if (!this.entryUrl) {
       // Throw the env-missing variant so a mixed candidate list (e.g.
       // `pkg:npm/... + pkg:cargo/...`) still falls back to the next
@@ -268,19 +241,15 @@ export class NpmControllerLoader {
           "Kernel.load() records this; CLI: pass the manifest path).",
       );
     }
-    const entryUrlStr = this.entryUrl;
-    // The BASE holds one root per runner — per filesystem view of the realm
-    // package and per platform — shared by every manifest in the workspace.
-    const installBase = this.installRootOverride ?? computeInstallRoot(entryUrlStr);
-    const installRoot = await resolveInstallRoot(installBase, resolveKernelPackageRoot);
+    // The BASE holds one runner directory per runner — per filesystem view of
+    // the realm package and per platform — shared by every manifest in the
+    // workspace.
+    const installBase = this.installRootOverride ?? computeInstallRoot(this.entryUrl);
+    const dir = await resolveInstallRoot(installBase, resolveKernelPackageRoot);
 
-    // Build the install-root package.json: kernel-runtime deps as `file:` refs
-    // pointing at the kernel-side realpath. Modules declare these names as
-    // `peerDependencies`, so npm/pnpm resolve each controller's `import` to the
-    // single copy provided here — the realm-collapse mechanism that gives
-    // class-identity-sensitive types (today: `Stream`) one constructor across
-    // the kernel/controller boundary.
-    const dependencies: Record<string, string> = {};
+    // Modules declare these names as `peerDependencies`, so the package manager
+    // resolves each controller's `import` to the single copy provided here.
+    const realm: Record<string, string> = {};
     for (const name of REALM_COLLAPSE_NAMES) {
       const resolvedPkgRoot = await resolveKernelPackageRoot(name);
       if (!resolvedPkgRoot) {
@@ -289,77 +258,40 @@ export class NpmControllerLoader {
         // the package manager picks" for that name. Don't crash the loader.
         continue;
       }
-      dependencies[name] = `file:${resolvedPkgRoot}`;
+      realm[name] = `file:${resolvedPkgRoot}`;
     }
+    await writeInstallRootMarker(dir, installBase, resolveKernelPackageRoot);
+    return { dir, realm };
+  }
 
-    const packageJsonPath = path.join(installRoot, "package.json");
-    const stateFile = path.join(installRoot, ".telo-state.json");
-    // Keyed on the realm deps alone — the only part this function owns. The
-    // controller aliases below join the file but never the identity: they are
-    // added one `--save` at a time, so hashing them would make every controller
-    // install invalidate the root and trigger another root install.
-    const newHash = sha256(
-      JSON.stringify({
-        name: "telo-runtime-install",
-        private: true,
-        version: "0.0.0",
-        dependencies,
-      }),
-    );
-
-    await fs.mkdir(installRoot, { recursive: true });
-
-    // Lock-free fast path: if the on-disk state matches what we'd write,
-    // there's nothing to install and nothing to serialize. Every fresh
-    // Kernel re-enters this code path (e.g. test suites that spawn one
-    // Kernel per test), so paying even an `fs.open(.lock, 'wx')` here per
-    // test is measurable. Reads-only checks are safe without the lock —
-    // the writer side updates package.json + .telo-state.json + node_modules
-    // under a held lock, so any read that observes a matching hash plus
-    // an existing node_modules has observed a fully materialized tree.
-    if (
-      (await readJsonField(stateFile, "rootHash")) === newHash &&
-      (await pathExists(path.join(installRoot, "node_modules")))
-    ) {
-      // Lock-free fast path: nothing to do beyond seeding the in-process caches.
-      await this.seedDepCaches(installRoot, dependencies);
-      return installRoot;
-    }
-
-    await withDirectoryLock(installRoot, "controller install", async () => {
-      // Re-check inside the lock: a peer may have completed the install
-      // between the fast-path miss and our acquisition.
-      const existingHash = await readJsonField(stateFile, "rootHash");
-      if (existingHash === newHash && (await pathExists(path.join(installRoot, "node_modules")))) {
-        return;
-      }
-
-      // Rewrite the root's package.json REALM DEPS ONLY, keeping every
-      // controller alias a previous `installPackage --save` recorded. Writing a
-      // fresh file instead drops them, and the install below then prunes their
-      // `node_modules` folders — so a realm change (a different kernel checkout,
-      // e.g. a globally installed CLI and a repo one addressing the same app)
-      // evicted every controller and reinstalled the lot, on every switch.
-      const existingDeps = (await readPackageDeps(installRoot)) ?? {};
-      const merged: Record<string, string> = {
-        ...(await liveControllerDeps(existingDeps, installRoot)),
-        ...dependencies,
-      };
+  /**
+   * The root at `root`, installed when it is not published: the realm packages
+   * first, with no lifecycle scripts, then the controller under its alias with
+   * its scripts, then its bundle — all in a directory of this process's own,
+   * renamed into place only once complete.
+   */
+  private async ensureRoot(
+    root: string,
+    runner: Runner,
+    alias: string,
+    resolved: ResolvedInstallSpec,
+    subpath: string | null,
+    report?: ControllerWorkReporter,
+  ): Promise<NpmResolveSource> {
+    if (await pathExists(root)) return "cache";
+    // Past the only fast path: the package manager is about to run for real,
+    // which is the wait a caller wants reported.
+    await report?.("npm-install");
+    await publishCacheDirectory(root, async (partial) => {
       await fs.writeFile(
-        packageJsonPath,
+        path.join(partial, "package.json"),
         JSON.stringify(
-          { name: "telo-runtime-install", private: true, version: "0.0.0", dependencies: merged },
+          { name: "telo-runtime-install", private: true, version: "0.0.0", dependencies: runner.realm },
           null,
           2,
         ) + "\n",
       );
-      // Names what this hashed directory was keyed from. Written before the
-      // install so a root that fails to populate still says whose it is.
-      await writeInstallRootMarker(installRoot, installBase, resolveKernelPackageRoot);
-      // Announced here rather than at the top of the resolve: everything above
-      // this line is a fast path that reuses the existing tree.
-      await report?.("npm-install");
-      await runPackageManager(installRoot, [
+      await runPackageManager(partial, [
         "install",
         "--no-audit",
         "--no-fund",
@@ -373,199 +305,52 @@ export class NpmControllerLoader {
         // version constant from `../../scripts/`) resolves against a pnpm virtual-store
         // directory inside an installed kernel and fails the whole install — so every
         // npm-delivered controller became unloadable in a packaged image while working
-        // from a checkout, where that path happens to exist. The per-controller install
-        // below keeps its scripts, because a module's own `postinstall` is how it fetches
-        // what it needs.
+        // from a checkout, where that path happens to exist. The controller install
+        // below keeps its scripts, because a module's own `postinstall` is how it
+        // fetches what it needs.
         "--ignore-scripts",
       ]);
-      await fs.writeFile(stateFile, JSON.stringify({ rootHash: newHash }, null, 2) + "\n");
-    }, this.log);
-
-    await this.seedDepCaches(installRoot, dependencies);
-    return installRoot;
-  }
-
-  /**
-   * Populate the in-process caches that drive the per-controller fast path:
-   * `installedSpecs` (so duplicate calls from the same Kernel return immediately)
-   * and `rootDeps` (so the fast path doesn't re-read `package.json` per load).
-   * `dependencies` is the freshly-built map we know is on disk; it's used as a
-   * fallback when the actual file-read fails (e.g. immediately after a hot
-   * reload where the writer is still racing).
-   */
-  private async seedDepCaches(
-    installRoot: string,
-    dependencies: Record<string, string>,
-  ): Promise<void> {
-    // `dependencies` is only the realm-collapse deps (`@telorun/sdk`), keyed by
-    // real `name@spec`. Controllers, by contrast, key `installedSpecs` by their
-    // version-scoped alias in `installPackage`. The two key spaces are
-    // intentionally disjoint — realm-collapse names are wired in here and never
-    // flow through `installPackage`, so an alias and a `name@spec` never clash.
-    for (const [name, spec] of Object.entries(dependencies)) {
-      this.installedSpecs.add(`${name}@${spec}`);
-    }
-    this.rootDeps = (await readPackageDeps(installRoot)) ?? { ...dependencies };
-  }
-
-  /**
-   * Install one controller into the existing root under its version-scoped
-   * `alias` folder. Single-flight per alias within the process; cross-process
-   * safety is the fs-lock around the `npm install` call. If the alias is
-   * already installed (right version on disk, or a matching `file:` record),
-   * skip — reusing the previous install.
-   *
-   * `spec` is the source half of the install (`npm:<name>@<version>` or
-   * `file:<abs>`); the package manager is invoked with `<alias>@<spec>`.
-   * `kind` distinguishes a `local_path` source (loader synthesized `file:`
-   * spec) from a registry tag. The CLI silences progress for both `cache`
-   * and `local`; `npm-install` is the only event surfaced. Folding this
-   * decision in here means the caller no longer needs to override the
-   * returned source after the fact.
-   */
-  private async installPackage(
-    installRoot: string,
-    alias: string,
-    spec: string,
-    kind: SpecKind,
-    requestedVersion: string | null,
-    report?: ControllerWorkReporter,
-  ): Promise<NpmResolveSource> {
-    const cacheKey = alias;
-    if (this.installedSpecs.has(cacheKey)) return "cache";
-
-    const inFlight = this.inFlight.get(cacheKey);
-    if (inFlight) {
-      await inFlight;
-      return "cache";
-    }
-
-    // The package is installed under its version-scoped alias, so its folder
-    // name in node_modules is the alias, not the bare package name.
-    const targetPath = path.join(installRoot, "node_modules", alias);
-
-    // Registry fast path: compare against the installed package's own
-    // `package.json` version field. The recorded dep spec can't be used here
-    // because npm rewrites registry specs on `--save` — we pass
-    // `<alias>@npm:@scope/pkg@0.3.4`, npm writes `npm:@scope/pkg@^0.3.4` — so a
-    // string comparison never matches and every fresh `NpmControllerLoader`
-    // (one per `Telo.Definition.init`) would fall through to a no-op but ~200ms
-    // `npm install`. Reading the installed package.json sidesteps that
-    // entirely: if the requested PURL version equals what's on disk under this
-    // alias, we already have the right thing. Because the alias encodes the
-    // version, a present alias folder is always the requested version.
-    //
-    // Ranges (`^1.0.0`, `~2.3.0`) fall through to a real `npm install` —
-    // they're rare in PURLs (which typically pin) and a proper range check
-    // would need a semver dep here.
-    if (kind === "registry") {
-      const installedVersion = await readInstalledVersion(targetPath);
-      if (
-        installedVersion !== null &&
-        (requestedVersion === null || requestedVersion === installedVersion)
-      ) {
-        this.installedSpecs.add(cacheKey);
-        return "cache";
-      }
-    } else {
-      // Local (`file:`) spec fast path: consult the in-process snapshot of the
-      // install root's `dependencies` map (seeded by `materializeInstallRoot`).
-      // Normalize because npm rewrites absolute `file:` deps to relative paths
-      // inside the install root's `package.json` — the loader passes the
-      // absolute path, the on-disk record is `file:../../foo`.
-      const cachedSpec = this.rootDeps[alias];
-      if (
-        cachedSpec !== undefined &&
-        normalizeFileSpec(cachedSpec, installRoot) === normalizeFileSpec(spec, installRoot) &&
-        (await pathExists(targetPath))
-      ) {
-        this.installedSpecs.add(cacheKey);
-        return "cache";
-      }
-    }
-
-    // Resolves to whether the package manager actually ran: the re-check below
-    // routinely wins the race, and reporting an install that never happened
-    // makes the CLI print a "downloading…" line nobody waited for.
-    const work = (async () => {
-      return withDirectoryLock(installRoot, "controller install", async () => {
-        // Re-check inside the lock: a peer process may have installed the
-        // spec between the fast-path miss and our acquisition.
-        if (kind === "registry") {
-          const installedVersion = await readInstalledVersion(targetPath);
-          if (
-            installedVersion !== null &&
-            (requestedVersion === null || requestedVersion === installedVersion)
-          ) {
-            return false;
-          }
-        } else {
-          // Normalize the on-disk record to absolute form before comparing —
-          // npm rewrites `file:` deps to be relative to the install root.
-          const lockedSpec = await readDepSpec(installRoot, alias);
-          if (
-            lockedSpec !== undefined &&
-            normalizeFileSpec(lockedSpec, installRoot) === normalizeFileSpec(spec, installRoot) &&
-            (await pathExists(targetPath))
-          ) {
-            this.rootDeps[alias] = lockedSpec;
-            return false;
-          }
-        }
-
-        // Past every re-check: the package manager is about to run for real,
-        // which is the wait a caller wants reported.
-        await report?.("npm-install");
-        // The installer re-resolves the ROOT's whole dependency set, not just
-        // the alias being added, so one dead record left by another app fails
-        // an install that has nothing to do with it — and the root is shared
-        // workspace-wide, so that blast radius is every app. Prune here rather
-        // than only on a realm change (`materializeInstallRoot`), which a root
-        // that goes stale afterwards never reaches. Placed past every re-check
-        // so it costs 2 stats per recorded dep only on the branch that was
-        // already going to spawn the package manager, never on a cache hit.
-        const pruned = await pruneDeadControllerDeps(installRoot);
-        if (pruned) this.rootDeps = pruned;
-        await runPackageManager(installRoot, [
-          "install",
-          "--no-audit",
-          "--no-fund",
-          ...QUIET_INSTALL_FLAGS,
-          ...PEER_INSTALL_FLAGS,
-          "--save",
-          // `<alias>@<source-spec>` installs the package under the alias folder
-          // (`npm:` for registry, `file:` for local) so multiple versions of
-          // one package name coexist in the single install root.
-          `${alias}@${spec}`,
-        ]);
-        // Re-read what npm actually wrote (it normalizes `file:` paths to
-        // be relative to the install root). Caching the spec in its on-disk
-        // form keeps subsequent fast-path comparisons stable.
-        const written = await readDepSpec(installRoot, alias);
-        if (written !== undefined) this.rootDeps[alias] = written;
-        else this.rootDeps[alias] = spec;
-        return true;
-      }, this.log);
-    })();
-
-    this.inFlight.set(cacheKey, work);
-    let installed: boolean;
-    try {
-      installed = await work;
-    } finally {
-      this.inFlight.delete(cacheKey);
-    }
-    this.installedSpecs.add(cacheKey);
-    // A peer that won the lock had already put the package there, so nothing
-    // was installed — that is a cache hit, whatever the fast path thought.
-    if (!installed) return "cache";
+      await runPackageManager(partial, [
+        "install",
+        "--no-audit",
+        "--no-fund",
+        ...QUIET_INSTALL_FLAGS,
+        ...PEER_INSTALL_FLAGS,
+        "--save",
+        // `<alias>@<source-spec>` installs the package under the alias folder
+        // (`npm:` for registry, `file:` for local).
+        `${alias}@${resolved.spec}`,
+      ]);
+      // The bundle is part of the root, so it is built before the root is
+      // published and never written into a published one.
+      const entryFile = await resolvePackageEntry(
+        path.join(partial, "node_modules", alias),
+        subpath ? `./${subpath}` : ".",
+      );
+      await tryBuildControllerBundle(partial, entryFile, this.log);
+    });
     // First-touch local installs report `local` (silenced in CLI progress);
     // fresh registry installs report `npm-install` (the only branch a
     // user-facing "downloading…" line should ever surface for).
-    return kind === "local" ? "local" : "npm-install";
+    return resolved.kind === "local" ? "local" : "npm-install";
   }
 }
 
+/**
+ * A root's directory name: a digest of its whole dependency set and the entry
+ * its bundle is built for, so another set is another root.
+ */
+function rootName(
+  realm: Record<string, string>,
+  alias: string,
+  spec: string,
+  subpath: string | null,
+): string {
+  const dependencies = Object.fromEntries(
+    Object.entries({ ...realm, [alias]: spec }).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+  return sha256(JSON.stringify({ dependencies, entry: subpath ?? "." })).slice(0, 32);
+}
 
 /**
  * Resolve a kernel-runtime dep name to the realpath of its package directory.
@@ -710,50 +495,6 @@ async function runPackageManager(cwd: string, args: string[]): Promise<void> {
   }
 }
 
-async function readJsonField(filePath: string, field: string): Promise<unknown> {
-  try {
-    const text = await fs.readFile(filePath, "utf8");
-    const parsed = JSON.parse(text);
-    return parsed?.[field];
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Read the `version` field from `<packageRoot>/package.json`, or null if the
- * file is missing/unreadable/malformed or carries a non-string version. Used
- * by the registry fast path to decide whether an existing install already
- * satisfies the requested PURL version — the install-root's own
- * `dependencies` map can't answer that because npm rewrites registry specs
- * on `--save`.
- */
-async function readInstalledVersion(packageRoot: string): Promise<string | null> {
-  try {
-    const text = await fs.readFile(path.join(packageRoot, "package.json"), "utf8");
-    const pkg = JSON.parse(text);
-    return typeof pkg?.version === "string" ? pkg.version : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Read the install root's `dependencies[<packageName>]` value, or undefined
- * if package.json is missing/unreadable or the dep isn't listed. Used by the
- * lock-free fast path to decide whether a controller is already wired in.
- */
-async function readDepSpec(installRoot: string, packageName: string): Promise<string | undefined> {
-  try {
-    const text = await fs.readFile(path.join(installRoot, "package.json"), "utf8");
-    const pkg = JSON.parse(text);
-    const value = pkg?.dependencies?.[packageName];
-    return typeof value === "string" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Decide where the per-kernel install root lives for a given entry URL.
  *
@@ -833,110 +574,6 @@ function installAlias(packageName: string, version: string | null): string {
   return `${prefix}__${digest}`;
 }
 
-/**
- * Normalize a `file:` spec to an absolute path so two specs that point at the
- * same source — one absolute (what the loader synthesizes from `local_path`)
- * and one relative (what npm rewrites into the install root's package.json) —
- * compare equal. Specs that aren't `file:` deps pass through unchanged, since
- * registry tags compare exactly.
- */
-function normalizeFileSpec(spec: string, installRoot: string): string {
-  if (!spec.startsWith("file:")) return spec;
-  const filePath = spec.slice("file:".length);
-  if (path.isAbsolute(filePath)) return `file:${path.resolve(filePath)}`;
-  return `file:${path.resolve(installRoot, filePath)}`;
-}
-
-/**
- * Snapshot the install root's full `dependencies` map so the per-controller
- * fast path can lookup specs without re-reading package.json on every load.
- * Returns null when the file is missing or unreadable; callers decide whether
- * to seed from a synthesized map instead.
- */
-/**
- * The subset of a root's recorded dependencies still worth carrying into a
- * rewrite: the package manager has to resolve every entry, so one dead record
- * fails the whole install.
- *
- * Dropped: a `file:` spec whose target no longer exists (the app was run from a
- * checkout that has since moved, or the app directory was copied without it),
- * and an alias with no folder in `node_modules`. Both are free to drop —
- * `installPackage` reinstalls a controller the moment something asks for it —
- * and keeping them is not: a dangling `file:` dep makes the root install fail
- * with an ENOENT that names nothing in the manifest, and since the state file is
- * only written after a successful install, every later run repeats it. This is
- * also what stops aliases accumulating forever now that the rewrite preserves
- * them: a version an app has moved off drops out on the next root install.
- */
-async function liveControllerDeps(
-  deps: Record<string, string>,
-  installRoot: string,
-): Promise<Record<string, string>> {
-  const live: Record<string, string> = {};
-  for (const [name, spec] of Object.entries(deps)) {
-    if (spec.startsWith("file:")) {
-      const target = normalizeFileSpec(spec, installRoot).slice("file:".length);
-      if (!(await pathExists(target))) continue;
-    }
-    if (!(await pathExists(path.join(installRoot, "node_modules", name)))) continue;
-    live[name] = spec;
-  }
-  return live;
-}
-
-/**
- * Rewrite the install root's `package.json` with its dead controller records
- * dropped, returning the surviving map — or null when nothing had to change,
- * so the common case writes no file.
- *
- * Realm-collapse names are never candidates: they are wired in by
- * `materializeInstallRoot` from the kernel's own resolved paths and are the one
- * thing whose absence must be reported rather than repaired away.
- *
- * Must be called under the install root's lock — it is a read-modify-write of a
- * file every kernel sharing the root writes to.
- */
-async function pruneDeadControllerDeps(
-  installRoot: string,
-): Promise<Record<string, string> | null> {
-  const deps = await readPackageDeps(installRoot);
-  if (!deps) return null;
-  const realm = new Set<string>(REALM_COLLAPSE_NAMES);
-  const controllers: Record<string, string> = {};
-  const preserved: Record<string, string> = {};
-  for (const [name, spec] of Object.entries(deps)) {
-    if (realm.has(name)) preserved[name] = spec;
-    else controllers[name] = spec;
-  }
-  const live = await liveControllerDeps(controllers, installRoot);
-  if (Object.keys(live).length === Object.keys(controllers).length) return null;
-
-  const packageJsonPath = path.join(installRoot, "package.json");
-  const pkg = JSON.parse(await fs.readFile(packageJsonPath, "utf8"));
-  const merged = { ...live, ...preserved };
-  await fs.writeFile(
-    packageJsonPath,
-    JSON.stringify({ ...pkg, dependencies: merged }, null, 2) + "\n",
-  );
-  return merged;
-}
-
-async function readPackageDeps(installRoot: string): Promise<Record<string, string> | null> {
-  try {
-    const text = await fs.readFile(path.join(installRoot, "package.json"), "utf8");
-    const pkg = JSON.parse(text);
-    const deps = pkg?.dependencies;
-    if (!deps || typeof deps !== "object") return {};
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(deps)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
-  } catch {
-    return null;
-  }
-}
-
 function sha256(s: string): string {
   return crypto.createHash("sha256").update(s).digest("hex");
 }
@@ -986,27 +623,26 @@ async function resolveInstallSpec(
 }
 
 /**
- * Import the controller module out of the install root and validate its
+ * Import the controller module out of its published root and validate its
  * shape. Splits cleanly from the install logic so each phase has one job:
- * `installPackage` decides whether work is needed, this function is pure
- * resolve-and-import once the tree is in place.
+ * `ensureRoot` decides whether work is needed, this function is pure
+ * resolve-and-import once the tree is in place, and writes nothing.
  */
 async function loadFromInstall(
   installRoot: string,
   alias: string,
   subpath: string | null,
   purl: string,
-  log: Logger = NOOP_LOGGER,
 ): Promise<ControllerInstance> {
   // The package lives under its version-scoped alias folder (see installAlias),
   // not its bare scoped name.
   const packageRoot = path.join(installRoot, "node_modules", alias);
   const entry = subpath ? `./${subpath}` : ".";
   const entryFile = await resolvePackageEntry(packageRoot, entry);
-  // Transparent bundling: import a single esbuild bundle of the entry (one file
-  // vs a cold loose `node_modules` tree) when available; otherwise the loose
-  // entry. Pure accelerator — `null` on any miss, so behavior is unchanged.
-  const target = (await tryBuildControllerBundle(installRoot, entryFile, log)) ?? entryFile;
+  // Transparent bundling: import the single esbuild bundle the root was
+  // published with (one file vs a cold loose `node_modules` tree) when it has
+  // one; otherwise the loose entry.
+  const target = (await publishedControllerBundle(installRoot, entryFile)) ?? entryFile;
   // ESM dynamic `import()` accepts either a relative specifier or a `file://`
   // URL — but NOT a bare absolute filesystem path. On POSIX the `/abs/path`
   // form works by happy accident; on Windows `C:\path\to\file.js` is rejected
@@ -1156,13 +792,13 @@ function resolveExportTargetValue(
  */
 export const __testing__ = {
   installAlias,
-  normalizeFileSpec,
   resolvePackageExportTarget,
   resolveExportTargetValue,
   tryResolveFile,
   computeInstallRoot,
-  /** The root this kernel uses within the base derived from `entryUrl` — what
-   *  a test asserting on-disk layout needs, since the base alone is not it. */
+  /** The runner directory this kernel's roots live in within the base derived
+   *  from `entryUrl` — what a test asserting on-disk layout needs, since the
+   *  base alone is not it. */
   installRootIn: (entryUrl: string) =>
     resolveInstallRoot(computeInstallRoot(entryUrl), resolveKernelPackageRoot),
   EXPORTS_MAX_DEPTH,

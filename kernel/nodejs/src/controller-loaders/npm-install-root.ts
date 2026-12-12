@@ -2,11 +2,14 @@ import { createHash } from "crypto";
 import * as fs from "fs/promises";
 import * as path from "path";
 import { hostPlatformTarget } from "../bundle/module-artifact.js";
+import { publishCacheFile } from "../cache-entries.js";
 import { REALM_COLLAPSE_NAMES } from "./realm.js";
 
 /**
- * Which npm install root a runner uses, and why that is keyed on the realm
- * dependency's RELATIVE path rather than on the manifest.
+ * Which runner directory a runner's npm install roots live in, and why that is
+ * keyed on the realm dependency's RELATIVE path rather than on the manifest.
+ * Each install root inside it is a content entry named by its dependency set
+ * (`npm-loader.ts`).
  *
  * The root's `package.json` records the kernel-provided realm package as a
  * `file:` dependency pointing at the running CLI's own copy, and npm rewrites
@@ -80,8 +83,9 @@ async function installRootKey(
  * Each realm package as npm will record it: relative to the root, in the
  * declared order so the key does not move with iteration order.
  *
- * Measured from the BASE rather than the root, since the root's name is what
- * this feeds — the two differ by one constant segment. A name this kernel
+ * Measured from the BASE rather than the root, since the runner directory's
+ * name is what this feeds — the two differ by two constant segments (the runner
+ * directory and the root's own name). A name this kernel
  * cannot resolve is recorded as empty rather than skipped, mirroring the
  * installer, which omits such a dependency from the root instead of failing;
  * runners that differ only in whether they could resolve it genuinely write
@@ -99,16 +103,16 @@ async function realmRelativePaths(
   return out;
 }
 
-/** Names what a root was keyed from, for whoever is working out which runner
- *  wrote which tree. Read by nothing. */
+/** Names what a runner directory was keyed from, for whoever is working out
+ *  which runner wrote which roots. Read by nothing. */
 export const INSTALL_ROOT_MARKER = ".telo-install-root.json";
 
 /**
- * Write the marker once, when the root is created. Rewriting it on later
- * installs would only restate what the directory name already fixes, and the
- * value it carries is the key's own inputs — never an entry manifest, since one
- * root serves every manifest in the workspace and naming one would name a
- * coincidence.
+ * Write the marker once, when the runner directory is created. It is a pure
+ * function of the directory's name, so it is published like any content entry
+ * and never rewritten; the value it carries is the key's own inputs — never an
+ * entry manifest, since one directory serves every manifest in the workspace
+ * and naming one would name a coincidence.
  */
 export async function writeInstallRootMarker(
   root: string,
@@ -127,5 +131,8 @@ export async function writeInstallRootMarker(
     ...hostPlatformTarget(),
   };
   // A marker nothing reads must never fail an install.
-  await fs.writeFile(target, JSON.stringify(marker, null, 2) + "\n").catch(() => {});
+  await fs
+    .mkdir(root, { recursive: true })
+    .then(() => publishCacheFile(target, JSON.stringify(marker, null, 2) + "\n"))
+    .catch(() => {});
 }

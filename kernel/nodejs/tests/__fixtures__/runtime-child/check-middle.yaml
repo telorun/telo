@@ -1,0 +1,23 @@
+# A child that checks a manifest and runs a grandchild checking it too.
+kind: Telo.Application
+metadata: { name: CheckMiddle, version: 1.0.0 }
+imports: { App: ../../../../../modules/app, Children: ./lib }
+variables:
+  source: { env: CHECKED, type: string }
+  resultFile: { env: RESULT_FILE, type: string }
+  grandchildResultFile: { env: GRANDCHILD_RESULT_FILE, type: string }
+targets: [!ref holder, !ref grandchild]
+---
+kind: Children.CheckThenHold
+metadata: { name: holder }
+isolation: process
+source: !cel "variables.source"
+resultFile: !cel "variables.resultFile"
+---
+kind: App.Instance
+metadata: { name: grandchild }
+isolation: process
+source: ./check-holder.yaml
+variables:
+  source: !cel "variables.source"
+  resultFile: !cel "variables.grandchildResultFile"

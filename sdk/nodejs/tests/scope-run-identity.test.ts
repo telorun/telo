@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ManualClock,
   deriveContext,
   isKindRef,
   kindRef,
@@ -23,6 +24,7 @@ describe("a scope run's identity on a dispatch", () => {
     const runIdentity = Object.freeze({});
     const instance = { invoke: async () => ({}) };
     const ctx = {
+      clock: new ManualClock(0),
       expandValue: (value: unknown) => value,
       invoke: async () => ({}),
       invokeResolved: async (_k: string, _n: string, _i: unknown, _in: unknown, dispatchCtx: InvokeContext) => {

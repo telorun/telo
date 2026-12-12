@@ -1,5 +1,5 @@
 import type { InvokeContext, ResourceContext } from "@telorun/sdk";
-import { ERR_DURABLE_SUSPENDED, InvokeError, createCancellationSource } from "@telorun/sdk";
+import { ERR_DURABLE_SUSPENDED, InvokeError, createCancellationSource, ManualClock } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { create } from "../src/end-handler-controller.js";
 
@@ -89,7 +89,7 @@ describe("RecordStream.EndHandler", () => {
 
   it("ends a pending pull on its invocation's cancellation, and hands the handler an uncancelled context", async () => {
     const { instance, calls } = await endHandler();
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     // An input that yields once, then never again.
     const input = (async function* () {
       yield "first";

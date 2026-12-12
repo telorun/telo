@@ -4,6 +4,7 @@ import {
   ERR_INVOKE_CANCELLED,
   InvokeError,
   createCancellationSource,
+  ManualClock,
 } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { create as createAgent } from "../src/ai-agent-controller.js";
@@ -41,7 +42,7 @@ describe("the agent loop", () => {
       },
       ctx,
     );
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const { output } = await agent.invoke({ prompt: "go" }, source.context);
     const parts: AgentStreamPart[] = [];
     const iterator = output[Symbol.asyncIterator]();
@@ -69,7 +70,7 @@ describe("the agent loop", () => {
   });
 
   it("still reports a call's step-finish when cancellation lands after the provider's finish", async () => {
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const agent = await createAgentStream(
       {
         metadata: { name: "stream" },
@@ -111,7 +112,7 @@ describe("the agent loop", () => {
       { metadata: { name: "stream" }, model: { invoke: async () => ({ output }) } },
       ctx,
     );
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const run = await agent.invoke({ prompt: "go" }, source.context);
     source.cancel("turn cancelled");
     const { parts, error } = await drain(run.output);
@@ -200,7 +201,7 @@ describe("the agent loop", () => {
   });
 
   it("hands the agent invocation's context to the tool provider", async () => {
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const tool = provider(async () => "ok");
     // The streaming agent derives a context whose cancellation also follows its
     // consumer; every other member is the invocation's.
@@ -213,7 +214,7 @@ describe("the agent loop", () => {
   });
 
   it("ends both agents with the cancellation when a tool is cancelled mid-call, even under feedback", async () => {
-    let source = createCancellationSource();
+    let source = createCancellationSource(new ManualClock(0));
     const tool = provider(
       (_, invokeCtx) =>
         new Promise((_, reject) => {
@@ -224,7 +225,7 @@ describe("the agent loop", () => {
         }),
     );
     const buffered = await runBoth(toolThenAnswer, tool, source.context).then((r) => r.buffered);
-    source = createCancellationSource();
+    source = createCancellationSource(new ManualClock(0));
     const streamed = await runBoth(toolThenAnswer, tool, source.context).then((r) => r.streamed);
     expect(buffered.error).toMatchObject({ code: ERR_INVOKE_CANCELLED });
     expect(streamed.error).toMatchObject({ code: ERR_INVOKE_CANCELLED });
@@ -430,13 +431,13 @@ describe("the tool calls of one model response", () => {
   it("are all cancelled when the turn is cancelled", async () => {
     // Each agent runs on a source of its own: one already cancelled would end
     // the run before any tool started.
-    const bufferedSource = createCancellationSource();
+    const bufferedSource = createCancellationSource(new ManualClock(0));
     const bufferedTool = cancellingOnceBothRun(bufferedSource);
     const { buffered } = await runBoth(twoTools, bufferedTool, bufferedSource.context);
     expect(buffered.error).toMatchObject({ code: ERR_INVOKE_CANCELLED });
     expect(bufferedTool.cancellations).toBe(2);
 
-    const streamSource = createCancellationSource();
+    const streamSource = createCancellationSource(new ManualClock(0));
     const streamTool = cancellingOnceBothRun(streamSource);
     const stream = await createAgentStream(
       {
@@ -510,7 +511,7 @@ describe("Ai.Tools", () => {
       },
       ctx,
     );
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     await tools.callTool("work", {}, source.context);
     expect(received).toEqual([source.context]);
   });

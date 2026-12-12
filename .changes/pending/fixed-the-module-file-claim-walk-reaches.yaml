@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: The module-file claim walk reaches a pinned http(s) module's cached copy through
+  its pin.

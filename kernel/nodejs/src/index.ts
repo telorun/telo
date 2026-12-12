@@ -15,7 +15,7 @@ export {
   writeManifestCache,
 } from "./manifest-sources/local-manifest-cache-source.js";
 export {
-  ORIGINS_FILE,
+  MANIFEST_INDEX_DIRECTORY,
   originKey,
   readOriginDigests,
   writeOriginDigests,
@@ -132,6 +132,9 @@ export type {
 } from "./transports/transport.js";
 export { ExecutionContext } from "./execution-context.js";
 export { Kernel, type KernelLoadOptions, type KernelOptions, type ResolvedPort } from "./kernel.js";
+export { isChildProcess, runChildProcess } from "./child-process-entry.js";
+export { type ChildCommand } from "./child-process-run.js";
+export { CHILD_LINK_ADDRESS_ENV, CHILD_LINK_TOKEN_ENV } from "./runtime-link-address.js";
 export {
   HostListeners,
   type HostConnection,

@@ -18,6 +18,7 @@ import {
   shimPackageJson,
   writeIfChanged,
 } from "./shim-package.js";
+import type { GeneratedPackage } from "./linked-entries.js";
 
 /**
  * The realm: bare specifiers that must resolve to the **kernel's own loaded
@@ -192,7 +193,10 @@ function buildEsmShimSource(specifier: string, module: Record<string, unknown>):
 }
 
 /**
- * Make every realm name a controller bundle may import resolve, from `dir`.
+ * Make every realm name a controller bundle may import resolve, from `dir` — a
+ * working copy's directory, written in place under the slot rule. A bundle in a
+ * published cache entry gets {@link realmPackages} in its linked entry instead
+ * (`linked-entries.ts`).
  *
  * Idempotent and content-checked, so a directory shared between kernel versions
  * converges on the running kernel's surface instead of keeping the first
@@ -204,14 +208,9 @@ function buildEsmShimSource(specifier: string, module: Record<string, unknown>):
  * read-only mount, neither of which says why. So a write that fails is reported
  * and NOT remembered: a later load of the same directory tries again, which is
  * what makes a transient failure transient. A slot an installer owns is
- * reported too, but is settled — nothing this kernel does will change it.
- *
- * **A remembered directory is still looked at.** A bundle directory is the
- * cache's to delete: a build prunes one no index names once it has sat idle —
- * another kernel's sharing the cache, or this one's after an edit — and a later
- * build of the same key writes the bundle back alone. Trusting the memory then
- * imported a bundle whose `node_modules/` was gone, so the memory skips only
- * the writes, never the check that each slot still has its package.
+ * reported too, but is settled — nothing this kernel does will change it. A
+ * remembered directory is still checked for each slot's package, so a removed
+ * `node_modules/` is written again.
  */
 const preparedBundleDirs = new Set<string>();
 export async function ensureRealmShims(
@@ -235,6 +234,31 @@ async function shimsPresent(dir: string, entries: ReadonlyArray<RealmEntry>): Pr
     ),
   );
   return present.every(Boolean);
+}
+
+/**
+ * The generated package of every realm name a controller bundle may import, for
+ * a bundle imported from a linked entry. A name this kernel did not
+ * publish is reported and left out: nothing can resolve it.
+ */
+export function realmPackages(log?: Logger): GeneratedPackage[] {
+  const table = registry();
+  const packages: GeneratedPackage[] = [];
+  for (const entry of BUNDLE_ENTRIES) {
+    const host = table.get(entry.specifier) as Record<string, unknown> | undefined;
+    if (!host) {
+      log?.warn("realm name is not published by this kernel", { "telo.realm.specifier": entry.specifier });
+      continue;
+    }
+    packages.push({
+      specifier: entry.specifier,
+      files: {
+        "package.json": shimPackageJson(entry.specifier, "realm-shim", "./index.mjs"),
+        "index.mjs": esmShimSource(entry.specifier, host),
+      },
+    });
+  }
+  return packages;
 }
 
 /**

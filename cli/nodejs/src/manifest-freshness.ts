@@ -4,9 +4,9 @@ import { defaultTransportRegistry } from "@telorun/kernel/transports";
 import * as path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 
-// The `.origins.json` record is the manifest cache's, read by the kernel when a
-// nested module needs its cached parent's digest; this pass reads and writes it
-// through the same functions.
+// The index (`manifests/index/`) is the manifest cache's, read by the kernel
+// when a nested module needs its cached parent's digest; this pass reads and
+// writes it through the same functions.
 export { originKey, readOriginDigests, writeOriginDigests } from "@telorun/kernel";
 
 /**
@@ -54,10 +54,10 @@ export function isPinnedOciRef(ref: string): boolean {
  *  - `oci` — the reference is either a `sha256:` digest or a tag. A tag is
  *    mutable, which is what {@link revalidateMutableOciRefs} exists to catch,
  *    so both are cacheable and freshness is settled separately.
- *  - `url` — an arbitrary HTTP(S) import. Its key carries **no version
- *    segment**: one URL is one path forever, so a cached copy would be served
- *    for the lifetime of the directory no matter what the server now returns.
- *    `check` therefore never reads these from the cache and always re-fetches.
+ *  - `url` — an arbitrary HTTP(S) import. A URL carries no version: an
+ *    unpinned import reaches the copy its URL's index entry names, whatever was
+ *    cached last, no matter what the server now returns. `check` therefore
+ *    never reads these from the cache and always re-fetches.
  *    That costs one request — exactly what revalidating would cost, since
  *    `HttpTransport.digest` is a full GET — so the honest option is also the
  *    cheap one. `telo run` keeps caching them; changing that is a separate
@@ -102,15 +102,30 @@ export class RecordingCacheSource implements ManifestSource {
     return this.inner.resolveRelative(base, relative);
   }
 
+  /** {@link LocalManifestCacheSource.followIndex}. */
+  followIndex(name: string, digest: string | null): void {
+    this.inner.followIndex(name, digest);
+  }
+
   resolveRelativeImport(fromSource: string, relative: string): Promise<string | undefined> {
     return this.inner.resolveRelativeImport(fromSource, relative);
   }
 }
 
+/** A cached copy a tag no longer reaches: the file, the tag's index name and
+ *  the digest the registry answers for it now — `null` when the tag no longer
+ *  resolves. */
+export interface StaleCopy {
+  file: string;
+  key: string;
+  digest: string | null;
+}
+
 export interface FreshnessResult {
-  /** Cache files whose tag has moved (or was never verified) since they were
-   *  written. Deleting these and reloading is what makes the check honest. */
-  staleFiles: string[];
+  /** Cache-served copies whose tag has moved (or was never verified) since they
+   *  were written. Reloading through the digests the registry answers now is
+   *  what makes the check honest. */
+  stale: StaleCopy[];
   /** Current digest per origin key, to record once the load is trusted. */
   digests: Map<string, string>;
 }
@@ -189,7 +204,7 @@ export async function revalidateMutableOciRefs(
     });
   }
 
-  if (targets.size === 0) return { staleFiles: [], digests: new Map() };
+  if (targets.size === 0) return { stale: [], digests: new Map() };
 
   const transports = defaultTransportRegistry();
   const resolved = await Promise.all(
@@ -202,18 +217,18 @@ export async function revalidateMutableOciRefs(
     }),
   );
 
-  const staleFiles: string[] = [];
+  const stale: StaleCopy[] = [];
   const digests = new Map<string, string>();
   for (const [key, digest] of resolved) {
     if (digest) digests.set(key, digest);
     const target = targets.get(key);
     if (!target?.cacheFile) continue;
-    // A tag that no longer resolves (`null`) is stale too — dropping the cached
-    // copy lets the reload surface the real resolution failure instead of
+    // A tag that no longer resolves (`null`) is stale too — reaching no copy
+    // for it lets the reload surface the real resolution failure instead of
     // quietly analyzing a version the registry no longer publishes.
     if (digest && recordFor(target.cacheFile).get(key) === digest) continue;
-    staleFiles.push(target.cacheFile);
+    stale.push({ file: target.cacheFile, key, digest: digest ?? null });
   }
 
-  return { staleFiles, digests };
+  return { stale, digests };
 }

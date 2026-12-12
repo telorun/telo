@@ -1,5 +1,5 @@
 import { singleLanguageTranslations } from "./single-language-translations.js";
-import { NOOP_LOGGER, createCancellationSource, type CancellationSource, type InvokeContext } from "@telorun/sdk";
+import { NOOP_LOGGER, createCancellationSource, ManualClock, type CancellationSource, type InvokeContext } from "@telorun/sdk";
 import type { FastifyInstance } from "fastify";
 import { Readable } from "node:stream";
 import net, { type AddressInfo } from "node:net";
@@ -63,7 +63,7 @@ async function start(watchGeneration: string | undefined): Promise<string> {
     emitEvent: async () => {},
     setStatus: async () => {},
     readPlainEncoded: (value: unknown) => value,
-    createCancellationSource: () => createCancellationSource(),
+    createCancellationSource: () => createCancellationSource(new ManualClock(0)),
     rootContext: (opts?: { cancellation?: CancellationSource }) => opts!.cancellation!.context,
     openSpan: async (base: InvokeContext) => ({ context: base, settle: async () => {} }),
   } as never;

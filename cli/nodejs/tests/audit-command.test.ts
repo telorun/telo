@@ -4,41 +4,41 @@ import * as fs from "node:fs";
 import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { startInMemoryRegistry, type InMemoryRegistry } from "@telorun/oci-client/in-memory-registry";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { injectLayerIndex } from "../../../kernel/nodejs/src/bundle/files-integrity.js";
-import { mockRegistry } from "../../../kernel/nodejs/tests/mock-oci-registry.js";
 import { ModulePayloadBuilder } from "../src/bundle/module-payload.js";
 import { CommitHistoryReader } from "../src/commit-reachability/commit-history.js";
 import { audit, type AuditDeps } from "../src/commands/audit.js";
 import { Output, installOutput } from "../src/output.js";
 import { FakeGitHost, fakeHistory } from "./__fixtures__/commit-history/fake-git-host.js";
 
-const HOST = "reg.test";
+/** The registry's `host:port`, known once it is started. */
+let HOST = "";
 const noWait: AuditDeps["lookup"] = { sleep: async () => {} };
 
 let workdir: string;
-let reg: ReturnType<typeof mockRegistry>;
-const realFetch = globalThis.fetch;
-const registryRequests: string[] = [];
-const standIns: string[] = [];
+let reg: InMemoryRegistry;
+/** What the hub the audit is pointed at was asked: it must be nothing. */
+const hubAsked: string[] = [];
+let hub: http.Server;
 
-beforeAll(() => {
+beforeAll(async () => {
   workdir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-audit-command-"));
-  process.env.DOCKER_CONFIG = "/nonexistent/telo-oci-test";
-  process.env.TELO_HUB_URL = "http://hub.invalid";
-  process.env.TELO_CACHE_DIR = path.join(workdir, ".cache");
-  reg = mockRegistry();
-  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (standIns.some((base) => url.startsWith(base))) return realFetch(input, init);
-    registryRequests.push(url);
-    return reg.impl(input, init);
+  hub = http.createServer((req, res) => {
+    hubAsked.push(`${req.method} ${req.url}`);
+    res.writeHead(404).end();
   });
+  await new Promise<void>((resolve) => hub.listen(0, "127.0.0.1", resolve));
+  process.env.TELO_HUB_URL = `http://127.0.0.1:${(hub.address() as { port: number }).port}`;
+  process.env.TELO_CACHE_DIR = path.join(workdir, ".cache");
+  reg = await startInMemoryRegistry();
+  HOST = reg.host;
 });
 
-afterAll(() => {
-  vi.restoreAllMocks();
-  delete process.env.DOCKER_CONFIG;
+afterAll(async () => {
+  await reg.close();
+  await new Promise<void>((resolve) => hub.close(() => resolve()));
   delete process.env.TELO_HUB_URL;
   delete process.env.TELO_CACHE_DIR;
   fs.rmSync(workdir, { recursive: true, force: true });
@@ -169,7 +169,6 @@ async function startOsv(options: {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  standIns.push(url);
   return { url, requests, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }
 
@@ -188,7 +187,7 @@ const run = (manifest: string, osv: Osv | undefined, flags: { platform?: string;
     format,
   );
 
-const hubRequests = () => registryRequests.filter((url) => url.includes("hub.invalid"));
+const hubRequests = () => hubAsked;
 
 describe("telo audit over imported modules", () => {
   const osvs: Osv[] = [];

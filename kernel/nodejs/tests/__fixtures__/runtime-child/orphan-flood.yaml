@@ -1,0 +1,15 @@
+# A child that leaves a program flooding its stdout with the streams inherited.
+kind: Telo.Application
+metadata: { name: OrphanFlood, version: 1.0.0 }
+imports: { Children: ./lib }
+variables:
+  pidFile: { env: PID_FILE, type: string }
+  orphanPidFile: { env: ORPHAN_PID_FILE, type: string }
+  logFile: { env: LOG_FILE, type: string }
+targets: [!ref flood]
+---
+kind: Children.OrphanFlood
+metadata: { name: flood }
+pidFile: !cel "variables.pidFile"
+orphanPidFile: !cel "variables.orphanPidFile"
+logFile: !cel "variables.logFile"

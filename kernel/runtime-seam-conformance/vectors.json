@@ -1,0 +1,2537 @@
+{
+  "$comment": "Conformance vectors for the runtime link between a kernel and a child process it started, normative in kernel/specs/runtime-seam.md. Every table here is normative. A frame's `frame` is its bytes in lowercase hex: the controller protocol's frame (its section 3.1) holding the typed-frame text of `meta`, the envelope, and for Channel.Data the `data` bytes. A `valid` row is one link's whole exchange, in order: every payload satisfies its message's schema in sdk/controller-protocol/messages/; the child mints even ids and the parent odd ones; Session.Hello names no session and every other frame names the link's one session, which the parent names on its first request; every response answers an outstanding request of the same id and type; a message the link answers never draws a second answer and a notification draws none; each end sends only the messages the spec gives it. A valid row's `settled` is how the parent settles the run once the child's process has ended: from the process's `exit`, the output streams `cut` after the drain bound, any Runtime.Exited of the row, and any error answer the row gives a Session.Hello or a Runtime.Run (the refusal that kept the run from starting, which a failure whose code is not ERR_CHILD_PROCESS_EXITED takes over the process's exit when no Runtime.Exited arrived), it MUST answer `exitCode` and `failure` and append `stderr` to the run's stderr. A `refused` row's frames reach `receiver` in order — a frame from the receiver itself is one it sends — and it MUST refuse the last of them, ending the link; a Clock.Schedule a parent receives arms a timer on its clock. A refused row's `settled` is how the parent settles the run whose frame it refused, by the same rule: the refusal takes over any refused Session.Hello or Runtime.Run and the process's exit when no Runtime.Exited arrived, and its rendering is appended to `stderr` when one did.",
+  "valid": [
+    {
+      "name": "a run, from the child's hello to its exit",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "inputs": {
+                "variables": {
+                  "greeting": "hi"
+                }
+              },
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "root": "/work/acme/.telo/cache",
+                  "write": true
+                },
+                "suppliedBy": "Acme.Runner 'web'",
+                "child": {
+                  "kind": "Acme.Runner",
+                  "name": "web",
+                  "parent": "Acme",
+                  "source": "./web"
+                },
+                "listeners": [
+                  {
+                    "port": 8080,
+                    "transport": "tcp",
+                    "address": "127.0.0.1",
+                    "suppliedBy": "host"
+                  }
+                ]
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "000001f101000001ec7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b22726f6f74223a222f776f726b2f61636d652f2e74656c6f2f6361636865222c227772697465223a747275657d2c226368696c64223a7b226b696e64223a2241636d652e52756e6e6572222c226e616d65223a22776562222c22706172656e74223a2241636d65222c22736f75726365223a222e2f776562227d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b7b2261646472657373223a223132372e302e302e31222c22706f7274223a383038302c22737570706c6965644279223a22686f7374222c227472616e73706f7274223a22746370227d5d2c22737570706c6965644279223a2241636d652e52756e6e6572202777656227227d2c22656e76223a7b22545a223a22555443227d2c22696e70757473223a7b227661726961626c6573223a7b226772656574696e67223a226869227d7d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r1",
+                "session": "s1",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227231222c2273657373696f6e223a227331222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "operation": "sources"
+            },
+            "session": "s1",
+            "type": "Manifest.Read"
+          },
+          "frame": "0000005501000000507b226964223a322c227061796c6f6164223a7b226f7065726174696f6e223a22736f7572636573227d2c2273657373696f6e223a227331222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "ok": {
+                "sources": [
+                  {
+                    "operations": []
+                  },
+                  {
+                    "operations": [
+                      "expandGlob",
+                      "resolveOwnerOf",
+                      "entryAt",
+                      "readHead",
+                      "locate",
+                      "listDirectory"
+                    ]
+                  }
+                ]
+              }
+            },
+            "session": "s1",
+            "type": "Manifest.Read"
+          },
+          "frame": "000000c101000000bc7b226964223a322c227061796c6f6164223a7b226f6b223a7b22736f7572636573223a5b7b226f7065726174696f6e73223a5b5d7d2c7b226f7065726174696f6e73223a5b22657870616e64476c6f62222c227265736f6c76654f776e65724f66222c22656e7472794174222c227265616448656164222c226c6f63617465222c226c6973744469726563746f7279225d7d5d7d7d2c2273657373696f6e223a227331222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "operation": "supports",
+              "url": "file:///work/acme/web/telo.yaml"
+            },
+            "session": "s1",
+            "type": "Manifest.Read"
+          },
+          "frame": "0000007e01000000797b226964223a342c227061796c6f6164223a7b226f7065726174696f6e223a22737570706f727473222c2275726c223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "ok": {
+                "index": 1
+              }
+            },
+            "session": "s1",
+            "type": "Manifest.Read"
+          },
+          "frame": "00000050010000004b7b226964223a342c227061796c6f6164223a7b226f6b223a7b22696e646578223a317d7d2c2273657373696f6e223a227331222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 6,
+            "payload": {
+              "operation": "read",
+              "index": 1,
+              "url": "file:///work/acme/web/telo.yaml"
+            },
+            "session": "s1",
+            "type": "Manifest.Read"
+          },
+          "frame": "00000084010000007f7b226964223a362c227061796c6f6164223a7b22696e646578223a312c226f7065726174696f6e223a2272656164222c2275726c223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 6,
+            "payload": {
+              "ok": {
+                "text": "kind: Telo.Application\nmetadata: { name: Web }\n",
+                "source": "file:///work/acme/web/telo.yaml"
+              }
+            },
+            "session": "s1",
+            "type": "Manifest.Read"
+          },
+          "frame": "000000ac01000000a77b226964223a362c227061796c6f6164223a7b226f6b223a7b22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c222c2274657874223a226b696e643a2054656c6f2e4170706c69636174696f6e5c6e6d657461646174613a207b206e616d653a20576562207d5c6e227d7d2c2273657373696f6e223a227331222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 8,
+            "payload": {
+              "session": "s1",
+              "run": "r1",
+              "ports": {}
+            },
+            "session": "s1",
+            "type": "Runtime.PortsResolved"
+          },
+          "frame": "0000006c01000000677b226964223a382c227061796c6f6164223a7b22706f727473223a7b7d2c2272756e223a227231222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e506f7274735265736f6c766564227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 10,
+            "payload": {
+              "session": "s1",
+              "run": "r1"
+            },
+            "session": "s1",
+            "type": "Runtime.Started"
+          },
+          "frame": "0000005c01000000577b226964223a31302c227061796c6f6164223a7b2272756e223a227231222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e53746172746564227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 12,
+            "payload": {
+              "session": "s1",
+              "run": "r1",
+              "exitCode": 0
+            },
+            "session": "s1",
+            "type": "Runtime.Exited"
+          },
+          "frame": "0000006801000000637b226964223a31322c227061796c6f6164223a7b2265786974436f6465223a302c2272756e223a227231222c2273657373696f6e223a227331227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e457869746564227d"
+        }
+      ]
+    },
+    {
+      "name": "a check whose entry its parent cannot read",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Checker 'shape'",
+              "source": "memory://missing",
+              "isolation": "process"
+            },
+            "session": "s2",
+            "type": "Runtime.Check"
+          },
+          "frame": "00000093010000008e7b226964223a312c227061796c6f6164223a7b22696e7374616e6365223a2241636d652e436865636b65722027736861706527222c2269736f6c6174696f6e223a2270726f63657373222c22736f75726365223a226d656d6f72793a2f2f6d697373696e67227d2c2273657373696f6e223a227332222c2274797065223a2252756e74696d652e436865636b227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "operation": "sources"
+            },
+            "session": "s2",
+            "type": "Manifest.Read"
+          },
+          "frame": "0000005501000000507b226964223a322c227061796c6f6164223a7b226f7065726174696f6e223a22736f7572636573227d2c2273657373696f6e223a227332222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "ok": {
+                "sources": [
+                  {
+                    "operations": []
+                  }
+                ]
+              }
+            },
+            "session": "s2",
+            "type": "Manifest.Read"
+          },
+          "frame": "00000064010000005f7b226964223a322c227061796c6f6164223a7b226f6b223a7b22736f7572636573223a5b7b226f7065726174696f6e73223a5b5d7d5d7d7d2c2273657373696f6e223a227332222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "operation": "supports",
+              "url": "memory://missing"
+            },
+            "session": "s2",
+            "type": "Manifest.Read"
+          },
+          "frame": "0000006f010000006a7b226964223a342c227061796c6f6164223a7b226f7065726174696f6e223a22737570706f727473222c2275726c223a226d656d6f72793a2f2f6d697373696e67227d2c2273657373696f6e223a227332222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "ok": {
+                "index": 0
+              }
+            },
+            "session": "s2",
+            "type": "Manifest.Read"
+          },
+          "frame": "00000050010000004b7b226964223a342c227061796c6f6164223a7b226f6b223a7b22696e646578223a307d7d2c2273657373696f6e223a227332222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 6,
+            "payload": {
+              "operation": "read",
+              "index": 0,
+              "url": "memory://missing"
+            },
+            "session": "s2",
+            "type": "Manifest.Read"
+          },
+          "frame": "0000007501000000707b226964223a362c227061796c6f6164223a7b22696e646578223a302c226f7065726174696f6e223a2272656164222c2275726c223a226d656d6f72793a2f2f6d697373696e67227d2c2273657373696f6e223a227332222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 6,
+            "payload": {
+              "error": {
+                "code": "ERR_MANIFEST_READ_FAILED",
+                "message": "MemorySource: no entry for 'memory://missing'.",
+                "data": {
+                  "error": "uncoded"
+                }
+              }
+            },
+            "session": "s2",
+            "type": "Manifest.Read"
+          },
+          "frame": "000000c101000000bc7b226964223a362c227061796c6f6164223a7b226572726f72223a7b22636f6465223a224552525f4d414e49464553545f524541445f4641494c4544222c2264617461223a7b226572726f72223a22756e636f646564227d2c226d657373616765223a224d656d6f7279536f757263653a206e6f20656e74727920666f7220276d656d6f72793a2f2f6d697373696e67272e227d7d2c2273657373696f6e223a227332222c2274797065223a224d616e69666573742e52656164227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "diagnostics": [],
+                "loadError": "MemorySource: no entry for 'memory://missing'."
+              }
+            },
+            "session": "s2",
+            "type": "Runtime.Check"
+          },
+          "frame": "00000094010000008f7b226964223a312c227061796c6f6164223a7b226f6b223a7b22646961676e6f7374696373223a5b5d2c226c6f61644572726f72223a224d656d6f7279536f757263653a206e6f20656e74727920666f7220276d656d6f72793a2f2f6d697373696e67272e227d7d2c2273657373696f6e223a227332222c2274797065223a2252756e74696d652e436865636b227d"
+        }
+      ]
+    },
+    {
+      "name": "a cancel, answered once the child has torn down",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "kernel",
+              "source": "file:///work/acme/serve.yaml",
+              "env": {},
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s3",
+            "type": "Runtime.Run"
+          },
+          "frame": "000000da01000000d57b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b7d2c22696e7374616e6365223a226b65726e656c222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f73657276652e79616d6c227d2c2273657373696f6e223a227333222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r3",
+                "session": "s3",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s3",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227233222c2273657373696f6e223a227333222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227333222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 3,
+            "payload": {
+              "instance": "kernel",
+              "run": "r3",
+              "reason": "cancelled"
+            },
+            "session": "s3",
+            "type": "Runtime.Cancel"
+          },
+          "frame": "00000074010000006f7b226964223a332c227061796c6f6164223a7b22696e7374616e6365223a226b65726e656c222c22726561736f6e223a2263616e63656c6c6564222c2272756e223a227233227d2c2273657373696f6e223a227333222c2274797065223a2252756e74696d652e43616e63656c227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "session": "s3",
+              "run": "r3",
+              "exitCode": 0
+            },
+            "session": "s3",
+            "type": "Runtime.Exited"
+          },
+          "frame": "0000006701000000627b226964223a322c227061796c6f6164223a7b2265786974436f6465223a302c2272756e223a227233222c2273657373696f6e223a227333227d2c2273657373696f6e223a227333222c2274797065223a2252756e74696d652e457869746564227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 3,
+            "payload": {
+              "ok": {}
+            },
+            "session": "s3",
+            "type": "Runtime.Cancel"
+          },
+          "frame": "0000004801000000437b226964223a332c227061796c6f6164223a7b226f6b223a7b7d7d2c2273657373696f6e223a227333222c2274797065223a2252756e74696d652e43616e63656c227d"
+        }
+      ]
+    },
+    {
+      "name": "a held tcp socket claimed, and one connection relayed",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "kernel",
+              "source": "file:///work/acme/serve.yaml",
+              "env": {},
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": true
+                },
+                "listeners": [
+                  {
+                    "port": 8080,
+                    "transport": "tcp",
+                    "address": "127.0.0.1",
+                    "suppliedBy": "host"
+                  }
+                ]
+              }
+            },
+            "session": "s4",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000122010000011d7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a747275657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b7b2261646472657373223a223132372e302e302e31222c22706f7274223a383038302c22737570706c6965644279223a22686f7374222c227472616e73706f7274223a22746370227d5d7d2c22656e76223a7b7d2c22696e7374616e6365223a226b65726e656c222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f73657276652e79616d6c227d2c2273657373696f6e223a227334222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r4",
+                "session": "s4",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s4",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227234222c2273657373696f6e223a227334222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227334222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "instance": "Acme.Server 'web'",
+              "port": 8080,
+              "transport": "tcp"
+            },
+            "session": "s4",
+            "type": "Listener.Claim"
+          },
+          "frame": "0000007d01000000787b226964223a322c227061796c6f6164223a7b22696e7374616e6365223a2241636d652e536572766572202777656227222c22706f7274223a383038302c227472616e73706f7274223a22746370227d2c2273657373696f6e223a227334222c2274797065223a224c697374656e65722e436c61696d227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "ok": {
+                "listener": "l1",
+                "address": "127.0.0.1",
+                "suppliedBy": "host"
+              }
+            },
+            "session": "s4",
+            "type": "Listener.Claim"
+          },
+          "frame": "00000081010000007c7b226964223a322c227061796c6f6164223a7b226f6b223a7b2261646472657373223a223132372e302e302e31222c226c697374656e6572223a226c31222c22737570706c6965644279223a22686f7374227d7d2c2273657373696f6e223a227334222c2274797065223a224c697374656e65722e436c61696d227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 3,
+            "payload": {
+              "session": "s4",
+              "listener": "l1",
+              "inbound": "p1",
+              "outbound": "p2",
+              "peer": "127.0.0.1:53901"
+            },
+            "session": "s4",
+            "type": "Listener.Accept"
+          },
+          "frame": "0000009801000000937b226964223a332c227061796c6f6164223a7b22696e626f756e64223a227031222c226c697374656e6572223a226c31222c226f7574626f756e64223a227032222c2270656572223a223132372e302e302e313a3533393031222c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224c697374656e65722e416363657074227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 5,
+            "payload": {
+              "session": "s4",
+              "channelId": "p1",
+              "purpose": "connection",
+              "credit": 0,
+              "encoding": "bytes"
+            },
+            "session": "s4",
+            "type": "Channel.Open"
+          },
+          "frame": "00000093010000008e7b226964223a352c227061796c6f6164223a7b226368616e6e656c4964223a227031222c22637265646974223a302c22656e636f64696e67223a226279746573222c22707572706f7365223a22636f6e6e656374696f6e222c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224368616e6e656c2e4f70656e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "session": "s4",
+              "channelId": "p2",
+              "purpose": "connection",
+              "credit": 0,
+              "encoding": "bytes"
+            },
+            "session": "s4",
+            "type": "Channel.Open"
+          },
+          "frame": "00000093010000008e7b226964223a342c227061796c6f6164223a7b226368616e6e656c4964223a227032222c22637265646974223a302c22656e636f64696e67223a226279746573222c22707572706f7365223a22636f6e6e656374696f6e222c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224368616e6e656c2e4f70656e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 6,
+            "payload": {
+              "session": "s4",
+              "channelId": "p1",
+              "bytes": 65536
+            },
+            "session": "s4",
+            "type": "Channel.Credit"
+          },
+          "frame": "0000006e01000000697b226964223a362c227061796c6f6164223a7b226279746573223a36353533362c226368616e6e656c4964223a227031222c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224368616e6e656c2e437265646974227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 7,
+            "payload": {
+              "session": "s4",
+              "channelId": "p2",
+              "bytes": 65536
+            },
+            "session": "s4",
+            "type": "Channel.Credit"
+          },
+          "frame": "0000006e01000000697b226964223a372c227061796c6f6164223a7b226279746573223a36353533362c226368616e6e656c4964223a227032222c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224368616e6e656c2e437265646974227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 9,
+            "payload": {
+              "session": "s4",
+              "channelId": "p1",
+              "seq": 0,
+              "byteLength": 5
+            },
+            "session": "s4",
+            "type": "Channel.Data"
+          },
+          "data": "68656c6c6f",
+          "frame": "0000007a02000000707b226964223a392c227061796c6f6164223a7b22627974654c656e677468223a352c226368616e6e656c4964223a227031222c22736571223a302c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224368616e6e656c2e44617461227d68656c6c6f"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 8,
+            "payload": {
+              "session": "s4",
+              "channelId": "p1",
+              "bytes": 5
+            },
+            "session": "s4",
+            "type": "Channel.Credit"
+          },
+          "frame": "0000006a01000000657b226964223a382c227061796c6f6164223a7b226279746573223a352c226368616e6e656c4964223a227031222c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224368616e6e656c2e437265646974227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 10,
+            "payload": {
+              "session": "s4",
+              "channelId": "p2",
+              "seq": 0,
+              "byteLength": 5
+            },
+            "session": "s4",
+            "type": "Channel.Data"
+          },
+          "data": "68656c6c6f",
+          "frame": "0000007b02000000717b226964223a31302c227061796c6f6164223a7b22627974654c656e677468223a352c226368616e6e656c4964223a227032222c22736571223a302c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224368616e6e656c2e44617461227d68656c6c6f"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 11,
+            "payload": {
+              "session": "s4",
+              "channelId": "p1"
+            },
+            "session": "s4",
+            "type": "Channel.Close"
+          },
+          "frame": "00000060010000005b7b226964223a31312c227061796c6f6164223a7b226368616e6e656c4964223a227031222c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224368616e6e656c2e436c6f7365227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 12,
+            "payload": {
+              "session": "s4",
+              "channelId": "p2"
+            },
+            "session": "s4",
+            "type": "Channel.Close"
+          },
+          "frame": "00000060010000005b7b226964223a31322c227061796c6f6164223a7b226368616e6e656c4964223a227032222c2273657373696f6e223a227334227d2c2273657373696f6e223a227334222c2274797065223a224368616e6e656c2e436c6f7365227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 14,
+            "payload": {
+              "instance": "Acme.Server 'web'",
+              "listener": "l1"
+            },
+            "session": "s4",
+            "type": "Listener.Release"
+          },
+          "frame": "00000072010000006d7b226964223a31342c227061796c6f6164223a7b22696e7374616e6365223a2241636d652e536572766572202777656227222c226c697374656e6572223a226c31227d2c2273657373696f6e223a227334222c2274797065223a224c697374656e65722e52656c65617365227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 14,
+            "payload": {
+              "ok": {}
+            },
+            "session": "s4",
+            "type": "Listener.Release"
+          },
+          "frame": "0000004b01000000467b226964223a31342c227061796c6f6164223a7b226f6b223a7b7d7d2c2273657373696f6e223a227334222c2274797065223a224c697374656e65722e52656c65617365227d"
+        }
+      ]
+    },
+    {
+      "name": "a child speaking another generation",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 12,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31322c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "error": {
+                "code": "ERR_CONTROLLER_HOST_INCOMPATIBLE",
+                "message": "The child process speaks controller protocol generation 12, and this kernel speaks 11."
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000d601000000d17b226964223a302c227061796c6f6164223a7b226572726f72223a7b22636f6465223a224552525f434f4e54524f4c4c45525f484f53545f494e434f4d50415449424c45222c226d657373616765223a22546865206368696c642070726f6365737320737065616b7320636f6e74726f6c6c65722070726f746f636f6c2067656e65726174696f6e2031322c20616e642074686973206b65726e656c20737065616b732031312e227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        }
+      ],
+      "settled": {
+        "exit": {
+          "code": 1,
+          "signal": null
+        },
+        "cut": [],
+        "exitCode": 1,
+        "failure": {
+          "code": "ERR_CONTROLLER_HOST_INCOMPATIBLE",
+          "message": "The child process speaks controller protocol generation 12, and this kernel speaks 11."
+        },
+        "stderr": "The child process speaks controller protocol generation 12, and this kernel speaks 11.\n"
+      }
+    },
+    {
+      "name": "a check a run child sends up, answered by its parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "kernel",
+              "source": "file:///work/acme/audit.yaml",
+              "env": {},
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s6",
+            "type": "Runtime.Run"
+          },
+          "frame": "000000da01000000d57b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b7d2c22696e7374616e6365223a226b65726e656c222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f61756469742e79616d6c227d2c2273657373696f6e223a227336222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r6",
+                "session": "s6",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s6",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227236222c2273657373696f6e223a227336222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227336222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "instance": "Acme.Auditor 'rules'",
+              "source": "file:///work/acme/rules/telo.yaml",
+              "isolation": "process"
+            },
+            "session": "s6",
+            "type": "Runtime.Check"
+          },
+          "frame": "000000a4010000009f7b226964223a322c227061796c6f6164223a7b22696e7374616e6365223a2241636d652e41756469746f72202772756c657327222c2269736f6c6174696f6e223a2270726f63657373222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f72756c65732f74656c6f2e79616d6c227d2c2273657373696f6e223a227336222c2274797065223a2252756e74696d652e436865636b227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "ok": {
+                "diagnostics": [
+                  {
+                    "code": "INVALID_IMPORT_SOURCE",
+                    "message": "Cannot resolve import 'Lib' → 'file:///work/acme/rules/absent'.",
+                    "severity": "error",
+                    "line": 4,
+                    "column": 7,
+                    "path": "imports.Lib"
+                  }
+                ]
+              }
+            },
+            "session": "s6",
+            "type": "Runtime.Check"
+          },
+          "frame": "0000010101000000fc7b226964223a322c227061796c6f6164223a7b226f6b223a7b22646961676e6f7374696373223a5b7b22636f6465223a22494e56414c49445f494d504f52545f534f55524345222c22636f6c756d6e223a372c226c696e65223a342c226d657373616765223a2243616e6e6f74207265736f6c766520696d706f727420274c69622720e28692202766696c653a2f2f2f776f726b2f61636d652f72756c65732f616273656e74272e222c2270617468223a22696d706f7274732e4c6962222c227365766572697479223a226572726f72227d5d7d7d2c2273657373696f6e223a227336222c2274797065223a2252756e74696d652e436865636b227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "session": "s6",
+              "run": "r6",
+              "exitCode": 0
+            },
+            "session": "s6",
+            "type": "Runtime.Exited"
+          },
+          "frame": "0000006701000000627b226964223a342c227061796c6f6164223a7b2265786974436f6465223a302c2272756e223a227236222c2273657373696f6e223a227336227d2c2273657373696f6e223a227336222c2274797065223a2252756e74696d652e457869746564227d"
+        }
+      ]
+    },
+    {
+      "name": "a run whose child is killed while a program it started holds its output open",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "kernel",
+              "source": "file:///work/acme/spawner.yaml",
+              "env": {},
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s7",
+            "type": "Runtime.Run"
+          },
+          "frame": "000000dc01000000d77b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b7d2c22696e7374616e6365223a226b65726e656c222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f737061776e65722e79616d6c227d2c2273657373696f6e223a227337222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r7",
+                "session": "s7",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s7",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227237222c2273657373696f6e223a227337222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227337222c2274797065223a2252756e74696d652e52756e227d"
+        }
+      ],
+      "settled": {
+        "exit": {
+          "code": null,
+          "signal": "SIGKILL"
+        },
+        "cut": [
+          "stdout",
+          "stderr"
+        ],
+        "exitCode": 1,
+        "failure": {
+          "code": "ERR_CHILD_PROCESS_EXITED",
+          "message": "The child application's process was ended by SIGKILL before reporting how it ended."
+        },
+        "stderr": "The child application's process ended, but a program it started still held its stdout and stderr open 30 s later, so the parent stopped reading them.\nThe child application's process was ended by SIGKILL before reporting how it ended.\n"
+      }
+    },
+    {
+      "name": "a served clock moving twice in one advance, the timer due at the first instant firing between",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "served",
+                  "now": 1767225600000,
+                  "monotonicNow": 5000
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "0000010f010000010a7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22736572766564222c226d6f6e6f746f6e69634e6f77223a353030302c226e6f77223a313736373232353630303030307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r1",
+                "session": "s1",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227231222c2273657373696f6e223a227331222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "timer": 0,
+              "due": 5010
+            },
+            "session": "s1",
+            "type": "Clock.Schedule"
+          },
+          "frame": "0000005501000000507b226964223a322c227061796c6f6164223a7b22647565223a353031302c2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e5363686564756c65227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 3,
+            "payload": {
+              "now": 1767225600010,
+              "monotonicNow": 5010
+            },
+            "session": "s1",
+            "type": "Clock.Moved"
+          },
+          "frame": "0000006501000000607b226964223a332c227061796c6f6164223a7b226d6f6e6f746f6e69634e6f77223a353031302c226e6f77223a313736373232353630303031307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4d6f766564227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 5,
+            "payload": {
+              "timer": 0
+            },
+            "session": "s1",
+            "type": "Clock.Fired"
+          },
+          "frame": "0000004701000000427b226964223a352c227061796c6f6164223a7b2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4669726564227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 7,
+            "payload": {
+              "now": 1767225600030,
+              "monotonicNow": 5030
+            },
+            "session": "s1",
+            "type": "Clock.Moved"
+          },
+          "frame": "0000006501000000607b226964223a372c227061796c6f6164223a7b226d6f6e6f746f6e69634e6f77223a353033302c226e6f77223a313736373232353630303033307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4d6f766564227d"
+        }
+      ]
+    },
+    {
+      "name": "a Clock.Schedule overdue on arrival, fired at the parent's next advance",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "served",
+                  "now": 1767225600000,
+                  "monotonicNow": 5000
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "0000010f010000010a7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22736572766564222c226d6f6e6f746f6e69634e6f77223a353030302c226e6f77223a313736373232353630303030307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r1",
+                "session": "s1",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227231222c2273657373696f6e223a227331222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 3,
+            "payload": {
+              "now": 1767225603000,
+              "monotonicNow": 8000
+            },
+            "session": "s1",
+            "type": "Clock.Moved"
+          },
+          "frame": "0000006501000000607b226964223a332c227061796c6f6164223a7b226d6f6e6f746f6e69634e6f77223a383030302c226e6f77223a313736373232353630333030307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4d6f766564227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "timer": 0,
+              "due": 6000
+            },
+            "session": "s1",
+            "type": "Clock.Schedule"
+          },
+          "frame": "0000005501000000507b226964223a322c227061796c6f6164223a7b22647565223a363030302c2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e5363686564756c65227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 5,
+            "payload": {
+              "timer": 0
+            },
+            "session": "s1",
+            "type": "Clock.Fired"
+          },
+          "frame": "0000004701000000427b226964223a352c227061796c6f6164223a7b2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4669726564227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 7,
+            "payload": {
+              "now": 1767225604000,
+              "monotonicNow": 9000
+            },
+            "session": "s1",
+            "type": "Clock.Moved"
+          },
+          "frame": "0000006501000000607b226964223a372c227061796c6f6164223a7b226d6f6e6f746f6e69634e6f77223a393030302c226e6f77223a313736373232353630343030307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4d6f766564227d"
+        }
+      ]
+    },
+    {
+      "name": "a Clock.Disarm the parent receives after it fired the timer",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "served",
+                  "now": 1767225600000,
+                  "monotonicNow": 5000
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "0000010f010000010a7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22736572766564222c226d6f6e6f746f6e69634e6f77223a353030302c226e6f77223a313736373232353630303030307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r1",
+                "session": "s1",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227231222c2273657373696f6e223a227331222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "timer": 0,
+              "due": 5010
+            },
+            "session": "s1",
+            "type": "Clock.Schedule"
+          },
+          "frame": "0000005501000000507b226964223a322c227061796c6f6164223a7b22647565223a353031302c2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e5363686564756c65227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 3,
+            "payload": {
+              "now": 1767225600010,
+              "monotonicNow": 5010
+            },
+            "session": "s1",
+            "type": "Clock.Moved"
+          },
+          "frame": "0000006501000000607b226964223a332c227061796c6f6164223a7b226d6f6e6f746f6e69634e6f77223a353031302c226e6f77223a313736373232353630303031307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4d6f766564227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 5,
+            "payload": {
+              "timer": 0
+            },
+            "session": "s1",
+            "type": "Clock.Fired"
+          },
+          "frame": "0000004701000000427b226964223a352c227061796c6f6164223a7b2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4669726564227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "timer": 0
+            },
+            "session": "s1",
+            "type": "Clock.Disarm"
+          },
+          "frame": "0000004801000000437b226964223a342c227061796c6f6164223a7b2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e44697361726d227d"
+        }
+      ]
+    },
+    {
+      "name": "a Clock.Fired the child receives after it disarmed the timer",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "ok": {
+                "generation": 11,
+                "controller": {
+                  "telo": "0.144.0",
+                  "runtime": {
+                    "name": "node",
+                    "version": "24.0.0"
+                  }
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "000000a3010000009e7b226964223a302c227061796c6f6164223a7b226f6b223a7b22636f6e74726f6c6c6572223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d2c2267656e65726174696f6e223a31317d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "served",
+                  "now": 1767225600000,
+                  "monotonicNow": 5000
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "0000010f010000010a7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22736572766564222c226d6f6e6f746f6e69634e6f77223a353030302c226e6f77223a313736373232353630303030307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r1",
+                "session": "s1",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227231222c2273657373696f6e223a227331222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "timer": 0,
+              "due": 5010
+            },
+            "session": "s1",
+            "type": "Clock.Schedule"
+          },
+          "frame": "0000005501000000507b226964223a322c227061796c6f6164223a7b22647565223a353031302c2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e5363686564756c65227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "timer": 0
+            },
+            "session": "s1",
+            "type": "Clock.Disarm"
+          },
+          "frame": "0000004801000000437b226964223a342c227061796c6f6164223a7b2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e44697361726d227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 3,
+            "payload": {
+              "now": 1767225600010,
+              "monotonicNow": 5010
+            },
+            "session": "s1",
+            "type": "Clock.Moved"
+          },
+          "frame": "0000006501000000607b226964223a332c227061796c6f6164223a7b226d6f6e6f746f6e69634e6f77223a353031302c226e6f77223a313736373232353630303031307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4d6f766564227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 5,
+            "payload": {
+              "timer": 0
+            },
+            "session": "s1",
+            "type": "Clock.Fired"
+          },
+          "frame": "0000004701000000427b226964223a352c227061796c6f6164223a7b2274696d6572223a307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4669726564227d"
+        }
+      ]
+    }
+  ],
+  "refused": [
+    {
+      "name": "a message the runtime link does not carry",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {},
+            "session": "s5",
+            "type": "Controller.Bind"
+          },
+          "frame": "00000042010000003d7b226964223a322c227061796c6f6164223a7b7d2c2273657373696f6e223a227335222c2274797065223a22436f6e74726f6c6c65722e42696e64227d"
+        }
+      ]
+    },
+    {
+      "name": "a message only the receiver sends",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "instance": "kernel",
+              "source": "x"
+            },
+            "session": "s5",
+            "type": "Runtime.Run"
+          },
+          "frame": "0000005e01000000597b226964223a322c227061796c6f6164223a7b22696e7374616e6365223a226b65726e656c222c22736f75726365223a2278227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e52756e227d"
+        }
+      ]
+    },
+    {
+      "name": "a frame naming another session",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "session": "s9",
+              "run": "r"
+            },
+            "session": "s9",
+            "type": "Runtime.Started"
+          },
+          "frame": "0000005a01000000557b226964223a322c227061796c6f6164223a7b2272756e223a2272222c2273657373696f6e223a227339227d2c2273657373696f6e223a227339222c2274797065223a2252756e74696d652e53746172746564227d"
+        }
+      ]
+    },
+    {
+      "name": "an answer to no outstanding request",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 7,
+            "payload": {
+              "ok": {
+                "index": 0
+              }
+            },
+            "session": "s5",
+            "type": "Manifest.Read"
+          },
+          "frame": "00000050010000004b7b226964223a372c227061796c6f6164223a7b226f6b223a7b22696e646578223a307d7d2c2273657373696f6e223a227335222c2274797065223a224d616e69666573742e52656164227d"
+        }
+      ]
+    },
+    {
+      "name": "a Session.Hello naming a session",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": "s5",
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a227335222c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        }
+      ]
+    },
+    {
+      "name": "a chunk on a channel never named",
+      "receiver": "child",
+      "frames": [
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "session": "s5",
+              "channelId": "p9",
+              "seq": 0,
+              "byteLength": 1
+            },
+            "session": "s5",
+            "type": "Channel.Data"
+          },
+          "data": "78",
+          "frame": "0000007602000000707b226964223a312c227061796c6f6164223a7b22627974654c656e677468223a312c226368616e6e656c4964223a227039222c22736571223a302c2273657373696f6e223a227335227d2c2273657373696f6e223a227335222c2274797065223a224368616e6e656c2e44617461227d78"
+        }
+      ]
+    },
+    {
+      "name": "a Runtime.Check from a checker",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "kernel",
+              "source": "memory://app",
+              "isolation": "process"
+            },
+            "session": "s5",
+            "type": "Runtime.Check"
+          },
+          "frame": "00000081010000007c7b226964223a312c227061796c6f6164223a7b22696e7374616e6365223a226b65726e656c222c2269736f6c6174696f6e223a2270726f63657373222c22736f75726365223a226d656d6f72793a2f2f617070227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e436865636b227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "instance": "kernel",
+              "source": "memory://app",
+              "isolation": "process"
+            },
+            "session": "s5",
+            "type": "Runtime.Check"
+          },
+          "frame": "00000081010000007c7b226964223a322c227061796c6f6164223a7b22696e7374616e6365223a226b65726e656c222c2269736f6c6174696f6e223a2270726f63657373222c22736f75726365223a226d656d6f72793a2f2f617070227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e436865636b227d"
+        }
+      ]
+    },
+    {
+      "name": "a Runtime.Run on the link stating an isolation",
+      "receiver": "child",
+      "frames": [
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              },
+              "isolation": "none"
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "0000010501000001007b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c2269736f6c6174696f6e223a226e6f6e65222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        }
+      ]
+    },
+    {
+      "name": "a Runtime.Check a run child sends up stating another isolation than process",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s5",
+            "type": "Runtime.Run"
+          },
+          "frame": "000000f201000000ed7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "instance": "kernel",
+              "source": "memory://app",
+              "isolation": "none"
+            },
+            "session": "s5",
+            "type": "Runtime.Check"
+          },
+          "frame": "0000007e01000000797b226964223a322c227061796c6f6164223a7b22696e7374616e6365223a226b65726e656c222c2269736f6c6174696f6e223a226e6f6e65222c22736f75726365223a226d656d6f72793a2f2f617070227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e436865636b227d"
+        }
+      ]
+    },
+    {
+      "name": "a Clock.Schedule naming a timer still armed",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "served",
+                  "now": 1767225600000,
+                  "monotonicNow": 5000
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s5",
+            "type": "Runtime.Run"
+          },
+          "frame": "0000010f010000010a7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22736572766564222c226d6f6e6f746f6e69634e6f77223a353030302c226e6f77223a313736373232353630303030307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "timer": 0,
+              "due": 5010
+            },
+            "session": "s5",
+            "type": "Clock.Schedule"
+          },
+          "frame": "0000005501000000507b226964223a322c227061796c6f6164223a7b22647565223a353031302c2274696d6572223a307d2c2273657373696f6e223a227335222c2274797065223a22436c6f636b2e5363686564756c65227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "timer": 0,
+              "due": 5020
+            },
+            "session": "s5",
+            "type": "Clock.Schedule"
+          },
+          "frame": "0000005501000000507b226964223a342c227061796c6f6164223a7b22647565223a353032302c2274696d6572223a307d2c2273657373696f6e223a227335222c2274797065223a22436c6f636b2e5363686564756c65227d"
+        }
+      ]
+    },
+    {
+      "name": "a Clock.Schedule on a link whose clock is the host's",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s5",
+            "type": "Runtime.Run"
+          },
+          "frame": "000000f201000000ed7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "timer": 0,
+              "due": 10
+            },
+            "session": "s5",
+            "type": "Clock.Schedule"
+          },
+          "frame": "00000053010000004e7b226964223a322c227061796c6f6164223a7b22647565223a31302c2274696d6572223a307d2c2273657373696f6e223a227335222c2274797065223a22436c6f636b2e5363686564756c65227d"
+        }
+      ]
+    },
+    {
+      "name": "a Clock.Moved on a link whose clock is the host's",
+      "receiver": "child",
+      "frames": [
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s1",
+            "type": "Runtime.Run"
+          },
+          "frame": "000000f201000000ed7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227331222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 3,
+            "payload": {
+              "now": 1767225600010,
+              "monotonicNow": 5010
+            },
+            "session": "s1",
+            "type": "Clock.Moved"
+          },
+          "frame": "0000006501000000607b226964223a332c227061796c6f6164223a7b226d6f6e6f746f6e69634e6f77223a353031302c226e6f77223a313736373232353630303031307d2c2273657373696f6e223a227331222c2274797065223a22436c6f636b2e4d6f766564227d"
+        }
+      ]
+    },
+    {
+      "name": "a frame refused after the run was answered, and the run it settles",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s5",
+            "type": "Runtime.Run"
+          },
+          "frame": "000000f201000000ed7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r1",
+                "session": "s5",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s5",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227231222c2273657373696f6e223a227335222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "session": "s9",
+              "run": "r1"
+            },
+            "session": "s9",
+            "type": "Runtime.Started"
+          },
+          "frame": "0000005b01000000567b226964223a322c227061796c6f6164223a7b2272756e223a227231222c2273657373696f6e223a227339227d2c2273657373696f6e223a227339222c2274797065223a2252756e74696d652e53746172746564227d"
+        }
+      ],
+      "settled": {
+        "exit": {
+          "code": null,
+          "signal": "SIGKILL"
+        },
+        "cut": [],
+        "exitCode": 1,
+        "failure": {
+          "code": "ERR_CONTROLLER_PROTOCOL_VIOLATION",
+          "message": "The runtime link refused a frame from the child: session 's9' is not the link's"
+        },
+        "stderr": "The runtime link refused a frame from the child: session 's9' is not the link's\n"
+      }
+    },
+    {
+      "name": "a frame refused after Runtime.Exited, and the run it settles",
+      "receiver": "parent",
+      "frames": [
+        {
+          "from": "child",
+          "meta": {
+            "id": 0,
+            "payload": {
+              "generation": 11,
+              "kernel": {
+                "telo": "0.144.0",
+                "runtime": {
+                  "name": "node",
+                  "version": "24.0.0"
+                }
+              }
+            },
+            "session": null,
+            "type": "Session.Hello"
+          },
+          "frame": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+        },
+        {
+          "from": "parent",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "instance": "Acme.Runner 'web'",
+              "source": "file:///work/acme/web/telo.yaml",
+              "env": {
+                "TZ": "UTC"
+              },
+              "context": {
+                "clock": {
+                  "mode": "host",
+                  "offsetMs": 0
+                },
+                "cache": {
+                  "write": false
+                },
+                "listeners": []
+              }
+            },
+            "session": "s5",
+            "type": "Runtime.Run"
+          },
+          "frame": "000000f201000000ed7b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b226361636865223a7b227772697465223a66616c73657d2c22636c6f636b223a7b226d6f6465223a22686f7374222c226f66667365744d73223a307d2c226c697374656e657273223a5b5d7d2c22656e76223a7b22545a223a22555443227d2c22696e7374616e6365223a2241636d652e52756e6e6572202777656227222c22736f75726365223a2266696c653a2f2f2f776f726b2f61636d652f7765622f74656c6f2e79616d6c227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 1,
+            "payload": {
+              "ok": {
+                "run": "r1",
+                "session": "s5",
+                "stdin": "stdin",
+                "stdout": "stdout",
+                "stderr": "stderr"
+              }
+            },
+            "session": "s5",
+            "type": "Runtime.Run"
+          },
+          "frame": "00000092010000008d7b226964223a312c227061796c6f6164223a7b226f6b223a7b2272756e223a227231222c2273657373696f6e223a227335222c22737464657272223a22737464657272222c22737464696e223a22737464696e222c227374646f7574223a227374646f7574227d7d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e52756e227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 2,
+            "payload": {
+              "session": "s5",
+              "run": "r1",
+              "exitCode": 0
+            },
+            "session": "s5",
+            "type": "Runtime.Exited"
+          },
+          "frame": "0000006701000000627b226964223a322c227061796c6f6164223a7b2265786974436f6465223a302c2272756e223a227231222c2273657373696f6e223a227335227d2c2273657373696f6e223a227335222c2274797065223a2252756e74696d652e457869746564227d"
+        },
+        {
+          "from": "child",
+          "meta": {
+            "id": 4,
+            "payload": {
+              "session": "s9",
+              "run": "r1"
+            },
+            "session": "s9",
+            "type": "Runtime.Started"
+          },
+          "frame": "0000005b01000000567b226964223a342c227061796c6f6164223a7b2272756e223a227231222c2273657373696f6e223a227339227d2c2273657373696f6e223a227339222c2274797065223a2252756e74696d652e53746172746564227d"
+        }
+      ],
+      "settled": {
+        "exit": {
+          "code": null,
+          "signal": "SIGKILL"
+        },
+        "cut": [],
+        "exitCode": 0,
+        "stderr": "The runtime link refused a frame from the child: session 's9' is not the link's\n"
+      }
+    }
+  ],
+  "transport": {
+    "$comment": "The link's transport (kernel/specs/runtime-seam.md section 2). `addresses`: each TELO_CHILD_LINK_ADDRESS spelling and the path a child connects to, decided by the scheme alone, or `refused` for one it MUST refuse, exiting 1 and naming the variable; `path` is written with U+0000 for the abstract namespace's leading NUL. `tokens`: each TELO_CHILD_LINK_TOKEN and the bytes, in hex, a child presents first on its connection, or `refused`. `prefaces`: connections opened to a parent's listener in order, each writing `sends` — hex in which {token} stands for the listener's own token — and ending its side when `ends`, the next opened once its outcome is seen, except after one that sends nothing, which stays open while the next opens; `outcome` is what each sees: `verified`, the parent having read every byte after the token as the link's carrier (`received`, in hex, the frames it then reads), `closed`, closed by the parent having been written zero bytes, or `unreachable`, its connection refused because the listener is closed.",
+    "addresses": [
+      {
+        "address": "npipe:\\\\.\\pipe\\telo-00112233445566778899aabbccddeeff",
+        "path": "\\\\.\\pipe\\telo-00112233445566778899aabbccddeeff"
+      },
+      {
+        "address": "unix-abstract:telo-00112233445566778899aabbccddeeff",
+        "path": "\u0000telo-00112233445566778899aabbccddeeff"
+      },
+      {
+        "address": "unix:/tmp/telo-Ab12Cd/link",
+        "path": "/tmp/telo-Ab12Cd/link"
+      },
+      {
+        "address": "tcp:127.0.0.1:4000",
+        "refused": true
+      },
+      {
+        "address": "/tmp/telo-Ab12Cd/link",
+        "refused": true
+      },
+      {
+        "address": "",
+        "refused": true
+      }
+    ],
+    "tokens": [
+      {
+        "token": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+        "bytes": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      {
+        "token": "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F",
+        "refused": true
+      },
+      {
+        "token": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e",
+        "refused": true
+      },
+      {
+        "token": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00",
+        "refused": true
+      }
+    ],
+    "prefaces": [
+      {
+        "name": "the token, a frame following it in the same write",
+        "connections": [
+          {
+            "sends": "{token}0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d",
+            "outcome": "verified",
+            "received": "0000009801000000937b226964223a302c227061796c6f6164223a7b2267656e65726174696f6e223a31312c226b65726e656c223a7b2272756e74696d65223a7b226e616d65223a226e6f6465222c2276657273696f6e223a2232342e302e30227d2c2274656c6f223a22302e3134342e30227d7d2c2273657373696f6e223a6e756c6c2c2274797065223a2253657373696f6e2e48656c6c6f227d"
+          }
+        ]
+      },
+      {
+        "name": "a connection that ends before 32 bytes",
+        "connections": [
+          {
+            "sends": "000102030405060708090a0b0c0d0e0f",
+            "ends": true,
+            "outcome": "closed"
+          }
+        ]
+      },
+      {
+        "name": "another token",
+        "connections": [
+          {
+            "sends": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+            "outcome": "closed"
+          }
+        ]
+      },
+      {
+        "name": "a stranger waiting silently when the child connects",
+        "connections": [
+          {
+            "sends": "",
+            "outcome": "closed"
+          },
+          {
+            "sends": "{token}",
+            "outcome": "verified",
+            "received": ""
+          }
+        ]
+      },
+      {
+        "name": "a second connection after one verified",
+        "connections": [
+          {
+            "sends": "{token}",
+            "outcome": "verified",
+            "received": ""
+          },
+          {
+            "sends": "{token}",
+            "outcome": "unreachable",
+            "windows": "closed"
+          }
+        ]
+      }
+    ]
+  }
+}

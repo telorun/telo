@@ -115,7 +115,7 @@ class JournalSink implements ResourceInstance<JournalSinkInputs, JournalSinkOutp
     heartbeat.unref();
 
     // Sees a cancel request while the drain is idle between writes.
-    const watching = createCancellationSource();
+    const watching = createCancellationSource(this.ctx.clock);
     const watcher = writer.watchForCancel(Math.min(heartbeatMs, MAX_TIMER_MS), watching.token).catch(stop);
     const iterator = input[Symbol.asyncIterator]();
     let pending: Promise<IteratorResult<unknown>> | undefined;

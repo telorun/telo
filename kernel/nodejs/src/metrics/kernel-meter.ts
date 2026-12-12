@@ -226,8 +226,8 @@ export class KernelMeter {
   /** Turning metrics on refuses a clock before the Unix epoch, which no point's time can carry. */
   set enabled(on: boolean) {
     if (on && !this.#enabled) {
-      const { offsetMs } = this.#clock();
-      if (Date.now() + offsetMs < 0) {
+      const { offsetMs, shifted } = this.#clock();
+      if (shifted.now() < 0) {
         throw new RuntimeError(
           "ERR_CLOCK_START_INVALID",
           `The kernel's clock, ${offsetMs} ms from the host's, reads before 1970-01-01T00:00:00Z, which a metric ` +
@@ -486,9 +486,9 @@ export class KernelMeter {
     );
   }
 
-  /** The kernel clock's reading in nanoseconds, held at the last stamp while the host's clock steps back. */
+  /** The kernel clock's reading in nanoseconds, held at the last stamp while its wall reading steps back. */
   #stamp(): bigint {
-    const now = BigInt(Math.floor(Date.now() + this.#clock().offsetMs)) * 1_000_000n;
+    const now = BigInt(Math.floor(this.#clock().shifted.now())) * 1_000_000n;
     if (now > this.#lastStamp) this.#lastStamp = now;
     return this.#lastStamp;
   }

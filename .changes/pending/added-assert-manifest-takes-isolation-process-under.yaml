@@ -1,0 +1,4 @@
+units:
+  modules/assert: Added
+body: "Assert.Manifest takes isolation: process, under which its run deadline ends even
+  a fixture stuck on its thread by ending the fixture's process."

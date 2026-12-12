@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ManualClock,
   inlineStepTargetName,
   isKindRef,
   kindRef,
@@ -15,6 +16,7 @@ import {
 function recordingContext() {
   const registered: { kind: string; name: string | undefined }[] = [];
   const ctx = {
+    clock: new ManualClock(0),
     expandValue: (value: unknown) => value,
     invoke: async () => {
       throw new Error("unused: nothing is dispatched here");

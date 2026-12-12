@@ -1,10 +1,11 @@
 import type { LoadedGraph } from "@telorun/analyzer";
-import { createHash, randomUUID } from "crypto";
+import { createHash } from "crypto";
 import { statSync } from "fs";
 import * as fs from "fs/promises";
 import * as path from "path";
 import { fileURLToPath } from "url";
 import type { Logger } from "@telorun/sdk";
+import { publishCacheFile } from "../cache-entries.js";
 import {
   readCacheKeyVersion,
   readCheckoutFingerprint,
@@ -13,50 +14,27 @@ import {
 } from "../runtime-versions.js";
 
 /**
- * Hash-keyed analysis cache: a tiny JSON sidecar under `.telo/cache/analysis/`
- * recording that an exact set of manifest bytes — under specific
- * `@telorun/kernel` and `@telorun/analyzer` package versions — passed
- * `analyzer.analyzeErrors`. The next `kernel.load` reads the sidecar
- * and, if signatures match, skips the per-resource validation walk.
+ * Hash-keyed analysis cache under `.telo/cache/analysis/`: one content entry per
+ * verdict, named by the analysis signature — a digest of every reachable file's
+ * identity and bytes under specific `@telorun/kernel` and `@telorun/analyzer`
+ * versions (in a source checkout, a fingerprint of the linked Telo packages'
+ * code too). Its presence says that exact set passed `analyzer.analyzeErrors`,
+ * so the next `kernel.load` computing the same signature skips the
+ * per-resource validation walk.
  *
- * ONE STAMP PER ENTRY, in a directory keyed by a hash of the entry URL.
- * A single file holding a single signature was per-app only because every app
- * used to get its own `.telo` beside its manifest; once the cache root is shared
- * across a workspace, one file means each app overwrites the last — A stamps, B
- * misses and overwrites, forever. That is a permanent 100% miss with no error to
- * show for it, worst in the test suite, where a kernel is spawned per manifest
- * and the cache matters most.
- *
- * A DIRECTORY rather than several records in one file, because two kernels
- * loading different manifests concurrently would otherwise read-modify-write the
- * same JSON and lose each other's entry — and concurrent loads are the normal
- * case, not the exception.
+ * Named by the signature rather than by the entry, because a verdict is a fact
+ * about content: an entry's later edit is another entry, never a rewrite of this
+ * one, so the kernels of one shared cache — several apps, a test suite spawning
+ * one per manifest — record verdicts side by side with no read-modify-write, and
+ * a stamp in use never changes beneath a reader.
  *
  * NOT under `manifests/`, which holds cached module manifests keyed by transport.
  * A verdict about an entry is not a manifest; filing it there made the directory
  * mean two things.
  */
 
-
-/** File-format version of the analysis stamp envelope. Only bumped when
- *  the on-disk *layout* changes (new fields, restructured payload). The
- *  *semantic* invalidation — "did the analyzer's logic change?" — is
- *  handled by baking the resolved `@telorun/analyzer` / `@telorun/kernel`
- *  package versions into the signature itself, so any pnpm/npm install
- *  that bumps either package automatically invalidates every stamp on
- *  disk; in a source checkout, whose versions never move, a fingerprint of
- *  the linked Telo packages' code does the same on every edit. A
- *  hand-maintained integer for that purpose would silently mask
- *  newly-stricter validation until the next manifest edit. */
-const ANALYSIS_STAMP_FORMAT_VERSION = 1;
-
 const KERNEL_VERSION = readKernelVersion();
 const ANALYZER_VERSION = readCacheKeyVersion("@telorun/analyzer");
-
-export interface AnalysisStamp {
-  version: number;
-  signature: string;
-}
 
 /**
  * Whether this installation can key the analysis cache at all.
@@ -179,71 +157,37 @@ function localPathOf(source: string): string | undefined {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(source) ? undefined : source;
 }
 
-/** Where one entry's stamp lives: `<analysisDir>/<hash of entry URL>.json`.
- *
- *  Keyed by the entry URL rather than by its directory, because two manifests in
- *  one directory (an app and its test harness) are two entries with two verdicts,
- *  and a shared cache root makes the directory a far weaker discriminator than it
- *  used to be. */
-function stampPath(analysisDir: string, entryUrl: string): string {
-  const id = createHash("sha256").update(entryUrl).digest("hex").slice(0, 32);
-  return path.join(analysisDir, `${id}.json`);
+/** Where the verdict for `signature` lives: `<analysisDir>/<signature>`. */
+function stampPath(analysisDir: string, signature: string): string {
+  return path.join(analysisDir, signature);
 }
 
-/** Read the stamped analysis verdict for `entryUrl`, or `undefined` when
- *  missing / unreadable / format-mismatched. The `version` field is the
- *  on-disk *format* version; semantic invalidation flows through the
- *  signature (which embeds package versions). A future format change bumps
- *  `version` so older kernels reading a newer stamp (or vice versa) discard
- *  rather than misparse.
- *
- *  A pre-workspace-anchor `.telo/manifests/.validated.json` is simply never
- *  looked at: it is a file where this layout wants a directory, so neither
- *  version of the kernel can misread the other's. */
-export async function readAnalysisStamp(
-  entryUrl: string,
+/** Whether a verdict for `signature` is recorded. A pre-workspace-anchor
+ *  `.telo/manifests/.validated.json` and an entry-keyed stamp of an earlier
+ *  kernel are never looked at: neither is named by a signature. */
+export async function hasAnalysisStamp(
+  signature: string,
   analysisDir: string,
   log?: Logger,
-): Promise<AnalysisStamp | undefined> {
-  if (!analysisCacheKeyable(log)) return undefined;
+): Promise<boolean> {
+  if (!analysisCacheKeyable(log)) return false;
   try {
-    const text = await fs.readFile(stampPath(analysisDir, entryUrl), "utf-8");
-    const parsed = JSON.parse(text) as Partial<AnalysisStamp>;
-    if (
-      parsed?.version === ANALYSIS_STAMP_FORMAT_VERSION &&
-      typeof parsed?.signature === "string"
-    ) {
-      return parsed as AnalysisStamp;
-    }
+    return (await fs.stat(stampPath(analysisDir, signature))).isFile();
   } catch {
-    // missing / unreadable / unparseable — treat as cache miss
+    return false;
   }
-  return undefined;
 }
 
-/** Persist the analysis verdict so the next `kernel.load` can skip the
- *  per-resource validation walk when the manifest set is unchanged.
- *  Idempotent; safe to call after every successful load. */
+/** Record the verdict for `signature`, so the next `kernel.load` computing it
+ *  skips the per-resource validation walk. A verdict already recorded is left
+ *  alone. */
 export async function writeAnalysisStamp(
-  entryUrl: string,
   signature: string,
   analysisDir: string,
   log?: Logger,
 ): Promise<void> {
   if (!analysisCacheKeyable(log)) return;
-  const stamp: AnalysisStamp = {
-    version: ANALYSIS_STAMP_FORMAT_VERSION,
-    signature,
-  };
-  const target = stampPath(analysisDir, entryUrl);
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  // Temp file + rename, as the controller-source cache does. Two kernels loading
-  // the SAME entry concurrently — the normal case for a shared root, where a test
-  // suite runs many manifests at once — would otherwise interleave writes to one
-  // path. A torn stamp is read as a miss rather than as a wrong verdict, so the
-  // cost is a silent re-validation, but rename makes it unrepresentable for the
-  // price of one syscall.
-  const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(stamp), "utf-8");
-  await fs.rename(tmp, target);
+  if (await hasAnalysisStamp(signature, analysisDir)) return;
+  await fs.mkdir(analysisDir, { recursive: true });
+  await publishCacheFile(stampPath(analysisDir, signature), "");
 }

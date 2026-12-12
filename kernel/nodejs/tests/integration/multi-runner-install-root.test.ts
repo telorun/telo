@@ -134,7 +134,7 @@ describe.skipIf(process.env.TELO_DOCKER_TESTS !== "1")("install root across runn
     ]);
   }
 
-  /** Install roots present in the shared cache. */
+  /** Runner directories present in the shared cache, each holding its install roots. */
   async function roots(): Promise<string[]> {
     return (await fs.readdir(path.join(work, ".telo", "cache", "npm")).catch(() => [] as string[])).sort();
   }
@@ -181,8 +181,8 @@ describe.skipIf(process.env.TELO_DOCKER_TESTS !== "1")("install root across runn
       inContainer(SLIM_IMAGE),
       inContainer(ALPINE_IMAGE),
     ]);
-    // Concurrency is the case the directory lock exists for, and a cold cache is
-    // when all three race to materialize a root rather than read one.
+    // A cold cache is when all three race to install a root rather than read
+    // one, each in a directory of its own renamed into place.
     for (const result of [host, slim, alpine]) ranClean(result);
     expect(await roots()).toHaveLength(3);
   }, RUN_TIMEOUT_MS * 2);

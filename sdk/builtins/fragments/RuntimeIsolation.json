@@ -1,0 +1,6 @@
+{
+  "title": "Isolation",
+  "description": "Where a child application or a check runs: none, in this application's process as a kernel of its own, sharing its thread; process, in an operating-system process of its own, so one that hangs its thread, runs out of memory or crashes ends alone, at the cost of starting a process.",
+  "type": "string",
+  "enum": ["none", "process"]
+}

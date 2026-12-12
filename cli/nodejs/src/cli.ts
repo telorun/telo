@@ -9,6 +9,7 @@
 import "./color-bridge.js";
 // Second, before anything reads the environment: takes TELO_APP_CLI out of it.
 import { appCliSwitch } from "./app-cli-switch.js";
+import { dispatchChildMode } from "./child-process.js";
 import { EXIT_REFUSED } from "./exit-status.js";
 
 import { TELO_RUNTIME_VERSION } from "@telorun/kernel";
@@ -82,6 +83,8 @@ function commandTable(applicationArgs: readonly string[], services: CliServices)
  * `services` is the composition root: what the commands are handed rather than choose.
  */
 export function main(args: readonly string[], services: CliServices = defaultCliServices()): void {
+  // A `ctx.runtime` child of a kernel is served before anything reads argv.
+  if (dispatchChildMode()) return;
   // A no-op outside a single-file executable; an executable embedding the CLI
   // under another entry gets the same runtime the CLI's own supplies.
   installStandaloneRuntime();

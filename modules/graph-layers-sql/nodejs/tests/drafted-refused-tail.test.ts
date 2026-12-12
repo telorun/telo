@@ -1,5 +1,6 @@
 import {
   createCancellationSource,
+  ManualClock,
   type InvokeContext,
   type ResourceContext,
   type ZoneEntry,
@@ -121,7 +122,7 @@ async function storeOver(statements: unknown[][], parent = "7", bookkeepingReads
     );
   };
   const top = store("top", [store("base", [])]);
-  await top.openSession(session, DRAFT, createCancellationSource());
+  await top.openSession(session, DRAFT, createCancellationSource(new ManualClock(0)));
   return { store: top, person, knows };
 }
 

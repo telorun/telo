@@ -2,8 +2,12 @@
 //! standard-library module, builds and dlopens its Rust controller, and
 //! dispatches one invocation through the contract.
 
+mod support;
+
 use std::path::PathBuf;
 
+use sha2::{Digest, Sha256};
+use telo_kernel::manifest_sources::local_manifest_cache_source::resolve_cache_root;
 use telo_kernel::Kernel;
 
 fn fixture(name: &str) -> String {
@@ -15,6 +19,32 @@ fn fixture(name: &str) -> String {
         .to_string()
 }
 
+/// The crate directory and package name of the first `pkg:cargo` controller of the module the
+/// application at `manifest` imports, read from the two manifests rather than spelled out.
+fn cargo_controller_of(manifest: &str) -> (PathBuf, String) {
+    let application = std::fs::read_to_string(manifest).unwrap();
+    let source = application
+        .lines()
+        .skip_while(|line| line.trim() != "imports:")
+        .nth(1)
+        .and_then(|line| line.split_once(':'))
+        .map(|(_, source)| source.trim())
+        .expect("the fixture imports one module");
+    let module_dir = PathBuf::from(manifest).parent().unwrap().join(source);
+    let module = std::fs::read_to_string(module_dir.join("telo.yaml")).unwrap();
+    let purl = module
+        .split_once("pkg:cargo/")
+        .and_then(|(_, rest)| rest.split(|c: char| c == ',' || c == ']' || c.is_whitespace()).next())
+        .expect("the module names a pkg:cargo controller");
+    let (name, query) = purl.split_once('?').unwrap();
+    let local_path = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("local_path="))
+        .and_then(|path| path.split('#').next())
+        .expect("the controller names its local_path");
+    (module_dir.join(local_path).canonicalize().unwrap(), name.to_string())
+}
+
 #[test]
 fn runs_the_hello_world_manifest() {
     let mut kernel = Kernel::new();
@@ -24,6 +54,31 @@ fn runs_the_hello_world_manifest() {
     // `console.WriteLine` returns the unrendered text, so the result proves the
     // Rust controller ran rather than merely that nothing failed.
     assert_eq!(results, vec![serde_json::json!("Hello from Telo!")]);
+}
+
+/// The library a `pkg:cargo` build produced is published as a content entry of the shared
+/// cache, under the digest of its bytes and its platform file name, where the kernel loads it
+/// from — never cargo's output, which the next build replaces in place.
+#[test]
+fn publishes_the_built_library_under_the_digest_of_its_bytes() {
+    let mut kernel = Kernel::new();
+    kernel.load(&fixture("hello-world")).expect("manifest loads");
+    kernel.run_targets().expect("targets run");
+
+    let built = std::fs::read(support::build_console_cdylib()).unwrap();
+    let digest: String = Sha256::digest(&built).iter().map(|byte| format!("{byte:02x}")).collect();
+    let (crate_dir, crate_name) = cargo_controller_of(&fixture("hello-world"));
+    let file_name = format!(
+        "{}{}{}",
+        std::env::consts::DLL_PREFIX,
+        crate_name.replace('-', "_"),
+        std::env::consts::DLL_SUFFIX
+    );
+    let published = resolve_cache_root(&crate_dir)
+        .unwrap()
+        .join(format!("cargo/native/libraries/sha256-{digest}"))
+        .join(file_name);
+    assert_eq!(std::fs::read(&published).ok(), Some(built), "{}", published.display());
 }
 
 /// A resource declared in an `include:` partial is created in the module's scope, and an

@@ -43,7 +43,8 @@ mirror   = [ "http://" / "https://" ] host [ ":" port ] [ "/" prefix ] [ "/" ]
 - `prefix` is `/`-separated repository path components (lower-case letters,
   digits, `.`, `_`, `-`, starting and ending with a letter or digit). A single
   trailing `/` is dropped.
-- Without a scheme a mirror is asked over HTTPS.
+- Without a scheme a mirror is asked over HTTPS. The registry itself is asked over HTTPS, except
+  a loopback registry (`kernel/specs/localhost-names.md`), which is asked over plain HTTP.
 - An entry names at least one mirror, a registry is named once, and `direct` is
   last. A registry that must be exempt from `*` is its own mirror
   (`registry.example=registry.example`).

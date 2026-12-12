@@ -523,6 +523,7 @@ async function publishOne(
   skipControllers: boolean,
   authoredAnnotations: Readonly<Record<string, string>>,
   log: Logger,
+  revisions?: CommitHistoryReader,
 ): Promise<PublishOutcome> {
   // A directory argument resolves to its telo.yaml — standard Telo path
   // resolution, matching `run` / `check` (LocalFileSource stats a dir → telo.yaml).
@@ -771,7 +772,7 @@ async function publishOne(
 
   // A revision in the bill of materials is what OSV is asked about, so it must be
   // a commit of the repository it names before the record is written.
-  const revisionRefusals = await verifyDeclaredRevisions(filePath, analysisGraph);
+  const revisionRefusals = await verifyDeclaredRevisions(filePath, analysisGraph, revisions);
   if (revisionRefusals.length > 0) {
     const located = formatAnalysisDiagnostics(revisionRefusals, analysisGraph, log, filePath, "stderr");
     const unreachable = revisionRefusals.filter((d) => d.code === SOURCE_REVISION_UNREACHABLE).length;
@@ -1052,6 +1053,11 @@ function classifyDestination(arg: string): DestinationKind {
 // Command
 // ---------------------------------------------------------------------------
 
+export interface PublishDeps {
+  /** Reads the repositories a module's `vcs:` revisions are checked against. */
+  readonly revisions?: CommitHistoryReader;
+}
+
 export async function publish(argv: {
   paths: string[];
   bump?: BumpLevel;
@@ -1059,7 +1065,7 @@ export async function publish(argv: {
   skipControllers: boolean;
   /** Every `--annotation` occurrence; yargs yields one string for a single use. */
   annotation?: string | string[];
-}): Promise<void> {
+}, deps: PublishDeps = {}): Promise<void> {
   if (argv.bump && argv.skipControllers) {
     outErrLine("error: --bump and --skip-controllers are mutually exclusive");
     process.exit(1);
@@ -1125,6 +1131,7 @@ export async function publish(argv: {
       argv.skipControllers,
       authoredAnnotations,
       log,
+      deps.revisions,
     );
     (outcome.ok ? published : failures).push(relPath);
     if (outcome.ok) {

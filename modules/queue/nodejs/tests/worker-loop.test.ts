@@ -2,6 +2,7 @@ import {
   celTimestampFromMillis,
   createCancellationSource,
   durationNanos,
+  HOST_CLOCK,
   InvokeError,
   NOOP_LOGGER,
   UNCANCELLABLE_CONTEXT,
@@ -136,7 +137,8 @@ function host(
       store,
       log,
       read: behaviour.read ?? (() => ({ ok: true, message: { orderId: "o-1" } })),
-      createCancellationSource,
+      // The loop measures its lease on host time, so the handler's deadline runs there too.
+      createCancellationSource: () => createCancellationSource(HOST_CLOCK),
       rootContext: (cancellation) => cancellation?.context ?? UNCANCELLABLE_CONTEXT,
       openSpan: async () => ({ context: UNCANCELLABLE_CONTEXT, settle: async () => undefined }),
       runHandler: async (delivery, message, ctx) => {

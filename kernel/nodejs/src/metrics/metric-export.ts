@@ -2,14 +2,16 @@ import {
   durationMs,
   metricBatchPointCount,
   type AggregationTemporality,
+  type Clock,
   type MetricBatch,
   type MetricSinkInstance,
 } from "@telorun/sdk";
+import { scheduleEvery } from "../kernel-clock.js";
 import type { KernelMeter, MetricReader } from "./kernel-meter.js";
 
 /**
  * One attached `Telo.MetricSink` — `kernel/specs/metrics.md` §5: a reader of
- * the meter collected every `interval` of the sink's own, in its temporality
+ * the meter collected every `interval` of the sink's own on the kernel's clock, in its temporality
  * preference, the batch written straight to the sink. A collection still
  * running when the next tick fires is not overlapped; the timer never keeps the
  * process alive. Detaching collects once more, so the last interval reaches the sink.
@@ -33,7 +35,7 @@ export function metricSinkSettings(configuration: Record<string, unknown> | unde
 
 export class MetricExport {
   readonly #reader: MetricReader;
-  readonly #timer: ReturnType<typeof setInterval>;
+  readonly #disarm: () => void;
   #running: Promise<void> | undefined;
   #stopped = false;
 
@@ -41,19 +43,19 @@ export class MetricExport {
     private readonly meter: KernelMeter,
     private readonly sink: MetricSinkInstance,
     settings: MetricSinkSettings,
+    clock: Clock,
     /** A sink that throws from `write`: the batch's points are counted dropped and reported. */
     private readonly onSinkError: (sinkId: string, error: unknown, points: number) => void,
   ) {
     this.#reader = meter.addReader(settings.temporality);
-    this.#timer = setInterval(() => void this.#export(), settings.intervalMs);
-    (this.#timer as { unref?: () => void }).unref?.();
+    this.#disarm = scheduleEvery(clock, settings.intervalMs, () => void this.#export());
   }
 
   /** Stop the timer, export what the last interval recorded, and leave the meter. */
   async stop(): Promise<void> {
     if (this.#stopped) return;
     this.#stopped = true;
-    clearInterval(this.#timer);
+    this.#disarm();
     await this.#running;
     await this.#collectAndWrite();
     this.meter.removeReader(this.#reader);

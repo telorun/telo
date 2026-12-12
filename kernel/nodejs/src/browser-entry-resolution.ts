@@ -2,7 +2,7 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import type { BrowserEntry, LoadedGraph } from "@telorun/analyzer";
-import { RuntimeError, type BrowserEntryFiles } from "@telorun/sdk";
+import { RuntimeError, type BrowserEntryFiles, type Logger } from "@telorun/sdk";
 
 import { computeFilesIntegrity } from "./bundle/files-integrity.js";
 import type { ModuleArtifact } from "./bundle/module-artifact.js";
@@ -25,6 +25,8 @@ export interface BrowserEntryModule {
 export interface BrowserEntryHost {
   getModuleArtifact(source: string | undefined): ModuleArtifact | undefined;
   getCacheRoot(): string | undefined;
+  /** Where the build cache reports what it could not mark or reclaim. */
+  cacheLog?(): Logger | undefined;
 }
 
 async function isFile(file: string): Promise<boolean> {
@@ -193,7 +195,8 @@ export async function resolveBrowserEntryFiles(
             `no cache directory to build it into.`,
         );
       }
-      directory = (await buildBrowserEntries(buildGroupOf(entry, module, moduleDir), cacheRoot)).directory;
+      directory = (await buildBrowserEntries(buildGroupOf(entry, module, moduleDir), cacheRoot, host.cacheLog?.()))
+        .directory;
     } else if (await isFile(path.join(moduleDir, entry.path))) {
       // A module carried built (a packaged application) ships no sources: the
       // entry and the sidecar its build wrote are at the path the manifest names.

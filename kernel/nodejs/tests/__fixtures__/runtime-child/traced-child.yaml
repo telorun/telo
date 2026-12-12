@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: TracedChild, version: 1.0.0 }
+logging:
+  sinks:
+    - { kind: Telo.ConsoleSink, destination: stdout, encoding: json }
+tracing:
+  sinks:
+    - kind: Telo.LogTraceSink

@@ -25,7 +25,8 @@ describe("sibling library resolution", () => {
   let dir: string;
 
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-sibling-lib-"));
+    // Long form: the test runner's loader cannot import under a Windows 8.3 short name (`RUNNER~1`).
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "telo-sibling-lib-")));
   });
 
   afterEach(() => {
@@ -42,6 +43,16 @@ describe("sibling library resolution", () => {
     }
     fs.writeFileSync(path.join(root, "telo.yaml"), "kind: Telo.Library\n");
     return root;
+  }
+
+  /** Every path under `root` with its kind, size and modification time. */
+  function snapshot(root: string): string[] {
+    return (fs.readdirSync(root, { recursive: true }) as string[])
+      .map((rel) => {
+        const stat = fs.lstatSync(path.join(root, rel));
+        return `${rel}\0${stat.isDirectory() ? "d" : "f"}\0${stat.size}\0${stat.mtimeMs}`;
+      })
+      .sort();
   }
 
   function libraryOf(
@@ -140,18 +151,76 @@ describe("sibling library resolution", () => {
       ["@acme/shared", libraryOf(libraryDir, { artifact })],
     ]);
 
-    await new BundleControllerLoader().resolve(
+    const cacheRoot = path.join(dir, "cache");
+    await new BundleControllerLoader(cacheRoot).resolve(
       "pkg:telo/local/js?path=./nodejs/c.mjs",
       pathToFileURL(path.join(consumer, "telo.yaml")).href,
       undefined,
       libraries,
     );
 
-    // Extracted from the artifact, and the consumer's shim points into it.
-    expect(fs.existsSync(path.join(libraryDir, "nodejs/shared.mjs"))).toBe(true);
-    expect(
+    // Extracted from the artifact, and the consumer's shim points into the linked
+    // entry holding the library's tree with its own packages.
+    const tree = (await artifact.materializeLibrary({ format: "js" }))!.layer.dir;
+    expect(fs.existsSync(path.join(tree, "nodejs/shared.mjs"))).toBe(true);
+    const target = /export \* from "(.*)";/.exec(
       fs.readFileSync(path.join(consumer, "nodejs/node_modules/@acme/shared/index.mjs"), "utf8"),
-    ).toContain(pathToFileURL(path.join(libraryDir, "nodejs/shared.mjs")).href);
+    )![1]!;
+    const linked = escapeRegExp(pathToFileURL(path.join(cacheRoot, "linked")).href);
+    expect(target).toMatch(
+      new RegExp(`^${linked}/[0-9a-f]{32}/[0-9a-f]{32}/${path.basename(tree)}/nodejs/shared\\.mjs$`),
+    );
+  });
+
+  it("writes nothing into a published tree when it loads a bundle that needs packages beside it", async () => {
+    const libraryFiles: PayloadFile[] = [
+      { name: "nodejs/shared.mjs", content: Buffer.from("export const marker = 'shared';\n") },
+    ];
+    const consumerFiles: PayloadFile[] = [
+      {
+        name: "nodejs/c.mjs",
+        content: Buffer.from(
+          'import { marker } from "@acme/shared";\nimport { RuntimeError } from "@telorun/sdk";\n' +
+            "export const create = async () => ({ marker, sdk: typeof RuntimeError });\n",
+        ),
+      },
+    ];
+    const published = async (name: string, role: ArtifactLayer["role"], files: PayloadFile[], blobChar: string) => {
+      const layer: ArtifactLayer = {
+        role,
+        selector: { format: "js" },
+        blob: `sha256:${blobChar.repeat(64)}`,
+        integrity: await computeFilesIntegrity(files),
+      };
+      const moduleDir = path.join(dir, name);
+      fs.mkdirSync(moduleDir, { recursive: true });
+      return new ModuleArtifact({
+        pinnedRef: `oci://reg.test/acme/${name}@1.0.0#sha256-abc`,
+        layers: [layer],
+        dir: moduleDir,
+        transports: { fetchLayer: async () => files } as unknown as TransportRegistry,
+      });
+    };
+    const library = await published("shared", "library", libraryFiles, "3");
+    const consumer = await published("consumer", "controller", consumerFiles, "4");
+    const trees = [
+      (await library.materializeLibrary({ format: "js" }))!.layer.dir,
+      (await consumer.materializeController({ format: "js" }))!.layer.dir,
+    ];
+    const before = trees.map(snapshot);
+
+    const loaded = await new BundleControllerLoader(path.join(dir, "cache")).load(
+      "pkg:telo/local/js?path=./nodejs/c.mjs",
+      "oci://reg.test/acme/consumer@1.0.0",
+      consumer,
+      new Map([["@acme/shared", libraryOf(path.join(dir, "shared"), { artifact: library })]]),
+    );
+
+    expect(await (loaded.instance.create as unknown as () => Promise<unknown>)()).toEqual({
+      marker: "shared",
+      sdk: "function",
+    });
+    expect(trees.map(snapshot)).toEqual(before);
   });
 
   it("never writes through a slot a package manager owns", async () => {
@@ -241,3 +310,7 @@ describe("sibling library resolution", () => {
     ).rejects.toThrow(/ships no js library layer/);
   });
 });
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

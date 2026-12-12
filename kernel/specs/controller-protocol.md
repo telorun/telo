@@ -93,18 +93,22 @@ written into a native controller's PURL as `abi=telo-<n>`.
   (§7.7), its answer carrying the keyed texts of the instance's kind. `9` added
   `Span.Carrier` (§6.5). `10` added `Ref.CoReferrers` (§7.1), the three listener
   messages (§9.4), `Controller.Run`'s `inputs` (§5.2), `TimeZone.Resolve` (§7.8)
-  and `Session.Open`'s `clockOffsetMs` (§4.2). No carrier implemented any of them
+  and `Session.Open`'s clock (§4.2). No carrier implemented any of them
   and no artifact could declare one, so each is superseded rather than kept
   readable.
 - **Generation `11` is the generation this specification defines.** It is `10`'s
   message set plus the six meter messages (§9.5), `Schema.Synthesized`
   (§7.2), `Declaration.Prepare` / `Declaration.Release` (§7.9), the listener
   claim answering who holds the socket, with its datagram form (§9.4),
-  `Runtime.PortsResolved` and `Runtime.Exited`'s `failure` (§9.2), its zone entry keyed by a `keys` list where `10`'s had one `key`
+  `Runtime.PortsResolved`, `Runtime.Exited`'s `failure`, `Runtime.Run`'s
+  `context`, the `isolation` of `Runtime.Run` and `Runtime.Check`, and
+  `Manifest.Read` (§9.2), its zone entry keyed by a `keys` list where `10`'s had one `key`
   (§6.4), with the same value encoding:
   `durable-execution.md` §6's typed frame, whose timestamp payload is RFC 3339
   with a trimmed nanosecond fraction. No carrier speaks it yet, so it grows
-  additively until one does. It is the value in
+  additively until one does. The runtime link between a kernel and a child
+  process it started (`kernel/specs/runtime-seam.md`) speaks part of it, and
+  freezes nothing: both its ends are always one build of one program. It is the value in
   `sdk/controller-protocol/generation.json`, and every `Session.Hello` a
   conformance vector carries states it.
 - **No artifact may declare `abi=telo-11` until the ABI carrier lands.** A
@@ -256,6 +260,10 @@ One row per message, in the lexical order of the file names in
 | `Channel.Credit` | `either` | `8. Channels` | no | no |
 | `Channel.Data` | `either` | `8. Channels` | no | no |
 | `Channel.Open` | `either` | `8. Channels` | no | no |
+| `Clock.Disarm` | `controller-to-kernel` | `9. Host facilities` | no | no |
+| `Clock.Fired` | `kernel-to-controller` | `9. Host facilities` | no | no |
+| `Clock.Moved` | `kernel-to-controller` | `9. Host facilities` | no | no |
+| `Clock.Schedule` | `controller-to-kernel` | `9. Host facilities` | no | no |
 | `Controller.Bind` | `kernel-to-controller` | `5. Lifecycle` | no | no |
 | `Controller.Create` | `kernel-to-controller` | `5. Lifecycle` | no | yes |
 | `Controller.Destroy` | `kernel-to-controller` | `5. Lifecycle` | no | yes |
@@ -291,6 +299,7 @@ One row per message, in the lexical order of the file names in
 | `Log.LevelFor` | `controller-to-kernel` | `9. Host facilities` | yes | no |
 | `Log.Threshold` | `kernel-to-controller` | `9. Host facilities` | no | no |
 | `Log.Write` | `controller-to-kernel` | `9. Host facilities` | no | no |
+| `Manifest.Read` | `kernel-to-controller` | `9. Host facilities` | yes | no |
 | `Meter.Create` | `controller-to-kernel` | `9. Host facilities` | yes | no |
 | `Meter.Enabled` | `kernel-to-controller` | `9. Host facilities` | no | no |
 | `Meter.Observe` | `kernel-to-controller` | `9. Host facilities` | no | yes |
@@ -588,14 +597,23 @@ controller end is releasing bookkeeping rather than running work. It is
 A kernel MUST NOT reuse a session id within a carrier instance, and a controller
 end MUST refuse an `Session.Open` naming one already open.
 
-**A session carries its clock.** `Session.Open`'s required `clockOffsetMs` is the
-kernel instance's clock minus the host's real time, in whole milliseconds — `0` unless a
-host shifted it (`TELO_HOST_CLOCK_START`), and the parent's for a child manifest started
-without a start of its own — and it is fixed for the session's life, a reconciliation
-included. A controller end answers the controller's current instant as its host's real
-time plus that offset, and reads an absolute deadline it sends on the same clock; the
-host's real time, not the session's, is what its logs and spans record, while a
-measurement sent over `Meter.Record` is stamped by the kernel on the session's clock.
+**A session carries its clock.** `Session.Open`'s required `clock` has one of two
+modes, the same two as `Runtime.Run`'s `context.clock` (§9.2), and the mode is fixed
+for the session's life, a reconciliation included:
+
+- `host` — `offsetMs` is the kernel instance's clock minus the host's real time, in
+  whole milliseconds: `0` unless a host shifted it (`TELO_HOST_CLOCK_START`), and the
+  parent's for a child manifest started without a start of its own. The controller
+  end answers the controller's current instant as its own host's real time plus that
+  offset, and reads an absolute deadline it sends on the same clock.
+- `served` — the kernel's clock is not a function of real time (a stepped clock).
+  `now` and `monotonicNow` are the kernel's readings when it opens the session, and
+  from then on the kernel serves the clock with the four `Clock.*` messages (§9.2),
+  scoped by the envelope's session.
+
+Either way the host's real time, not the session's, is what the controller's logs and
+spans record, while a measurement sent over `Meter.Record` is stamped by the kernel on
+the session's clock.
 
 **A session is one kernel instance for that instance's whole life.** A kernel
 opens exactly one, keeps it across a reconciliation, and closes it only at its
@@ -812,7 +830,8 @@ or cancelled (abandoned), so an inbound transport mints one per unit of inbound 
 `Cancellation.Cancel` cancels it, or arms it to trip at an absolute instant (a
 deadline is not a separate concept) — `atEpochMs`, Unix-epoch milliseconds on the
 SESSION's clock (§4.2), the clock the controller's own current instant is read on, which
-the kernel turns into a delay of real time; `Cancellation.Dispose` releases a pending
+the kernel arms on that clock rather than turning it into a delay of real time;
+`Cancellation.Dispose` releases a pending
 deadline and its subscribers without cancelling.
 
 `Cancellation.Signal` is the kernel **pushing** a cancellation to a controller
@@ -1345,9 +1364,15 @@ protocol carries no message for attaching one.
 
 ### 9.2 Child manifests
 
-`Runtime.Run` starts a child manifest. **The kernel starts it as its own session**
-— served by the same carrier instance — and answers with the child's run id, that
-session's id, and the three channel ids carrying its standard streams. Values for
+`Runtime.Run` starts a child manifest. **A child is its own session on its own
+carrier**: `isolation` — `none`, the default, or `process` — states where the
+kernel runs it, as a kernel of its own in the kernel's process or in a process of
+its own spoken to over a runtime link (`kernel/specs/runtime-seam.md`); a kernel
+whose host cannot start a process refuses `process` with
+`ERR_CONTROLLER_HOST_INCOMPATIBLE`. It answers the controller with
+the child's run id, that session's id, and the three channel ids carrying its
+standard streams, relaying on the controller's carrier, under the child's
+session, what the child sends it. Values for
 the child's declared inputs are supplied **by the name the child declares**,
 never by the environment variable it binds them to: the child's `env:` mapping is
 its own business, and supplying a declared input by setting the variable behind it
@@ -1367,6 +1392,13 @@ the field's schema refuses (the same error), a required field left out
 (`ERR_NEED_PARTIALLY_SUPPLIED`), and a durable directory it cannot use
 (`ERR_NEED_DIRECTORY_UNUSABLE`, naming the calling resource as its source). A
 sensitive field is redacted in the child as the child's need type marks it.
+
+`traceParent` — optional, a W3C carrier (`traceparent`, `tracestate?`) the child's
+boot run continues as its parent. A controller sends it when it starts a child
+outside the call being served — from a `Telo.Service`'s `run()`, which runs with no
+ambient span, or from work that run registered — taking it from `Span.Carrier` with
+that run's context as `base`. Absent, the kernel uses the span of the call being
+served, as `Span.Carrier` answers with no `base`.
 
 `env` is a different thing and both may be sent: it is the **host environment the
 child runs in**, which the child's own `variables:` / `secrets:` bind from. A
@@ -1424,7 +1456,8 @@ rendering; every reader of a `failure` calls it with its own way of showing a
 `source`.
 
 `Runtime.Check` runs the static-analysis pass over a manifest and its import
-graph. **It is answered by the analyzer of the kernel's own telo generation**, and
+graph, in the kernel's process or a checker process as its `isolation` states.
+**It is answered by the analyzer of the kernel's own telo generation**, and
 a runtime MAY run that analyzer inside the controller host — an analyzer is not a
 kernel, and **no kernel ever runs inside a host**. Its diagnostics are the ones
 `telo check` reports for the same manifest, with the same codes, messages and
@@ -1436,6 +1469,32 @@ partial). Either is an answer, not an error.
 Both are reentrant: a child's output is flowing on its channels while the request
 that started it is still settling, and `Runtime.Check` may reach back for module
 files.
+
+Between two kernels — a kernel and the child process it started — the same two
+messages ride the runtime link (`kernel/specs/runtime-seam.md`). There
+`Runtime.Run` carries `context`: what the child shares with the kernel starting
+it (its clock, watch generation, cache root, who supplies the
+inputs and the held sockets it may claim), which a controller never sends, and no
+`isolation`, since the link is the child's process; every `Runtime.Check` there
+states `isolation: process`. A
+clock that is not the host's real time is served across that link by the four
+`Clock.*` messages, the starting kernel in the kernel's role.
+
+**The Clock messages.** A `served` session (§4.2) carries `Clock.Moved`,
+`Clock.Schedule`, `Clock.Disarm` and `Clock.Fired` on either carrier, scoped by the
+envelope's session, with the kernel in the kernel's role: it announces each move of
+its clock with `Clock.Moved`, once per distinct instant and before any timer due
+there fires; the controller end arms a timer with `Clock.Schedule`, and the kernel
+answers its fall with `Clock.Fired` or ignores it once `Clock.Disarm`ed. A `timer`
+is a number the controller end mints, unique within its session for the session's
+life and never reused (on the runtime link, which carries one session, that is the
+link's life). A `Clock.*` frame on a `host` session is a refused frame (§3.5), and so
+is a `Clock.Schedule` naming a timer still armed.
+`Manifest.Read` is the child kernel asking the kernel that started it for one
+operation of one of its manifest sources, since a child process resolves no
+manifest of its own; it is answered from that kernel's own chain, without asking
+the child anything, and a source's refusal crosses as `ERR_MANIFEST_READ_FAILED`
+or under the refusal's own code.
 
 ### 9.3 Module files and the environment
 
@@ -1642,6 +1701,7 @@ codes cross unchanged and are not listed here.
 | `ERR_NEED_OBSERVATION_INVALID` | an observation at a slot that does not observe, one missing or extra member, or a version that is not semver; or an observing slot left unreported when the entry point its deadline names returns | `Need.Verify`, and that entry point: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |
 | `ERR_LOCAL_REF_PENDING` / `ERR_CROSS_MODULE_REF_PENDING` | a listed translations catalog has not been created yet, or co-referrers are asked for before the application has initialized — a deferral the kernel's initialization retries, raised out of the entry point that asked | `Translations.Lookup`, `Ref.CoReferrers`, and that entry point: `Controller.Init` |
 | `ERR_LISTENER_CLAIMED` | the socket held for the port is already claimed by another holder | `Listener.Claim` |
+| `ERR_MANIFEST_READ_FAILED` | a manifest source of the answering kernel refused the operation; `data.error` says whether it was a source failure (with `sourceFailure`, `location`, `status`, `askedOf`) or an uncoded one, and a coded refusal crosses under its own code | `Manifest.Read` |
 | `ERR_NATIVE_FILE_UNAVAILABLE` | no `native:` entry of that name matches the host, its staged file could not be brought to its pin, or the file could not be opened by the dynamic linker (the error names the module, the entry's platform and the missing library) | `Native.File` |
 | `ERR_METRIC_INSTRUMENT_CONFLICT` | an instrument is created under a name another holds with another type or unit, or under the runtime's reserved `telo.` prefix | `Meter.Create` |
 

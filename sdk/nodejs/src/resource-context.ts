@@ -30,6 +30,7 @@ import type { TextRecord } from "./text-record.js";
 import type { ApplicationTranslations } from "./application-translations.js";
 import type { TimeZoneCandidate } from "./time-zone-resolution.js";
 import type { CelTimestamp } from "@telorun/cel";
+import type { Clock } from "./clock.js";
 
 export interface LoadOptions {
   /** When true, `${{ }}` templates are replaced with CompiledValue wrappers
@@ -129,10 +130,12 @@ export interface ResourceContext extends ControllerContext {
   /**
    * The kernel instance that owns this resource: an opaque string, unique in
    * the process, fixed for the kernel's whole life (a reconcile keeps it) and
-   * never reused. One process may run several kernels — a child manifest
-   * (`ctx.runtime.run`, `App.Instance`) is a kernel of its own — so in-process
-   * state every resource of one application must share is keyed by this, never
-   * held module-global. A kernel released before this member reads `undefined`.
+   * never reused. One process may run several kernels — an embedding host may
+   * build more than one, and a child manifest started through `ctx.runtime.run`
+   * is a kernel of its own in the same process unless it asks for
+   * `isolation: "process"` — so in-process state every resource of one
+   * application must share is keyed by this, never held module-global. A
+   * kernel released before this member reads `undefined`.
    */
   readonly kernelInstanceId: string;
   /**
@@ -198,7 +201,8 @@ export interface ResourceContext extends ControllerContext {
   emitEvent(event: string, payload?: any): Promise<void>;
   /** Mint a writable cancellation source for a trigger to own (HTTP request,
    *  lambda budget). Pass `source.context` into `invokeResolved` to scope an
-   *  invocation tree to it.
+   *  invocation tree to it. Its `cancelAt` and `cancelAfter` run on the kernel's
+   *  clock, the one {@link now} reads.
    *
    *  Its context is also a ROOT OWNER: a stream from a `with:` scope that a
    *  dispatch under it leaves behind is held until the source is `dispose()`d
@@ -206,7 +210,7 @@ export interface ResourceContext extends ControllerContext {
    *  Mint one source per unit of inbound work (a request, a delivery, a turn):
    *  a long-lived source owns what every unit dispatched under it leaves
    *  behind. An inbound transport mints its source here, never with the free
-   *  `createCancellationSource()`, whose context owns nothing. */
+   *  `createCancellationSource(clock)`, whose context owns nothing. */
   createCancellationSource(): CancellationSource;
   /** This resource's own handle. Its `ref` is how a controller names itself in a
    *  diagnostic; its id is what the kernel stamps as a zone's `provider`. */
@@ -303,6 +307,12 @@ export interface ResourceContext extends ControllerContext {
    * reads the current instant here and nowhere else; logs and spans keep the host's time.
    */
   now(): CelTimestamp;
+  /**
+   * The kernel's clock as {@link now} reads it: what a controller arms its timers on and
+   * hands the free `createCancellationSource(clock)`. An armed timer never holds the
+   * kernel; an inbound source still takes a kernel hold while it is armed.
+   */
+  readonly clock: Clock;
   /** The root context for runtime-driven inbound work (request, timer, queue
    *  message): inherits nothing from whatever ambient happens to be live at the
    *  registration site — no zones, no trace parent, no caller token. An inbound

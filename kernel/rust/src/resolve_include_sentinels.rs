@@ -62,10 +62,7 @@ impl ModuleRoot<'_> {
         if self.dir.is_none() {
             self.dir = Some(match self.files {
                 ModuleFiles::OnDisk => module_root(self.source),
-                ModuleFiles::Artifact(artifact) => {
-                    artifact.materialize_module_files()?;
-                    artifact.directory().to_path_buf()
-                }
+                ModuleFiles::Artifact(artifact) => artifact.materialize_module_files()?,
                 ModuleFiles::Unlocatable => {
                     return Err(KernelError::new(
                         "ERR_MODULE_FILES_UNAVAILABLE",

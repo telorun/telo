@@ -9,6 +9,7 @@ import {
   type Logger,
   type LogRecord,
   type ResourceRef,
+  type Clock,
 } from "@telorun/sdk";
 import { DropRegistry, PIPELINE_SINK_ID, type DropReport } from "./drop-accounting.js";
 import type { DropCause, LogSinkInstance } from "./log-sink.js";
@@ -51,6 +52,9 @@ export interface PipelineOptions {
    *  the one place a logger may not surface an error inline; it is reported
    *  out-of-band, never swallowed. */
   fallbackStream: { write(chunk: string): unknown };
+  /** The kernel's clock, which the sampling windows, the drop reports' quiet period and
+   *  the fallback stream's rate limit run on. Records keep the host's real time. */
+  clock: Clock;
   traceContext?: TraceContextProvider;
   limits?: AttributeLimits;
   /** Records held before the first declared sink attaches, replayed in order
@@ -67,6 +71,7 @@ export class LoggingPipeline {
   readonly #fallback: { write(chunk: string): unknown };
   readonly #limits: AttributeLimits | undefined;
   readonly #bootstrapCapacity: number;
+  readonly #clock: Clock;
   #traceContext: TraceContextProvider | undefined;
   #entryDirectory: (() => string | undefined) | undefined;
 
@@ -82,10 +87,11 @@ export class LoggingPipeline {
 
   constructor(options: PipelineOptions) {
     this.#fallback = options.fallbackStream;
+    this.#clock = options.clock;
     this.#traceContext = options.traceContext;
     this.#limits = options.limits;
     this.#bootstrapCapacity = options.bootstrapCapacity ?? DEFAULT_BOOTSTRAP_CAPACITY;
-    this.#drops = new DropRegistry((report) => this.#reportDrops(report));
+    this.#drops = new DropRegistry(options.clock, (report) => this.#reportDrops(report));
   }
 
   /** Wire the ambient trace source once the kernel's tracer exists. */
@@ -203,7 +209,7 @@ export class LoggingPipeline {
       const record = this.#buildRecord(scope, severity, message, resource, bound, attributes, options);
 
       const sampler = this.#samplerFor(scope);
-      if (sampler && !sampler.shouldEmit(record, Date.now())) {
+      if (sampler && !sampler.shouldEmit(record, this.#clock.monotonicNow())) {
         this.#drops.record(PIPELINE_SINK_ID, "sampled");
         return;
       }
@@ -389,9 +395,9 @@ export class LoggingPipeline {
    * interval, and is counted.
    */
   #reportFallback(sinkId: string, err: unknown): void {
-    const now = Date.now();
-    const last = this.#lastFallbackReport.get(sinkId) ?? 0;
-    if (now - last < FALLBACK_REPORT_INTERVAL_MS) return;
+    const now = this.#clock.monotonicNow();
+    const last = this.#lastFallbackReport.get(sinkId);
+    if (last !== undefined && now - last < FALLBACK_REPORT_INTERVAL_MS) return;
     this.#lastFallbackReport.set(sinkId, now);
     const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     try {

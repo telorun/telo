@@ -299,42 +299,138 @@ fn refuses_a_command_line_with_exit_two_naming_the_reason() {
     }
 }
 
+/// Every file under `dir`, with its modification time.
+fn files_under(dir: &Path) -> Vec<(PathBuf, std::time::SystemTime)> {
+    let mut found = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&next) else { continue };
+        for entry in entries.flatten() {
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => pending.push(entry.path()),
+                _ => found.push((entry.path(), entry.metadata().unwrap().modified().unwrap())),
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// The digest the index entry of `name` names in the manifest cache under `cache`.
+fn indexed(cache: &Path, name: &str) -> Option<String> {
+    files_under(&cache.join("manifests/index")).into_iter().find_map(|(file, _)| {
+        let entry: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        (entry["name"] == name).then(|| entry["digest"].as_str().unwrap().to_string())
+    })
+}
+
+/// The copy of `repo`'s manifest filed under `digest`.
+fn copy_under(cache: &Path, host: &str, repo: &str, digest: &str) -> PathBuf {
+    cache.join("manifests/oci").join(host.replace(':', "%3A")).join(repo).join(digest.replace(':', "-")).join("telo.yaml")
+}
+
 #[test]
-fn writes_the_manifest_cache_unless_told_not_to() {
+fn writes_the_manifest_cache_unless_told_not_to_and_a_warmed_one_not_again() {
     let registry = support::TestRegistry::start(false);
     let library = registry
         .publish("acme/lib", "1.0.0", "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n", "", &[])
         .pinned;
     let app = format!("kind: Telo.Application\nmetadata:\n  name: App\nimports:\n  Lib: {library}\n");
 
-    let cached = |dir: &Path| {
-        let mut found = Vec::new();
-        let mut pending = vec![dir.join("cache")];
-        while let Some(next) = pending.pop() {
-            let Ok(entries) = std::fs::read_dir(&next) else { continue };
-            for entry in entries.flatten() {
-                match entry.file_type() {
-                    Ok(kind) if kind.is_dir() => pending.push(entry.path()),
-                    _ => found.push(entry.path()),
-                }
-            }
-        }
-        found
-    };
-
     let ephemeral = tempfile::tempdir().unwrap();
     write(ephemeral.path(), "telo.yaml", app.as_bytes());
     let output = telo(ephemeral.path(), &["check", "--no-cache-write", "telo.yaml"]);
     assert_eq!(output.status.code(), Some(0), "{}{}", stdout(&output), stderr(&output));
-    assert_eq!(cached(ephemeral.path()), Vec::<PathBuf>::new());
+    assert_eq!(files_under(&ephemeral.path().join("cache")), Vec::new());
 
     let persistent = tempfile::tempdir().unwrap();
     write(persistent.path(), "telo.yaml", app.as_bytes());
     let output = telo(persistent.path(), &["check", "telo.yaml"]);
     assert_eq!(output.status.code(), Some(0), "{}{}", stdout(&output), stderr(&output));
-    let written = cached(persistent.path());
-    assert_eq!(written.len(), 1, "{written:?}");
-    assert!(written[0].ends_with("1.0.0/telo.yaml"), "{written:?}");
+    let cache = persistent.path().join("cache");
+    let digest = indexed(&cache, &format!("oci://{}/acme/lib@1.0.0", registry.host())).expect("the tag is indexed");
+    let written: Vec<PathBuf> = files_under(&cache).into_iter().map(|(file, _)| file).collect();
+    assert_eq!(written.len(), 2, "{written:?}");
+    assert!(written.contains(&copy_under(&cache, registry.host(), "acme/lib", &digest)), "{written:?}");
+
+    let warmed = files_under(&cache);
+    let output = telo(persistent.path(), &["check", "telo.yaml"]);
+    assert_eq!(output.status.code(), Some(0), "{}{}", stdout(&output), stderr(&output));
+    assert_eq!(files_under(&cache), warmed);
+}
+
+/// A tag the registry moved since its copy was cached is followed to what it reaches now
+/// for the check's verdict; nothing is removed, and the new copy and its index entry are
+/// written for the next one.
+#[test]
+fn follows_a_moved_tag_and_removes_nothing() {
+    let registry = support::TestRegistry::start(false);
+    let owner = "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n";
+    registry.publish("acme/lib", "1.0.0", owner, "", &[]);
+    let dir = tempfile::tempdir().unwrap();
+    let source = format!("oci://{}/acme/lib@1.0.0", registry.host());
+    write(dir.path(), "telo.yaml", format!("kind: Telo.Application\nmetadata:\n  name: App\nimports:\n  Lib: {source}\n").as_bytes());
+    let cache = dir.path().join("cache");
+
+    let first = telo(dir.path(), &["check", "telo.yaml"]);
+    assert_eq!(first.status.code(), Some(0), "{}{}", stdout(&first), stderr(&first));
+    let before = indexed(&cache, &source).expect("the tag is indexed");
+
+    registry.publish("acme/lib", "1.0.0", owner, "---\nkind: Telo.Definition\nmetadata: { name: Gadget }\ncapability: Telo.Servise\n", &[]);
+    let moved = telo(dir.path(), &["check", "-o", "json", "telo.yaml"]);
+    assert_eq!(moved.status.code(), Some(1), "{}", stderr(&moved));
+    assert_eq!(envelope(&moved)["diagnostics"][0]["code"], json!("CAPABILITY_UNKNOWN"));
+
+    let after = indexed(&cache, &source).expect("the tag is indexed");
+    assert_ne!(after, before);
+    assert!(copy_under(&cache, registry.host(), "acme/lib", &before).is_file());
+    assert!(copy_under(&cache, registry.host(), "acme/lib", &after).is_file());
+}
+
+/// Processes checking and running one application at once over one cache, with no lock
+/// between them, all succeed and leave no temporary behind.
+#[test]
+fn concurrent_checks_and_runs_share_one_cache() {
+    let registry = support::TestRegistry::start(false);
+    let library = registry
+        .publish(
+            "acme/lib",
+            "1.0.0",
+            "kind: Telo.Library\nmetadata:\n  name: Lib\n  version: 1.0.0\n",
+            "---\nkind: Telo.Definition\nmetadata:\n  name: Thing\n  description: !include-text NOTICE.txt\ncapability: Telo.Invocable\n",
+            &[support::Layer { role: "common", selector: None, files: vec![support::regular("NOTICE.txt", b"MIT\n")] }],
+        )
+        .pinned;
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "telo.yaml", format!("kind: Telo.Application\nmetadata:\n  name: App\nimports:\n  Lib: {library}\n").as_bytes());
+
+    let processes: Vec<_> = (0..8)
+        .map(|i| {
+            Command::new(env!("CARGO_BIN_EXE_telo"))
+                .current_dir(dir.path())
+                .env("NO_COLOR", "1")
+                .env("TELO_CACHE_DIR", dir.path().join("cache"))
+                .args(if i % 2 == 0 { ["check", "telo.yaml"] } else { ["run", "telo.yaml"] })
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .expect("telo starts")
+        })
+        .collect();
+    for process in processes {
+        let output = process.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{}{}", stdout(&output), stderr(&output));
+    }
+    let cache = dir.path().join("cache");
+    let temporaries: Vec<PathBuf> = files_under(&cache)
+        .into_iter()
+        .map(|(file, _)| file)
+        .filter(|file| {
+            let inside = file.strip_prefix(&cache).unwrap();
+            inside.components().any(|part| part.as_os_str().to_string_lossy().ends_with(".tmp"))
+        })
+        .collect();
+    assert_eq!(temporaries, Vec::<PathBuf>::new());
 }
 
 /// `analyzer/nodejs/tests/__fixtures__/dependency-verdicts/`, relative to the repo root.

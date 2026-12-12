@@ -1,0 +1,5 @@
+units:
+  sdk: Added
+body: "RuntimeRunOptions and RuntimeCheckOptions take isolation: none (default, the
+  caller's process) or process (an OS process of its own), the isolation member of
+  Runtime.Run and Runtime.Check."

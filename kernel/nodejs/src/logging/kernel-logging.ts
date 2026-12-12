@@ -6,6 +6,7 @@ import {
   type ErrorValue,
   type Logger,
   type ResourceRef,
+  type Clock,
 } from "@telorun/sdk";
 import { BOOTSTRAP_SINK_ID, createBootstrapWriter } from "./bootstrap-writer.js";
 import { ConsoleSink } from "./console-sink.js";
@@ -61,6 +62,8 @@ export class KernelLogging {
   };
 
   constructor(options: {
+    /** The kernel's clock, which the pipeline's windows and quiet periods run on. */
+    clock: Clock;
     env: Record<string, string | undefined>;
     stdout: NodeJS.WritableStream;
     stderr: NodeJS.WritableStream;
@@ -71,6 +74,7 @@ export class KernelLogging {
   }) {
     this.#streams = { env: options.env, stdout: options.stdout, stderr: options.stderr };
     this.pipeline = new LoggingPipeline({
+      clock: options.clock,
       fallbackStream: options.fallbackStream ?? {
         write: (chunk: string) => process.stderr.write(chunk),
       },

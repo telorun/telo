@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   blobDigest,
   dockerCredentials,
+  EgressDeniedError,
+  egressGuard,
   OciClient,
   OciDigestMismatchError,
   OciUnreachableError,
@@ -307,5 +309,48 @@ describe("dockerCredentials", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("OciClient schemes", () => {
+  const asking = (registry: string, request: OciClientOptions["request"], options: OciClientOptions = {}) =>
+    new OciClient(registry, "acme/tool", { credentials: async () => null, request, ...options });
+
+  it("asks a loopback registry over plain HTTP and any other over HTTPS", async () => {
+    const urls: string[] = [];
+    const request: OciClientOptions["request"] = async (url) => {
+      urls.push(url);
+      return new Response("{}");
+    };
+    await asking("localhost:5000", request).pullManifest("1");
+    await asking("10.0.0.1:5000", request).pullManifest("1");
+    expect(urls).toEqual([
+      "http://localhost:5000/v2/acme/tool/manifests/1",
+      "https://10.0.0.1:5000/v2/acme/tool/manifests/1",
+    ]);
+  });
+
+  it("refuses a loopback registry under TELO_EGRESS=public-only before asking it", async () => {
+    let asked = false;
+    const egress = egressGuard(() => ({ TELO_EGRESS: "public-only" }));
+    const oci = asking("localhost:5000", async () => ((asked = true), new Response("{}")), { egress });
+    await expect(oci.pullManifest("1")).rejects.toBeInstanceOf(EgressDeniedError);
+    expect(asked).toBe(false);
+  });
+
+  it("follows a redirect to HTTPS or to a loopback host and refuses one to plain HTTP elsewhere", async () => {
+    const urls: string[] = [];
+    const moved = (to: string): OciClientOptions["request"] => async (url) => {
+      urls.push(url);
+      return urls.length === 1 ? new Response(null, { status: 307, headers: { location: to } }) : new Response("{}");
+    };
+    await asking("ghcr.io", moved("http://127.0.0.1:9000/blob")).pullManifest("1");
+    expect(urls).toEqual(["https://ghcr.io/v2/acme/tool/manifests/1", "http://127.0.0.1:9000/blob"]);
+
+    urls.length = 0;
+    await expect(asking("ghcr.io", moved("http://storage.example/blob")).pullManifest("1")).rejects.toThrow(
+      /redirected to http:\/\/storage\.example\/blob, which is not HTTPS/,
+    );
+    expect(urls).toHaveLength(1);
   });
 });

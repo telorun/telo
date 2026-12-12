@@ -340,6 +340,9 @@ async function installOne(inputPath: string, run: InstallRun): Promise<boolean> 
   const controllerLoader = new ControllerLoader({
     entryUrl,
     installRoot: path.join(cacheRoot, "npm"),
+    // A published bundle is imported from a linked entry under the cache root,
+    // which this warms for the run.
+    cacheRoot,
   });
   const started = Date.now();
   // `job.baseUri` is the declaring module's canonical source — the exact key

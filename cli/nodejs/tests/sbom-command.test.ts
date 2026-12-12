@@ -5,9 +5,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { startInMemoryRegistry, type InMemoryRegistry } from "@telorun/oci-client/in-memory-registry";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { injectLayerIndex } from "../../../kernel/nodejs/src/bundle/files-integrity.js";
-import { mockRegistry } from "../../../kernel/nodejs/tests/mock-oci-registry.js";
 import { ModulePayloadBuilder } from "../src/bundle/module-payload.js";
 import { encodeTrailer } from "../src/package/app-trailer.js";
 import { buildAppPayload } from "../src/package/build-app-payload.js";
@@ -16,22 +16,25 @@ import { sbom } from "../src/commands/sbom.js";
 import { Output, installOutput } from "../src/output.js";
 import yargs from "yargs";
 
-const HOST = "reg.test";
+/** The registry's `host:port`, known once it is started. */
+let HOST = "";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 
 let workdir: string;
-let reg: ReturnType<typeof mockRegistry>;
+let reg: InMemoryRegistry;
 
-beforeAll(() => {
+/** The blobs a GET was served, in order. */
+const blobPulls = () =>
+  reg.requests.filter((r) => r.method === "GET" && r.path.includes("/blobs/")).map((r) => r.path.split("/").pop()!);
+
+beforeAll(async () => {
   workdir = fs.mkdtempSync(path.join(os.tmpdir(), "telo-sbom-command-"));
-  process.env.DOCKER_CONFIG = "/nonexistent/telo-oci-test";
-  reg = mockRegistry();
-  vi.spyOn(globalThis, "fetch").mockImplementation(reg.impl);
+  reg = await startInMemoryRegistry();
+  HOST = reg.host;
 });
 
-afterAll(() => {
-  vi.restoreAllMocks();
-  delete process.env.DOCKER_CONFIG;
+afterAll(async () => {
+  await reg.close();
   fs.rmSync(workdir, { recursive: true, force: true });
 });
 
@@ -302,10 +305,10 @@ describe("sqlite, local and published", () => {
     };
     const local = await run(path.join(REPO_ROOT, "modules/sqlite"));
     expect(local.exit).toBe(0);
-    const pullsBefore = reg.blobPulls().length;
+    const pullsBefore = blobPulls().length;
     const remote = await run(published.ref);
     expect(remote.exit).toBe(0);
-    expect(reg.blobPulls().slice(pullsBefore).filter((blob) => published.blobs.includes(blob))).toEqual([published.sbomBlob]);
+    expect(blobPulls().slice(pullsBefore).filter((blob) => published.blobs.includes(blob))).toEqual([published.sbomBlob]);
 
     const strip = (text: string, ref: string) => {
       const document = JSON.parse(text) as BillOfMaterials;
@@ -386,7 +389,7 @@ describe("a packaged executable", () => {
     const executable = path.join(workdir, "brochure");
     fs.writeFileSync(executable, Buffer.concat([Buffer.alloc(64, 1), payload, encodeTrailer(payload)]));
     process.env.TELO_APP_DIR = path.join(workdir, "apps-root");
-    reg.offline();
+    await reg.close();
     try {
       const read = await runSbom(executable);
       expect(read.exit).toBe(0);

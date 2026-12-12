@@ -1,4 +1,4 @@
-import { ERR_INVOKE_CANCELLED, InvokeError, createCancellationSource } from "@telorun/sdk";
+import { ERR_INVOKE_CANCELLED, InvokeError, createCancellationSource, ManualClock } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { provider, runAgents, type CallPlan } from "./scripted-agents.js";
 
@@ -6,7 +6,7 @@ const replyWithBlock: CallPlan[] = [{ answer: "```telo-edit path=a\nx\n```\n" },
 
 describe("a text call cancelled mid-call", () => {
   it("ends both agents with the cancellation, even under feedback", async () => {
-    let source = createCancellationSource();
+    let source = createCancellationSource(new ManualClock(0));
     const tool = provider(
       (_, invokeCtx) =>
         new Promise((_, reject) => {
@@ -36,7 +36,7 @@ describe("a text call cancelled mid-call", () => {
         invokeCtx: source.context,
       });
     const { buffered } = await run();
-    source = createCancellationSource();
+    source = createCancellationSource(new ManualClock(0));
     const { streamed } = await run();
     expect(buffered.error).toMatchObject({ code: ERR_INVOKE_CANCELLED });
     expect(streamed.error).toMatchObject({ code: ERR_INVOKE_CANCELLED });

@@ -16,6 +16,8 @@ requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.123.0" }
     reason: "Before 0.123.0 the child-manifest seam drops the `variables:` / `secrets:` / `ports:` and `needs:` supplied by name, so the child boots on its defaults and reads its needs from its own environment, with no error; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
+  - requires: { telo: ">=unreleased" }
+    reason: An older runtime ignores isolation and runs the child application in this process.
 imports: { Channel: { source: ../channel, reexport: true } }
 exports: { kinds: [Instance] }
 ---
@@ -107,6 +109,15 @@ schema:
         `false` and orders itself on what it reads instead.
       type: boolean
       default: true
+      x-telo-eval: compile
+    isolation:
+      title: Isolation
+      description: >-
+        Where the child runs: none, in this application's process as a kernel of its own;
+        process, in an operating-system process of its own, so a child that hangs its
+        thread, runs out of memory or crashes ends alone.
+      $ref: "telo://manifest#/$defs/RuntimeIsolation"
+      default: none
       x-telo-eval: compile
     ports:
       title: Ports

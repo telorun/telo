@@ -1,0 +1,5 @@
+units:
+  kernel: Added
+body: An oci:// ref naming a loopback registry (localhost, a name under .localhost,
+  127.0.0.0/8, [::1]) is read and published over plain HTTP; any other registry is still
+  asked over HTTPS, and TELO_EGRESS=public-only still refuses a loopback one.

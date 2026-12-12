@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::content_digest::blob_digest;
 use crate::docker_credentials::DockerCredential;
-use crate::oci_endpoint::{is_loopback_host, percent_encode, OciEndpoint};
+use crate::oci_endpoint::{percent_encode, OciEndpoint};
 use crate::oci_error::{classified, oci_error, OciError, OciFailure, RegistryRead};
 use crate::registry_challenge::{parse_registry_challenge, RegistryChallenge};
 
@@ -214,11 +214,6 @@ impl Registry {
 
     fn pull_scope(&self) -> String {
         format!("repository:{}:pull", self.endpoint.repository(&self.repository))
-    }
-
-    /// Whether a redirect may lead to plain HTTP on any host.
-    fn plain_http_allowed(&self) -> bool {
-        !self.direct && self.endpoint.origin.starts_with("http://")
     }
 
     fn authorizations(&self) -> MutexGuard<'_, HashMap<String, String>> {
@@ -645,12 +640,7 @@ impl<'a> Exchange<'a> {
 impl Asking {
     fn redirected(&mut self, registry: &Registry, next: String) -> Result<(), OciError> {
         let (what, from) = (self.request.what, &self.from);
-        let (scheme, rest) = next.split_once("://").unwrap_or(("", next.as_str()));
-        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-        let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
-        let plain_http =
-            scheme.eq_ignore_ascii_case("http") && (registry.plain_http_allowed() || is_loopback_host(host));
-        if !scheme.eq_ignore_ascii_case("https") && !plain_http {
+        if !registry.endpoint.permits_redirect(&registry.registry, &next) {
             return Err(oci_error(format!(
                 "{what} {from} was redirected to {next}, which is not HTTPS. A registry hop may use plain \
                  HTTP only on a loopback host, so it is not followed."

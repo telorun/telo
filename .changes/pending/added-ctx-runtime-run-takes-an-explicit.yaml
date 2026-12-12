@@ -1,0 +1,8 @@
+units:
+  sdk: Added
+  kernel: Added
+body: ctx.runtime.run takes an explicit traceParent (a W3C carrier); omitted, the child
+  continues the span current where run is called. A Telo.Service starting a child from
+  run() passes the carrier of the context run() received, since its run has no ambient
+  span. Runtime.Run carries it as a top-level optional traceParent member, and a kernel
+  starting a child process always writes the one it resolved.

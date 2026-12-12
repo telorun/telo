@@ -19,7 +19,6 @@ import { NOOP_LOGGER, type Logger } from "@telorun/sdk";
 import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { withDirectoryLock } from "../directory-lock.js";
 import { assertPublicEgress } from "../transports/egress-guard.js";
 import { processSourceMirror, type SourceMirror } from "./source-mirror.js";
 import { checkStagedEntry, type StagedEntryState } from "./staged-entry.js";
@@ -44,12 +43,12 @@ export class ArchiveFetchError extends Error {}
 
 /** The archive was obtained and does not hold the file its entry declares: the
  *  member is absent or ambiguous, the archive does not read, or the bytes or
- *  execute bit differ from the pin. Any other staging failure — a lock that
- *  could not be taken, a write that failed — is neither this nor a fetch error. */
+ *  execute bit differ from the pin. Any other staging failure — a write that
+ *  failed — is neither this nor a fetch error. */
 export class ArchiveContentError extends Error {}
 
 /** A staging failure as the clause after "the file is staged by source 'x'",
- *  saying which kind it was, so a lock or a write is never read as a bad pin. */
+ *  saying which kind it was, so a failed write is never read as a bad pin. */
 export function describeStagingFailure(err: unknown): string {
   const detail = err instanceof Error ? err.message : String(err);
   if (err instanceof ArchiveFetchError) return `and its archive could not be fetched: ${detail}`;
@@ -106,7 +105,8 @@ export function createArchiveReader(
   const sourceMirror = options.sourceMirror ?? processSourceMirror;
   type Held = { entries: Promise<BundleEntry[]>; resolved: boolean; timer?: NodeJS.Timeout };
   const cache = new Map<string, Held>();
-  // The idle clock runs only once the archive is decoded, never during a fetch.
+  // The idle clock runs only once the archive is decoded, never during a fetch. Real time:
+  // it frees the host's memory, not application time.
   const arm = (key: string, held: Held): void => {
     const idleReleaseMs = options.idleReleaseMs;
     if (idleReleaseMs === undefined || !held.resolved) return;
@@ -200,6 +200,7 @@ async function fetchArchive(
       if (attempt === attempts) {
         throw new ArchiveFetchError(`${err.message} (${attempts} attempts)`, { cause: err });
       }
+      // Real time: a backoff against the archive's origin, judged by its clock.
       await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt - 1]));
     }
   }
@@ -214,6 +215,7 @@ async function fetchArchiveOnce(
 ): Promise<Buffer> {
   const asked = mirror ? `${url} through the source mirror ${mirror.base}` : url;
   const tooLarge = () => new ArchiveFetchError(`the archive ${asked} is larger than the ${maxBytes}-byte limit`);
+  // Real time: a bound on a fetch, judged against the origin's clock.
   const signal = AbortSignal.timeout(timeoutMs);
   // Redirects are followed here rather than by fetch, so each location is vetted
   // before any request goes to it: a redirect may not take the request somewhere
@@ -412,9 +414,12 @@ export interface StagingOptions {
  * creating the links on the way.
  *
  * An unpinned entry is returned as it is, never staged: nothing could verify what
- * a fetch returned. Concurrent callers, in this process or another, serialize per
- * archive URL, and each re-checks before fetching, so an archive is fetched once
- * while entries from different archives stage side by side.
+ * a fetch returned. No process locks the module directory: a file is fetched,
+ * checked against its pin under a name of this process's own and renamed into
+ * place, so a reader sees the old file or the staged one and never a partial
+ * write, and two processes staging one file at once each write the same bytes.
+ * Within a process one staging per file runs at a time, and the archive reader
+ * fetches an archive once.
  */
 export async function ensureStagedEntry(
   dir: string,
@@ -444,24 +449,27 @@ export async function ensureStagedEntry(
   const archives = options.archives ?? createArchiveReader();
   const log = options.log ?? NOOP_LOGGER;
 
-  // Under the module's own `.telo/`, which every checkout ignores, so a lock left
-  // by a killed process never shows up as a change to the module.
-  const lock = path.join(dir, ".telo", "cache", "staging", createHash("sha256").update(url).digest("hex").slice(0, 16));
-  await withDirectoryLock(
-    lock,
-    "staged file",
-    async () => {
-      if ((await checkStagedEntry(dir, source, file)).state !== "match") {
-        log.info(`staging '${file.path}' of the module at ${dir} from ${url}`, {
-          "telo.staging.module": dir,
-          "telo.staging.entry": file.path,
-          "telo.staging.url": url,
-        });
-        await stageFileEntry(dir, source, file, archives);
-      }
-      for (const link of links.reverse()) stageLinkEntry(dir, link);
-    },
-    log,
-  );
+  await singleFlight(path.resolve(dir, file.path), async () => {
+    if ((await checkStagedEntry(dir, source, file)).state === "match") return;
+    log.info(`staging '${file.path}' of the module at ${dir} from ${url}`, {
+      "telo.staging.module": dir,
+      "telo.staging.entry": file.path,
+      "telo.staging.url": url,
+    });
+    await stageFileEntry(dir, source, file, archives);
+  });
+  for (const link of links.reverse()) stageLinkEntry(dir, link);
   return { state: "match" };
+}
+
+/** Stagings of one file in flight in this process, by its absolute path: they
+ *  share one staging rather than each writing the file. */
+const stagingsInFlight = new Map<string, Promise<void>>();
+
+function singleFlight(key: string, work: () => Promise<void>): Promise<void> {
+  const pending = stagingsInFlight.get(key);
+  if (pending) return pending;
+  const started = work().finally(() => stagingsInFlight.delete(key));
+  stagingsInFlight.set(key, started);
+  return started;
 }

@@ -11,12 +11,13 @@ import {
   resolveEntryDir,
   writeManifestCache,
 } from "../src/manifest-sources/local-manifest-cache-source.js";
-import {
-  computeAnalysisSignature,
-  readAnalysisStamp,
-  writeAnalysisStamp,
-} from "../src/manifest-sources/analysis-stamp.js";
+import { computeAnalysisSignature } from "../src/manifest-sources/analysis-stamp.js";
 import { LocalFileSource } from "../src/manifest-sources/local-file-source.js";
+import {
+  contentDigest,
+  readOriginDigests,
+  writeOriginDigests,
+} from "../src/manifest-sources/origin-digests.js";
 
 let workdir: string;
 
@@ -39,15 +40,58 @@ const ENTRY_DIR = "/srv/app";
  *  in the tail, so the readable single-string form survives. */
 const cachePath = (relative: string) => path.join(ENTRY_DIR, ".telo/cache/manifests", relative);
 
+const DIGEST = `sha256:${"ab".repeat(32)}`;
+const DIGEST_DIR = DIGEST.replace(":", "-");
+
+/** Cache `text` as `host/repo@tag` reached `DIGEST`: the copy under the
+ *  digest, then the tag's index entry, as `writeManifestCache` writes them. */
+async function cacheTag(manifestsDir: string, repo: string, tag: string, text: string): Promise<string> {
+  const dir = path.join(manifestsDir, "oci/ghcr.io", repo, DIGEST_DIR);
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, "telo.yaml"), text);
+  await writeOriginDigests(manifestsDir, new Map([[`oci://ghcr.io/${repo}@${tag}`, DIGEST]]));
+  return dir;
+}
+
+/** Cache `text` as the manifest `url` serves: the copy under the digest of its
+ *  bytes, then the URL's index entry, as `writeManifestCache` writes them. */
+async function cacheUrl(manifestsDir: string, url: string, text: string): Promise<string> {
+  const file = cachePathForCanonical(url, "", manifestsDir, text)!;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, text);
+  await writeOriginDigests(manifestsDir, new Map([[url, contentDigest(text)]]));
+  return file;
+}
+
+const hexOf = (text: string) => contentDigest(text).replace(":", "-");
+
 describe("cachePathForCanonical", () => {
-  it("maps an oci ref into the oci/host/repo/version layout", () => {
-    const result = cachePathForCanonical("oci://ghcr.io/telorun/type@1.0.5", ENTRY_DIR);
-    expect(result).toBe(cachePath("oci/ghcr.io/telorun/type/1.0.5/telo.yaml"));
+  it("maps an oci digest ref into the oci/host/repo/sha256-<hex> layout", () => {
+    const result = cachePathForCanonical(`oci://ghcr.io/telorun/type@${DIGEST}`, ENTRY_DIR);
+    expect(result).toBe(cachePath(`oci/ghcr.io/telorun/type/${DIGEST_DIR}/telo.yaml`));
   });
 
-  it("maps an arbitrary HTTP URL under the url subtree", () => {
-    const result = cachePathForCanonical("https://example.com/lib/v1/telo.yaml", ENTRY_DIR);
-    expect(result).toBe(cachePath("url/example.com/lib/v1/telo.yaml"));
+  it("files an oci tag under the digest its index entry names, and places none while the tag is unknown", async () => {
+    const manifests = path.join(workdir, "manifests");
+    expect(cachePathForCanonical("oci://ghcr.io/telorun/type@1.0.5", "", manifests)).toBeNull();
+    await writeOriginDigests(manifests, new Map([["oci://ghcr.io/telorun/type@1.0.5", DIGEST]]));
+    expect(cachePathForCanonical("oci://ghcr.io/telorun/type@1.0.5", "", manifests)).toBe(
+      path.join(manifests, `oci/ghcr.io/telorun/type/${DIGEST_DIR}/telo.yaml`),
+    );
+  });
+
+  it("files an HTTP URL under the digest of its bytes, the one its pin states, or the one its index entry names", async () => {
+    const text = "kind: Telo.Library\n";
+    const url = "https://example.com/lib/v1/telo.yaml";
+    const copy = `url/example.com/lib/v1/${hexOf(text)}/telo.yaml`;
+    expect(cachePathForCanonical(url, ENTRY_DIR, undefined, text)).toBe(cachePath(copy));
+    const pin = `sha256-${Buffer.from(contentDigest(text).slice("sha256:".length), "hex").toString("base64url")}`;
+    expect(cachePathForCanonical(`${url}#${pin}`, ENTRY_DIR)).toBe(cachePath(copy));
+
+    const manifests = path.join(workdir, "manifests");
+    expect(cachePathForCanonical(url, "", manifests)).toBeNull();
+    await writeOriginDigests(manifests, new Map([[url, contentDigest(text)]]));
+    expect(cachePathForCanonical(url, "", manifests)).toBe(path.join(manifests, copy));
   });
 
   it("returns null for file:// sources (already on disk)", () => {
@@ -60,13 +104,23 @@ describe("cachePathForCanonical", () => {
 });
 
 describe("LocalManifestCacheSource.supports", () => {
-  it("matches an oci ref when the on-disk file exists", async () => {
-    const cacheRoot = path.join(workdir, ".telo/cache/manifests/oci/ghcr.io/telorun/type/1.0.5");
-    await fs.mkdir(cacheRoot, { recursive: true });
-    await fs.writeFile(path.join(cacheRoot, "telo.yaml"), "kind: Telo.Library\n");
+  it("matches an oci tag when its index entry names a cached copy", async () => {
+    await cacheTag(path.join(workdir, ".telo/cache/manifests"), "telorun/type", "1.0.5", "kind: Telo.Library\n");
 
     const source = new LocalManifestCacheSource(workdir);
     expect(source.supports("oci://ghcr.io/telorun/type@1.0.5")).toBe(true);
+  });
+
+  it("misses a tag whose index entry names no cached copy, and one the index does not name", async () => {
+    const manifests = path.join(workdir, ".telo/cache/manifests");
+    await writeOriginDigests(manifests, new Map([["oci://ghcr.io/telorun/type@1.0.5", DIGEST]]));
+    const unindexed = path.join(manifests, "oci/ghcr.io/telorun/type/1.0.6");
+    await fs.mkdir(unindexed, { recursive: true });
+    await fs.writeFile(path.join(unindexed, "telo.yaml"), "kind: Telo.Library\n");
+
+    const source = new LocalManifestCacheSource(workdir);
+    expect(source.supports("oci://ghcr.io/telorun/type@1.0.5")).toBe(false);
+    expect(source.supports("oci://ghcr.io/telorun/type@1.0.6")).toBe(false);
   });
 
   it("returns false when the ref has no on-disk file (miss falls through)", () => {
@@ -74,10 +128,8 @@ describe("LocalManifestCacheSource.supports", () => {
     expect(source.supports("oci://ghcr.io/telorun/type@1.0.5")).toBe(false);
   });
 
-  it("matches an HTTP URL when the on-disk file exists", async () => {
-    const cacheRoot = path.join(workdir, ".telo/cache/manifests/url/example.com/lib");
-    await fs.mkdir(cacheRoot, { recursive: true });
-    await fs.writeFile(path.join(cacheRoot, "telo.yaml"), "kind: Telo.Library\n");
+  it("matches an HTTP URL when its index entry names a cached copy", async () => {
+    await cacheUrl(path.join(workdir, ".telo/cache/manifests"), "https://example.com/lib/telo.yaml", "kind: Telo.Library\n");
 
     const source = new LocalManifestCacheSource(workdir);
     expect(source.supports("https://example.com/lib")).toBe(true);
@@ -105,10 +157,11 @@ describe("LocalManifestCacheSource.supports", () => {
     // .yaml segment is itself a directory. existsSync would say true here; we need
     // a stricter regular-file check so reads don't blow up with EISDIR and the
     // chain still falls through to the network source.
-    await fs.mkdir(
-      path.join(workdir, ".telo/cache/manifests/oci/ghcr.io/telorun/foo/1.0.0/telo.yaml"),
-      { recursive: true },
-    );
+    const manifests = path.join(workdir, ".telo/cache/manifests");
+    await fs.mkdir(path.join(manifests, "oci/ghcr.io/telorun/foo", DIGEST_DIR, "telo.yaml"), {
+      recursive: true,
+    });
+    await writeOriginDigests(manifests, new Map([["oci://ghcr.io/telorun/foo@1.0.0", DIGEST]]));
 
     const source = new LocalManifestCacheSource(workdir);
     expect(source.supports("oci://ghcr.io/telorun/foo@1.0.0")).toBe(false);
@@ -122,18 +175,15 @@ describe("LocalManifestCacheSource.supports", () => {
 });
 
 describe("LocalManifestCacheSource.read", () => {
-  it("returns the cached text and a file:// canonical source", async () => {
-    const cacheRoot = path.join(workdir, ".telo/cache/manifests/oci/ghcr.io/telorun/run/0.2.4");
-    await fs.mkdir(cacheRoot, { recursive: true });
+  it("serves a tag from the copy under the digest its index entry names", async () => {
     const expected = "kind: Telo.Library\nmetadata:\n  name: run\n";
-    await fs.writeFile(path.join(cacheRoot, "telo.yaml"), expected);
+    const dir = await cacheTag(path.join(workdir, ".telo/cache/manifests"), "telorun/run", "0.2.4", expected);
 
     const source = new LocalManifestCacheSource(workdir);
     const { text, source: canonical } = await source.read("oci://ghcr.io/telorun/run@0.2.4");
 
     expect(text).toBe(expected);
-    expect(canonical.startsWith("file://")).toBe(true);
-    expect(canonical.endsWith("/oci/ghcr.io/telorun/run/0.2.4/telo.yaml")).toBe(true);
+    expect(canonical).toBe(pathToFileURL(path.join(dir, "telo.yaml")).href);
   });
 
   it("serves a nested module from the mirror of its artifact's manifest layer, a directory meaning its telo.yaml", async () => {
@@ -157,7 +207,7 @@ describe("writeManifestCache", () => {
     // Build a fake graph with an OCI-served import and an HTTP-served import,
     // plus the root entry which must be skipped.
     const rootSource = "file:///tmp/root/telo.yaml";
-    const ociTarget = "oci://ghcr.io/telorun/type@1.0.5";
+    const ociTarget = `oci://ghcr.io/telorun/type@${DIGEST}`;
     const httpTarget = "https://example.com/lib/telo.yaml";
 
     const fakeGraph: any = {
@@ -177,20 +227,21 @@ describe("writeManifestCache", () => {
     expect(written.length).toBe(2);
     const ociFile = path.join(
       workdir,
-      ".telo/cache/manifests/oci/ghcr.io/telorun/type/1.0.5/telo.yaml",
+      `.telo/cache/manifests/oci/ghcr.io/telorun/type/${DIGEST_DIR}/telo.yaml`,
     );
-    const httpFile = path.join(workdir, ".telo/cache/manifests/url/example.com/lib/telo.yaml");
+    const httpFile = path.join(workdir, `.telo/cache/manifests/url/example.com/lib/${hexOf("http-text")}/telo.yaml`);
     expect(await fs.readFile(ociFile, "utf-8")).toBe("oci-text");
     expect(await fs.readFile(httpFile, "utf-8")).toBe("http-text");
 
     // The entry itself must not be cached — it already lives on disk.
     const entryCache = path.join(workdir, ".telo/cache/manifests");
     const entries = await fs.readdir(entryCache);
-    expect(entries.sort()).toEqual(["oci", "url"]);
+    expect(entries.sort()).toEqual(["index", "oci", "url"]);
+    expect(await readOriginDigests(entryCache)).toEqual(new Map([[httpTarget, contentDigest("http-text")]]));
   });
 
   it("keeps a registry entry's own manifest with its closure, and rewrites no copy that already holds the bytes", async () => {
-    const rootSource = "oci://ghcr.io/acme/app@1.0.0";
+    const rootSource = `oci://ghcr.io/acme/app@${DIGEST}`;
     const fakeGraph: any = {
       rootSource,
       entry: null,
@@ -201,7 +252,7 @@ describe("writeManifestCache", () => {
 
     const written = await writeManifestCache(fakeGraph, "", path.join(workdir, "manifests"));
     expect(written.length).toBe(1);
-    const file = path.join(workdir, "manifests/oci/ghcr.io/acme/app/1.0.0/telo.yaml");
+    const file = path.join(workdir, `manifests/oci/ghcr.io/acme/app/${DIGEST_DIR}/telo.yaml`);
     expect(await fs.readFile(file, "utf-8")).toBe("app-text");
 
     // A cache on a read-only filesystem is read, never written.
@@ -212,6 +263,27 @@ describe("writeManifestCache", () => {
     } finally {
       await fs.chmod(path.dirname(file), 0o755);
     }
+  });
+
+  it("refuses a tag no read in this process resolved, writing no index entry", async () => {
+    const rootSource = "file:///tmp/root/telo.yaml";
+    const tagged = "oci://ghcr.io/acme/unread@1.0.0";
+    const fakeGraph: any = {
+      rootSource,
+      entry: null,
+      modules: new Map<string, any>([
+        [rootSource, { owner: { source: rootSource, text: "" }, partials: [] }],
+        [tagged, { owner: { source: tagged, text: "lib-text" }, partials: [] }],
+      ]),
+      importEdges: new Map(),
+      errors: [],
+    };
+    const manifests = path.join(workdir, "manifests");
+
+    await expect(writeManifestCache(fakeGraph, "", manifests)).rejects.toThrow(
+      `Cannot cache ${tagged}: no read of it in this process recorded which artifact the tag reached.`,
+    );
+    expect(await readOriginDigests(manifests)).toEqual(new Map());
   });
 
   it("dedupes when the same source is reachable through multiple paths", async () => {
@@ -232,20 +304,12 @@ describe("writeManifestCache", () => {
     expect(written.length).toBe(1);
   });
 
-  it("overwrites existing cache entries with freshly fetched bytes (refresh on re-install)", async () => {
-    // Seed a stale cache entry, then run writeManifestCache with a graph whose
-    // canonical sources are the network URLs (as they would be when the
-    // install-time Loader skips the cache source and fetches directly). The
-    // on-disk bytes must be the freshly fetched ones, not whatever was there.
-    const cacheFile = path.join(
-      workdir,
-      ".telo/cache/manifests/url/example.com/foo/1.0.0/telo.yaml",
-    );
-    await fs.mkdir(path.dirname(cacheFile), { recursive: true });
-    await fs.writeFile(cacheFile, "stale-bytes");
+  it("files freshly fetched bytes as a new copy, repoints the URL's index entry and leaves the old copy as it was", async () => {
+    const manifests = path.join(workdir, ".telo/cache/manifests");
+    const target = "https://example.com/foo/1.0.0/telo.yaml";
+    const old = await cacheUrl(manifests, target, "stale-bytes");
 
     const rootSource = "file:///tmp/root/telo.yaml";
-    const target = "https://example.com/foo/1.0.0/telo.yaml";
     const fakeGraph: any = {
       rootSource,
       entry: null,
@@ -258,7 +322,10 @@ describe("writeManifestCache", () => {
     };
 
     await writeManifestCache(fakeGraph, workdir);
-    expect(await fs.readFile(cacheFile, "utf-8")).toBe("fresh-bytes");
+    const fresh = path.join(manifests, `url/example.com/foo/1.0.0/${hexOf("fresh-bytes")}/telo.yaml`);
+    expect(await fs.readFile(fresh, "utf-8")).toBe("fresh-bytes");
+    expect(await fs.readFile(old, "utf-8")).toBe("stale-bytes");
+    expect((await readOriginDigests(manifests)).get(target)).toBe(contentDigest("fresh-bytes"));
   });
 
   it("persists partials alongside their owner", async () => {
@@ -286,19 +353,46 @@ describe("writeManifestCache", () => {
 
     const partialPath = path.join(
       workdir,
-      ".telo/cache/manifests/url/example.com/foo/1.0.0/sub.yaml",
+      `.telo/cache/manifests/url/example.com/foo/1.0.0/${hexOf("owner-text")}/sub.yaml`,
     );
     expect(await fs.readFile(partialPath, "utf-8")).toBe("partial-text");
+    // A partial is reached through its owner's copy, never through an index entry.
+    expect([...(await readOriginDigests(path.join(workdir, ".telo/cache/manifests"))).keys()]).toEqual([ownerSource]);
+  });
+
+  it("refuses a partial outside its owner's directory, which no copy of the module can hold", async () => {
+    const rootSource = "file:///tmp/root/telo.yaml";
+    const ownerSource = "https://example.com/foo/1.0.0/telo.yaml";
+    const partialSource = "https://example.com/foo/shared.yaml";
+    const fakeGraph: any = {
+      rootSource,
+      entry: null,
+      modules: new Map<string, any>([
+        [rootSource, { owner: { source: rootSource, text: "" }, partials: [] }],
+        [
+          ownerSource,
+          {
+            owner: { source: ownerSource, requestedUrl: ownerSource, text: "owner-text" },
+            partials: [{ source: partialSource, requestedUrl: partialSource, text: "partial-text" }],
+          },
+        ],
+      ]),
+      importEdges: new Map(),
+      errors: [],
+    };
+
+    await expect(writeManifestCache(fakeGraph, workdir)).rejects.toThrow(
+      `Cannot cache ${partialSource}: it lies outside the directory of ${ownerSource}, so the copy of the module cannot hold it beside its manifest.`,
+    );
   });
 });
 
 describe("Loader picks the cache source over HttpSource on hit", () => {
   it("serves an HTTP import from disk and never touches the network", async () => {
     // Seed the cache directly.
-    const libDir = path.join(workdir, ".telo/cache/manifests/url/example.invalid/foo/1.0.0");
-    await fs.mkdir(libDir, { recursive: true });
-    await fs.writeFile(
-      path.join(libDir, "telo.yaml"),
+    await cacheUrl(
+      path.join(workdir, ".telo/cache/manifests"),
+      "https://example.invalid/foo/1.0.0/telo.yaml",
       ["kind: Telo.Library", "metadata:", "  name: foo", "  version: 1.0.0", ""].join("\n"),
     );
 
@@ -368,43 +462,45 @@ describe("path traversal guard", () => {
     expect(cachePathForCanonical("foo/../../escape@1.0.0", ENTRY_DIR)).toBeNull();
   });
 
-  it("rejects an oci ref whose repo segments would escape the cache root", () => {
-    expect(cachePathForCanonical("oci://ghcr.io/foo/../../escape@1.0.0", ENTRY_DIR)).toBeNull();
+  it("keeps an oci ref whose repo segments are `..` inside the cache root, each segment encoded", () => {
+    expect(cachePathForCanonical(`oci://ghcr.io/foo/../../escape@${DIGEST}`, ENTRY_DIR)).toBe(
+      cachePath(`oci/ghcr.io/foo/%2E%2E/%2E%2E/escape/${DIGEST_DIR}/telo.yaml`),
+    );
   });
 
   it("URL parser canonicalizes .. in HTTP pathnames so they cannot escape", () => {
     // `new URL()` collapses `..` segments, so a malformed import like this is
     // already neutered before our mapping sees it: pathname becomes
     // `/escape/telo.yaml`, which lands inside the url subtree.
-    const result = cachePathForCanonical("https://example.com/../../escape/telo.yaml", ENTRY_DIR);
-    expect(result).toBe(cachePath("url/example.com/escape/telo.yaml"));
+    const result = cachePathForCanonical("https://example.com/../../escape/telo.yaml", ENTRY_DIR, undefined, "x");
+    expect(result).toBe(cachePath(`url/example.com/escape/${hexOf("x")}/telo.yaml`));
   });
 
   it("supports() returns false on a traversal attempt even when a file exists at the escaped path", async () => {
     // Plant a file *outside* the cache root that the bad ref would target.
-    const outside = path.join(workdir, "escape", "1.0.0");
+    const outside = path.join(workdir, "escape", DIGEST_DIR);
     await fs.mkdir(outside, { recursive: true });
     await fs.writeFile(path.join(outside, "telo.yaml"), "kind: Telo.Library\n");
 
     // The cache root is workdir/.telo/cache/manifests — so the ref below would
-    // otherwise resolve to <workdir>/escape/1.0.0/telo.yaml (above).
+    // otherwise resolve to <workdir>/escape/<digest>/telo.yaml (above).
     const source = new LocalManifestCacheSource(workdir);
-    expect(source.supports("oci://ghcr.io/foo/../../../../escape@1.0.0")).toBe(false);
+    expect(source.supports(`oci://ghcr.io/foo/../../../../escape@${DIGEST}`)).toBe(false);
   });
 });
 
 describe("query-string disambiguation", () => {
   it("writes distinct cache paths for URLs that differ only in query string", () => {
-    const a = cachePathForCanonical("https://example.com/lib/telo.yaml?a=1", ENTRY_DIR);
-    const b = cachePathForCanonical("https://example.com/lib/telo.yaml?a=2", ENTRY_DIR);
+    const a = cachePathForCanonical("https://example.com/lib/telo.yaml?a=1", ENTRY_DIR, undefined, "x");
+    const b = cachePathForCanonical("https://example.com/lib/telo.yaml?a=2", ENTRY_DIR, undefined, "x");
     expect(a).not.toBeNull();
     expect(b).not.toBeNull();
     expect(a).not.toBe(b);
   });
 
   it("writes a distinct path for a fragment", () => {
-    const a = cachePathForCanonical("https://example.com/lib/telo.yaml", ENTRY_DIR);
-    const b = cachePathForCanonical("https://example.com/lib/telo.yaml#frag", ENTRY_DIR);
+    const a = cachePathForCanonical("https://example.com/lib/telo.yaml", ENTRY_DIR, undefined, "x");
+    const b = cachePathForCanonical("https://example.com/lib/telo.yaml#frag", ENTRY_DIR, undefined, "x");
     expect(a).not.toBeNull();
     expect(b).not.toBeNull();
     expect(a).not.toBe(b);
@@ -412,10 +508,7 @@ describe("query-string disambiguation", () => {
 
   it("reader and writer agree on the disambiguated path for the same query string", async () => {
     const url = "https://example.com/lib/telo.yaml?a=1";
-    const writePath = cachePathForCanonical(url, workdir);
-    expect(writePath).not.toBeNull();
-    await fs.mkdir(path.dirname(writePath!), { recursive: true });
-    await fs.writeFile(writePath!, "kind: Telo.Library\n");
+    await cacheUrl(path.join(workdir, ".telo/cache/manifests"), url, "kind: Telo.Library\n");
 
     const source = new LocalManifestCacheSource(workdir);
     expect(source.supports(url)).toBe(true);
@@ -426,12 +519,11 @@ describe("query-string disambiguation", () => {
   it("an un-suffixed URL and its /telo.yaml form share one cache file", async () => {
     // HttpSource appends /telo.yaml; the cache mapping mirrors that
     // normalization, so both import shapes resolve to the same file.
-    const writePath = cachePathForCanonical("https://example.com/foo/1.0.0/telo.yaml", workdir);
-    expect(writePath).toBe(
-      path.join(workdir, ".telo/cache/manifests/url/example.com/foo/1.0.0/telo.yaml"),
+    await cacheUrl(
+      path.join(workdir, ".telo/cache/manifests"),
+      "https://example.com/foo/1.0.0/telo.yaml",
+      "kind: Telo.Library\n",
     );
-    await fs.mkdir(path.dirname(writePath!), { recursive: true });
-    await fs.writeFile(writePath!, "kind: Telo.Library\n");
 
     const source = new LocalManifestCacheSource(workdir);
     expect(source.supports("https://example.com/foo/1.0.0/telo.yaml")).toBe(true);
@@ -497,19 +589,6 @@ describe("analysis stamp", () => {
     expect(after).not.toBe(before);
   });
 
-  it("writeAnalysisStamp + readAnalysisStamp round-trip", async () => {
-    const signature = "deadbeef".repeat(8);
-    const entry = "file:///ws/app.telo.yaml";
-    await writeAnalysisStamp(entry, signature, workdir);
-    const stamp = await readAnalysisStamp(entry, workdir);
-    expect(stamp?.signature).toBe(signature);
-    expect(stamp?.version).toBe(1);
-  });
-
-  it("readAnalysisStamp returns undefined when no stamp file exists", async () => {
-    expect(await readAnalysisStamp("file:///ws/app.telo.yaml", workdir)).toBeUndefined();
-  });
-
   it("@telorun/analyzer/package.json is reachable so its version pins the signature", () => {
     // Regression: when the analyzer's `exports` map omitted
     // `./package.json`, this require failed and `readDepVersion`
@@ -521,16 +600,5 @@ describe("analysis stamp", () => {
     expect(typeof pkg.version).toBe("string");
     expect(pkg.version).not.toBe("unknown");
     expect(pkg.name).toBe("@telorun/analyzer");
-  });
-
-  it("readAnalysisStamp rejects a stamp from an unknown protocol version", async () => {
-    const target = path.join(workdir, ".telo/cache/manifests/.validated.json");
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(
-      target,
-      JSON.stringify({ version: 9999, signature: "x" }),
-      "utf-8",
-    );
-    expect(await readAnalysisStamp(workdir)).toBeUndefined();
   });
 });

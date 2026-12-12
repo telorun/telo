@@ -96,12 +96,13 @@ const codeOf = (err: unknown) => (isInvokeError(err) ? err.code : undefined);
 class TurnRunner implements ResourceInstance {
   private readonly ops: TurnOperations;
   private readonly label: string;
-  private readonly shutdown: CancellationSource = createCancellationSource();
+  private readonly shutdown: CancellationSource;
 
   constructor(
     private readonly resource: RunnerResource,
     private readonly ctx: ResourceContext,
   ) {
+    this.shutdown = createCancellationSource(ctx.clock);
     this.label = `AiChat.StartTurn "${resource.metadata.name}"`;
     this.ops = operationsOf(ctx, resource, "AiChat.StartTurn", TURN_OPERATIONS);
   }

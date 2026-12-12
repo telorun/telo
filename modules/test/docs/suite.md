@@ -9,7 +9,7 @@ sidebar_label: Test.Suite
 
 Discovers and runs test manifests, aggregates results, and reports pass/fail. Replaces the bash test runner with a Telo-native mechanism.
 
-Each test runs in an isolated `Kernel` instance with its own controllers, event bus, and evaluation context.
+Each test runs on a fresh kernel of its own, with its own event bus and evaluation context, in the suite's process by default, sharing its thread and memory heap. With `isolation: process` each test runs in an operating-system process of its own, so a test that hangs its thread or runs out of memory ends that process alone and is reported as `ERR_CHILD_PROCESS_EXITED`; the other tests are unaffected.
 
 ---
 
@@ -65,7 +65,8 @@ pnpm run test --include modules/sql/tests/query.yaml --include 'modules/sqlite/t
 | `include` | string[] | no | Glob patterns to discover test manifests. Resolved relative to this manifest's directory. Defaults to `["**/tests/*.yaml"]`. |
 | `exclude` | string[] | no | Glob patterns to exclude. Defaults to `["**/__fixtures__/**"]`. A pattern naming a directory's whole contents (`dir/**` or `dir/`) also stops discovery from descending into that directory, so a large excluded tree costs nothing to skip; `node_modules`, `.git` and `.telo` are never entered. |
 | `filter` | string | no | Substring filter applied to discovered paths. An empty string filters nothing. |
-| `concurrency` | integer | no | Maximum number of tests to run in parallel (minimum `1`). Defaults to `3` — small enough that Node's single JS thread isn't the bottleneck (which would inflate per-test wall-clock without meaningfully shortening the total), large enough to overlap I/O across a few tests. Each test still runs in its own isolated kernel. When more than one test is in the run, each test's last 64 KiB of stdout/stderr is kept per-test and emitted only if the test fails (passing tests' output is dropped); single-test runs stream output live to the parent. |
+| `concurrency` | integer | no | Maximum number of tests to run in parallel (minimum `1`). Defaults to the available cores minus one, at least `1`, whatever `isolation` is; an explicit value is used as written. When more than one test is in the run, each test's last 64 KiB of stdout/stderr is kept per-test and emitted only if the test fails (passing tests' output is dropped); single-test runs stream output live to the parent. |
+| `isolation` | `none` \| `process` | no | Where each test runs. `none` (the default): a fresh kernel in the suite's own process, sharing its thread, so a test that holds the thread delays the others. `process`: an operating-system process of its own, so a test that hangs its thread, crashes or runs out of memory fails alone with `ERR_CHILD_PROCESS_EXITED`, at the cost of starting a process per test. Needs a host that can start one — `telo` can; under an embedding host that cannot, each test fails with `ERR_CONTROLLER_HOST_INCOMPATIBLE`. |
 | `allowEmpty` | boolean | no | Accept a run that discovers no tests. Defaults to `false`: a suite that finds nothing prints `no tests found` and exits non-zero, so a mistyped `include` or `filter` cannot pass as green. |
 | `env` | map of string | no | Environment variables every test manifest runs with. Evaluated at startup, so a value may be computed from another resource — the address of a database the suite's application started for its tests. Wins over the host environment the suite forwards and over the tests' env files. |
 | `reporters` | list of reporters | no | [Reporters](reporters.md) called once each, in list order, when the run ends. Each entry is a kind that extends `Test.Reporter`, written inline or as a `!ref`. |
@@ -74,12 +75,27 @@ pnpm run test --include modules/sql/tests/query.yaml --include 'modules/sqlite/t
 
 `Test.Suite` reads no command line of its own. Every field is evaluated at startup (`x-telo-eval: compile`), so the suite's APPLICATION decides which of them the command line may set: it declares a `variables:` entry bound with `arg:` and passes it to the field with `!cel "variables.<name>"`, as the example above does. `telo run ./test-suite.yaml --help` then lists what that suite accepts, and an argument it does not declare is refused before any test runs.
 
+A setting the command line may leave unset keeps the suite's own default when its variable declares `default: null` and the field is written only when the variable holds a value — here CI can pass `--isolation process --concurrency 8` while a local run keeps the defaults:
+
+```yaml
+variables:
+  concurrency: { type: integer, minimum: 1, arg: concurrency, default: null }
+  isolation: { $ref: "telo://manifest#/$defs/RuntimeIsolation", arg: isolation, default: none }
+---
+kind: Test.Suite
+metadata: { name: RunAll }
+concurrency: !if
+  if: !cel "variables.concurrency != null"
+  then: !cel "variables.concurrency"
+isolation: !cel "variables.isolation"
+```
+
 ## Behaviour
 
 1. Discovers test manifests by scanning the filesystem with `include`/`exclude` patterns.
 2. Applies the `filter` substring, when one is set.
-3. Runs up to `concurrency` tests in parallel (default `3`). Each test gets a fresh `Kernel` instance with `.env` file support (loads `.env` and `.env.local` from the test's directory). The host environment the suite forwards wins over those files, and the suite's `env` wins over both.
-4. Runs `kernel.load(testPath)` + `kernel.start()` on the child kernel.
+3. Runs up to `concurrency` tests in parallel (default: available cores minus one, at least `1`). Each test gets a fresh `Kernel` — in this process, or under `isolation: process` in a process of its own — with `.env` file support (loads `.env` and `.env.local` from the test's directory). The host environment the suite forwards wins over those files, and the suite's `env` wins over both.
+4. Loads and starts the test manifest on that kernel.
 5. Keeps the last 64 KiB of each test's output, stdout and stderr in the order they reached the suite, and drops it when the test passes. When more than one test is in the run, that output is emitted only on failure, after a leading `[… N earlier bytes dropped …]` when it was cut; a single-test run streams its output live and prints no block.
 6. Reports PASS/FAIL per test with timing **as each test completes** (so order is non-deterministic when `concurrency > 1`). A `FAIL` line carries the test's one-line cause, `FAIL <name> (<ms>ms) [<code>] <first line of the message>`, followed by `(+N more)` when the failure has further causes.
 7. Prints `Passed / Failed / Total` and, in a run of several tests, repeats every `FAIL` line sorted by name under the counts, so a failure is found without scrolling.

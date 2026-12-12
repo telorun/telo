@@ -1,0 +1,5 @@
+units:
+  kernel: Added
+body: "ctx.runtime.run and ctx.runtime.check accept isolation: process, running the
+  child or check in an OS process of its own via KernelOptions.childCommand; the
+  default, none, stays in-process."

@@ -75,6 +75,10 @@ Both `exclude` entries are needed: `*.yaml` matches the suite's own file,
 which would run itself, and writing `exclude` replaces its default, so
 `__fixtures__` must be restated.
 
+Each test runs on a kernel of its own in the suite's process by default.
+`isolation: process` on the suite runs each in a process of its own, so a test
+that hangs or runs out of memory fails alone, at the cost of a process start per test.
+
 ## The engine
 
 `Docker.Engine` reaches a Docker-API engine — a local Docker or Podman daemon,

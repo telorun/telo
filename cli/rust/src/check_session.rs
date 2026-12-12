@@ -2,7 +2,7 @@
 //! manifest cache ahead of the OCI source, and every mutable `oci://` tag revalidated before
 //! a verdict is computed from it. Mirrors `../../nodejs/src/check-session.ts`, without the
 //! sealed session (this build reads no packaged executable) and without a loader memo (this
-//! loader keeps none, so a dropped cache entry is simply read again).
+//! loader keeps none, so a copy a moved tag no longer reaches is simply not read again).
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -15,8 +15,7 @@ use telo_kernel::manifest_sources::local_manifest_cache_source::{resolve_entry_d
 use telo_kernel::manifest_sources::oci_source::OciSource;
 use telo_kernel::manifest_sources::origin_digests::read_origin_digests;
 
-use crate::logger::Logger;
-use crate::manifest_freshness::{revalidate_mutable_oci_refs, RecordingCacheSource, ServedFiles};
+use crate::manifest_freshness::{revalidate_mutable_oci_refs, CacheRecorder, RecordingCacheSource, StaleCopy};
 use crate::manifest_input::ManifestInput;
 
 /// Where one input path's manifest cache lives.
@@ -39,11 +38,12 @@ pub struct CheckSession {
     port: SourcesImportPort,
     /// One recorder per distinct cache root, so the freshness pass can tell which manifests
     /// were served from disk and from which file.
-    recorders: Vec<ServedFiles>,
+    recorders: Vec<CacheRecorder>,
     /// The `manifests` dir of every registered root, in the same order — the freshness pass
     /// judges a cached file against the record of the root it came from.
     manifests_dirs: Vec<PathBuf>,
-    oci: OciSource,
+    /// The registry source; what its reads by tag were served files their copies.
+    pub oci: OciSource,
     /// Mutable tags already probed in this invocation, so a module imported by twenty
     /// manifests is asked once.
     verified: RefCell<HashMap<String, String>>,
@@ -57,12 +57,12 @@ pub fn open_session(targets: &[CacheTarget]) -> CheckSession {
     let mut sources: Vec<Box<dyn telo_analyzer::ManifestSource>> = vec![Box::new(LocalFileSource)];
     let mut recorders = Vec::new();
     for target in targets {
-        let (recorder, served) = RecordingCacheSource::new(LocalManifestCacheSource::new(
+        let (source, recorder) = RecordingCacheSource::new(LocalManifestCacheSource::new(
             &target.entry_dir,
             target.manifests_dir.clone(),
         ));
-        sources.push(Box::new(recorder));
-        recorders.push(served);
+        sources.push(Box::new(source));
+        recorders.push(recorder);
     }
     sources.push(Box::new(oci.clone()));
     CheckSession {
@@ -85,23 +85,17 @@ pub enum GraphFailure {
     Freshness(String),
 }
 
-/// Drop a stale cache entry: the file, and the record that it was ever served. The next
-/// load re-resolves that one manifest through the OCI source. A removal failure is warned,
-/// not thrown: this is cache maintenance, and a read-only `.telo` must not change the exit
-/// code of a static check.
-fn drop_stale_entry(file: &str, session: &CheckSession, log: &Logger) -> std::io::Result<()> {
-    if let Err(err) = std::fs::remove_file(file) {
-        if err.kind() != std::io::ErrorKind::NotFound {
-            log.out.err_line(&format!(
-                "{}\n",
-                log.err().warn(&format!("[manifest-cache] could not remove stale entry {file}: {err}"))
-            ))?;
-        }
+/// Stop reading a copy its tag no longer reaches: every cache source of the session follows
+/// the tag through the digest the registry answered — the copy under it when the cache holds
+/// one, the registry otherwise — for the rest of the invocation, ahead of the index on disk,
+/// and the record that the old copy was served is forgotten. Nothing is removed or written:
+/// the old copy stays, and the cache write after the check publishes the new copy and then
+/// its index entry, so a read-only cache stays correct.
+fn follow_moved_tag(stale: &StaleCopy, session: &CheckSession) {
+    for recorder in &session.recorders {
+        recorder.cache.follow_index(&stale.key, stale.digest.clone());
+        recorder.served.borrow_mut().retain(|_, served_file| *served_file != stale.file);
     }
-    for served in &session.recorders {
-        served.borrow_mut().retain(|_, served_file| served_file != file);
-    }
-    Ok(())
 }
 
 /// The graph of `entry_path`, loaded through `session` and never from a moved tag. Returns
@@ -109,7 +103,6 @@ fn drop_stale_entry(file: &str, session: &CheckSession, log: &Logger) -> std::io
 pub fn load_fresh_graph(
     entry_path: &str,
     session: &CheckSession,
-    log: &Logger,
 ) -> Result<(LoadedGraph, BTreeMap<String, String>), GraphFailure> {
     let load = || -> Result<LoadedGraph, GraphFailure> {
         load_graph(&session.port, entry_path).map_err(|error| match error {
@@ -123,7 +116,7 @@ pub fn load_fresh_graph(
     }
     let mut served: HashMap<String, String> = HashMap::new();
     for recorder in &session.recorders {
-        served.extend(recorder.borrow().iter().map(|(url, file)| (url.clone(), file.clone())));
+        served.extend(recorder.served.borrow().iter().map(|(url, file)| (url.clone(), file.clone())));
     }
     let origins_by_root: HashMap<String, BTreeMap<String, String>> = session
         .manifests_dirs
@@ -139,11 +132,11 @@ pub fn load_fresh_graph(
         &mut digest_of,
     )
     .map_err(GraphFailure::Freshness)?;
-    if freshness.stale_files.is_empty() {
+    if freshness.stale.is_empty() {
         return Ok((graph, freshness.digests));
     }
-    for file in &freshness.stale_files {
-        drop_stale_entry(file, session, log).map_err(|err| GraphFailure::Freshness(err.to_string()))?;
+    for stale in &freshness.stale {
+        follow_moved_tag(stale, session);
     }
     Ok((load()?, freshness.digests))
 }

@@ -10,8 +10,10 @@ metadata:
     several at a time, reporting pass and failure per test. Hands the finished run to
     reporters that write a JUnit XML file or show failures in a GitHub Actions job, so
     failed tests are found without scrolling the log.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: An older runtime ignores isolation and runs every test in this process.
   - requires: { telo: ">=unreleased" }
     reason: The controller imports formatRuntimeFailure and runtimeFailureCause from @telorun/sdk, which a runtime without them fails to load.
 exports: { kinds: [GitHubActionsReporter, JUnitReporter, Reporter, Suite], resources: [SuiteResult] }
@@ -47,7 +49,14 @@ schema:
       type: integer
       minimum: 1
       x-telo-eval: compile
-      description: Most tests run at once. Defaults to 3; 1 runs them one at a time.
+      description: Most tests run at once. Defaults to the available cores minus one, at least 1; 1 runs them one at a time.
+    isolation:
+      $ref: "telo://manifest#/$defs/RuntimeIsolation"
+      default: none
+      x-telo-eval: compile
+      description: >-
+        Where each test runs: none, in this process as a kernel of its own; process, in an
+        operating-system process of its own, so a test that hangs or runs out of memory fails alone.
     allowEmpty:
       type: boolean
       x-telo-eval: compile

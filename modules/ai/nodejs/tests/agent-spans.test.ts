@@ -1,5 +1,5 @@
 import type { InvokeContext, OpenSpanOptions, ResourceContext, SpanOutcome } from "@telorun/sdk";
-import { UNCANCELLABLE_CONTEXT } from "@telorun/sdk";
+import { ManualClock, UNCANCELLABLE_CONTEXT } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { create as createAgent } from "../src/ai-agent-controller.js";
 import { create as createAgentStream } from "../src/ai-agent-stream-controller.js";
@@ -29,6 +29,7 @@ function tracingContext() {
   const records: Array<{ message: string; attributes: Record<string, unknown> }> = [];
   let next = 0;
   const ctx = {
+    clock: new ManualClock(0),
     log: {
       info: (message: string, attributes: Record<string, unknown>) => void records.push({ message, attributes }),
       warn: () => undefined,

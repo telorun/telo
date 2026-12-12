@@ -44,8 +44,8 @@ export interface CachedModuleView {
   /** Whether the cache holds a copy of `ref` — a module it can serve with no
    *  network. */
   holds(ref: string): boolean;
-  /** The digest recorded for `ref` when its copy was cached
-   *  (`<cacheRoot>/manifests/.origins.json`), if any. */
+  /** The digest the index (`<cacheRoot>/manifests/index/`) records for `ref`'s
+   *  tag — for the module served, the one its copy was reached through. */
   recordedDigest(ref: string): Promise<string | undefined>;
 }
 
@@ -114,10 +114,14 @@ export interface Transport {
    *  the version out of the fetched manifest and keys by it, while this cache
    *  maps a ref to a path before any fetch and so has no version to supply —
    *  it names the file instead, since it also stores each `include:` partial.
-   *  Same grammar, different coordinates; not a drift to reconcile.
+   *  Same grammar, different coordinates; not a drift to reconcile. So too
+   *  their segments: here every one taken from the ref — the host, each path or
+   *  repository component, a tag, a URL's file name — is already encoded by
+   *  `encodeCachePathSegment` (`runtime-seam.md` §9); a digest and a path inside
+   *  a module are not.
    *
-   *  Returns `null` when the ref is not cacheable here (unsupported scheme,
-   *  malformed ref, or path-traversal in the ref). */
+   *  Returns `null` when the ref is not cacheable here (unsupported scheme or
+   *  malformed ref). */
   cacheCoords(ref: string): ManifestCacheCoords | null;
 
   /** The `telo.yaml` published at `ref`, read where a publish would write it:
@@ -142,6 +146,12 @@ export interface Transport {
    *  manifest was read from; `undefined` for any other ref. Where its layers
    *  extract is that directory within the artifact root's own. Optional. */
   nestedModuleDirectory?(ref: string, source: string): string | undefined;
+
+  /** For a ref that names its artifact by a moving name (an OCI tag), the
+   *  digest this process's last read of it reached; `undefined` for a ref read
+   *  by digest or not read here. What the manifest cache files a tag's copy
+   *  under. Optional. */
+  servedDigest?(ref: string): string | undefined;
 
   /** The versions published for the module `ref` names, newest-first order not
    *  guaranteed (the caller sorts). Returns `null` when the module is not

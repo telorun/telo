@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { computeFilesIntegrity, type PayloadFile } from "../src/bundle/files-integrity.js";
-import { ModuleArtifact } from "../src/bundle/module-artifact.js";
+import { LAYER_TREES_DIRECTORY, ModuleArtifact } from "../src/bundle/module-artifact.js";
 import { createArchiveReader, ensureStagedEntry } from "../src/bundle/source-staging.js";
 import {
   describeNativeLoadFailure,
@@ -146,10 +146,14 @@ describe("resolveNativeFileUri", () => {
       };
     }
 
+    /** The file's path inside the layer tree holding it. */
+    const inTree = (uri: string) => relativeOf(uri).split("/").slice(2).join("/");
+
     it("materializes the matched native layer alone", async () => {
       const { module, layers, fetched, lookup } = await artifactOf();
       const uri = await resolveNativeFileUri("addon", module, lookup, GNU_137);
-      expect(relativeOf(uri)).toBe("native/gnu-137/addon.node");
+      expect(relativeOf(uri).startsWith(`${LAYER_TREES_DIRECTORY}/`)).toBe(true);
+      expect(inTree(uri)).toBe("native/gnu-137/addon.node");
       expect(fs.readFileSync(fileURLToPath(uri), "utf-8")).toBe("native/gnu-137/addon.node");
       expect(fetched).toEqual([layers[0]!.blob]);
     });
@@ -159,19 +163,18 @@ describe("resolveNativeFileUri", () => {
     // its own bytes, whatever the warm wrote beside it.
     it("still resolves the host's file after another platform's layers were warmed", async () => {
       const warm = await artifactOf();
-      await warm.artifact.materializeAll({ os: "darwin", arch: "arm64", abi: "node-141" });
-      expect(fs.readFileSync(path.join(dir, "native/darwin-141/addon.node"), "utf-8")).toBe(
-        "native/darwin-141/addon.node",
-      );
+      const darwin = (await warm.artifact.materializeAll({ os: "darwin", arch: "arm64", abi: "node-141" })).find(
+        (tree) => tree.files.includes("native/darwin-141/addon.node"),
+      )!;
+      const darwinFile = path.join(darwin.dir, "native/darwin-141/addon.node");
+      expect(fs.readFileSync(darwinFile, "utf-8")).toBe("native/darwin-141/addon.node");
 
       const run = await artifactOf();
       const uri = await resolveNativeFileUri("addon", run.module, run.lookup, GNU_137);
-      expect(relativeOf(uri)).toBe("native/gnu-137/addon.node");
+      expect(inTree(uri)).toBe("native/gnu-137/addon.node");
       expect(fs.readFileSync(fileURLToPath(uri), "utf-8")).toBe("native/gnu-137/addon.node");
       expect(run.fetched).toEqual([run.layers[0]!.blob]);
-      expect(fs.readFileSync(path.join(dir, "native/darwin-141/addon.node"), "utf-8")).toBe(
-        "native/darwin-141/addon.node",
-      );
+      expect(fs.readFileSync(darwinFile, "utf-8")).toBe("native/darwin-141/addon.node");
     });
   });
 

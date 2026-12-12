@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata:
+  name: PrintsTheMark
+  version: 1.0.0
+  description: Prints whether the process it runs in carries the mark.
+imports: { Console: ../../../../console, Probe: ../isolation-probe }
+targets:
+  - !ref print
+---
+kind: Telo.Sequence
+metadata: { name: print }
+steps:
+  - { name: read, invoke: { kind: Probe.Read } }
+  - name: say
+    invoke: { kind: Console.WriteLine }
+    inputs:
+      output: !interpolate "marked ${{ steps.read.result.marked }}"

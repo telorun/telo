@@ -4592,7 +4592,8 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   for paths the resource's author wrote and resolves against the author's
   module. Controller state every resource of one application shares is keyed
   by `ctx.kernelInstanceId`, never module-global: a child app started through
-  `App.Instance` runs in the same process as a kernel of its own.
+  `App.Instance` runs in the same process as a kernel of its own (unless it
+  writes `isolation: process`, which gives it a process of its own).
 - `native:` — OPTIONAL list of platform-specific files (a prebuilt addon, a
   shared library), one entry per file per platform tuple (`telo builtins
   NativeEntries` prints the entry):
@@ -6162,6 +6163,12 @@ nothing about the file it was declared in, so `*.yaml` matches `telo.yaml` and
 the suite would run ITSELF — which runs itself again. And declaring `exclude`
 at all REPLACES its default, so `__fixtures__` has to be restated or fixture
 manifests get executed as tests.
+
+Each test runs on a fresh kernel of its own in the suite's process, up to the
+available cores minus one at once. `isolation: process` on the suite (also on
+`App.Instance` and `Assert.Manifest`) runs each in an operating-system process
+of its own instead, so a test that hangs its thread or runs out of memory fails
+alone — at the cost of starting a process per test; write it only for such tests.
 
 A suite takes `reporters:` — `Test.JUnitReporter` writes a JUnit XML file at
 `file` (a `Telo.HostPath`, so read from an Application variable typed

@@ -260,6 +260,8 @@ team does not have to build or remember, each described in detail below:
 - **No store mocks.** In-memory stores and `:memory:` SQLite run the production code path.
 - **Benchmarks in CI.** `Benchmark.Suite` fails the build on `p99` thresholds; `Benchmark.Comparison` starts the programs you name, pins load generator and programs to separate cores, and compares boot time, throughput, latency at a fixed rate, CPU per request and memory with the spread of every figure.
 - **Interactive apps.** `Channel.SendLine` / `Channel.ReadUntil` drive one step by step, with bounded reads.
+- **Tests that run concurrently.** A `Test.Suite` runs up to the available cores minus one tests at once; `concurrency:` sets another number.
+- **Process-isolated tests.** `isolation: process` on a suite runs each test in its own process, so a test that hangs its thread or runs out of memory fails alone.
 - **Failed tests where your CI shows them.** `reporters:` on a `Test.Suite` takes `Test.GitHubActionsReporter`, which puts each failed test on the run page and the diff as an annotation at the failing line and writes a table of causes to the job summary with no token, and `Test.JUnitReporter`, which writes one JUnit file for GitLab, Jenkins, Azure DevOps, CircleCI or Buildkite to show; a run cancelled on a hung test still reports, and the console recap repeats every failure with its cause under the counts.
 
 ### Security
@@ -299,6 +301,7 @@ team does not have to build or remember, each described in detail below:
 - **One boot line for a whole stack.** A library exports a `Telo.Target` naming its services in order, and an application starts them all with `!ref <Alias>.stack` in `targets:`.
 - **Rules for your kinds.** State cross-field and referrer rules as data, checked before the app runs.
 - **A field kind's rule judged wherever it is placed.** A referrer rule with `resolveInputs: [/model]` judges a field against the model it is called with, in a form, a nested object field or a listing's layout of any module, once the holder's slot declares `passes: { model: 2/model }`.
+- **Timers that follow the application's clock.** A controller arms its timers on `ctx.clock` and hands it to `createCancellationSource(ctx.clock)`, so they run on the clock `ctx.now()` reads: shifted by `TELO_HOST_CLOCK_START`, and advanced step by step under a `ManualClock` in tests instead of waited out, in every child application as well.
 - **XML selectors checked before the app runs.** A field declared `format: xpath` or `format: xslt-pattern` is parsed by `telo check`, and with `x-telo-namespaces-from` every namespace prefix a selector writes must be declared in the resource's prefix map.
 - **Stored declarations checked like manifests.** A kind that keeps documents its users write, such as an alert rule in a table, has each one checked as `telo check` checks a declaration, through `ctx.prepareDeclaration`.
 - **Templated definitions.** Checked like any manifest; an error in a forwarded value is reported on the consumer's line. A template turns a consumer's list or map into resources, routes, map entries and steps with `!for-each`, and chooses with `!if` / `!switch` from what the consumer wrote; it is checked with no consumer and again for each one before the app runs, and each generated resource keeps a stable name that does not shift when an entry is added.

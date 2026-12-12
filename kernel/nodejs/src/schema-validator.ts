@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
+import { publishCacheFileSync } from "./cache-entries.js";
 import {
   assertValueDepth,
   createAjv,
@@ -786,7 +787,7 @@ export class SchemaValidator {
         const integrity = createHash("sha256").update(body).digest("hex");
         const payload = `// sha256:${integrity}\n${body}`;
         fs.mkdirSync(cacheDir, { recursive: true });
-        fs.writeFileSync(path.join(cacheDir, `${hash}.cjs`), payload, "utf-8");
+        publishCacheFileSync(path.join(cacheDir, `${hash}.cjs`), payload);
       } catch (err) {
         this.log.warn(
           "validator cache write failed",

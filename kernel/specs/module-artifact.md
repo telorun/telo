@@ -115,9 +115,9 @@ module with no such file publishes none.
 
 A `native:` entry names a logical `name`, the selector axes `format`, `os`,
 `arch` and optionally `libc` and `abi`, and a module-relative `path`, which is
-the in-layer path. Because every layer extracts into one module directory (§5),
-two entries of different selectors MUST NOT share a path, and no entry's path may
-run through another entry's path as a directory.
+the in-layer path. Because a module-relative path names one file whichever layer
+holds it (§5), two entries of different selectors MUST NOT share a path, and no
+entry's path may run through another entry's path as a directory.
 
 A file that `files:` selected and that no controller candidate, no `exports.code:`
 entry, no `native:` entry and no `assets:` pattern claimed MUST be placed in the
@@ -500,12 +500,29 @@ remove.
 
 ## 5. Materialization
 
-**Materializing** a layer means fetching it, verifying it per §3.3, and extracting
-its files into the module's local directory. Every layer of one module extracts
-into the same directory, so a module-relative path resolves identically however the
-module was delivered.
+**Materializing** a set of layers means fetching each, verifying it per §3.3, and
+extracting their files into one **tree**: the directory a module-relative path
+resolves against for what that set serves, so a module-relative path resolves
+identically however the module was delivered. The sets are fixed by §5.1: a
+controller or library resolution's code layers with `common`, a module-relative
+file access's `assets` with `common`, a native or browser layer alone.
 
-An implementation:
+A tree is a content entry of the shared cache (`runtime-seam.md` §9): named by a
+digest of the module's pinned ref and the set's `blob` digests, at
+`<module dir>/.trees/<name>`, and immutable once in place. `<name>` is the first
+32 lowercase hex characters of SHA-256 over the UTF-8 bytes of the pinned ref as
+the importer wrote it, pin included, followed, for each distinct `blob` digest of
+the set in ascending byte order, by `\n` and the digest
+(`kernel/cache-layout-conformance/vectors.json`). Needing another set
+is another tree, never extraction into one already in place, and a republish to
+different bytes is another tree. A published module's directory is named by its
+ref as the importer wrote it — `<cacheRoot>/manifests/oci/<host>/<repo…>/<tag>/`
+for a tag, each of `<host>`, the components of `<repo…>` and `<tag>` an encoded
+segment (`runtime-seam.md` §9) — never by the digest the tag reached, so a run reading the cached
+manifest, one reading the registry, and a process that never read the tag itself
+place the module identically; the trees in it keep a moved tag's sets apart. A
+module-relative path resolves against the tree serving it, never against the
+module directory. An implementation:
 
 - MUST verify before extraction, never after;
 - MUST reject an archive entry whose path escapes the module directory;
@@ -513,14 +530,14 @@ An implementation:
   before extracting any of it, naming each such link's path and why;
 - MUST extract a symbolic link as a symbolic link with its stored target, and MUST
   restore an executable file's execute bit;
-- MUST record completion in a way keyed to the layer's `blob` digest, so a
-  republish to different bytes re-extracts rather than being read as
-  already-present;
-- MUST write that record last, so an interrupted extraction re-runs;
-- MUST serialize concurrent materialization of one module directory, within and
-  across processes;
+- MUST build a tree whole under a name of its own process beside the tree's
+  name and rename it into place, so a tree that exists is complete — its
+  presence is the completion record, and an interrupted extraction leaves only a
+  temporary nothing reads;
+- MUST keep a tree already in place when two processes race, discarding its own
+  copy, and MUST NOT take a lock;
 - SHOULD memoize in-process, since many resources of one module resolve against
-  one layer concurrently.
+  one tree concurrently.
 
 **Entry paths.** Entry paths MUST be unique within a layer, and no entry's path MAY
 have another entry's path of the same layer as a proper prefix of its directory
@@ -529,7 +546,8 @@ another needs a directory, and a link standing there redirects every write benea
 it wherever the link points. An implementation MUST check every entry of a layer
 against these rules and the link rule before writing any of it, and MUST confirm,
 before each write or removal, that the real path of the entry's parent directory is
-inside the real module directory, so a link already on disk cannot redirect it.
+inside the real tree, so a link another layer of the same tree wrote cannot
+redirect it.
 
 **The link rule.** A symbolic link MUST name a file of its own layer. Its target,
 resolved against the directory holding the link, MUST NOT be absolute, MUST NOT
@@ -662,13 +680,10 @@ cannot go stale when a tag moves, while a tag-built one would be served from a
 cache after the tag moved and then fail the new parent's pin.
 
 A parent loaded by digest supplies the digest as written. A parent loaded by
-tag supplies the digest of the OCI manifest the registry served. For a parent
-served from a local manifest cache, the digest is the one recorded when the copy
-was cached (`<cacheRoot>/manifests/.origins.json`, `host/repo@tag` → digest).
-A cached parent with no record MAY be read again from the registry to learn
-it, and MUST then be refused if the registry's `telo.yaml` differs from the
-cached copy; with no registry reachable the load MUST be refused, naming the
-parent and the command that records the digest (`telo install`).
+tag supplies the digest of the OCI manifest the registry served. For a parent served from a local manifest cache, the digest is the one its
+tag's index entry named when the copy was reached (§6.3). A cache reaches a tag
+only through that entry, so a parent served from it always has its digest; a
+runtime never asks the registry to learn it.
 
 A diagnostic about a nested module SHOULD name its parent as written
 (`oci://ghcr.io/telorun/authoring-agent@0.29.3`) beside the path, so a reader
@@ -689,24 +704,37 @@ used; a mismatch is refused as any pin mismatch is. A runtime MAY answer "the
 manifest layer carries it" from a cached copy of the nested manifest under the
 parent's digest, and otherwise reads the manifest layer by digest.
 
-A local manifest cache keeps a nested manifest as a mirror of the manifest
-layer: `oci/<host>/<repo…>/sha256-<hex>/<path in the layer>`. Every
-digest-addressed cache folder, the artifact's own `telo.yaml` included, is
+A local manifest cache keeps an artifact's manifests as a mirror of its
+manifest layer, under the OCI manifest digest: `oci/<host>/<repo…>/sha256-<hex>/`
+holding its `telo.yaml` and each nested manifest at its path in the layer, unencoded.
+`<host>`, each component of `<repo…>` and a tag are encoded segments
+(`runtime-seam.md` §9): `oci://localhost:5000/acme/agent@1.0.0` is cached under
+`oci/localhost%3A5000/acme/agent/`, and `V1.0` is the folder `%561.0`. Each
+file is a content entry (`runtime-seam.md` §9). An artifact reached by tag is
+cached under the digest the tag reached, and the tag itself is one entry of the
+cache's index (`runtime-seam.md` §9), named `oci://<host>/<repo>@<tag>`:
+`<cacheRoot>/manifests/index/<first 32 hex of SHA-256 of the name>.json` holding
+exactly `{"name":"oci://<host>/<repo>@<tag>","digest":"sha256:<hex>"}` and a
+newline, written after the copy and replaced whole when the tag is cached again
+at another digest. A reader reaches a tag only through its index entry; an index
+entry naming no cached copy is a miss. So a moved tag repoints one file and never leaves old
+and new files of the closure mixed. Every digest-addressed cache folder is
 spelled `sha256-<hex>` because `:` cannot appear in a Windows path. The digest
-is never parsed back out of a path; it is read from the identity or a record. A
-tag spelled `sha256-<64 hex>` would share that folder and is refused (digests
-are written `@sha256:<hex>`).
+is never parsed back out of a path; it is read from the identity or an index
+entry. A tag spelled `sha256-<64 hex>` is refused by the ref grammar (digests are
+written `@sha256:<hex>`); its encoded folder, `%73ha256-…`, could not share the
+digest's in any case.
 
 ### 6.4 Materialization
 
-A nested module's directory is its directory inside the parent's materialized
-tree: `<parent module dir>/chat` for `chat/telo.yaml`, the parent's own
-directory for a nested file manifest. Its layers extract there under the rules
-of §5 and §5.1, applied to its own index. Concurrent materialization is
-serialized per directory (§5), which covers a nested file manifest sharing its
-parent's directory. Module-relative resolution — `ctx.resolveModuleFile`,
-`!include-*`, `!module-path` — resolves against that directory, as it does for
-a module on disk.
+A nested module's directory is its directory inside the parent's: `<parent
+module dir>/chat` for `chat/telo.yaml`, the parent's own directory for a nested
+file manifest. Its trees live there under the rules of §5 and §5.1, applied to
+its own index; a tree's name covers the nested module's own pinned ref, so a
+nested file manifest sharing its parent's directory never shares a tree with it.
+Module-relative resolution — `ctx.resolveModuleFile`, `!include-*`,
+`!module-path` — resolves against the tree holding its files, as it does
+against a module's directory on disk.
 
 ## 7. The bill of materials
 

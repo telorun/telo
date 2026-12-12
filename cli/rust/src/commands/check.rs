@@ -87,7 +87,7 @@ fn check_one(
 
     // Freshness before analysis: a verdict computed from a moved tag would be reported as
     // authoritative.
-    let (graph, digests) = match load_fresh_graph(entry_path, session, log) {
+    let (graph, digests) = match load_fresh_graph(entry_path, session) {
         Ok(loaded) => loaded,
         Err(GraphFailure::Entry(message)) | Err(GraphFailure::Freshness(message)) => {
             return Ok(load_failure(&display_path(), &message, None, log)?.into());
@@ -131,9 +131,12 @@ fn check_one(
     if cache_write {
         if let Some(target) = cache_target {
             // Write-through, so the next check — and the next `telo run` from this
-            // directory, which reads the same cache — is hermetic. Caching is an
-            // optimization: a read-only filesystem warns rather than fails the check.
-            let written = write_manifest_cache(&graph, &target.manifests_dir)
+            // directory, which reads the same cache — is hermetic. Each tag's copy is
+            // filed under the digest this invocation's read of it reached, and its
+            // index entry written after it. Caching is an optimization: a read-only
+            // filesystem warns rather than fails the check.
+            let served = |reference: &str| session.oci.served_digest(reference);
+            let written = write_manifest_cache(&graph, &target.manifests_dir, &served)
                 .and_then(|_| write_origin_digests(&target.manifests_dir, &digests));
             if let Err(err) = written {
                 log.out.err_line(&format!("{}\n", log.err().warn(&format!("[manifest-cache] write failed: {err}"))))?;

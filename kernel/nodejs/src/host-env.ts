@@ -24,9 +24,9 @@
 
 // The real environment, captured before any lock — and stored on `globalThis`
 // under a process-global symbol so it is shared across *every* `@telorun/kernel`
-// module instance in the process. This matters because a controller can load a
-// second copy of the kernel: the test-suite runner imports `Kernel`
-// to spawn child kernels in-process. That second copy's module body runs *after*
+// module instance in the process. This matters because a second copy of the
+// kernel can load into one process — a host bundling its own beside a
+// controller's. That second copy's module body runs *after*
 // the main kernel already locked `process.env`, so a plain `process.env` capture
 // there would grab the (proxied) env. Reading the shared snapshot instead keeps
 // every instance's `hostEnv()` — and the subprocess env it feeds — real.
@@ -42,8 +42,8 @@ const REAL_ENV: NodeJS.ProcessEnv = (globals[REAL_ENV_KEY] ??=
 
 // Process-global set of denied env-var names — the union of every booted
 // kernel's declared `variables` / `secrets` / `ports` env keys. Shared on
-// `globalThis` so a second in-process `@telorun/kernel` copy (the test suite
-// runner spawns child kernels) and the already-installed Proxy read the same
+// `globalThis` so a second `@telorun/kernel` copy in the process and the
+// already-installed Proxy read the same
 // live set: a kernel that boots *after* the Proxy is installed still contributes
 // its declared keys (see {@link lockControllerEnv}).
 const DENIED_KEYS: Set<string> = (globals[DENIED_KEYS_KEY] ??= new Set<string>()) as Set<string>;
@@ -125,8 +125,9 @@ export function createLockedEnv(
  * The denied set is process-global and additive: every call unions its keys
  * into the shared {@link DENIED_KEYS} set, even after the Proxy is installed, so
  * each kernel that boots in the process contributes its bindings. Several
- * `Kernel` instances can boot in one process (the test suite runs child kernels
- * in-process), each with its own manifest; the union denies any key declared by
+ * `Kernel` instances can boot in one process (a host may build more than one; a
+ * child application under `isolation: none` is another), each with its own manifest;
+ * the union denies any key declared by
  * any of them — strictly safe, since a controller has no reason to read a
  * sibling app's declared key from the raw env.
  *
@@ -137,10 +138,9 @@ export function createLockedEnv(
  * manage it).
  *
  * `warn` binds to the first kernel that boots in the process. In the common
- * one-kernel-per-process case that is the right sink; with in-process child
- * kernels a stray read warns to the first kernel's stderr (and dedup is
- * process-global). Acceptable — child kernels receive an explicit env and have
- * no reason to read a declared key from `process.env`.
+ * one-kernel-per-process case that is the right sink; with several kernels in
+ * one process a stray read warns to the first kernel's stderr (and dedup is
+ * process-global).
  */
 export function lockControllerEnv(
   deniedKeys: Iterable<string>,

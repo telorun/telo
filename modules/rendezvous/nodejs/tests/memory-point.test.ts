@@ -1,6 +1,7 @@
 import {
   celDurationFromNanos,
   createCancellationSource,
+  ManualClock,
   type ResourceContext,
 } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,7 +68,7 @@ describe("Rendezvous.MemoryPoint", () => {
 
   it("gives a value to one take only, and a cancelled take consumes nothing", async () => {
     const p = await point();
-    const source = createCancellationSource();
+    const source = createCancellationSource(new ManualClock(0));
     const first = p.take("k", 5_000, source.context);
     expect(await p.take("k", 5_000)).toEqual({ outcome: "busy" });
     source.cancel("stop");
