@@ -21,6 +21,7 @@ import type { NamedShapeLookup } from "./eval-paths.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
 import { manifestNames, type ScopedNameResolver } from "./scoped-name-resolver.js";
+import { pathText } from "./template-expansion.js";
 
 /** The by-name form: the scoped rule over the declarations of a set. */
 export type NameRequests = Pick<
@@ -33,6 +34,16 @@ export type NameRequests = Pick<
 export interface ReferringSlot {
   readonly manifest: ResourceManifest;
   readonly path: string;
+}
+
+/** The body entry a forward view stands for, and the consumer it was built
+ *  for, as a message names it. */
+export interface ForwardEntry {
+  /** The entry's kind as the consumer's file spells it. */
+  readonly entryKind: string;
+  readonly entryName: string;
+  /** The declaration its findings are reported at. */
+  readonly consumer: ResourceManifest;
 }
 
 export interface DeclarationRequests {
@@ -57,6 +68,11 @@ export interface DeclarationRequests {
    *  members alike — never a kind document, a module document, an import or
    *  an analysis-only view. */
   declaredInModule(module: string): readonly ResourceManifest[];
+  /** The declaration `m` was drawn out of, at the slot holding it — for one
+   *  written inline; absent, none is answered. */
+  writtenIn?(m: ResourceManifest): ReferringSlot | undefined;
+  /** The body entry `m` is a forward view of; absent, none is answered. */
+  forwardEntryOf?(m: ResourceManifest): ForwardEntry | undefined;
   /** Whether the content of a declaration `published()` lists is answered —
    *  absent, every one's is. A `resources` record lists one whose content is
    *  not under a type that holds no member. */
@@ -90,6 +106,9 @@ export interface ListRequestOptions {
   /** Whether a declaration of the list is an analysis-only view, which
    *  `declaredInModule` leaves out; absent, none is. */
   readonly analysisOnly?: (m: ResourceManifest) => boolean;
+  /** The body entry a declaration of the list is a forward view of; absent,
+   *  none is. */
+  readonly forwardEntryOf?: (m: ResourceManifest) => ForwardEntry | undefined;
 }
 
 /** Whether `m` is a declaration of its module `declaredInModule` lists, as
@@ -100,6 +119,17 @@ export function isModuleInstanceDeclaration(m: ResourceManifest): boolean {
 }
 
 const NO_REFERRERS = (): readonly ReferringSlot[] => [];
+
+/** The declaration of a list `m` was drawn out of, by the origin extraction
+ *  stamps — never a step's dispatch target, identified by its name. */
+function writtenInList(names: NameRequests, m: ResourceManifest): ReferringSlot | undefined {
+  const origin = (m.metadata as { xTeloOrigin?: { parentKind?: string; parentName?: string; keysFromParent?: readonly (string | number)[]; stepTarget?: true } } | undefined)
+    ?.xTeloOrigin;
+  if (!origin?.parentName || !origin.keysFromParent || origin.stepTarget) return undefined;
+  const module = (m.metadata as { module?: string } | undefined)?.module;
+  const parent = names.resolve(origin.parentName, module, undefined, (d) => d.kind === origin.parentKind);
+  return parent ? { manifest: parent, path: pathText(origin.keysFromParent) } : undefined;
+}
 
 const memo = new WeakMap<readonly ResourceManifest[], DeclarationRequests>();
 const derivedMemo = new WeakMap<readonly ResourceManifest[], WeakMap<NamedShapeLookup, DeclarationRequests>>();
@@ -146,6 +176,8 @@ export function listRequests(
     callables: () => manifests,
     catchScope: () => manifests,
     referrersOf: options.referrersOf ?? NO_REFERRERS,
+    writtenIn: (m) => writtenInList(manifestNames(manifests), m),
+    ...(options.forwardEntryOf ? { forwardEntryOf: options.forwardEntryOf } : {}),
     declaredInModule: (module) => {
       if (byModuleSize !== manifests.length) {
         byModuleSize = manifests.length;

@@ -9,11 +9,12 @@ export type AutosaveState = "idle" | "submitting" | "error";
 /** What sends a write and hears of every change to the writes. */
 export interface AutosaveHost {
   /**
-   * Send one write, its record taken by `take` as the request starts — a
-   * write waiting in a queue first is sent with the newest record by then;
-   * resolves with whether the server acknowledged it. Never rejects.
+   * Send one write of `first`, the record it was made with, its record taken
+   * by `take` as the request starts — a write held behind another first is
+   * sent with the newest record by then; resolves with whether the server
+   * acknowledged it, false for a write dropped unsent. Never rejects.
    */
-  send(take: () => Record_): Promise<boolean>;
+  send(first: Record_, take: () => Record_): Promise<boolean>;
   /** Something the form draws of its writes changed. */
   changed(): void;
 }
@@ -22,20 +23,21 @@ export interface AutosaveHost {
  * The writes of one form's `autosave`, as a renderer-neutral rule. A record is
  * sent when it is valid against the mutation's input model, differs from the
  * baseline and is not the record in flight. The baseline is the newest record
- * acknowledged — the starting record at first — and a failure clears it, since
- * the outcome is unknown. A choice sends at once, typed text after `debounce`,
+ * acknowledged — the starting record at first, or the record read again with
+ * no write pending — and a failure clears it, since the outcome is unknown. A choice sends at once, typed text after `debounce`,
  * the page becoming hidden sends what waits. A change made while a write is
  * pending is held, the newest replacing older, and sent when the pending write
  * answers: a write is never aborted and never reordered, and nothing is
- * retried but by `retry` or a submit flushing it. A write still waiting in a
- * queue to start takes every change made meanwhile, so it goes as one. Held to
+ * retried but by `retry` or a submit flushing it, a write dropped unsent
+ * included. A write held behind another to start takes every change made
+ * meanwhile, so it goes as one. Held to
  * `conformance/form-writes.json`.
  */
 export class AutosaveWrites {
   private baseline: Record_ | null;
   private current: Record_;
   private inFlight?: Record_;
-  /** The write in flight has not started yet: it takes the newest record when it does. */
+  /** The write in flight is held behind another and has not started: it takes the newest record when it does. */
   private queued = false;
   private held?: Record_;
   /** No write acknowledged since the last failure. */
@@ -78,6 +80,14 @@ export class AutosaveWrites {
       this.settling.cancel();
       this.offer(record);
     } else this.settling.change(kind);
+    this.host.changed();
+  }
+
+  /** The record was read again: with no write pending, what was read is the baseline, so only what the viewer changed since is sent. */
+  rebase(read: Record_): void {
+    if (this.inFlight !== undefined || this.held !== undefined) return;
+    this.baseline = read;
+    this.failed = false;
     this.host.changed();
   }
 
@@ -146,9 +156,11 @@ export class AutosaveWrites {
       this.queued = false;
       return this.inFlight ?? first;
     };
-    void this.host.send(take).then((acknowledged) => {
+    void this.host.send(first, take).then((acknowledged) => {
       const record = this.inFlight ?? first;
       this.inFlight = undefined;
+      // A write dropped unsent was never started, so it took no record.
+      this.queued = false;
       if (acknowledged) {
         this.baseline = record;
         this.failed = false;

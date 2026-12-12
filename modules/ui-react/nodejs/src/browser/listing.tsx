@@ -8,11 +8,12 @@ import type { Binding } from "./delegated.js";
 import { clockBindings, useClockOutcomes, useClockPlace } from "./clock-site.js";
 import { failingRule } from "./enablement.js";
 import { extendRoots, withoutRoots, type Roots } from "./scope.js";
-import { REQUEST_ERROR_SCHEMA } from "./ui-error.js";
+import { notSentSpec, REQUEST_ERROR_SCHEMA } from "./ui-error.js";
 import { useControl } from "./effective-controls.js";
 import { DetailContext, openDestination, resolveDestination, useDestinationContext, type DetailSlot, type DestinationWire } from "./destination.js";
 import { useHost, useHostStore } from "./host.js";
 import { IconButton } from "./icon-button.js";
+import type { InlineSite } from "./inline-field.js";
 import { BUILT_IN_LAYOUTS, ContractLayout } from "./layouts/contract-layout.js";
 import { TableLayout } from "./layouts/table-layout.js";
 import { readMode, readPositions, useGroupValues, useListingReads, type GroupValues, type ListedRecord, type ReadView } from "./listing-engine.js";
@@ -32,6 +33,7 @@ import { Confirmation } from "./surface.js";
 import { useSay, useText, type WireText } from "./texts.js";
 import { useReloadEvery } from "./timed-reload.js";
 import { errorSpec, UiError, type ErrorSpec } from "./ui-error.js";
+import type { Written } from "./write-order.js";
 import type { JsonSchema } from "./validation.js";
 
 type Row = Record<string, unknown>;
@@ -90,6 +92,8 @@ export interface ListingDrawing {
   moveFailure(record: ListedRecord): ReactNode;
   /** The label a related record is shown with. */
   labels: RelatedLabels;
+  /** What an inline field of a record needs: where its write goes and the record it edits. */
+  inlineSite(record: ListedRecord): InlineSite;
 }
 
 export interface LayoutProps {
@@ -255,17 +259,17 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   // The delete in flight. Read on the press itself, which can arrive before
   // the disabled buttons are drawn.
   const writing = useRef(false);
-  // A record an action or a move answered with is drawn from that answer.
-  const rowActions = useMutationCalls(node.rowActions as MutationCallSpec[], rowRoots, (result, key) => succeeded(result, key));
-  const succeeded = (result: Record<string, unknown> | undefined, key: string) => {
-    if (basePath === undefined) return;
-    if (result && Object.hasOwn(result, recordKey) && String(result[recordKey]) === key) store.written(basePath, result);
-    host.notifyChanged(basePath);
-  };
-  // The layout's move, run as a call over `row` and `to`.
-  const moves = useMutationCalls(spec.move ? [spec.move as MutationCallSpec] : [], rowRoots, succeeded);
   const itemPath = (key: string) => `${collectionPath}/${segment(key)}`;
   const itemUrl = (key: string) => underMount(prefix, itemPath(key));
+  // The calls of the listing are made on its records: each names the record's address, and an answer reloads the listing.
+  const onRecords = basePath === undefined ? undefined : { basePath, record: itemPath };
+  // A record an action or a move answered with is drawn from that answer.
+  const rowActions = useMutationCalls(node.rowActions as MutationCallSpec[], rowRoots, (result, key) => succeeded(result, key), undefined, undefined, onRecords);
+  const succeeded = (result: Record<string, unknown> | undefined, key: string) => {
+    if (basePath !== undefined && result && Object.hasOwn(result, recordKey) && String(result[recordKey]) === key) store.written(basePath, result);
+  };
+  // The layout's move, run as a call over `row` and `to`.
+  const moves = useMutationCalls(spec.move ? [spec.move as MutationCallSpec] : [], rowRoots, succeeded, undefined, undefined, onRecords);
   const creates = (node.create ?? undefined) as PressSpec | undefined;
   const edits = (node.edit ?? undefined) as PressSpec | undefined;
   // The create button is the listing's own: it draws its label.
@@ -290,7 +294,8 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
   };
 
   /** A refused delete stays in its dialog, as a form's failure stays in the
-   *  form: the records are as they were. */
+   *  form: the records are as they were. The delete is sent in the
+   *  application's write order, naming the record. */
   const remove = async (record: ListedRecord) => {
     if (writing.current || rowActions.busy(record.key)) return;
     writing.current = true;
@@ -298,22 +303,31 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     setDeleteFailure(undefined);
     const effects = node.delete as { onSuccess: EffectSpec[]; onFailure: EffectSpec[] };
     const env = { host, prefix, say, destinations, naming: say("delete") };
+    const path = itemPath(record.key);
+    let written: Written<{ failure: ErrorSpec; status?: number } | undefined>;
     try {
-      await send(host, itemUrl(record.key), { method: "DELETE" });
-    } catch (error) {
-      const failed = errorSpec(error, "ERR_UI_REQUEST_FAILED");
-      setDeleteFailure(failed);
-      runner.run(effects.onFailure, scopeOf(record.row, { error: failed }, { error: REQUEST_ERROR_SCHEMA }), env);
-      // A record changed since it was read: the listing reads it again.
-      if (error instanceof UiError && error.status === 412) host.notifyChanged(collectionPath);
-      return;
+      written = await runner.order.submit({ method: "DELETE", target: path, invalidates: [], record: path, also: [collectionPath] }, async () => {
+        try {
+          const response = await send(host, itemUrl(record.key), { method: "DELETE" });
+          return { status: response.status, value: undefined };
+        } catch (error) {
+          const status = error instanceof UiError ? error.status : undefined;
+          return { status, value: { failure: errorSpec(error, "ERR_UI_REQUEST_FAILED"), status } };
+        }
+      });
     } finally {
       writing.current = false;
       setDeleting(false);
     }
+    const failed = written.sent ? written.value : { failure: notSentSpec(say) };
+    if (failed !== undefined) {
+      setDeleteFailure(failed.failure);
+      runner.run(effects.onFailure, scopeOf(record.row, { error: failed.failure }, { error: REQUEST_ERROR_SCHEMA }), env);
+      // A record changed since it was read: the listing reads it again.
+      if (failed.status === 412) host.notifyChanged(collectionPath);
+      return;
+    }
     setRemoving(undefined);
-    host.notifyChanged(collectionPath);
-    host.notifyChanged(itemPath(record.key));
     runner.run(effects.onSuccess, scopeOf(record.row), env);
   };
 
@@ -381,6 +395,15 @@ export function Listing({ node, embedded = false }: { node: SpecNode; embedded?:
     movable: (record) => spec.move !== undefined && !moves.busy(record.key) && failingRule((spec.move as MutationCallSpec).enabled, scopeOf(record.row)) === undefined,
     moveFailure: (record) => moves.failure(0, record.key),
     labels,
+    inlineSite: (record) => ({
+      collectionPath,
+      recordPath: itemPath(record.key),
+      schema: node.schema as JsonSchema,
+      update: (node.update ?? {}) as JsonSchema,
+      scope: scopeOf(record.row),
+      row: record.row,
+      written: (result) => succeeded(result, record.key),
+    }),
   };
 
   const Layout = layoutOf(spec.type);

@@ -128,11 +128,14 @@ const ROOT_SCOPE: ResourceScope = { depth: 0, concrete: "" };
 function enter(
   scope: ResourceScope,
   map: AstMap,
-  ancestorsLen: number,
+  ancestors: string[],
   concrete: string,
 ): ResourceScope {
+  // The value of an `x-telo-ref` is the slot's own description, whose `kind:`
+  // names what the slot accepts, not an inline resource.
+  if (ancestors[ancestors.length - 1] === "x-telo-ref") return scope;
   const kind = resourceKindOf(map);
-  return kind ? { kind, depth: ancestorsLen, concrete } : scope;
+  return kind ? { kind, depth: ancestors.length, concrete } : scope;
 }
 
 /** The span of a scalar's tag, when it is written out in front of the value.
@@ -198,7 +201,7 @@ function descend(
   text: string,
 ): Descent | undefined {
   if (node.kind === "map") {
-    const mapScope = enter(scope, node, ancestors.length, concrete);
+    const mapScope = enter(scope, node, ancestors, concrete);
     for (const pair of node.entries) {
       const keyName = scalarString(pair.key);
       if (within(pair.key.range, offset)) {
@@ -310,7 +313,7 @@ function collectScopes(
   pairs: PairScope[],
 ): void {
   if (node.kind === "map") {
-    const mapScope = enter(scope, node, ancestors.length, concrete);
+    const mapScope = enter(scope, node, ancestors, concrete);
     const keys = new Set<string>();
     let childColumn = -1;
     for (const pair of node.entries) {

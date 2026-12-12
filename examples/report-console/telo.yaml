@@ -580,7 +580,6 @@ children:
                                 inputModel: !ref UploadRequest
                                 outputModel: !ref UploadAnswer
                                 url: /api/upload
-                                concurrency: serial
                               inputs:
                                 pdf: !cel "row.pdf"
                                 folder: !cel "values.folder"
@@ -652,8 +651,8 @@ children:
               layout:
                 kind: Ui.TableLayout
                 columns:
-                  - value: !cel "row.name"
-                  - value: !cel "row.email"
+                  - name
+                  - email
               rowActions:
                 - mutation:
                     kind: Ui.Mutation

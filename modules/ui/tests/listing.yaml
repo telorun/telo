@@ -139,15 +139,17 @@ empty: { type: text, text: Nothing to do }
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.dueOn"
-    - header: Owner
+    - dueOn
+    - kind: Ui.ValueColumn
+      header: Owner
       value: !cel "row.owner.name"
       to: { kind: Ui.Navigate, href: { path: "/owners/{id}", pathParams: { id: !cel "row.ownerId" } } }
       style:
         by: !cel "row.owner.name"
         cases: { ada: [accent, strong] }
-    - { header: Fixed, value: always }
-    - header: Status
+    - { kind: Ui.ValueColumn, header: Fixed, value: always }
+    - kind: Ui.ComponentColumn
+      header: Status
       cell:
         kind: Ui.Component
         component: !ref Widgets.statusPill
@@ -192,6 +194,7 @@ steps:
             'empty': steps.derived.result.node.empty,
             'compact': has(steps.derived.result.node.compact),
             'schemaRequired': steps.derived.result.node.schema.required,
+            'update': steps.derived.result.node.update,
             'assets': steps.derived.result.assets
           }
       expected:
@@ -200,15 +203,16 @@ steps:
           type: table
           reads: {}
           columns:
-            - { header: { text: Task, context: null, lang: und, computed: false }, value: { expression: row.text, chain: { root: row, path: [text] } }, sort: text, present: { type: string }, labels: [] }
-            - { header: { text: isDone, context: null, lang: und, computed: false }, value: { expression: row.isDone, chain: { root: row, path: [isDone] } }, present: { type: boolean }, labels: [] }
-            - header: { text: dueOn, context: null, lang: und, computed: false }
+            - { type: value, header: { text: Task, context: null, lang: und, computed: false }, value: { expression: row.text, chain: { root: row, path: [text] } }, sort: text, present: { type: string }, labels: [] }
+            - { type: value, header: { text: isDone, context: null, lang: und, computed: false }, value: { expression: row.isDone, chain: { root: row, path: [isDone] } }, present: { type: boolean }, labels: [] }
+            - type: value
+              header: { text: dueOn, context: null, lang: und, computed: false }
               value: { expression: row.dueOn, chain: { root: row, path: [dueOn] } }
               sort: dueOn
               present: { type: [string, "null"], format: date }
               labels: []
-            - { header: { text: ownerId, context: null, lang: und, computed: false }, value: { expression: row.ownerId, chain: { root: row, path: [ownerId] } }, relation: ownerId, present: { type: integer }, labels: [] }
-            - { header: { text: owner, context: null, lang: und, computed: false }, value: { expression: row.owner, chain: { root: row, path: [owner] } }, present: { type: object }, labels: [] }
+            - { type: value, header: { text: ownerId, context: null, lang: und, computed: false }, value: { expression: row.ownerId, chain: { root: row, path: [ownerId] } }, relation: ownerId, present: { type: integer }, labels: [] }
+            - { type: value, header: { text: owner, context: null, lang: und, computed: false }, value: { expression: row.owner, chain: { root: row, path: [owner] } }, present: { type: object, members: [{ property: name, title: { text: name, context: null, lang: und, computed: false }, labels: [], present: { type: string } }], additionalProperties: null }, labels: [] }
         rest:
           basePath: /api/todos
           key: id
@@ -235,6 +239,14 @@ steps:
           empty: { type: text, fill: false, text: { set: Ui.Translations, key: noRows } }
           compact: false
           schemaRequired: [id, text]
+          update:
+            type: object
+            required: [text]
+            properties:
+              text: { type: string, title: Task, minLength: 1 }
+              isDone: { type: boolean }
+              dueOn: { type: [string, "null"], format: date }
+              ownerId: { type: integer }
           assets: []
   - name: checkForms
     invoke: { kind: Assert.Equals }
@@ -300,7 +312,7 @@ steps:
     inputs:
       actual:
         dateColumnsAgree: !cel "steps.written.result.node.layout.columns[0] == steps.derived.result.node.layout.columns[2]"
-        columns: !cel "steps.written.result.node.layout.columns.map(c, has(c.cell) ? {'header': c.header, 'cell': {'type': c.cell.type, 'export': c.cell.export, 'abi': c.cell.abi, 'external': c.cell.external, 'props': c.cell.props, 'entry': c.cell.module.name, 'stylesheets': c.cell.stylesheets.map(s, s.name)}} : c)"
+        columns: !cel "steps.written.result.node.layout.columns.map(c, has(c.cell) ? {'type': c.type, 'header': c.header, 'cell': {'type': c.cell.type, 'export': c.cell.export, 'abi': c.cell.abi, 'external': c.cell.external, 'props': c.cell.props, 'entry': c.cell.module.name, 'stylesheets': c.cell.stylesheets.map(s, s.name)}} : c)"
         filters: !cel "steps.written.result.node.filters"
         pageSize: !cel "steps.written.result.node.pageSize"
         paging: !cel "steps.written.result.node.paging"
@@ -317,19 +329,22 @@ steps:
       expected:
         dateColumnsAgree: true
         columns:
-          - header: { text: dueOn, context: null, lang: und, computed: false }
+          - type: value
+            header: { text: dueOn, context: null, lang: und, computed: false }
             value: { expression: row.dueOn, chain: { root: row, path: [dueOn] } }
             sort: dueOn
             present: { type: [string, "null"], format: date }
             labels: []
-          - header: { text: Owner, context: null, lang: und, computed: false }
+          - type: value
+            header: { text: Owner, context: null, lang: und, computed: false }
             value: { expression: row.owner.name, chain: { root: row, path: [owner, name] } }
             to: { type: navigate, href: { path: { value: "/owners/{id}" }, pathParams: { id: { expression: row.ownerId, chain: { root: row, path: [ownerId] } } }, queryParams: {} } }
             present: { type: string }
             style: { by: { expression: row.owner.name, chain: { root: row, path: [owner, name] } }, cases: { ada: [accent, strong] } }
             labels: []
-          - { header: { text: Fixed, context: null, lang: und, computed: false }, value: { value: always }, labels: [] }
-          - header: { text: Status, context: null, lang: und, computed: false }
+          - { type: value, header: { text: Fixed, context: null, lang: und, computed: false }, value: { value: always }, labels: [] }
+          - type: component
+            header: { text: Status, context: null, lang: und, computed: false }
             cell:
               type: component
               export: StatusPill

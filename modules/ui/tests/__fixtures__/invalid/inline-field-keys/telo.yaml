@@ -1,0 +1,53 @@
+kind: Telo.Library
+metadata:
+  name: UiInvalidInlineFieldKeys
+  version: 1.0.0
+  description: Test fixture exporting listings whose column holds a key of another column kind, and a column or field whose expression reads a property the model lacks.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+exports: { resources: [valueOnFieldColumn, fieldOnValueColumn, visibleUnknown, valueUnknown] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [id]
+  properties: { id: { type: integer }, priority: { type: integer, minimum: 1, maximum: 5 }, dueOn: { type: string, format: date } }
+---
+kind: DataModel.Collection
+metadata: { name: tasks }
+model: !ref Task
+schemas: { update: !ref Task }
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: Ui.Listing
+metadata: { name: valueOnFieldColumn }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: dueOn, value: always }] }
+---
+kind: Ui.Listing
+metadata: { name: fieldOnValueColumn }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.ValueColumn, value: !cel "row.dueOn", field: dueOn }] }
+---
+# `row` is typed by the listing's model.
+kind: Ui.Listing
+metadata: { name: valueUnknown }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.ValueColumn, value: !cel "row.nope" }] }
+---
+# `visible` reads the record as `values`, typed by the listing's model.
+kind: Ui.Listing
+metadata: { name: visibleUnknown }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.TableLayout
+  columns: [{ kind: Ui.FieldColumn, field: { kind: Ui.InputField, property: priority, visible: !cel "values.nope" } }]

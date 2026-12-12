@@ -1492,6 +1492,12 @@ export class ResourceContextImpl implements ResourceContext {
     return this.kernel.getAnalysisRegistry().resolveDefinitionIn(kind, module);
   }
 
+  /** The canonical kinds of every registered definition extending `kind`, abstracts
+   *  included. An internal seam of the definition meta-controllers. */
+  kindsExtending(kind: string): string[] {
+    return this.kernel.getAnalysisRegistry().kindsExtending(kind);
+  }
+
   /** Every position of a declaration at or above one of its reference slots,
    *  resolved in the module its `metadata.module` names — the same enumeration
    *  Phase-5 injection reads. A template controller asks it about each body

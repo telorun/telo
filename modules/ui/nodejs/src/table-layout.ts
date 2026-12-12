@@ -1,17 +1,24 @@
 import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource, type TextRecord } from "@telorun/sdk";
-import { isComposite, mergeAssets, type AssetFile } from "./composite.js";
-import { destinationAt, type DestinationSpec } from "./destination.js";
+import { mergeAssets, type AssetFile } from "./composite.js";
+import type { DestinationSpec } from "./destination.js";
 import type { LayoutAnswer, LayoutInputs, LayoutInstance } from "./listing-layout.js";
 import { columnHeader, modelShape, presentation, propertiesOf, schemaAt, shapeLabels, type JsonSchema, type Shape, type ShapeReader } from "./model-schema.js";
 import { chainOf, mintedChain, type Binding, type StyleRule } from "./row-binding.js";
-import { schemaText, type ValueLabel } from "./spec-texts.js";
+import type { ValueLabel } from "./spec-texts.js";
 
-export interface ColumnConfig {
-  header?: TextRecord;
-  value?: Binding;
-  to?: unknown;
-  cell?: unknown;
-  style?: StyleRule;
+/** What a `Ui.TableColumn` answers for the table calling it: `spec` exactly when `problems` is empty. */
+export interface TableColumnAnswer {
+  problems: { code: string; message: string }[];
+  spec?: Record<string, unknown>;
+  assets: AssetFile[];
+}
+
+export interface TableColumnInstance {
+  invoke(inputs: LayoutInputs): Promise<TableColumnAnswer>;
+}
+
+export function isTableColumn(candidate: unknown): candidate is TableColumnInstance {
+  return typeof (candidate as TableColumnInstance | null)?.invoke === "function";
 }
 
 export interface ValueColumn {
@@ -46,7 +53,7 @@ export function valueColumn(
   }
   const target = schemaAt(model, chain.path, reader, "model");
   const last = chain.path[chain.path.length - 1];
-  const present = presentation(target);
+  const present = presentation(target, reader, "model");
   const own = chain.path.length === 1 ? last : undefined;
   return {
     header: columnHeader(column.header, chain, target),
@@ -61,13 +68,13 @@ export function valueColumn(
 }
 
 /**
- * The table a listing draws: the columns listed — a value, or a component in
- * its place — or one per model property but the collection's key, in
- * declaration order. A listing with no `layout` draws exactly this with no
- * columns listed.
+ * The table a listing draws: the columns listed — a property name, shown
+ * read-only, or a column kind answering its own spec — or one per model
+ * property but the collection's key, in declaration order. A listing with no
+ * `layout` draws exactly this with no columns listed.
  */
 export async function tableLayout(
-  columns: ColumnConfig[] | undefined | null,
+  columns: unknown[] | undefined | null,
   inputs: LayoutInputs,
   ctx: ResourceContext,
   owner: string,
@@ -78,33 +85,34 @@ export async function tableLayout(
   const drawn: Record<string, unknown>[] = [];
   if (!columns) {
     for (const [name] of propertiesOf(inputs.model)) {
-      if (name !== inputs.collection.key) drawn.push({ ...valueColumn(model, reader, inputs, { value: mintedChain("row", [name]) }) });
+      if (name !== inputs.collection.key) drawn.push({ type: "value", ...valueColumn(model, reader, inputs, { value: mintedChain("row", [name]) }) });
     }
   } else {
     for (const [index, column] of columns.entries()) {
-      if (column.value != null) {
-        const { to, ...written } = column;
-        const destination = to == null ? undefined : await destinationAt(to, ctx, () => `'columns[${index}].to' of ${owner}`);
-        drawn.push({ ...valueColumn(model, reader, inputs, { ...written, value: column.value, ...(destination ? { to: destination } : {}) }) });
+      if (typeof column === "string") {
+        if (!Object.hasOwn(inputs.model.properties ?? {}, column)) {
+          throw new RuntimeError(
+            "ERR_UI_LAYOUT_PROPERTY_UNKNOWN",
+            `${owner}: 'columns[${index}]' shows a property the listing's model does not declare ('${column}'). Use a property of the listing's 'model', or add this one to it.`,
+          );
+        }
+        drawn.push({ type: "value", ...valueColumn(model, reader, inputs, { value: mintedChain("row", [column]) }) });
         continue;
       }
-      const provided = await ctx
-        .resolveRef(column.cell, isComposite, () => `'columns[${index}].cell' of ${owner}`, "Ui.Composite")
-        .provide();
-      assets.push(provided.assets);
-      if (!provided.node) continue;
-      drawn.push({
-        header: column.header ?? schemaText("", null),
-        labels: [],
-        cell: provided.node,
-        ...(column.style ? { style: column.style } : {}),
-      });
+      const answer = await ctx.resolveRef(column, isTableColumn, () => `'columns[${index}]' of ${owner}`, "Ui.TableColumn").invoke(inputs);
+      const problem = answer.problems[0];
+      if (problem) throw new RuntimeError(`ERR_${problem.code}`, `${owner}: 'columns[${index}]' ${problem.message}`);
+      if (!answer.spec) {
+        throw new RuntimeError("ERR_OUTPUT_INVALID", `${owner}: 'columns[${index}]' answered no column and named no problem. A column answers a spec whenever it can be drawn.`);
+      }
+      drawn.push(answer.spec);
+      assets.push(answer.assets);
     }
   }
   return { problems: [], spec: { type: "table", columns: drawn, reads: {} }, assets: mergeAssets(...assets) };
 }
 
-type TableLayoutResource = RuntimeResource & { columns?: ColumnConfig[] | null };
+type TableLayoutResource = RuntimeResource & { columns?: unknown[] | null };
 
 export async function create(resource: TableLayoutResource, ctx: ResourceContext): Promise<ResourceInstance & LayoutInstance> {
   const owner = `Ui.TableLayout '${resource.metadata.name}'`;

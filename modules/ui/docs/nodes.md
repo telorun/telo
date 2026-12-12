@@ -18,7 +18,7 @@ expression selects nothing.
 | `tabs` | `tabs`, `address?`, `size?` | content under tabs, one tab at a time |
 | `image` | `src`, `alt` | an image |
 | `svg` | `markup`, `alt` | SVG markup, drawn as an image |
-| `value` | `value`, `text?`, `to?` | one value of a data scope, presented as its schema says |
+| `value` | `value`, `text?`, `to?` | one value of a data scope, presented as its schema says; an object, a map or a list as [a summary of its parts](listing.md#nested-values-in-a-cell), never as JSON |
 | `time` | `value`, `relative?`, `timeZone?` | a [date or a date-time](#times), relative to now or absolute |
 | `list` | `rows`, `columns`, `heading?`, `rowStyle?` | the rows of a list one answer holds, a column per value |
 | `markdown` | `value`, `annotations?` | [Markdown text](#markdown), with a control on each item the server names |
@@ -596,8 +596,10 @@ every composite replaced by the node it provides (`listing`, `form`,
 when it answers none — there is no `pane` node on the wire), and `error` for a
 node that could not be produced. Every node carries `fill`, `true` exactly where it or a node in the
 room it passes on was written filling. A `value` and a `time` node carry
-`present` — what the schema it reads says (`type`, `format`) — and each `list`
-column its `header` and `present`, all resolved on the server, a time column
+`present` — how the schema it reads shows the value as text: a scalar's `type` and
+`format`, an object's declared `members` (`property`, `title`, `labels`, `present`)
+and what its other members are, a list's `items`, absent where no shape is known —
+and each `list` column its `header` and `present`, all resolved on the server, a time column
 `type: time` and a value column no `type`; a `to` is a
 [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives), present on a
 `value` node and a column exactly when written; a `box`, `stack` and

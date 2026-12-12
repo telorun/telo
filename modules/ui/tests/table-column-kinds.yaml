@@ -1,0 +1,57 @@
+kind: Telo.Application
+metadata:
+  name: UiTableColumnKindsTest
+  version: 1.0.0
+  description: |
+    A column kind of another module, extending `Ui.TableColumn` and answering a
+    value column spec, is placed in a table's `columns` beside a property name
+    with no change to `ui`, and the table draws what it answers.
+imports:
+  Ui: ../
+  DataModel: ../../data-model
+  Gauges: ./__fixtures__/column-kind
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref main
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, text]
+  properties:
+    id: { type: integer }
+    text: { type: string, title: Task }
+    isDone: { type: boolean }
+---
+kind: DataModel.Collection
+metadata: { name: todos }
+model: !ref Todo
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: todosSource }
+collection: !ref todos
+basePath: /api/todos
+---
+kind: Ui.Listing
+metadata: { name: gauged }
+source: !ref todosSource
+model: !ref Todo
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - text
+    - { kind: Gauges.Gauge, property: isDone }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: gauged
+    invoke: { kind: Probe.Read, source: !ref gauged }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.gauged.result.node.layout.columns.map(c, [c.type, c.header.text, c.value.expression])"
+      expected: [[value, Task, row.text], [value, isDone, row.isDone]]

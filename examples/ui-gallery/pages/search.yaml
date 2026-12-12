@@ -11,10 +11,10 @@ model: !ref Post
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.title"
-    - value: !cel "row.authorId"
-    - value: !cel "row.status"
-    - value: !cel "row.publishedOn"
+    - title
+    - authorId
+    - status
+    - publishedOn
 ---
 kind: Ui.Page
 metadata: { name: searchScreen }

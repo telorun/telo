@@ -1,0 +1,5 @@
+units:
+  analyzer: Added
+body: "`x-telo-referrer-rules` joins the annotation vocabulary, and the keyword schemas
+  of `x-telo-ref` and of a referrer rule entry describe each key they accept, which
+  editors offer as completion and hover."

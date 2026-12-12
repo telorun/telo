@@ -1,0 +1,1181 @@
+{
+  "description": "How a renderer orders the writes of one application, whoever makes them: a form, an autosave, a call, a move or a listing's delete. A `names` row is a write in the wire form `ui` produces (`method`, `url`, `invalidates`; `record` the listing's record address it was made on) over `roots`, and the paths it names: each `{ path, wildcard }`, encoded and app-relative, the query left out, `wildcard` when a `*` / `**` segment of a literal template is a pattern. A `conflict` row is two writes' names and whether they conflict: a path one names equals, matches or overlaps a path the other names. An `order` row is a sequence of `steps` over `writes` (each resolved: `method`, `url`, `invalidates` as paths, a `*` / `**` segment a pattern, `record`, and `also`, a listing's own path): a `make` step makes a write, an `answer` step answers one with `status` (null: no answer), or with `unsent` when the write finds at its turn that it cannot be made (its record no longer valid, its url unresolved) and sends nothing, and each lists the writes `sent` and `dropped` during it and the paths `announced`, an absent list empty. A write that sent nothing is neither refused nor unknown: the writes held behind it go on and nothing is announced. A 2xx succeeded, its body refused by the output model or not; a 4xx is refused; no answer or any other status is unknown.",
+  "rows": [
+    {
+      "name": "a PATCH names its url path",
+      "kind": "names",
+      "write": {
+        "method": "PATCH",
+        "url": {
+          "path": {
+            "value": "/api/tasks/{id}"
+          },
+          "pathParams": {
+            "id": {
+              "expression": "input.id",
+              "chain": {
+                "root": "input",
+                "path": [
+                  "id"
+                ]
+              }
+            }
+          },
+          "queryParams": {}
+        },
+        "invalidates": []
+      },
+      "roots": {
+        "input": {
+          "id": 7
+        }
+      },
+      "names": [
+        {
+          "path": "/api/tasks/7",
+          "wildcard": false
+        }
+      ]
+    },
+    {
+      "name": "a PUT names its url path",
+      "kind": "names",
+      "write": {
+        "method": "PUT",
+        "url": {
+          "path": {
+            "value": "/api/drafts/{id}"
+          },
+          "pathParams": {
+            "id": {
+              "expression": "input.id",
+              "chain": {
+                "root": "input",
+                "path": [
+                  "id"
+                ]
+              }
+            }
+          },
+          "queryParams": {}
+        },
+        "invalidates": []
+      },
+      "roots": {
+        "input": {
+          "id": "d1"
+        }
+      },
+      "names": [
+        {
+          "path": "/api/drafts/d1",
+          "wildcard": false
+        }
+      ]
+    },
+    {
+      "name": "a DELETE names its url path",
+      "kind": "names",
+      "write": {
+        "method": "DELETE",
+        "url": {
+          "path": {
+            "value": "/api/tasks/{id}"
+          },
+          "pathParams": {
+            "id": {
+              "expression": "input.id",
+              "chain": {
+                "root": "input",
+                "path": [
+                  "id"
+                ]
+              }
+            }
+          },
+          "queryParams": {}
+        },
+        "invalidates": []
+      },
+      "roots": {
+        "input": {
+          "id": 7
+        }
+      },
+      "names": [
+        {
+          "path": "/api/tasks/7",
+          "wildcard": false
+        }
+      ]
+    },
+    {
+      "name": "a POST does not name its url, which names the handler",
+      "kind": "names",
+      "write": {
+        "method": "POST",
+        "url": {
+          "path": {
+            "value": "/api/projects"
+          },
+          "pathParams": {},
+          "queryParams": {}
+        },
+        "invalidates": []
+      },
+      "roots": {
+        "input": {}
+      },
+      "names": []
+    },
+    {
+      "name": "the url's query is left out",
+      "kind": "names",
+      "write": {
+        "method": "PATCH",
+        "url": {
+          "path": {
+            "value": "/api/tasks/7"
+          },
+          "pathParams": {},
+          "queryParams": {
+            "expand": {
+              "value": "owner"
+            }
+          }
+        },
+        "invalidates": []
+      },
+      "roots": {
+        "input": {}
+      },
+      "names": [
+        {
+          "path": "/api/tasks/7",
+          "wildcard": false
+        }
+      ]
+    },
+    {
+      "name": "each invalidates entry is named, a wildcard one as its pattern",
+      "kind": "names",
+      "write": {
+        "method": "POST",
+        "url": {
+          "path": {
+            "value": "/api/projects/{id}/members"
+          },
+          "pathParams": {
+            "id": {
+              "expression": "input.id",
+              "chain": {
+                "root": "input",
+                "path": [
+                  "id"
+                ]
+              }
+            }
+          },
+          "queryParams": {}
+        },
+        "invalidates": [
+          {
+            "path": {
+              "value": "/api/projects/{id}/**"
+            },
+            "pathParams": {
+              "id": {
+                "expression": "input.id",
+                "chain": {
+                  "root": "input",
+                  "path": [
+                    "id"
+                  ]
+                }
+              }
+            },
+            "queryParams": {}
+          },
+          {
+            "path": {
+              "value": "/api/people"
+            },
+            "pathParams": {},
+            "queryParams": {}
+          }
+        ]
+      },
+      "roots": {
+        "input": {
+          "id": 7
+        }
+      },
+      "names": [
+        {
+          "path": "/api/projects/7/**",
+          "wildcard": true
+        },
+        {
+          "path": "/api/people",
+          "wildcard": false
+        }
+      ]
+    },
+    {
+      "name": "an invalidates entry reading result is left out",
+      "kind": "names",
+      "write": {
+        "method": "POST",
+        "url": {
+          "path": {
+            "value": "/api/reports"
+          },
+          "pathParams": {},
+          "queryParams": {}
+        },
+        "invalidates": [
+          {
+            "path": {
+              "value": "/api/reports/{id}"
+            },
+            "pathParams": {
+              "id": {
+                "expression": "result.id",
+                "chain": {
+                  "root": "result",
+                  "path": [
+                    "id"
+                  ]
+                }
+              }
+            },
+            "queryParams": {}
+          },
+          {
+            "path": {
+              "value": "/api/reports"
+            },
+            "pathParams": {},
+            "queryParams": {}
+          }
+        ]
+      },
+      "roots": {
+        "input": {}
+      },
+      "names": [
+        {
+          "path": "/api/reports",
+          "wildcard": false
+        }
+      ]
+    },
+    {
+      "name": "a write made on a listing's record names the record's address",
+      "kind": "names",
+      "write": {
+        "method": "POST",
+        "url": {
+          "path": {
+            "value": "/api/tasks/move"
+          },
+          "pathParams": {},
+          "queryParams": {}
+        },
+        "invalidates": [],
+        "record": "/api/tasks/7"
+      },
+      "roots": {
+        "input": {
+          "id": 7,
+          "status": "done"
+        }
+      },
+      "names": [
+        {
+          "path": "/api/tasks/7",
+          "wildcard": false
+        }
+      ]
+    },
+    {
+      "name": "a star a parameter fills is encoded text, not a wildcard",
+      "kind": "names",
+      "write": {
+        "method": "PATCH",
+        "url": {
+          "path": {
+            "value": "/api/tags/{name}"
+          },
+          "pathParams": {
+            "name": {
+              "expression": "input.name",
+              "chain": {
+                "root": "input",
+                "path": [
+                  "name"
+                ]
+              }
+            }
+          },
+          "queryParams": {}
+        },
+        "invalidates": []
+      },
+      "roots": {
+        "input": {
+          "name": "*"
+        }
+      },
+      "names": [
+        {
+          "path": "/api/tags/%2A",
+          "wildcard": false
+        }
+      ]
+    },
+    {
+      "name": "one path named by both",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/tasks/7",
+          "wildcard": false
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/tasks/7",
+          "wildcard": false
+        }
+      ],
+      "conflict": true
+    },
+    {
+      "name": "two records of one collection",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/tasks/7",
+          "wildcard": false
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/tasks/8",
+          "wildcard": false
+        }
+      ],
+      "conflict": false
+    },
+    {
+      "name": "a collection and one of its records",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/accounts",
+          "wildcard": false
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/accounts/3",
+          "wildcard": false
+        }
+      ],
+      "conflict": false
+    },
+    {
+      "name": "a pattern and a path it matches",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/projects/7/**",
+          "wildcard": true
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/projects/7/members",
+          "wildcard": false
+        }
+      ],
+      "conflict": true
+    },
+    {
+      "name": "a ** pattern and the path it starts at",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/projects/7/**",
+          "wildcard": true
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/projects/7",
+          "wildcard": false
+        }
+      ],
+      "conflict": true
+    },
+    {
+      "name": "a ** pattern and a path sharing only a prefix of a segment",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/projects/7/**",
+          "wildcard": true
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/projects/70",
+          "wildcard": false
+        }
+      ],
+      "conflict": false
+    },
+    {
+      "name": "a star is exactly one segment",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/projects/*",
+          "wildcard": true
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/projects/7/members",
+          "wildcard": false
+        }
+      ],
+      "conflict": false
+    },
+    {
+      "name": "two overlapping patterns: a star and a ** cover one path",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/projects/*/members",
+          "wildcard": true
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/projects/7/**",
+          "wildcard": true
+        }
+      ],
+      "conflict": true
+    },
+    {
+      "name": "two overlapping patterns: stars in different segments",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/*/7",
+          "wildcard": true
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/projects/*",
+          "wildcard": true
+        }
+      ],
+      "conflict": true
+    },
+    {
+      "name": "two ** patterns under different roots",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/projects/**",
+          "wildcard": true
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/accounts/**",
+          "wildcard": true
+        }
+      ],
+      "conflict": false
+    },
+    {
+      "name": "two patterns whose literal segments differ",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/projects/*/members",
+          "wildcard": true
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/projects/*/archive",
+          "wildcard": true
+        }
+      ],
+      "conflict": false
+    },
+    {
+      "name": "a literal star is text",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/tags/*",
+          "wildcard": false
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/tags/7",
+          "wildcard": false
+        }
+      ],
+      "conflict": false
+    },
+    {
+      "name": "any one name in common",
+      "kind": "conflict",
+      "a": [
+        {
+          "path": "/api/tasks/7",
+          "wildcard": false
+        },
+        {
+          "path": "/api/boards/1",
+          "wildcard": false
+        }
+      ],
+      "b": [
+        {
+          "path": "/api/people",
+          "wildcard": false
+        },
+        {
+          "path": "/api/boards/1",
+          "wildcard": false
+        }
+      ],
+      "conflict": true
+    },
+    {
+      "name": "a write naming nothing conflicts with nothing",
+      "kind": "conflict",
+      "a": [],
+      "b": [
+        {
+          "path": "/api/projects",
+          "wildcard": false
+        }
+      ],
+      "conflict": false
+    },
+    {
+      "name": "a write naming what a write in flight names waits for it, and is sent once it succeeds",
+      "kind": "order",
+      "writes": {
+        "tick": {
+          "method": "PATCH",
+          "url": "/api/tasks/7"
+        },
+        "untick": {
+          "method": "PATCH",
+          "url": "/api/tasks/7"
+        }
+      },
+      "steps": [
+        {
+          "make": "tick",
+          "sent": [
+            "tick"
+          ]
+        },
+        {
+          "make": "untick",
+          "sent": []
+        },
+        {
+          "answer": "tick",
+          "status": 200,
+          "sent": [
+            "untick"
+          ],
+          "announced": [
+            "/api/tasks/7"
+          ]
+        },
+        {
+          "answer": "untick",
+          "status": 200,
+          "announced": [
+            "/api/tasks/7"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "creates on one collection name nothing in common and go at once",
+      "kind": "order",
+      "writes": {
+        "first": {
+          "method": "POST",
+          "url": "/api/projects"
+        },
+        "second": {
+          "method": "POST",
+          "url": "/api/projects"
+        },
+        "third": {
+          "method": "POST",
+          "url": "/api/projects"
+        }
+      },
+      "steps": [
+        {
+          "make": "first",
+          "sent": [
+            "first"
+          ]
+        },
+        {
+          "make": "second",
+          "sent": [
+            "second"
+          ]
+        },
+        {
+          "make": "third",
+          "sent": [
+            "third"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "writes under a common invalidated subtree go in the order made",
+      "kind": "order",
+      "writes": {
+        "members": {
+          "method": "POST",
+          "url": "/api/projects/7/members",
+          "invalidates": [
+            "/api/projects/7/**"
+          ]
+        },
+        "archive": {
+          "method": "POST",
+          "url": "/api/projects/7/archive",
+          "invalidates": [
+            "/api/projects/7/**"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "make": "members",
+          "sent": [
+            "members"
+          ]
+        },
+        {
+          "make": "archive",
+          "sent": []
+        },
+        {
+          "answer": "members",
+          "status": 201,
+          "sent": [
+            "archive"
+          ],
+          "announced": [
+            "/api/projects/7/members",
+            "/api/projects/7/**"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a write whose invalidation covers another's path does not hold an unrelated record",
+      "kind": "order",
+      "writes": {
+        "import": {
+          "method": "POST",
+          "url": "/api/import",
+          "invalidates": [
+            "/api/accounts"
+          ]
+        },
+        "rename": {
+          "method": "PATCH",
+          "url": "/api/accounts/3"
+        }
+      },
+      "steps": [
+        {
+          "make": "import",
+          "sent": [
+            "import"
+          ]
+        },
+        {
+          "make": "rename",
+          "sent": [
+            "rename"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "moves through one url: another card's is not held, one card's second waits for its first",
+      "kind": "order",
+      "writes": {
+        "seven": {
+          "method": "POST",
+          "url": "/api/tasks/move",
+          "record": "/api/tasks/7",
+          "also": [
+            "/api/tasks"
+          ]
+        },
+        "eight": {
+          "method": "POST",
+          "url": "/api/tasks/move",
+          "record": "/api/tasks/8",
+          "also": [
+            "/api/tasks"
+          ]
+        },
+        "sevenAgain": {
+          "method": "POST",
+          "url": "/api/tasks/move",
+          "record": "/api/tasks/7",
+          "also": [
+            "/api/tasks"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "make": "seven",
+          "sent": [
+            "seven"
+          ]
+        },
+        {
+          "make": "eight",
+          "sent": [
+            "eight"
+          ]
+        },
+        {
+          "make": "sevenAgain",
+          "sent": []
+        },
+        {
+          "answer": "seven",
+          "status": 200,
+          "sent": [
+            "sevenAgain"
+          ],
+          "announced": [
+            "/api/tasks/move",
+            "/api/tasks/7",
+            "/api/tasks"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a write held behind two is sent once both succeeded",
+      "kind": "order",
+      "writes": {
+        "a": {
+          "method": "PATCH",
+          "url": "/api/a"
+        },
+        "b": {
+          "method": "PATCH",
+          "url": "/api/b"
+        },
+        "both": {
+          "method": "POST",
+          "url": "/api/merge",
+          "invalidates": [
+            "/api/a",
+            "/api/b"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "make": "a",
+          "sent": [
+            "a"
+          ]
+        },
+        {
+          "make": "b",
+          "sent": [
+            "b"
+          ]
+        },
+        {
+          "make": "both",
+          "sent": []
+        },
+        {
+          "answer": "a",
+          "status": 204,
+          "sent": [],
+          "announced": [
+            "/api/a"
+          ]
+        },
+        {
+          "answer": "b",
+          "status": 200,
+          "sent": [
+            "both"
+          ],
+          "announced": [
+            "/api/b"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a refusal drops what is held behind it, directly or behind another held write, and nothing else",
+      "kind": "order",
+      "writes": {
+        "a": {
+          "method": "PATCH",
+          "url": "/api/tasks/7"
+        },
+        "b": {
+          "method": "POST",
+          "url": "/api/tasks/7/archive",
+          "invalidates": [
+            "/api/boards/1"
+          ],
+          "record": "/api/tasks/7"
+        },
+        "c": {
+          "method": "PATCH",
+          "url": "/api/boards/1"
+        },
+        "d": {
+          "method": "PATCH",
+          "url": "/api/tasks/8"
+        }
+      },
+      "steps": [
+        {
+          "make": "a",
+          "sent": [
+            "a"
+          ]
+        },
+        {
+          "make": "b",
+          "sent": []
+        },
+        {
+          "make": "c",
+          "sent": []
+        },
+        {
+          "make": "d",
+          "sent": [
+            "d"
+          ]
+        },
+        {
+          "answer": "a",
+          "status": 400,
+          "dropped": [
+            "b",
+            "c"
+          ]
+        },
+        {
+          "answer": "d",
+          "status": 200,
+          "announced": [
+            "/api/tasks/8"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "enable refused: the held disable is dropped and nothing is announced",
+      "kind": "order",
+      "writes": {
+        "enable": {
+          "method": "POST",
+          "url": "/my-feature/enable",
+          "invalidates": [
+            "/my-feature"
+          ]
+        },
+        "disable": {
+          "method": "POST",
+          "url": "/my-feature/disable",
+          "invalidates": [
+            "/my-feature"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "make": "enable",
+          "sent": [
+            "enable"
+          ]
+        },
+        {
+          "make": "disable",
+          "sent": []
+        },
+        {
+          "answer": "enable",
+          "status": 409,
+          "dropped": [
+            "disable"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a write made after a refusal is new and is sent as usual",
+      "kind": "order",
+      "writes": {
+        "enable": {
+          "method": "POST",
+          "url": "/my-feature/enable",
+          "invalidates": [
+            "/my-feature"
+          ]
+        },
+        "disable": {
+          "method": "POST",
+          "url": "/my-feature/disable",
+          "invalidates": [
+            "/my-feature"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "make": "enable",
+          "sent": [
+            "enable"
+          ]
+        },
+        {
+          "answer": "enable",
+          "status": 409
+        },
+        {
+          "make": "disable",
+          "sent": [
+            "disable"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a 2xx whose body the output model refuses succeeded: the held write is sent",
+      "kind": "order",
+      "writes": {
+        "generate": {
+          "method": "POST",
+          "url": "/api/reports",
+          "invalidates": [
+            "/api/reports"
+          ]
+        },
+        "publish": {
+          "method": "POST",
+          "url": "/api/reports/publish",
+          "invalidates": [
+            "/api/reports"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "make": "generate",
+          "sent": [
+            "generate"
+          ]
+        },
+        {
+          "make": "publish",
+          "sent": []
+        },
+        {
+          "answer": "generate",
+          "status": 200,
+          "bodyRefused": true,
+          "sent": [
+            "publish"
+          ],
+          "announced": [
+            "/api/reports"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no answer: the outcome is unknown, the held write is dropped, and the paths are announced with the listing's own",
+      "kind": "order",
+      "writes": {
+        "tick": {
+          "method": "PATCH",
+          "url": "/api/tasks/7",
+          "record": "/api/tasks/7",
+          "also": [
+            "/api/tasks"
+          ]
+        },
+        "untick": {
+          "method": "PATCH",
+          "url": "/api/tasks/7",
+          "record": "/api/tasks/7",
+          "also": [
+            "/api/tasks"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "make": "tick",
+          "sent": [
+            "tick"
+          ]
+        },
+        {
+          "make": "untick",
+          "sent": []
+        },
+        {
+          "answer": "tick",
+          "status": null,
+          "dropped": [
+            "untick"
+          ],
+          "announced": [
+            "/api/tasks/7",
+            "/api/tasks"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a 5xx is an unknown outcome as well: dropped and announced",
+      "kind": "order",
+      "writes": {
+        "enable": {
+          "method": "POST",
+          "url": "/my-feature/enable",
+          "invalidates": [
+            "/my-feature"
+          ]
+        },
+        "disable": {
+          "method": "POST",
+          "url": "/my-feature/disable",
+          "invalidates": [
+            "/my-feature"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "make": "enable",
+          "sent": [
+            "enable"
+          ]
+        },
+        {
+          "make": "disable",
+          "sent": []
+        },
+        {
+          "answer": "enable",
+          "status": 503,
+          "dropped": [
+            "disable"
+          ],
+          "announced": [
+            "/my-feature/enable",
+            "/my-feature"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a write found at its turn to be unmakable sent nothing: it is neither refused nor unknown, the write behind it goes on, and nothing is announced",
+      "kind": "order",
+      "writes": {
+        "tick": {
+          "method": "PATCH",
+          "url": "/api/tasks/7"
+        },
+        "edit": {
+          "method": "PATCH",
+          "url": "/api/tasks/7"
+        },
+        "untick": {
+          "method": "PATCH",
+          "url": "/api/tasks/7"
+        }
+      },
+      "steps": [
+        {
+          "make": "tick",
+          "sent": [
+            "tick"
+          ]
+        },
+        {
+          "make": "edit",
+          "sent": []
+        },
+        {
+          "make": "untick",
+          "sent": []
+        },
+        {
+          "answer": "tick",
+          "status": 200,
+          "sent": [
+            "edit"
+          ],
+          "announced": [
+            "/api/tasks/7"
+          ]
+        },
+        {
+          "answer": "edit",
+          "unsent": true,
+          "sent": [
+            "untick"
+          ]
+        },
+        {
+          "answer": "untick",
+          "status": 200,
+          "announced": [
+            "/api/tasks/7"
+          ]
+        }
+      ]
+    }
+  ]
+}

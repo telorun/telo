@@ -219,14 +219,15 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.code"
-            - value: !cel "row.name"
-            - value: !cel "row.status"
+            - code
+            - name
+            - kind: Ui.ValueColumn
+              value: !cel "row.status"
               style: { by: !cel "row.status", cases: { active: success, paused: warning }, default: muted }
-            - value: !cel "row.budget"
-            - { header: { text: Open, context: state }, value: !cel "row.open" }
-            - { header: { text: Open, context: verb }, value: !cel "row.brief" }
-            - value: !cel "row.startedOn"
+            - budget
+            - { kind: Ui.ValueColumn, header: { text: Open, context: state }, value: !cel "row.open" }
+            - { kind: Ui.ValueColumn, header: { text: Open, context: verb }, value: !cel "row.brief" }
+            - startedOn
         rowStyle: { by: !cel "row.featured", cases: { "true": strong } }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: overview.yaml, anchor: styleRules } } }
     - type: composite

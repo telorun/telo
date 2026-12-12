@@ -1,5 +1,4 @@
 import { evaluate, type Binding } from "./delegated.js";
-import type { Say } from "./texts.js";
 import type { Roots } from "./scope.js";
 
 export type { Binding, PathBinding } from "./delegated.js";
@@ -27,19 +26,4 @@ export const fillAttribute = (node: { fill?: unknown }): "true" | undefined => (
 export function styleAttribute(...styles: (Style | undefined)[]): string | undefined {
   const names = [...new Set(styles.flat().filter((name): name is string => typeof name === "string"))];
   return names.length > 0 ? names.join(" ") : undefined;
-}
-
-const DATE = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
-const DATE_TIME = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
-
-/** How a cell shows a value, from what the model says the value is. */
-export function presentValue(value: unknown, present: { type?: unknown; format?: unknown } | undefined, say: Say): string {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "boolean") return say(value ? "yes" : "no");
-  if (typeof value === "object") return JSON.stringify(value);
-  if (typeof value === "string" && (present?.format === "date" || present?.format === "date-time")) {
-    const date = new Date(present.format === "date" ? `${value}T00:00:00Z` : value);
-    if (!Number.isNaN(date.getTime())) return (present.format === "date" ? DATE : DATE_TIME).format(date);
-  }
-  return String(value);
 }

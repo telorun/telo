@@ -1,3 +1,103 @@
+const strings = { type: "string" } as const;
+
+/** The object form of `x-telo-ref` — the keys `readRefSlot` reads. */
+const REF_SLOT_OBJECT: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    kind: {
+      description: "The kind, or list of kinds, a `!ref` here must name; an abstract accepts every kind that extends it.",
+      anyOf: [strings, { type: "array", items: strings }],
+    },
+    use: {
+      description:
+        "What the declaring resource does with the target: `schema`, `dependency`, `call`, `detached`, `trigger.inbound` or `trigger.consumer`; a sibling-selected map of these for a slot whose use depends on configuration.",
+      anyOf: [strings, { type: "array", items: strings }, { type: "object" }],
+    },
+    inputs: {
+      description: "JSON Pointer to the sibling map of arguments the declaring resource passes the target when it calls it.",
+      type: "string",
+    },
+    inputType: {
+      description: "JSON Schema of the arguments the holder passes the target itself, beside the `inputs` map.",
+      type: "object",
+    },
+    restInputs: {
+      description: "Where the target inputs neither `inputType` nor `inputs` supplies come from; `data` means they arrive per call.",
+      type: "string",
+    },
+    passes: {
+      description:
+        "Which input members the call passes the target, and where each comes from: a map from input member to the place it is read.",
+      type: "object",
+    },
+    completedWhen: {
+      description: "JSON Pointer to a boolean sibling; when true, the target obtains what the `inputs` map leaves out.",
+      type: "string",
+    },
+    outputType: { description: "JSON Schema the target's output must satisfy.", type: "object" },
+    outputTo: {
+      description: "Where the target's output goes: `{ slot, member, from? }`, a sibling slot and member, `from` a pointer into the output.",
+      type: "object",
+    },
+    throwsThrough: {
+      description: "True when failures the target throws propagate through the declaring resource.",
+      type: "boolean",
+    },
+    observes: {
+      description: "The need constraints (`version`, `features`) the declaring kind reports on a fulfilment this slot holds.",
+      type: "array",
+      items: { type: "string", enum: ["version", "features"] },
+    },
+    callsCoReferrers: {
+      description: "`{ kind, slot }`: dispatching the declaring resource also calls the target's other referrers of that kind through that slot.",
+      type: "object",
+    },
+  },
+};
+
+/** One entry of `x-telo-referrer-rules` — the keys `readReferrerRules` reads. */
+const REFERRER_RULE_ENTRY: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    referrer: { description: "The kind a referring resource must be for the rule to apply, alias-qualified; absent, any referrer.", type: "string" },
+    condition: { description: "The CEL rule, TRUE when it holds, over `self`, `referrer` and the bindings the other keys add.", type: "string" },
+    code: { description: "The rule's own name, carried in the diagnostic's `data.rule`.", type: "string" },
+    message: { description: "What a violation tells the author.", type: "string" },
+    severity: { description: "`error` (default) or `warning`.", type: "string", enum: ["error", "warning"] },
+    resolve: {
+      description: "JSON Pointers to the referrer's reference slots whose declarations `referrer` reads in place of the references, one level deep.",
+      type: "array",
+      items: strings,
+    },
+    resolveSelf: {
+      description: "JSON Pointers to this kind's own reference slots whose declarations `self` reads in place of the references.",
+      type: "array",
+      items: strings,
+    },
+    resolveInputs: {
+      description: "JSON Pointers into what the referrer's slot passes this resource (its `x-telo-ref` `passes`), bound as `inputs`.",
+      type: "array",
+      items: strings,
+    },
+    in: {
+      description: "JSON Pointer to a collection of the declaring resource; the rule runs per element, binding `this` and `key`. Exclusive with `peers`.",
+      type: "string",
+    },
+    peers: {
+      description: "JSON Pointer to a collection of the referrer; binds `peers` (the other entries) and `entry`, and the rule runs once per entry.",
+      type: "string",
+    },
+    coReferrers: {
+      description: "JSON Pointer to the referrer's reference slot reaching this resource; binds `coReferrers`, the other declarations reaching it through that slot.",
+      type: "string",
+    },
+    kinds: {
+      description: "Named lists of kinds a condition asks about with `satisfies(<declaration>, kinds.<name>)`.",
+      type: "object",
+    },
+  },
+};
+
 /**
  * The `x-telo-*` annotation vocabulary an author writes inside a manifest's
  * schemas, as data — completion and hover only.
@@ -147,7 +247,14 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
     title: "Reference slot",
     description:
       "This field holds a `!ref` to a resource — plus what the declaring resource DOES with it (`use`), which is what every topology analysis reads.",
-    anyOf: [{ type: "string" }, { type: "object" }],
+    anyOf: [{ type: "string" }, REF_SLOT_OBJECT],
+  },
+  "x-telo-referrer-rules": {
+    title: "Referrer rules",
+    description:
+      "Requirements on whoever REFERENCES a resource of this kind, as CEL over `self` (the referenced resource) and `referrer` (the one that reaches it). `condition` is TRUE when the rule holds; a violation is reported under the rule's `code`.",
+    type: "array",
+    items: REFERRER_RULE_ENTRY,
   },
   "x-telo-type": {
     title: "Value type",

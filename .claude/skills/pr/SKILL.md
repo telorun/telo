@@ -66,8 +66,7 @@ never yours.
 - **With an argument naming a scope** (`for phase 1`, `the stdlib changes`), stage exactly that
   scope yourself:
   - **Work out what the scope means** from what the repo records about the work. That means the
-    active loop file under `.claude/loops/` (its queue, PR split and *For the user* notes), the
-    plan the work follows, and the conversation. Then work out which changed files
+    plan the work follows and the conversation. Then work out which changed files
     (`git status`, untracked included) belong to it.
   - **Reset the index first,** so what was staged before cannot leak into the scope: unstage
     everything. Then stage the scope's files, and only them.
@@ -214,6 +213,22 @@ End with one message:
 - the final state of every check.
 
 A stop for any other reason gets the same message, saying where it stopped and why.
+
+## Handed over from a campaign
+
+When `implement` runs for `rust-parity` or `backlog`, the change is in that campaign's worktree on
+the branch it created, and the branch fits. These replace what they contradict above:
+
+- The base is the one the campaign named: `main`, or the branch of the campaign PR it stacks on.
+- Every `gh` command runs as `node <main>/.claude/agent-identity/agent-identity.mjs gh <args…>`;
+  a bare `gh` is never run.
+- The commit's author and committer come from the worktree's git config, never `-c`, `--author`
+  or `GIT_AUTHOR_*` / `GIT_COMMITTER_*`. Its message ends with exactly one trailer,
+  `Co-authored-by: <coAuthor>` as the campaign's preflight printed it. After every commit and
+  amend, check `git show -s --format='%an <%ae> | %cn <%ce>%n%B' HEAD` and amend away any other
+  identity or trailer before pushing.
+- The PR body also carries what the campaign handed over (its decisions, major ones first), and
+  the PR gets no label.
 
 ## Never
 

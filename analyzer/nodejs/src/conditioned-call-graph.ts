@@ -19,7 +19,9 @@
  *
  * A target is resolved through the conditioned name index — scope first, then
  * the module — each outcome with where it holds; an inline declaration the
- * view extracted is its holder's own. A whole-application pass reads the
+ * view extracted is its holder's own, unless a forward view holds it as the
+ * declaration that wrote it does: then it is that writer's extraction. A
+ * whole-application pass reads the
  * result as its own conditions (`conditionWorld`), or at the witness of a
  * branch no configuration takes, forced there (`witnessWorld`); a finding
  * names and places what it is about where a reader decides the choices
@@ -1061,6 +1063,37 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     }
     return ranks.get(patternKey(edge.slotKeys)) ?? ranks.size;
   };
+  const viewSet = new Set<ConditionedDeclaration>(union.views);
+  /** Every inline declaration a declaration of the union extracts, by node id. */
+  const extractedIds = new Set<string>();
+  let writtenIn: WeakMap<object, { declaration: ConditionedDeclaration; keys: Keys }> | undefined;
+  /** The node of the declaration of the union that wrote the object `value`
+   *  — a forward view holds what its consumer, or a declaration a crossing
+   *  named, wrote — where that declaration extracts it. */
+  const writersExtraction = (value: unknown): string | undefined => {
+    if (!writtenIn) {
+      writtenIn = new WeakMap();
+      for (const declaration of union.declarations) {
+        const visit = (node: unknown, keys: Keys): void => {
+          if (isAlternatives(node)) {
+            for (const option of node.options) if (option.present) visit(option.value, keys);
+            return;
+          }
+          if (node === null || typeof node !== "object" || isTaggedSentinel(node) || isCompiledValue(node)) return;
+          if (writtenIn!.has(node)) return;
+          writtenIn!.set(node, { declaration, keys });
+          if (Array.isArray(node)) node.forEach((item, i) => visit(item, [...keys, i]));
+          else for (const [key, member] of Object.entries(node)) visit(member, [...keys, key]);
+        };
+        visit(declaration.manifest, []);
+      }
+    }
+    const written = value !== null && typeof value === "object" ? writtenIn.get(value) : undefined;
+    if (!written || written.keys.length === 0) return undefined;
+    const id = `${nodeIdFor(written.declaration.manifest)}#inline#${JSON.stringify(written.keys)}`;
+    return extractedIds.has(id) ? id : undefined;
+  };
+  // A view is read after every declaration, so what each extracts is known.
   const declarations = [...union.declarations, ...union.views] as ConditionedDeclaration[];
   for (const declaration of declarations) {
     const root = declaration.manifest;
@@ -1257,6 +1290,11 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     const unionIdOf = new Map<string, { id: string; keys: Keys; manifest: ResourceManifest }>();
     /** Where each declaration the view draws out is written in the declaration. */
     const drawnOut = new Map<ResourceManifest, Keys>();
+    // An inline declaration a forward view holds as its writer wrote it is the
+    // writer's extraction, as a run's view holds the reference its writer's
+    // normalization left: the writer's node, never one of the view's own.
+    const writers = new Map<string, string>();
+    const writtenElsewhere = new Set<ResourceManifest>();
     for (const node of graph.nodes.values()) {
       if (node.type !== "resource") continue;
       const manifest = node.manifest;
@@ -1270,9 +1308,16 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       if (!normalized.includes(manifest)) continue;
       const keys = placeOf(manifest);
       if (!keys) continue;
+      const writer = viewSet.has(declaration) ? writersExtraction(valueThrough(root, keys, taken)) : undefined;
+      if (writer !== undefined) {
+        writers.set(node.id, writer);
+        writtenElsewhere.add(manifest);
+        continue;
+      }
       const id = `${rootId}#inline#${JSON.stringify(keys)}`;
       unionIdOf.set(node.id, { id, keys, manifest });
       drawnOut.set(manifest, keys);
+      if (!viewSet.has(declaration)) extractedIds.add(id);
       if (!selector && homeHere(keys)) {
         nodes.push({
           id,
@@ -1290,6 +1335,7 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     if (!selector) views.push({
       declaration,
       manifests: normalized.flatMap((manifest) => {
+        if (writtenElsewhere.has(manifest)) return [];
         const keys = placeOf(manifest);
         return keys ? [{ manifest, id: keys.length === 0 ? rootId : `${rootId}#inline#${JSON.stringify(keys)}`, keys }] : [];
       }),
@@ -1301,6 +1347,11 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       if (node.type !== "resource" || !node.scoped || !node.scopeOwner || !node.scopeSite) continue;
       // A drawn-out holder's scope is read, by name, off where it is written.
       const scopeHolder = graph.nodes.get(node.scopeOwner);
+      // A member of a declaration its writer extracts is the writer's.
+      if (scopeHolder?.type === "resource" && writtenElsewhere.has(scopeHolder.manifest)) {
+        writtenElsewhere.add(node.manifest);
+        continue;
+      }
       const drawnAt = scopeHolder?.type === "resource" ? drawnOut.get(scopeHolder.manifest) : undefined;
       if (drawnAt && scopeHolder?.type === "resource") {
         const address = addressOf(scopeHolder.manifest);
@@ -1398,7 +1449,7 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
         declaration,
         keys,
         ...heldHere(keys),
-        target: targetRequest(edge, owner.manifest, module, isForwardedDeclaration(root), byName, unionIdOf, graph.nodes),
+        target: targetRequest(edge, owner.manifest, module, isForwardedDeclaration(root), byName, unionIdOf, graph.nodes, writers),
         rank: [category, patternRank(owner.manifest, edge), ...orderOf(keys), position],
         identity: edgeIdentity(edge, fromNode?.type === "step", keys),
       } as HeldGraphEdge);
@@ -1430,12 +1481,16 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     byName: ReadonlyMap<string, ResourceManifest>,
     unionIdOf: ReadonlyMap<string, { id: string }>,
     viewNodes: ReadonlyMap<string, unknown>,
+    /** The view's extractions its writer extracts, each the writer's node. */
+    writers: ReadonlyMap<string, string>,
   ): TargetRequest {
     if (edge.moduleCall) {
       // A call through another module's name is resolved by no graph.
       return edge.toName.includes(".") ? { form: "none" } : { form: "call", name: edge.toName, module };
     }
     if (edge.coReferrer) return { form: "none" };
+    const writer = edge.to === undefined ? undefined : writers.get(edge.to);
+    if (writer !== undefined) return { form: "extracted", id: writer };
     // An inline declaration the view extracted is its holder's own.
     if (edge.to && viewNodes.has(edge.to) && unionIdOf.has(edge.to)) {
       const reached = byName.get(edge.toName);
@@ -1612,6 +1667,22 @@ function ordered(edges: HeldGraphEdge[], sequences: ReadonlyMap<string, readonly
     for (const edge of list) out.push({ ...edge, rank: [position.get(edge.identity)!, ...edge.rank] });
   }
   return out;
+}
+
+/** The union's value at `keys` of `root`, through the options `taken`. */
+function valueThrough(root: unknown, keys: Keys, taken: ReadonlyMap<Alternatives, number>): unknown {
+  let node = root;
+  for (const key of [...keys, undefined]) {
+    while (isAlternatives(node)) {
+      const option = node.options[taken.get(node) ?? -1];
+      if (!option?.present) return undefined;
+      node = option.value;
+    }
+    if (key === undefined) return node;
+    if (node === null || typeof node !== "object") return undefined;
+    node = (node as Record<string | number, unknown>)[key];
+  }
+  return node;
 }
 
 /** The value at `keys` of `root`, undefined where nothing is. */

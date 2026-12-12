@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: UiInvalidTableColumnUnknownApp, version: 1.0.0 }
+imports: { Lib: ../table-column-unknown-listing, Probe: ../../probe }
+targets:
+  - invoke: !ref read
+---
+kind: Probe.Read
+metadata: { name: read }
+source: !ref Lib.columnUnknown

@@ -55,7 +55,8 @@ source: !ref tasksSource
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
+    - kind: Ui.ValueColumn
+      value: !cel "row.text"
 ---
 kind: Ui.Listing
 metadata: { name: summary }
@@ -64,7 +65,14 @@ model: !ref Task
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
+    - kind: Ui.ValueColumn
+      value: !cel "row.text"
+---
+kind: Ui.Listing
+metadata: { name: bare }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [text] }
 ---
 kind: Ui.Filters
 metadata: { name: search }

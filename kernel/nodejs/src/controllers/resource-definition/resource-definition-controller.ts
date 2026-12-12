@@ -31,6 +31,7 @@ import { refuseInvalidObserves } from "./observes-guard.js";
 import { refuseUnreportableObservedState } from "./observed-state-guard.js";
 import { refuseInvalidCompletedWhen } from "./completed-when-guard.js";
 import { refuseInvalidOutputTo } from "./output-to-guard.js";
+import { refuseInvalidPasses, type PassesGuardHost } from "./passes-guard.js";
 import { refuseInvalidRestInputs } from "./rest-inputs-guard.js";
 import { refuseInvalidZoneAnnotations } from "./zone-annotation-guard.js";
 import { refuseInvalidCallsCoReferrers, type CoReferrerGuardHost } from "./calls-co-referrers-guard.js";
@@ -162,6 +163,7 @@ class ResourceDefinition implements ResourceInstance {
     );
     refuseInvalidCompletedWhen(this.resource, ownSchema, ctx);
     refuseInvalidOutputTo(this.resource, ownSchema, ctx);
+    refuseInvalidPasses(this.resource as ResourceDefinitionManifest, effectiveSchema, resolveDef, ctx as unknown as PassesGuardHost);
     refuseInvalidRestInputs(this.resource, ownSchema);
     refuseInvalidZoneAnnotations(this.resource as unknown as ResourceManifest, effectiveSchema);
     refuseInvalidCallsCoReferrers(

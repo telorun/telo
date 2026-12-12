@@ -1,0 +1,93 @@
+kind: Telo.Library
+metadata:
+  name: UiInvalidInlineFields
+  version: 1.0.0
+  description: Test fixture exporting listings whose table columns edit in place what the collection's update shape or the listing's model cannot take.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model, Stars: ../../external-field-inputs }
+exports:
+  resources: [writeShapeMismatch, propertyUnknown, controlUnsupported, ratingUnbounded, groupUnknown, undeclared]
+---
+kind: Telo.JsonSchema
+metadata: { name: TaskDraft }
+schema:
+  type: object
+  additionalProperties: false
+  required: [title]
+  properties:
+    title: { type: string }
+    status: { type: string, enum: [todo, doing, done] }
+    priority: { type: integer, minimum: 1, maximum: 5 }
+    dueOn: { type: string, format: date }
+    blocked: { type: boolean }
+---
+# What a PATCH is held to once merged: it declares no `id`.
+kind: Telo.JsonSchema
+metadata: { name: TaskEdit }
+extends: TaskDraft
+schema: { type: object, required: [status] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+extends: TaskEdit
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: DataModel.Collection
+metadata: { name: tasks }
+model: !ref Task
+schemas: { create: !ref TaskDraft, update: !ref TaskEdit }
+query: { filters: [], sort: [] }
+---
+# A report over the tasks: listed, never written.
+kind: DataModel.Collection
+metadata: { name: report }
+model: !ref Task
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: Ui.CollectionSource
+metadata: { name: reportSource }
+collection: !ref report
+basePath: /api/tasks
+---
+kind: Ui.Listing
+metadata: { name: writeShapeMismatch }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: id }] }
+---
+kind: Ui.Listing
+metadata: { name: propertyUnknown }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: notes }] }
+---
+kind: Ui.Listing
+metadata: { name: controlUnsupported }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: { kind: Ui.InputField, property: status, control: toggle } }] }
+---
+kind: Ui.Listing
+metadata: { name: ratingUnbounded }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: { kind: Stars.Rating, property: title } }] }
+---
+kind: Ui.Listing
+metadata: { name: groupUnknown }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: { kind: Ui.InputField, property: blocked, group: flags } }] }
+---
+kind: Ui.Listing
+metadata: { name: undeclared }
+source: !ref reportSource
+model: !ref Task
+layout:
+  kind: Ui.CardLayout
+  content: { type: value, value: !cel "row.title" }
+  fields: [blocked]

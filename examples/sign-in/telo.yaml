@@ -561,8 +561,8 @@ children:
                   layout:
                     kind: Ui.TableLayout
                     columns:
-                      - value: !cel "row.text"
-                      - value: !cel "row.updatedAt"
+                      - text
+                      - updatedAt
                   empty: { type: text, text: No notes yet., style: muted }
                   create: { to: { kind: Ui.OpenPage, page: !ref newNotePage } }
                   edit: { to: { kind: Ui.OpenPage, page: !ref notePage, pathParams: { id: !cel "row.id" } } }

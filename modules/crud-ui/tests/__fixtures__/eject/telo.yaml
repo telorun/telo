@@ -139,8 +139,8 @@ delete: true
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
-    - { header: Due, value: !cel "row.dueOn" }
+    - text
+    - { kind: Ui.ValueColumn, header: Due, value: !cel "row.dueOn" }
 compact:
   kind: Ui.CardLayout
   size: sm
@@ -202,8 +202,8 @@ mounts:
                 layout:
                   kind: Ui.TableLayout
                   columns:
-                    - value: !cel "row.text"
-                    - { header: Due, value: !cel "row.dueOn" }
+                    - text
+                    - { kind: Ui.ValueColumn, header: Due, value: !cel "row.dueOn" }
                 compact:
                   kind: Ui.CardLayout
                   size: sm

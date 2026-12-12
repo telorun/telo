@@ -24,6 +24,13 @@ messages:
   loadMore: Cargar más
   moveTo: Mover a
   valueCount: "{$label} ({$count})"
+  valueMember: "{$name}: {$value}"
+  valueSeparator: ", "
+  valueMore:
+    plural: count
+    cases:
+      one: "+{$count} más"
+      other: "+{$count} más"
   yes: Sí
   no: No
   none: Ninguno
@@ -103,6 +110,7 @@ messages:
   requestUnauthorized: No has iniciado sesión o tu sesión ha terminado.
   requestForbidden: No tienes permiso para hacer esto.
   requestPreconditionFailed: Otra persona ha modificado el registro. Revísalo y guarda de nuevo.
+  requestNotSent: No se ha enviado porque el cambio anterior no se confirmó.
   valueUnavailable: No disponible
   requestFailedStatus: La solicitud falló con el estado {$status}.
   requestFailed: "La solicitud falló: {$reason}"

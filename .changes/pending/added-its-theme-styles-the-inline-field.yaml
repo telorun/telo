@@ -1,0 +1,5 @@
+units:
+  modules/ui-react-radix: Added
+body: Its theme styles the inline-field parts `row-field`, `row-fields` and
+  `row-field-trigger` (the button opening an object or key-value field's popover), which
+  `CheckTheme` now requires.

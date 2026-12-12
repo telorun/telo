@@ -15,8 +15,9 @@ type AutosaveStep = (
   | { hide: true }
   | { retry: true }
   | { discard: true }
-  | { answer: "acknowledged" | "failed" }
+  | { answer: "acknowledged" | "failed" | "dropped" }
   | { begin: true }
+  | { reread: Record_ }
 ) & { sent?: Record_[]; state?: string; unsaved?: boolean };
 
 type Row =
@@ -36,7 +37,7 @@ async function runAutosave(row: Extract<Row, { kind: "autosave" }>): Promise<voi
   const waiting: (() => Record_)[] = [];
   let sent: Record_[] = [];
   const writes = new AutosaveWrites(row.schema, row.start, row.debounce, {
-    send: (take) => {
+    send: (first, take) => {
       if (row.queued) waiting.push(take);
       else sent.push(take());
       return new Promise((resolve) => pending.push(resolve));
@@ -51,12 +52,15 @@ async function runAutosave(row: Extract<Row, { kind: "autosave" }>): Promise<voi
     else if ("hide" in step) writes.hidden();
     else if ("retry" in step) writes.retry();
     else if ("discard" in step) writes.discard();
+    else if ("reread" in step) writes.rebase(step.reread);
     else if ("begin" in step) {
       const take = waiting.shift();
       if (!take) throw new Error(`step ${index} starts a write nothing sent`);
       sent.push(take());
     }
     else {
+      // A dropped write was held and never started: it is answered without its record being taken.
+      if (step.answer === "dropped" && !waiting.shift()) throw new Error(`step ${index} drops a write nothing held`);
       const answer = pending.shift();
       if (!answer) throw new Error(`step ${index} answers a write nothing sent`);
       answer(step.answer === "acknowledged");

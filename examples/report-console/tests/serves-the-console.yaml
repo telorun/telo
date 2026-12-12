@@ -202,7 +202,6 @@ steps:
         state: !cel "steps.nodes.result.form.state"
         enabled: !cel "steps.nodes.result.form.onSubmit.enabled"
         clearAnswerOn: !cel "steps.nodes.result.form.clearAnswerOn"
-        concurrency: !cel "steps.nodes.result.form.onSubmit.mutation.concurrency"
       expected:
         path: /api/generate
         label: { lang: en, message: [ Generate ] }
@@ -264,7 +263,6 @@ steps:
           - condition: { expression: "size(values.columns) > 0" }
             message: { lang: en, message: [ Choose at least one column. ] }
         clearAnswerOn: [ spreadsheetId, period, projects, columns ]
-        concurrency: parallel
 
   # The answer: headings and notices over its counts, the three warning boxes
   # only when they hold something, the merged file and chart only when
@@ -337,7 +335,7 @@ steps:
         columns: !cel "steps.nodes.result.files.columns.map(c, [c.header.message[0], c.value, c.present, 'visible' in c ? c.visible : null])"
         rowActions: !cel >-
           steps.nodes.result.files.rowActions.map(r, {
-            'path': r.mutation.url.path.value, 'label': r.label.message[0], 'concurrency': r.mutation.concurrency,
+            'path': r.mutation.url.path.value, 'label': r.label.message[0],
             'inputs': r.inputs, 'enabled': r.enabled, 'result': r.result})
       expected:
         rows: { expression: result.files, chain: { root: result, path: [files] } }
@@ -351,7 +349,6 @@ steps:
         rowActions:
           - path: /api/draft
             label: Draft e-mail
-            concurrency: parallel
             inputs:
               email: { expression: row.email, chain: { root: row, path: [email] } }
               pdf: { expression: row.pdf, chain: { root: row, path: [pdf] } }
@@ -368,7 +365,6 @@ steps:
               labels: []
           - path: /api/upload
             label: Upload
-            concurrency: serial
             inputs:
               pdf: { expression: row.pdf, chain: { root: row, path: [pdf] } }
               folder: { expression: values.folder, chain: { root: values, path: [folder] } }

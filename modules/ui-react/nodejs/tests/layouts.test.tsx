@@ -172,6 +172,31 @@ describe("a board layout", () => {
     expect(await counted()).toEqual(["blocked (1)", "done (2)", "open (2)"]);
   });
 
+  it("names each card's record in its moves through one url: another card's goes at once, and a write on the moving card waits for its move", async () => {
+    const flag = call("/api/flags", "Flag", { type: "object", properties: { id: { type: "integer" } } }, { inputs: { id: row("id") } });
+    rendered = await show([board({ rowActions: [flag], rowActionsDisplay: "inline" })]);
+    const finishes: (() => void)[] = [];
+    rendered.answer("/api/moves", () => new Promise<Response>((resolve) => finishes.push(() => resolve(new Response(null, { status: 204 })))));
+    rendered.answer("/api/flags", () => new Response(null, { status: 204 }));
+    const card = (text: string) => rendered!.parts("board-card").find((each) => each.textContent?.includes(text)) as HTMLElement;
+    const moveToDone = async (text: string) => {
+      await rendered!.click(card(text).querySelector('[data-telo-part="record-move"]') as Element);
+      await rendered!.click(rendered!.parts("menu-item").find((item) => item.textContent === "done") as Element);
+    };
+    await moveToDone("Ship the renderer");
+    await moveToDone("Review the plan");
+    await rendered.click(card("Ship the renderer").querySelector('[data-telo-part="row-action"]') as Element);
+    expect(rendered.sent.map((each) => [each.request, each.body])).toEqual([
+      ["POST /api/moves", { id: 3, status: "done" }],
+      ["POST /api/moves", { id: 2, status: "done" }],
+    ]);
+    finishes[0]();
+    await rendered.settle();
+    expect(rendered.sent.map((each) => [each.request, each.body]).at(-1)).toEqual(["POST /api/flags", { id: 3 }]);
+    finishes[1]();
+    await rendered.settle();
+  });
+
   it("keeps an inline edit form's entered values across the reload a move of another record causes", async () => {
     rendered = await show([board({ edit: pressOpening("edit", inline) })]);
     movesThrough(rendered);

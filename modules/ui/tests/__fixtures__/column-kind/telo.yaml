@@ -1,0 +1,22 @@
+# A table column kind declared outside `ui`: placed in `columns` with no change to `ui`.
+kind: Telo.Library
+metadata:
+  name: Gauges
+  version: 1.0.0
+  description: Test fixture, a table column drawing a property's value as a gauge.
+imports: { Ui: ../../.. }
+exports: { kinds: [Gauge] }
+---
+kind: Telo.Definition
+metadata:
+  name: Gauge
+  description: A table column over one property of the record.
+capability: Telo.Invocable
+extends: Ui.TableColumn
+controllers: [pkg:telo/local/js?path=./gauge.mjs#Gauge]
+schema:
+  type: object
+  additionalProperties: false
+  required: [property]
+  properties:
+    property: { type: string }

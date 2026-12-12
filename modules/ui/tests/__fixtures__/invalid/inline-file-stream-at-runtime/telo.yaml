@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: UiInvalidInlineFileStreamApp, version: 1.0.0 }
+imports: { Lib: ../inline-field-kinds, Probe: ../../probe }
+targets:
+  - invoke: !ref read
+---
+kind: Probe.Read
+metadata: { name: read }
+source: !ref Lib.fileOverStream

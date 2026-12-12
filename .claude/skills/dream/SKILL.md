@@ -12,7 +12,7 @@ Refine Claude's own instructions from what actually happened in past sessions. `
 Edit only:
 
 - every `CLAUDE.md` in the repo (root and nested), outside `.claude/worktrees/` and `node_modules/`
-- `.claude/skills/*/SKILL.md` and the skills' markdown companions (`loop-rules.md`, `state-template.md`)
+- `.claude/skills/*/SKILL.md` and the skills' markdown companions (`state-template.md`)
 - `.claude/agents/*.md`
 - the project memory: `~/.claude/projects/-home-pasi-projects-telorun-telo/memory/` (`MEMORY.md` and its files)
 

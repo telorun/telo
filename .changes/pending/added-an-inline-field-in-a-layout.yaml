@@ -1,0 +1,7 @@
+units:
+  modules/crud-ui: Added
+body: "An inline field in a layout written at a `CrudUi.Admin`, or in a named layout it
+  references, is forwarded with it and judged against the collection's update shape:
+  `telo check` reports one the shape does not declare, or whose control its property
+  cannot be entered with, at the entry, naming the listing that calls it, and the
+  listing refuses it again when first read."

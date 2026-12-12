@@ -48,7 +48,7 @@ describe("`row` over a record, in the declared representation", () => {
     rendered.unmount();
     const pill = component("Pill", { n: sum("row", "id") });
     const Pill = (props: Record<string, unknown>) => <b data-telo-part="pill">{String(props.n)}</b>;
-    rendered = await show([listing({ type: "table", columns: [{ header: "N", cell: pill, labels: [] }], reads: {} })], { loadModule: async () => ({ Pill }) });
+    rendered = await show([listing({ type: "table", columns: [{ type: "component", header: "N", cell: pill, labels: [] }], reads: {} })], { loadModule: async () => ({ Pill }) });
     expect(drawn(rendered, "pill")).toEqual(["2", "3"]);
   });
 

@@ -174,15 +174,59 @@ export function itemsOf(list: Shape, reader: ShapeReader, at: string): Shape | u
   return items && isNode(items.value) ? shapeOf(items.value, items.root, reader, `${at}.items`) : undefined;
 }
 
-/** What the model says about a value, which decides how it is shown. */
-export function presentation(target: Shape | undefined): JsonSchema | undefined {
-  if (!target) return undefined;
-  const present: JsonSchema = {};
-  for (const key of ["type", "format"]) {
-    const found = keywordOf(target, key);
-    if (found) present[key] = found.value;
+/** What a shape says about a value, which decides how it is shown, as the wire's `Presentation`: a
+ *  scalar's `type` and `format`; an object's declared members, in order, and what its other
+ *  members are; a list's items. A shape already being presented higher up the path is not
+ *  expanded again, so below it a value is presented as the kind it is at run time. */
+export function presentation(target: Shape | undefined, reader: ShapeReader, at: string): JsonSchema | undefined {
+  return target ? presentationOf(target, reader, at, new Set()) : undefined;
+}
+
+function presentationOf(target: Shape, reader: ShapeReader, at: string, path: Set<object>): JsonSchema | undefined {
+  const named = target[target.length - 1].schema;
+  if (path.has(named)) return undefined;
+  const types = plainTypes({ type: keywordOf(target, "type")?.value });
+  const properties = keywordOf(target, "properties");
+  const additional = keywordOf(target, "additionalProperties");
+  const items = keywordOf(target, "items");
+  const members = properties && isNode(properties.value) ? properties : undefined;
+  const object = members !== undefined || (types.includes("object") && !types.includes("array"));
+  const list = !object && (types.includes("array") || (items !== undefined && isNode(items.value)));
+  if (!object && !list) {
+    const scalar: JsonSchema = {};
+    for (const key of ["type", "format"]) {
+      const found = keywordOf(target, key);
+      if (found) scalar[key] = found.value;
+    }
+    return Object.keys(scalar).length > 0 ? scalar : undefined;
   }
-  return Object.keys(present).length > 0 ? present : undefined;
+  path.add(named);
+  const part = (node: unknown, root: JsonSchema, where: string) => {
+    const shape = shapeOf(node, root, reader, where);
+    const present = presentationOf(shape, reader, where, path);
+    return { shape, part: { labels: shapeLabels(shape), ...(present ? { present } : {}) } };
+  };
+  let present: JsonSchema;
+  if (object) {
+    present = {
+      type: "object",
+      members: Object.entries((members?.value ?? {}) as Record<string, unknown>).map(([name, node]) => {
+        const { shape, part: shown } = part(node, members!.root, `${at}.${name}`);
+        return { property: name, title: headerOf(name, shape), ...shown };
+      }),
+      additionalProperties: additional && isNode(additional.value) ? part(additional.value, additional.root, `${at}.*`).part : null,
+    };
+  } else {
+    present = { type: "array", items: items && isNode(items.value) ? part(items.value, items.root, `${at}.items`).part : null };
+  }
+  path.delete(named);
+  return present;
+}
+
+/** How the value of `model`'s property `name` is shown ({@link presentation}); it is always known, since the property is the model's. */
+export function propertyPresentation(model: JsonSchema, name: string, reader: ShapeReader): JsonSchema {
+  const target = schemaAt(modelShape(model, reader, "model"), [name], reader, "model");
+  return presentation(target, reader, name) ?? {};
 }
 
 /** A member's title where its shape gives one, else its name — as the text a

@@ -115,6 +115,8 @@ export interface CallSite {
 export interface SlotHolderInputs {
   /** The slot's `inputType`, a schema naming each member under `properties`. */
   readonly inputType?: Record<string, any>;
+  /** The slot's `passes`: members the holder passes from its own data. */
+  readonly passes?: Record<string, unknown>;
   /** The members a sibling slot's `outputTo` fills with its target's output. */
   readonly fed: readonly FedMember[];
   /** The concrete path of the reference slot. */
@@ -125,15 +127,15 @@ export interface SlotHolderInputs {
  *  a slot declaring no `inputType` that no sibling's `outputTo` feeds. */
 export function slotHolderInputs(site: ReachSite): SlotHolderInputs | undefined {
   if (site.refs.length === 0) return undefined;
-  const inputType = siteRefEntry(site).inputType;
+  const { inputType, passes } = siteRefEntry(site);
   const fed: FedMember[] = [];
   for (const ref of site.refs) {
     for (const each of fedMembers(ref)) {
       if (!fed.some((known) => known.member === each.member && known.from === each.from)) fed.push(each);
     }
   }
-  if (!inputType && fed.length === 0) return undefined;
-  return { ...(inputType ? { inputType } : {}), fed, slotPath: site.path };
+  if (!inputType && !passes && fed.length === 0) return undefined;
+  return { ...(inputType ? { inputType } : {}), ...(passes ? { passes } : {}), fed, slotPath: site.path };
 }
 
 /** The slot's concrete path where it declares `restInputs: data`. */

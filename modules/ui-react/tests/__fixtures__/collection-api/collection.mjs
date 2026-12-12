@@ -22,6 +22,17 @@ const bare = (status, title) => ({ status, body: { type: "about:blank", title, s
 
 const compare = (a, b) => (typeof a === "number" && typeof b === "number" ? a - b : String(a ?? "").localeCompare(String(b ?? "")));
 
+/** A JSON merge patch (RFC 7396): an object member merges, `null` removes, anything else replaces. */
+function mergePatch(target, patch) {
+  if (patch === null || typeof patch !== "object" || Array.isArray(patch)) return patch;
+  const merged = target !== null && typeof target === "object" && !Array.isArray(target) ? { ...target } : {};
+  for (const [name, value] of Object.entries(patch)) {
+    if (value === null) delete merged[name];
+    else merged[name] = mergePatch(merged[name], value);
+  }
+  return merged;
+}
+
 /** `{ handle({ method, path, query, body, ifMatch }) → { status, body, headers? } }` over `rows`,
  *  where `path` is what follows the base path and `query` a URLSearchParams.
  *  An `etags` collection answers each record with a strong `ETag` and refuses a
@@ -121,11 +132,7 @@ export function createCollection(seed, required = [], { etags = true } = {}) {
         return { status: 412, body: { type: "about:blank", title: "Precondition Failed", status: 412, code: "ERR_CRUD_PRECONDITION_FAILED" } };
       }
       if (method === "PATCH") {
-        const merged = { ...rows[index] };
-        for (const [name, value] of Object.entries(body ?? {})) {
-          if (value === null) delete merged[name];
-          else merged[name] = value;
-        }
+        const merged = mergePatch(rows[index], body ?? {});
         const absent = missing(merged);
         if (absent) return invalid(`/body/${absent}`, "required", { missingProperty: absent });
         rows[index] = { ...merged, id: rows[index].id };

@@ -74,10 +74,87 @@ must supply it. That is not a stylistic preference:
 | `entry` | *(with `peers:`)* the referrer's own entry that reached me |
 | `peers` | *(with `peers:`)* that collection's other entries |
 | `coReferrers` | *(with `coReferrers:`)* the other declarations reaching me through the same slot of the referrer kind |
+| `inputs` | *(with `resolveInputs:`)* what the slot reaching me passes, typed by my kind's `inputType` |
+| `this`, `key` | *(with `in:`)* an element of my own collection, and its map key |
 
-There is deliberately no `this`: in a resource rule `this` is an *element* of a
-collection, and giving one word two meanings across the two families is how an
-author learns a rule vocabulary twice.
+`this` exists only under `in:`, as on a resource rule: an *element* of a
+collection, never a whole foreign manifest, so the word means one thing in both
+families.
+
+## `resolveInputs:` — what the call passes me
+
+A field kind's fit depends on the `model` it is called with, not on which kind
+holds it. `resolveInputs:` binds `inputs` to what the slot reaching the resource
+passes — read off that slot's [`passes`](./reference-slot-outputs.md#arguments-the-holder-passes-from-its-own-data)
+— as the target's controller receives it:
+
+```yaml
+x-telo-referrer-rules:
+  - resolveInputs: [/model]
+    condition: !cel >-
+      !has(inputs.model.properties) || !(self.property in inputs.model.properties)
+      || has(inputs.model.properties[self.property].maximum)
+    code: RATING_UNBOUNDED
+    message: rates a property that declares no `maximum`.
+```
+
+How it differs from `resolve:`:
+
+- `resolve:` reads the referrer's own declaration; `resolveInputs:` reads the
+  values a call hands over, so it reaches a model the referrer does not hold
+  itself — a layout's field is called with the update shape of the collection
+  the layout's listing passes it.
+- A schema reference anywhere in the binding is read as its effective JSON
+  Schema, `extends` folded, so `inputs.model.properties` holds inherited
+  properties. Any other reference is read as its declaration, as `resolve:`
+  reads one.
+- `inputs` is typed by the declaring kind's own `inputType`, so a misspelled
+  member (`inputs.modle`) is `CEL_UNKNOWN_FIELD` at the kind.
+- `referrer:` may be omitted: the rule then judges every referrer whose slot
+  passes a member it names. A slot passing none of them is outside the rule.
+- A member the slot passes that cannot be read — it names a resource that is not
+  declared, say — is reported as `REFERRER_RULE_SKIPPED` at the referrer's slot, as
+  under `resolve:`, never dropped in silence.
+- The `inputType` may be written inline, as `{ kind: Telo.JsonSchema, schema }` or
+  as a reference to a named shape; all three type `inputs` alike.
+
+Each distinct binding is judged once. A holder whose own inputs a location reads
+(`{ inputs: }`) is bound once per caller, so a named layout used by two listings
+judges its fields against each listing's collection, each finding naming the
+listing it was called through.
+
+`REFERRER_RULE_INVALID` at the kind: `resolveInputs:` that is not a list of JSON
+Pointers, a pointer naming nothing the kind's `inputType` declares, or a kind
+declaring no `inputType`.
+
+## `in:` — one verdict per element of mine
+
+`in:` names a collection of the DECLARING resource, as a resource rule's `in:`
+does: the rule runs once per element, `this` bound to it and `key` to its map
+key, and each verdict is anchored at its element. A layout's rule over its
+columns gives one finding per bad column rather than one at the listing's
+`layout:` slot:
+
+```yaml
+x-telo-referrer-rules:
+  - in: /columns
+    resolveInputs: [/model, /collection]
+    condition: !cel "!has(this.field) || has(inputs.collection.schemas.update)"
+    code: COLUMN_UNWRITABLE
+    message: edits a record whose collection declares no update shape.
+```
+
+Where a verdict lands depends on who wrote the resource:
+
+- written inline at the referrer: the element's place under the referrer
+  (`layout.columns[1]`);
+- a named resource of the analysed modules: the element in its own document,
+  the message naming the referrer — one finding per referrer and bad element;
+- a resource a dependency wrote: the referrer's slot.
+
+`in:` is exclusive with `peers:`, which iterates the referrer's collection; a
+pointer naming no collection of the kind, or one beside `peers:`, is
+`REFERRER_RULE_INVALID` at the kind.
 
 ## `peers:` — the declarations listed beside me
 

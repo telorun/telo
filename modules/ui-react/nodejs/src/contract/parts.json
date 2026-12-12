@@ -48,7 +48,7 @@
     "listing": [
       "listing", "listing-toolbar", "listing-create", "listing-main", "listing-empty", "listing-loading",
       "load-more", "pager", "pager-status", "pager-prev", "pager-next", "row-actions", "row-action", "row-edit",
-      "row-delete", "row-menu", "listing-sort", "listing-sort-option", "listing-detail", "record-move", "record-create"
+      "row-fields", "row-field", "row-field-trigger", "row-delete", "row-menu", "listing-sort", "listing-sort-option", "listing-detail", "record-move", "record-create"
     ],
     "table": [
       "table", "table-frame", "table-grid", "table-head", "table-body", "table-row", "table-header-cell",
@@ -113,14 +113,14 @@
       "values": ["running", "done", "failed", "pending", "approved", "rejected", "uploading"],
       "on": ["chat-tool", "chat-approval", "chat-attachment-item"]
     },
-    "data-invalid": { "values": ["true"], "on": ["field", "picker", "range-control"] },
+    "data-invalid": { "values": ["true"], "on": ["field", "picker", "range-control", "row-field"] },
     "data-dirty": { "values": ["true"], "on": ["form"] },
     "data-compact": { "values": ["true"], "on": ["app"] },
     "data-surface": { "values": ["dialog", "drawer", "popover", "inline", "panel", "page", "confirmation"], "on": ["surface"] },
     "data-side": { "values": ["start", "end", "top", "bottom"], "on": ["app", "surface", "filters", "aside", "split", "toaster"] },
     "data-placement": { "values": ["above", "aside", "collapsible", "overlay"], "on": ["filters"] },
     "data-active": { "values": ["true"], "on": ["filter", "filter-chip"] },
-    "data-pending": { "values": ["true"], "on": ["filters"] },
+    "data-pending": { "values": ["true"], "on": ["filters", "row-field"] },
     "data-size": {
       "values": ["xs", "sm", "md", "lg", "xl", "full"],
       "on": [

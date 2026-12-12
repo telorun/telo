@@ -58,6 +58,8 @@ source:
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
+    - kind: Ui.ComponentColumn
+      value: text
       cell: !ref pill
-    - value: !cel "row.txt"
+    - kind: Ui.ValueColumn
+      value: !cel "row.txt"

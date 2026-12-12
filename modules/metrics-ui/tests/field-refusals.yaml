@@ -20,5 +20,5 @@ expect:
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Prompt/rulePrompt at 'fields[0]': required by MetricsUi.ExpressionField — enters a property that is not a metrics expression; PromQL text in a string property is a plain text field."
     - code: REFERRER_RULE_VIOLATED
-      message: "Ui.ObjectField/nestedForm_fields_0 at 'fields[0].fields[0]': required by MetricsUi.ExpressionField — enters a property that is not a metrics expression"
+      message: "Ui.Form/nestedForm at 'fields[0].fields[0]': required by MetricsUi.ExpressionField — enters a property that is not a metrics expression"
   runFails: "Ui.Form 'ruleForm': 'fields[0]' enters a property that is not a metrics expression ('expr'); PromQL text in a string property is a plain text field."

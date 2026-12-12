@@ -1,0 +1,4 @@
+units:
+  apps/studio: Fixed
+body: The sign-in callback listener's test no longer fails when the operating system
+  hands its freed port to another socket.

@@ -5,6 +5,8 @@ import { clockBindings, outcomeKey, useClockSite } from "../clock-site.js";
 import { evaluate, readsRoot, type Binding } from "../delegated.js";
 import { ValueError } from "../value-error.js";
 import { LoadedComponent } from "../component.js";
+import { InlineField, inlineShown } from "../inline-field.js";
+import type { Field } from "../record-fields.js";
 import { useViewer } from "../current-location.js";
 import { DetailContext, leadOf, openDestination, resolveDestination, useDestinationContext } from "../destination.js";
 import type { LayoutProps as DrawnLayout } from "../listing.js";
@@ -64,6 +66,8 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
   const relations = node.relations as Record<string, OptionSourceSpec>;
   const schema = node.schema as { properties?: Record<string, { title?: unknown }> };
   const component = spec.type === "component";
+  // A component layout takes no inline fields; every built-in one draws them ahead of the row actions.
+  const inline = component ? [] : ((spec.fields ?? []) as Field[]);
   const press = (node.press ?? null) as PressSpec | null;
   /** The record press over a record: where it leads, when its address resolves. */
   const pressed = (row: Record<string, unknown>) => (press === null ? undefined : resolveDestination(press.to, drawing.scopeOf(row), "'press' to"));
@@ -86,7 +90,8 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
   const moves = useMemo(() => clockBindings((spec.move as { enabled?: unknown } | undefined)?.enabled).length > 0, [spec.move]);
   // The mark of a selected record is drawn by the layout, from the `to` and `visible` of the links its content holds.
   const selects = useMemo(() => !component && clockBindings(spec.content).length > 0, [component, spec.content]);
-  useClockSite(propReads.fixed.length + propReads.perRecord.length > 0 || styled || pressReads || moves || selects, () => {
+  const inlineReads = useMemo(() => clockBindings(inline.map((field) => field.visible)).length > 0, [spec.fields]);
+  useClockSite(propReads.fixed.length + propReads.perRecord.length > 0 || styled || pressReads || moves || selects || inlineReads, () => {
     const parts = [outcomeKey(propReads.fixed, roots)];
     for (const listed of drawing.reads.flatMap((read) => read.records)) {
       parts.push(
@@ -96,6 +101,7 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
           pressReads ? pressed(listed.row)?.address : "",
           moves ? drawing.movable(listed) : "",
           selects ? selectedOf(listed) : "",
+          inlineReads ? shownInline(listed).map((field) => field.property).join(",") : "",
         ].join("\u0002"),
       );
     }
@@ -142,6 +148,13 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
     return props;
   };
 
+  /** The inline fields drawn for a record: those whose condition holds over it. */
+  const shownInline = (listed: ListedRecord): Field[] => {
+    if (inline.length === 0) return [];
+    const site = drawing.inlineSite(listed);
+    return inline.filter((field) => inlineShown(field, site));
+  };
+
   const record = (listed: ListedRecord): LayoutRecord => {
     const labels: Record<string, string> = {};
     for (const property of Object.keys(relations)) {
@@ -150,6 +163,8 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
     }
     const style = drawing.rowStyle(listed.row);
     const failure = drawing.moveFailure(listed);
+    const fields = shownInline(listed);
+    const site = fields.length > 0 ? drawing.inlineSite(listed) : undefined;
     return {
       key: listed.key,
       row: listed.row,
@@ -157,11 +172,22 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
       labels,
       press: press === null ? null : <Press press={press} roots={drawing.scopeOf(listed.row)} />,
       actions:
-        drawing.hasActions || failure !== null ? (
-          <div data-telo-part="row-actions" data-display={drawing.actionsArea.display} ref={drawing.actionsArea.ref}>
-            {drawing.hasActions && drawing.actions(listed)}
-            {failure}
-          </div>
+        site !== undefined || drawing.hasActions || failure !== null ? (
+          <>
+            {site !== undefined && (
+              <div data-telo-part="row-fields">
+                {fields.map((field) => (
+                  <InlineField key={field.property} field={field} site={site} />
+                ))}
+              </div>
+            )}
+            {(drawing.hasActions || failure !== null) && (
+              <div data-telo-part="row-actions" data-display={drawing.actionsArea.display} ref={drawing.actionsArea.ref}>
+                {drawing.hasActions && drawing.actions(listed)}
+                {failure}
+              </div>
+            )}
+          </>
         ) : null,
       ...(drawing.detail?.key === listed.key ? { detail: <div data-telo-part="listing-detail" ref={drawing.detail.ref} /> } : {}),
       ...(style !== undefined ? { style } : {}),

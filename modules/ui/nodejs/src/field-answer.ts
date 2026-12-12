@@ -54,7 +54,7 @@ export function baseSpec(type: string, resource: FieldResource, property: JsonSc
 /** A field kind's controller over the one function that judges a model
  *  property and builds the spec. */
 export function fieldController<R extends FieldResource>(
-  answer: (resource: R, property: JsonSchema, ctx: ResourceContext) => Promise<{ problems: FieldProblem[]; spec: FieldSpec }>,
+  answer: (resource: R, property: JsonSchema, ctx: ResourceContext, model: JsonSchema) => Promise<{ problems: FieldProblem[]; spec: FieldSpec }>,
 ) {
   return {
     async create(resource: R, ctx: ResourceContext): Promise<ResourceInstance> {
@@ -62,7 +62,7 @@ export function fieldController<R extends FieldResource>(
         async invoke({ model }: { model: JsonSchema }): Promise<FieldAnswer> {
           const properties = (model?.properties ?? {}) as Record<string, JsonSchema>;
           if (!Object.hasOwn(properties, resource.property)) return { property: resource.property, problems: [] };
-          const { problems, spec } = await answer(resource, properties[resource.property], ctx);
+          const { problems, spec } = await answer(resource, properties[resource.property], ctx, model);
           return problems.length > 0 ? { property: resource.property, problems } : { property: resource.property, problems, spec };
         },
       };

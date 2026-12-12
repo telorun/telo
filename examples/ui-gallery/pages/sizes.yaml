@@ -77,8 +77,8 @@ content:
             layout:
               kind: Ui.TableLayout
               columns:
-                - value: !cel "row.title"
-                - value: !cel "row.status"
+                - title
+                - status
     # ---- Step sm ----
     - { type: text, text: "Step sm", style: heading }
     - type: composite
@@ -131,8 +131,8 @@ content:
             layout:
               kind: Ui.TableLayout
               columns:
-                - value: !cel "row.title"
-                - value: !cel "row.status"
+                - title
+                - status
     # ---- Step md ----
     - { type: text, text: "Step md", style: heading }
     - type: composite
@@ -185,8 +185,8 @@ content:
             layout:
               kind: Ui.TableLayout
               columns:
-                - value: !cel "row.title"
-                - value: !cel "row.status"
+                - title
+                - status
     # ---- Step lg ----
     - { type: text, text: "Step lg", style: heading }
     - type: composite
@@ -239,8 +239,8 @@ content:
             layout:
               kind: Ui.TableLayout
               columns:
-                - value: !cel "row.title"
-                - value: !cel "row.status"
+                - title
+                - status
     # ---- Step xl ----
     - { type: text, text: "Step xl", style: heading }
     - type: composite
@@ -293,8 +293,8 @@ content:
             layout:
               kind: Ui.TableLayout
               columns:
-                - value: !cel "row.title"
-                - value: !cel "row.status"
+                - title
+                - status
 ---
 # The page every application lists at /sizes, placing the view.
 kind: Ui.Page

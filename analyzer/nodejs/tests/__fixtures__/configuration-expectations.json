@@ -1642,6 +1642,7 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/forwarded-crossed-inline.yaml": [],
   "tests/__fixtures__/configurations/forwarded-duplicate-choice.yaml": [
     {
       "code": "SCHEMA_VIOLATION",
@@ -1666,6 +1667,44 @@
       "configurations": [
         {
           "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/forwarded-inline-inputs.yaml": [
+    {
+      "code": "REFERRER_RULE_VIOLATED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/forwarded-inline-inputs.yaml",
+      "path": "control.knobs[0]",
+      "message": "Self.Board (ForwardedInlineInputs.Board)/oneHop at 'control.knobs[0]': required by Self.Knob (ForwardedInlineInputs.Knob) (called through the Self.Panel (ForwardedInlineInputs.Panel) entry 'panel') — enters a property the shape does not declare. (when variables.wide is false)",
+      "configurations": [
+        {
+          "variables.wide": false
+        }
+      ]
+    },
+    {
+      "code": "REFERRER_RULE_VIOLATED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/forwarded-inline-inputs.yaml",
+      "path": "control.dials[0].knobs[0]",
+      "message": "Self.Board (ForwardedInlineInputs.Board)/twoHop at 'control.dials[0].knobs[0]': required by Self.Knob (ForwardedInlineInputs.Knob) (called through the inline Self.Rack (ForwardedInlineInputs.Rack) at 'control', then the Self.Panel (ForwardedInlineInputs.Panel) entry 'panel') — enters a property the shape does not declare. (when variables.wide is false)",
+      "configurations": [
+        {
+          "variables.wide": false
+        }
+      ]
+    },
+    {
+      "code": "REFERRER_RULE_VIOLATED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/forwarded-inline-inputs.yaml",
+      "path": "knobs[0]",
+      "message": "Self.Dial (ForwardedInlineInputs.Dial)/shared at 'knobs[0]': required by Self.Knob (ForwardedInlineInputs.Knob) (called through the Self.Panel (ForwardedInlineInputs.Panel) entry 'panel' of Self.Board (ForwardedInlineInputs.Board)/named) — enters a property the shape does not declare. (when variables.wide is false)",
+      "configurations": [
+        {
+          "variables.wide": false
         }
       ]
     }

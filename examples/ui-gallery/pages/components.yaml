@@ -42,9 +42,10 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.status"
-            - header: Priority
+            - title
+            - status
+            - kind: Ui.ComponentColumn
+              header: Priority
               cell:
                 kind: Ui.Component
                 component: !ref Components.priorityMeter
@@ -52,7 +53,7 @@ content:
                 props:
                   priority: !cel "row.priority"
                   blocked: !cel "row.blocked"
-            - value: !cel "row.assigneeEmail"
+            - assigneeEmail
         edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "row.id" } } }
         delete: true
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: components.yaml, anchor: componentInCell } } }

@@ -106,8 +106,8 @@ function ToastContent({ toast, runner }: { toast: PostedToast; runner: MutationR
 }
 
 /**
- * Press a toast's call on the page's runner, so a serial mutation queues behind
- * the page's own runs of it. The board holds the press: a toast dismissed or
+ * Press a toast's call on the page's runner, so it is sent in the
+ * application's write order. The board holds the press: a toast dismissed or
  * dropped meanwhile still answers and runs its lists, and a success withdraws
  * the toast before they run.
  */

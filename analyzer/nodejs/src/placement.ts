@@ -33,6 +33,7 @@ import { quotedPlacesOf, relocatedRendering, reportedAtHolder, rerootedQuotes, t
 import { syntheticOrigins } from "./rewrite-synthetic-origins.js";
 import { isScopeMemberDeclaration } from "./scope-members.js";
 import { formatPath, forwardPointOf, type ForwardedEntry, type TemplateForwardViews } from "./template-forward.js";
+import { entryLabel } from "./declaration-label.js";
 import type { FormPlace } from "./validate-reference-forms.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ViewBinding } from "./view-binding.js";
@@ -378,23 +379,23 @@ function projectedPlace(written: readonly Segment[], places: PlaceMap): readonly
  *  where it is forwarded, and what the entry's check found there. */
 function forwardedMessage(d: AnalysisDiagnostic, entry: ForwardedEntry, link: PlaceMapping): AnalysisDiagnostic {
   const viewLabel = `${printedKindOf(entry.view)}/${entry.view.metadata!.name as string}`;
-  const entryLabel = `the ${entry.entryKind} entry '${entry.entryName}'`;
+  const viewEntry = entryLabel(entry.entryKind, entry.entryName);
   // A consumer written inline is named by the declaration holding it; a scope
   // member is a declaration its author named.
   const reported =
     (isScopeMemberDeclaration(entry.root) ? undefined : entry.reportedAs) ?? { kind: entry.root.kind, name: entry.root.metadata?.name as string };
   const prefix =
-    `${printWrittenKind(reported.kind, kindScopeOf(entry.root))}/${reported.name}: '${formatPath(link.to)}' is forwarded into ${entryLabel} as ` +
+    `${printWrittenKind(reported.kind, kindScopeOf(entry.root))}/${reported.name}: '${formatPath(link.to)}' is forwarded into ${viewEntry} as ` +
     `'${formatPath(link.from)}', which checks it as its own field — `;
   const relabel = (text: string, first: boolean) => {
     const inner = first && text.startsWith(`${viewLabel}: `) ? text.slice(viewLabel.length + 2) : text;
-    return `${first ? prefix : ""}${withoutViewNames(inner.split(viewLabel).join(entryLabel), entry)}`;
+    return `${first ? prefix : ""}${withoutViewNames(inner.split(viewLabel).join(viewEntry), entry)}`;
   };
   const quotes = quotedPlacesOf(d);
   const quotedPlace: QuotedPlace[] | undefined = quotes?.map((q, i) => ({
     ...q,
     before: relabel(q.before, i === 0),
-    after: q.after.split(viewLabel).join(entryLabel),
+    after: q.after.split(viewLabel).join(viewEntry),
   }));
   return {
     ...d,
@@ -416,7 +417,7 @@ function withoutViewNames(text: string, entry: ForwardedEntry): string {
  *  consumer, naming the body entry and the field it is about. */
 function bodyFinding(d: AnalysisDiagnostic, entry: ForwardedEntry): AnalysisDiagnostic {
   const viewLabel = `${printedKindOf(entry.view)}/${entry.view.metadata!.name as string}`;
-  const entryLabel = `the ${entry.entryKind} entry '${entry.entryName}'`;
+  const viewEntry = entryLabel(entry.entryKind, entry.entryName);
   const root = entry.root;
   const reported =
     (isScopeMemberDeclaration(root) ? undefined : entry.reportedAs) ?? { kind: root.kind, name: root.metadata?.name as string };
@@ -429,7 +430,7 @@ function bodyFinding(d: AnalysisDiagnostic, entry: ForwardedEntry): AnalysisDiag
     ...d,
     message:
       `${printWrittenKind(reported.kind, kindScopeOf(root))}/${reported.name}: \`${entry.body.holderKind === reported.kind ? entry.body.holderKind : printWrittenKind(entry.body.holderKind, kindScopeOf(root))}\` body entry \`${entry.entryName}\`` +
-      `${path ? `, field \`${path}\`` : ""}: ${withoutViewNames(text.split(viewLabel).join(entryLabel), entry)}`,
+      `${path ? `, field \`${path}\`` : ""}: ${withoutViewNames(text.split(viewLabel).join(viewEntry), entry)}`,
     data: {
       ...data,
       resource: entry.reportedAs ?? { kind: root.kind, name: root.metadata?.name as string },

@@ -168,6 +168,7 @@ import {
   reportUnexercisedRule,
   ruleExercised,
   rulePointerReaches,
+  ruleCollectionProblem,
   validateResourceRuleDeclarations,
   type ResourceRuleDiagnostic,
   type ResourceRuleIssue,
@@ -667,9 +668,11 @@ import {
   narrowingOfReads,
   valueInAt,
   type DoorCare,
+  type DoorForwards,
   type DoorLayers,
   type DoorScope,
 } from "./key-door.js";
+import { viewsCarrying } from "./forward-view-referrers.js";
 import { FindingOrder } from "./finding-order.js";
 import {
   analysisOrder,
@@ -690,6 +693,7 @@ import { listRequests, type DeclarationRequests, type ReferringSlot } from "./de
 import { derivedShapeOf } from "./derived-shape.js";
 import { derivedShapeReader, derivedShapeSynthesis, isDerivedShapeCandidate } from "./derived-shape-reader.js";
 import { namedShapeReading } from "./named-shape-reading.js";
+import { unwrapInputContract } from "./holder-members.js";
 import {
   declaredDefinitionOf,
   importersByModuleOf,
@@ -1374,6 +1378,8 @@ interface KeyNormalization {
   readonly layout: ReadonlyMap<ResourceManifest, readonly number[]>;
   /** Both layers, name resolution over them included. */
   readonly layers: DoorLayers;
+  /** A declaration's referrers beyond the layers' references. */
+  readonly forwards: DoorForwards;
   readonly scopeMembers: ScopeMembers;
   readonly templateVariants: TemplateVariantsView;
   readonly consumers: ReturnType<typeof readTemplateConsumers> | undefined;
@@ -1969,6 +1975,100 @@ function siblingViewsRead(setup: KeySetup, view: ConditionedView, coverage: KeyC
   if (held.size === 0) return [];
   const order = viewOrder(views);
   return [...held].sort((a, b) => order.get(a)! - order.get(b)!);
+}
+
+/**
+ * What a key's door reads of a declaration's referrers beyond the references
+ * its layers write ({@link DoorForwards}), over what the key normalized: the
+ * declaration a drawn-out one was written in, found among the key's parts and
+ * regions, and the union's forward views carrying a referrer's reference
+ * forward ({@link viewsCarrying}), each held as a region. A view the key does
+ * not hold is unanswered, unless the key builds its group's views itself.
+ */
+function keyDoorForwards(
+  setup: KeySetup,
+  witness: World,
+  /** The key's parts and regions, then the shared layer's parts. */
+  parts: readonly { readonly declaration: ConditionedDeclaration; readonly manifests: readonly ResourceManifest[] }[],
+  built: ReturnType<typeof buildTemplateForwardViews> | undefined,
+): DoorForwards {
+  const builtViews = built !== undefined;
+  const declarationOf = new Map<ResourceManifest, ConditionedDeclaration>();
+  const viewRegion = new Map<ConditionedDeclaration, ResourceManifest>();
+  for (const part of parts) {
+    for (const m of part.manifests) if (!declarationOf.has(m)) declarationOf.set(m, part.declaration);
+    if (setup.views.has(part.declaration) && part.manifests[0] && !viewRegion.has(part.declaration)) viewRegion.set(part.declaration, part.manifests[0]);
+  }
+  let byName: Map<string, ResourceManifest[]> | undefined;
+  const named = (name: string): readonly ResourceManifest[] => {
+    if (!byName) {
+      byName = new Map();
+      for (const m of declarationOf.keys()) {
+        const each = m.metadata?.name;
+        if (typeof each !== "string") continue;
+        const list = byName.get(each);
+        if (list) list.push(m);
+        else byName.set(each, [m]);
+      }
+    }
+    return byName.get(name) ?? [];
+  };
+  const moduleOf = (m: ResourceManifest) => (m.metadata as { module?: unknown } | undefined)?.module;
+  const parentOf = (m: ResourceManifest): ResourceManifest | undefined => {
+    const origin = (m.metadata as { xTeloOrigin?: { parentKind?: string; parentName?: string } } | undefined)?.xTeloOrigin;
+    if (!origin?.parentName) return undefined;
+    return named(origin.parentName).find((each) => each.kind === origin.parentKind && moduleOf(each) === moduleOf(m));
+  };
+  /** The declaration of the union `m` stands for, and where in it. */
+  const placeOf = (m: ResourceManifest): { declaration: ConditionedDeclaration; within: (string | number)[] } | undefined => {
+    const within: (string | number)[] = [];
+    let current = m;
+    for (;;) {
+      const declaration = declarationOf.get(current);
+      const origin = (current.metadata as { xTeloOrigin?: { keysFromParent?: (string | number)[]; stepTarget?: true } } | undefined)?.xTeloOrigin;
+      // A view's own drawn-out declarations are its places, as a top-level one's are.
+      const parent = origin?.keysFromParent && !origin.stepTarget ? parentOf(current) : undefined;
+      if (!parent) {
+        if (declaration) return { declaration, within };
+        const name = current.metadata?.name;
+        const found = typeof name === "string" ? (setup.byName.get(name) ?? []).filter((d) => setup.parts.presentAt(d, witness) && d.manifest.kind === current.kind) : [];
+        return found.length === 1 ? { declaration: found[0]!, within } : undefined;
+      }
+      within.unshift(...origin!.keysFromParent!);
+      current = parent;
+    }
+  };
+  const viewOf = new Map<ResourceManifest, ConditionedView>();
+  for (const [view, region] of viewRegion) viewOf.set(region, view as ConditionedView);
+  return {
+    parentOf,
+    entryOf: (m) => {
+      const entry = built?.entryOf(m);
+      if (entry) return { entryKind: entry.entryKind, entryName: entry.entryName, consumer: entry.root };
+      const view = viewOf.get(m);
+      if (!view) return undefined;
+      // A consumer written inside a declaration is reported where that one is.
+      return { entryKind: view.entryKind, entryName: view.entryName, consumer: (view.consumer.declaredIn ?? view.consumer).manifest };
+    },
+    viewsOf: (referrer, path) => {
+      const at = placeOf(referrer);
+      if (!at) return [];
+      const out: ReferringSlot[] = [];
+      for (const { view, carried } of viewsCarrying(setup.union, at.declaration, at.within, [[...at.within, ...parseKeys(path)]], witness)) {
+        if (!setup.parts.presentAt(view, witness)) continue;
+        const region = viewRegion.get(view);
+        if (!region) {
+          if (builtViews) continue;
+          return undefined;
+        }
+        for (const unionKeys of carried) {
+          const place = placeByUnionKeys(setup.union, view, unionKeys, witness);
+          if (place.present) out.push({ manifest: region, path: pathText(place.at) });
+        }
+      }
+      return out;
+    },
+  };
 }
 
 /** Each view of one consumer by its place among them. */
@@ -7963,7 +8063,11 @@ export class StaticAnalyzer {
                   ...(found.dependent ? { dependent: shiftedRead(found.dependent) } : {}),
                 });
                 const shiftedRead = (dependent: DependentRead): DependentRead => (place) => shifted(dependent((keys) => place(at(keys))));
-                return { ...reads, ...shifted(reads) };
+                return {
+                  ...reads,
+                  ...shifted(reads),
+                  ...(reads.referrers ? { referrers: reads.referrers.map((read) => ({ ...read, at: at(read.at) })) } : {}),
+                };
               }));
             },
             judgeRelationKey: (request) => this.judgeRelationKey(keySetup!, request),
@@ -9720,9 +9824,11 @@ export class StaticAnalyzer {
         }
       }
     }
+    const forwards = keyDoorForwards(setup, witness, [...regions, ...held, ...parts, ...shared.parts], forwardViews);
     return {
       allManifests,
       layers,
+      forwards,
       scopeMembers,
       templateVariants,
       consumers,
@@ -9950,6 +10056,7 @@ export class StaticAnalyzer {
       viewsOf(normalized),
       defs.derivedShapeLookup,
       keyDerivedShapes(setup),
+      normalized.forwards,
     );
     const textLanguages = new TextLanguageScope(requests, rootModules, options?.moduleDocuments ?? []);
     const observed = [...observedDeclarations(requests, defs, aliases, moduleScopes, options?.applicationSources)];
@@ -10467,6 +10574,7 @@ export class StaticAnalyzer {
       viewsOf(normalized),
       defs.derivedShapeLookup,
       keyDerivedShapes(setup),
+      normalized.forwards,
     );
     const positions = positionsOf(part.manifests);
     const holding = (keys: readonly (string | number)[]) => manifestHolding(positions, [...found.position, ...keys]);
@@ -10845,6 +10953,7 @@ export class StaticAnalyzer {
       viewsOf(normalized),
       defs.derivedShapeLookup,
       keyDerivedShapes(setup),
+      normalized.forwards,
     );
     const moduleScopes = { aliasesByModule, rootModules: new Set(rootModules), libraries };
     const celFacts = emptyCelFactMaps();
@@ -11596,6 +11705,28 @@ export class StaticAnalyzer {
       }
     }
 
+    // What a referrer rule's `in:` and `resolveInputs:` are judged against: the
+    // kind's effective schema and its input contract along `extends`.
+    const referrerRuleSelfContext = (declarer: ResourceManifest) => {
+      const module = (declarer.metadata as { module?: string } | undefined)?.module;
+      const name = declarer.metadata?.name as string;
+      const registered = defs.resolve(module ? `${module}.${name}` : name) ?? (declarer as unknown as ResourceDefinition);
+      const declared = effectiveContractField(registered, importerDefResolver(defs, aliases), "inputType");
+      const written = unwrapInputContract(declared);
+      const inputType =
+        declared === undefined || declared === null
+          ? null
+          : typeof written === "object" && written !== null && !Array.isArray(written)
+            ? (written as Record<string, any>)
+            : undefined;
+      return {
+        ...(inputType === undefined ? {} : { inputType }),
+        inputsDeclare: (pointer: string) =>
+          inputType ? rulePointerReaches(inputType, pointer, undefined, { module, shapes: ruleShapes }) : ("unknown" as const),
+        selfCollection: (pointer: string) =>
+          ruleCollectionProblem((defs.effectiveSchemaOf(declarer as any) ?? {}) as Record<string, any>, pointer, module, ruleShapes),
+      };
+    };
     if (judgesKinds) {
       for (const declarer of ownRuleDeclarers) {
         // A rule's `referrer:` names its kind canonical, as the copy the
@@ -11613,6 +11744,7 @@ export class StaticAnalyzer {
               ),
             moduleNames: moduleCallNamesOf(moduleCallNames, declarer),
             inherited: inheritedRules(declarer).referrer,
+            ...referrerRuleSelfContext(declarer),
           });
         for (const issue of declared) referrerRuleIssues.push({ ...issue, manifest: declarer });
       }
@@ -11905,6 +12037,10 @@ export class StaticAnalyzer {
       referrersOf: (m) => referrerSlotsOf(getCallGraph(), m),
       analysisOnly: (m) => analysisOnlyDocs.has(m),
       derivedShapes: defs.derivedShapeLookup,
+      forwardEntryOf: (m) => {
+        const entry = forwardViews?.entryOf(m);
+        return entry && { entryKind: entry.entryKind, entryName: entry.entryName, consumer: entry.root };
+      },
     });
     // What every module call names — this configuration's one function index,
     // every condition TRUE, read by the call typing, the call diagnostics, the

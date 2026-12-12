@@ -1,4 +1,7 @@
-import { importerDefResolver } from "./extends-resolution.js";
+import { effectiveContractField, importerDefResolver } from "./extends-resolution.js";
+import { unwrapInputContract } from "./holder-members.js";
+import { isTypeKind } from "./validate-cel-context.js";
+import { inputBindings, type InputsBindingEnv } from "./inputs-binding.js";
 /**
  * REFERRER RULES AS A RELATION GROUP: a kind's `x-telo-referrer-rules` judged
  * at each place a referrer references a resource of the kind, from the places
@@ -21,7 +24,7 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { reportRuleEvaluation } from "./cel-site-judgements.js";
 import { judgedWithheld } from "./judged-declaration.js";
 import type { DefResolver } from "./extends-resolution.js";
-import type { ReadKeys, Referent, ReferentReads } from "./read-place.js";
+import { READS_WHOLE, type ReadKeys, type Referent, type ReferentReads, type ReferrerReads } from "./read-place.js";
 import {
   declaredReferrerRules,
   referrerRuleSubjectReads,
@@ -35,10 +38,11 @@ import { isResolvedReference } from "./resolved-reference.js";
 import { binderOf, declarationTypingOf, RULE_CLAIM, ruleCarrier, type ReferrerVerdict, type RuleDoor } from "./resource-rule-relation.js";
 import { compileRuleCondition, ruleCostBudget } from "./rule-condition.js";
 import { withQuotedPath } from "./quoted-place.js";
+import { DeclarationLabels } from "./declaration-label.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { evaluateReferrerRuleAt, reportReferrerRules, type Referrer, type ReferrerRuleFinding } from "./validate-referrer-rules.js";
-import { pointerToPath } from "./resource-rule.js";
-import { pathText } from "./template-expansion.js";
+import { pointerSegments, pointerToPath } from "./resource-rule.js";
+import { parseKeys, pathText } from "./template-expansion.js";
 import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import { kindSatisfies } from "./validate-references.js";
@@ -207,19 +211,33 @@ function subjectReads(kind: string, scope: Scope): ReferentReads {
  * names read there.
  */
 export function referrerRuleReads(anchor: ReadKeys, kind: string, scope: Scope): RelationReads {
-  const side = referrerSideReads(
-    referrerRuleCandidates(kind, scope).map(({ declarer, rule }) => ({ rule, moduleNames: scope.moduleNames(identityOfDeclarer(declarer)) })),
-  );
+  const candidates = referrerRuleCandidates(kind, scope);
+  const side = referrerSideReads(candidates.map(({ declarer, rule }) => ({ rule, moduleNames: scope.moduleNames(identityOfDeclarer(declarer)) })));
+  const forwards = candidates.some(({ rule }) => rule.resolveInputs !== undefined);
   return {
     places: side.places,
     calls: side.calls,
     scopes: true,
+    // An `{ inputs: }` location is read off each declaration calling the
+    // referrer, and onward off theirs.
+    ...(forwards ? { referrers: [{ at: [], reads: CALLER_READS }] } : {}),
     targets: [
       { at: anchor, hop: "resolved", reads: subjectReads(kind, scope), transitive: false },
       ...side.targets.map((target) => ({ ...target, hop: "named" as const })),
     ],
   };
 }
+
+/** A rule over what a slot passes meets a referrer whose slot passes something, or cannot be read. */
+const exercisedInputs = (bound: ReturnType<typeof inputBindings>): boolean => bound !== "outside" && ("failure" in bound || bound.length > 0);
+
+/** What an `{ inputs: }` binding reads in each caller: all of it, what its
+ *  references reach, and its own callers. */
+const CALLER_READS: ReferrerReads = () => [
+  { kind: "value", keys: [] },
+  { kind: "reference", keys: [], transitive: true, reads: READS_WHOLE },
+  { kind: "referrers", reads: CALLER_READS },
+];
 
 /** What tells a declaration apart in a verdict's keys. */
 const identityKey = (m: ResourceManifest): string => {
@@ -241,7 +259,7 @@ function referrerDiagnostic(report: ReturnType<typeof reportReferrerRules>[numbe
       rule: report.rule,
     },
   };
-  return report.path === undefined ? diagnostic : withQuotedPath(diagnostic, report.path);
+  return report.path === undefined ? diagnostic : withQuotedPath(diagnostic, report.quotes ?? report.path);
 }
 
 /**
@@ -274,6 +292,43 @@ export function referrerRuleFindings(
   if (!groups.some(({ rules }) => rules.some((rule) => rule.referrer === undefined || matches(rule.referrer, holder.kind)))) return [];
   reportRuleEvaluation("referrerRules", false);
   const binder = binderOf(door);
+  const resolveDef = ruleResolver(door);
+  const subjectModule = (subject.metadata as { module?: string } | undefined)?.module;
+  const subjectIsOurs = !subjectModule || door.rootModules.has(subjectModule);
+  const keysOf = (path: string) => parseKeys(path) as readonly (string | number)[];
+  const sitesOf = (declaration: ResourceManifest) => door.defs.referenceSites(declaration, door.aliases, door.aliasesByModule);
+  // A shape the binder read (`extends` folded) stands for the JSON Schema it declares, wherever its module is.
+  const schemaOf = (declaration: Record<string, unknown>): Record<string, unknown> | undefined => {
+    if (!isTypeKind(declaration.kind, door.requests)) return undefined;
+    const schema = declaration.schema;
+    return schema && typeof schema === "object" && !Array.isArray(schema) ? (schema as Record<string, unknown>) : undefined;
+  };
+  const toPointer = (keys: readonly (string | number)[]) => keys.map((key) => `/${String(key).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
+  const bindingEnv: InputsBindingEnv = {
+    // Read off the kind's declared patterns, so a declaration read in any
+    // configuration answers alike.
+    slotsAt: (holder, keys) => {
+      const pattern = keys.map((key, i) => (typeof key === "number" ? "[]" : `${i === 0 ? "" : "."}${key}`)).join("");
+      const reach = door.defs.declaredReachOf(holder, door.aliases, door.aliasesByModule);
+      return (reach?.references ?? []).filter((reference) => reference.path === pattern).flatMap((reference) => reference.entries);
+    },
+    // Its referrers: the declaration an inline one is written in, and the
+    // forward views carrying a reference to it.
+    callersOf: (holder) => door.requests.referrersOf(holder).map((each) => ({ manifest: each.manifest, keys: keysOf(each.path) })),
+    along: (holder, pointer) => binder.resolveAlong(holder, holder.kind, binder.view(holder) as unknown as Record<string, unknown>, pointer),
+    schemaOf,
+    schemaReferencesIn: (declaration) => {
+      const out: { keys: readonly (string | number)[]; schema: Record<string, unknown> }[] = [];
+      for (const site of sitesOf(declaration as unknown as ResourceManifest)) {
+        if (site.refs.length === 0) continue;
+        const resolved = binder.resolveReferences(declaration as unknown as ResourceManifest, declaration.kind as string, toPointer(site.keys));
+        if (!resolved.ok || !resolved.value || typeof resolved.value !== "object" || Array.isArray(resolved.value)) continue;
+        const schema = schemaOf(resolved.value as Record<string, unknown>);
+        if (schema) out.push({ keys: site.keys, schema });
+      }
+      return out;
+    },
+  };
   const subjectKey = identityKey(subject);
   const referrerKey = identityKey(holder);
   let coReferrers: Map<string, Referrer[]> | undefined;
@@ -294,13 +349,30 @@ export function referrerRuleFindings(
     }
     return found.filter((each) => (rule.referrer === undefined || matches(rule.referrer, each.kind)) && !judgedWithheld(each.manifest));
   };
+  const labels = new DeclarationLabels(door.requests);
+  const boundInputs = new Map<ReferrerRule, ReturnType<typeof inputBindings>>();
   const out: RelationFinding[] = [];
   for (const { declarer, rules } of groups) {
     const declarerManifest = declarer as unknown as ResourceManifest;
     const module = (declarer.metadata as { module?: string } | undefined)?.module;
     const ours = !module || door.rootModules.has(module);
     const moduleNames = door.moduleNames(identityOfDeclarer(declarer));
-    const context = { peerBinder: binder, moduleNames, functions: door.functions(declarerManifest), typing: declarationTypingOf(door, ask) };
+    const inputType = unwrapInputContract(effectiveContractField(declared.definition, resolveDef, "inputType"));
+    const context = {
+      peerBinder: binder,
+      moduleNames,
+      functions: door.functions(declarerManifest),
+      typing: declarationTypingOf(door, ask),
+      ...(inputType && typeof inputType === "object" && !Array.isArray(inputType) ? { inputType: inputType as Record<string, any> } : {}),
+      inputs: (rule: ReferrerRule) => {
+        let bound = boundInputs.get(rule);
+        if (!bound) {
+          const members = (rule.resolveInputs ?? []).flatMap((pointer) => pointerSegments(pointer)?.slice(0, 1) ?? []);
+          boundInputs.set(rule, (bound = inputBindings(holder, anchor as readonly (string | number)[], members, bindingEnv)));
+        }
+        return bound;
+      },
+    };
     const definition = {
       kind: declarerManifest.kind,
       name: declarer.metadata?.name as string,
@@ -313,7 +385,7 @@ export function referrerRuleFindings(
       // declared; the rule still met this referrer.
       const compiles = !("reason" in compileRuleCondition(rule.condition, moduleNames));
       // This site judges one referrer, so its loop is one subject with a meter of its own.
-      const finding: ReferrerRuleFinding | undefined = compiles
+      const findings: ReferrerRuleFinding[] = compiles
         ? evaluateReferrerRuleAt(
             subject,
             rule,
@@ -323,8 +395,8 @@ export function referrerRuleFindings(
             context,
             ruleCostBudget(),
           )
-        : undefined;
-      const reports = finding ? reportReferrerRules(subject, declarerManifest, [finding], ours, named) : [];
+        : [];
+      const reports = reportReferrerRules(subject, declarerManifest, findings, ours, named, subjectIsOurs, labels);
       const failed = reports.find((report) => report.evaluationFailure);
       const shown = reports.filter((report) => {
         if (report.evaluationFailure) return false;
@@ -334,7 +406,11 @@ export function referrerRuleFindings(
         return report.code !== "REFERRER_RULE_VIOLATED" || !owner || door.rootModules.has(owner);
       });
       const exercised =
-        coSlot !== undefined ? path === coSlot : rule.peers === undefined || binder.hasPeers(holder, holder.kind, rule.peers, path);
+        coSlot !== undefined
+          ? path === coSlot
+          : rule.resolveInputs !== undefined
+            ? exercisedInputs(context.inputs(rule))
+            : rule.peers === undefined || binder.hasPeers(holder, holder.kind, rule.peers, path);
       const key = `referrer\u0000${module ?? ""}.${definition.name}`;
       const judged = `${subjectKey}\u0000${module ?? ""}.${definition.name}#${rule.code}`;
       const claim = `${judged}\u0000${referrerKey}\u0000${path}`;
@@ -350,7 +426,7 @@ export function referrerRuleFindings(
           path,
         },
         subject: judged,
-        ...(rule.peers === undefined ? { once: `${judged}\u0000${referrerKey}` } : {}),
+        ...(rule.peers === undefined && rule.resolveInputs === undefined ? { once: `${judged}\u0000${referrerKey}` } : {}),
         ...(ours
           ? {
               exercise: {

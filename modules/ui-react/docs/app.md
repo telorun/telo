@@ -704,6 +704,53 @@ is drawn as an error node in place of its listing
   carries `target="_blank"` and `rel="noopener"`, so it opens beside the
   application and what the page holds stays.
 
+### Inline fields
+
+A table column written with a `field` draws that field's control in every row's
+cell; a list, card, board, calendar, timeline or tree record draws its layout's
+`fields` in a `row-fields` element ahead of its `row-actions`. `rowActionsDisplay:
+menu` folds the row actions only, never a field, and a field never sits inside a
+record's `content`. A field is drawn by the control a form draws it with, named
+by its label as its accessible name; a table has no label beside it. The control
+is typed and held by the property of the collection's `schemas.update` the
+listing node carries as `update`, not by the listing's own `schema`.
+
+- A control that reports a commit — a text box, a number, a date, a slider —
+  sends when it is committed (Enter, leaving the box, letting go of the slider),
+  and Escape gives up what was typed. Any other control sends when it changes.
+- An `object` or key–value field takes more than a cell holds, so it is drawn as
+  a button showing the property's value as text (`row-field-trigger`; its label
+  while the property is empty): an object's members as `title: value`, a map's
+  entries as `key: value`, the first three and a count of the rest, the same text
+  every value drawn as text takes (`ui`'s `conformance/presentation.json`). It is
+  named by the field's label then that text. The button opens a popover holding
+  the field as a form draws it. It sends when the popover closes holding a changed value its model
+  accepts; a value the model refuses keeps the popover open with the issues
+  drawn, and Escape closes it, giving the changes up.
+- A write is `PATCH <basePath>/<key>`, `application/merge-patch+json`, with one
+  member: the property — for an object only its members that changed, a removed
+  member or map entry as `null`, as in `{ "address": { "city": "Bergen" } }` —
+  or `null` for an emptied value. Nothing is read first.
+  It goes through the application's [write order](#mutation-calls), naming the
+  record, so a tick followed by an untick, or an inline edit after a row action
+  on the same record, is sent in order. `If-Match` is sent only while a node
+  reading the record is shown.
+- A success announces the record's address and the listing's path, so every list
+  over the collection reads again; with more than ten pages loaded, a record
+  beyond the first is replaced from the write's answer. Where the answer holds no
+  record (`204`) the control keeps the value entered until the listing reads it.
+- While a write is awaited the control shows the entered value and its
+  `row-field` carries `data-pending` and `aria-busy="true"`; it is never disabled
+  and keeps the focus. The `saving` text is drawn beside it.
+- A refusal puts the control back. A 400 issue naming the property is drawn on
+  the control (`data-invalid`); a `412` reads the record and the listing again;
+  any other failure, and a write dropped behind one that did not succeed
+  (`ERR_UI_REQUEST_NOT_SENT`), is drawn as the row's failure. A field shows only
+  the first of its writes that did not succeed.
+- Where a field's `visible` does not hold over the record, a table cell draws the
+  column's value as text — the option's label for a choice or a picker — and a
+  record leaves the field out.
+
 ### Row actions
 
 A listing's [`rowActions`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) — and a `list`
@@ -722,8 +769,8 @@ delete. A [`button` node](#buttons) and a markdown node's
 - A press sends the row's bound record at once — the mutation's `method`, as
   JSON, to its `url` under the mount, [as every call does](#mutation-calls). The
   record is read when the button is pressed.
-- A row is one entry: until its press is answered — or, for a `serial` mutation,
-  while it waits behind an earlier call of that mutation on the page — every
+- A row is one entry: until its press is answered — or while it is held behind
+  an earlier write naming the row's record — every
   row action and the delete button of that row are disabled, and a press on
   one sends nothing; the pressed button carries `data-state="submitting"`.
   Other rows stay usable, and so do edit, the create button, sorting and
@@ -856,7 +903,7 @@ delete. A [`button` node](#buttons) and a markdown node's
 
 Every place that runs a [`Ui.Mutation`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) — a row, a
 `button` node, an annotation, a layout's move, a form's `onSubmit` and its
-`autosave` — sends the same request, under one `concurrency`.
+`autosave` — sends the same request, in one order.
 
 - A press sends the mutation's `method` to its `url`, resolved over `input` and
   put under the mount (mounted at `/admin`, a url `/api/reports` is sent to
@@ -870,14 +917,30 @@ Every place that runs a [`Ui.Mutation`](https://hub.telo.run/module/oci/ghcr.io/
   worked out as above (`application/octet-stream` when none), a list of files or
   scalars repeated parts in list order, a string a text part, any other value one
   `application/json` part holding its JSON text. There is no upload progress;
-  a long upload holds the mutation's serial queue. `DELETE`
+  a long upload holds only the writes naming a path it names. `DELETE`
   sends no body and no content type. A url that does not resolve sends nothing
   and draws the `failure` tree with `ERR_UI_ADDRESS_UNRESOLVED`. The record is
   judged against the mutation's input model first: one it refuses is not sent.
-- A call takes no other press until it answers. A `serial` mutation's calls on
-  the page — a row's, a button's, a form's `onSubmit` and its `autosave` — are
-  sent one after another, in the order they were made, through one queue the page
-  shell owns per mutation `id`.
+- A call takes no other press until it answers. Every write of the application
+  — a row's, a button's, a move's, a form's `onSubmit`, `autosave` and record
+  write, a listing's delete — goes through one order the page shell owns, an
+  opened page's included. A write names a `PUT`, `PATCH` or `DELETE`'s url path,
+  each `invalidates` entry not reading `result` (a `*` / `**` one as its
+  pattern), and, made on a listing's record, the record's `<basePath>/<key>`; it
+  is held while an earlier write naming an equal, matching or overlapping path
+  is in flight or held, and sent once each of those succeeded (a 2xx). A 4xx
+  drops every write held behind it, directly or not, unsent; so does no answer
+  or another status, which also announces the write's paths, with a listing's
+  own, as a 2xx does. A dropped write draws its writer's failure,
+  `ERR_UI_REQUEST_NOT_SENT` with no `status` and the `requestNotSent` text, and
+  runs its `onFailure`. A write whose record fails its schema, or whose url
+  does not resolve, when its turn comes sends nothing: it is neither refused
+  nor unknown, so the writes held behind it go on and nothing is announced.
+  A `PATCH`, `PUT` or `DELETE` carries `If-Match` only
+  while a query node reading its path is shown — the `ETag` of the latest
+  answer there, kept while such a node is mounted and dropped with the last — and
+  one waits for a read of its path in flight, held behind another write or not. The rows are `ui`'s
+  `conformance/write-order.json` and `conformance/merge-patch.json`.
 - A success draws the call's `result` tree (`mutation-result`) over `result`, the
   record sent as `input` and, on a form, what it holds now as `values`. Its body
   is read only when that tree, an effect or an `invalidates` entry reads
@@ -924,8 +987,11 @@ A form without a `record` runs its writes through the same calls.
   sending a waiting write — when the record is valid, differs from the newest
   acknowledged one and is not the one in flight. A change made meanwhile is held,
   the newest replacing older, and sent when the pending write answers; no write
-  is aborted or reordered, and under a `serial` mutation a waiting write takes
-  every change made while it waits and goes once. The form is `data-state="submitting"`
+  is aborted or reordered, and a write held in the order takes every change
+  made while it waits and goes once. A read again of the draft with no write
+  pending moves the baseline to the draft read. A write dropped behind one that
+  did not succeed is a failure: the form stays unsaved and sends nothing until a
+  value changes. The form is `data-state="submitting"`
   while a write is in flight or held, its answer region carries `aria-busy` and
   the `saving` part is drawn beside it. A failure draws the `failure` tree and a
   `retry` button, lasting until the next change or that button; nothing is
@@ -1077,10 +1143,11 @@ roots the list is drawn under.
   from — a fresh record on a create page, the saved one on an edit page. A
   form starting from `initialValues` starts again, the question asked first,
   when the resolved address of the query those values come from changes; a
-  read again at the same address keeps it and what was typed. The write is a
-  `POST` to the record's `basePath`, or with a `record.key` a merge `PATCH` of
-  what changed under `<basePath>/<key>`, carrying the validator the page last
-  read.
+  read again at the same address keeps it and what was typed and moves its
+  baseline to the record read, every field the viewer has not changed taking
+  the new value. The write is a `POST` to the record's `basePath`, or with a
+  `record.key` a merge `PATCH` of what changed from that baseline under
+  `<basePath>/<key>`, carrying the validator of the shown read of that path.
 - **Unsaved input.** Under `unsaved: confirm`, a form that holds unsaved input
   — wherever it is placed — asks before anything closes it: its own close button, Escape, a click
   outside or Cancel; the navigation, a link, or a component's `navigate` to

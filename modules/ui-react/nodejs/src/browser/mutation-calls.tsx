@@ -97,14 +97,15 @@ export interface MutationCalls {
 
 /**
  * The calls of one table, list, annotated text or button: each runs its
- * mutation through the page's runner, so a `serial` mutation queues across
- * every place it is run from. A row is one entry: it takes no press while its
- * last is pending or queued. A pressed call's `result` tree is drawn in place
+ * mutation through the page's runner, so it is sent in the application's write
+ * order. A row is one entry: it takes no press while its last is pending or
+ * queued. A pressed call's `result` tree is drawn in place
  * of its button, in a `mutation-result`, over `result` and `input` (the record
  * sent); a failure is drawn beside the button in a `mutation-failure`, or in
  * the confirmation when one is open. `roots` are the roots the rows are drawn
  * under; `succeeded` is told about each success, with what it answered and the
- * row's key, and about a refused precondition with nothing, so the listing reads again.
+ * row's key. A listing's calls are made on its records: each names the
+ * record's address, and its answer announces the listing's own path too.
  */
 export function useMutationCalls(
   entries: MutationCallSpec[],
@@ -114,6 +115,8 @@ export function useMutationCalls(
   opener?: () => HTMLElement | null,
   /** The schema of one row, where the model the rows come from is known. */
   rowSchema?: unknown,
+  /** The listing the rows are records of: its own path, and the address of a record by its key. */
+  listing?: { basePath: string; record(key: string): string },
 ): MutationCalls {
   const host = useHost();
   const destinations = useDestinationContext();
@@ -150,7 +153,9 @@ export function useMutationCalls(
     hold(key, index);
     answer(answerKey(index, key), undefined);
     if (inDialog) setAsking({ index, row, key, extra, busy: true });
-    const env = { host, prefix, say, destinations, naming: labelOf(entry, extendRoots(roots, { ...extra, row }, { row: rowSchema ?? metaOf(roots).schemas.row })), opener, placed: extendRoots(roots, { ...extra, row }, { row: rowSchema ?? metaOf(roots).schemas.row }) };
+    const placed = extendRoots(roots, { ...extra, row }, { row: rowSchema ?? metaOf(roots).schemas.row });
+    const made = listing === undefined ? {} : { record: listing.record(key), also: [listing.basePath] };
+    const env = { host, prefix, say, destinations, naming: labelOf(entry, placed), opener, placed, ...made };
     // What follows a success is the runner's, so it happens whether or not this place is still drawn.
     const outcome = bound.ok ? await runner.execute(entry, bound.record, env) : runner.refuse(entry, bound.error, env);
     hold(key, undefined);
@@ -161,7 +166,7 @@ export function useMutationCalls(
       return outcome;
     }
     // A record changed since it was read: the listing reads it again.
-    if (outcome.error.status === 412) succeeded(undefined, key);
+    if (outcome.error.status === 412 && listing !== undefined) host.notifyChanged(listing.basePath);
     if (!inDialog) {
       answer(answerKey(index, key), outcome);
       return outcome;

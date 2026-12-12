@@ -1,0 +1,25 @@
+# A dial whose knobs slot passes a shape from a knob the dial does not declare.
+kind: Telo.Library
+metadata: { name: PassesLib }
+exports: { kinds: [Knob, Dial] }
+---
+kind: Telo.Definition
+metadata: { name: Knob, description: A knob entering one property of the shape it is called with. }
+capability: Telo.Type
+inputType:
+  type: object
+  additionalProperties: false
+  properties: { shape: { type: object } }
+schema: { type: object, additionalProperties: false, properties: { property: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Dial, description: A dial over a shape, passing it to each knob. }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    shape: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    knobs:
+      type: array
+      items: { x-telo-ref: { kind: Self.Knob, use: call, passes: { shape: 2/shpae } } }

@@ -1,0 +1,84 @@
+kind: Telo.Application
+metadata: { name: Passes }
+---
+kind: Telo.Definition
+metadata: { name: Bin }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    shapes:
+      type: object
+      additionalProperties: false
+      properties: { edit: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+---
+kind: Telo.Definition
+metadata: { name: Feed }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties: { bin: { x-telo-ref: { kind: Self.Bin, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Knob }
+capability: Telo.Type
+inputType:
+  type: object
+  additionalProperties: false
+  properties: { shape: { type: object } }
+schema: { type: object, additionalProperties: false, properties: { property: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Rack }
+capability: Telo.Type
+inputType:
+  type: object
+  additionalProperties: false
+  properties:
+    bin:
+      type: object
+      additionalProperties: false
+      properties:
+        shapes:
+          type: object
+          additionalProperties: false
+          properties: { edit: { type: object } }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    slots:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        properties:
+          knob: { x-telo-ref: { kind: Self.Knob, use: call, passes: { shape: { inputs: /bin/shapes/edit } } } }
+---
+kind: Telo.Definition
+metadata: { name: Panel }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    shape: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    feed: { x-telo-ref: { kind: Self.Feed, use: dependency } }
+    rack: { x-telo-ref: { kind: Self.Feed, use: call, passes: { shape: 1/shape, bin: 1/feed/bin } } }
+---
+kind: Telo.Definition
+metadata: { name: Dial }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    shape: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    knobs:
+      type: array
+      items:
+        anyOf:
+          - { type: string }
+          - { x-telo-ref: { kind: Self.Knob, use: call, passes: { shpae: 2/shape } } }

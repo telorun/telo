@@ -17,9 +17,10 @@
  * The CEL scope is `self` (the declaring resource) and `referrer` (the one that
  * references it), plus `peers` / `entry` with `peers:` and `coReferrers` with
  * `coReferrers:` — with `resolve:`, the referrer with the reference slots it
- * names replaced by the declarations they name, one level deep. Deliberately NOT `this`: in a resource rule `this` is an
- * ELEMENT of a collection, and binding it to a whole foreign manifest would give
- * one word two meanings across the two families.
+ * names replaced by the declarations they name, one level deep; with
+ * `resolveInputs:`, `inputs` — what the slot reaching it passes. `this` (and
+ * `key`) exist only under `in:`, as on a resource rule: an ELEMENT of the
+ * declaring resource's collection, never a whole foreign manifest.
  *
  * Lenient by design, the `ref-slot.ts` precedent: anything unreadable here reads
  * as absent, and `validate-referrer-rules.ts` is the strict half that reports it.
@@ -33,6 +34,7 @@ import {
   chainPlace,
   concretePrefix,
   coReferrerReads,
+  parseRulePointer,
   pointerSegments,
   ruleReferentReads,
   type ResourceRuleSeverity,
@@ -96,6 +98,15 @@ export interface ReferrerRule {
   /** JSON Pointers to THIS kind's own reference slots whose declarations `self`
    *  reads in place of the references — the same view, pointed at `self`. */
   readonly resolveSelf?: readonly string[];
+  /** JSON Pointers into what the slot reaching the resource passes it (its
+   *  `x-telo-ref` `passes`), bound as `inputs`, typed by the kind's own
+   *  `inputType`. Without `referrer:` the rule judges every referrer whose slot
+   *  passes a named member, once per distinct binding. */
+  readonly resolveInputs?: readonly string[];
+  /** A collection of the DECLARING resource, as a resource rule's `in:`: the
+   *  rule runs per element, binding `this` and `key`, each verdict anchored at
+   *  its element. Exclusive with `peers`. */
+  readonly in?: string;
   /** Binds `kinds`: named lists of canonical kinds `satisfies` asks about. */
   readonly kinds?: RuleKinds;
   /** CEL source. TRUE when the rule holds. */
@@ -137,11 +148,13 @@ export function readReferrerRules(schema: unknown): ReferrerRule[] {
     if (coReferrers !== undefined && (typeof coReferrers !== "string" || !pointerSegments(coReferrers))) {
       return;
     }
-    const { resolve, resolveSelf } = entry;
+    const { resolve, resolveSelf, resolveInputs } = entry;
     const pointers = (value: unknown) =>
       value === undefined ||
       (Array.isArray(value) && value.every((p) => typeof p === "string" && pointerSegments(p)));
-    if (!pointers(resolve) || !pointers(resolveSelf)) return;
+    if (!pointers(resolve) || !pointers(resolveSelf) || !pointers(resolveInputs)) return;
+    const collection = entry.in;
+    if (collection !== undefined && (typeof collection !== "string" || !parseRulePointer(collection) || peers !== undefined)) return;
     if (entry.severity !== undefined && entry.severity !== "warning" && entry.severity !== "error") {
       return;
     }
@@ -154,6 +167,8 @@ export function readReferrerRules(schema: unknown): ReferrerRule[] {
       ...(coReferrers === undefined ? {} : { coReferrers: coReferrers as string }),
       ...(resolve === undefined ? {} : { resolve: resolve as string[] }),
       ...(resolveSelf === undefined ? {} : { resolveSelf: resolveSelf as string[] }),
+      ...(resolveInputs === undefined ? {} : { resolveInputs: resolveInputs as string[] }),
+      ...(collection === undefined ? {} : { in: collection as string }),
       condition,
       code,
       message,
@@ -258,6 +273,12 @@ export function referrerSideReads(readings: readonly ReferrerRuleReading[]): {
       read(at);
       targets.push({ at, reads: peerEntryReads(compiled.chains), transitive: false });
     }
+    // What a slot passes is read off the referrer, past every reference on
+    // the way.
+    if (rule.resolveInputs !== undefined) {
+      read([]);
+      targets.push({ at: [], reads: READS_WHOLE, transitive: true });
+    }
   }
   const all = [...places.values()];
   return {
@@ -330,6 +351,11 @@ export function referrerRuleSubjectReads(readings: readonly ReferrerRuleReading[
       const keys = concretePrefix(chainPlace(chain));
       places.set(JSON.stringify(keys), keys);
     }
+    // An `in:` rule reads its collection's elements as `this`.
+    if (rule.in !== undefined) {
+      const keys = concretePrefix(pointerSegments(rule.in.split("(")[0]!.replace(/\/\*.*$/, "")) ?? []);
+      places.set(JSON.stringify(keys), keys);
+    }
     for (const pointer of rule.resolveSelf ?? []) {
       out.push({ kind: "reference", keys: crossingPlace(pointer), transitive: true, reads: ruleReferentReads([rule], rule.resolveSelf!, "self", moduleNames) });
     }
@@ -348,9 +374,13 @@ export function referrerRuleBindings(rule: {
   readonly peers?: unknown;
   readonly coReferrers?: unknown;
   readonly kinds?: unknown;
+  readonly resolveInputs?: unknown;
+  readonly in?: unknown;
 }): readonly string[] {
   return [
     ...REFERRER_RULE_BINDINGS,
+    ...(rule.resolveInputs === undefined ? [] : ["inputs"]),
+    ...(rule.in === undefined ? [] : ["this", "key"]),
     ...(rule.peers === undefined ? [] : ["peers", "entry"]),
     ...(rule.coReferrers === undefined ? [] : ["coReferrers"]),
     ...(rule.kinds === undefined ? [] : ["kinds"]),

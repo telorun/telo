@@ -21,12 +21,12 @@ compact: { kind: Ui.CardLayout }
 | Kind | Keys | Reads |
 | --- | --- | --- |
 | [`Ui.TableLayout`](#uitablelayout) | `columns` | pages |
-| [`Ui.ListLayout`](#uilistlayout) | `content` | pages |
-| [`Ui.CardLayout`](#uicardlayout) | `content`, `size` | pages |
-| [`Ui.BoardLayout`](#uiboardlayout) | `groups` (required), `content`, `move` | one per group |
-| [`Ui.CalendarLayout`](#uicalendarlayout) | `span` (required), `period`, `content`, `move` | per shown period |
-| [`Ui.TimelineLayout`](#uitimelinelayout) | `span` (required), `groups`, `scale`, `content`, `move` | per shown period, per lane |
-| [`Ui.TreeLayout`](#uitreelayout) | `parent` (required), `content`, `move` | roots, then children on expand |
+| [`Ui.ListLayout`](#uilistlayout) | `content`, `fields` | pages |
+| [`Ui.CardLayout`](#uicardlayout) | `content`, `size`, `fields` | pages |
+| [`Ui.BoardLayout`](#uiboardlayout) | `groups` (required), `content`, `move`, `fields` | one per group |
+| [`Ui.CalendarLayout`](#uicalendarlayout) | `span` (required), `period`, `content`, `move`, `fields` | per shown period |
+| [`Ui.TimelineLayout`](#uitimelinelayout) | `span` (required), `groups`, `scale`, `content`, `move`, `fields` | per shown period, per lane |
+| [`Ui.TreeLayout`](#uitreelayout) | `parent` (required), `content`, `move`, `fields` | roots, then children on expand |
 | [`Ui.ComponentLayout`](#uicomponentlayout) | `component` (required), `props`, `groups`, `span`, `parent`, `move` | as its keys say |
 
 - Every layout draws the listing's [record press](listing.md#pressing-a-record)
@@ -45,7 +45,8 @@ compact: { kind: Ui.CardLayout }
 
 An abstract `Telo.Invocable`, the seam a field kind uses: the listing calls its
 layout with `{ model, collection, relations }` — its row model; its
-collection's record shape, key, accepted query, identity and the target of each
+collection's record shape, key, accepted query, the bodies its writes accept
+(`schemas: { create?, update? }`), identity and the target of each
 relation it declares; and the related records it labels — and the layout
 answers `{ problems, spec?, assets }` (`Ui.ListingLayoutAnswer`): `spec` exactly
 when `problems` is empty, plus the files a browser loads for it. The listing
@@ -58,6 +59,12 @@ Both `layout` and `compact` bind `row` (typed from the listing's `model`),
 `query` and the page's [`params`](page.md#params) for the layout's delegated values; a layout kind types its own bindings from
 them with `x-telo-context-from-referrer`. A layout kind carries no `compact` of
 its own, so a compact layout cannot be nested.
+
+The listing's `layout` and `compact` slots declare what they pass
+(`x-telo-ref.passes`: `model`, `collection` and `relations`, read from the
+listing's `model` and its source), so a layout's referrer rules over
+`resolveInputs: [/model, /collection]` judge it against each listing that calls
+it, and a layout's own `inputType` types them.
 
 ## Shared keys
 
@@ -84,6 +91,9 @@ its own, so a compact layout cannot be nested.
   an expanded record's children with `<parent>=<key>`.
 - **`move`** — a [`Ui.Move`](mutation.md#uimove) over `row`, the record
   as read, and `to`, the record as the gesture leaves it (typed from `row`).
+- **`fields`** — a list of [inline fields](#editing-in-place), a
+  [`Ui.InlineEdit`](#editing-in-place) each, on every layout drawing records
+  with a node tree.
 
 `groups.property`, `span.start` / `end` and `parent` are property names, as a
 collection's `query.filters[].property` is, because they are sent on the wire.
@@ -125,6 +135,62 @@ layout:
   drop it. Drag and drop is composition; there is no control of its own.
 - Order within a column is the listing's sort. There is no manual rank.
 
+## Editing in place
+
+A property is edited where it is shown, with no visit to the record's edit
+page: a table column `{ kind: Ui.FieldColumn, field: blocked }` is a checkbox in every row, and a
+layout whose record is a node tree takes `fields: [blocked, assigneeEmail]`.
+An entry is a `Ui.InlineEdit`:
+
+- a **property name**, which is exactly `{ kind: Ui.InputField, property: <name> }`
+  — edited with the control the property's schema calls for, or with a picker
+  of the related records where the listing's source presents the property's
+  relation, as on a [form](form.md);
+- a **field kind**: any [`Ui.Field`](field-kinds.md), such as a select over an
+  option source, a picker of related records or a field of another module.
+
+```yaml
+layout:
+  kind: Ui.CardLayout
+  content: { type: value, value: !cel "row.title" }
+  fields:
+    - blocked
+    - { kind: Ui.PickerField, property: assigneeEmail, options: !ref teamOptions }
+```
+
+An inline field writes through the collection's `schemas.update`, so a field
+kind is called with that shape as its `model` — its label, control and fit come
+from what the write accepts — and a property the update shape omits, types
+differently or types as a file (a merge patch cannot carry one) is refused.
+Every other field kind is drawn inline: one whose spec a single control draws
+sits in the cell, and an object or key-value field is a button showing the
+property's value as [every value is drawn as text](listing.md#nested-values-in-a-cell)
+(`Street: Main 1, City: Oslo`; its accessible name is the field's label then
+that text, and an empty value shows the label alone) that opens the field in a
+popover, drawn as a form draws it. The control is typed, and its value held, by
+the update shape's property, not the listing's `model`, which stays the shape of
+the record `visible` reads. The popover
+sends when it closes holding a changed value its model accepts, a value the model
+refuses keeps it open with the issues drawn, and Escape closes it sending
+nothing. The write is the nested merge patch of the property, a removed member or
+map entry as `null` (`{ "address": { "city": "Bergen" } }`,
+`{ "labels": { "b": null } }`). Two inline fields editing one
+property are not a conflict: each writes it and both show the record's value. A field's `visible` reads the record as `values`, typed
+by the listing's `model` (`values.nope` is `CEL_UNKNOWN_FIELD`); where it does
+not hold, a table cell draws the value as text and a record's inline fields
+leave the field out. Inline controls never sit inside a record's `content`
+tree: `content` is drawn in trees no listing owns, where an edit would have no
+collection to write to, so a layout draws its `fields` beside the record's row
+actions instead. `Ui.ComponentLayout` takes none.
+
+A layout of another module draws inline fields by taking `fields` as
+`Ui.InlineEdit` — `items: { $ref: "telo://Ui/InlineEdit" }`, naming the listing's
+row as `values` for their `visible` — and stating the four rules below once,
+each a rule over `resolveInputs: [/model, /collection]` (the first three, with
+no `referrer:`) or a resource rule (the last), with `in: /fields`. Its
+`inputType` must declare `collection.schemas.update`, which the field slot
+reads.
+
 ## `Ui.TableLayout`
 
 Records as a data grid.
@@ -133,11 +199,17 @@ Records as a data grid.
 | --- | --- | --- |
 | `columns` | derived | the columns, left to right; omitted, one per model property but the collection's key, in declaration order |
 
-A column is exactly one of:
+A column is a property name or a kind under `Ui.TableColumn`, which takes the
+`header` and `style` every column has. A property name is exactly
+`{ kind: Ui.ValueColumn, value: !cel "row.<name>" }`. A key another column kind
+declares is `SCHEMA_VIOLATION` (`value` on a field column, `field` on a value
+column):
 
 ```yaml
 columns:
-  - header: Task                 # optional
+  - title                        # a property name: a read-only value column
+  - kind: Ui.ValueColumn
+    header: Task                 # optional
     value: !cel "row.text"       # an expression over the record, or a fixed value; without a `header` a plain chain takes its member's title, anything else is blank and not sortable
     to:                          # optional: the cell links to a destination over `row`
       kind: Ui.Navigate
@@ -145,19 +217,35 @@ columns:
     style:                       # optional style rule for the cell
       by: !cel "row.priority"
       cases: { "1": danger }
-  - header: State
+  - kind: Ui.ComponentColumn
+    header: State
     cell:                        # a Ui.Component drawn in the cell
       kind: Ui.Component
       component: !ref Badges.statusPill
       model: !ref Todo
       props: { done: !cel "row.isDone" }
+  - { kind: Ui.FieldColumn, header: Blocked?, field: blocked }  # a property edited in place: a checkbox
+  - kind: Ui.FieldColumn
+    field: { kind: Ui.InputField, property: priority, control: slider, visible: !cel "values.status != 'done'" }
 ```
 
+The table calls each column kind with the `{ model, collection, relations }`
+it was called with, and the column answers its spec or why it cannot. A column
+kind of another module extends `Ui.TableColumn`, answers one of the three
+column specs and is placed in `columns` with no change to `ui`.
+
 `row` is typed from the listing's `model`, so a property the model does not
-declare is `CEL_UNKNOWN_FIELD` at `telo check`; a value and a `to` may read
-the page's [`params`](page.md#params) too. A value column's `to` is a
-[destination](presses.md) drawing the value as the text of a link; a cell
-column takes none.
+declare is `CEL_UNKNOWN_FIELD` at `telo check`, and a property name in
+`columns` it does not declare is `UI_LAYOUT_PROPERTY_UNKNOWN`; a value and a
+`to` may read the page's [`params`](page.md#params) too. A value column's `to`
+is a [destination](presses.md) drawing the value as the text of a link. A field
+column has no `value`: its header, sort and read-only text all come from the
+property it edits, so it cannot show one property and edit another. The text
+drawn where its `visible` does not hold is the option's label for an
+option-source field, and otherwise what a value column presents for
+`row.<property>`. An object, a map or a list is drawn as a
+[summary of its parts](listing.md#nested-values-in-a-cell), and a
+`Ui.ValueColumn` over `row.<property>.<member>` shows one member in full.
 
 Whether written or derived, a value column takes everything else from the
 property its value names:
@@ -175,8 +263,8 @@ property its value names:
   shown as plain text. A link to a page of the application moves within it;
   any other opens beside it.
 
-So a hand-written `value: !cel "row.dueOn"` and the derived column for `dueOn`
-are the same column.
+So a hand-written `{ kind: Ui.ValueColumn, value: !cel "row.dueOn" }`, the
+name `dueOn` and the derived column for `dueOn` are the same column.
 
 **The first column carries the record press.** Where the listing has a
 [`press`](listing.md#pressing-a-record), a table draws it across each row's
@@ -209,6 +297,7 @@ A record is one line: its content takes the room and the record's actions (butto
 | Field | | |
 | --- | --- | --- |
 | `content` | derived | the node drawn per record |
+| `fields` | none | the [inline fields](#editing-in-place) drawn beside the record's actions |
 | `frame` | `framed` | the application's [defaults](defaults.md) decide when omitted. `framed` draws the list as a bordered, rounded panel on the surface background; `flush` draws no border, radius or background, the records separated by dividers alone, for a list that sits against an edge — a sidebar's |
 
 ## `Ui.CardLayout`
@@ -219,6 +308,7 @@ layout whose content holds an `image` node.
 | Field | | |
 | --- | --- | --- |
 | `content` | derived | the node drawn per record |
+| `fields` | none | the [inline fields](#editing-in-place) drawn beside the card's actions |
 | `size` | `md` | how wide a card is: `sm`, `md` or `lg`, its tracks a proportion of the [`width.<step>` token](design-tokens.md#the-width-scale); the application's [defaults](defaults.md) decide when omitted |
 
 ## `Ui.BoardLayout`
@@ -232,6 +322,7 @@ nothing there.
 | `groups` | required | the [grouping](#shared-keys) records are drawn in columns by |
 | `content` | derived | the node drawn per card |
 | `move` | none | the operation moving a card to another column |
+| `fields` | none | the [inline fields](#editing-in-place) drawn beside the card's actions |
 
 ## `Ui.CalendarLayout`
 
@@ -244,6 +335,7 @@ its pages.
 | `period` | `month` | the period shown first: `month`, `week` or `day`; the viewer moves between periods and changes it |
 | `content` | derived | the node drawn per event |
 | `move` | none | the operation rescheduling an event, keeping its length |
+| `fields` | none | the [inline fields](#editing-in-place) drawn beside the event's actions |
 
 ## `Ui.TimelineLayout`
 
@@ -257,6 +349,7 @@ reads all of its pages, per lane.
 | `scale` | `month` | the time a column spans: `day`, `week`, `month` or `quarter`; the viewer changes it |
 | `content` | derived | the node drawn per bar |
 | `move` | none | the operation moving a bar, keeping its length |
+| `fields` | none | the [inline fields](#editing-in-place) drawn beside the bar's actions |
 
 ## `Ui.TreeLayout`
 
@@ -268,6 +361,7 @@ expanded. A level always loads more, whatever the listing's `paging` says.
 | `parent` | required | the [property](#shared-keys) holding a record's parent's key |
 | `content` | derived | the node drawn per record |
 | `move` | none | the operation reparenting a record |
+| `fields` | none | the [inline fields](#editing-in-place) drawn beside the record's actions |
 
 ```yaml
 layout:
@@ -319,6 +413,29 @@ layout's `problems` when it is first read.
 | `UI_LAYOUT_PARENT_NOT_SELF_RELATION` | tree, component | `parent` has no relation whose target is the listing's own collection |
 | `UI_LAYOUT_PARENT_NOT_FILTERABLE` | tree, component | the collection lacks `{parent, eq}` or `{parent, absent}` |
 
+The inline fields of a layout state four rules, each on every layout kind that
+takes them and on `Ui.FieldColumn`. The first three are referrer rules over what
+the listing passes (`resolveInputs: [/model, /collection]`), judged wherever a
+listing calls the layout, and the table passes its call on to each column; the
+last is a resource rule. Each is `in:` the layout's `fields` (a column judges
+its own `field`), so a finding sits at its entry — `layout.columns[1]` or
+`compact.fields[0]` for a layout written inline, the entry in the layout's own
+document for a named layout, the message naming the listing, and the listing's
+slot for a layout a dependency wrote. Each is raised again, as `ERR_<code>`,
+when the listing is first read. No rule checks that two entries edit different
+properties: each writes its property and both show the record's value.
+
+| Rule | Layouts | When |
+| --- | --- | --- |
+| `UI_WRITE_UNDECLARED` | every layout with `fields`, `Ui.FieldColumn` | the collection declares no `schemas.update` |
+| `UI_LAYOUT_PROPERTY_UNKNOWN` | the same, and `Ui.TableLayout` for a property name in `columns` | the property is not one the listing's `model` declares; reported alone |
+| `UI_WRITE_SHAPE_MISMATCH` | the same, but the table's property names | the `model` declares the property and the update shape omits it, declares another type, or declares a file or a list of files, which a merge patch cannot carry |
+| `UI_FIELD_GROUP_UNKNOWN` | the same, but the table's property names | a field names a `group`, which a layout never declares |
+
+A field kind's own refusals (`UI_FIELD_CONTROL_UNSUPPORTED`, a field of another
+module's own code) are reported at the entry too, judged against the update
+shape.
+
 A layout written inline at a kind that forwards it to the listing its body
 generates is judged against that listing's collection, at the place the
 consumer wrote it.
@@ -345,15 +462,19 @@ without `end`, tree roots and children, the next page, a reload — are pinned b
 
 | Branch | Members beside `type` and `reads` |
 | --- | --- |
-| `table` | `columns`, each `{ header, value?, to?, labels, sort?, relation?, present?, style?, cell? }` — `relation` naming the key of the listing's `relations` its value is labelled through |
-| `list` | `content` |
-| `cards` | `content`, `size` |
-| `board` | `content`, `move?` |
-| `calendar` | `period`, `content`, `move?` |
-| `timeline` | `scale`, `content`, `move?` |
-| `tree` | `content`, `move?` |
+| `table` | `columns`, each tagged on `type`: `value` (`header, value, to?, labels, sort?, relation?, present?, style?` — `relation` naming the key of the listing's `relations` its value is labelled through), `component` (`header, cell, labels, style?`) or `field` (`header, value, labels, sort?, relation?, present?, style?, field` — the field spec beside the `value` chain, `labels`, `relation` and `present` of its property, which draw the read-only text) |
+| `list` | `fields`, `content` |
+| `cards` | `fields`, `content`, `size` |
+| `board` | `fields`, `content`, `move?` |
+| `calendar` | `fields`, `period`, `content`, `move?` |
+| `timeline` | `fields`, `scale`, `content`, `move?` |
+| `tree` | `fields`, `content`, `move?` |
 | `component` | `module`, `export`, `abi?`, `external`, `stylesheets`, `props`, `move?` |
 
-`move` is a [move spec](mutation.md#what-a-renderer-receives) — a call without
+`fields` is always present on the six layouts that take it, `[]` when none is
+written; each entry is the [field spec](field-kinds.md) a form's field carries, any but a `file` (with
+its `property`, its `label`, the `control` or options it draws and its `visible`
+condition). A renderer sends `{ <property>: <value> }` to the record's address,
+the listing's `basePath` and key. `move` is a [move spec](mutation.md#what-a-renderer-receives) — a call without
 `label` and `result`. `ui`
 fills every default, so a renderer reads none of its own.

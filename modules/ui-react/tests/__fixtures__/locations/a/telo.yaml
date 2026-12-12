@@ -143,7 +143,7 @@ children:
         ref:
           kind: Ui.Listing
           model: !ref Option
-          layout: { kind: Ui.TableLayout, columns: [{ value: !cel "row.name" }] }
+          layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.ValueColumn, value: !cel "row.name" }] }
           press:
             to: { kind: Ui.Navigate, href: { path: !cel "row.code" } }
             label: { text: "Open {$name}", values: { name: !cel "row.name" } }

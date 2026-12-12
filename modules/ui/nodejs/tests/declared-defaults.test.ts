@@ -51,6 +51,7 @@ const facts = (filters: Schema[] = [], model: Schema = { type: "object", propert
   model,
   key: "id",
   query: { filters, sort: [], facets: [] },
+  schemas: {},
   relations: {},
 });
 const endpoint = (basePath: string, collection: Schema = facts()) => ({ basePath, collection: () => collection });

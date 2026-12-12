@@ -46,7 +46,9 @@ import {
 } from "./kind-shape-walk.js";
 import type { NamedShapeReader, ShapeEdge } from "./named-shape-reader.js";
 import { isEntryOwned } from "./entry-ownership.js";
-import { inheritedCapability, type DefResolver } from "./extends-resolution.js";
+import { effectiveContractField, inheritedCapability, type DefResolver } from "./extends-resolution.js";
+import { passesProblems } from "./passes-slot.js";
+import { analyzerKindSchemas } from "./peer-binding.js";
 import { contractRoot } from "./kind-contract-findings.js";
 import { registeredDefinitionCopy } from "./resolve-schema-type-refs.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
@@ -84,7 +86,7 @@ import { pointerSegments, type TextFragment, type ValuePath } from "./text-slot.
 import { holdersAlong, textValuesProblemOf, walkTextValues, type TextValuesEntry } from "./text-values.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ReadFinding } from "./union-passes.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { kindScopeOf, printedKindOf, quoteKind } from "./kind-spelling.js";
 
 type Schema = Record<string, any>;
 
@@ -147,6 +149,18 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
   const { defs, reach, shapes } = scope;
   const { space } = shapes;
   const kindSchemaOf = (id: string) => defs.schemaForId(id);
+  const kindSchemas = analyzerKindSchemas(defs);
+  // A named shape some configurations read differently is not walked: a
+  // `passes` location through it is judged nowhere rather than in one reading.
+  const ruleShapes = (ref: string, module: string | undefined) => {
+    const id = ref.split("#")[0]!;
+    if (shapes.isShapeId(id)) {
+      const classes = shapes.classes(id);
+      const only = classes.length === 1 && classes[0]!.condition === TRUE ? classes[0] : undefined;
+      return only ? { schema: only.schema, module: parseCanonicalTypeSchemaId(id)?.moduleName } : undefined;
+    }
+    return defs.namedShapeAt(ref, module, moduleAliasScope({ module }, scope.aliases, scope.aliasesByModule));
+  };
   const resolveDef: DefResolver = (kind, from) => {
     const moduleScope = moduleAliasScope(from?.metadata, scope.aliases, scope.aliasesByModule);
     return defs.resolve(kind) ?? defs.resolve(moduleScope.resolveKind(kind) ?? kind);
@@ -349,6 +363,24 @@ export function kindAnnotationFindings(kinds: readonly ResourceManifest[], scope
       always(problem.code, [problem]);
     }
     siblingAnnotations(m, ownModule, schema, TRUE);
+    // What each `use: call` slot's call passes, judged over the effective
+    // schema, so a location may climb into a field an ancestor declares.
+    {
+      const own = (defs.resolve(ownModule ? `${ownModule}.${name}` : name) ??
+        registeredDefinitionCopy(m, scope.aliases, scope.aliasesByModule)) as unknown as ResourceDefinition;
+      const contractOf = (definition: ResourceDefinition | undefined) => effectiveContractField(definition, resolveDef, "inputType");
+      always(
+        "X_TELO_REF_INVALID_PASSES",
+        passesProblems(defs.effectiveSchemaOf(own) as Schema | undefined, `'${name}'`, {
+          module: ownModule,
+          shapes: ruleShapes,
+          kindSchemas,
+          inputType: contractOf(own),
+          slotInputType: (kind) => contractOf(resolveDef(kind, own)),
+          quoteKind: (kind) => quoteKind(kind, kindScopeOf(m)),
+        }),
+      );
+    }
     if (!isEntryOwned(m, scope.rootModules)) continue;
     const entryOwned = (code: string, path: string, message: string): AnalysisDiagnostic => ({
       severity: DiagnosticSeverity.Error,

@@ -283,7 +283,6 @@ content:
             outputModel: !ref CommentAnswer
             url: /api/comments
             invalidates: [ /api/comments ]
-            concurrency: serial
           inputs: { taskId: !cel "values.taskId", body: !cel "values.body" }
           label: Add the comment
           enabled:
@@ -319,11 +318,11 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - { header: Number, value: !cel "row.id" }
-            - value: !cel "row.title"
-            - value: !cel "row.status"
-            - value: !cel "row.assigneeEmail"
-            - value: !cel "row.blocked"
+            - { kind: Ui.ValueColumn, header: Number, value: !cel "row.id" }
+            - title
+            - status
+            - assigneeEmail
+            - blocked
         rowActions:
           - mutation: !ref setTaskStatus
             inputs: { id: !cel "row.id", status: doing }
@@ -599,9 +598,9 @@ content:
                 layout:
                   kind: Ui.TableLayout
                   columns:
-                    - value: !cel "row.title"
-                    - value: !cel "row.status"
-                    - value: !cel "row.priority"
+                    - title
+                    - status
+                    - priority
                 rowActions:
                   - mutation:
                       kind: Ui.Mutation

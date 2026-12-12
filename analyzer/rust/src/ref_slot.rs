@@ -1,7 +1,8 @@
 //! What a reference slot declares. A PARTIAL twin of `../../nodejs/src/ref-slot.ts`:
 //! `readRefSlot`'s kinds and its `inputs:` pointer, read off the node and each `anyOf` /
-//! `oneOf` branch carrying an `x-telo-ref`; a slot's uses, contracts and value branches are
-//! read by nothing here.
+//! `oneOf` branch carrying an `x-telo-ref`, and the JSON Pointer grammar (`isJsonPointer`); a
+//! slot's uses, contracts and value branches are read by nothing here, and its `passes` is read
+//! where it is judged (`passes_slot`).
 
 use serde_json::Value;
 
@@ -56,6 +57,23 @@ pub fn ref_slot_kinds(node: &Value) -> Option<Vec<String>> {
 /// takes it.
 pub fn ref_slot_inputs(node: &Value) -> Option<&str> {
     annotation_nodes(node).into_iter().find_map(|carrier| carrier[X_TELO_REF].get("inputs").and_then(Value::as_str))
+}
+
+/// Whether `value` is a JSON Pointer: empty, or `/`-led segments whose every `~` is `~0` or `~1`.
+pub fn is_json_pointer(value: &str) -> bool {
+    if value.is_empty() {
+        return true;
+    }
+    if !value.starts_with('/') {
+        return false;
+    }
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        if c == '~' && !matches!(chars.next(), Some('0' | '1')) {
+            return false;
+        }
+    }
+    true
 }
 
 #[cfg(test)]

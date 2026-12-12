@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { controlFor } from "../src/browser/record-fields.js";
 import { render, type Rendered } from "./harness.js";
-import { editFormNode, formNode, memoryState, rangeField, recordPages, recordQuery, todos, todoSchema } from "./spec-nodes.js";
+import { buttonOf, call, editFormNode, formNode, literals, memoryState, rangeField, recordPages, recordQuery, todos, todoSchema } from "./spec-nodes.js";
 import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
@@ -225,6 +225,21 @@ describe("a form", () => {
     expect(sent[2].ifMatch).not.toBe(sent[1].ifMatch);
     expect(opened.parts("error-code")).toEqual([]);
     expect((await (await fetch("/api/todos/7")).json()).text).toBe("My plan");
+  });
+
+  it("moves its baseline to the record read again after another write to it: an untouched field shows the new value, and a save sends only what was typed, with the latest validator", async () => {
+    const done = buttonOf(call("/api/todos/2", "Done", { type: "object", properties: { isDone: { type: "boolean" } } }, { method: "PATCH", inputs: literals({ isDone: true }) }));
+    rendered = await render({ path: "/todos/2", required: ["text"], collections: { "/api/todos": todos }, pages: { "/todos/{id}": { title: "Task", children: [recordQuery([editFormNode()]), done] } } });
+    await rendered.enter(rendered.part("input"), "Review the plan twice");
+    await rendered.click(rendered.part("button"));
+    expect([rendered.part("checkbox").getAttribute("aria-checked"), (rendered.part("input") as HTMLInputElement).value]).toEqual(["true", "Review the plan twice"]);
+    await rendered.click(rendered.part("submit"));
+    // The save, and the read of the record just before it: the one the Done write's announcement started.
+    const record = rendered.exchanges.filter((each) => each.request.endsWith(" /api/todos/2"));
+    const save = record.findLastIndex((each) => each.request.startsWith("PATCH"));
+    const reread = record.slice(0, save).findLast((each) => each.request.startsWith("GET"));
+    expect([record[save].ifMatch, rendered.sent.at(-1)]).toEqual([reread?.etag, { request: "PATCH /api/todos/2", contentType: "application/merge-patch+json", body: { text: "Review the plan twice" } }]);
+    expect(await (await fetch("/api/todos/2")).json()).toMatchObject({ text: "Review the plan twice", isDone: true });
   });
 
   it("refuses in the page an edit that empties a required field", async () => {

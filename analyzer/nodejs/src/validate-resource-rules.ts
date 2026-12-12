@@ -249,6 +249,32 @@ export function ruleCollectionSchemas(
   return { nodes: reached.flatMap(resolved).map((place) => place.node) };
 }
 
+/** Why an `in:` pointer names no collection of a kind's schema — malformed,
+ *  naming nothing, or naming no array or map — or undefined when it names one.
+ *  The one wording both rule families refuse an `in:` with. */
+export function ruleCollectionProblem(
+  schema: unknown,
+  pointer: string,
+  module: string | undefined,
+  shapes?: RuleShapeLookup,
+): string | undefined {
+  const named = ruleCollectionSchemas(schema, pointer, module, shapes);
+  if ("problem" in named) return named.problem;
+  if (named.nodes.length === 0) {
+    return (
+      `'in' points at '${pointer}', which this kind's schema does not declare. ` +
+      "The pointer is the diagnostic's anchor, so it must name a field of this kind."
+    );
+  }
+  if (!named.nodes.some(isIterableSchema)) {
+    return (
+      `'in' points at '${pointer}', which is not a collection. A rule iterates an ` +
+      "array or a map; omit 'in' for a rule about the resource as a whole."
+    );
+  }
+  return undefined;
+}
+
 /** The schemas a reference slot's kind may hold — the kind's and each of its
  *  implementations' — each with the module declaring it. */
 export type KindSchemas = (
@@ -266,7 +292,9 @@ export function rulePointerReaches(
   schema: unknown,
   pointer: string,
   kindSchemas?: KindSchemas,
-  reading?: { module: string | undefined; shapes?: RuleShapeLookup },
+  /** `root`: the document `schema`'s own local references resolve in, where
+   *  `schema` is a node inside one. */
+  reading?: { module: string | undefined; shapes?: RuleShapeLookup; root?: Record<string, any> },
 ): "ok" | "absent" | "unknown" {
   const segments = pointerSegments(pointer);
   if (!segments) return "absent";
@@ -310,7 +338,7 @@ export function rulePointerReaches(
     }
     return verdicts.includes("ok") ? "ok" : verdicts.includes("unknown") ? "unknown" : "absent";
   };
-  return walk(isObject(schema) ? { node: schema, root: schema, module: reading?.module } : undefined, schema, segments);
+  return walk(isObject(schema) ? { node: schema, root: reading?.root ?? schema, module: reading?.module } : undefined, schema, segments);
 }
 
 /** Whether walking `segments` through the schema meets a reference slot at any
@@ -505,27 +533,8 @@ export function validateResourceRuleDeclarations(
       if (typeof entry.in !== "string") {
         issue(`${at}.in`, "'in' must be a JSON Pointer to the collection the rule iterates.");
       } else {
-        const named = ruleCollectionSchemas(
-          schema,
-          entry.in,
-          (manifest.metadata as { module?: string } | undefined)?.module,
-          shapes,
-        );
-        if ("problem" in named) {
-          issue(`${at}.in`, named.problem);
-        } else if (named.nodes.length === 0) {
-          issue(
-            `${at}.in`,
-            `'in' points at '${entry.in}', which this kind's schema does not declare. ` +
-              "The pointer is the diagnostic's anchor, so it must name a field of this kind.",
-          );
-        } else if (!named.nodes.some(isIterableSchema)) {
-          issue(
-            `${at}.in`,
-            `'in' points at '${entry.in}', which is not a collection. A rule iterates an ` +
-              "array or a map; omit 'in' for a rule about the resource as a whole.",
-          );
-        }
+        const problem = ruleCollectionProblem(schema, entry.in, (manifest.metadata as { module?: string } | undefined)?.module, shapes);
+        if (problem !== undefined) issue(`${at}.in`, problem);
       }
     }
 

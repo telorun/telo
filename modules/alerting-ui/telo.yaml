@@ -10,7 +10,7 @@ metadata:
     and state, an alert's timeline from firing to resolution, acknowledge buttons,
     silences created with a preview of the alerts they would mute, and the receivers
     and notification log. A JSON API over the alert manager serves the page.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 imports: { Alerting: ../alerting, Ui: ../ui, Http: ../http-server }
 exports: { kinds: [Api, Admin] }
 ---

@@ -47,9 +47,13 @@ import {
   findDynamicRead,
   type DynamicLeaf,
   isTaggedCondition,
+  parseRulePointer,
   pointerSegments,
   pointerToPath,
+  resolveRuleSubjects,
 } from "./resource-rule.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
+import type { InputsBinding, InputsUnreadable } from "./inputs-binding.js";
 import { manifestDeclarationKey, markDeclarationIdentity } from "./rule-binding-marks.js";
 import {
   RULE_BUDGET_EXHAUSTED,
@@ -67,6 +71,8 @@ import type { DiagnosticFix } from "./types.js";
 import { ruleIdentity } from "./rule-inheritance.js";
 import { inheritedCodeMessage, resolvedRuleView } from "./validate-resource-rules.js";
 import { printedKindOf, quotedKindOf } from "./kind-spelling.js";
+import type { DeclarationLabels, Label } from "./declaration-label.js";
+import { parseKeys, pathText } from "./template-expansion.js";
 
 export interface ReferrerRuleIssue {
   /** The family's own refusal, or the engine's verdict on a condition under its code. */
@@ -88,7 +94,16 @@ export interface Referrer {
 
 /** One rule's verdict on one referrer. */
 export type ReferrerRuleFinding =
-  | { kind: "violation"; rule: ReferrerRule; referrer: Referrer; message: string }
+  | {
+      kind: "violation";
+      rule: ReferrerRule;
+      referrer: Referrer;
+      message: string;
+      /** Under `in:`, the element's path in the judged resource. */
+      element?: string;
+      /** The callers an `{ inputs: }` binding was read through. */
+      through?: readonly ResourceManifest[];
+    }
   | { kind: "skipped"; rule: ReferrerRule; referrer: Referrer; dynamic: DynamicLeaf }
   | { kind: "unbound"; rule: ReferrerRule; referrer: Referrer; failure: PeerBindingFailure }
   | { kind: "failed"; rule: ReferrerRule; referrer?: Referrer; reason: string }
@@ -114,6 +129,13 @@ export interface ReferrerRuleContext {
   /** What types the declarations a rule binds: a failure on data a schema
    *  already refuses is that schema finding's, not the rule's. */
   readonly typing?: DeclarationTyping;
+  /** The declaring kind's `inputType`, typing a `resolveInputs:` rule's
+   *  `inputs` as its strict half typed it. */
+  readonly inputType?: Record<string, any>;
+  /** What the slot reaching the resource passes, for a `resolveInputs:` rule:
+   *  every distinct binding, or `"outside"` when the slot passes none of the
+   *  members it names. Absent: the rule judges nothing. */
+  readonly inputs?: (rule: ReferrerRule) => readonly InputsBinding[] | "outside" | InputsUnreadable;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -146,6 +168,15 @@ export interface ReferrerRuleDeclarationContext {
   /** For a merge-form child, each rule identity it inherits (`ruleIdentity`)
    *  and the kind declaring it. */
   readonly inherited?: ReadonlyMap<string, string>;
+  /** THIS kind's `inputType` along `extends`: a schema, `null` when it declares
+   *  none, absent when it cannot be read here. */
+  readonly inputType?: Record<string, any> | null;
+  /** Whether the kind's `inputType` declares what a `resolveInputs:` pointer
+   *  names. Omit to skip the check. */
+  readonly inputsDeclare?: (pointer: string) => "ok" | "absent" | "unknown";
+  /** Why an `in:` pointer names no collection of THIS kind, or undefined when
+   *  it names one. Omit to skip the check. */
+  readonly selfCollection?: (pointer: string) => string | undefined;
 }
 
 /**
@@ -250,13 +281,16 @@ export function validateReferrerRuleDeclarations(
     validateCoReferrersDeclaration(entry, at, issue, context);
     validateResolveDeclaration(entry, at, issue, context);
     validateResolveSelfDeclaration(entry, at, issue, context);
+    validateResolveInputsDeclaration(entry, at, issue, context);
+    validateInDeclaration(entry, at, issue, context);
     if (entry.kinds !== undefined) {
       const named = typeof entry.code === "string" && entry.code.length > 0 ? entry.code : String(index);
       for (const problem of ruleKindsProblems(entry.kinds, named)) issue(`${at}${problem.at}`, problem.message);
     }
 
     if (condition) {
-      for (const refusal of conditionRefusals(condition, context.moduleNames, referrerRuleBindings(entry))) {
+      const typed = entry.resolveInputs !== undefined && isObject(context.inputType) ? { inputs: context.inputType } : undefined;
+      for (const refusal of conditionRefusals(condition, context.moduleNames, referrerRuleBindings(entry), typed)) {
         issues.push({
           code: refusal.code ?? "REFERRER_RULE_INVALID",
           manifest,
@@ -419,6 +453,71 @@ function validateResolveSelfDeclaration(
   });
 }
 
+/** The strict half of `resolveInputs:` — pointers into what the slot reaching
+ *  this kind passes, typed by this kind's own `inputType`, so the kind must
+ *  declare one and each pointer must name something it declares. */
+function validateResolveInputsDeclaration(
+  entry: Record<string, unknown>,
+  at: string,
+  issue: (path: string, message: string) => void,
+  context: ReferrerRuleDeclarationContext,
+): void {
+  const { resolveInputs } = entry;
+  if (resolveInputs === undefined) return;
+  if (!Array.isArray(resolveInputs)) {
+    issue(`${at}.resolveInputs`, "'resolveInputs' must be a list of JSON Pointers into the inputs this kind is called with.");
+    return;
+  }
+  if (context.inputType === null) {
+    issue(
+      `${at}.resolveInputs`,
+      "'resolveInputs' binds the inputs this kind is called with, typed by its 'inputType', and this kind declares " +
+        "none — declare the members a caller passes in 'inputType'.",
+    );
+    return;
+  }
+  resolveInputs.forEach((pointer: unknown, i: number) => {
+    if (typeof pointer !== "string" || !pointerSegments(pointer) || pointer === "" || pointer === "/") {
+      issue(`${at}.resolveInputs[${i}]`, "Each 'resolveInputs' entry must be a JSON Pointer starting with '/', naming an input member.");
+    } else if (context.inputsDeclare?.(pointer) === "absent") {
+      issue(
+        `${at}.resolveInputs[${i}]`,
+        `'resolveInputs' names '${pointer}', which this kind's 'inputType' does not declare, so no call ever binds it.`,
+      );
+    }
+  });
+}
+
+/** The strict half of a referrer rule's `in:` — a collection of THIS kind, as on
+ *  a resource rule, and never beside `peers:`, which iterates the referrer's. */
+function validateInDeclaration(
+  entry: Record<string, unknown>,
+  at: string,
+  issue: (path: string, message: string) => void,
+  context: ReferrerRuleDeclarationContext,
+): void {
+  const collection = entry.in;
+  if (collection === undefined) return;
+  if (entry.peers !== undefined) {
+    issue(
+      `${at}.in`,
+      "'in' iterates a collection of this resource and 'peers' a collection of the referrer; a rule takes one of " +
+        "them, so write two rules.",
+    );
+    return;
+  }
+  if (typeof collection !== "string" || !parseRulePointer(collection)) {
+    issue(
+      `${at}.in`,
+      `'in' must be a JSON Pointer to a collection of this kind, optionally with '*' and repeated groups '(…)*', got ` +
+        `${JSON.stringify(collection)}.`,
+    );
+    return;
+  }
+  const problem = context.selfCollection?.(collection);
+  if (problem !== undefined) issue(`${at}.in`, problem);
+}
+
 /** The strict half of a referrer rule's `resolve:` — pointers into the
  *  referrer's own reference slots, so the rule names the kind they belong to. */
 function validateResolveDeclaration(
@@ -506,29 +605,32 @@ export function evaluateReferrerRules(
     for (const referrer of referrers) {
       if (rule.referrer !== undefined && !kindMatches(rule.referrer, referrer.kind)) continue;
       if (coSlot !== undefined && referrer.path !== coSlot) continue;
-      if (rule.peers === undefined) {
+      if (rule.peers === undefined && rule.resolveInputs === undefined) {
         if (seen.has(referrer.manifest)) continue;
         seen.add(referrer.manifest);
       }
       const found = evaluateReferrerRuleAt(manifest, rule, referrer, throughSlot, kindMatches, context, costBudget);
-      if (found) findings.push(found);
-      if (found?.kind === "failed" || found?.kind === "over-budget") break;
+      findings.push(...found);
+      if (found.some((each) => each.kind === "failed" || each.kind === "over-budget")) break;
     }
   }
   return findings;
 }
 
 /**
- * One rule's verdict on ONE referrer, at the slot it reaches `manifest`
- * through — `undefined` when the rule holds, or does not apply there (the
- * referrer's kind is not the one it names, or a `coReferrers:` rule's slot is
- * not this one). `coReferrers` are the referrers reaching `manifest` through
- * that slot, this one among them or not. `costBudget` is the meter of the
- * caller's loop; spending it is `over-budget`. A `peers:` rule is judged per entry,
- * so per slot; every other rule is the referrer's whole, so a caller judging
- * one referrer at several slots keeps the first verdict. A condition that does
- * not compile is `failed` here, and reported once per rule by
- * {@link evaluateReferrerRules}.
+ * One rule's verdicts on ONE referrer, at the slot it reaches `manifest`
+ * through — none when the rule holds, or does not apply there (the referrer's
+ * kind is not the one it names, a `coReferrers:` rule's slot is not this one,
+ * or a `resolveInputs:` rule's slot passes none of its members).
+ * `coReferrers` are the referrers reaching `manifest` through that slot, this
+ * one among them or not. `costBudget` is the meter of the caller's loop;
+ * spending it is `over-budget`, and stops the verdicts. A `peers:` or
+ * `resolveInputs:` rule is judged per slot; every other rule is the
+ * referrer's whole, so a caller judging one referrer at several slots keeps
+ * the first verdicts. A `resolveInputs:` rule is judged once per distinct
+ * binding the slot passes, and an `in:` rule once per element of its
+ * collection. A condition that does not compile is `failed` here, and
+ * reported once per rule by {@link evaluateReferrerRules}.
  */
 export function evaluateReferrerRuleAt(
   manifest: ResourceManifest,
@@ -538,16 +640,25 @@ export function evaluateReferrerRuleAt(
   kindMatches: (filter: string, kind: string) => boolean,
   context: ReferrerRuleContext,
   costBudget: CelCostBudget,
-): ReferrerRuleFinding | undefined {
-  if (rule.referrer !== undefined && !kindMatches(rule.referrer, referrer.kind)) return undefined;
+): ReferrerRuleFinding[] {
+  if (rule.referrer !== undefined && !kindMatches(rule.referrer, referrer.kind)) return [];
   // A `coReferrers:` rule judges only the referrers reaching `self` through
   // its slot, and binds each one's fellows there.
   const coSlot = rule.coReferrers === undefined ? undefined : pointerToPath(rule.coReferrers);
-  if (coSlot !== undefined && referrer.path !== coSlot) return undefined;
+  if (coSlot !== undefined && referrer.path !== coSlot) return [];
+  // What the slot passes: nothing named is a slot outside the rule.
+  let bindings: readonly (InputsBinding | undefined)[] = [undefined];
+  if (rule.resolveInputs !== undefined) {
+    const found = context.inputs?.(rule);
+    if (found === undefined || found === "outside") return [];
+    if ("failure" in found) return [{ kind: "unbound", rule, referrer, failure: found.failure }];
+    bindings = found;
+  }
+  const typed = rule.resolveInputs !== undefined && context.inputType ? { inputs: context.inputType } : undefined;
   // A condition the kind's own check refuses is reported there, once.
-  if (conditionRefused(rule.condition, context.moduleNames, referrerRuleBindings(rule))) return undefined;
+  if (conditionRefused(rule.condition, context.moduleNames, referrerRuleBindings(rule), typed)) return [];
   const compiled = compileRuleCondition(rule.condition, context.moduleNames);
-  if ("reason" in compiled) return { kind: "failed", rule, reason: compiled.reason };
+  if ("reason" in compiled) return [{ kind: "failed", rule, referrer, reason: compiled.reason }];
   const { parsed, reads: chains } = compiled;
   const view = <T extends ResourceManifest>(declaration: T): T =>
     context.peerBinder?.view(declaration) ?? declaration;
@@ -560,8 +671,8 @@ export function evaluateReferrerRuleAt(
   const referrerView = rule.resolve
     ? resolvedRuleView(referrer.manifest, rule.resolve, context.peerBinder, referrer.kind)
     : { ok: true as const, self: view(referrer.manifest) as unknown as Record<string, unknown> };
-  if (!referrerView.ok) return { kind: "unbound", rule, referrer, failure: referrerView.failure };
-  if (!selfView.ok) return { kind: "unbound", rule, referrer, failure: selfView.failure };
+  if (!referrerView.ok) return [{ kind: "unbound", rule, referrer, failure: referrerView.failure }];
+  if (!selfView.ok) return [{ kind: "unbound", rule, referrer, failure: selfView.failure }];
   const always = {
     // Each is the declaration it binds: equal only to itself.
     self: markDeclarationIdentity(selfView.self, manifestDeclarationKey(manifest)),
@@ -576,38 +687,75 @@ export function evaluateReferrerRuleAt(
     const bound = context.peerBinder
       ? context.peerBinder.bind(referrer.manifest, referrer.kind, rule.peers, referrer.path)
       : ({ ok: false, failure: { reason: "unknown-shape", at: pointerToPath(rule.peers) } } as const);
-    if (!bound.ok) return { kind: "unbound", rule, referrer, failure: bound.failure };
+    if (!bound.ok) return [{ kind: "unbound", rule, referrer, failure: bound.failure }];
     scope.peers = bound.binding.peers;
     scope.entry = bound.binding.entry;
   }
   if (coSlot !== undefined) {
     const bound = bindCoReferrers(referrer, coReferrers, context.peerBinder, coSlot);
-    if (!bound.ok) return { kind: "unbound", rule, referrer, failure: bound.failure };
+    if (!bound.ok) return [{ kind: "unbound", rule, referrer, failure: bound.failure }];
     scope.coReferrers = bound.values;
   }
-  // Only the nodes this condition READS decide whether it can run — the
-  // resource-rule reasoning, and it bites harder here: the referrer is a
-  // whole manifest, so scanning all of it would disable the rule for any
-  // server carrying one unrelated expression.
-  const dynamic = findDynamicRead(chains, scope, compiled.identityReads);
-  if (dynamic?.failure) return { kind: "unbound", rule, referrer, failure: dynamic.failure };
-  if (dynamic !== undefined) return { kind: "skipped", rule, referrer, dynamic };
-  let held: unknown;
-  try {
-    held = parsed(scope, costBudget);
-  } catch (err) {
-    if (exhaustedRuleBudget(err)) return { kind: "over-budget", rule, referrer };
-    const { typing } = context;
-    if (typing) {
-      const element = rule.peers === undefined ? undefined : typedElementAt(always.referrer, rule.peers, typing);
-      const roots: Record<string, RuleRoot> = Object.fromEntries(Object.entries(scope).map(([name, value]) => [name, { value }]));
-      if (roots.peers) roots.peers = { value: scope.peers, element };
-      if (roots.entry) roots.entry = { value: scope.entry, typed: element };
-      if (failedOnRefusedData(err, compiled.root, roots, typing)) return undefined;
+  // The elements an `in:` rule runs over, each with its path in `self`.
+  const subjects = rule.in === undefined ? [undefined] : (resolveRuleSubjects(always.self, rule.in) ?? []);
+  const out: ReferrerRuleFinding[] = [];
+  for (const binding of bindings) {
+    for (const subject of subjects) {
+      const at: Record<string, unknown> = { ...scope };
+      if (binding) at.inputs = binding.inputs;
+      if (subject) {
+        if (subject.dynamic) {
+          out.push({ kind: "skipped", rule, referrer, dynamic: subject.dynamic });
+          continue;
+        }
+        at.this = subject.value;
+        if (subject.key !== undefined) at.key = subject.key;
+      }
+      // Only the nodes this condition READS decide whether it can run — the
+      // resource-rule reasoning, and it bites harder here: the referrer is a
+      // whole manifest, so scanning all of it would disable the rule for any
+      // server carrying one unrelated expression.
+      const dynamic = findDynamicRead(chains, at, compiled.identityReads);
+      if (dynamic?.failure) {
+        out.push({ kind: "unbound", rule, referrer, failure: dynamic.failure });
+        continue;
+      }
+      if (dynamic !== undefined) {
+        out.push({ kind: "skipped", rule, referrer, dynamic });
+        continue;
+      }
+      let held: unknown;
+      try {
+        held = parsed(at, costBudget);
+      } catch (err) {
+        if (exhaustedRuleBudget(err)) {
+          out.push({ kind: "over-budget", rule, referrer });
+          return out;
+        }
+        const { typing } = context;
+        if (typing) {
+          const element = rule.peers === undefined ? undefined : typedElementAt(always.referrer, rule.peers, typing);
+          const roots: Record<string, RuleRoot> = Object.fromEntries(Object.entries(at).map(([name, value]) => [name, { value }]));
+          if (roots.peers) roots.peers = { value: at.peers, element };
+          if (roots.entry) roots.entry = { value: at.entry, typed: element };
+          if (failedOnRefusedData(err, compiled.root, roots, typing)) continue;
+        }
+        out.push({ kind: "failed", rule, referrer, reason: err instanceof Error ? err.message : String(err) });
+        return out;
+      }
+      if (held !== true) {
+        out.push({
+          kind: "violation",
+          rule,
+          referrer,
+          message: rule.message,
+          ...(subject ? { element: subject.path } : {}),
+          ...(binding && binding.through.length > 0 ? { through: binding.through } : {}),
+        });
+      }
     }
-    return { kind: "failed", rule, referrer, reason: err instanceof Error ? err.message : String(err) };
   }
-  return held === true ? undefined : { kind: "violation", rule, referrer, message: rule.message };
+  return out;
 }
 
 /** The referrers the filter matches that reach `self` through `slot`, one per
@@ -693,9 +841,13 @@ export interface ReferrerRuleDiagnostic {
   severity: "error" | "warning" | "information";
   message: string;
   /** The resource the finding is reported ON — the REFERRER for a violation,
-   *  the declaring definition for a defect in the rule itself. */
+   *  the declaring definition for a defect in the rule itself; a declaration
+   *  written inline is reported at its top-level holder. */
   manifest: ResourceManifest;
   path?: string;
+  /** The places of `manifest` the message quotes, in order — `path` alone
+   *  where absent. */
+  quotes?: string[];
   rule: string;
   /** An evaluation-time failure of the rule itself — see the resource-rule twin
    *  (`ResourceRuleDiagnostic.evaluationFailure`): one per `(declaring kind,
@@ -723,38 +875,95 @@ export function reportReferrerRules(
   declarationIsOurs: boolean,
   /** How a message names a referrer, where not as `<kind>/<name>`. */
   named?: (manifest: ResourceManifest) => string | undefined,
+  /** Whether a verdict on an element (`in:`) is reported at the element in the
+   *  judged resource — one the analysed modules wrote — rather than at the
+   *  referrer's slot. */
+  atElement = false,
+  /** How a message names each declaration it mentions; absent, by its kind
+   *  and name. */
+  labels?: DeclarationLabels,
 ): ReferrerRuleDiagnostic[] {
   const declaringKind = printedKindOf(manifest);
-  const referrerOf = (referrer: { readonly kind: string; readonly manifest: ResourceManifest }): string =>
-    named?.(referrer.manifest) ?? `${printedKindOf(referrer.manifest)}/${nameOf(referrer.manifest)}`;
+  /** Where a finding about the place `path` of `m` is reported — a
+   *  declaration written inline at its holder, the place in full — and how
+   *  it names `m` there. */
+  const placed = (m: ResourceManifest, path: string): { manifest: ResourceManifest; path: string; label: string; inline: boolean } => {
+    const own = named?.(m);
+    if (own !== undefined || !labels) {
+      return {
+        manifest: m,
+        path,
+        label: own ?? (isGeneratedDeclaration(m) ? `the inline ${printedKindOf(m)}` : `${printedKindOf(m)}/${nameOf(m)}`),
+        inline: isGeneratedDeclaration(m),
+      };
+    }
+    const { holder, keys } = labels.writtenAt(m);
+    return { manifest: holder, path: pathText([...keys, ...parseKeys(path)]), label: labels.holderLabel(holder), inline: keys.length > 0 };
+  };
+  /** The callers a binding was read through, named where `at` reports it,
+   *  and the places of `at` they quote. */
+  const callers = (through: readonly ResourceManifest[] | undefined, at: ResourceManifest): { text: string; quotes: string[] } => {
+    if (!through || through.length === 0) return { text: "", quotes: [] };
+    const named_ = through.map((m): Label => {
+      const own = named?.(m);
+      if (own !== undefined || !labels) return { text: own ?? `${printedKindOf(m)}/${nameOf(m)}` };
+      return labels.label(m, at);
+    });
+    return {
+      text: ` (called through ${named_.map((each) => each.text).join(", then ")})`,
+      quotes: named_.flatMap((each) => (each.quoted === undefined ? [] : [each.quoted])),
+    };
+  };
   const out: ReferrerRuleDiagnostic[] = [];
 
   for (const finding of findings) {
     if (finding.kind === "violation") {
+      const referrer = placed(finding.referrer.manifest, finding.referrer.path);
+      if (finding.element !== undefined && atElement) {
+        // The judged resource of an `in:` verdict: one written inline is "the inline <Kind>".
+        const subject = placed(manifest, finding.element);
+        const through = callers(finding.through, subject.manifest);
+        out.push({
+          code: "REFERRER_RULE_VIOLATED",
+          severity: finding.rule.severity,
+          message:
+            `${subject.inline ? `the inline ${printedKindOf(manifest)}` : subject.label} at '${subject.path}': required by ${declaringKind} where ` +
+            `${referrer.label} references it at '${referrer.path}'${through.text} — ${finding.message}`,
+          manifest: subject.manifest,
+          path: subject.path,
+          quotes: [subject.path, ...through.quotes],
+          rule: finding.rule.code,
+        });
+        continue;
+      }
+      const through = callers(finding.through, referrer.manifest);
       out.push({
         code: "REFERRER_RULE_VIOLATED",
         severity: finding.rule.severity,
         message:
-          `${referrerOf(finding.referrer)} at ` +
-          `'${finding.referrer.path}': required by ${declaringKind} — ${finding.message}`,
-        manifest: finding.referrer.manifest,
-        path: finding.referrer.path,
+          finding.element !== undefined
+            ? `${referrer.label} at '${referrer.path}': required by ${declaringKind} of its '${finding.element}'${through.text} — ${finding.message}`
+            : `${referrer.label} at '${referrer.path}': required by ${declaringKind}${through.text} — ${finding.message}`,
+        manifest: referrer.manifest,
+        path: referrer.path,
+        quotes: [referrer.path, ...through.quotes],
         rule: finding.rule.code,
       });
       continue;
     }
     if (finding.kind === "skipped") {
+      const referrer = placed(finding.referrer.manifest, finding.referrer.path);
       out.push({
         code: "REFERRER_RULE_SKIPPED",
         severity: "information",
         message:
-          `${referrerOf(finding.referrer)}: rule ` +
+          `${referrer.label}: rule ` +
           `'${finding.rule.code}' from ${declaringKind} did not run at ` +
-          `'${finding.referrer.path}' — the value holds ${finding.dynamic.what} at ` +
+          `'${referrer.path}' — the value holds ${finding.dynamic.what} at ` +
           `'${finding.dynamic.path}', which is not known until the resource is created. ` +
           "Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
-        manifest: finding.referrer.manifest,
-        path: finding.referrer.path,
+        manifest: referrer.manifest,
+        path: referrer.path,
         rule: finding.rule.code,
       });
       continue;
@@ -763,16 +972,17 @@ export function reportReferrerRules(
       // See `reportResourceRules`: a reference the slot refuses is already
       // reported at that slot, and the rule never saw its subject.
       if (isSilentBindingFailure(finding.failure)) continue;
+      const referrer = placed(finding.referrer.manifest, finding.referrer.path);
       out.push({
         code: "REFERRER_RULE_SKIPPED",
         severity: "information",
         message:
-          `${referrerOf(finding.referrer)}: rule ` +
+          `${referrer.label}: rule ` +
           `'${finding.rule.code}' from ${declaringKind} did not run at ` +
-          `'${finding.referrer.path}' — ${bindingFailureReason(finding.failure)}` +
+          `'${referrer.path}' — ${bindingFailureReason(finding.failure)}` +
           " Reported rather than dropped: a check whose coverage varies invisibly reads as passing.",
-        manifest: finding.referrer.manifest,
-        path: finding.referrer.path,
+        manifest: referrer.manifest,
+        path: referrer.path,
         rule: finding.rule.code,
       });
       continue;
@@ -793,8 +1003,10 @@ export function reportReferrerRules(
         `Referrer rule '${finding.rule.code}' on kind ${quotedKindOf(manifest)} ${because} ` +
         "This is a defect in the rule, not in the manifest it ran against" +
         (finding.referrer
-          ? ` (first seen at ${referrerOf(finding.referrer)} at ` +
-            `'${finding.referrer.path}')`
+          ? (() => {
+              const first = placed(finding.referrer.manifest, finding.referrer.path);
+              return ` (first seen at ${first.label} at '${first.path}')`;
+            })()
           : "") +
         (declarationIsOurs ? "." : " — it is declared by a module this workspace does not own.") +
         " Reported once for this rule, however many referrers it fails on.",

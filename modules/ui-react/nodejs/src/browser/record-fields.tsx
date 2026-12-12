@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
+import type { Presentation } from "./presented-text.js";
 import { FileField, refusalsOf } from "./file-field.js";
 import { ChosenFiles } from "./file-entry.js";
 import { clockBindings, useClockPlace, useClockSite } from "./clock-site.js";
@@ -43,6 +44,8 @@ export interface Field {
   description?: WireText | null;
   /** What each value the model labels is shown as. */
   labels?: ValueLabel[];
+  /** An object or key-value field's: how its property's value is drawn as text. */
+  present?: Presentation;
   group?: string;
   visible?: Binding;
   control?: "auto" | "select" | "options" | "toggle" | "slider" | "tags";
@@ -638,7 +641,7 @@ function Choice({ semantics, field, schema, roots, value, onChange }: ControlPro
   );
 }
 
-interface ControlProps {
+export interface ControlProps {
   /** What the control forwards to the element a person focuses. */
   semantics: Semantics;
   field: Field;
@@ -963,6 +966,21 @@ function ObjectInput({ id, field, value, roots, errors, prefix, onChange, onComm
   );
 }
 
+/** The control entering a field's value: a choice, a picker, a date range, parsed text, an input, or the held value a control cannot enter. */
+export function ValueControl({ field, declared, props, controlId, label, invalid }: { field: Field; declared: JsonSchema; props: ControlProps; controlId: string; label: string; invalid: boolean }) {
+  const { value, roots, schema } = props;
+  if (field.type === "choice") return <Choice {...props} />;
+  if (field.type === "picker") {
+    return (
+      <Picker id={controlId} label={label} source={field.options!} surface={field.surface!} many={isList(schema)} roots={roots} chosen={value as unknown[]} invalid={invalid} onChange={props.onChange} />
+    );
+  }
+  if (field.type === "dateRange") return <DateRangeField {...props} />;
+  if (field.type === "parsedText") return <ParsedTextInput {...props} />;
+  if (value instanceof HeldValue) return <HeldValueView id={controlId} value={value} onRemove={() => props.onChange(emptyEntry(field, declared))} />;
+  return <Input {...props} />;
+}
+
 /** One labelled field. */
 function FieldControl({ id, schema, field, values, roots, errors, prefix = [], onChange, onCommit }: Omit<FieldsProps, "fields" | "groups"> & { field: Field }) {
   useClockPlace([field.label, field.description]);
@@ -1016,20 +1034,6 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
           <legend data-telo-part="field-group-label">{name}</legend>
           <KeyValueInput id={controlId} field={field} schema={property} roots={roots} rows={value as EntryRow[]} invalid={error !== undefined} onChange={set} onCommit={onCommit} />
         </fieldset>
-      ) : field.type === "choice" ? (
-        <Choice {...props} />
-      ) : field.type === "picker" ? (
-        <Picker
-          id={controlId}
-          label={name}
-          source={field.options!}
-          surface={field.surface!}
-          many={isList(property)}
-          roots={roots}
-          chosen={value as unknown[]}
-          invalid={error !== undefined}
-          onChange={set}
-        />
       ) : field.type === "file" ? (
         <FileField
           field={field}
@@ -1039,14 +1043,8 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
           wrapper={wrapper}
           onChange={set}
         />
-      ) : field.type === "dateRange" ? (
-        <DateRangeField {...props} />
-      ) : field.type === "parsedText" ? (
-        <ParsedTextInput {...props} />
-      ) : value instanceof HeldValue ? (
-        <HeldValueView id={controlId} value={value} onRemove={() => set(emptyEntry(field, declared))} />
       ) : (
-        <Input {...props} />
+        <ValueControl field={field} declared={declared} props={props} controlId={controlId} label={name} invalid={error !== undefined} />
       )}
       {ownLabel && label}
       {described && (

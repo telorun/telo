@@ -14,18 +14,19 @@ import { useDestinationContext } from "./destination.js";
 import { FormRecordsContext, type FormWriteName } from "./form-records.js";
 import { placedFindings, placedIssues, type PlacedFindings } from "./form-write-findings.js";
 import { useHost, useHostStore, type UnsavedGuard } from "./host.js";
-import { MutationRunnerContext, effectReads, runMutation, type CallEnvironment, type EffectSpec, type EnablementRule, type MutationSpec } from "./mutation-call.js";
+import { MutationRunnerContext, effectReads, type CallEnvironment, type EffectSpec, type EnablementRule, type MutationSpec } from "./mutation-call.js";
 import { boundRecord } from "./mutation-calls.js";
 import { ErrorNode, Node, type SpecNode } from "./nodes.js";
 import type { ParsedEntry } from "./parsed-text.js";
 import { useParsedSubmit, useRecordEntry, type EntrySpec } from "./record-entry.js";
-import { Fields, placeKey, placeKeys, refusalOf, sameValues, type EnteredValues, type Field } from "./record-fields.js";
+import { enteredRecord, Fields, placeKey, placeKeys, refusalOf, sameValues, type EnteredValues, type Field } from "./record-fields.js";
 import { OpenedPageContext, QueryAddressContext, RendererContext, RootsContext, underMount } from "./renderer-context.js";
 import { Confirmation } from "./surface.js";
 import { findingText, useSay, useText, type WireText } from "./texts.js";
 import { mergePatchOf } from "./merge-patch.js";
 import { Settling, type ChangeKind } from "./typing-pause.js";
-import { networkError, requestErrorOf, responseError, type ErrorSpec, errorSpec, type RequestError, REQUEST_ERROR_SCHEMA } from "./ui-error.js";
+import { networkError, notSentSpec, requestErrorOf, responseError, type ErrorSpec, errorSpec, type RequestError, REQUEST_ERROR_SCHEMA } from "./ui-error.js";
+import type { Sent } from "./write-order.js";
 import { validate, type JsonSchema } from "./validation.js";
 
 /** A write a form runs: its mutation, the record its inputs bind, and the trees drawn from its answer. */
@@ -98,7 +99,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => value !==
  * naming it read. It starts from `initialValues` when it has them, else from
  * the address and its store, and starts again — the unsaved input asked about
  * first — when the address of the query those values come from changes; a
- * read again at the same address keeps it and what was typed since.
+ * read again at the same address keeps it and what was typed since, and moves
+ * its baseline to the record read.
  */
 export function Form({ node }: { node: SpecNode }) {
   const spec = node as unknown as FormSpec;
@@ -140,7 +142,10 @@ export function Form({ node }: { node: SpecNode }) {
   if (basis.failure !== undefined) {
     return <ErrorNode error={{ type: "error", code: "ERR_UI_NODE_INVALID", message: `The form's initial values could not be read: ${basis.failure}.` }} />;
   }
-  return <FormBody key={basis.generation} node={node} spec={spec} basis={basis} onGuard={onGuard} />;
+  // The record its query read again at the same address, which the form moves its baseline to.
+  const now = startsOnQuery ? read() : undefined;
+  const reread = now !== undefined && now.address === basis.address && now.initial !== undefined ? now.initial : undefined;
+  return <FormBody key={basis.generation} node={node} spec={spec} basis={basis} reread={reread} onGuard={onGuard} />;
 }
 
 /** The writes a form runs, by name, where it has them: `onSubmit`, then `autosave`. */
@@ -149,7 +154,19 @@ const writesOf = (spec: FormSpec): [FormWriteName, FormWriteSpec][] => [
   ...(spec.autosave ? [["autosave", spec.autosave] as [FormWriteName, FormWriteSpec]] : []),
 ];
 
-function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSpec; basis: Basis; onGuard: (guard: UnsavedGuard | undefined) => void }) {
+function FormBody({
+  node,
+  spec,
+  basis,
+  reread,
+  onGuard,
+}: {
+  node: SpecNode;
+  spec: FormSpec;
+  basis: Basis;
+  reread: Record<string, unknown> | undefined;
+  onGuard: (guard: UnsavedGuard | undefined) => void;
+}) {
   const step = useStep();
   const host = useHost();
   const store = useHostStore();
@@ -213,15 +230,14 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
     const starting = boundRecord(autosave, writeRoots, say);
     session.autosave = new AutosaveWrites(autosave.mutation.schema, starting.ok ? starting.record : {}, autosave.debounce, {
       changed: () => forms.notify(spec.id),
-      send: async (take) => {
+      send: async (first, take) => {
         const at = env.current();
-        // Queued behind other writes of a serial mutation, the write takes the newest record when it starts.
-        const outcome = await runner.enqueue(autosave.mutation, () => runMutation(at.host, at.prefix, { mutation: autosave.mutation, onSuccess: [], result: autosave.result }, take(), at.say));
+        // Held behind writes it conflicts with, the write takes the newest record when it starts.
+        const outcome = await runner.send({ mutation: autosave.mutation, onSuccess: [], result: autosave.result }, first, at, take);
         // A form taken off the page meanwhile draws nothing of it; what the write invalidates still reads again.
         const current = forms.find(spec.id);
         if (current) current.answers = { ...current.answers, autosave: outcome };
-        if (outcome.ok) runner.invalidate(autosave.mutation, outcome, at);
-        else if (outcome.error.status === 400) refusing.current("autosave", autosave, outcome.body);
+        if (!outcome.ok && outcome.error.status === 400) refusing.current("autosave", autosave, outcome.body);
         return outcome.ok;
       },
     });
@@ -273,6 +289,29 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
   );
   const entryValues = useRef(values);
   entryValues.current = values;
+
+  // A read again of the record moves the baseline to it: every field the viewer has not changed since takes what was read, and typed values are kept.
+  const rereadKey = reread === undefined ? undefined : JSON.stringify(reread);
+  const rebased = useRef(JSON.stringify(basis.initial));
+  useEffect(() => {
+    if (rereadKey === undefined || rereadKey === rebased.current || reread === undefined) return;
+    rebased.current = rereadKey;
+    // The properties the viewer changed since the baseline keep what was entered; `rereadRecord` states the rule over records.
+    const changed = mergePatchOf(
+      fields.map((field) => field.property),
+      start ?? {},
+      enteredRecord(schema, fields, values, {}, roots),
+    );
+    const read = entry.restarted(reread);
+    const next = Object.fromEntries(fields.map((field) => [field.property, Object.hasOwn(changed, field.property) ? values[field.property] : read[field.property]]));
+    if (spec.autosave) {
+      const baseline = boundRecord(spec.autosave, extendRoots(roots, { values: enteredRecord(schema, shown, read, {}, roots) }, { values: schema }), say);
+      if (baseline.ok) session.autosave?.rebase(baseline.record);
+    }
+    setStart(reread);
+    setSaved(read);
+    if (!sameValues(fields, next, values)) entry.adopt(next);
+  }, [rereadKey]);
 
   // A hidden page sends what waits to be saved.
   useEffect(() => {
@@ -374,8 +413,7 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
     busy(true);
     // A submit waits for what `autosave` has to save, and is not sent when that fails.
     if (autosave && !(await autosave.flush())) return busy(false);
-    const at = env.current();
-    const outcome = await runner.enqueue(write.mutation, () => runMutation(at.host, at.prefix, { mutation: write.mutation, onSuccess: spec.onSuccess, result: write.result }, input, at.say));
+    const outcome = await runner.send({ mutation: write.mutation, onSuccess: spec.onSuccess, result: write.result }, input, env.current());
     busy(false);
     const current = forms.find(spec.id);
     if (current) current.answers = { ...current.answers, submit: outcome };
@@ -385,7 +423,6 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
       failedWrite(outcome.error);
       return;
     }
-    runner.invalidate(write.mutation, outcome, at);
     submitted(outcome.result, write.mutation.answer);
   };
 
@@ -426,44 +463,51 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
     // An edit sends what changed, over the properties the form shows.
     const body = editing ? mergePatchOf(shown.map((field) => field.property), start ?? {}, checked.record) : checked.record;
     busy(true);
-    let answered: unknown;
-    let answeredJson = false;
-    try {
-      const response = await host
-        .fetch(target.url, { method: target.method, headers: { "content-type": editing ? "application/merge-patch+json" : "application/json" }, body: JSON.stringify(body) })
-        .catch((error) => {
-          throw networkError(error);
-        });
-      if (response.status === 400) {
-        const refusal = await response.json();
-        const { byField, other } = refusalOf(refusal, shown, say);
-        entry.refuse(byField, other);
-        setRefused(true);
-        failedWrite(requestErrorOf(400, refusal, say));
-        return;
-      }
-      if (response.status === 412) {
-        // The record changed since it was read: read it again for its validator, and keep what was typed.
-        const refusal = await responseError(response);
-        await host.fetch(target.url, { headers: { accept: "application/json" } }).catch((error) => {
-          throw networkError(error);
-        });
-        throw refusal;
-      }
-      if (!response.ok) throw await responseError(response);
-      // A record the write answered with is drawn from that answer wherever it is shown.
-      if (response.headers.get("content-type")?.includes("json")) {
-        answered = await response.json();
-        answeredJson = true;
-      }
-    } catch (error) {
-      const failed = errorSpec(error, "ERR_UI_REQUEST_FAILED");
-      setFailure(failed);
-      failedWrite(failed);
+    /** What the write came to: a 400's refusal, a failure, or the answer and whether it was JSON. */
+    type Answer = { refusal: unknown } | { failure: ErrorSpec } | { answered: unknown; json: boolean };
+    // Sent in the application's write order: an edit names its record; a create names nothing, so creates go at once.
+    const made = await runner.order
+      .submit({ method: target.method, target: editing && target.recordPath !== undefined ? target.recordPath : base.address, invalidates: [], also: [base.address] }, async (): Promise<Sent<Answer>> => {
+        let status: number | undefined;
+        try {
+          const response = await host
+            .fetch(target.url, { method: target.method, headers: { "content-type": editing ? "application/merge-patch+json" : "application/json" }, body: JSON.stringify(body) })
+            .catch((error) => {
+              throw networkError(error);
+            });
+          status = response.status;
+          if (response.status === 400) return { status, value: { refusal: await response.json() } };
+          if (response.status === 412) {
+            // The record changed since it was read: read it again for its validator, and keep what was typed.
+            const refusal = await responseError(response);
+            await host.fetch(target.url, { headers: { accept: "application/json" } }).catch((error) => {
+              throw networkError(error);
+            });
+            throw refusal;
+          }
+          if (!response.ok) throw await responseError(response);
+          // A record the write answered with is drawn from that answer wherever it is shown.
+          const json = response.headers.get("content-type")?.includes("json") === true;
+          return { status, value: { answered: json ? await response.json() : undefined, json } };
+        } catch (error) {
+          return { status, value: { failure: errorSpec(error, "ERR_UI_REQUEST_FAILED") } };
+        }
+      })
+      .finally(() => busy(false));
+    const answer: Answer = made.sent ? made.value : { failure: notSentSpec(say) };
+    if ("refusal" in answer) {
+      const { byField, other } = refusalOf(answer.refusal, shown, say);
+      entry.refuse(byField, other);
+      setRefused(true);
+      failedWrite(requestErrorOf(400, answer.refusal, say));
       return;
-    } finally {
-      busy(false);
     }
+    if ("failure" in answer) {
+      setFailure(answer.failure);
+      failedWrite(answer.failure);
+      return;
+    }
+    const { answered, json: answeredJson } = answer;
     // The stored record a write answers with is held to the collection's model; one it refuses is a failure, and nothing follows.
     if (answeredJson) {
       const findings = isRecord(answered) ? validate(written.answer, answered, [], { formats: false }) : [];
@@ -482,11 +526,8 @@ function FormBody({ node, spec, basis, onGuard }: { node: SpecNode; spec: FormSp
     }
     const stored = isRecord(answered) ? answered : undefined;
     if (stored) store.written(base.address, stored);
-    host.notifyChanged(base.address);
-    // A write to one record is a change to the record's own address too.
     let savedRecord: Record<string, unknown> | undefined;
     if (editing && target.recordPath !== undefined) {
-      host.notifyChanged(target.recordPath);
       savedRecord = stored ?? Object.fromEntries(Object.entries({ ...start, ...body }).filter(([, value]) => value !== null));
       setStart(savedRecord);
     }

@@ -599,6 +599,8 @@ describe("the per-site model's boundary", () => {
       "expansion-sites.ts",
       // The one finishing step: covers, settling and merge over conditions.
       "finishing-pipeline.ts",
+      // A declaration's referrers through the union's forward views carrying its reference.
+      "forward-view-referrers.ts",
       // What an import supplies for a host-path input, typed by the key judging its CEL site.
       "import-host-path-findings.ts",
       // An import read once per class of its inputs' options.

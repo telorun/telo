@@ -1,0 +1,30 @@
+kind: Telo.Application
+metadata: { name: TableColumnIsKind }
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model, Widgets: ../../widgets }
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, text]
+  properties: { id: { type: integer }, text: { type: string }, isDone: { type: boolean } }
+---
+kind: DataModel.Collection
+metadata: { name: todos }
+model: !ref Todo
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: todosSource }
+collection: !ref todos
+basePath: /api/todos
+---
+kind: Ui.Listing
+metadata: { name: legacy }
+source: !ref todosSource
+model: !ref Todo
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - { header: Task, value: !cel "row.text" }
+    - cell: { kind: Ui.Component, component: !ref Widgets.statusPill, model: !ref Todo }

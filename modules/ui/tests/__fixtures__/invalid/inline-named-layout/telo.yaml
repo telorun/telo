@@ -1,0 +1,83 @@
+# One named card layout used by three listings: only the two whose update
+# shape types `blocked` differently, or omits it, are refused.
+kind: Telo.Library
+metadata:
+  name: UiInvalidInlineNamedLayout
+  version: 1.0.0
+  description: Test fixture exporting three listings that share one named card layout editing a flag, over collections whose update shapes differ.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+exports: { resources: [fits, retyped, omitted] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [id]
+  properties: { id: { type: integer }, blocked: { type: boolean } }
+---
+kind: Telo.JsonSchema
+metadata: { name: FlagEdit }
+schema: { type: object, properties: { blocked: { type: boolean } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: TextEdit }
+schema: { type: object, properties: { blocked: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: OtherEdit }
+schema: { type: object, properties: { title: { type: string } } }
+---
+kind: DataModel.Collection
+metadata: { name: flags }
+model: !ref Task
+schemas: { update: !ref FlagEdit }
+query: { filters: [], sort: [] }
+---
+kind: DataModel.Collection
+metadata: { name: retypedFlags }
+model: !ref Task
+schemas: { update: !ref TextEdit }
+query: { filters: [], sort: [] }
+---
+kind: DataModel.Collection
+metadata: { name: otherFlags }
+model: !ref Task
+schemas: { update: !ref OtherEdit }
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: flagsSource }
+collection: !ref flags
+basePath: /api/flags
+---
+kind: Ui.CollectionSource
+metadata: { name: retypedSource }
+collection: !ref retypedFlags
+basePath: /api/retyped
+---
+kind: Ui.CollectionSource
+metadata: { name: otherSource }
+collection: !ref otherFlags
+basePath: /api/other
+---
+kind: Ui.CardLayout
+metadata: { name: flagCards }
+fields: [blocked]
+---
+kind: Ui.Listing
+metadata: { name: fits }
+source: !ref flagsSource
+model: !ref Task
+layout: !ref flagCards
+---
+kind: Ui.Listing
+metadata: { name: retyped }
+source: !ref retypedSource
+model: !ref Task
+layout: !ref flagCards
+---
+kind: Ui.Listing
+metadata: { name: omitted }
+source: !ref otherSource
+model: !ref Task
+layout: !ref flagCards

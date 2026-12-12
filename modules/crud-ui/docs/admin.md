@@ -121,8 +121,8 @@ paging: more
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
-    - { header: Due, value: !cel "row.dueOn" }
+    - text
+    - { kind: Ui.ValueColumn, header: Due, value: !cel "row.dueOn" }
 compact:
   kind: Ui.CardLayout
   size: sm
@@ -137,6 +137,15 @@ compact:
 - `paging`, `layout` and `compact` are handed to the listing as written. A
   layout's `row` is one record of the collection's list shape, so a column or a
   card reads only what the list returns.
+- A layout's [inline fields](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) —
+  a table column `{ kind: Ui.FieldColumn, field: <property> }`, or `fields` on
+  any other layout that takes them — are forwarded with it and judged against
+  the collection's `schemas.update`. An entry editing a property that shape
+  does not declare, or through a control its property cannot be entered with,
+  is reported by `telo check` at the entry — in the admin for a layout written
+  there, in the layout for one it references — naming the listing that calls
+  it, and refused again when the listing is first read
+  (`ERR_UI_WRITE_SHAPE_MISMATCH`). The admin declares nothing for them.
 - A board's `move` names an operation the application declares itself — a
   `Ui.Mutation` over a route of its own — since the collection's API serves no
   move route.
@@ -264,8 +273,8 @@ name; include the text the record shows.
   `412`, the form keeps what was typed and reads the record again, and
   pressing save again sends it against the current record.
 - Delete asks first and sends `DELETE <basePath>/<id>`, carrying as `If-Match`
-  the `ETag` of the record's last read or write on the page when there was one
-  (a record never opened is deleted without a precondition), and reloads; a
+  the `ETag` of the record's latest read or write while a node reading it is
+  shown (otherwise without a precondition), and reloads; a
   record changed since that read answers `412`, the dialog says so and the
   listing reads again.
 
@@ -296,8 +305,8 @@ delete: true
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
-    - { header: Due, value: !cel "row.dueOn" }
+    - text
+    - { kind: Ui.ValueColumn, header: Due, value: !cel "row.dueOn" }
 compact:
   kind: Ui.CardLayout
   size: sm

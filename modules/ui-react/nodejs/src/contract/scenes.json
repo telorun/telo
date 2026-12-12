@@ -24,6 +24,9 @@
         "loadMore": {"message":["Load more"],"lang":"en"},
         "moveTo": {"message":["Move to"],"lang":"en"},
         "valueCount": {"message":[{"placeholder":"label"}," (",{"placeholder":"count"},")"],"lang":"en"},
+        "valueMember": {"message":[{"placeholder":"name"},": ",{"placeholder":"value"}],"lang":"en"},
+        "valueSeparator": {"message":[", "],"lang":"en"},
+        "valueMore": {"message":{"plural":"count","cases":{"one":["+",{"placeholder":"count"}," more"],"other":["+",{"placeholder":"count"}," more"]}},"lang":"en"},
         "yes": {"message":["Yes"],"lang":"en"},
         "no": {"message":["No"],"lang":"en"},
         "none": {"message":["None"],"lang":"en"},
@@ -93,6 +96,7 @@
         "requestUnauthorized": {"message":["You are not signed in, or your session has ended."],"lang":"en"},
         "requestForbidden": {"message":["You are not allowed to do this."],"lang":"en"},
         "requestPreconditionFailed": {"message":["The record was changed by someone else. Review it and save again."],"lang":"en"},
+        "requestNotSent": {"message":["Not sent, because the change made before it was not confirmed."],"lang":"en"},
         "valueUnavailable": {"message":["Unavailable"],"lang":"en"},
         "requestFailedStatus": {"message":["The request failed with status ",{"placeholder":"status"},"."],"lang":"en"},
         "requestFailed": {"message":["The request failed: ",{"placeholder":"reason"}],"lang":"en"},
@@ -921,8 +925,7 @@
                   "method": "POST",
                   "url": {"path":{"value":"/api/reports"},"pathParams":{},"queryParams":{}},
                   "consumed": [],
-                  "invalidates": [],
-                  "concurrency": "parallel"
+                  "invalidates": []
                 },
                 "inputs": {
                   "month": {"expression":"values.month","chain":{"root":"values","path":["month"]}},
@@ -1009,8 +1012,7 @@
                     "method": "POST",
                     "url": {"path":{"value":"/api/todos/archive"},"pathParams":{},"queryParams":{}},
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {"id":{"expression":"row.id","chain":{"root":"row","path":["id"]}}},
                   "label": {"message":["Archive"],"lang":"en"},
@@ -1113,8 +1115,7 @@
                   "method": "POST",
                   "url": {"path":{"value":"/api/reports"},"pathParams":{},"queryParams":{}},
                   "consumed": [],
-                  "invalidates": [],
-                  "concurrency": "parallel"
+                  "invalidates": []
                 },
                 "inputs": {
                   "month": {"expression":"values.month","chain":{"root":"values","path":["month"]}},
@@ -1201,8 +1202,7 @@
                     "method": "POST",
                     "url": {"path":{"value":"/api/todos/archive"},"pathParams":{},"queryParams":{}},
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {"id":{"expression":"row.id","chain":{"root":"row","path":["id"]}}},
                   "label": {"message":["Archive"],"lang":"en"},
@@ -1226,8 +1226,7 @@
                     "method": "POST",
                     "url": {"path":{"value":"/api/todos/reject"},"pathParams":{},"queryParams":{}},
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {"id":{"expression":"row.id","chain":{"root":"row","path":["id"]}}},
                   "label": {"message":["Reject"],"lang":"en"},
@@ -1389,8 +1388,7 @@
                   "method": "POST",
                   "url": {"path":{"value":"/api/reports"},"pathParams":{},"queryParams":{}},
                   "consumed": [],
-                  "invalidates": [],
-                  "concurrency": "parallel"
+                  "invalidates": []
                 },
                 "inputs": {
                   "month": {"expression":"values.month","chain":{"root":"values","path":["month"]}},
@@ -1574,8 +1572,7 @@
                   "method": "POST",
                   "url": {"path":{"value":"/api/tasks"},"pathParams":{},"queryParams":{}},
                   "consumed": [],
-                  "invalidates": [],
-                  "concurrency": "parallel"
+                  "invalidates": []
                 },
                 "inputs": {
                   "urgent": {"expression":"values.urgent","chain":{"root":"values","path":["urgent"]}},
@@ -3483,8 +3480,7 @@
                     "method": "POST",
                     "url": {"path":{"value":"/api/todos/archive"},"pathParams":{},"queryParams":{}},
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {
                     "id": {"expression":"row.id","chain":{"root":"row","path":["id"]}}
@@ -3624,8 +3620,7 @@
                     "method": "POST",
                     "url": {"path":{"value":"/api/todos/archive"},"pathParams":{},"queryParams":{}},
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {
                     "id": {"expression":"row.id","chain":{"root":"row","path":["id"]}}
@@ -3760,8 +3755,7 @@
                     "method": "POST",
                     "url": {"path":{"value":"/api/todos/archive"},"pathParams":{},"queryParams":{}},
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {
                     "id": {"expression":"row.id","chain":{"root":"row","path":["id"]}}
@@ -3904,8 +3898,7 @@
                     "method": "POST",
                     "url": {"path":{"value":"/api/todos/archive"},"pathParams":{},"queryParams":{}},
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {
                     "id": {"expression":"row.id","chain":{"root":"row","path":["id"]}}
@@ -4805,8 +4798,7 @@
                   "method": "POST",
                   "url": {"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},
                   "consumed": [],
-                  "invalidates": [],
-                  "concurrency": "parallel"
+                  "invalidates": []
                 },
                 "inputs": {"id":{"value":"p7"}},
                 "label": {"message":["Approve"],"lang":"en"},
@@ -4851,8 +4843,7 @@
                   "method": "POST",
                   "url": {"path":{"value":"/api/reports"},"pathParams":{},"queryParams":{}},
                   "consumed": [],
-                  "invalidates": [],
-                  "concurrency": "parallel"
+                  "invalidates": []
                 },
                 "inputs": {
                   "month": {"expression":"values.month","chain":{"root":"values","path":["month"]}},
@@ -4985,8 +4976,7 @@
                     "method": "POST",
                     "url": {"path":{"value":"/api/comments"},"pathParams":{},"queryParams":{}},
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {"item":{"expression":"row.id","chain":{"root":"row","path":["id"]}},"body":{"expression":"prompt.body","chain":{"root":"prompt","path":["body"]}}},
                   "label": {"message":["Comment"],"lang":"en"},
@@ -5019,8 +5009,7 @@
                   "method": "POST",
                   "url": {"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},
                   "consumed": [],
-                  "invalidates": [],
-                  "concurrency": "parallel"
+                  "invalidates": []
                 },
                 "inputs": {"id":{"value":"p7"}},
                 "label": {"message":["Approve"],"lang":"en"},
@@ -5077,8 +5066,7 @@
                   "method": "PUT",
                   "url": {"path":{"value":"/api/drafts/1"},"pathParams":{},"queryParams":{}},
                   "consumed": [],
-                  "invalidates": [],
-                  "concurrency": "parallel"
+                  "invalidates": []
                 },
                 "inputs": {"title":{"expression":"values.title","chain":{"root":"values","path":["title"]}},"pinned":{"expression":"values.pinned","chain":{"root":"values","path":["pinned"]}}},
                 "debounce": 300,
@@ -5115,8 +5103,8 @@
       "path": "/",
       "app": {"specVersion":1,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Projects"],"lang":"en"}},{"path":"/edit","title":{"message":["Edit"],"lang":"en"}}],"stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem","toaster":{"side":"top","align":"center"}},
       "pages": {
-        "/": {"specVersion":1,"title":{"message":["Projects"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"button","action":{"mutation":{"id":"mutation POST /api/archive","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/archive"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p1"}},"label":{"message":["Archive"],"lang":"en"},"prompt":null,"onSuccess":[{"type":"toast","text":{"message":[{"placeholder":"name"}," archived."],"lang":"en","values":{"name":{"expression":"result.name","chain":{"root":"result","path":["name"]}}}},"tone":"success","link":{"to":{"type":"openPage","href":{"path":{"value":"/edit"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"message":["View"],"lang":"en"}},"call":{"mutation":{"id":"mutation POST /api/restore","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/restore"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p1"}},"label":{"message":["Undo"],"lang":"en"},"onSuccess":[],"onFailure":[]}}],"onFailure":[],"failure":{"type":"stack","press":null,"style":"danger","children":[{"type":"value","value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"style":"strong"},{"type":"value","value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"}}]}},"button":{"type":"text","size":"md"}},{"type":"link","text":{"message":["Edit"],"lang":"en"},"to":{"type":"openPage","href":{"path":{"value":"/edit"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false}}]},
-        "/edit": {"specVersion":1,"title":{"message":["Edit"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"button","action":{"mutation":{"id":"mutation POST /api/archive","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/archive"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p1"}},"label":{"message":["Archive"],"lang":"en"},"prompt":null,"onSuccess":[{"type":"toast","text":{"message":[{"placeholder":"name"}," archived."],"lang":"en","values":{"name":{"expression":"result.name","chain":{"root":"result","path":["name"]}}}},"tone":"success","link":{"to":{"type":"openPage","href":{"path":{"value":"/edit"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"message":["View"],"lang":"en"}},"call":{"mutation":{"id":"mutation POST /api/restore","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/restore"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p2"}},"label":{"message":["Undo"],"lang":"en"},"onSuccess":[],"onFailure":[]}}],"onFailure":[],"failure":{"type":"stack","press":null,"style":"danger","children":[{"type":"value","value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"style":"strong"},{"type":"value","value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"}}]}},"button":{"type":"text","size":"md"}}]}
+        "/": {"specVersion":1,"title":{"message":["Projects"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"button","action":{"mutation":{"id":"mutation POST /api/archive","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/archive"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[]},"inputs":{"id":{"value":"p1"}},"label":{"message":["Archive"],"lang":"en"},"prompt":null,"onSuccess":[{"type":"toast","text":{"message":[{"placeholder":"name"}," archived."],"lang":"en","values":{"name":{"expression":"result.name","chain":{"root":"result","path":["name"]}}}},"tone":"success","link":{"to":{"type":"openPage","href":{"path":{"value":"/edit"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"message":["View"],"lang":"en"}},"call":{"mutation":{"id":"mutation POST /api/restore","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/restore"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[]},"inputs":{"id":{"value":"p1"}},"label":{"message":["Undo"],"lang":"en"},"onSuccess":[],"onFailure":[]}}],"onFailure":[],"failure":{"type":"stack","press":null,"style":"danger","children":[{"type":"value","value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"style":"strong"},{"type":"value","value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"}}]}},"button":{"type":"text","size":"md"}},{"type":"link","text":{"message":["Edit"],"lang":"en"},"to":{"type":"openPage","href":{"path":{"value":"/edit"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false}}]},
+        "/edit": {"specVersion":1,"title":{"message":["Edit"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"button","action":{"mutation":{"id":"mutation POST /api/archive","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/archive"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[]},"inputs":{"id":{"value":"p1"}},"label":{"message":["Archive"],"lang":"en"},"prompt":null,"onSuccess":[{"type":"toast","text":{"message":[{"placeholder":"name"}," archived."],"lang":"en","values":{"name":{"expression":"result.name","chain":{"root":"result","path":["name"]}}}},"tone":"success","link":{"to":{"type":"openPage","href":{"path":{"value":"/edit"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"message":["View"],"lang":"en"}},"call":{"mutation":{"id":"mutation POST /api/restore","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/restore"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[]},"inputs":{"id":{"value":"p2"}},"label":{"message":["Undo"],"lang":"en"},"onSuccess":[],"onFailure":[]}}],"onFailure":[],"failure":{"type":"stack","press":null,"style":"danger","children":[{"type":"value","value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"style":"strong"},{"type":"value","value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"}}]}},"button":{"type":"text","size":"md"}}]}
       },
       "responses": {"POST /api/archive":{"status":200,"body":{"name":"Apollo"}},"POST /api/restore":{"status":204}},
       "steps": [
@@ -5401,8 +5389,7 @@
                       "queryParams": {}
                     },
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {
                     "id": {
@@ -5483,8 +5470,7 @@
                       "queryParams": {}
                     },
                     "consumed": [],
-                    "invalidates": [],
-                    "concurrency": "parallel"
+                    "invalidates": []
                   },
                   "inputs": {
                     "id": {
@@ -6551,7 +6537,7 @@
         }
       ]
     },
-    {"name":"every part a size reaches, at each of the five steps: a badge and a button drawn at xs, sm, md, lg and xl","path":"/","app":{"specVersion":1,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Home"],"lang":"en"},"layout":"main"}],"layout":"main","stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},"layouts":{"main":{"specVersion":1,"id":"main","width":"contained","header":[{"type":"navbar","title":{"message":["Scenes"],"lang":"en"},"start":[],"end":[],"navigation":{"items":[{"type":"page","key":"home","path":"/","text":{"message":["Home"],"lang":"en"}}]},"placement":{"type":"header","compact":{"type":"overlay","surface":{"type":"drawer","side":"start","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},"fill":false}],"footer":[]}},"pages":{"/":{"specVersion":1,"title":{"message":["Home"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"badge","text":{"message":["Badge xs"],"lang":"en"},"size":"xs"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press xs"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"xs"},"fill":false},{"type":"badge","text":{"message":["Badge sm"],"lang":"en"},"size":"sm"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press sm"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"sm"},"fill":false},{"type":"badge","text":{"message":["Badge md"],"lang":"en"},"size":"md"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press md"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"md"},"fill":false},{"type":"badge","text":{"message":["Badge lg"],"lang":"en"},"size":"lg"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press lg"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"lg"},"fill":false},{"type":"badge","text":{"message":["Badge xl"],"lang":"en"},"size":"xl"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[],"concurrency":"parallel"},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press xl"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"xl"},"fill":false}]}},"responses":{},"steps":[{"expect":{"attributes":[{"of":{"part":"badge","text":"Badge xs"},"name":"data-size","value":"xs"},{"of":{"part":"badge","text":"Badge sm"},"name":"data-size","value":"sm"},{"of":{"part":"badge","text":"Badge md"},"name":"data-size","value":"md"},{"of":{"part":"badge","text":"Badge lg"},"name":"data-size","value":"lg"},{"of":{"part":"badge","text":"Badge xl"},"name":"data-size","value":"xl"},{"of":{"part":"button","text":"Press xs"},"name":"data-size","value":"xs"},{"of":{"part":"button","text":"Press sm"},"name":"data-size","value":"sm"},{"of":{"part":"button","text":"Press md"},"name":"data-size","value":"md"},{"of":{"part":"button","text":"Press lg"},"name":"data-size","value":"lg"},{"of":{"part":"button","text":"Press xl"},"name":"data-size","value":"xl"}]}}]},
+    {"name":"every part a size reaches, at each of the five steps: a badge and a button drawn at xs, sm, md, lg and xl","path":"/","app":{"specVersion":1,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Home"],"lang":"en"},"layout":"main"}],"layout":"main","stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},"layouts":{"main":{"specVersion":1,"id":"main","width":"contained","header":[{"type":"navbar","title":{"message":["Scenes"],"lang":"en"},"start":[],"end":[],"navigation":{"items":[{"type":"page","key":"home","path":"/","text":{"message":["Home"],"lang":"en"}}]},"placement":{"type":"header","compact":{"type":"overlay","surface":{"type":"drawer","side":"start","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},"fill":false}],"footer":[]}},"pages":{"/":{"specVersion":1,"title":{"message":["Home"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"badge","text":{"message":["Badge xs"],"lang":"en"},"size":"xs"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[]},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press xs"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"xs"},"fill":false},{"type":"badge","text":{"message":["Badge sm"],"lang":"en"},"size":"sm"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[]},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press sm"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"sm"},"fill":false},{"type":"badge","text":{"message":["Badge md"],"lang":"en"},"size":"md"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[]},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press md"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"md"},"fill":false},{"type":"badge","text":{"message":["Badge lg"],"lang":"en"},"size":"lg"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[]},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press lg"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"lg"},"fill":false},{"type":"badge","text":{"message":["Badge xl"],"lang":"en"},"size":"xl"},{"type":"button","action":{"mutation":{"id":"mutation POST /api/decisions","schema":{"type":"object","required":["id"],"properties":{"id":{"type":"string"}}},"method":"POST","url":{"path":{"value":"/api/decisions"},"pathParams":{},"queryParams":{}},"consumed":[],"invalidates":[]},"inputs":{"id":{"value":"p7"}},"label":{"message":["Press xl"],"lang":"en"},"prompt":null,"onSuccess":[],"onFailure":[],"failure":{"type":"text","text":{"message":["Failed"],"lang":"en"}}},"button":{"type":"text","size":"xl"},"fill":false}]}},"responses":{},"steps":[{"expect":{"attributes":[{"of":{"part":"badge","text":"Badge xs"},"name":"data-size","value":"xs"},{"of":{"part":"badge","text":"Badge sm"},"name":"data-size","value":"sm"},{"of":{"part":"badge","text":"Badge md"},"name":"data-size","value":"md"},{"of":{"part":"badge","text":"Badge lg"},"name":"data-size","value":"lg"},{"of":{"part":"badge","text":"Badge xl"},"name":"data-size","value":"xl"},{"of":{"part":"button","text":"Press xs"},"name":"data-size","value":"xs"},{"of":{"part":"button","text":"Press sm"},"name":"data-size","value":"sm"},{"of":{"part":"button","text":"Press md"},"name":"data-size","value":"md"},{"of":{"part":"button","text":"Press lg"},"name":"data-size","value":"lg"},{"of":{"part":"button","text":"Press xl"},"name":"data-size","value":"xl"}]}}]},
     {
       "name": "key-value rows over a record: a value of another branch held read-only beside the entered one, a row added with no key and refused",
       "path": "/",
@@ -7007,7 +6993,6 @@
                   },
                   "consumed": [],
                   "invalidates": [],
-                  "concurrency": "parallel",
                   "contentType": "multipart/form-data"
                 },
                 "inputs": {
@@ -7480,7 +7465,6 @@
                   },
                   "consumed": [],
                   "invalidates": [],
-                  "concurrency": "parallel",
                   "contentType": "multipart/form-data"
                 },
                 "inputs": {
@@ -7927,7 +7911,6 @@
                   },
                   "consumed": [],
                   "invalidates": [],
-                  "concurrency": "parallel",
                   "contentType": "multipart/form-data"
                 },
                 "inputs": {
@@ -8020,7 +8003,6 @@
                   },
                   "consumed": [],
                   "invalidates": [],
-                  "concurrency": "parallel",
                   "contentType": "multipart/form-data"
                 },
                 "inputs": {
@@ -8418,6 +8400,19 @@
           }
         }
       ]
+    },
+    {
+      "name": "inline fields: a table column and a list record's row-fields, each a control that sends its own write",
+      "path": "/",
+      "app": {"specVersion":1,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Inline fields"],"lang":"en"},"layout":"main"}],"layout":"main","stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},
+      "layouts": {"main":{"specVersion":1,"id":"main","width":"contained","header":[{"type":"navbar","title":{"message":["Scenes"],"lang":"en"},"start":[],"end":[],"navigation":{"items":[{"type":"page","key":"inline-fields","path":"/","text":{"message":["Inline fields"],"lang":"en"}}]},"placement":{"type":"header","compact":{"type":"overlay","surface":{"type":"drawer","side":"start","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},"fill":false}],"footer":[]}},
+      "pages": {
+        "/": {"specVersion":1,"title":{"message":["Inline fields"],"lang":"en"},"lang":"en","query":{},"width":"contained","children":[{"type":"listing","press":null,"schema":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"},"address":{"type":"object","title":"Address","properties":{"city":{"type":"string","title":"City"},"zip":{"type":"string","title":"Zip"}}},"labels":{"type":"object","title":"Labels","additionalProperties":{"type":"string"}}}},"update":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"},"address":{"type":"object","title":"Address","properties":{"city":{"type":"string","title":"City"},"zip":{"type":"string","title":"Zip"}}},"labels":{"type":"object","title":"Labels","additionalProperties":{"type":"string"}}}},"basePath":"/api/todos","key":"id","query":{},"pageSize":5,"paging":"pages","sort":{"sortable":[],"initial":null},"show":{"count":true},"rowStyle":null,"create":null,"edit":null,"delete":false,"rowActionsDisplay":"auto","rowActions":[],"relations":{},"empty":{"type":"text","text":{"set":"Ui.Translations","key":"noRows"}},"layout":{"type":"table","reads":{},"columns":[{"header":{"message":["Task"],"lang":"en"},"value":{"expression":"row.text","chain":{"root":"row","path":["text"]}},"present":{"type":"string"},"labels":[]},{"header":{"message":["Done"],"lang":"en"},"value":{"expression":"row.isDone","chain":{"root":"row","path":["isDone"]}},"present":{"type":"boolean"},"labels":[],"field":{"type":"input","property":"isDone","label":{"message":["Done"],"lang":"en"},"description":null,"labels":[],"control":"auto"}},{"header":{"message":["Priority"],"lang":"en"},"value":{"expression":"row.priority","chain":{"root":"row","path":["priority"]}},"present":{"type":"integer"},"labels":[],"field":{"type":"input","property":"priority","label":{"message":["Priority"],"lang":"en"},"description":null,"labels":[],"control":"slider"}},{"type":"field","header":{"message":["Address"],"lang":"en"},"value":{"expression":"row.address","chain":{"root":"row","path":["address"]}},"present":{"type":"object","members":[{"property":"city","title":{"message":["City"],"lang":"en"},"labels":[]},{"property":"zip","title":{"message":["Zip"],"lang":"en"},"labels":[]}],"additionalProperties":null},"labels":[],"field":{"type":"object","property":"address","present":{"type":"object","members":[{"property":"city","title":{"message":["City"],"lang":"en"},"labels":[]},{"property":"zip","title":{"message":["Zip"],"lang":"en"},"labels":[]}],"additionalProperties":null},"label":{"message":["Address"],"lang":"en"},"description":null,"labels":[],"model":{"type":"object","title":"Address","properties":{"city":{"type":"string","title":"City"},"zip":{"type":"string","title":"Zip"}}},"fields":[{"type":"input","property":"city","label":{"message":["City"],"lang":"en"},"description":null,"labels":[],"control":"auto"},{"type":"input","property":"zip","label":{"message":["Zip"],"lang":"en"},"description":null,"labels":[],"control":"auto"}],"groups":[]}},{"type":"field","header":{"message":["Labels"],"lang":"en"},"value":{"expression":"row.labels","chain":{"root":"row","path":["labels"]}},"present":{"type":"object","members":[],"additionalProperties":{"labels":[]}},"labels":[],"field":{"type":"keyValue","property":"labels","present":{"type":"object","members":[],"additionalProperties":{"labels":[]}},"label":{"message":["Labels"],"lang":"en"},"description":null,"labels":[],"control":"auto"}}]},"form":null},{"type":"listing","press":null,"schema":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"},"address":{"type":"object","title":"Address","properties":{"city":{"type":"string","title":"City"},"zip":{"type":"string","title":"Zip"}}},"labels":{"type":"object","title":"Labels","additionalProperties":{"type":"string"}}}},"update":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"},"address":{"type":"object","title":"Address","properties":{"city":{"type":"string","title":"City"},"zip":{"type":"string","title":"Zip"}}},"labels":{"type":"object","title":"Labels","additionalProperties":{"type":"string"}}}},"basePath":"/api/todos","key":"id","query":{},"pageSize":5,"paging":"pages","sort":{"sortable":[],"initial":null},"show":{"count":true},"rowStyle":null,"create":null,"edit":null,"delete":false,"rowActionsDisplay":"auto","rowActions":[],"relations":{},"empty":{"type":"text","text":{"set":"Ui.Translations","key":"noRows"}},"layout":{"type":"list","reads":{},"content":{"type":"value","value":{"expression":"row.text","chain":{"root":"row","path":["text"]}},"present":{"type":"string"}},"fields":[{"type":"input","property":"isDone","label":{"message":["Done"],"lang":"en"},"description":null,"labels":[],"control":"auto"},{"type":"input","property":"priority","label":{"message":["Priority"],"lang":"en"},"description":null,"labels":[],"control":"slider"},{"type":"object","property":"address","present":{"type":"object","members":[{"property":"city","title":{"message":["City"],"lang":"en"},"labels":[]},{"property":"zip","title":{"message":["Zip"],"lang":"en"},"labels":[]}],"additionalProperties":null},"label":{"message":["Address"],"lang":"en"},"description":null,"labels":[],"model":{"type":"object","title":"Address","properties":{"city":{"type":"string","title":"City"},"zip":{"type":"string","title":"Zip"}}},"fields":[{"type":"input","property":"city","label":{"message":["City"],"lang":"en"},"description":null,"labels":[],"control":"auto"},{"type":"input","property":"zip","label":{"message":["Zip"],"lang":"en"},"description":null,"labels":[],"control":"auto"}],"groups":[]},{"type":"keyValue","property":"labels","present":{"type":"object","members":[],"additionalProperties":{"labels":[]}},"label":{"message":["Labels"],"lang":"en"},"description":null,"labels":[],"control":"auto"}]},"form":null}]}
+      },
+      "responses": {
+        "GET /api/todos": {"status":200,"body":{"rows":[{"id":1,"text":"Write the plan","isDone":true,"priority":2,"address":{"city":"Oslo","zip":"0150"},"labels":{"a":"one","b":"two"}},{"id":2,"text":"Review the plan","isDone":false,"priority":1,"address":{"city":"Bergen","zip":"0150"},"labels":{"a":"one","b":"two"}}],"total":2,"next":null}}
+      },
+      "steps": [{"expect":{"present":[{"part":"row-field"},{"part":"row-fields"},{"part":"row-field-trigger"}]}},{"click":{"part":"row-field-trigger","text":"City: Oslo, Zip: 0150"}},{"expect":{"present":[{"part":"surface","attributes":{"data-surface":"popover","data-state":"open"}},{"part":"field-group","within":{"part":"surface"}}]}},{"key":"Escape"},{"expect":{"absent":[{"part":"surface","attributes":{"data-surface":"popover","data-state":"open"}}]}},{"click":{"part":"row-field-trigger","text":"a: one, b: two"}},{"expect":{"present":[{"part":"entry-add","within":{"part":"surface"}},{"part":"entry","within":{"part":"surface"}}]}},{"key":"Escape"}]
     }
   ]
 }

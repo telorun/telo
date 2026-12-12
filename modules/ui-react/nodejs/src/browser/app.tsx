@@ -331,8 +331,8 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   );
   // Another value of a variable is another record: the page is drawn afresh.
   const drawing = `${declared?.path ?? ""}\u0000${paramsKey}`;
-  // The page's runner: a serial mutation's calls are ordered within one page, and what a success does is the runner's.
-  const runner = useMemo(() => new MutationRunner(), [path]);
+  // The page's runner: what a success does is the runner's, and its writes go in the application's order.
+  const runner = useMemo(() => new MutationRunner(store.order), [path, store]);
   // The page's forms: the settled record each holds, which a query or listing naming it reads.
   const forms = useMemo(() => new FormRecords(), [drawing]);
   const layout = layoutId === undefined ? undefined : layouts.get(layoutId);

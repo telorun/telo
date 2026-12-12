@@ -1,0 +1,30 @@
+# A `passes` location reaching a member only a kind extending the slot's kind declares.
+kind: Telo.Application
+metadata: { name: PassesSubkind }
+---
+kind: Telo.Definition
+metadata: { name: Knob }
+capability: Telo.Type
+inputType: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Feed }
+capability: Telo.Type
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Dial }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    feed: { x-telo-ref: { kind: Self.Feed, use: dependency } }
+    knob: { x-telo-ref: { kind: Self.Knob, use: call, passes: { bin: 1/feed/bin } } }
+---
+kind: Telo.Definition
+metadata: { name: WideFeed }
+extends: Self.Feed
+capability: Telo.Type
+schema: { type: object, properties: { bin: { type: string } } }

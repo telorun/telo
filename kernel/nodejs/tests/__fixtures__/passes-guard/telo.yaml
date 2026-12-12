@@ -1,0 +1,53 @@
+# An application the guard test creates kind documents in, with no analysis in
+# front of them; the kinds a `passes` location crosses.
+kind: Telo.Application
+metadata: { name: PassesGuard }
+---
+kind: Telo.Definition
+metadata: { name: Bin }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    shape: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    shapes:
+      type: object
+      additionalProperties: false
+      properties: { edit: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+---
+kind: Telo.Definition
+metadata: { name: Feed }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties: { bin: { x-telo-ref: { kind: Self.Bin, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Knob }
+capability: Telo.Type
+inputType:
+  type: object
+  additionalProperties: false
+  properties: { shape: { type: object } }
+schema: { type: object, additionalProperties: false, properties: { property: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: WrappedKnob }
+capability: Telo.Type
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { shape: { type: object } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Hub }
+capability: Telo.Type
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: ExtraHub }
+extends: Self.Hub
+capability: Telo.Type
+schema: { type: object, properties: { extra: { type: string } } }

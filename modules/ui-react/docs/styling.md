@@ -610,6 +610,9 @@ the [layout contract](layouts-abi.md) draws for a record.
 | `listing-loading` | where the records would be until the first page arrives |
 | `load-more` | the button reading the next page: under `paging: more` and `scroll`, and in a board's column and a tree's level whatever the paging; at the end of what it reads, focusable, and under `scroll` pressed by itself when it comes into view; `aria-busy` while a page is read |
 | `row-actions` | what holds a record's buttons, or its menu button; `data-display` is `inline` with each action a button, `menu` with them folded into one |
+| `row-fields` | what holds a record's inline fields, drawn ahead of its `row-actions` in every layout but the table; `rowActionsDisplay: menu` never folds it |
+| `row-field` | one inline field's control, in a table cell or in a record's `row-fields`, with its `saving` text and its failure beside it; `data-pending` and `aria-busy` while its write is awaited, `data-invalid` while a write was refused on its property; the control is never disabled, so it keeps the focus |
+| `row-field-trigger` | the button an inline `object` or key–value field draws in place of a control, holding the property's value as `ui`'s summary of its parts (its label while empty), named by the label then that text; it opens the field in a `popover` surface, which sends when it closes holding a changed value the model accepts. `data-state` is `open` or `closed` |
 | `row-action` | one operation a record offers, a button showing its label; before edit and delete |
 | `row-edit` | a record's edit button, an icon |
 | `row-delete` | a record's delete button, an icon |
@@ -837,7 +840,7 @@ viewport, unless the page names another.
 | --- | --- |
 | `mutation-result` | a call's `result` tree, drawn from a success where the call ran — in place of its button for a `button` node or a row's `row-action`, beneath the fields for a form's `onSubmit` or `autosave`; absent until the mutation has answered, and while a pressed call runs again |
 | `mutation-failure` | a call's `failure` tree, drawn for any answer but a success and for no answer at all — beside the button, the annotation or the record where the call ran, beneath a form's fields, or in the open confirmation when one was open |
-| `saving` | the text drawn beside a form's last `autosave` answer while its next write is awaited |
+| `saving` | the text drawn beside a form's last `autosave` answer while its next write is awaited, and beside an inline field while its write is |
 | `retry` | the button beside a failed `autosave` write's `mutation-failure` that sends it again; present until the next change or until it is pressed |
 
 A call's answers are told apart by their container: the `row-actions` cell or
@@ -1050,14 +1053,14 @@ listed.
 | Attribute | Values | On |
 | --- | --- | --- |
 | `data-state="…"` | `idle`, `loading`, `error`, `empty`, `submitting` | `page`, `query`, `listing`, `form`, `filters`, `component`, `row-action`, `button`, `markdown`, `chat` |
-| `data-invalid="…"` | `true`, while what it holds is refused; the control inside carries its own | `field`, `picker`, `range-control` |
+| `data-invalid="…"` | `true`, while what it holds is refused; the control inside carries its own | `field`, `picker`, `range-control`, `row-field` |
 | `data-dirty="…"` | `true`, while it holds input that is not saved | `form` |
 | `data-compact="…"` | `true`, while the viewport is below the application's `compactBelow` | `app` |
 | `data-surface="…"` | `dialog`, `drawer`, `popover`, `inline`, `panel`, `confirmation` | `surface` |
 | `data-side="…"` | `start`, `end`, `top`, `bottom`: the edge a drawer or a panel sits at, the side of its control a popover opens on; `start` or `end` for the side of its content a filter bar's controls sit at, under `data-placement="aside"` only; `start` or `end` for the side of the page a layout's aside sits at, on `app` while it stands beside `main`; `start` or `end` for the side of its content a split view's aside sits at, and the side an aside is drawn at; `top` or `bottom` for the edge the toaster sits at | `app`, `surface`, `filters`, `aside`, `split`, `toaster` |
 | `data-placement="…"` | `above`, `aside`, `collapsible`, `overlay`: where the bar's controls sit now — its compact placement's below the application's `compactBelow` | `filters` |
 | `data-active="…"` | `true`, while one of its filters holds a value | `filter`, `filter-chip` |
-| `data-pending="…"` | `true`, while what was entered in a control is not yet applied: typed text not committed, a pause under `apply: typing`, a control changed before Apply under `apply: button` | `filters` |
+| `data-pending="…"` | `true`, while what was entered in a control is not yet applied: typed text not committed, a pause under `apply: typing`, a control changed before Apply under `apply: button`; an inline field's write sent and not yet answered | `filters`, `row-field` |
 | `data-size="…"` | a step, `xs`, `sm`, `md`, `lg` or `xl`: the size of the form, filters, listing, chat, navbar or navigation column the part is drawn in, and of every button, link button, chip and control part inside it — a button outside every sized element carries the application's `buttonSize`; a width, `sm`, `md`, `lg` or `full` — a dialog's, a drawer's or a panel's; `sm`, `md` or `lg` — how wide a card layout's cards are, or a split view's aside. A part carries one meaning, never both | `surface`, `cards-layout`, `aside`, `aside-toggle`, `badge`, `button`, `calendar-next`, `calendar-period`, `calendar-prev`, `cancel`, `chat`, `chat-approval-toggle`, `chat-approve`, `chat-attach`, `chat-attachment-remove`, `chat-branch-next`, `chat-branch-previous`, `chat-continue`, `chat-copy`, `chat-edit`, `chat-reasoning-toggle`, `chat-reject`, `chat-retry`, `chat-send`, `chat-starter`, `chat-stop`, `chat-tool-preview`, `chat-tool-toggle`, `command`, `filter-chip`, `filter-remove`, `filters`, `filters-add`, `filters-apply`, `filters-reset`, `filters-toggle`, `form`, `link`, `listing`, `listing-create`, `listing-sort-option`, `load-more`, `markdown-code-copy`, `media-viewer-next`, `media-viewer-previous`, `media-viewer-zoom-in`, `media-viewer-zoom-out`, `media-viewer-zoom-reset`, `nav-column`, `nav-menu`, `navbar`, `options-more`, `pager-next`, `pager-prev`, `picker-trigger`, `range-all-toggle`, `range-make-default`, `range-next`, `range-pin`, `range-preset`, `range-previous`, `range-reset-default`, `range-trigger`, `record-create`, `record-move`, `retry`, `row-action`, `row-delete`, `row-edit`, `row-menu`, `search-token-remove`, `submit`, `summary-chip-remove`, `surface-close`, `table-sort`, `timeline-next`, `timeline-prev`, `timeline-scale`, `tree-toggle` |
 | `data-frame="…"` | `framed`, `flush`: a split view's aside, or a list layout, drawn as a bordered panel of its own spaced from its neighbours, or with no frame and no gap, set against its neighbour by a divider | `split`, `aside`, `list-layout` |
 | `data-display="…"` | `inline`, `menu`: a record's actions drawn as buttons, or folded into one menu button | `row-actions` |

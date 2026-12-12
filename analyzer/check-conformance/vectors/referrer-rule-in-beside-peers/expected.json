@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERRER_RULE_INVALID",
+      "source": "telo-analyzer",
+      "message": "'in' iterates a collection of this resource and 'peers' a collection of the referrer; a rule takes one of them, so write two rules.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Rack"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.x-telo-referrer-rules[0].in"
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 10
+        },
+        "end": {
+          "line": 21,
+          "character": 16
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REFERRER_RULE_INVALID] 'in' iterates a collection of this resource and 'peers' a collection of the referrer; a rule takes one of them, so write two rules."
+}

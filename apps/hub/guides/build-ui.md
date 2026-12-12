@@ -141,7 +141,7 @@ under the mount; an `href` may also start `https://`, `http://` or `mailto:`.
 An `href` or request target is a string or `{ path, pathParams, queryParams }`:
 `path` a template whose `{name}` placeholders are whole segments
 (`/tasks/{id}`), filled from `pathParams`; an `href`'s `path` may be a `!ref` to
-a `Ui.Page`. `telo check` refuses an unbound placeholder or unused entry.
+a `Ui.Page`. `telo check` refuses an unbound or unused one.
 
 **Where a press goes.** `to` holds a destination: `{ kind: Ui.Navigate, href }`
 moves to an address; `{ kind: Ui.OpenPage, page: !ref <page>, pathParams?,
@@ -151,7 +151,7 @@ queryParams?, surface? }` opens a listed page over this one in any
 `Ui.CollectionOptions`, navigation `link` entries and `onSuccess`. A region —
 `box`, `stack`, `columns`, a listing's records, `CrudUi.Admin`'s rows — takes
 `press: { to, label }`, `label` a required text (`{ text: "Open {$title}",
-values: { title: !cel "row.title" } }`). A destination reads only the roots bound where it is written.
+values: { title: !cel "row.title" } }`). A destination reads only roots bound where written.
 
 **Per request.** In a page's `children` and a layout's regions (never a
 composite's), `when` and leaf
@@ -189,16 +189,14 @@ least one) lets `search=<text>` match any, ignoring case. A relation says a prop
 must accept `in` on its key.
 
 A `Ui.CollectionSource` is what a screen works on: `collection`, `basePath`
-(a path, template or `Ui.CollectionEndpoint`) and `relations: { <property>:
+(path, template or endpoint) and `relations: { <property>:
 { endpoint, label?, hint?, to?, search?, pageSize? } }`, which show a relation
-in columns, filter choices and pickers; screens name it. A `Ui.CollectionEndpoint` (`collection`, `basePath`) points at nothing
-else, so relations and `Ui.CollectionOptions` name it and a self or mutual
-relation starts; a source may read one (`basePath: !ref`). `label`, `hint` and
-`to` read `row`, the related record; `label` left out is the target's own
-`label`, `search` left out sends `search=<text>` where it has `query.search`.
+in columns, filter choices and pickers; screens name it. A `Ui.CollectionEndpoint` (`collection`, `basePath`) is only that, so relations and `Ui.CollectionOptions` name it and a self or mutual
+relation starts; a source may read one (`basePath: !ref`). `label`, `hint`, `to` read
+`row`, the related record; `label` left out is the target's, `search` left out sends `search=<text>` where it has `query.search`.
 
 A `Ui.Listing` draws records: `source`, `model` (row shape), `filters`
-(fixed equalities), `query`, `pageSize`, `paging`, `rowStyle`, `create` / `edit` (presses), `delete`, `rowActions`, `empty`, `layout` (a `Ui.ListingLayout` kind; default `Ui.TableLayout`, a column per
+(equalities), `query`, `pageSize`, `paging`, `rowStyle`, `create` / `edit` (presses), `delete`, `rowActions`, `empty`, `layout` (a `Ui.ListingLayout`; default `Ui.TableLayout`, a column per
 model property but the key), `compact` (the layout below `compactBelow`),
 `sort: { by?: { property, direction }, choosable }` (`false` fixes the order),
 `show: { count }`, `rowActionsDisplay` and `press` (what pressing a record
@@ -208,12 +206,12 @@ does; left out, what `edit` does).
   (`content`, `size`), `Ui.BoardLayout` (`groups`), `Ui.CalendarLayout` and
   `Ui.TimelineLayout` (`span: { start, end? }`), `Ui.TreeLayout` (`parent`),
   each with `content`, `move`; only its own keys.
+- A table's `columns`: property names (read-only) or `Ui.TableColumn` kinds, `Ui.ValueColumn` (`value`, `to?`), `Ui.ComponentColumn` (`cell`), `Ui.FieldColumn` (`field`: a property or a field kind, no `value`). Other layouts take `fields: [...]`. Inline fields send a merge `PATCH` via `schemas.update` (object and key–value fields from a popover); files are refused.
 - `groups: { property, values: all | present }` reads one list per value;
   `present` uses facets; `span` and `parent` become range and parent
-  filters. `telo check` refuses a layout the collection cannot serve (unknown
-  property, missing `eq`, range or `parent` filter, `present` off `facets`). `Ui.ListLayout` takes `frame` (`framed` | `flush`).
+  filters. `telo check` refuses a layout the collection cannot serve (unknown property or filter). `Ui.ListLayout` takes `frame` (`framed` | `flush`).
 - `move` is a `Ui.Move` over `row` and `to`: dragging runs it.
-- A `value`, a style rule's `by` or a `props` entry is a `!cel` over `row`. A
+- A `value`, a style rule's `by` or a `props` entry is a `!cel` over `row`; a
   data-dependent style is `{ by, cases, default? }`.
 - A column sorts when its value is `row.<property>` and `query.sort` lists it.
 
@@ -225,20 +223,19 @@ does; left out, what `edit` does).
   `{ values: [{ value, count }], next }`.
 - `POST <basePath>` creates; `GET`, `PATCH` (merge patch; `null` clears) and
   `DELETE <basePath>/<key>` read, edit and delete one record; an `ETag` is
-  sent back as `If-Match`, a 412 keeps the form's input.
+  sent back as `If-Match`, a 412 keeps the input.
 - Errors are `application/problem+json`; a 400's `data.issues` are `{ pointer,
-  keyword, params }`, one at `/body/<property>` marks that field.
-- Query keys `limit`, `cursor`, `sort`, `facet`, `search` and `_telo…` are reserved.
+  keyword, params }`, at `/body/<property>` marks that field.
+- Query keys `limit`, `cursor`, `sort`, `facet`, `search`, `_telo…` are reserved.
 
-Over one SQL table, `Crud.Api` speaks it (*An admin screen over one table*).
-Over any SELECT, a handler `Crud.Reader` does: `connection`, `collection`,
+Over one SQL table `Crud.Api` speaks it; over any SELECT, a handler `Crud.Reader` does: `connection`, `collection`,
 `select: !sql` (columns aliased to the model's properties) and the route's
 `inputs` (`filters`, `sort`, `facet`, `limit`, `cursor`, `scope: { worker: !cel
 "request.params.name" }` — equalities the route fixes; a client filter on one is a 400).
 
 ## Filter bars — `Ui.Filters`
 
-A filter bar is a container: every listing in its `content` obeys it.
+A filter bar contains listings that obey it.
 
 ```yaml
 kind: Ui.Filters
@@ -254,8 +251,7 @@ policy: { placement: { kind: Ui.CollapsiblePlacement, show: chosen, summary: chi
 content: { type: composite, ref: !ref taskList }
 ```
 
-- A `date` / `date-time` filter's `default` and a preset's value may be
-  relative, `{ unit: day, offset: -1 }`.
+- A date filter's `default` or preset value may be relative, `{ unit: day, offset: -1 }`.
 - `fields` left out is one control per collection filter. A listed field is a
   `{ property, operator }` pair the collection declares, plus optional
   `pinned` (matters only where the bar folds), `control` (`auto`, `select`,
@@ -364,7 +360,7 @@ edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "ro
 
 `Ui.Mutation` is a write and draws nothing: `inputModel`, `outputModel?`,
 `method` (`POST` default, `PUT`, `PATCH`, `DELETE`), `url` (an address over
-`input`), `invalidates?`, `concurrency?`. It is reached by URL only — no `!ref`
+`input`), `invalidates?`. It is reached by URL only — no `!ref`
 to a handler. Give route and mutation the **same two `Telo.JsonSchema` shapes**:
 
 ```yaml
@@ -387,7 +383,7 @@ takes the JSON Schema inline (a `!ref` there fails at boot): keep it equal to
 - After a 2xx the url and `invalidates` targets are announced; every reader of
   exactly that path (`Ui.Query`, `Ui.Listing`, `Ui.Chat`) reads again. A
   segment may be `*` (one) or `**` (any).
-- `concurrency: serial` runs its calls in turn.
+- Writes naming a common path (a `PUT`/`PATCH`/`DELETE` url, an `invalidates` entry) go one at a time.
 
 A **call** runs one where placed: `Ui.MutationCall` is `{ mutation,
 inputs, label, confirm?, prompt?, enabled?, onSuccess?, onFailure?, result?, failure? }` —
@@ -559,15 +555,12 @@ collection: !ref tasks
 Place it as a page child: `type: composite`, `ref: { kind: CrudUi.Admin,
 source: !ref tasksSource }`.
 
-A board's `move` names a mutation over a route of your own.
-
 **Hand-build instead** (a `Ui.Filters` holding a `Ui.Listing` over the `list`
-shape, plus the pages) for columns, row styles, page size, filter options,
-presets or row actions.
+shape, plus the pages) for columns, row styles, filter options or row actions.
 
 ## Themes, styling and custom components
 
-Change the look in this order and stop at the first that works.
+Change the look in this order; stop at the first that works.
 
 1. **The element's own key**: `size` (`xs sm md lg xl`; on a button display,
    `badge`, `menu`, `tabs`, `list`, `markdown`, `Ui.Form`, `Ui.Prompt`,

@@ -24,6 +24,9 @@ messages:
   loadMore: さらに読み込む
   moveTo: 移動先
   valueCount: "{$label} ({$count})"
+  valueMember: "{$name}：{$value}"
+  valueSeparator: "、"
+  valueMore: "他 {$count} 件"
   yes: はい
   no: いいえ
   none: なし
@@ -93,6 +96,7 @@ messages:
   requestUnauthorized: サインインしていないか、セッションが終了しています。
   requestForbidden: この操作を行う権限がありません。
   requestPreconditionFailed: レコードは他のユーザーによって変更されました。内容を確認して、もう一度保存してください。
+  requestNotSent: 直前の変更が確認されなかったため、送信されませんでした。
   valueUnavailable: 利用できません
   requestFailedStatus: リクエストはステータス {$status} で失敗しました。
   requestFailed: "リクエストが失敗しました: {$reason}"

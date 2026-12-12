@@ -1,0 +1,5 @@
+units:
+  apps/authoring-agent: Added
+body: The primer describes inline fields (a table column's `field`, a layout's
+  `fields`), writes ordered by the paths they name, and the removal of `concurrency`
+  from `Ui.Mutation`.

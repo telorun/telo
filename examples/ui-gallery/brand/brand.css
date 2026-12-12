@@ -153,7 +153,7 @@ h3[data-telo-part="text"] { font-size: var(--telo-font-size-lg); font-style: ita
 [data-telo-part="record-move"], [data-telo-part="record-create"], [data-telo-part="calendar-prev"], [data-telo-part="calendar-next"],
 [data-telo-part="calendar-period"], [data-telo-part="timeline-prev"], [data-telo-part="timeline-next"], [data-telo-part="timeline-scale"],
 [data-telo-part="tree-toggle"], [data-telo-part="submit"], [data-telo-part="cancel"],
-[data-telo-part="tag-remove"], [data-telo-part="options-more"], [data-telo-part="picker-trigger"],
+[data-telo-part="tag-remove"], [data-telo-part="options-more"], [data-telo-part="picker-trigger"], [data-telo-part="row-field-trigger"],
 [data-telo-part="range-trigger"], [data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-pin"],
 [data-telo-part="range-preset"], [data-telo-part="range-all-toggle"], [data-telo-part="range-make-default"], [data-telo-part="range-reset-default"],
 [data-telo-part="range-calendar-month-option"], [data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"], [data-telo-part="filters-toggle"], [data-telo-part="filters-add"],
@@ -173,7 +173,7 @@ h3[data-telo-part="text"] { font-size: var(--telo-font-size-lg); font-style: ita
 [data-telo-part="record-move"], [data-telo-part="record-create"], [data-telo-part="calendar-prev"], [data-telo-part="calendar-next"],
 [data-telo-part="calendar-period"], [data-telo-part="timeline-prev"], [data-telo-part="timeline-next"], [data-telo-part="timeline-scale"],
 [data-telo-part="tree-toggle"], [data-telo-part="submit"], [data-telo-part="cancel"],
-[data-telo-part="tag-remove"], [data-telo-part="options-more"], [data-telo-part="picker-trigger"],
+[data-telo-part="tag-remove"], [data-telo-part="options-more"], [data-telo-part="picker-trigger"], [data-telo-part="row-field-trigger"],
 [data-telo-part="range-trigger"], [data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-pin"],
 [data-telo-part="range-preset"], [data-telo-part="range-all-toggle"], [data-telo-part="range-make-default"], [data-telo-part="range-reset-default"],
 [data-telo-part="range-calendar-month-option"], [data-telo-part="range-calendar-previous"], [data-telo-part="range-calendar-next"], [data-telo-part="filters-toggle"], [data-telo-part="filters-add"],
@@ -216,6 +216,12 @@ h3[data-telo-part="text"] { font-size: var(--telo-font-size-lg); font-style: ita
 [data-telo-part="table-cell"][data-style~="warning"] { color: var(--telo-color-warning); }
 [data-telo-part="row-actions"] { gap: var(--telo-space-xs); }
 [data-telo-part="row-actions"][data-display="menu"] { justify-content: flex-end; }
+[data-telo-part="row-fields"] { gap: var(--telo-space-sm); }
+[data-telo-part="row-field"] { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--telo-space-xs); text-align: left; white-space: normal; }
+[data-telo-part="row-field"][data-pending] { opacity: 0.7; }
+[data-telo-part="row-field"][data-invalid] [data-telo-part="field-error"] { flex-basis: 100%; }
+[data-telo-part="row-field"] > [data-telo-part="mutation-failure"] { flex-basis: 100%; margin-top: 0; }
+button[data-telo-part="row-field-trigger"] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-telo-part="menu-item"][aria-disabled="true"] { opacity: 0.5; }
 [data-telo-part="table-detail"] { padding: var(--telo-space-md); background: var(--telo-color-background); }
 [data-telo-part="pager"] { gap: var(--telo-space-sm); padding: var(--telo-space-sm) var(--telo-space-md); }

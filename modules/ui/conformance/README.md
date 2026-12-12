@@ -2,7 +2,7 @@
 
 Data files a renderer's tests read, so every renderer answers what `ui`
 answers. Each is one JSON object, `{ description, rows }`, every row carrying a
-`name` and the case's inputs and expected outcome. All twenty-five ship with the
+`name` and the case's inputs and expected outcome. All twenty-seven ship with the
 module through `files:`. `clock.json` has `scenarios` and `offsets` instead of `rows`;
 `date-ranges.json` has `presets` beside its `rows`, and `listing-reads.json`
 `bars`. `file-extensions.json` is a table, not rows: `{ description, source,
@@ -20,8 +20,9 @@ extensions }`.
 | `invalidations.json` | which readers an invalidation entry, with its `*` / `**` segments, reads again |
 | `filter-tokens.json` | how text typed into a search-box filter bar becomes the bar's values |
 | `template-bindings.json` | the body a query's `input.body` template resolves to from the roots it reads |
-| `merge-patch.json` | the merge patch an edit form sends, and the `If-Match` a write carries |
-| `form-writes.json` | when entered values settle, what a form's `form` root holds, and when its `autosave` sends |
+| `merge-patch.json` | the merge patch an edit form sends, what it holds once its record is read again, and the `If-Match` a write carries while a node reading its path is shown |
+| `write-order.json` | the paths a write names, when two writes conflict, and the order writes are sent, dropped and announced in for each way a write ends |
+| `form-writes.json` | when entered values settle, what a form's `form` root holds, and when its `autosave` sends, a write dropped and a read again included |
 | `form-placement.json` | what `form` and `data` read in a content tree under a query that follows a form: the record the drawn answer was read for, not a newer settled one |
 | `toasts.json` | how long a toast stays, how many show at once, which toasts are one, and what a toast's call does when pressed, dismissed or dropped while pending, its inputs failing or holding nothing included |
 | `delegated-outcomes.json` | the three outcomes of a delegated expression over its roots: a value, nothing, a failure |
@@ -35,6 +36,7 @@ extensions }`.
 | `issue-landing.json` | the field an issue of a 400 problem lands on, a field nested in an object field included, or that it lands under the form |
 | `file-extensions.json` | the closed table from a file name's extension to the media type a file is judged by, generated from the IANA-registered types of a pinned `mime-db` |
 | `file-admission.json` | the media type a picked or dropped file is worked out to, which `mediaTypes` it matches, the picker's filter, and which files a file field admits into its value and what it shows for the rest |
+| `presentation.json` | the text a value is drawn as wherever a renderer draws one — a value column, a field column's read-only text, a `value` node, a `list` column, an inline object or key-value field's button: members, entries and items, the three-leaf bound and `valueMore`, skipped empty parts, code point key order |
 
 ## `listing-reads.json`
 
@@ -225,7 +227,7 @@ so these rows bind the renderer, whose tests read them.
 
 ## `merge-patch.json`
 
-Two kinds of row, told apart by `kind`.
+Three kinds of row, told apart by `kind`.
 
 A `patch` row is one edit form: the `properties` it shows, the record it
 `start`ed from, the record `entered` (what its shown fields hold, a field with
@@ -235,26 +237,91 @@ no value absent) and the `patch` sent. The rules the rows pin:
   sent with the entered value; equal values are compared by content — a list
   item by item in order, an object member by member in any key order.
 - A shown property with no entered value that the record held is sent as
-  `null`; one it never held (or held as `null`) is left out.
+  `null`; one it never held (or held as `null`) is left out. A removed object
+  member or map entry is `null` within the property's own patch.
 - `false`, `0` and `""` are values.
 - A property the form does not show is never named.
 - A form that changed nothing sends `{}`.
 
-A `precondition` row is a sequence of `steps`, each an `answered` response
-(`method`, `path`, `status`, and `etag` where it carried one) or a `request` and
-the `ifMatch` it carries (absent: none). A path is the encoded app-relative
-request path, its query left out. The rules the rows pin:
+A `reread` row is one edit form whose record is read again: the `properties` it
+shows, the record it `start`ed from, what was `entered`, the record `read`, what
+the form `holds` then and the `patch` a save sends. A shown property whose
+entered value differs from the starting one, by the patch rule above, keeps what
+was entered (an emptied one stays empty); every other takes the value read. The
+patch is then measured against the record read, so a save never sends back a
+change the form did not make.
 
-- A `PATCH`, `PUT` or `DELETE` carries the validator kept for its path; no other
-  method does, and a path with none kept sends none.
+A `precondition` row is a sequence of `steps`: a node reading a path is
+`shown`, then `hidden`, `revealed` or `closed`; a read of a path starts
+(`reading`); a change announced at the path makes its validator `stale`; an `answered` response
+(`method`, `path`, `status`, and `etag` where it carried one) ends a read of
+that path in flight; or a `request` and the `ifMatch` it carries (absent: none),
+with `waits` when a read of its path is in flight. A path is the encoded
+app-relative request path, its query left out. The rules the rows pin:
+
+- A validator is kept for a path while a node reading it is mounted, shown or
+  hidden, and is dropped with the last one closed, so a closed record page never
+  refuses a later write. An answer at a path no node reads keeps nothing.
+- A `PATCH`, `PUT` or `DELETE` carries the validator kept for its path only
+  while at least one node reading it is shown; no other method does, and a path
+  with none kept sends none. A hidden node's record is not what the viewer acts
+  on, so what it kept is not sent, and is sent again once a node is shown.
 - A `GET`, `PATCH` or `PUT` answer in the 2xx range replaces the kept
   validator with its `ETag`, and drops it when it has none. A `POST` answer is
   about another path and keeps nothing.
 - A 2xx `DELETE` answer and a 404 drop the validator; a 412 keeps it, so a press
   made before the reader has read again is refused again.
+- A change announced (`stale`) while every node reading the path is hidden drops
+  its validator: the read made when one is shown brings the next. While one is
+  shown it drops nothing, that node reading again.
+- A `PATCH`, `PUT` or `DELETE` waits while a read of its path is in flight, held
+  behind another write or not, and carries what that read answers with.
 
 A renderer applies a 412 as the page's own failure, announcing the path as
 changed so its readers read again; that is exercised by the renderer's own tests.
+
+## `write-order.json`
+
+Three kinds of row, told apart by `kind`. Paths are compared as invalidation
+compares them: resolved, encoded and app-relative, the query left out, a
+wildcard matching segment-wise.
+
+A `names` row is one write in the wire form `ui` produces — `method`, `url`,
+`invalidates`, and `record`, the address `<basePath>/<key value>` of the
+listing's record it was made on — over `roots`, and the `names` it names, each
+`{ path, wildcard }`:
+
+- a `PUT`, `PATCH` or `DELETE` names its url path; a `POST` does not, since its
+  url names the handler, not what it changes;
+- each `invalidates` entry is named, a `*` / `**` segment of a literal template
+  as a pattern, and an entry reading `result` is left out;
+- a write made on a listing's record names the record's address. A listing's own
+  path, announced after its writes, is not named.
+
+A `conflict` row is two writes' names, `a` and `b`, and whether they
+`conflict`: a path one names equals, matches or overlaps a path the other names
+(two patterns overlap when one path matches both).
+
+An `order` row is a sequence of `steps` over `writes`, each resolved: `method`,
+`url`, `invalidates` as paths (a `*` / `**` segment a pattern), `record`, and
+`also`, a listing's own path. A `make` step makes a write; an `answer` step
+answers one with `status` (`null`: no answer at all). Each step lists the
+writes `sent` during it, in order, the writes `dropped` and the paths
+`announced`; an absent list is empty. The rules the rows pin:
+
+- A write is held while an earlier write it conflicts with is in flight or held,
+  and sent once every one of those has succeeded.
+- A write **succeeded** with a 2xx, its body refused by the output model or not:
+  the writes held behind it go on, and it announces its url path, its names and
+  `also`.
+- A write is **refused** with a 4xx: every write held behind it, directly or
+  behind another held write, is dropped unsent, and nothing is announced.
+- A write's outcome is **unknown** with no answer or any other status: the held
+  writes are dropped the same way, and it announces as a success does, so every
+  reader of its paths reads again. A renderer sets no deadline of its own.
+- A write made after one was refused is new, and is sent as usual.
+
+Only renderers read this file.
 
 ## `form-writes.json`
 
@@ -280,25 +347,30 @@ An `autosave` row is one form's `autosave` over its mutation's input model
 `schema`, starting from the bound record `start`, with `debounce` milliseconds.
 A step is a `change` of the bound record (`how`: `choice` or `typed`), an
 `elapse`, a `commit`, a `hide` (the page became hidden), a `retry` (the retry
-button), a `discard` (the unsaved question answered by leaving) or an `answer`
-to the oldest write in flight (`acknowledged` or `failed`). In a row marked
-`queued` a write waits in its mutation's queue until a `begin` step starts it
-— a `serial` mutation's turn coming — and takes its record then; elsewhere a
+button), a `discard` (the unsaved question answered by leaving), a `reread`
+(the record the form starts from was read again, the bound record of what was
+read) or an `answer` to the oldest write in flight (`acknowledged`, `failed`, or
+`dropped`: held behind a write that did not succeed and never sent). In a row
+marked `queued` a write is held behind another write until a `begin` step
+starts it — that write succeeding — and takes its record then; elsewhere a
 write starts as it is sent. `sent` lists the records sent during the step (none
 when absent); `state` is the form's
 `data-state` for its writes and `unsaved` whether they leave it unsaved, each
 checked where given. The rules the rows pin:
 
 - A record is sent when it is valid against the schema and, while a write is
-  pending (in flight or waiting in its queue), differs from that pending record;
-  with none pending, it differs from the baseline. The baseline is the newest
-  record acknowledged — `start` at first — and a failure clears it. So a change
-  back to the baseline while a write is pending is held (or replaces the queued
-  record) and sent when that write answers.
+  pending (in flight or held behind another write), differs from that pending
+  record; with none pending, it differs from the baseline. The baseline is the
+  newest record acknowledged — `start` at first, or a record `reread` with no
+  write pending — and a failure clears it. So a change back to the baseline
+  while a write is pending is held (or replaces the held record) and sent when
+  that write answers.
 - A choice sends at once, typed text after `debounce`, and a commit or a hidden
   page sends what waits.
-- A write waiting in its queue to start takes every change made meanwhile, so
-  it goes once, with the newest record.
+- A write held behind another to start takes every change made meanwhile, so
+  it goes once, with the newest record. One `dropped` behind a write that did
+  not succeed is a failure: the form stays unsaved, and nothing is sent until a
+  value changes or `retry`.
 - A change made while a write is in flight is held, the newest replacing older,
   and sent when the write answers, whether it succeeded or failed; a change to
   a record that cannot be sent drops what was held. No write is aborted or

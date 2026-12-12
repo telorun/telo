@@ -1,6 +1,6 @@
 import { useContext, useMemo, useState, type MouseEventHandler, type ReactNode } from "react";
 import { useAside, type AsideSpec } from "./aside.js";
-import { useHost } from "./host.js";
+import { useHost, useHostStore } from "./host.js";
 import { Nodes, type SpecNode } from "./nodes.js";
 import { MutationRunner, MutationRunnerContext } from "./mutation-call.js";
 import { FormRecords, FormRecordsContext } from "./form-records.js";
@@ -36,13 +36,14 @@ export function LayoutFrame(props: {
 }): ReactNode {
   const { layout, compact, fill, onClick, children } = props;
   const host = useHost();
+  const store = useHostStore();
   const aside = useAside(layout?.aside);
   const [bottom, setBottom] = useState<HTMLElement | null>(null);
   // The regions bind no page variables: one layout is drawn on pages with different ones.
   const { prefix } = useContext(RendererContext);
   const document = useMemo(() => (layout === undefined ? undefined : documentAt(host, layoutLocationsUrl(prefix, layout.id))), [layout, prefix]);
   const roots = useMemo(() => documentRoots(document, { query: queryRoot(undefined, host.location.search), params: {} }), [host.location.search, document]);
-  const runner = useMemo(() => new MutationRunner(), []);
+  const runner = useMemo(() => new MutationRunner(store.order), [store]);
   // The regions' forms are the layout's own, as its runner is.
   const forms = useMemo(() => new FormRecords(), []);
   const folded = aside?.state === "compact";

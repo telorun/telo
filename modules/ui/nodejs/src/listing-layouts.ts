@@ -10,6 +10,7 @@ import { NOTHING } from "./request-failure.js";
 import type { Binding } from "./row-binding.js";
 import { pendingMutationCall, providedMutationCalls, type MutationCallConfig } from "./mutation-calls.js";
 import { filledNode } from "./fill-marking.js";
+import { inlineFields } from "./inline-fields.js";
 import { mintedChain } from "./row-binding.js";
 
 /** What a layout draws, `reads` aside, and the files a browser loads for it. */
@@ -64,14 +65,15 @@ async function recordMove(move: MutationCallConfig | null | undefined, ctx: Reso
   return { move: entries[0], assets };
 }
 
-type ContentResource = RuntimeResource & { content?: AuthoredNode | null };
+type ContentResource = RuntimeResource & { content?: AuthoredNode | null; fields?: unknown[] | null };
 type MovingResource = ContentResource & { move?: MutationCallConfig | null };
 
-/** `content` and `move`, as every layout drawing records with them carries them. */
+/** `fields`, `content` and `move`, as every layout drawing records with them carries them. */
 async function drawnRecords(type: string, resource: MovingResource, inputs: LayoutInputs, ctx: ResourceContext, owner: string, own: Record<string, unknown> = {}): Promise<Drawn> {
+  const fields = await inlineFields((resource.fields ?? []).map((entry, index) => ({ at: `fields[${index}]`, entry })), inputs, ctx, owner);
   const content = await recordContent(resource.content, inputs, ctx, owner);
   const { move, assets } = await recordMove(resource.move, ctx, owner);
-  return { spec: { type, ...own, content: content.node, ...(move ? { move } : {}) }, assets: [content.assets, ...assets] };
+  return { spec: { type, ...own, fields, content: content.node, ...(move ? { move } : {}) }, assets: [content.assets, ...assets] };
 }
 
 export const ListLayoutController = layoutController<ContentResource & { frame?: "framed" | "flush" | null }>(

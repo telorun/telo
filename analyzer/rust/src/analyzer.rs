@@ -15,8 +15,11 @@
 //! `declarationKindFindings` — with a named type colliding with a kind's schema id and, for a
 //! module document, a `Telo.Import` and a kind document, the half of `ownSchemaChecks` holding it
 //! to its built-in kind's schema, and the kind-document stages (`document_findings`: `extends:`
-//! and a provider's implementation), the strict half of `x-telo-known-values` over the entry's
-//! kind documents and named shapes (`annotation_declarations`) and the literals of the entry's
+//! and a provider's implementation, and what each `use: call` slot's call passes —
+//! `kind_annotation_findings`, a dependency's at the entry's import reaching it), the strict half
+//! of `x-telo-known-values` over the entry's kind documents and named shapes
+//! (`annotation_declarations`), the strict half of a referrer rule's `resolveInputs:` and `in:`
+//! over the entry's kind documents (`validate_referrer_rules`) and the literals of the entry's
 //! top-level declarations it refuses (`known_values`). Each is a refusal the Rust kernel
 //! makes; Node's other passes have no twin yet,
 //! so an analysis here reports a subset of Node's and never a diagnostic Node does not make.
@@ -34,6 +37,7 @@ use std::collections::HashSet;
 use serde_json::Value;
 use telo_templating::{expansion_tag_of, is_tagged_sentinel, SPLICE_KEY};
 
+use crate::holder_members::unwrap_input_contract;
 use crate::alias_resolver::scope_resolver_for_module;
 use crate::annotation_declarations::annotation_declaration_findings;
 use crate::known_values::value_unknown_findings;
@@ -56,7 +60,15 @@ use crate::capability_roster::CapabilityProblem;
 use crate::declared_definition::{declared_definition_of, importers_by_module_of, DeclaredDefinition, DeclaredDefinitionScope};
 use crate::definition_kind_map::canonical_type_schema_id;
 use crate::deprecation::read_deprecation;
-use crate::extends_resolution::inherited_capability;
+use crate::extends_resolution::{effective_contract_field, inherited_capability, DefResolver};
+use crate::kind_annotation_findings::own_effective_schema;
+use crate::kind_declaration::{kind_declaration_of, ABSTRACT_KIND, DEFINITION_KIND};
+use crate::module_alias_scope::definition_in_scope;
+use crate::named_shape_reading::NamedShapes;
+use crate::validate_referrer_rules::{
+    validate_referrer_rule_declarations, InputTypeReading, ReferrerRuleDeclarationContext, REFERRER_RULE_INVALID,
+};
+use crate::validate_resource_rules::{rule_collection_problem, rule_pointer_reaches, Place, Reach};
 use crate::graph_registration::RegisteredGraph;
 use crate::kind_spelling::{printed_kind_in, quote_kind, quote_kind_in, quoted_kind_in, with_kind_scopes, KindScopes};
 use crate::inline_imports::IMPORT;
@@ -161,9 +173,15 @@ fn registered_analysis(
         .iter()
         .map(|registered| KindDocument { manifest: registered.manifest, module: registered.module, source: registered.source })
         .collect();
-    let kind_scope = KindDocumentScope { defs: &registration.registry, aliases: &registration.aliases, root_modules: &registration.root_modules };
+    let kind_scope = KindDocumentScope {
+        defs: &registration.registry,
+        aliases: &registration.aliases,
+        aliases_by_module: &registration.aliases_by_module,
+        root_modules: &registration.root_modules,
+    };
     diagnostics.extend(kind_document_findings(graph, &kinds, &kind_scope));
     diagnostics.extend(annotation_declaration_findings(graph, registration));
+    diagnostics.extend(referrer_rule_declaration_findings(graph, registration));
     diagnostics.extend(value_unknown_findings(graph, registered));
     diagnostics.extend(validate_include_placement(documents));
     diagnostics.extend(library_block_diagnostics(documents));
@@ -670,6 +688,65 @@ fn duplicate_schema_id_findings(graph: &LoadedGraph, registration: &DefinitionRe
             ))
         })
         .collect()
+}
+
+/// The strict half of the entry's own referrer rules (`validate_referrer_rules`), each kind's
+/// `resolveInputs:` held to its input contract along `extends` and its `in:` to its effective
+/// schema — Node's `referrerRuleSelfContext`.
+fn referrer_rule_declaration_findings(graph: &LoadedGraph, registration: &DefinitionRegistration) -> Vec<AnalysisDiagnostic> {
+    let shapes = NamedShapes::new(graph);
+    let empty = Value::Object(Default::default());
+    let defs = &registration.registry;
+    let mut out = Vec::new();
+    for registered in &registration.definitions {
+        let m = registered.manifest;
+        let kind = kind_of(m).unwrap_or_default();
+        if ![DEFINITION_KIND, ABSTRACT_KIND].contains(&kind) || !is_entry_owned(registered.module, &registration.root_modules) {
+            continue;
+        }
+        let name = name_of(m).unwrap_or_default();
+        let module = registered.module;
+        let written;
+        let own = match module.and_then(|module| defs.resolve(&format!("{module}.{name}"))) {
+            Some(own) => own,
+            None => {
+                let Some(declared) = kind_declaration_of(m) else { continue };
+                written = declared.declared_in(module, Some(registered.source));
+                &written
+            }
+        };
+        let resolve: &DefResolver =
+            &|kind: &str| definition_in_scope(defs, kind, module, &registration.aliases, &registration.aliases_by_module);
+        let declared = effective_contract_field(own, resolve, "inputType");
+        let contract = declared.and_then(unwrap_input_contract);
+        let input_type = match (declared, contract) {
+            (None, _) => InputTypeReading::None,
+            (Some(_), Some(value)) if value.is_object() => InputTypeReading::Declared,
+            _ => InputTypeReading::Unread,
+        };
+        let inputs_declare = |pointer: &str| match contract.filter(|value| value.is_object() && !is_tagged_sentinel(value)) {
+            Some(schema) => rule_pointer_reaches(Place::root_of(schema, module), pointer, None, &shapes),
+            None => Reach::Unknown,
+        };
+        let self_collection = |pointer: &str| match own_effective_schema(own) {
+            Some(schema) => rule_collection_problem(Place::root_of(schema.unwrap_or(&empty), module), pointer, &shapes),
+            None => None,
+        };
+        let context = ReferrerRuleDeclarationContext { input_type, inputs_declare: &inputs_declare, self_collection: &self_collection };
+        for issue in validate_referrer_rule_declarations(m, &context) {
+            out.push(AnalysisDiagnostic::error(
+                REFERRER_RULE_INVALID,
+                issue.message,
+                DiagnosticData {
+                    resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
+                    file_path: Some(registered.source.to_string()),
+                    path: Some(issue.path),
+                    ..Default::default()
+                },
+            ));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

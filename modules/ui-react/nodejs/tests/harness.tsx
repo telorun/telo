@@ -114,6 +114,8 @@ export interface Rendered {
   requests: string[];
   /** Every request that carried a body, with the body as it was sent. */
   sent: { request: string; contentType: string | null; body: unknown }[];
+  /** Every request answered, as `METHOD url`, with the `If-Match` it carried and the `ETag` it was answered with. */
+  exchanges: { request: string; ifMatch: string | null; etag: string | null }[];
   /** Replace a page's children, as a server would between two requests. */
   setPage(path: string, page: Page): void;
   /** Replace a layout, as a server would between two requests: its digest changes. */
@@ -252,13 +254,14 @@ export async function render(options: {
   const answers: [string, Responder][] = Object.entries(options.answers ?? {});
   const requests: string[] = [];
   const sent: Rendered["sent"] = [];
+  const exchanges: Rendered["exchanges"] = [];
   let bundle = BUNDLE;
   let reloads = 0;
 
   holdStylesheets = options.holdStylesheets === true;
   heldStylesheets.length = 0;
 
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const serve = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const method = init?.method ?? "GET";
     const url = new URL(String(input), window.location.href);
     requests.push(`${method} ${url.pathname}${url.search}`);
@@ -342,6 +345,12 @@ export async function render(options: {
       return response;
     }
     return json({ type: "about:blank", title: "Not Found", status: 404 }, 404);
+  };
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await serve(input, init);
+    const url = new URL(String(input), window.location.href);
+    exchanges.push({ request: `${init?.method ?? "GET"} ${url.pathname}${url.search}`, ifMatch: new Headers(init?.headers).get("if-match"), etag: response.headers.get("etag") });
+    return response;
   }) as typeof fetch;
 
   const mediaQueries: string[] = [];
@@ -438,6 +447,7 @@ export async function render(options: {
     container,
     requests,
     sent,
+    exchanges,
     setPage(path, page) {
       pages[path] = page;
       versions[path] = (versions[path] ?? 0) + 1;

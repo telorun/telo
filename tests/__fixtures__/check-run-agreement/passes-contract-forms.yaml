@@ -1,0 +1,61 @@
+# A kind's input contract written inline, wrapped as `{ kind, schema }` and as a
+# named shape: a closed one of each is read as closed, and a location into the
+# inputs a kind is called with is read in each.
+kind: Telo.Application
+metadata: { name: PassesContractForms }
+---
+kind: Telo.JsonSchema
+metadata: { name: NamedInputs }
+schema: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: InlineKnob }
+capability: Telo.Type
+inputType: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: InlineDial }
+capability: Telo.Type
+inputType: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    knob: { x-telo-ref: { kind: Self.InlineKnob, use: call, passes: { bin: { inputs: /bin } } } }
+---
+kind: Telo.Definition
+metadata: { name: WrappedKnob }
+capability: Telo.Type
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: WrappedDial }
+capability: Telo.Type
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { bin: { type: string } } }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    knob: { x-telo-ref: { kind: Self.WrappedKnob, use: call, passes: { bin: { inputs: /bin } } } }
+---
+kind: Telo.Definition
+metadata: { name: NamedKnob }
+capability: Telo.Type
+inputType: !ref NamedInputs
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: NamedDial }
+capability: Telo.Type
+inputType: !ref NamedInputs
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    knob: { x-telo-ref: { kind: Self.NamedKnob, use: call, passes: { bin: { inputs: /bin } } } }

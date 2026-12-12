@@ -38,6 +38,8 @@ export interface RefFieldEntry {
   inputs?: string;
   /** See {@link RefSlot.inputType}. */
   inputType?: Record<string, any>;
+  /** See {@link RefSlot.passes}. */
+  passes?: Record<string, unknown>;
   /** See {@link RefSlot.restInputs}. */
   restInputs?: RestInputs;
   /** See {@link RefSlot.completedWhen}. */

@@ -1,0 +1,14 @@
+# `concurrency` with a value it never took is no spelling the migration repairs.
+kind: Telo.Application
+metadata: { name: ConcurrencyRefused }
+imports: { Ui: ../../../../ }
+---
+kind: Telo.JsonSchema
+metadata: { name: Archive }
+schema: { type: object, required: [id], properties: { id: { type: string } } }
+---
+kind: Ui.Mutation
+metadata: { name: archive }
+inputModel: !ref Archive
+url: /api/archive
+concurrency: one-at-a-time

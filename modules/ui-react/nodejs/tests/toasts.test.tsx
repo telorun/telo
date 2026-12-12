@@ -126,10 +126,10 @@ describe("a toast posted by a call", () => {
     expect(shown()).toEqual(["ada@example.com saved."]);
   });
 
-  it("queues behind the page's own runs of a serial mutation", async () => {
-    const serial = mutationSpec("/api/todos/archive", item, { concurrency: "serial" });
-    const retry = { mutation: serial, inputs: { id: input("id") }, label: wireText("Retry"), onSuccess: [], onFailure: [] };
-    rendered = await show([listing({ rowActions: [archiving({ concurrency: "serial", onFailure: [toast("Could not archive.", "warning", { call: retry })] })] })]);
+  it("is sent in the application's write order: behind the page's own write naming a common path", async () => {
+    const ordered = mutationSpec("/api/todos/archive", item, { invalidates: [address("/api/todos/archived")] });
+    const retry = { mutation: ordered, inputs: { id: input("id") }, label: wireText("Retry"), onSuccess: [], onFailure: [] };
+    rendered = await show([listing({ rowActions: [archiving({ invalidates: [address("/api/todos/archived")], onFailure: [toast("Could not archive.", "warning", { call: retry })] })] })]);
     let attempts = 0;
     let answer: (response: Response) => void = () => {};
     rendered.answer("/api/todos/archive", () => (++attempts === 1 ? problem(500, "Down.") : attempts === 2 ? new Promise<Response>((resolve) => (answer = resolve)) : json({ id: 1, text: "Write the plan" })));

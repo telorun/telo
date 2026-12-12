@@ -1,0 +1,109 @@
+kind: Telo.Application
+metadata:
+  name: UiPresentationTest
+  version: 1.0.0
+  description: |
+    A listing's derived columns carry the presentation of each value, built
+    from its shape: a scalar's type and format, an object's members in the
+    order declared with their titles, a map's values, a list's items, and a
+    shape that leads back to itself expanded once.
+imports:
+  Ui: ../
+  DataModel: ../../data-model
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref main
+---
+kind: Telo.JsonSchema
+metadata: { name: Profile }
+schema:
+  type: object
+  required: [id]
+  properties:
+    id: { type: integer }
+    address:
+      type: object
+      properties:
+        street: { type: string, title: Street }
+        city: { type: string, title: City }
+        movedOn: { type: string, format: date }
+    labels: { type: object, additionalProperties: { type: integer } }
+    tags: { type: array, items: { type: string } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Folder }
+schema:
+  type: object
+  required: [id]
+  properties:
+    id: { type: integer }
+    name: { type: string }
+    children: { type: array, items: { $ref: "#" } }
+---
+kind: DataModel.Collection
+metadata: { name: profiles }
+model: !ref Profile
+query: { filters: [], sort: [] }
+---
+kind: DataModel.Collection
+metadata: { name: folders }
+model: !ref Folder
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: profilesSource }
+collection: !ref profiles
+basePath: /api/profiles
+---
+kind: Ui.CollectionSource
+metadata: { name: foldersSource }
+collection: !ref folders
+basePath: /api/folders
+---
+kind: Ui.Listing
+metadata: { name: profileList }
+source: !ref profilesSource
+model: !ref Profile
+---
+kind: Ui.Listing
+metadata: { name: folderList }
+source: !ref foldersSource
+model: !ref Folder
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: profiles
+    invoke: { kind: Probe.Read, source: !ref profileList }
+  - name: folders
+    invoke: { kind: Probe.Read, source: !ref folderList }
+  - name: checkProfiles
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.profiles.result.node.layout.columns.map(column, column.present)"
+      expected:
+        - type: object
+          additionalProperties: null
+          members:
+            - { property: street, title: { text: Street, context: null, lang: und, computed: false }, labels: [], present: { type: string } }
+            - { property: city, title: { text: City, context: null, lang: und, computed: false }, labels: [], present: { type: string } }
+            - { property: movedOn, title: { text: movedOn, context: null, lang: und, computed: false }, labels: [], present: { type: string, format: date } }
+        - { type: object, members: [], additionalProperties: { labels: [], present: { type: integer } } }
+        - { type: array, items: { labels: [], present: { type: string } } }
+  - name: checkFolders
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.folders.result.node.layout.columns.map(column, column.present)"
+      expected:
+        - { type: string }
+        - type: array
+          items:
+            labels: []
+            present:
+              type: object
+              additionalProperties: null
+              members:
+                - { property: id, title: { text: id, context: null, lang: und, computed: false }, labels: [], present: { type: integer } }
+                - { property: name, title: { text: name, context: null, lang: und, computed: false }, labels: [], present: { type: string } }
+                - { property: children, title: { text: children, context: null, lang: und, computed: false }, labels: [] }

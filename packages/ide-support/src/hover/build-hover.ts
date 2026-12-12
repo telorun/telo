@@ -16,6 +16,7 @@ import { describeFunction, functionSignature, moduleCallAt } from "../cel/module
 import { celSymbolAt } from "../cel/symbols.js";
 import { describeKnownValue, knownValuesOf } from "../completions/known-value-offers.js";
 import { docIdentity } from "../doc-identity.js";
+import { annotationValueSchema } from "../completions/annotation-value-schema.js";
 import { navigateSchema } from "../completions/detect-context.js";
 import {
   resolveNodeAtPosition,
@@ -243,7 +244,10 @@ function hoverForKey(
 
   const resourceKind = resolved.resourceKind ?? resolved.docKind;
   const relativePath = [...resolved.path.slice(resolved.resourceDepth ?? 0), keyName];
-  const field = fieldSchemaFor(resourceKind, relativePath, registry);
+  const annotationKey = resourceKind
+    ? (annotationValueSchema(resourceKind, relativePath.slice(0, -1))?.properties as Record<string, any> | undefined)?.[keyName]
+    : undefined;
+  const field = annotationKey ?? fieldSchemaFor(resourceKind, relativePath, registry);
   if (field) return { contents: fieldHover(keyName, field), range };
 
   const structural = STRUCTURAL_KEY_DOCS[keyName];

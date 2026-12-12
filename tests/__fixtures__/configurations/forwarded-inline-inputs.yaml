@@ -1,0 +1,119 @@
+# A templated kind forwards a holder its consumer writes inline into a body
+# entry whose slot passes the holder what to judge by. The holder's knobs read
+# that through `{ inputs: }`, one hop (a dial) and two (a rack of dials), and
+# a dial the consumer names is judged at its own entry: the forward view is a
+# caller of each, and the rule holds only where the choice picks the shape
+# lacking the property.
+kind: Telo.Application
+metadata: { name: ForwardedInlineInputs }
+variables: { wide: { env: WIDE, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Draft }
+schema: { type: object, properties: { title: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Edit }
+extends: Draft
+schema: { type: object, properties: { blocked: { type: boolean } } }
+---
+kind: Telo.Definition
+metadata: { name: Knob }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+inputType: { type: object, properties: { shape: { type: object } } }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { property: { type: string } }
+  x-telo-referrer-rules:
+    - resolveInputs: [/shape]
+      condition: !cel "has(inputs.shape.properties) && self.property in inputs.shape.properties"
+      code: KNOB_UNKNOWN
+      message: enters a property the shape does not declare.
+---
+kind: Telo.Abstract
+metadata: { name: Control }
+capability: Telo.Invocable
+inputType: { type: object, properties: { shape: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Dial }
+extends: Self.Control
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    knobs:
+      type: array
+      items: { x-telo-ref: { kind: Self.Knob, use: call, passes: { shape: { inputs: /shape } } } }
+---
+kind: Telo.Definition
+metadata: { name: Rack }
+extends: Self.Control
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    dials:
+      type: array
+      items: { x-telo-ref: { kind: Self.Dial, use: call, passes: { shape: { inputs: /shape } } } }
+---
+kind: Telo.Definition
+metadata: { name: Panel }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    shape: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    control: { x-telo-ref: { kind: Self.Control, use: call, passes: { shape: 1/shape } } }
+---
+kind: Telo.Definition
+metadata: { name: Board }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    shape: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    control: { x-telo-ref: { kind: Self.Control, use: call } }
+resources:
+  - kind: Self.Panel
+    metadata: { name: panel }
+    shape: !cel "self.shape"
+    control: !cel "self.control"
+provide: !ref panel
+---
+kind: Self.Board
+metadata: { name: oneHop }
+shape: !if
+  if: !cel "variables.wide"
+  then: !ref Edit
+  else: !ref Draft
+control: { kind: Self.Dial, knobs: [{ kind: Self.Knob, property: blocked }] }
+---
+kind: Self.Board
+metadata: { name: twoHop }
+shape: !if
+  if: !cel "variables.wide"
+  then: !ref Edit
+  else: !ref Draft
+control:
+  kind: Self.Rack
+  dials: [{ kind: Self.Dial, knobs: [{ kind: Self.Knob, property: blocked }] }]
+---
+kind: Self.Dial
+metadata: { name: shared }
+knobs: [{ kind: Self.Knob, property: blocked }]
+---
+kind: Self.Board
+metadata: { name: named }
+shape: !if
+  if: !cel "variables.wide"
+  then: !ref Edit
+  else: !ref Draft
+control: !ref shared

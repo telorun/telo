@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: Passes }
+---
+kind: Telo.Definition
+metadata: { name: Knob }
+capability: Telo.Type
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { shape: { type: object } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Dial }
+capability: Telo.Type
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { shape: { type: object } } }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    knob: { x-telo-ref: { kind: Self.Knob, use: call, passes: { shape: { inputs: /shape }, shpae: { inputs: /shape } } } }

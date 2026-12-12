@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata:
+  name: UiMutationConcurrencyMigrationTest
+  version: 1.0.0
+  description: |
+    A mutation written with the removed `concurrency` loads, named or declared
+    in place, with one warning per mutation, and the key is gone; a value it
+    never took is refused as a key the mutation does not declare.
+targets:
+  - !ref concurrencyRemoved
+  - !ref concurrencyRefused
+imports: { Assert: ../../assert }
+---
+kind: Assert.Manifest
+metadata: { name: concurrencyRemoved }
+source: ./__fixtures__/manifest-migrations/ui-mutation-concurrency-removed/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_MUTATION_CONCURRENCY_REMOVED }
+    - { code: UI_MUTATION_CONCURRENCY_REMOVED }
+  runs: true
+---
+kind: Assert.Manifest
+metadata: { name: concurrencyRefused }
+source: ./__fixtures__/invalid/mutation-concurrency/telo.yaml
+expect:
+  errors: [{ code: SCHEMA_VIOLATION }]

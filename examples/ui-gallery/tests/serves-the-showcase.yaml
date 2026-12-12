@@ -885,7 +885,7 @@ steps:
         ownPage: !cel "[steps.nodes.result.tables[48].create.to, steps.nodes.result.tables[48].edit.to]"
         polish: !cel "[steps.polishTables.result.body.children[0].children[0].text.message[0], steps.polishTables.result.body.children[0].children[2].layout.columns[3].labels[1].label.message[0]]"
       expected:
-        kinds: [text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, stack, component, text, text, listing, component, text, text, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component]
+        kinds: [text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, stack, component, text, text, listing, component, text, text, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component, text, text, listing, component]
         derived:
           columns:
             - [ title, Task ]
@@ -1315,7 +1315,7 @@ steps:
         navigate: !cel "steps.nodes.result.actions[14].children.map(a, a.type == 'form' ? [a.onSubmit.mutation.url.path.value, a.fields.map(f, f.type), a.onSuccess] : [a.action.mutation.url.path.value, [], a.action.onSuccess])"
         counts: !cel "[steps.nodes.result.actions[18].children[0].query.url, steps.nodes.result.actions[18].children[0].content[0].text.values.code]"
         move: !cel "cel.bind(a, steps.nodes.result.actions[18].children[1], [a.onSubmit.mutation.url.path.value, a.fields.map(f, f.property), a.onSubmit.mutation.invalidates, a.onSubmit.result.children.map(c, c.type)])"
-        comment: !cel "cel.bind(a, steps.nodes.result.actions[22], [a.onSubmit.mutation.url.path.value, a.onSubmit.mutation.concurrency, a.clearAnswerOn, a.onSubmit.enabled, a.onSubmit.mutation.invalidates, a.onSubmit.result.text.values])"
+        comment: !cel "cel.bind(a, steps.nodes.result.actions[22], [a.onSubmit.mutation.url.path.value, a.clearAnswerOn, a.onSubmit.enabled, a.onSubmit.mutation.invalidates, a.onSubmit.result.text.values])"
         table:
           source: !cel "[steps.nodes.result.actions[26].basePath, steps.nodes.result.actions[26].filters, steps.nodes.result.actions[26].pageSize]"
           rowActions: !cel >-
@@ -1405,7 +1405,6 @@ steps:
         move: [ /api/task-status, [ id, status ], [ { path: { value: /api/task-counts }, pathParams: {}, queryParams: {} }, { path: { value: /api/tasks }, pathParams: {}, queryParams: {} } ], [ text, value ] ]
         comment:
           - /api/comments
-          - serial
           - [ taskId ]
           - - condition: { expression: "has(values.body) && size(values.body) >= 3" }
               message: { lang: en, message: [ Write three characters or more. ] }

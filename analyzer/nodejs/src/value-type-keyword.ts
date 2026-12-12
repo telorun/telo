@@ -91,6 +91,7 @@ export const ANNOTATION_KEYWORDS = [
   "x-telo-provides-zone",
   "x-telo-raises",
   "x-telo-ref",
+  "x-telo-referrer-rules",
   "x-telo-requires-zone",
   "x-telo-resource-rules",
   "x-telo-retry-for",

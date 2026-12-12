@@ -24,6 +24,13 @@ messages:
   loadMore: और लोड करें
   moveTo: यहाँ ले जाएँ
   valueCount: "{$label} ({$count})"
+  valueMember: "{$name}: {$value}"
+  valueSeparator: ", "
+  valueMore:
+    plural: count
+    cases:
+      one: "+{$count} और"
+      other: "+{$count} और"
   yes: हाँ
   no: नहीं
   none: कोई नहीं
@@ -103,6 +110,7 @@ messages:
   requestUnauthorized: आप साइन इन नहीं हैं, या आपका सेशन समाप्त हो गया है।
   requestForbidden: आपको ऐसा करने की अनुमति नहीं है।
   requestPreconditionFailed: रिकॉर्ड किसी और ने बदल दिया है। उसे जाँचें और फिर से सहेजें।
+  requestNotSent: नहीं भेजा गया, क्योंकि इससे पहले किया गया बदलाव पुष्ट नहीं हुआ।
   valueUnavailable: उपलब्ध नहीं
   requestFailedStatus: अनुरोध स्टेटस {$status} के साथ विफल हुआ।
   requestFailed: "अनुरोध विफल हुआ: {$reason}"
