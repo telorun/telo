@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: SmsTwilio
-  version: 0.3.0
+  version: 0.4.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Messaging]
@@ -11,7 +11,7 @@ metadata:
     authenticated with an account SID and auth token. Reports whether a message
     was sent or queued, and tells a refused message apart from a rate limit or an
     unreachable or failing service.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { Sms: { source: ../sms, reexport: true }, Http: ../http-client }
 exports: { kinds: [Transport] }
 ---

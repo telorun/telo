@@ -1,6 +1,6 @@
 {
   "name": "@telorun/alerting-build",
-  "version": "0.2.0",
+  "version": "0.2.1-rc.1",
   "license": "MIT",
   "private": true,
   "description": "Telo alerting module — the alert manager, its operations, receivers and dispatcher, and the store and manager contracts. Never published: the controllers ship inside the module artifact as a pkg:telo/local/js bundle, and a storage backend reaches the contracts through the module's exports.code specifier.",

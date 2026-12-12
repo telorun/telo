@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: DurableJournalFile
-  version: 0.9.6
+  version: 0.10.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Reliability, Storage]
@@ -11,7 +11,7 @@ metadata:
     finished on disk. Single-machine storage for one process at a time, and genuinely
     durable — the development path and the production path differ in scale rather than
     in guarantee.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { DurableLocal: { source: ../durable-local, reexport: true }, Durable: { source: ../durable, reexport: true } }
 exports: { kinds: [Journal] }
 ---

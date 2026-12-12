@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: CrawlPostgres
-  version: 0.2.0
+  version: 0.3.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Storage, Data]
@@ -11,7 +11,7 @@ metadata:
     machines share one frontier and one politeness budget, and a crawl survives
     restarts and resumes where it stopped. One import gives the crawler its
     frontier and state, with no tables to declare.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports:
   Crawl: ../crawl
   Queue: ../queue-postgres

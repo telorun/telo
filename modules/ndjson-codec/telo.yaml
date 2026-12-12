@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: NdjsonCodec
-  version: 0.11.0
+  version: 0.12.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data, Streaming]
@@ -10,7 +10,7 @@ metadata:
     JSON document per line, the usual shape for line-oriented log and event feeds that
     a consumer can read incrementally. Encoding only for now; decoding is not yet
     implemented.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { Codec: { source: ../codec, reexport: true } }
 exports: { kinds: [Encoder] }
 ---

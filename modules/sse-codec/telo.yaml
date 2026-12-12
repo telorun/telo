@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: SseCodec
-  version: 0.16.0
+  version: 0.17.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data, Streaming]
@@ -11,7 +11,7 @@ metadata:
     browser's EventSource reads. The usual way to push live updates — model tokens,
     progress, notifications — to a web client over plain HTTP, and the reader that
     parses those frames back into records as they arrive.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { Codec: { source: ../codec, reexport: true } }
 exports:
   kinds: [Decoder, Encoder]

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AuthzPostgres
-  version: 0.0.0
+  version: 0.1.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Security, Data]
@@ -10,7 +10,7 @@ metadata:
     own data, so every replica sees a created, changed or deleted role and a granted
     or revoked assignment at its next decision. Roles are managed at run time, within
     what the administrator holds, and listed with a cursor.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { Authz: { source: ../authz, reexport: true }, AuthzSql: ../authz-sql, Postgres: ../postgres }
 exports: { kinds: [AssignmentTable, RoleTable, AssignmentStore, RoleStore] }
 ---

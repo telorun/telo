@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: AuthSignature
-  version: 0.2.1
+  version: 0.3.0-rc.1
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Security]
@@ -11,7 +11,7 @@ metadata:
     against configured keys, supports secret rotation, rejects signatures that
     are too old or have expired, and answers with the sending service or a
     refusal. Replays are left to the receiver's idempotency.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.145.0" }
 imports: { Auth: { source: ../auth, reexport: true } }
 exports: { kinds: [Verifier] }
 ---
