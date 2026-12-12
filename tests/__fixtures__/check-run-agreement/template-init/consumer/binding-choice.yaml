@@ -1,0 +1,10 @@
+# A library's own consumer repeats over a map the import binds behind a choice of
+# literals; the option taken by default holds an integer-like key.
+kind: Telo.Application
+metadata: { name: TemplateInitBindingChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: true } }
+imports:
+  Dep:
+    source: ../../../configurations/consumer-library-binding
+    variables:
+      extra: !if { if: !cel "variables.flag1", then: { "2024": {} }, else: { ok: {} } }

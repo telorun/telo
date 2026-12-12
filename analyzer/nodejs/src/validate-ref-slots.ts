@@ -33,7 +33,8 @@
  */
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
-import { buildCallGraph, type CallGraph } from "./call-graph.js";
+import { buildCallGraph, selectorKeysOf, type CallGraph } from "./call-graph.js";
+import { parseKeys, pathText } from "./template-expansion.js";
 import { CALLABLE_CAPABILITY, isCallableKind, resolveSignature } from "./callable-signature.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { DefResolver } from "./extends-resolution.js";
@@ -456,7 +457,9 @@ export function untypedCallableSlotIssues(
 
 /** Manifest-level check: a `use` case map whose selector is written in CEL.
  *  Reads the built graph's `unresolvedReason`, so the detection lives once, in
- *  `resolveUseAtSite`, and this pass cannot disagree with what consumers saw. */
+ *  `resolveUseAtSite`, and this pass cannot disagree with what consumers saw.
+ *  Over every configuration it is the `dynamicSelectors` pass
+ *  (`dynamic-selector-findings.ts`). */
 export function validateDynamicSelectors(
   allManifests: ResourceManifest[],
   registry: DefinitionRegistry,
@@ -473,33 +476,26 @@ export function validateDynamicSelectors(
       from?.type === "step" ? callGraph.nodes.get(from.owner) : from;
     if (!owner || owner.type !== "resource") continue;
     // Anchor at the SELECTOR — the field the author must change — not at the
-    // ref slot several lines away. Derivable: the slot's enclosing path plus
-    // the pointer's segments.
-    const selectorPath = selectorPathOf(edge.path, edge.unresolved?.by ?? "");
+    // ref slot several lines away.
+    const selectorPath = pathText(selectorKeysOf(parseKeys(edge.path), edge.unresolved?.by ?? ""));
     issues.push({
       code: "X_TELO_REF_DYNAMIC_SELECTOR",
       manifest: owner.manifest,
       path: selectorPath,
-      message:
-        `The mode selector at '${selectorPath}' is a CEL expression, so which 'use' holds ` +
-        `for the reference at '${edge.path}' cannot be resolved statically. The selector must ` +
-        `be a literal or take its schema default — a call graph known only at runtime is not ` +
-        `statically analyzable. Write the mode as a literal, or split the wiring into one ` +
-        `resource per mode.`,
+      message: dynamicSelectorMessage(selectorPath, edge.path),
     });
   }
   return issues;
 }
 
-/** Concrete path of a case-map selector: the slot's enclosing path joined with
- *  the pointer's segments (`steps[0].invoke` + `/detach` → `steps[0].detach`). */
-function selectorPathOf(slotPath: string, pointer: string): string {
-  const lastDot = slotPath.lastIndexOf(".");
-  const enclosing = lastDot < 0 ? "" : slotPath.slice(0, lastDot);
-  const segments = pointer
-    .replace(/^\//, "")
-    .split("/")
-    .map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"))
-    .join(".");
-  return enclosing ? `${enclosing}.${segments}` : segments;
+/** The message of `X_TELO_REF_DYNAMIC_SELECTOR`: the selector at
+ *  `selectorPath` decides the use of the reference at `slotPath`. */
+export function dynamicSelectorMessage(selectorPath: string, slotPath: string): string {
+  return (
+    `The mode selector at '${selectorPath}' is a CEL expression, so which 'use' holds ` +
+    `for the reference at '${slotPath}' cannot be resolved statically. The selector must ` +
+    `be a literal or take its schema default — a call graph known only at runtime is not ` +
+    `statically analyzable. Write the mode as a literal, or split the wiring into one ` +
+    `resource per mode.`
+  );
 }

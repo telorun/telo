@@ -12,7 +12,7 @@ import {
   type AliasResolver,
   type ModuleScopes,
 } from "./alias-resolver.js";
-import type { CallGraph } from "./call-graph.js";
+import { nodeIdFor, scopedMemberId } from "./node-identity.js";
 import type { ApplicationSourceRecords } from "./child-application.js";
 import { applicationStatusSchema } from "./application-status.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
@@ -159,32 +159,6 @@ export function startupObservedStateReads(
   return reads;
 }
 
-/**
- * The names of every resource some slot can start.
- *
- * One question, one answer: a resource is run-reachable when a control-
- * transferring edge reaches it in the typed reference graph. `call`, `detached`,
- * `trigger.inbound` and `trigger.consumer` all mean control arrives; `schema` and
- * `dependency` mean it never does.
- *
- * This replaced two independent over-approximations that had to agree by
- * coincidence: a field-map scan keeping slots whose *constraint capability*
- * looked runnable, plus an untyped whole-manifest scan for the declared step
- * invoke key at any depth. Both were guesses at the question `use` now answers —
- * and the first was wrong in the direction that rejects valid manifests, since a
- * slot constrained to `Telo.Invocable` can still be dispatched through `run()`.
- */
-export function collectRunReachableNames(graph: CallGraph): Set<string> {
-  // By NAME, not by resolved node: a `with:`-scoped resource is started by its
-  // sequence's `targets:` while never being a top-level node, so resolving first
-  // would report it as unstartable. The graph is passed in, never built here —
-  // one build per analysis, shared with every other graph consumer.
-  const names = new Set<string>();
-  for (const edge of graph.controlEdges()) names.add(edge.toName);
-  return names;
-}
-
-
 /** What a resource name resolves to for CEL purposes. `status` is present only
  *  when the kind declares one; `capability` is the kind's effective capability
  *  (through `extends`); `scoped` marks a resource declared inside an
@@ -245,6 +219,9 @@ export function buildObservedStateIndex(
 export interface ObservedDeclaration {
   /** Its key in {@link buildObservedStateIndex}. */
   key: string;
+  /** The declaration it is, as a call graph's node names it
+   *  ({@link graphDeclarationOf}): what a start of it is matched by. */
+  id: string;
   /** The name a bare read uses; absent for an import's exported instance. */
   name?: string;
   module?: string;
@@ -482,6 +459,7 @@ export function* observedDeclarations(
       for (let outer = scopeMemberOf(root); outer; outer = scopeMemberOf(root)) root = outer.holder;
       yield {
         key: member.address.key,
+        id: scopedMemberId(member.site, kind, name),
         name,
         module,
         site: member.site,
@@ -506,6 +484,7 @@ export function* observedDeclarations(
     if (forwardedFrom === undefined && isForwardedDeclaration(manifest)) continue;
     yield {
       key: forwardedFrom === undefined ? name : forwardedResourceKey(forwardedFrom, name),
+      id: nodeIdFor(manifest),
       name,
       module,
       resource: withChild(
@@ -536,6 +515,7 @@ export function* observedDeclarations(
         const memberName = entry.metadata.name;
         yield {
           key: scopeAddress(scope, memberName).key,
+          id: scopedMemberId(scope, entry.kind, memberName),
           name: memberName,
           module,
           site: scope,
@@ -550,9 +530,20 @@ export function* observedDeclarations(
     }
   }
 
-  for (const [alias, name, kind, module] of importedExports(declarations, aliases)) {
-    yield { key: `${alias}.${name}`, module, resource: analyzed(kind, undefined, module) };
+  for (const [alias, name, instance, module] of importedExports(declarations, aliases)) {
+    yield { key: `${alias}.${name}`, id: nodeIdFor(instance), module, resource: analyzed(instance.kind as string, undefined, module) };
   }
+}
+
+/** The declaration each `<Alias>.<name>` an import makes readable is, by
+ *  that key: what a read of it and a start of it are matched by. */
+export function importedExportDeclarations(
+  declarations: DeclarationRequests,
+  aliases?: { moduleForAlias?(alias: string): string | undefined },
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [alias, name, instance] of importedExports(declarations, aliases)) out.set(`${alias}.${name}`, nodeIdFor(instance));
+  return out;
 }
 
 /**
@@ -568,7 +559,7 @@ export function* observedDeclarations(
 function* importedExports(
   declarations: DeclarationRequests,
   aliases?: { moduleForAlias?(alias: string): string | undefined },
-): Generator<[alias: string, name: string, kind: string, module: string]> {
+): Generator<[alias: string, name: string, instance: ResourceManifest, module: string]> {
   if (!aliases?.moduleForAlias) return;
 
   const declaredByModule = new Map<string, Set<string>>();
@@ -612,7 +603,7 @@ function* importedExports(
     const reached = importPathThrough(m, alias);
     for (const [name, declared] of exported) {
       const instance = ofInstance(declared, reached)[0];
-      if (instance) yield [alias, name, instance.kind as string, targetModule];
+      if (instance) yield [alias, name, instance, targetModule];
     }
   }
 }

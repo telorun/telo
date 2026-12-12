@@ -333,6 +333,7 @@ export class KeyParts {
   private readonly touched = new WeakMap<World, ReadonlySet<ConditionedDeclaration>>();
   /** The parts holding a cut point, with what projecting one needs. */
   private readonly classCuts = new WeakMap<object, HeldCuts>();
+  private readonly cutHolders = new Map<ConditionedDeclaration, boolean>();
 
   constructor(private readonly input: KeyPartsInputs) {
     // A union position for every declaration, and for every forward view after
@@ -340,6 +341,27 @@ export class KeyParts {
     input.union.declarations.forEach((d, i) => this.position.set(d, i));
     input.union.views.forEach((v, i) => this.position.set(v, input.union.declarations.length + i));
     this.definitions = new Set(input.templates?.definitions ?? []);
+  }
+
+  /**
+   * Whether `declaration`, written with no choice, holds a cut point: a slot
+   * only some classes of a varying named shape declare, written once with each
+   * side. Its normalization then differs between configurations, so no key
+   * reads it as one no configuration varies.
+   */
+  holdsCutPoint(declaration: ConditionedDeclaration): boolean {
+    let known = this.cutHolders.get(declaration);
+    if (known !== undefined) return known;
+    const { varying, defs, aliases, aliasesByModule, union } = this.input;
+    if (!varying || this.definitions.has(declaration.manifest)) known = false;
+    else {
+      const normalized = defs.withConditionedReach(varying, () =>
+        normalizeInlineResourcesOverClasses([declaration.manifest], defs, aliases, aliasesByModule, undefined, classCutsOf(union.space)),
+      );
+      known = normalized.cuts.length > 0 || normalized.presence.size > 0;
+    }
+    this.cutHolders.set(declaration, known);
+    return known;
   }
 
   /** Whether `declaration` is present at `witness`. */
@@ -503,6 +525,8 @@ export class KeyParts {
    * takes there. Interned like a part, by each region's written and projected
    * places and its stand-ins too. The first root is the part's own place;
    * with no root, the part holds the declaration's `kind` and `metadata` alone.
+   * With `address`, the way to each root is its address only: nothing beside
+   * it is held, and its objects are counted as none of the part's nodes.
    */
   regionsAt(
     declaration: ConditionedDeclaration,
@@ -510,6 +534,7 @@ export class KeyParts {
     witness: World,
     carved: readonly (readonly (string | number)[])[] = [],
     standIn: (carve: readonly (string | number)[]) => unknown = () => CARVED_PLACE,
+    address = false,
   ): RegionPart {
     const { union, defs, aliases, aliasesByModule } = this.input;
     const definition = this.definitions.has(declaration.manifest) ? declaration.manifest : undefined;
@@ -552,9 +577,9 @@ export class KeyParts {
     regions.push(...memberRegions);
     const identity = { kind: declaration.manifest.kind, metadata: declaration.manifest.metadata };
     const mappings = regionMappings(this.rootMappingsOf(declaration, witness), regions);
-    const skeleton = regionSkeleton(identity, regions);
-    const key = `${template ? this.projectionIdOf(template) : ""}\0${stableJson([
-      regions.map((r) => [r.place.at, r.place.written, r.content, [...r.place.enclosing]]),
+    const skeleton = regionSkeleton(identity, address ? regions.map((r) => ({ ...r, place: { ...r.place, enclosing: undefined } })) : regions);
+    const key = `${template ? this.projectionIdOf(template) : ""}\0${address ? "address" : ""}\0${stableJson([
+      regions.map((r) => [r.place.at, r.place.written, r.content, address ? [] : [...r.place.enclosing]]),
       mappings,
     ])}`;
     let byContent = this.regions.get(declaration);
@@ -564,7 +589,7 @@ export class KeyParts {
       if (part.lookups.every((lookup) => sameOutcome(lookup.outcome, this.outcomeAt(lookup, witness)))) return this.projectedAt(part, witness);
     }
     const root = this.position.get(declaration)!;
-    const nodes = countNodes(skeleton);
+    const nodes = address ? regions.reduce((n, r) => n + countNodes(r.content), countNodes(identity)) : countNodes(skeleton);
     const lookups: Lookup[] = [];
     const normalized = this.normalizeOverClasses(witness, lookups, [skeleton], (owner, entry, keys) =>
       template && definition && templateKeyOf(owner) === templateKeyOf(definition)

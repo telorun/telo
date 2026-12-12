@@ -363,7 +363,12 @@ export function injectedNeedDeclarations(
       source: meta?.source ?? "",
       sourceLine: meta?.sourceLine ?? 0,
       [INJECTED]: true,
-      [INJECTED_NEED]: { optional: need.optional },
+      [INJECTED_NEED]: {
+        optional: need.optional,
+        ...(need.version !== undefined ? { version: need.version } : {}),
+        ...(need.features !== undefined ? { features: need.features } : {}),
+        ...(need.parameters !== undefined ? { parameters: need.parameters } : {}),
+      },
     },
   })) as unknown as ResourceManifest[];
 }
@@ -372,7 +377,9 @@ export function injectedNeedDeclarations(
  *  manifest is not one. */
 export function injectedNeedOf(
   manifest: ResourceManifest | undefined,
-): { optional: boolean } | undefined {
+): { optional: boolean; version?: unknown; features?: unknown; parameters?: unknown } | undefined {
   const marker = (manifest?.metadata as Record<string, unknown> | undefined)?.[INJECTED_NEED];
-  return marker && typeof marker === "object" ? (marker as { optional: boolean }) : undefined;
+  return marker && typeof marker === "object"
+    ? (marker as { optional: boolean; version?: unknown; features?: unknown; parameters?: unknown })
+    : undefined;
 }

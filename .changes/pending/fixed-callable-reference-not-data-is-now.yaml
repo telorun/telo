@@ -1,0 +1,6 @@
+units:
+  analyzer: Fixed
+body: "`CALLABLE_REFERENCE_NOT_DATA` is now reported for a native function in a template
+  body that holds a choice or a repeat, labelled by the choice over the template's own
+  fields that takes it, as the kernel refuses that function when the template creates
+  it."

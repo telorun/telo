@@ -38,6 +38,7 @@ import { reportKeyCost } from "./cel-site-judgements.js";
 import {
   buildCallGraph,
   edgeParityLine,
+  selectorKeysOf,
   nodeIdFor,
   type CallGraphEdge,
   type ResourceGraphNode,
@@ -64,7 +65,8 @@ import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-con
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { readOrigin } from "./rewrite-synthetic-origins.js";
-import { scopeSiteKey, type ScopeSite } from "./scope-address.js";
+import { scopedMemberId } from "./node-identity.js";
+import type { ScopeSite } from "./scope-address.js";
 import { addressOf, importPathOf, referenceLookup, type ReferenceName } from "./scoped-name-resolver.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { parseKeys, pathText } from "./template-expansion.js";
@@ -72,11 +74,13 @@ import { patternKey } from "./reference-reach.js";
 import { placeByUnionKeysBy } from "./region-part.js";
 import { isAtOrAbove } from "./relation-sites.js";
 import type { ConditionedReachSite } from "./reference-reach.js";
-import { APP_DOMAIN, lifetimeDomains, reExportedOwner } from "./call-graph.js";
-import { canonicalKindOf, kindIsA } from "./co-referrer-slot.js";
+import { APP_DOMAIN, lifetimeDomains, reExportedOwner, type LifetimeDomain } from "./call-graph.js";
+import { kindIsA } from "./co-referrer-slot.js";
+import { coReferrerKindIn } from "./validate-co-referrers.js";
 import { instancesInLoadOrder } from "./co-referrers.js";
 import type { LoopLogic } from "./dependency-graph.js";
 import type { ModuleDocuments } from "./module-documents.js";
+import type { ScopedImportIndex } from "./scoped-import-index.js";
 import { pointerToPath } from "./resource-rule.js";
 import { splitByReads, type WorldReader } from "./world-reader.js";
 
@@ -125,6 +129,8 @@ export interface HeldView extends HeldAt {
   /** Where the place at `keys` stands in document order, as {@link
    *  HeldGraphEdge.rank} orders. */
   orderOf(keys: Keys): number[];
+  /** Where the place at `keys`, one of this view's own, holds. */
+  heldAt(keys: Keys): HeldAt;
 }
 
 /** A CUT POINT of a declaration: a reference site some configuration's
@@ -270,6 +276,9 @@ export interface HeldGraphEdge extends HeldAt {
   readonly declaration: ConditionedDeclaration;
   /** The place of its site in the declaration. */
   readonly keys: Keys;
+  /** The owner as the view holding the edge reads it — what `edge.path` is a
+   *  path of; absent for an edge no view reads (a template dispatch). */
+  readonly reading?: ResourceManifest;
   readonly target: TargetRequest;
   /** Its place among the edges its owner holds, in the order a run adds them. */
   readonly rank: readonly number[];
@@ -307,6 +316,22 @@ export interface ConditionedCallGraphInputs {
   /** While dependency parity is observed: the configurations the graph's
    *  parity lines are emitted over. */
   readonly parity?: Condition;
+  /** Every scoped `Telo.Import` the union writes, with where it is present:
+   *  what a scoped import's instance lives as long as. */
+  readonly scopedImports?: () => ScopedImportIndex;
+}
+
+/** What the lifetime of a node is read from. */
+interface LifetimeInputs {
+  readonly libraries: readonly ModuleDocuments[] | undefined;
+  readonly scopedImports: (() => ScopedImportIndex) | undefined;
+}
+
+/** The lifetime domain a node lives in — a scoped `Telo.Import`'s instance —
+ *  and where it holds: where that import is present, any one of its readings. */
+export interface HeldLifetime {
+  readonly domain: LifetimeDomain;
+  readonly readings: readonly HeldAt[];
 }
 
 /** A graph's edge and incoming parity lines where `condition` holds. */
@@ -341,10 +366,6 @@ interface Chain {
 
 const ABSENT = Symbol("absent");
 
-/** The id of a scope member over every configuration: its scope and itself. */
-export function scopedMemberId(site: ScopeSite, kind: string, name: string): string {
-  return `scoped\0${scopeSiteKey(site)}\0${kind}\0${name}`;
-}
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
@@ -498,6 +519,7 @@ export class ConditionedCallGraph {
     edges: HeldGraphEdge[],
     views: HeldView[],
     parityOver?: Condition,
+    private readonly lifetimeInputs: LifetimeInputs = { libraries: undefined, scopedImports: undefined },
   ) {
     this.nodes = nodes;
     this.edges = edges;
@@ -553,7 +575,83 @@ export class ConditionedCallGraph {
    *  no parity read. */
   withEdges(added: readonly HeldGraphEdge[]): ConditionedCallGraph {
     if (added.length === 0) return this;
-    return new ConditionedCallGraph(this.union, this.names, this.scope, [...this.nodes], [...this.edges, ...added], [...this.views]);
+    return new ConditionedCallGraph(
+      this.union,
+      this.names,
+      this.scope,
+      [...this.nodes],
+      [...this.edges, ...added],
+      [...this.views],
+      undefined,
+      this.lifetimeInputs,
+    );
+  }
+
+  /** The declaration node `id` stands for: a re-exported copy's owner, or `id`
+   *  itself — what every edge reaching either reaches. */
+  declarationOf(id: string): string {
+    return this.ownerOf(id)!;
+  }
+
+  /** The keys of the case map's selector deciding `edge`'s use, where one does. */
+  selectorOf(edge: HeldGraphEdge): Keys | undefined {
+    const pointer = edge.edge.useBy;
+    return pointer === undefined ? undefined : selectorKeysOf(edge.keys, pointer);
+  }
+
+  private lifetimes: Map<string, HeldLifetime | undefined> | undefined;
+  private domains: ReturnType<typeof lifetimeDomains> | undefined;
+
+  /**
+   * The lifetime domains of the module-scope resource nodes, over the
+   * instance tree every configuration's: each scoped import an option writes
+   * reaches an instance of its own, so two options importing different
+   * libraries at one place are two domains.
+   */
+  lifetimeDomains(): ReturnType<typeof lifetimeDomains> {
+    if (!this.domains) {
+      const nodes = new Map<string, ResourceGraphNode>();
+      for (const held of this.resourceNodes()) nodes.set(held.id, { ...(held.node as ResourceGraphNode), id: held.id });
+      this.domains = lifetimeDomains(
+        this.union.declarations.map((d) => everyOptionWritten(d.manifest) as ResourceManifest),
+        nodes,
+        this.lifetimeInputs.libraries,
+      );
+    }
+    return this.domains;
+  }
+
+  /**
+   * The lifetime domain resource node `id` lives in — the instance a scoped
+   * `Telo.Import` reaches, and the isolated ones beneath it — held where that
+   * import is present, read off the presence of the members reaching that
+   * instance's library; undefined for a node the application holds for its
+   * whole life.
+   */
+  lifetimeOf(id: string): HeldLifetime | undefined {
+    if (!this.lifetimes) {
+      const domains = this.lifetimeDomains();
+      const index = this.lifetimeInputs.scopedImports?.();
+      const lifetimes = new Map<string, HeldLifetime | undefined>();
+      for (const held of this.resourceNodes()) {
+        const found = domains.domainsOf(held.id);
+        if (found.length === 0) continue;
+        const readings: HeldAt[] = [];
+        for (const domain of found) {
+          for (const byAlias of index?.values() ?? []) {
+            for (const entry of byAlias.get(domain.alias) ?? []) {
+              if (entry.place.holder !== domain.holders[domain.holders.length - 1] || entry.place.field !== domain.field) continue;
+              const source = (entry.member.metadata as { resolvedSource?: unknown } | undefined)?.resolvedSource;
+              if (domain.source !== undefined && source !== domain.source) continue;
+              readings.push({ condition: entry.holding.condition, holdings: [entry.holding] });
+            }
+          }
+        }
+        lifetimes.set(held.id, { domain: found[0]!, readings: readings.length > 0 ? readings : [{ condition: TRUE, holdings: [] }] });
+      }
+      this.lifetimes = lifetimes;
+    }
+    return this.lifetimes.get(id);
   }
 
   /** The module-scope resource nodes, in the order a run's graph lists them. */
@@ -1104,10 +1202,11 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
   }
   const scope = { defs, aliases, aliasesByModule, ...(varying ? { varying } : {}) };
   const ranked = ordered(edges, sequences);
-  const read = new ConditionedCallGraph(union, names, scope, nodes, ranked, views);
-  const coReferrers = coReferrerEdges(read, union, scope, inputs.libraries);
+  const lifetimes: LifetimeInputs = { libraries: inputs.libraries, scopedImports: inputs.scopedImports };
+  const read = new ConditionedCallGraph(union, names, scope, nodes, ranked, views, undefined, lifetimes);
+  const coReferrers = coReferrerEdges(read, scope);
   if (coReferrers.length === 0 && inputs.parity === undefined) return read;
-  return new ConditionedCallGraph(union, names, scope, nodes, [...ranked, ...coReferrers], views, inputs.parity);
+  return new ConditionedCallGraph(union, names, scope, nodes, [...ranked, ...coReferrers], views, inputs.parity, lifetimes);
 
   function readDeclaration(declaration: ConditionedDeclaration): void {
     const root = declaration.manifest;
@@ -1166,7 +1265,7 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
     };
     const orderOf = (keys: Keys) => documentOrder(root, keys, taken);
     if (root.kind === "Telo.Import") {
-      views.push({ declaration, manifests: [{ manifest: view, id: rootId, keys: [] }], home, orderOf, condition, holdings });
+      views.push({ declaration, manifests: [{ manifest: view, id: rootId, keys: [] }], home, orderOf, heldAt: () => ({ condition, holdings }), condition, holdings });
       return;
     }
     /** The choices on the way to a case map's selector of the edge at `keys`,
@@ -1175,12 +1274,8 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       const through: Alternatives[] = [];
       const last = keys[keys.length - 1];
       if (typeof last !== "string" || !pointer.startsWith("/")) return { through };
-      const segments = pointer
-        .slice(1)
-        .split("/")
-        .map((segment) => segment.replace(/~1/g, "/").replace(/~0/g, "~"));
       let node: unknown = root;
-      for (const key of [...keys.slice(0, -1), ...segments, undefined]) {
+      for (const key of [...selectorKeysOf(keys, pointer), undefined]) {
         while (isAlternatives(node)) {
           const index = taken.get(node);
           if (index === undefined) return { through, untaken: node };
@@ -1341,6 +1436,7 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
       }),
       home: homeHere,
       orderOf,
+      heldAt: heldHere,
       ...(inner ? heldHere(inner.keys) : { condition, holdings }),
     });
     for (const node of graph.nodes.values()) {
@@ -1448,6 +1544,7 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
         owner: owner.id,
         declaration,
         keys,
+        reading: owner.manifest,
         ...heldHere(keys),
         target: targetRequest(edge, owner.manifest, module, isForwardedDeclaration(root), byName, unionIdOf, graph.nodes, writers),
         rank: [category, patternRank(owner.manifest, edge), ...orderOf(keys), position],
@@ -1535,31 +1632,15 @@ export function conditionedCallGraph(inputs: ConditionedCallGraphInputs): Condit
  */
 function coReferrerEdges(
   graph: ConditionedCallGraph,
-  union: ConditionedExpansion,
   scope: Pick<ConditionedCallGraphInputs, "defs" | "aliases" | "aliasesByModule">,
-  libraries: readonly ModuleDocuments[] | undefined,
 ): HeldGraphEdge[] {
   const calling = graph.edges.filter((edge) => edge.edge.callsCoReferrers);
   if (calling.length === 0) return [];
   const { defs, aliases, aliasesByModule } = scope;
-  const resources = graph.resourceNodes();
-  const nodes = new Map<string, ResourceGraphNode>();
-  for (const held of resources) nodes.set(held.id, { ...(held.node as ResourceGraphNode), id: held.id });
-  const domains = lifetimeDomains(
-    union.declarations.map((d) => d.manifest),
-    nodes,
-    libraries,
-  );
+  const domains = graph.lifetimeDomains();
   const kinds = new Map<string, string | undefined>();
   const kindOf = (node: ResourceGraphNode): string | undefined => {
-    if (!kinds.has(node.id)) {
-      const kind = node.manifest.kind as string;
-      const canonical = defs.resolve(kind)
-        ? kind
-        : moduleAliasScope(node.manifest.metadata, aliases, aliasesByModule)?.resolveKind(kind);
-      const definition = canonical ? defs.resolve(canonical) : undefined;
-      kinds.set(node.id, definition ? canonicalKindOf(definition) : undefined);
-    }
+    if (!kinds.has(node.id)) kinds.set(node.id, coReferrerKindIn(defs, aliases, aliasesByModule, node.manifest));
     return kinds.get(node.id);
   };
   const out: HeldGraphEdge[] = [];
@@ -1693,4 +1774,21 @@ function valueAt(root: unknown, keys: Keys): unknown {
     node = (node as Record<string | number, unknown>)[key];
   }
   return node;
+}
+
+/** `value` with each choice written as an array of every option it may take:
+ *  what a reader of the declarations every configuration writes walks. */
+function everyOptionWritten(value: unknown): unknown {
+  if (isAlternatives(value)) return value.options.filter((option) => option.present).map((option) => everyOptionWritten(option.value));
+  if (Array.isArray(value)) {
+    const items = value.map(everyOptionWritten);
+    return items.some((item, i) => item !== value[i]) ? items : value;
+  }
+  if (!isPlainObject(value)) return value;
+  let copy: Record<string, unknown> | undefined;
+  for (const [key, member] of Object.entries(value)) {
+    const read = everyOptionWritten(member);
+    if (read !== member) (copy ??= { ...value })[key] = read;
+  }
+  return copy ?? value;
 }

@@ -1,0 +1,49 @@
+# Root `targets:` items and a `Telo.Target`'s items chosen by `!if` and
+# `!switch`, mixing bare references, `{ ref, when }` entries and an inline
+# invoke step: every start each configuration takes, and only those.
+kind: Telo.Application
+metadata: { name: TargetChoiceGuardedCases }
+variables:
+  mode: { env: MODE, type: string, enum: [a, b, c], default: a }
+  flag1: { env: FLAG1, type: boolean, default: false }
+targets:
+  - !if
+    if: !cel "variables.flag1"
+    then: !ref t
+    else: { ref: !ref t, when: !cel "true" }
+  - !switch
+    switch: !cel "variables.mode"
+    cases:
+      a: !ref job
+      b: { ref: !ref job, when: !cel "true" }
+      c: { name: s, invoke: !ref inv }
+  - !ref job
+  - !if
+    if: !cel "variables.flag1"
+    then: !ref job2
+    else: !ref t
+---
+kind: Telo.Target
+metadata: { name: t }
+targets:
+  - !switch
+    switch: !cel "variables.mode"
+    cases:
+      a: { ref: !ref job, when: !cel "true" }
+      b: !ref job
+      c: !ref job2
+  - !ref job2
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - { name: say, invoke: { kind: Telo.Value, value: 1 } }
+---
+kind: Telo.Sequence
+metadata: { name: job2 }
+steps:
+  - { name: say, invoke: { kind: Telo.Value, value: 1 } }
+---
+kind: Telo.Value
+metadata: { name: inv }
+value: 1

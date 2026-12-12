@@ -1,0 +1,10 @@
+# A shared library owning a topic: one instance, for the whole application.
+kind: Telo.Library
+metadata: { name: CoReferrerSharedTopic }
+lifecycle: shared
+imports: { Co: ../../../calls-co-referrers/kinds }
+exports: { resources: [Joined] }
+---
+kind: Co.Topic
+metadata: { name: Joined }
+schema: { type: object }

@@ -244,6 +244,9 @@ export interface ConditionedView extends ConditionedDeclaration {
   /** The dispatch slots (`invoke` / `run` / `provide`) of its upstream's runner
    *  that forward into this entry. */
   readonly dispatchedBy?: readonly string[];
+  /** Where its upstream's runner dispatches this entry — `invoke` / `run` /
+   *  `provide` / `mount` and each `targets[i]` naming it — read by the start walk. */
+  readonly dispatchPaths?: readonly string[];
 }
 
 /** What a view holds of its body entry as written. */

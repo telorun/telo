@@ -71,6 +71,8 @@ targets:
   - !ref templateInitModedLiteral
   - !ref templateInitModedUnknown
   - !ref templateInitModedOpen
+  - !ref templateInitModedTwice
+  - !ref templateInitBindingChoice
   - !ref familyMemberUnproven
   - !ref familyMemberUnprovenAtRuntime
   - !ref familyEmitPartial
@@ -2695,6 +2697,24 @@ expect:
   errors:
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Telo.Definition/ModuleHeld: the Kinds.Peek (CallableDataKinds.Peek) entry 'peekModule': holds 'table' at 'target' as data, but 'table' is a resource of the module defining the template, which an entry of the template's body does not reach: declare it in the body's `resources:`, or hand it in through a bare `self.<field>`." }
     - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Telo.Definition/LateHeld: the Kinds.Peek (CallableDataKinds.Peek) entry 'peekLate': holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation." }
+  runFails: "Kinds.Peek (CallableDataKinds.Peek)/peekLate: holds 'late' at 'target' as data, but it holds `!cel` at 'greeting'"
+---
+# A body holding the function only where a choice over the template's own
+# fields takes it is judged unit by unit, the finding labelled by the choice…
+kind: Assert.Manifest
+metadata: { name: callableDataTemplateLifted }
+source: ./__fixtures__/check-run-agreement/callable-data/template-lifted/telo.yaml
+expect:
+  errors:
+    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Telo.Definition/LateHeld: the Kinds.Peek (CallableDataKinds.Peek) entry 'peekLate': holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when self.peek is true)" }
+---
+# …and refused by the kernel as the template creates the function the choice takes.
+kind: Assert.Manifest
+metadata: { name: callableDataTemplateLiftedAtRuntime }
+source: ./__fixtures__/check-run-agreement/callable-data/template-lifted-app/telo.yaml
+expect:
+  errors:
+    - { code: CALLABLE_REFERENCE_NOT_DATA, message: "Telo.Definition/LateHeld: the Kinds.Peek (CallableDataKinds.Peek) entry 'peekLate': holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when self.peek is true)" }
   runFails: "Kinds.Peek (CallableDataKinds.Peek)/peekLate: holds 'late' at 'target' as data, but it holds `!cel` at 'greeting'"
 ---
 # A consumer forwarding a resource that is not data into a body's function is
@@ -8711,6 +8731,27 @@ expect:
       message: "Import 'Dep' binds a value a choice of the library decides on before boot, but 'variables.mode' is not declared 'enum'"
   runFails: "[BRANCH_UNDECIDABLE] Import 'Dep' binds"
 ---
+# The library imported twice: the second import's instance reaches the bad
+# combination, and the run fails at that import.
+# Pins the run half; the configuration expectation consumer-library-twice pins the check half.
+kind: Assert.Manifest
+metadata: { name: templateInitModedTwice }
+source: ./__fixtures__/check-run-agreement/template-init/consumer/moded-twice.yaml
+expect:
+  errors:
+    - { code: TEMPLATE_TARGET_UNKNOWN, message: "Lib.Moded (TemplateInitModed.Moded)/moded: the template of TemplateInitModed.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: (none). (when variables.mode is b)" }
+  runFails: "[TEMPLATE_TARGET_UNKNOWN] Imported library 'TemplateInitModedDependent', reached through import 'B'"
+---
+# A binding written behind a choice of literals is read per option: the option
+# holding an integer-like key is refused at the import, and the run fails.
+kind: Assert.Manifest
+metadata: { name: templateInitBindingChoice }
+source: ./__fixtures__/check-run-agreement/template-init/consumer/binding-choice.yaml
+expect:
+  errors:
+    - { code: REPEAT_NUMERIC_KEY, message: "Imported library 'ConsumerLibraryBinding', reached through import 'Dep': Lib.Moded (ConsumerExpansionLib.Moded)/moded: '2024' is an integer-like key of a map the template of ConsumerExpansionLib.Moded repeats over. Such keys are ordered numerically, not as written, so the order the repeat emits in would not be the one written here. Give it a key that is not an integer. (when variables.flag1 is true)" }
+  runFails: "[REPEAT_NUMERIC_KEY] Imported library 'ConsumerLibraryBinding', reached through import 'Dep'"
+---
 # A family member named by a binding that iterates another source is refused at
 # the declaring library…
 kind: Assert.Manifest
@@ -9468,6 +9509,14 @@ source: ./__fixtures__/check-run-agreement/scope-opening-inputs/run-refuses-empt
 expect:
   errors: [{ code: CONTRACT_INPUTS_AT_RUN_SITE, message: "its contract refuses `{}`" }]
   runFails: "[CONTRACT_INPUTS_AT_RUN_SITE] Telo.Application/ScopeInputsRunRefusesEmpty: 'greet' is wired at 'targets[0]'"
+---
+# The same refusal for a contract a kind names by `$ref`.
+kind: Assert.Manifest
+metadata: { name: scopeInputsRunRefusesEmptyNamed }
+source: ./__fixtures__/check-run-agreement/scope-opening-inputs/run-refuses-empty-named.yaml
+expect:
+  errors: [{ code: CONTRACT_INPUTS_AT_RUN_SITE, message: "its contract refuses `{}`" }]
+  runFails: "[CONTRACT_INPUTS_AT_RUN_SITE] Telo.Application/ScopeInputsRunRefusesEmptyNamed: 'greet' is wired at 'targets[0]'"
 ---
 # A library's non-exported resource missing a required field of its kind. The
 # library's own check refuses it; a consumer importing it by path reports the

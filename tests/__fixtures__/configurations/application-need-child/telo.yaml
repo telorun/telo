@@ -1,0 +1,5 @@
+# A child application needing a single-writer durable directory.
+kind: Telo.Application
+metadata: { name: Child }
+needs:
+  state: { kind: Telo.DurableDirectory, parameters: { access: single-writer } }

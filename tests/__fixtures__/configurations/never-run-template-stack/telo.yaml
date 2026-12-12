@@ -1,0 +1,31 @@
+# A library whose templated service starts, through a runner its body's
+# `targets:` names, the job the library exports.
+kind: Telo.Library
+metadata: { name: NeverRunTemplateStackKinds }
+exports: { kinds: [Stack], resources: [job] }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Telo.Definition
+metadata: { name: Runner }
+capability: Telo.Service
+schema:
+  type: object
+  properties: { start: { x-telo-ref: { kind: [Telo.Runnable, Telo.Service], use: call } } }
+---
+kind: Self.Job
+metadata: { name: job }
+---
+kind: Telo.Definition
+metadata: { name: Stack }
+capability: Telo.Service
+schema: { type: object }
+resources:
+  - kind: Self.Runner
+    metadata: { name: starter }
+    start: !ref job
+targets: [!ref starter]

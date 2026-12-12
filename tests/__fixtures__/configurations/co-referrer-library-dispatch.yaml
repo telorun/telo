@@ -1,0 +1,15 @@
+# A listener on a topic a library re-exports, declared under a choice: the
+# library's own announce dispatches it, so it is called wherever it is declared.
+kind: Telo.Application
+metadata: { name: CoReferrerLibraryDispatch }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Co: ../calls-co-referrers/kinds, Lib: ./co-referrer-library-dispatch }
+---
+kind: Telo.Sequence
+metadata: { name: handle }
+steps: []
+---
+!if
+metadata: { name: onJoined }
+if: !cel "variables.flag1"
+then: { kind: Co.Listener, topic: !ref Lib.Joined, invoke: !ref handle }

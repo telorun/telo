@@ -1,11 +1,12 @@
 import { nearestName } from "./nearest-name.js";
-import { MANIFEST_READING, ScopedNameResolver } from "./scoped-name-resolver.js";
 import { isCelEnvironmentDoc } from "./cel-environment-document.js";
 import { isKindDocument } from "./kind-declaration.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { parseExportEntry } from "./flatten-for-analyzer.js";
+import { BOOLEAN_LOGIC, type LoopLogic } from "./dependency-graph.js";
+import { moduleImports, ROOT_MODULE_KEY } from "./module-imports.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 
 const SOURCE = "telo-analyzer";
@@ -33,15 +34,40 @@ const SOURCE = "telo-analyzer";
  * Runs on the library as an ENTRY — a consumer's flattened analysis drops the
  * library doc, and the list is not the consumer's to fix. Browser-safe.
  */
-export function validateExports(
-  manifests: ResourceManifest[],
-  registry: DefinitionRegistry,
-  aliases: AliasResolver,
-  rootModules: ReadonlySet<string>,
-): AnalysisDiagnostic[] {
-  const out: AnalysisDiagnostic[] = [];
+/** A declaration of the analysis, held where it is present. */
+export interface HeldExportDeclaration<T> {
+  readonly manifest: ResourceManifest;
+  readonly held: T;
+}
 
-  for (const lib of manifests) {
+/** One entry of an export list: where it holds a finding, and what it says
+ *  where `present` decides which declarations are there. */
+export interface ExportEntryFinding<T> {
+  readonly held: T;
+  render(present: (held: T) => boolean): AnalysisDiagnostic[];
+}
+
+export interface ExportFindingInputs<T> {
+  readonly logic: LoopLogic<T>;
+  readonly declarations: readonly HeldExportDeclaration<T>[];
+  readonly registry: DefinitionRegistry;
+  readonly aliases: AliasResolver;
+  readonly rootModules: ReadonlySet<string>;
+}
+
+/**
+ * Every entry of every entry-module library's export lists, as findings held
+ * where the entry names nothing: a bare name where no declaration of it is
+ * present, an `Alias.Name` entry wherever the library is.
+ */
+export function exportFindings<T>(inputs: ExportFindingInputs<T>): ExportEntryFinding<T>[] {
+  const { logic, registry, aliases, rootModules } = inputs;
+  const out: ExportEntryFinding<T>[] = [];
+  const heldOf = new Map(inputs.declarations.map((d) => [d.manifest, d.held]));
+  const imports = moduleImports(inputs.declarations.map((d) => d.manifest));
+  const anyOf = (held: readonly T[]): T => held.reduce((a, b) => logic.or(a, b), logic.FALSE);
+
+  for (const { manifest: lib, held: libHeld } of inputs.declarations) {
     if (lib.kind !== "Telo.Library") continue;
     const moduleName = lib.metadata?.name as string | undefined;
     if (!moduleName || !rootModules.has(moduleName)) continue;
@@ -54,149 +80,190 @@ export function validateExports(
       const mod = (m.metadata as { module?: string } | undefined)?.module;
       return mod === undefined || mod === moduleName;
     };
-    const declaredKinds = new Set<string>();
-    const instances = new Set<string>();
-    const declarations: ResourceManifest[] = [];
-    const environments = new Set<string>();
-    const importAliases = new Map<string, string | undefined>();
-    const forwardedByModule = new Map<string, Set<string>>();
-    for (const m of manifests) {
+    // What the library declares, each name where it is declared.
+    type Named = { readonly name: string; readonly held: T };
+    const kinds: Named[] = [];
+    const instances: Named[] = [];
+    const environments: Named[] = [];
+    const forwarded: { readonly module: string; readonly name: string; readonly held: T }[] = [];
+    const importAliases: { readonly alias: string; readonly target: string | undefined; readonly held: T }[] = [];
+    for (const { manifest: m, held } of inputs.declarations) {
       const name = m.metadata?.name;
       if (typeof name !== "string") continue;
-      const meta = m.metadata as {
-        module?: string;
-        forwardedExport?: boolean;
-        resolvedModuleName?: string;
-      };
+      const meta = m.metadata as { module?: string; forwardedExport?: boolean };
       if (meta.forwardedExport && meta.module) {
-        let set = forwardedByModule.get(meta.module);
-        if (!set) forwardedByModule.set(meta.module, (set = new Set()));
-        set.add(name);
+        forwarded.push({ module: meta.module, name, held });
         continue;
       }
       if (!own(m)) continue;
-      if (isCelEnvironmentDoc(m)) environments.add(name);
-      else if (isKindDocument(m)) {
-        declaredKinds.add(name);
-      }
-      else if (m.kind === "Telo.Import") importAliases.set(name, meta.resolvedModuleName);
-      else if (m.kind !== "Telo.Library" && m.kind !== "Telo.Application") {
-        instances.add(name);
-        declarations.push(m);
+      if (isCelEnvironmentDoc(m)) environments.push({ name, held });
+      else if (isKindDocument(m)) kinds.push({ name, held });
+      else if (m.kind !== "Telo.Import" && m.kind !== "Telo.Library" && m.kind !== "Telo.Application") {
+        instances.push({ name, held });
       }
     }
-    // An export names a module-level declaration: it is read with no scope, so
-    // a scope member of the same name is never what it exports.
-    const names = new ScopedNameResolver(declarations, MANIFEST_READING);
-
-    const report = (code: string, path: string, message: string, fix?: string) =>
-      out.push({
-        severity: DiagnosticSeverity.Error,
-        code,
-        source: SOURCE,
-        message: `Telo.Library/${moduleName}: ${message}`,
-        data: { resource, filePath, path, ...(fix ? { fix: { replacement: fix } } : {}) },
+    for (const { alias, manifest, module } of imports) {
+      if (manifest.kind !== "Telo.Import" || (module !== ROOT_MODULE_KEY && module !== moduleName)) continue;
+      importAliases.push({
+        alias,
+        target: (manifest.metadata as { resolvedModuleName?: string } | undefined)?.resolvedModuleName,
+        held: heldOf.get(manifest) ?? logic.TRUE,
       });
+    }
+    const where = (list: readonly Named[], name: string): T => anyOf(list.filter((each) => each.name === name).map((each) => each.held));
+    const namesIn = (list: readonly Named[], present: (held: T) => boolean): string[] => [
+      ...new Set(list.filter((each) => present(each.held)).map((each) => each.name)),
+    ];
 
-    const kinds = exports.kinds;
-    if (Array.isArray(kinds)) {
-      kinds.forEach((entry, i) => {
+    const report = (code: string, path: string, message: string, fix?: string): AnalysisDiagnostic => ({
+      severity: DiagnosticSeverity.Error,
+      code,
+      source: SOURCE,
+      message: `Telo.Library/${moduleName}: ${message}`,
+      data: { resource, filePath, path, ...(fix ? { fix: { replacement: fix } } : {}) },
+    });
+
+    const kindEntries = exports.kinds;
+    if (Array.isArray(kindEntries)) {
+      kindEntries.forEach((entry, i) => {
         if (typeof entry !== "string") return;
         const path = `exports.kinds[${i}]`;
         const { alias, name } = parseExportEntry(entry);
-        if (alias) {
-          if (!importAliases.has(alias)) {
-            report(
-              "EXPORT_KIND_UNKNOWN",
-              path,
-              `'exports.kinds: ${entry}' re-exports through '${alias}', which is not an import ` +
-                `of this library. Imports: ${[...importAliases.keys()].join(", ") || "(none)"}.`,
-            );
-            return;
-          }
-          const canonical = aliases.resolveKind(entry);
-          if (canonical && !registry.resolve(canonical)) {
-            report(
-              "EXPORT_KIND_UNKNOWN",
-              path,
-              `'exports.kinds: ${entry}' names no kind '${name}' exported by '${alias}'.`,
-            );
-          }
-          return;
-        }
-        if (declaredKinds.has(name)) return;
-        // The natural first attempt at a re-export: the imported kind's bare
-        // suffix. It resolves as a kind — just not as one this library owns.
-        const viaImport = [...importAliases.keys()].find((a) => {
-          const canonical = aliases.resolveKind(`${a}.${name}`);
-          return canonical !== undefined && registry.resolve(canonical) !== undefined;
+        out.push({
+          held: alias ? libHeld : logic.and(libHeld, logic.not(where(kinds, name))),
+          render: (present) => {
+            if (!present(libHeld)) return [];
+            const aliasNames = namesIn(importAliases.map((a) => ({ name: a.alias, held: a.held })), present);
+            if (alias) {
+              if (!aliasNames.includes(alias)) {
+                return [
+                  report(
+                    "EXPORT_KIND_UNKNOWN",
+                    path,
+                    `'exports.kinds: ${entry}' re-exports through '${alias}', which is not an import ` +
+                      `of this library. Imports: ${aliasNames.join(", ") || "(none)"}.`,
+                  ),
+                ];
+              }
+              const canonical = aliases.resolveKind(entry);
+              if (canonical && !registry.resolve(canonical)) {
+                return [report("EXPORT_KIND_UNKNOWN", path, `'exports.kinds: ${entry}' names no kind '${name}' exported by '${alias}'.`)];
+              }
+              return [];
+            }
+            const declaredKinds = namesIn(kinds, present);
+            if (declaredKinds.includes(name)) return [];
+            // The natural first attempt at a re-export: the imported kind's bare
+            // suffix. It resolves as a kind — just not as one this library owns.
+            const viaImport = aliasNames.find((a) => {
+              const canonical = aliases.resolveKind(`${a}.${name}`);
+              return canonical !== undefined && registry.resolve(canonical) !== undefined;
+            });
+            if (viaImport) {
+              return [
+                report(
+                  "EXPORT_KIND_UNKNOWN",
+                  path,
+                  `'exports.kinds: ${name}' is not a kind this library declares — it is ` +
+                    `'${viaImport}.${name}', an imported kind. Re-export it as '${viaImport}.${name}', ` +
+                    `or declare a local kind that extends it.`,
+                  `${viaImport}.${name}`,
+                ),
+              ];
+            }
+            const suggestion = nearestName(name, declaredKinds);
+            return [
+              report(
+                "EXPORT_KIND_UNKNOWN",
+                path,
+                `'exports.kinds: ${name}' names no Telo.Definition or Telo.Abstract of this library ` +
+                  `(nor a Telo.NeedType). ` +
+                  `Declared: ${declaredKinds.join(", ") || "(none)"}.` +
+                  (suggestion ? ` Did you mean '${suggestion}'?` : ""),
+                suggestion,
+              ),
+            ];
+          },
         });
-        if (viaImport) {
-          report(
-            "EXPORT_KIND_UNKNOWN",
-            path,
-            `'exports.kinds: ${name}' is not a kind this library declares — it is ` +
-              `'${viaImport}.${name}', an imported kind. Re-export it as '${viaImport}.${name}', ` +
-              `or declare a local kind that extends it.`,
-            `${viaImport}.${name}`,
-          );
-          return;
-        }
-        const suggestion = nearestName(name, [...declaredKinds]);
-        report(
-          "EXPORT_KIND_UNKNOWN",
-          path,
-          `'exports.kinds: ${name}' names no Telo.Definition or Telo.Abstract of this library ` +
-            `(nor a Telo.NeedType). ` +
-            `Declared: ${[...declaredKinds].join(", ") || "(none)"}.` +
-            (suggestion ? ` Did you mean '${suggestion}'?` : ""),
-          suggestion,
-        );
       });
     }
 
-    const resources = exports.resources;
-    if (Array.isArray(resources)) {
-      resources.forEach((entry, i) => {
+    const resourceEntries = exports.resources;
+    if (Array.isArray(resourceEntries)) {
+      resourceEntries.forEach((entry, i) => {
         if (typeof entry !== "string") return;
         const path = `exports.resources[${i}]`;
         const { alias, name } = parseExportEntry(entry);
-        if (alias) {
-          if (!importAliases.has(alias)) {
-            report(
-              "EXPORT_RESOURCE_UNKNOWN",
-              path,
-              `'exports.resources: ${entry}' re-exports through '${alias}', which is not an ` +
-                `import of this library. Imports: ${[...importAliases.keys()].join(", ") || "(none)"}.`,
-            );
-            return;
-          }
-          if (aliases.resolveEnvironment(entry) !== undefined) return;
-          const targetModule = importAliases.get(alias);
-          const exported = targetModule ? forwardedByModule.get(targetModule) : undefined;
-          if (exported && !exported.has(name)) {
-            report(
-              "EXPORT_RESOURCE_UNKNOWN",
-              path,
-              `'exports.resources: ${entry}' names no instance '${name}' exported by '${alias}'. ` +
-                `Exported: ${[...exported].join(", ") || "(none)"}.`,
-            );
-          }
-          return;
-        }
-        if (environments.has(name) || names.resolve(name, moduleName)) return;
-        const suggestion = nearestName(name, [...instances, ...environments]);
-        report(
-          "EXPORT_RESOURCE_UNKNOWN",
-          path,
-          `'exports.resources: ${name}' names no resource declared in this library. ` +
-            `Declared: ${[...instances, ...environments].join(", ") || "(none)"}.` +
-            (suggestion ? ` Did you mean '${suggestion}'?` : ""),
-          suggestion,
-        );
+        out.push({
+          held: alias ? libHeld : logic.and(libHeld, logic.not(logic.or(where(instances, name), where(environments, name)))),
+          render: (present) => {
+            if (!present(libHeld)) return [];
+            const aliasNames = namesIn(importAliases.map((a) => ({ name: a.alias, held: a.held })), present);
+            if (alias) {
+              if (!aliasNames.includes(alias)) {
+                return [
+                  report(
+                    "EXPORT_RESOURCE_UNKNOWN",
+                    path,
+                    `'exports.resources: ${entry}' re-exports through '${alias}', which is not an ` +
+                      `import of this library. Imports: ${aliasNames.join(", ") || "(none)"}.`,
+                  ),
+                ];
+              }
+              if (aliases.resolveEnvironment(entry) !== undefined) return [];
+              const targetModule = importAliases.find((a) => a.alias === alias && present(a.held))?.target;
+              const exported = targetModule
+                ? new Set(forwarded.filter((f) => f.module === targetModule && present(f.held)).map((f) => f.name))
+                : undefined;
+              // A module forwarding nothing is no list to check against.
+              const listed = targetModule && forwarded.some((f) => f.module === targetModule && present(f.held));
+              if (exported && listed && !exported.has(name)) {
+                return [
+                  report(
+                    "EXPORT_RESOURCE_UNKNOWN",
+                    path,
+                    `'exports.resources: ${entry}' names no instance '${name}' exported by '${alias}'. ` +
+                      `Exported: ${[...exported].join(", ") || "(none)"}.`,
+                  ),
+                ];
+              }
+              return [];
+            }
+            const declaredInstances = namesIn(instances, present);
+            const declaredEnvironments = namesIn(environments, present);
+            if (declaredEnvironments.includes(name) || declaredInstances.includes(name)) return [];
+            const everything = [...new Set([...declaredInstances, ...declaredEnvironments])];
+            const suggestion = nearestName(name, everything);
+            return [
+              report(
+                "EXPORT_RESOURCE_UNKNOWN",
+                path,
+                `'exports.resources: ${name}' names no resource declared in this library. ` +
+                  `Declared: ${everything.join(", ") || "(none)"}.` +
+                  (suggestion ? ` Did you mean '${suggestion}'?` : ""),
+                suggestion,
+              ),
+            ];
+          },
+        });
       });
     }
   }
-
   return out;
+}
+
+/** The plain analysis of one set of declarations, every one present. */
+export function validateExports(
+  manifests: readonly ResourceManifest[],
+  registry: DefinitionRegistry,
+  aliases: AliasResolver,
+  rootModules: ReadonlySet<string>,
+): AnalysisDiagnostic[] {
+  return exportFindings<boolean>({
+    logic: BOOLEAN_LOGIC,
+    declarations: manifests.map((manifest) => ({ manifest, held: true })),
+    registry,
+    aliases,
+    rootModules,
+  }).flatMap((entry) => (entry.held ? entry.render((held) => held) : []));
 }

@@ -1,0 +1,15 @@
+# A consumer whose mode leaves `targets:` naming no entry where `variables.flag1`
+# holds, and whose repeat is refused where `variables.flag2` holds: the targets
+# finding holds only where no refusal of the same expansion does.
+kind: Telo.Application
+metadata: { name: ConsumerTargetsChoice }
+imports: { Lib: ./consumer-expansion }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+  hooks: { env: HOOKS, type: object, default: {} }
+---
+kind: Lib.Moded
+metadata: { name: moded }
+mode: !if { if: !cel "variables.flag1", then: b, else: a }
+labels: !if { if: !cel "variables.flag2", then: !cel "variables.hooks", else: {} }

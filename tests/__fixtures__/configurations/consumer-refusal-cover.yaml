@@ -1,0 +1,21 @@
+# A value a consumer's expansion refuses covers what else is found at it: the
+# integer a repeat's source reads is refused once, as computed, never also as the
+# wrong type — at the consumer, and in a branch no configuration takes.
+kind: Telo.Application
+metadata: { name: ConsumerRefusalCover, version: 1.0.0 }
+imports: { Lib: ./consumer-expansion }
+variables: { count: { env: COUNT, type: integer, default: 1 } }
+---
+kind: Lib.Moded
+metadata: { name: plain }
+mode: a
+hooks: !cel "variables.count"
+---
+kind: Lib.Moded
+metadata: { name: dead }
+mode: a
+hooks:
+  !if
+  if: !cel "module.version == '1.0.0'"
+  then: { first: {} }
+  else: !cel "variables.count"

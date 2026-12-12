@@ -58,6 +58,8 @@ import type { ModuleDocuments } from "./module-documents.js";
 import { needGraphFromManifests, resolveNeedTable, type NeedGraph, type NeedTable } from "./need-table.js";
 import { needTypeOf } from "./need-type.js";
 import { buildOutline, type OutlineDocument } from "./outline.js";
+import { startedDeclarations, type StartedDeclarations } from "./started-declarations.js";
+import { importedExportDeclarations } from "./validate-observed-state.js";
 import { isExpansionSentinel } from "@telorun/templating";
 import type { ContractRequirements } from "./application-contract.js";
 import type { ChoiceScope } from "./choice-scope.js";
@@ -109,6 +111,7 @@ export class ManifestAnalysis {
   private readonly scopes: ModuleScopes & { rootModules: Set<string> };
   private celScopeQuery: CelScopeQuery | undefined;
   private callGraphMemo: CallGraph | undefined;
+  private startedMemo: StartedDeclarations | undefined;
   private moduleGraphMemo: Memo<ModuleGraph> | undefined;
   private outlineMemo: Memo<OutlineDocument> | undefined;
   private needsMemo: { graph: NeedGraph; table: NeedTable } | null | undefined;
@@ -190,6 +193,23 @@ export class ManifestAnalysis {
       this.ctx.defs,
       { aliases: this.ctx.aliases, aliasesByModule: this.ctx.aliasesByModule, libraries: this.moduleDocuments },
     ));
+  }
+
+  /** What a run of this set starts, by declaration — the never-run cover's
+   *  plain driver over the same call graph. Built on first use and kept. */
+  private get started(): StartedDeclarations {
+    return (this.startedMemo ??= startedDeclarations({
+      manifests: this.manifests,
+      graph: this.callGraph,
+      moduleDocuments: this.moduleDocuments,
+      defs: this.ctx.defs,
+      aliases: this.ctx.aliases,
+      aliasesByModule: this.ctx.aliasesByModule,
+      rootModules: this.scopes.rootModules,
+      declarationOf: ((exported) => (alias: string, name: string) => exported.get(`${alias}.${name}`))(
+        importedExportDeclarations(listRequests(this.manifests), this.ctx.aliases),
+      ),
+    }));
   }
 
   /** The imported libraries' declarations the `callsCoReferrers` fan-out needs
@@ -281,6 +301,7 @@ export class ManifestAnalysis {
       root,
       graph: this.moduleGraph(deps, options),
       callGraph: this.callGraph,
+      started: this.started,
       definition: (kind, module) => deps.definition(kind, module),
       ladder: this.catchLadder,
       needs: this.needs?.table,

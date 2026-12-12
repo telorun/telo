@@ -39,6 +39,7 @@ import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import type { ImportReach } from "./reaching-import.js";
 import { reachedLibraryDocuments } from "./requires-gate.js";
 import { libraryBlockDiagnostics } from "./validate-library-blocks.js";
+import { libraryMigrationDiagnostics } from "./validate-library-migrations.js";
 import { validateLibraryScopedKindDocuments, type KindDocumentKind } from "./validate-scoped-kind-documents.js";
 import type { SchemaValidationOutcome } from "./schema-validation.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -265,6 +266,22 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
         });
       }
     }
+  }
+  // A library's migrations, judged over its document as written: a `migrations:`
+  // block holds no choice, and a kind never varies, so a rule is judged once per
+  // class of the named shapes it reads, each read through the named-shape reader.
+  reportDocumentStage("libraryMigrations", false);
+  for (const declaration of documents) {
+    if (declaration.manifest.kind !== "Telo.Library") continue;
+    found.push({
+      held: declaration.condition,
+      render: (read: WorldReader<Condition>) => {
+        const shapes = inputShapeLookup(inputs.shapes, read, inputScope);
+        return libraryMigrationDiagnostics(declaration.holder, inputs.kindDocuments, defs, rootModules, (id) =>
+          inputs.shapes.isShapeId(id) ? shapes(id) : defs.schemaForId(id),
+        );
+      },
+    });
   }
   const libraries = reachedLibraryDocuments(
     union.declarations.map((d) => d.manifest),

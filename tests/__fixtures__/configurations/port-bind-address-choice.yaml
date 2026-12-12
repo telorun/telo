@@ -1,0 +1,16 @@
+# A bind endpoint's address a choice decides: a loopback address on a network
+# port holds only where the choice takes it.
+kind: Telo.Application
+metadata: { name: BindAddressChoice, version: 0.0.0 }
+imports: { Acme: ../listen-address/acme }
+variables: { flag1: { env: FLAG1, type: boolean, default: true } }
+ports: { api: { env: PORT, protocol: acme, default: 8090 } }
+---
+kind: Acme.Server
+metadata: { name: server }
+listen:
+  address: !if
+    if: !cel "variables.flag1"
+    then: 127.0.0.1
+    else: 0.0.0.0
+  port: !cel "ports.api"

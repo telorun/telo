@@ -154,10 +154,12 @@ export interface TemplateExpander {
   /** The branch a choice takes in `instance` — a branch id (`then`, `else`,
    *  `case:<key>`, `default`), or `null` for none. */
   decide(sentinel: ExpansionSentinel, instance: LoopInstance): string | null | undefined;
-  /** What a repeat iterates in `instance`. */
+  /** What a repeat iterates in `instance`; `within`, lifted, where the walk
+   *  stands. */
   elements(
     sentinel: ExpansionSentinel,
     instance: LoopInstance,
+    within?: Holding,
   ): { readonly binding: LoopBinding; readonly elements: readonly LoopElement[] } | undefined;
   /** The key a splice's element emits; undefined leaves the element out. */
   key(sentinel: ExpansionSentinel, instance: LoopInstance): string | undefined;
@@ -172,10 +174,10 @@ export interface TemplateExpander {
   readonly space?: ConditionSpace;
   /** LIFTED: every branch a choice takes, each with where — read in place of
    *  {@link decide}; undefined leaves the choice to `decide`. */
-  branches?(sentinel: ExpansionSentinel, instance: LoopInstance): readonly BranchOutcome[] | undefined;
+  branches?(sentinel: ExpansionSentinel, instance: LoopInstance, within?: Holding): readonly BranchOutcome[] | undefined;
   /** LIFTED: every key a splice's element emits, each with where — read in
    *  place of {@link key}. */
-  keys?(sentinel: ExpansionSentinel, instance: LoopInstance): readonly { readonly key: string; readonly holding: Holding }[];
+  keys?(sentinel: ExpansionSentinel, instance: LoopInstance, within?: Holding): readonly { readonly key: string; readonly holding: Holding }[];
 }
 
 /** One branch a lifted choice takes, and where: `undefined` leaves the choice
@@ -361,7 +363,7 @@ export function walkTemplateBody(definition: ResourceManifest, expander: Templat
   ):
     | { readonly branch: string | null | undefined; readonly outcomes?: undefined }
     | { readonly outcomes: readonly BranchOutcome[] } => {
-    const outcomes = expander.branches?.(sentinel, instance);
+    const outcomes = expander.branches?.(sentinel, instance, within);
     if (!outcomes) return { branch: expander.decide(sentinel, instance) };
     if (outcomes.length === 1 && isEverywhere(outcomes[0]!.holding)) return { branch: outcomes[0]!.branch };
     return { outcomes };
@@ -487,7 +489,7 @@ export function walkTemplateBody(definition: ResourceManifest, expander: Templat
         return;
       }
       if (position === "list-item" && tag === "for-each") {
-        const iterated = expander.elements(item, instance);
+        const iterated = expander.elements(item, instance, within);
         if (!iterated) {
           pushAs(item, from, list, out);
           return;
@@ -569,7 +571,7 @@ export function walkTemplateBody(definition: ResourceManifest, expander: Templat
     named: { value: unknown; at: Keys },
     depth: readonly LoopFrame[],
   ): void => {
-    const iterated = expander.elements(sentinel, instance);
+    const iterated = expander.elements(sentinel, instance, within);
     if (!iterated) {
       if (depth.length === 0) pushAs(sentinel, from, list, out);
       return;
@@ -657,7 +659,7 @@ export function walkTemplateBody(definition: ResourceManifest, expander: Templat
     out: unknown[],
     instance: LoopInstance,
   ): void => {
-    const iterated = expander.elements(sentinel, instance);
+    const iterated = expander.elements(sentinel, instance, within);
     if (!iterated) {
       pushAs(sentinel, from, list, out);
       return;
@@ -772,12 +774,12 @@ export function walkTemplateBody(definition: ResourceManifest, expander: Templat
         repeats.forEach((repeat, r) => {
           const sentinel = repeat as ExpansionSentinel;
           const written = Array.isArray(field) ? [...from, key, r] : [...from, key];
-          const iterated = expander.elements(sentinel, instance);
+          const iterated = expander.elements(sentinel, instance, within);
           if (!iterated) return;
           for (const element of iterated.elements) {
             const inner = [...instance, { binding: iterated.binding, element }];
             const keyed = expander.keys
-              ? expander.keys(sentinel, inner)
+              ? expander.keys(sentinel, inner, met(element.holding))
               : [{ key: expander.key(sentinel, inner), holding: EVERYWHERE }];
             for (const { key: emittedKey, holding } of keyed) {
               if (emittedKey === undefined) continue;

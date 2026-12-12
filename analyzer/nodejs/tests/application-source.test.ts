@@ -64,6 +64,15 @@ status:
     ports: { type: object, additionalProperties: { type: [integer, "null"] } }
 ---
 kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Runnable
+controllers: ["pkg:telo/local/js?path=./holder.mjs"]
+schema:
+  type: object
+  properties:
+    child: { x-telo-ref: { kind: Self.Child, use: dependency } }
+---
+kind: Telo.Definition
 metadata: { name: Scope }
 capability: Telo.Runnable
 controllers: ["pkg:telo/local/js?path=./scope.mjs"]
@@ -400,6 +409,45 @@ steps: []
     );
     expect(diagnostics.map(([code, path]) => [code, path])).toEqual([
       ["APPLICATION_INPUT_UNDECLARED", "with[0].inputs.values.whoo"],
+    ]);
+  });
+
+  it("holds a need supplied by a scope member and by an inline declaration, each read in its holder's file", async () => {
+    const diagnostics = await check(
+      parentApp(
+        `kind: Telo.Value
+metadata: { name: dir }
+value: 1
+---
+kind: Sup.Scope
+metadata: { name: scope }
+with:
+  - kind: Sup.Child
+    metadata: { name: wrongType }
+    from: ./child/telo.yaml
+    needs: { state: !ref dir }
+  - kind: Sup.Child
+    metadata: { name: tooLoose }
+    from: ./child/telo.yaml
+    needs: { state: !ref sharedDir }
+steps: []
+---
+kind: Sup.Holder
+metadata: { name: holder }
+child:
+  kind: Sup.Child
+  from: ./child/telo.yaml
+  needs: { state: !ref dir }
+`,
+        `needs:
+  sharedDir: { kind: Telo.DurableDirectory, parameters: { access: shared } }
+`,
+      ),
+    );
+    expect(diagnostics.map(([code, path]) => [code, path])).toEqual([
+      ["REFERENCE_KIND_MISMATCH", "with[0].needs.state"],
+      ["NEED_FORWARD_INCOMPATIBLE", "with[1].needs.state"],
+      ["REFERENCE_KIND_MISMATCH", "child.needs.state"],
     ]);
   });
 

@@ -1,0 +1,10 @@
+# A shared library whose consumer's mode is chained to its own variable.
+kind: Telo.Library
+metadata: { name: ConsumerLibraryShared }
+lifecycle: shared
+imports: { Lib: ../../check-run-agreement/template-init/moded-lib }
+variables: { mode: { type: string, enum: [a, b] } }
+---
+kind: Lib.Moded
+metadata: { name: moded }
+mode: !cel "variables.mode"

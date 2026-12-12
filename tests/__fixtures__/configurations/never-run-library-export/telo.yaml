@@ -1,0 +1,24 @@
+# A library exporting a job nothing in it starts, beside a reader of the job's
+# observed state: its importer starts what it is handed, so nothing is refused.
+kind: Telo.Library
+metadata: { name: NeverRunLibraryExport }
+variables: { flag1: { type: boolean, default: false } }
+exports: { resources: [job, reader] }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Self.Job
+metadata: { name: job }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !if
+      if: !cel "variables.flag1"
+      then: !cel "resources.job.status.done"
+      else: false

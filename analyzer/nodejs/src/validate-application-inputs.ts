@@ -9,6 +9,7 @@ import {
 import {
   type ApplicationSourceRecord,
   type ApplicationSourceRecords,
+  type ChildApplication,
   type ChildApplicationNeed,
 } from "./child-application.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
@@ -23,14 +24,13 @@ import {
   wholeForwardRefusals,
   type ForwardedNeed,
 } from "./need-table.js";
-import { injectedNeedOf, readNeeds, type NeedTypeShape } from "./need-type.js";
+import { injectedNeedOf, type NeedTypeShape } from "./need-type.js";
 import { liftFragmentDefs } from "./manifest-schemas.js";
 import { inputValueSchema } from "./residual-schema.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import type { ScopeSite } from "./scope-address.js";
 import { declaringScopeOf, isScopeMemberDeclaration, scopeMemberOf } from "./scope-members.js";
-import { MANIFEST_READING, ScopedNameResolver } from "./scoped-name-resolver.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { declaredInputFindings } from "./validate-import-inputs.js";
 import { printedKindOf, quoteKind } from "./kind-spelling.js";
@@ -71,14 +71,12 @@ const isDeclarationDocument = (m: { kind?: unknown }): boolean =>
  * resolve, or does not name a `Telo.Application`, with the import-resolution
  * codes at that field; a key of a fed map naming nothing the child declares,
  * `APPLICATION_INPUT_UNDECLARED`; a literal the child's declaration refuses,
- * `SCHEMA_VIOLATION` (or a value type's own code); and a need — a whole `!ref`
- * whose referent is no need or fulfilment of the child's need type
- * (`REFERENCE_KIND_MISMATCH`) or a parent need stating less than the child's
- * (`NEED_FORWARD_INCOMPATIBLE`), a field map held to the type's fields
- * (`NEED_FIELD_UNDECLARED` / `NEED_SLOT_MISMATCH` / `SCHEMA_VIOLATION`), and a
- * generated key or password, in a map or a fulfilment, held to the child need's
- * parameters (`NEED_VALUE_INVALID`). A supply
- * by name is a root supply, so a `supply: root` type takes a field map.
+ * `SCHEMA_VIOLATION` (or a value type's own code); and a need supplied as a
+ * field map held to the type's fields (`NEED_FIELD_UNDECLARED` /
+ * `NEED_SLOT_MISMATCH` / `SCHEMA_VIOLATION`), and a generated key or password
+ * held to the child need's parameters (`NEED_VALUE_INVALID`). A supply by name
+ * is a root supply, so a `supply: root` type takes a field map. A whole `!ref`
+ * supplied as a need is `applicationNeedRefFindings`'.
  *
  * Every resource of the entry's own modules is judged — top-level, extracted
  * inline (a step's dispatch target included, its source looked up under the
@@ -95,17 +93,10 @@ export function validateApplicationInputs(
   rootModules: ReadonlySet<string>,
   records: ApplicationSourceRecords,
   scope: ApplicationInputsScope,
-  /** `fed`: what the resource's own fields say against the child's declarations;
-   *  `needRefs`: a whole `!ref` held to the need it names, read in the
-   *  declarations the reference reaches. */
-  half: "all" | "fed" | "needRefs" = "all",
 ): AnalysisDiagnostic[] {
   if (Object.keys(records).length === 0) return [];
-  const wants = (which: "fed" | "needRefs") => half === "all" || half === which;
   const out: AnalysisDiagnostic[] = [];
 
-  const moduleDocs = new Map<string, ResourceManifest>();
-  const declared: ResourceManifest[] = [];
   /** Every named top-level document by declaring module and name — what an
    *  extraction's `xTeloOrigin` names its holder by. */
   const holders = new Map<string, ResourceManifest>();
@@ -115,15 +106,7 @@ export function validateApplicationInputs(
     if (!isScopeMemberDeclaration(m)) {
       holders.set(`${typeof meta.module === "string" ? meta.module : ""}\0${meta.name}`, m);
     }
-    if (isModuleKind(m.kind)) {
-      moduleDocs.set(meta.name, m);
-      continue;
-    }
-    if (isDeclarationDocument(m) || isForwardedDeclaration(m)) continue;
-    declared.push(m);
   }
-  // What a `!ref` names, a scope member's siblings first.
-  const declarations = new ScopedNameResolver(declared, MANIFEST_READING);
 
   const judge = (
     node: ResourceManifest,
@@ -153,7 +136,7 @@ export function validateApplicationInputs(
       });
 
     if ("failure" in record) {
-      if (wants("fed")) reportFailure(record, label, slot.field, source, report);
+      reportFailure(record, label, slot.field, source, report);
       return;
     }
     const child = record.application;
@@ -173,7 +156,7 @@ export function validateApplicationInputs(
           continue;
         }
         const names = [...declared.keys()];
-        if (wants("fed")) report(
+        report(
           "APPLICATION_INPUT_UNDECLARED",
           `${label}: '${mapPath}.${key}' names no ${SINGULAR[block]} ${declarer} declares — ` +
             (names.length > 0 ? `it declares ${names.map((n) => `'${n}'`).join(", ")}.` : `it declares none.`),
@@ -186,7 +169,7 @@ export function validateApplicationInputs(
         }
         continue;
       }
-      if (!wants("fed") || Object.keys(accepted).length === 0) continue;
+      if (Object.keys(accepted).length === 0) continue;
       const properties: Record<string, unknown> = {};
       for (const name of Object.keys(accepted)) {
         properties[name] =
@@ -207,97 +190,15 @@ export function validateApplicationInputs(
 
     function judgeNeed(need: ChildApplicationNeed, key: string, value: unknown, path: string): void {
       const shape = need.shape ?? (need.type?.startsWith("Telo.") ? scope.needType(need.type) : undefined);
-      if (isResolvedReference(value)) {
-        if (!wants("needRefs")) return;
-        const written = value.alias ? `${value.alias}.${value.name}` : value.name;
-        const supplied = suppliedBy(value, module, declaringScopeOf(node));
-        if (!supplied || !need.type) return;
-        if (!supplied.type || !scope.needType(supplied.type)) {
-          report(
-            "REFERENCE_KIND_MISMATCH",
-            `${label}: need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
-              `'${supplied.kind}', which is no need or fulfilment. A need is supplied by a need or ` +
-              `fulfilment of its own type, or a map of its fields.`,
-            path,
-          );
-          return;
-        }
-        if (supplied.type !== need.type) {
-          report(
-            "REFERENCE_KIND_MISMATCH",
-            `${label}: need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
-              `${quoteKind(supplied.type, undefined, supplied.kind)}. A need is supplied by a need or ` +
-              `fulfilment of its own type.`,
-            path,
-          );
-          return;
-        }
-        if (supplied.fulfilment && shape) {
-          for (const finding of fulfilmentValueFindings(
-            supplied.fulfilment,
-            shape,
-            `${label}: need '${key}'`,
-            need.type,
-            path,
-            need.parameters,
-            written,
-            quotedNeedType(need),
-          )) {
-            report(finding.code, finding.message, finding.path);
-          }
-          return;
-        }
-        // An optional referent is refused at every reference slot already
-        // (`NEED_OPTIONAL_REFERENCED`), so only what a need states is compared.
-        if (!supplied.need || supplied.need.optional) return;
-        for (const message of wholeForwardRefusals(label, key, declarer, written, need, supplied.need, shape)) {
-          report("NEED_FORWARD_INCOMPATIBLE", message, path);
-        }
-        return;
-      }
-      if (!wants("fed") || !isPlainObject(value) || !shape || !need.type) return;
+      if (isResolvedReference(value) || !isPlainObject(value) || !shape || !need.type) return;
       for (const finding of fieldSupplyFindings(value, shape, `${label}: need '${key}'`, need.type, path, need.parameters, undefined, quotedNeedType(need))) {
         report(finding.code, finding.message, finding.path);
       }
     }
   };
 
-  /** What a whole `!ref` names: a need of the holder's module (with what it
-   *  states), a fulfilment it declares, or an instance an import exports. */
-  const suppliedBy = (
-    ref: { kind: string; name: string; alias?: string },
-    module: string | undefined,
-    within: ScopeSite | undefined,
-  ): { kind: string; type?: string; need?: ForwardedNeed; fulfilment?: ResourceManifest } | undefined => {
-    if (ref.alias !== undefined && ref.alias !== "Self") {
-      return { kind: ref.kind, type: scope.resolveKind(module, ref.kind) ?? ref.kind };
-    }
-    const declaration = declarations.resolve(ref.name, module, within);
-    if (!declaration) return undefined;
-    const kind = declaration.kind as string;
-    const type = scope.resolveKind(module, kind);
-    if (isInjectedDeclaration(declaration) && injectedNeedOf(declaration)) {
-      const doc = module !== undefined ? moduleDocs.get(module) : undefined;
-      const declared = readNeeds(doc).find((n) => n.name === ref.name);
-      return declared ? { kind, ...(type ? { type } : {}), need: { ...declared, ...(type ? { type } : {}) } } : undefined;
-    }
-    return { kind, ...(type ? { type } : {}), fulfilment: declaration };
-  };
-
-  /** The file `m` was written in: its own, or for an extraction its outermost
-   *  holder's, followed through `xTeloOrigin`. */
-  const declaringFile = (m: ResourceManifest, module: string | undefined): string | undefined => {
-    let current: ResourceManifest | undefined = m;
-    const seen = new Set<ResourceManifest>();
-    while (current && !seen.has(current)) {
-      seen.add(current);
-      const meta = current.metadata as { source?: unknown; xTeloOrigin?: { parentName?: unknown } } | undefined;
-      if (typeof meta?.source === "string") return meta.source;
-      const parent = meta?.xTeloOrigin?.parentName;
-      current = typeof parent === "string" ? holders.get(`${module ?? ""}\0${parent}`) : undefined;
-    }
-    return undefined;
-  };
+  const declaringFile = (m: ResourceManifest, module: string | undefined): string | undefined =>
+    declaringFileOf(m, (name) => holders.get(`${module ?? ""}\0${name}`));
 
   for (const m of manifests) {
     if (!m.kind || isDeclarationDocument(m) || isForwardedDeclaration(m) || isInjectedDeclaration(m)) continue;
@@ -313,6 +214,129 @@ export function validateApplicationInputs(
     judge(m, module, "", { resource: { kind: m.kind, name: meta.name }, filePath: root === m ? file : meta.source }, file);
   }
   return out;
+}
+
+/** The file `m` was written in: its own, or for an extraction its outermost
+ *  holder's, followed through `xTeloOrigin` (`holderNamed` finds a holder by
+ *  name in the declaration's module). */
+export function declaringFileOf(
+  m: ResourceManifest,
+  holderNamed: (name: string) => ResourceManifest | undefined,
+): string | undefined {
+  let current: ResourceManifest | undefined = m;
+  for (let member = scopeMemberOf(current); member; member = scopeMemberOf(current)) current = member.holder;
+  const seen = new Set<ResourceManifest>();
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    const meta = current.metadata as { source?: unknown; xTeloOrigin?: { parentName?: unknown } } | undefined;
+    if (typeof meta?.source === "string") return meta.source;
+    const parent = meta?.xTeloOrigin?.parentName;
+    current = typeof parent === "string" ? holderNamed(parent) : undefined;
+  }
+  return undefined;
+}
+
+/** The child application the loader followed for `source`, written in `file`. */
+export function childApplicationOf(
+  records: ApplicationSourceRecords,
+  file: string | undefined,
+  source: string,
+): ChildApplication | undefined {
+  const record = file ? records[file]?.[source] : undefined;
+  return record && "application" in record ? record.application : undefined;
+}
+
+/** What a whole `!ref` supplied as a need is read against. */
+export type NeedRefScope = Pick<ApplicationInputsScope, "resolveKind" | "needType">;
+
+/**
+ * A whole `!ref` supplied to a need of a child application, read against the
+ * declaration it names: a referent that is no need or fulfilment of the child's
+ * need type is `REFERENCE_KIND_MISMATCH`; a parent need stating less than the
+ * child's, `NEED_FORWARD_INCOMPATIBLE`; a fulfilment's values held to the
+ * child's parameters. `target` is the declaration the reference resolves to in
+ * the scope it is written in, undefined where it names none.
+ */
+export function applicationNeedRefFindings(input: {
+  readonly resource: ResourceManifest;
+  readonly module: string | undefined;
+  readonly source: string;
+  readonly need: ChildApplicationNeed;
+  readonly key: string;
+  readonly path: string;
+  readonly reference: { kind: string; name: string; alias?: string };
+  readonly target: ResourceManifest | undefined;
+  readonly scope: NeedRefScope;
+}): { code: string; message: string; path: string }[] {
+  const { resource, module, need, key, path, reference: value, target, scope } = input;
+  const out: { code: string; message: string; path: string }[] = [];
+  const report = (code: string, message: string) => out.push({ code, message, path });
+  const extracted = (resource.metadata as { xTeloOrigin?: unknown } | undefined)?.xTeloOrigin !== undefined;
+  const label = extracted ? `the inline ${printedKindOf(resource)}` : `${printedKindOf(resource)}/${String(resource.metadata?.name)}`;
+  const declarer = `the application at '${input.source}'`;
+  const shape = need.shape ?? (need.type?.startsWith("Telo.") ? scope.needType(need.type) : undefined);
+  const written = value.alias ? `${value.alias}.${value.name}` : value.name;
+  const supplied = suppliedBy(value, target, module, scope);
+  if (!supplied || !need.type) return out;
+  if (!supplied.type || !scope.needType(supplied.type)) {
+    report(
+      "REFERENCE_KIND_MISMATCH",
+      `${label}: need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
+        `'${supplied.kind}', which is no need or fulfilment. A need is supplied by a need or ` +
+        `fulfilment of its own type, or a map of its fields.`,
+    );
+    return out;
+  }
+  if (supplied.type !== need.type) {
+    report(
+      "REFERENCE_KIND_MISMATCH",
+      `${label}: need '${key}' is need type ${quotedNeedType(need)}, and '${written}' is ` +
+        `${quoteKind(supplied.type, undefined, supplied.kind)}. A need is supplied by a need or ` +
+        `fulfilment of its own type.`,
+    );
+    return out;
+  }
+  if (supplied.fulfilment && shape) {
+    for (const finding of fulfilmentValueFindings(
+      supplied.fulfilment,
+      shape,
+      `${label}: need '${key}'`,
+      need.type,
+      path,
+      need.parameters,
+      written,
+      quotedNeedType(need),
+    )) {
+      out.push({ code: finding.code, message: finding.message, path: finding.path });
+    }
+    return out;
+  }
+  // An optional referent is refused at every reference slot already
+  // (`NEED_OPTIONAL_REFERENCED`), so only what a need states is compared.
+  if (!supplied.need || supplied.need.optional) return out;
+  for (const message of wholeForwardRefusals(label, key, declarer, written, need, supplied.need, shape)) {
+    report("NEED_FORWARD_INCOMPATIBLE", message);
+  }
+  return out;
+}
+
+/** What a whole `!ref` names: a need of the holder's module (with what it
+ *  states), a fulfilment it declares, or an instance an import exports. */
+function suppliedBy(
+  ref: { kind: string; name: string; alias?: string },
+  target: ResourceManifest | undefined,
+  module: string | undefined,
+  scope: NeedRefScope,
+): { kind: string; type?: string; need?: ForwardedNeed; fulfilment?: ResourceManifest } | undefined {
+  if (ref.alias !== undefined && ref.alias !== "Self") {
+    return { kind: ref.kind, type: scope.resolveKind(module, ref.kind) ?? ref.kind };
+  }
+  if (!target) return undefined;
+  const kind = target.kind as string;
+  const type = scope.resolveKind(module, kind);
+  const injected = isInjectedDeclaration(target) ? injectedNeedOf(target) : undefined;
+  if (injected) return { kind, ...(type ? { type } : {}), need: { ...injected, ...(type ? { type } : {}) } };
+  return { kind, ...(type ? { type } : {}), fulfilment: target };
 }
 
 function reportFailure(

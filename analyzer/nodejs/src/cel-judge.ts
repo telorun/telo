@@ -70,6 +70,10 @@ import { DiagnosticSeverity } from "./types.js";
 import { unboundCallReason } from "./unbound-call-site.js";
 import { moduleCallDiagnostics } from "./validate-module-calls.js";
 import { quoteData, quotingPath } from "./quoted-place.js";
+import { neverRunCandidate, neverRunFinding } from "./observed-state-never-run.js";
+import { scopedMemberId } from "./node-identity.js";
+import type { StartedDeclarations } from "./started-declarations.js";
+import { stampedIn } from "./analysis-families.js";
 import {
   observedStateRead,
   reportsFromInit,
@@ -104,8 +108,13 @@ export interface CelJudgeWorld {
   readonly scopedMemberNames: ReadonlySet<string>;
   /** Whether any declaration reports observed state. */
   readonly reportsObservedState: boolean;
-  /** What something starts — read by `OBSERVED_STATE_NEVER_RUN` alone. */
-  readonly runReachable: ReadonlySet<string>;
+  /** The declaration each `resources.…` read the index holds resolves to, by
+   *  its key — what a start of it is matched by. */
+  readonly observedIds: ReadonlyMap<string, string>;
+  /** What the run starts, by declaration, read on first ask — read by
+   *  `OBSERVED_STATE_NEVER_RUN` alone, and absent in a key's environment, which
+   *  emits a candidate the graph's cover decides instead. */
+  readonly started?: () => StartedDeclarations;
   /** Whether a forwarded expression is checked at its entry's view instead. */
   readonly forwardViews?: { defersCel(manifest: ResourceManifest, path: string): boolean };
   readonly textLanguages: { langOf(manifest: ResourceManifest): string | null };
@@ -323,10 +332,10 @@ export class CelJudge {
 
   /**
    * Judge one CEL occurrence of the entered declaration into `diagnostics`:
-   * `all` of it; in a key's environment (`site`), everything but what reads a
-   * fact a configuration run still computes (whether anything starts a
-   * resource); at a configuration run, only that. `counted` names the site and
-   * key counted.
+   * `all` of it; in a key's environment (`site`), everything, a status read
+   * whose producer must be started as a candidate the call graph's cover
+   * decides; at a configuration run no key judged, only what starts a
+   * resource. `counted` names the site and key counted.
    */
   judge(
     e: CelSiteEvent,
@@ -455,20 +464,26 @@ export class CelJudge {
         // dependency's.
         let reported: ReturnType<CelJudgeWorld["scopedResources"]["member"]>;
         let sibling: ReturnType<CelJudgeWorld["bodyResources"]["entry"]>;
+        /** The declaration the read resolves to. */
+        let declaration: string | undefined;
         if (read.alias) {
           reported = w.observedState.get(`${read.alias}.${read.name}`);
+          declaration = w.observedIds.get(`${read.alias}.${read.name}`);
         } else {
           const site = w.scopedResources.at(m as unknown as ResourceManifest, path);
           // A sibling of a template body shadows the module's resource of
           // that name.
           sibling = w.bodyResources.entry(m as unknown as ResourceManifest, path, read.name);
-          reported =
-            sibling ??
-            (site ? w.scopedResources.member(site, read.name) : undefined) ??
-            (isForwardedDeclaration(m) ? w.observedNames.forwarded : w.observedNames.local).resolve(
-              read.name,
-              m.metadata?.module as string | undefined,
-            )?.resource;
+          const member = sibling || !site ? undefined : w.scopedResources.member(site, read.name);
+          const located =
+            sibling || member
+              ? undefined
+              : (isForwardedDeclaration(m) ? w.observedNames.forwarded : w.observedNames.local).resolve(
+                  read.name,
+                  m.metadata?.module as string | undefined,
+                );
+          reported = sibling ?? member ?? located?.resource;
+          declaration = member ? scopedMemberId(site!, member.kind, read.name) : located?.id;
           // A scope member the record does not hold here is
           // `CEL_UNKNOWN_FIELD`'s alone.
           if (!reported && w.scopedMemberNames.has(read.name)) continue;
@@ -494,16 +509,25 @@ export class CelJudge {
         }
 
         // Nothing in the call graph starts a body's entries.
-        // A call-graph edge names an imported instance as its `!ref` does.
-        const startName = read.alias ? `${read.alias}.${read.name}` : read.name;
-        if (part !== "site" && reported && !sibling && !w.runReachable.has(startName)) {
-          diagnostics.push({
-            severity: DiagnosticSeverity.Error,
-            code: "OBSERVED_STATE_NEVER_RUN",
-            source: SOURCE,
-            message: `${printedKindOf(m)}/${resource.name}: '${startName}' reports '${read.field ?? OBSERVED_STATE_KEY}' only while it is running, and nothing starts it. Add '!ref ${startName}' to a targets: list, or invoke it from a step.`,
-            data: { resource, filePath, path },
-          });
+        if (reported && !sibling && declaration !== undefined) {
+          const candidate = neverRunCandidate(
+            {
+              declaration,
+              name: read.name,
+              label: `${printedKindOf(m)}/${resource.name}`,
+              startName: read.alias ? `${read.alias}.${read.name}` : read.name,
+              field: read.field ?? OBSERVED_STATE_KEY,
+            },
+            { resource, filePath, path },
+          );
+          if (part === "site") diagnostics.push(candidate);
+          else {
+            const started = w.started?.();
+            if (!started) throw new Error("internal: a status read is judged for what starts it with nothing read of what starts.");
+            if (!started.starts(declaration)) {
+              diagnostics.push(stampedIn("observedStateNeverRun", neverRunFinding(candidate, started.wordingOf(read.name, declaration))));
+            }
+          }
         }
       }
     }

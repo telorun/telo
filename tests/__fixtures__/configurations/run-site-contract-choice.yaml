@@ -1,0 +1,36 @@
+# A job started with `run()` takes an input only where a choice requires it:
+# the start is refused only where the job's contract demands an argument.
+kind: Telo.Application
+metadata: { name: RunSiteContractChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref runner]
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: { inputType: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Runner }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { job: { x-telo-ref: { kind: Telo.Runnable, use: call } } }
+---
+kind: Self.Job
+metadata: { name: job }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { x: { type: integer } }
+    required: !if
+      if: !cel "variables.flag1"
+      then: [x]
+      else: []
+---
+kind: Self.Runner
+metadata: { name: runner }
+job: !ref job

@@ -50,3 +50,11 @@ export const plate = {
     };
   },
 };
+
+// An invocable holding call edges it never makes.
+export const caller = {
+  schema: { type: "object", additionalProperties: true },
+  async create() {
+    return { async invoke() { return {}; } };
+  },
+};

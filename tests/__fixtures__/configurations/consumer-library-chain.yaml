@@ -1,0 +1,12 @@
+# A library's own consumer of another library's templated kind, its mode chained
+# through the import's binding to this application's dimension: the targets
+# finding is reported at the import, where `variables.mode` is b.
+kind: Telo.Application
+metadata: { name: ConsumerLibraryChain }
+variables:
+  mode: { env: MODE, type: string, enum: [a, b], default: a }
+imports:
+  Dep:
+    source: ../check-run-agreement/template-init/moded-dependent
+    variables:
+      mode: !cel "variables.mode"

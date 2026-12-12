@@ -70,6 +70,32 @@ expect:
       message: "Imported library 'ServerLib', reached through import 'Api': Acme.Server/server in library 'ServerLib' ('listen.address', its port fed through variable 'port') binds '127.0.0.1'"
   runFails: "ERR_PORT_LOOPBACK_BIND"
 ---
+# A library input supplied by a choice: the library's loopback bind is reported at
+# the import where the choice feeds it the root port, and the port reaches no
+# listen endpoint where it does not — each labelled with where it holds.
+kind: Assert.Manifest
+metadata: { name: loopbackBindThroughChoiceImport }
+source: ./__fixtures__/listen-address/library-choice.yaml
+expect:
+  errors:
+    - code: PORT_LOOPBACK_BIND
+      message: "binds '127.0.0.1', a loopback address, but its port is ports.api, a network port: a runner exposing the port reaches nothing. Bind '0.0.0.0', or declare 'exposure: local' on ports.api when only this machine may connect. (when variables.flag1 is true)"
+  warnings:
+    - code: PORT_LISTENER_UNDECLARED
+      message: "Telo.Application/LibraryChoice: ports.api (PORT) reaches no listen endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child application's port. A socket held for it (the port supplied 0, or held by the host) has no server to claim it, so such a run is refused; feed ports.api to the server's listen endpoint, or supply a concrete port number. (when variables.flag1 is false)"
+  runFails: "ERR_PORT_LOOPBACK_BIND"
+---
+kind: Assert.Manifest
+metadata: { name: loopbackBindThroughChoiceScopedImport }
+source: ./__fixtures__/listen-address/scoped-library-choice.yaml
+expect:
+  errors:
+    - code: PORT_LOOPBACK_BIND
+      message: "binds '127.0.0.1', a loopback address, but its port is ports.api, a network port: a runner exposing the port reaches nothing. Bind '0.0.0.0', or declare 'exposure: local' on ports.api when only this machine may connect. (when variables.flag1 is true)"
+  warnings:
+    - { code: PORT_LISTENER_UNDECLARED, message: "(when variables.flag1 is false)" }
+  runFails: "ERR_PORT_LOOPBACK_BIND"
+---
 # A templated kind forwards its port and address fields to its server: the
 # address left unset is judged as the template field's default.
 kind: Assert.Manifest
@@ -127,6 +153,10 @@ steps:
     invoke: !ref loopbackBindInRunningChoice
   - name: scopedImport
     invoke: !ref loopbackBindThroughScopedImport
+  - name: choiceImport
+    invoke: !ref loopbackBindThroughChoiceImport
+  - name: choiceScopedImport
+    invoke: !ref loopbackBindThroughChoiceScopedImport
   - name: throughTemplate
     invoke: !ref localPortForwardedThroughTemplate
   - name: hostFromEnvironment

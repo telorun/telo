@@ -10,13 +10,15 @@ import { printedKindOf } from "./kind-spelling.js";
 export const CO_REFERRER_UNREACHED = "CO_REFERRER_UNREACHED";
 
 /**
- * `CO_REFERRER_UNREACHED` — a module-scope declaration of the entry's own modules
- * that would be a co-referrer (its kind is one a registered `callsCoReferrers`
- * names, or extends it, and it holds a reference at that call's slot) whose
- * target no `callsCoReferrers` dispatch anywhere in the application names, so it
- * is never called. Judged only under an Application root: a library's handler is
+ * `CO_REFERRER_UNREACHED` over one configuration's call graph — a module-scope
+ * declaration of the entry's own modules that would be a co-referrer (its kind
+ * is one a registered `callsCoReferrers` names, or extends it, and it holds a
+ * reference at that call's slot) whose target no `callsCoReferrers` dispatch
+ * anywhere in the application names, so it is never called. Judged only under an Application root: a library's handler is
  * reached by whoever imports it. When a dispatch names another instance of the
  * same declaration, the target's module is imported more than once as isolated.
+ * Over every configuration it is the `unreachedCoReferrers` pass
+ * (`co-referrer-findings.ts`).
  */
 export function unreachedCoReferrerDiagnostics(
   graph: CallGraph,
@@ -64,24 +66,37 @@ export function unreachedCoReferrerDiagnostics(
           moduleOf(named.manifest) === moduleOf(targetNode.manifest)
         );
       });
-      const head = `${printedKindOf(node.manifest)} '${node.name}' names ${target} at '${slot}', but no dispatch through a 'callsCoReferrers' slot names that ${target}`;
-      const message = twin
-        ? `${head}: the dispatch names another instance of it, because module '${moduleOf(targetNode.manifest)}' is imported more than once as isolated. Declare that library 'lifecycle: shared' so every import reaches one instance.`
-        : `${head} in this application, so it is never called.`;
-      out.push({
-        severity: DiagnosticSeverity.Warning,
-        code: CO_REFERRER_UNREACHED,
-        source: "telo-analyzer",
-        message,
-        data: {
-          resource: { kind: node.kind, name: node.name },
-          filePath: (node.manifest.metadata as { source?: string } | undefined)?.source,
-          path: slot,
-        },
-      });
+      out.push(unreachedCoReferrerDiagnostic(node, target, slot, twin ? moduleOf(targetNode.manifest) ?? "" : undefined));
     }
   }
   return out;
+}
+
+/** `CO_REFERRER_UNREACHED` at `node`'s `slot`, naming `target` as written; with
+ *  `twinModule`, a dispatch names another instance of the target, whose module
+ *  that is. */
+export function unreachedCoReferrerDiagnostic(
+  node: Pick<ResourceGraphNode, "kind" | "name" | "manifest">,
+  target: string,
+  slot: string,
+  twinModule: string | undefined,
+): AnalysisDiagnostic {
+  const head = `${printedKindOf(node.manifest)} '${node.name}' names ${target} at '${slot}', but no dispatch through a 'callsCoReferrers' slot names that ${target}`;
+  const message =
+    twinModule !== undefined
+      ? `${head}: the dispatch names another instance of it, because module '${twinModule}' is imported more than once as isolated. Declare that library 'lifecycle: shared' so every import reaches one instance.`
+      : `${head} in this application, so it is never called.`;
+  return {
+    severity: DiagnosticSeverity.Warning,
+    code: CO_REFERRER_UNREACHED,
+    source: "telo-analyzer",
+    message,
+    data: {
+      resource: { kind: node.kind, name: node.name },
+      filePath: (node.manifest.metadata as { source?: string } | undefined)?.source,
+      path: slot,
+    },
+  };
 }
 
 function moduleOf(manifest: ResourceManifest): string | undefined {

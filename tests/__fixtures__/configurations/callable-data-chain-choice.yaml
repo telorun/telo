@@ -1,0 +1,37 @@
+# A native function reaches a resource through another; what the second holds
+# first that is not data is an expression in one configuration and a reference
+# back to the first in the other.
+kind: Telo.Application
+metadata: { name: CallableDataChainChoice, version: 1.0.0 }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.Definition
+metadata: { name: Late }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties:
+    greeting: { type: string, x-telo-eval: runtime }
+    next: { x-telo-ref: { kind: Self.Late, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Read }
+capability: Telo.Callable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { source: { x-telo-ref: { kind: Self.Late, use: dependency } } }
+---
+kind: Self.Late
+metadata: { name: first }
+next: !ref second
+---
+kind: Self.Late
+metadata: { name: second }
+greeting: !if { if: !cel "variables.flag1", then: !cel "'hello'", else: hello }
+next: !ref first
+---
+kind: Self.Read
+metadata: { name: read }
+source: !ref first

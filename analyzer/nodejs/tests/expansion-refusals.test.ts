@@ -81,6 +81,22 @@ describe("expansion refusals", () => {
   });
 });
 
+describe("a refused construct in a declaration only a branch no configuration takes declares", () => {
+  it("is the one report of what is found beneath it there", async () => {
+    const graph = await new Loader([fileSource]).loadGraph(
+      resolve(dirname(fileURLToPath(import.meta.url)), "__fixtures__/refusal-cover-dead-declaration.yaml"),
+      { desugarImports: true },
+    );
+    const diagnostics = new StaticAnalyzer().analyze(flattenForAnalyzer(graph), {
+      moduleDocuments: collectModuleDocuments(graph),
+    });
+    expect(diagnostics.map((d) => [d.code, (d.data as { path?: string } | undefined)?.path])).toEqual([
+      ["BRANCH_CASE_UNREACHABLE", "then"],
+      ["REPEAT_OUTSIDE_TEMPLATE", "then.steps"],
+    ]);
+  });
+});
+
 describe("expansion positions", () => {
   it("admit each tag in the form its position takes", async () => {
     const graph = await new Loader([fileSource]).loadGraph(

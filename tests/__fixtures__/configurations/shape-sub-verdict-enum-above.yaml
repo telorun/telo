@@ -1,0 +1,39 @@
+# A sub-verdict's class reads its whole value through an `enum`, above an inner
+# boundary: `S2` lists the value it accepts where `variables.flag1` holds, and
+# names `S3`, varying under `variables.flag2`, at `next`. The value fits, so
+# nothing is refused in any configuration.
+kind: Telo.Application
+metadata: { name: ShapeSubVerdictEnumAbove }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: S3 }
+schema: !if
+  if: !cel "variables.flag2"
+  then: { type: object, properties: { y: { type: integer } } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: S2 }
+schema: !if
+  if: !cel "variables.flag1"
+  then:
+    type: object
+    enum: [{ next: { y: 1 } }]
+    properties: { next: { $ref: "telo://Self/S3" } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: S1 }
+schema: { type: object, properties: { next: { $ref: "telo://Self/S2" } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Runnable
+schema: { type: object, properties: { s: { $ref: "telo://Self/S1" } } }
+---
+kind: Self.Holder
+metadata: { name: holder }
+s: { next: { next: { y: 1 } } }

@@ -1,0 +1,13 @@
+# A refused construct inside a declaration only a branch no configuration takes
+# declares, with a finding beneath it in that branch: the refusal is its one
+# report there.
+kind: Telo.Application
+metadata: { name: RefusalCoverDeadDeclaration, version: 1.0.0 }
+--- !if
+metadata: { name: job }
+if: !cel "module.version == '2.0.0'"
+then:
+  kind: Telo.Sequence
+  steps: !for-each
+    in: !cel "[1, 2]"
+    emit: { name: step, value: !cel "nothing.here" }

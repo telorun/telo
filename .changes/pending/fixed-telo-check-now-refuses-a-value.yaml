@@ -1,0 +1,8 @@
+units:
+  analyzer: Fixed
+body: "`telo check` now refuses a value a template body repeats over, or a choice of the
+  body decides on, when the consumer writes it behind an `!if` / `!switch` and it is
+  computed or undecided (`REPEAT_COMPUTED`, `BRANCH_UNDECIDABLE`), at the branch holding
+  it and labelled by the configurations taking that branch — including a branch no
+  configuration takes. Before, such a refusal was dropped, and the manifest passed the
+  check while the instance failed at boot."

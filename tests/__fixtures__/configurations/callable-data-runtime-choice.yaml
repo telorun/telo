@@ -1,0 +1,14 @@
+# A native function holds a resource that writes a per-call expression only
+# where a choice takes it.
+kind: Telo.Application
+metadata: { name: CallableDataRuntimeChoice, version: 1.0.0 }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Kinds: ../check-run-agreement/callable-data/kinds }
+---
+kind: Kinds.Late
+metadata: { name: late }
+greeting: !if { if: !cel "variables.flag1", then: !cel "'hello'", else: hello }
+---
+kind: Kinds.Peek
+metadata: { name: peekLate }
+target: !ref late

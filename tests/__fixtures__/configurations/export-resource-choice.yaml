@@ -1,0 +1,14 @@
+# A library exports a resource declared only where a choice takes it.
+kind: Telo.Library
+metadata: { name: ExportResourceChoice }
+variables: { flag1: { type: boolean, default: false } }
+exports: { resources: [shown, other] }
+---
+kind: Telo.Value
+metadata: { name: other }
+value: 1
+---
+!if
+metadata: { name: shown }
+if: !cel "variables.flag1"
+then: { kind: Telo.Value, value: 1 }

@@ -91,6 +91,8 @@ export class DefinitionSchemaStore {
    *  a run they are refused rather than answered from some configuration. */
   private readonly withheld = new Set<string>();
   private readonly registeredSchemaIds = new Set<string>();
+  /** The documents of shapes reaching no fragment, as a layer registers them. */
+  private readonly preparedShapes = new WeakMap<object, object>();
   /** Every schema `ajv` holds by id, as registered — what {@link nodeValidator}'s
    *  instance is given, so a reference resolves there as it does here. */
   private readonly registeredSchemas: Array<{ schema: object; id: string }> = [];
@@ -153,10 +155,21 @@ export class DefinitionSchemaStore {
     if (layer && !layer.shared(id)) {
       if (layer.registered.has(id)) return true;
       const store = this.layerStore(layer);
-      const authored = schemaWithTagsAsText(this.withFragments(schema)) as object;
+      // A shape's document is prepared and meta-validated once: the layers a
+      // run opens register the same documents again. One reaching fragments
+      // is prepared each time, since what they hold can differ.
+      let authored = this.preparedShapes.get(schema);
+      const prepared = authored !== undefined;
+      if (!authored) {
+        shapePreparationObserver?.();
+        const withFragments = this.withFragments(schema);
+        authored = schemaWithTagsAsText(withFragments) as object;
+        if (withFragments === schema) this.preparedShapes.set(schema, authored);
+      }
       // A refused schema stands as the placeholder, as `tryAddSchema` registers it.
-      const registered = addSchemaOrPlaceholder(store.ajv, authored, id, true);
+      const registered = addSchemaOrPlaceholder(store.ajv, authored, id, !prepared);
       if (!registered) return true;
+      if (registered !== authored) this.preparedShapes.delete(schema);
       const held = registered === authored ? schema : registered;
       store.nodes?.ajv.addSchema(registered, id, undefined, false);
       layer.registered.set(id, held);
@@ -738,6 +751,17 @@ function verboseCarvingAjv(): ReturnType<typeof createAjv> {
   const ajv = createAjv("analysis-verbose");
   registerSchemaCarveKeyword(ajv);
   return ajv;
+}
+
+let shapePreparationObserver: (() => void) | undefined;
+
+/** Observe every preparation of a named shape's document a layer registers —
+ *  its copy and its meta-validation — until the returned function is called. */
+export function observeShapePreparations(listener: () => void): () => void {
+  shapePreparationObserver = listener;
+  return () => {
+    if (shapePreparationObserver === listener) shapePreparationObserver = undefined;
+  };
 }
 
 /**

@@ -1,0 +1,9 @@
+# Declares a topic.
+kind: Telo.Library
+metadata: { name: LibraryDispatchTopics }
+imports: { Co: ../../../calls-co-referrers/kinds }
+exports: { resources: [Joined] }
+---
+kind: Co.Topic
+metadata: { name: Joined }
+schema: { type: object }

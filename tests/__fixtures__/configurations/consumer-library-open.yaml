@@ -1,0 +1,13 @@
+# A library's own consumer of another library's templated kind, its mode chained
+# through the import's binding to a value no configuration decides: the binding
+# is refused once, and nothing follows from it.
+kind: Telo.Application
+metadata: { name: ConsumerLibraryOpen }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  mode: { env: MODE, type: string, default: a }
+imports:
+  Dep:
+    source: ../check-run-agreement/template-init/moded-dependent
+    variables:
+      mode: !if { if: !cel "variables.flag1", then: !cel "variables.mode", else: a }

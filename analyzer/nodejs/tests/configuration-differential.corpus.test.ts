@@ -244,7 +244,7 @@ function runConsumer(expansion: ChoiceExpansion, view: ConditionedView) {
 }
 
 async function projects(loaded: Loaded): Promise<void> {
-  const options = { moduleDocuments: loaded.moduleDocuments };
+  const options = { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources };
   const { configurations, union, unreachable, expansionAt, expansionOf, viewsAt } =
     new StaticAnalyzer().configurationsOf(loaded.manifests, options);
   for (const c of configurations) {
@@ -402,7 +402,7 @@ const plainFamilies = new Set<AnalysisFamily>();
 const wholeFamilies = new Set<AnalysisFamily>();
 
 async function judge(loaded: Loaded): Promise<void> {
-  const options = { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions };
+  const options = { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources, positions: loaded.positions };
   const { dimensions, configurations, unreachable, expansionOf } = new StaticAnalyzer().configurationsOf(
     loaded.manifests,
     options,
@@ -692,7 +692,7 @@ describe("a forwarded finding", () => {
   const stepFindings = async (name: string, text: string): Promise<string[]> => {
     const loaded = await loadGenerated(name, text);
     return new StaticAnalyzer()
-      .analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments })
+      .analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources })
       .filter((d) => /^steps[.[]/.test(String((d.data as { path?: unknown }).path)))
       .map((d) => {
         const data = d.data as { path?: unknown; configurations?: unknown };
@@ -724,7 +724,7 @@ describe("a forwarded finding", () => {
     it(`is the same written beneath a declaration as at the top level, ${n} flags`, async () => {
       const analyzed = async (name: string, text: string) => {
         const loaded = await loadGenerated(name, text);
-        return new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
+        return new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources });
       };
       const top = consumerStepFindings(await analyzed(`forwarded-sequence-${n}.yaml`, forwardedSequence(n)), "");
       // One flag decides no step's type: nothing is found there.
@@ -741,7 +741,7 @@ describe("an analysis narrowed by 'within'", () => {
   it("labels a finding among the configurations it keeps, and drops one holding only outside them", async () => {
     const loaded = await loadGenerated("flag-sequence-3.yaml", flagSequence(3));
     const found = new StaticAnalyzer().analyze(loaded.manifests, {
-      moduleDocuments: loaded.moduleDocuments,
+      moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources,
       positions: loaded.positions,
       within: { "variables.flag1": false },
     });
@@ -758,7 +758,7 @@ describe("an analysis narrowed by 'within'", () => {
       ],
     ]);
     const narrowed = new StaticAnalyzer().analyze(loaded.manifests, {
-      moduleDocuments: loaded.moduleDocuments,
+      moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources,
       within: { "variables.flag1": true, "variables.flag2": true },
     });
     expect(narrowed.map((d) => d.message)).toEqual([]);
@@ -768,7 +768,7 @@ describe("an analysis narrowed by 'within'", () => {
     const loaded = await loadGenerated("nested-dead-branch.yaml", nestedDeadBranch());
     const nowhere = (within?: Record<string, unknown>) =>
       new StaticAnalyzer()
-        .analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, positions: loaded.positions, ...(within ? { within } : {}) })
+        .analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources, positions: loaded.positions, ...(within ? { within } : {}) })
         .filter((d) => (d.data as { configurations?: unknown[] }).configurations?.length === 0)
         .map((d) => [d.code, (d.data as { path?: string }).path]);
     const expected = [
@@ -783,7 +783,7 @@ describe("an analysis narrowed by 'within'", () => {
   it("refuses a key naming no dimension and a value outside its domain", async () => {
     const loaded = await loadGenerated("flag-sequence-1.yaml", flagSequence(1));
     const analyze = (within: Record<string, unknown>) =>
-      new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, within });
+      new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources, within });
     expect(() => analyze({ "variables.flag9": true })).toThrow(
       `'within' names 'variables.flag9', which is no dimension of this analysis (its dimensions: 'variables.flag1').`,
     );
@@ -866,7 +866,7 @@ describe("the union an analysis narrowed by 'within' reads", () => {
   for (const [name, text] of fixtures) {
     it(`is the whole space's, the one 'configurationsOf' returns: ${name}`, async () => {
       const loaded = await loadGenerated(name, text);
-      const options = { moduleDocuments: loaded.moduleDocuments };
+      const options = { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources };
       const all = new StaticAnalyzer().configurationsOf(loaded.manifests, options);
       const first = all.dimensions[0]!;
       const withins: Assignment[] = [...all.configurations, { [first.key]: first.values[0] }];
@@ -899,7 +899,7 @@ describe("branches no configuration takes, reading outside the configurations ke
     const liveProducers = new Set<number>();
     for (const k of [1, 4, 16]) {
       const loaded = await loadGenerated(`dead-readers-${k}.yaml`, deadReaders(k, producers));
-      const options = { moduleDocuments: loaded.moduleDocuments };
+      const options = { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources };
       const whole = keysJudged(() => new StaticAnalyzer().analyze(loaded.manifests, options));
       const narrowed = keysJudged(() =>
         new StaticAnalyzer().analyze(loaded.manifests, { ...options, within: { "variables.flag1": true } }),
@@ -927,7 +927,7 @@ describe("branches no configuration takes, reading outside the configurations ke
 
   it("never read a key judged for the configurations kept: a shape one configuration declares", async () => {
     const loaded = await loadGenerated("care-identity.yaml", careIdentity());
-    const options = { moduleDocuments: loaded.moduleDocuments };
+    const options = { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources };
     const whole = nowhere(new StaticAnalyzer().analyze(loaded.manifests, options));
     expect(whole.map((d) => JSON.parse(d)[0])).toEqual(["CEL_UNKNOWN_FIELD"]);
     for (const value of [true, false]) {

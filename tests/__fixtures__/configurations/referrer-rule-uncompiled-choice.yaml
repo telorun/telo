@@ -1,0 +1,42 @@
+# A referrer rule whose condition does not compile, on a kind a choice declares
+# as itself or as a kind extending it: reported once, naming the kind of the
+# declaration its branch takes.
+kind: Telo.Application
+metadata: { name: ReferrerRuleUncompiledChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.Definition
+metadata: { name: Table }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { name: { type: string } }
+  x-telo-referrer-rules:
+    - referrer: Self.Reader
+      condition: !cel "1 +"
+      code: READER_TABLE
+      message: reads no table.
+---
+kind: Telo.Definition
+metadata: { name: WideTable }
+extends: Self.Table
+schema: { type: object, properties: { size: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Reader }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { table: { x-telo-ref: { kind: Self.Table, use: dependency } } }
+---
+!if
+metadata: { name: table }
+if: !cel "variables.flag1"
+then: { kind: Self.Table }
+else: { kind: Self.WideTable }
+---
+kind: Self.Reader
+metadata: { name: reader }
+table: !ref table

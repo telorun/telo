@@ -1,0 +1,71 @@
+# A router mounted on a booted server triggers its route's handler, and a
+# listener nothing starts triggers its own: a read of the first handler's
+# observed state is refused nowhere, a read of the second's where it is
+# written, naming the listener.
+kind: Telo.Application
+metadata: { name: NeverRunMountedHandler }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref server, !ref reader]
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Telo.Definition
+metadata: { name: Server }
+capability: Telo.Service
+schema:
+  type: object
+  properties:
+    mounts: { type: array, items: { x-telo-ref: { kind: Telo.Mount, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Router }
+capability: Telo.Mount
+schema:
+  type: object
+  properties:
+    routes:
+      type: array
+      items:
+        type: object
+        properties: { handler: { x-telo-ref: { kind: Telo.Executable, use: trigger.inbound } } }
+---
+kind: Telo.Definition
+metadata: { name: Listener }
+capability: Telo.Service
+schema:
+  type: object
+  properties: { handler: { x-telo-ref: { kind: Telo.Executable, use: trigger.inbound } } }
+---
+kind: Self.Server
+metadata: { name: server }
+mounts: [!ref api]
+---
+kind: Self.Router
+metadata: { name: api }
+routes:
+  - handler: !ref routed
+---
+kind: Self.Job
+metadata: { name: routed }
+---
+kind: Self.Listener
+metadata: { name: listener }
+handler: !ref heard
+---
+kind: Self.Job
+metadata: { name: heard }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: routed
+    value: !cel "resources.routed.status.done"
+  - name: heard
+    value: !if
+      if: !cel "variables.flag1"
+      then: !cel "resources.heard.status.done"
+      else: false

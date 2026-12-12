@@ -1,0 +1,19 @@
+# A library's job only a body entry of a templated service starts, that
+# service booted only where variables.flag1 holds: a read of the job's
+# observed state is refused where it is not.
+kind: Telo.Application
+metadata: { name: NeverRunTemplateStack }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { X: ./never-run-template-stack }
+targets:
+  - !ref reader
+  - !if { if: !cel "variables.flag1", then: !ref stack }
+---
+kind: X.Stack
+metadata: { name: stack }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !cel "resources.X.job.status.done"

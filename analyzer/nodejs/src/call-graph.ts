@@ -48,6 +48,7 @@
 import { emittedStepIdentity, stepLabel, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
+import { nodeIdFor, resourceId } from "./node-identity.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import {
@@ -309,36 +310,19 @@ export interface CallGraph {
 
 /** A scoped `Telo.Import`'s instance, as the domain its subtree lives in. */
 export interface LifetimeDomain {
-  /** The instance path (`seq/Inner`). */
+  /** The instance's module and path (`Lib\0seq/Inner`): two options importing
+   *  different libraries at one place are two domains. */
   readonly key: string;
   /** The scope member's name, its holders and its scope field. */
   readonly alias: string;
   readonly holders: readonly string[];
   readonly field: string;
+  /** The resolved source of the library the scoped import reaches, where the
+   *  loader stamped one. */
+  readonly source?: string;
 }
 
-export const resourceId = (kind: string, name: string): string => `${kind}\0${name}`;
-
-/**
- * The id a manifest's node is keyed by.
- *
- * **A resource name is MODULE-SCOPED**, so `(kind, name)` is unique inside one
- * module and not across a flattened set: two libraries each exporting an
- * router named `routes` are two declarations, and keying both as
- * `http.Api\0routes` silently made them one — the second overwrote the first,
- * taking its edges and its steps with it. The module is part of the identity
- * wherever the loader stamped one; a manifest with no stamp keeps the bare form,
- * so nothing that never crossed a module boundary moves.
- */
-export function nodeIdFor(manifest: ResourceManifest): string {
-  const kind = manifest.kind as string;
-  const name = manifest.metadata?.name as string;
-  const module = (manifest.metadata as { module?: string } | undefined)?.module;
-  // One instance of a module imported several times is one copy among them.
-  const instance = importPathOf(manifest);
-  const scoped = instance ? `${module}/${instance.join("/")}` : module;
-  return scoped ? `${scoped}\0${resourceId(kind, name)}` : resourceId(kind, name);
-}
+export { nodeIdFor, resourceId } from "./node-identity.js";
 
 /** The module a manifest was declared in, when the loader stamped one. */
 const declaringModule = (manifest: ResourceManifest): string | undefined =>
@@ -365,8 +349,23 @@ const NODE_READING: DeclarationReading<ResourceGraphNode> = {
  * unannotated third-party kind behaves as it did before. The branch disappears
  * when `use` becomes mandatory.
  */
-function reachesTarget(edge: CallGraphEdge): boolean {
+export function reachesTarget(edge: Pick<CallGraphEdge, "use">): boolean {
   return edge.use.length === 0 || edge.use.some(transfersControl);
+}
+
+/**
+ * Where a case map's selector stands: the keys of the object enclosing the slot
+ * at `slotKeys`, joined with the selector pointer's segments (`steps[0].invoke`
+ * + `/detach` → `steps[0].detach`). The one reading of a selector's place, for
+ * every graph and every finding about one.
+ */
+export function selectorKeysOf(slotKeys: readonly (string | number)[], pointer: string): (string | number)[] {
+  const segments = pointer
+    .replace(/^\//, "")
+    .split("/")
+    .filter((segment) => segment !== "")
+    .map((segment) => segment.replace(/~1/g, "/").replace(/~0/g, "~"));
+  return [...slotKeys.slice(0, -1), ...segments];
 }
 
 /** Navigate a JSON Pointer relative to the object enclosing the annotated slot.
@@ -1649,30 +1648,41 @@ export function lifetimeDomains(
 ): {
   roots: Map<string, CoReferrerInstance<ResourceGraphNode>>;
   domainOf(nodeId: string): LifetimeDomain | undefined;
+  /** Every domain an instance holding node `nodeId` lives in: more than one
+   *  only over a set holding every option, where two options import one
+   *  library at one place beneath different scoped imports. */
+  domainsOf(nodeId: string): LifetimeDomain[];
 } {
   const { tree, rootModules } = moduleInstanceTreeOfSet(resources);
   const ownerKey = (module: string | undefined) =>
     module === undefined || rootModules.has(module) ? ROOT_INSTANCE : module;
   const instances = instancesOf(tree);
-  const byPath = new Map<string, ModuleInstance<ImportDocument>>();
+  const pathKey = (module: string, path: readonly string[]) => `${module}\0${path.join("/")}`;
+  // Over a set holding every option, two instances may share a module and a path.
+  const byPath = new Map<string, ModuleInstance<ImportDocument>[]>();
   const firstOf = new Map<string, ModuleInstance<ImportDocument>>();
   for (const instance of instances) {
-    byPath.set(`${instance.module}\0${instance.path.join("/")}`, instance);
+    const key = pathKey(instance.module, instance.path);
+    const list = byPath.get(key);
+    if (list) list.push(instance);
+    else byPath.set(key, [instance]);
     if (!firstOf.has(instance.module)) firstOf.set(instance.module, instance);
   }
   const groups = new Map<ModuleInstance<ImportDocument>, ResourceGraphNode[]>();
-  const instanceOfNode = new Map<string, ModuleInstance<ImportDocument>>();
+  const instancesOfNode = new Map<string, ModuleInstance<ImportDocument>[]>();
   for (const node of nodes.values()) {
     if (node.type !== "resource" || node.scoped) continue;
     const module = ownerKey(declaringModule(node.manifest));
-    const path = importPathOf(node.manifest);
-    const instance =
-      module !== ROOT_INSTANCE && path ? byPath.get(`${module}\0${path.join("/")}`) : firstOf.get(module);
-    if (!instance) continue;
-    instanceOfNode.set(node.id, instance);
-    const group = groups.get(instance);
-    if (group) group.push(node);
-    else groups.set(instance, [node]);
+    const stamped = module !== ROOT_INSTANCE ? importPathOf(node.manifest) : undefined;
+    const path = stamped ?? firstOf.get(module)?.path;
+    const held = path === undefined ? undefined : byPath.get(pathKey(module, path));
+    if (!held) continue;
+    instancesOfNode.set(node.id, held);
+    for (const instance of held) {
+      const group = groups.get(instance);
+      if (group) group.push(node);
+      else groups.set(instance, [node]);
+    }
   }
 
   // A library's declarations in the order its documents are read: forwarded
@@ -1704,7 +1714,13 @@ export function lifetimeDomains(
     const own = via?.shared
       ? undefined
       : instance.holders.length > 0
-        ? { key: instance.path.join("/"), alias: via!.alias, holders: instance.holders, field: via!.field ?? "" }
+        ? {
+            key: pathKey(instance.module, instance.path),
+            alias: via!.alias,
+            holders: instance.holders,
+            field: via!.field ?? "",
+            ...(via!.source !== undefined ? { source: via!.source } : {}),
+          }
         : inherited;
     domain.set(instance, own);
     for (const child of instance.imports) assign(child, own);
@@ -1740,8 +1756,16 @@ export function lifetimeDomains(
   return {
     roots,
     domainOf: (nodeId) => {
-      const instance = instanceOfNode.get(nodeId);
-      return instance ? domain.get(instance) : undefined;
+      const held = instancesOfNode.get(nodeId);
+      return held ? domain.get(held[0]!) : undefined;
+    },
+    domainsOf: (nodeId) => {
+      const out = new Map<string, LifetimeDomain>();
+      for (const instance of instancesOfNode.get(nodeId) ?? []) {
+        const own = domain.get(instance);
+        if (own && !out.has(own.key)) out.set(own.key, own);
+      }
+      return [...out.values()];
     },
   };
 }
@@ -1750,8 +1774,9 @@ export function lifetimeDomains(
  * The declaration a re-exported copy (`forwardedExport` under a module other
  * than its `declaringModule`) stands for, among `sameNamed` — the declarations
  * sharing its name: of the declaring module, the same file, the instance whose
- * import path extends the copy's — when exactly one does. Undefined for
- * anything else.
+ * import path extends the copy's — when exactly one does. A copy with no import
+ * path stands for an instance of a module imported once, whatever its own path.
+ * Undefined for anything else.
  */
 export function reExportedOwner<T>(
   copy: ResourceManifest,
@@ -1762,13 +1787,14 @@ export function reExportedOwner<T>(
     | { module?: string; declaringModule?: string; source?: string; forwardedExport?: boolean }
     | undefined;
   if (!meta?.forwardedExport || !meta.declaringModule || meta.declaringModule === meta.module) return undefined;
-  const own = importPathOf(copy) ?? [];
+  const stamped = importPathOf(copy);
+  const own = stamped ?? [];
   const owners = sameNamed.filter((candidate) => {
     const manifest = manifestOf(candidate);
     const m = manifest.metadata as { module?: string; source?: string } | undefined;
     if (manifest === copy || m?.module !== meta.declaringModule || m?.source !== meta.source) return false;
     const path = importPathOf(manifest) ?? [];
-    return path.length > own.length && own.every((segment, i) => path[i] === segment);
+    return (path.length > own.length || stamped === undefined) && own.every((segment, i) => path[i] === segment);
   });
   return owners.length === 1 ? owners[0] : undefined;
 }

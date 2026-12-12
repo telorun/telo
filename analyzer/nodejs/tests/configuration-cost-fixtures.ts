@@ -2,6 +2,7 @@ import { collectFilePositions } from "../src/diagnostic-location.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { collectApplicationSources } from "../src/child-application.js";
 import { collectModuleDocuments, flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { frozenDocuments } from "./frozen-documents.js";
 import { Loader } from "../src/manifest-loader.js";
@@ -18,6 +19,112 @@ export const RUN = resolve(HERE, "../../../modules/run");
 export const GENERATED = join(HERE, "__generated__");
 
 export type CostShape = "isolated" | "reached";
+
+const APP = resolve(HERE, "../../../modules/app");
+const NEED_CHILD = resolve(HERE, "../../../tests/__fixtures__/configurations/application-need-child/telo.yaml");
+
+/**
+ * `flagTargets(n)` with one use of each check judged once per relation key: a
+ * rule condition calling a function, a job started with `run()` whose contract
+ * refuses `{}`, an entry list filling members the entries read of each other,
+ * and a child application's need supplied by a `!ref`. None reads a flag, so
+ * each check has the same keys at every N.
+ */
+export function relationReaderPadding(n: number): string {
+  const head = flagTargets(n).replace(
+    "imports:\n",
+    `imports:\n  App: ${APP}\nneeds:\n  sharedDir: { kind: Telo.DurableDirectory, parameters: { access: shared } }\n`,
+  );
+  const tail = [
+    "---",
+    "kind: Telo.Function",
+    "metadata: { name: sized }",
+    "params: [{ name: size, schema: { type: integer } }]",
+    "returns: { schema: { type: boolean } }",
+    'body: !cel "size > 0"',
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Store }",
+    "capability: Telo.Runnable",
+    "controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]",
+    "schema:",
+    "  type: object",
+    "  properties: { size: { type: integer } }",
+    "  x-telo-resource-rules:",
+    '    - condition: !cel "Self.sized(self.?size.orValue(0))"',
+    "      code: STORE_SIZED",
+    "      message: The store has no size.",
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Job }",
+    "capability: Telo.Runnable",
+    "controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]",
+    "schema: { type: object, properties: { inputType: { type: object } } }",
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Runner }",
+    "capability: Telo.Runnable",
+    "controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]",
+    "schema:",
+    "  type: object",
+    "  properties:",
+    "    job: { x-telo-ref: { kind: Telo.Runnable, use: call } }",
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Form }",
+    "capability: Telo.Provider",
+    "controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]",
+    "schema:",
+    "  type: object",
+    "  properties:",
+    "    fields:",
+    "      type: array",
+    "      x-telo-context:",
+    "        type: object",
+    "        properties:",
+    '          values: { x-telo-context-from-root: model, x-telo-context-eval: delegated, x-telo-context-item-fills: ["/property"] }',
+    "      items:",
+    "        type: object",
+    "        properties:",
+    "          property: { type: string }",
+    "          at: { x-telo-eval: { mode: delegated, environment: Self.Painter } }",
+    "    model: { x-telo-ref: { kind: Telo.Type, use: schema } }",
+    "---",
+    "kind: Telo.CelEnvironment",
+    "metadata: { name: Painter }",
+    "---",
+    "kind: Telo.JsonSchema",
+    "metadata: { name: Record }",
+    "schema: { type: object, properties: { title: { type: string }, sheet: { type: string } } }",
+    "---",
+    "kind: Self.Store",
+    "metadata: { name: store }",
+    "size: 5",
+    "---",
+    "kind: Self.Job",
+    "metadata: { name: onlyJob }",
+    "inputType:",
+    "  kind: Telo.JsonSchema",
+    "  schema: { type: object, required: [x], properties: { x: { type: integer } } }",
+    "---",
+    "kind: Self.Runner",
+    "metadata: { name: runner }",
+    "job: !ref onlyJob",
+    "---",
+    "kind: Self.Form",
+    "metadata: { name: form }",
+    "model: !ref Record",
+    "fields:",
+    "  - { property: sheet, at: !cel \"values.title\" }",
+    "  - { property: title, at: !cel \"values.sheet\" }",
+    "---",
+    "kind: App.Instance",
+    "metadata: { name: child }",
+    `source: ${NEED_CHILD}`,
+    "needs: { state: !ref sharedDir }",
+  ];
+  return `${head}\n${tail.join("\n")}\n`;
+}
 
 /** Three hundred values, with `configurations` configurations (0: no choice)
  *  read off two enum variables. In `isolated` every tenth value holds a choice
@@ -3006,5 +3113,5 @@ export async function loadGenerated(name: string, text: string) {
   const manifests = flattenForAnalyzer(graph);
   const moduleDocuments = collectModuleDocuments(graph);
   frozenDocuments([manifests, moduleDocuments]);
-  return { graph, manifests, moduleDocuments, positions: collectFilePositions(graph) };
+  return { graph, manifests, moduleDocuments, positions: collectFilePositions(graph), applicationSources: collectApplicationSources(graph) };
 }

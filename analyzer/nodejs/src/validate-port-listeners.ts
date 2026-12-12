@@ -17,22 +17,16 @@
  */
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AnalysisRegistry } from "./analysis-registry.js";
-import { readApplicationSourceSlot, valueAtKeys } from "./application-source-slot.js";
 import { readApplicationPorts, type ApplicationPortDeclaration } from "./application-ports.js";
-import { bindReaderOf, portChainOf, type BindReader } from "./bind-endpoints.js";
-import { isKindDocument } from "./kind-declaration.js";
-import type { ListenPortInput } from "./listen-port-inputs.js";
-import { isModuleKind } from "./module-kinds.js";
+import { AS_WRITTEN, bindReaderOf, portChainOf, type BindReader } from "./bind-endpoints.js";
+import { bindReachOf, plainBindSources } from "./bind-reach.js";
 import { normalizeInlineResources } from "./normalize-inline-resources.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { entryApplication } from "./validate-port-binds.js";
 
 export const PORT_LISTENER_UNDECLARED = "PORT_LISTENER_UNDECLARED";
 
 const SOURCE = "telo-analyzer";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * The root Application of the entry's own modules and its `ports:` entries no
@@ -46,41 +40,35 @@ function unreachedPorts(
   reader: BindReader,
   analysisOnly: (manifest: ResourceManifest) => boolean,
 ): { app: ResourceManifest; ports: ApplicationPortDeclaration[] } | undefined {
-  const app = manifests.find(
-    (m) => m.kind === "Telo.Application" && rootModules.has(String(m.metadata?.name ?? "")),
-  );
+  const app = entryApplication(manifests, rootModules);
   if (!app) return undefined;
   const ports = readApplicationPorts(app);
   if (ports.length === 0) return undefined;
   const reached = new Set<string>();
-  const reach = (value: unknown) => {
-    const name = portChainOf(value);
+  // A scope member reaches like a top-level declaration, however the set holds it.
+  for (const item of bindReachOf(reader, plainBindSources(manifests, rootModules, reader, analysisOnly, true), AS_WRITTEN)) {
+    const name = portChainOf(item.port);
     if (name !== undefined) reached.add(name);
-  };
-  const visit = (manifest: ResourceManifest, writtenIn: unknown): void => {
-    if (manifest.kind === "Telo.Import") {
-      const stamped = (manifest.metadata as { listenPortInputs?: unknown } | undefined)?.listenPortInputs;
-      const supplied = (manifest as Record<string, unknown>).variables;
-      if (!Array.isArray(stamped) || !isRecord(supplied)) return;
-      for (const input of stamped as ListenPortInput[]) reach(supplied[input.input]);
-      return;
-    }
-    if (isModuleKind(manifest.kind) || isKindDocument(manifest)) return;
-    for (const endpoint of reader.endpointsOf(manifest, writtenIn)) reach(endpoint.port);
-    const feeds = readApplicationSourceSlot(reader.schemaOf(manifest, writtenIn))?.feeds.ports;
-    const fed = feeds ? valueAtKeys(manifest, feeds) : undefined;
-    if (isRecord(fed)) Object.values(fed).forEach(reach);
-  };
-  for (const manifest of manifests) {
-    const module = (manifest.metadata as { module?: unknown } | undefined)?.module;
-    if (typeof module !== "string" || !rootModules.has(module) || analysisOnly(manifest)) continue;
-    visit(manifest, manifest.metadata);
-    // A scope member reaches like a top-level declaration, however the set holds it.
-    if (manifest.kind !== "Telo.Import") {
-      for (const member of reader.membersOf(manifest)) visit(member.declaration, member.writtenIn);
-    }
   }
   return { app, ports: ports.filter((port) => !reached.has(port.name)) };
+}
+
+/** The finding at root port `port` of `app` no listen endpoint reaches. */
+export function listenerDiagnostic(app: ResourceManifest, port: ApplicationPortDeclaration): AnalysisDiagnostic {
+  const appName = String(app.metadata?.name ?? "");
+  const filePath = (app.metadata as { source?: string } | undefined)?.source;
+  return {
+    severity: DiagnosticSeverity.Warning,
+    code: PORT_LISTENER_UNDECLARED,
+    source: SOURCE,
+    message:
+      `Telo.Application/${appName}: ports.${port.name}${port.env ? ` (${port.env})` : ""} reaches no listen ` +
+      `endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child ` +
+      `application's port. A socket held for it (the port supplied 0, or held by the host) has no server to ` +
+      `claim it, so such a run is refused; feed ports.${port.name} to the server's listen endpoint, or supply a ` +
+      `concrete port number.`,
+    data: { resource: { kind: "Telo.Application", name: appName }, filePath, path: `ports.${port.name}` },
+  };
 }
 
 /** `PORT_LISTENER_UNDECLARED` at each root port of the entry's own modules no listen endpoint reaches. */
@@ -92,20 +80,7 @@ export function validatePortListeners(
 ): AnalysisDiagnostic[] {
   const found = unreachedPorts(manifests, rootModules, reader, analysisOnly);
   if (!found) return [];
-  const appName = String(found.app.metadata?.name ?? "");
-  const filePath = (found.app.metadata as { source?: string } | undefined)?.source;
-  return found.ports.map((port) => ({
-    severity: DiagnosticSeverity.Warning,
-    code: PORT_LISTENER_UNDECLARED,
-    source: SOURCE,
-    message:
-      `Telo.Application/${appName}: ports.${port.name}${port.env ? ` (${port.env})` : ""} reaches no listen ` +
-      `endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child ` +
-      `application's port. A socket held for it (the port supplied 0, or held by the host) has no server to ` +
-      `claim it, so such a run is refused; feed ports.${port.name} to the server's listen endpoint, or supply a ` +
-      `concrete port number.`,
-    data: { resource: { kind: "Telo.Application", name: appName }, filePath, path: `ports.${port.name}` },
-  }));
+  return found.ports.map((port) => listenerDiagnostic(found.app, port));
 }
 
 /**

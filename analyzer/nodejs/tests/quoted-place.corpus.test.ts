@@ -117,10 +117,14 @@ function filledAt(declaration: unknown, keys: readonly (string | number)[]): boo
 
 /** The places of `declaration` a message writes: single-quoted dotted paths and
  *  pointers, each one naming a value the declaration holds or an item of a
- *  field it holds (a place a choice may have projected elsewhere). */
+ *  field it holds (a place a choice may have projected elsewhere). A place
+ *  written after the `<kind>/<name>` label of another declaration is that
+ *  declaration's, no place of this one. */
 function writtenPlaces(message: string, declaration: unknown): string[] {
   const found: string[] = [];
-  for (const [, token] of message.matchAll(/'([^'\s]+)'/g)) {
+  const own = (declaration as { metadata?: { name?: unknown } } | null)?.metadata?.name;
+  for (const [, label, token] of Array.from(message.matchAll(/(?:[A-Za-z0-9_.]+\/([A-Za-z0-9_]+) )?'([^'\s]+)'/g), (m) => [m[0], m[1], m[2]] as const)) {
+    if (label !== undefined && label !== own) continue;
     if (!/[.[]/.test(token!) || pathText(parseKeys(token!)) !== token) continue;
     const keys = parseKeys(token!);
     if (valueAt(declaration, keys) !== undefined || (/\[\d+\]/.test(token!) && valueAt(declaration, keys.slice(0, 1)) !== undefined)) found.push(token!);

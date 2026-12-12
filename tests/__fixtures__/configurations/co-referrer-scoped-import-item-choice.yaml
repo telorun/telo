@@ -1,0 +1,17 @@
+# A listening library imported in a sequence's `with:` scope only where a
+# choice takes that member: its listener's topic outlives the scoped instance,
+# refused only where the import is present.
+kind: Telo.Application
+metadata: { name: CoReferrerScopedImportItemChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Shared: ./co-referrer-scoped-import/shared }
+---
+kind: Telo.Sequence
+metadata: { name: first }
+with:
+  - !if
+    metadata: { name: Inner }
+    if: !cel "variables.flag1"
+    then: { kind: Telo.Import, source: ./co-referrer-scoped-import/listening }
+steps:
+  - { name: noop, value: 1 }

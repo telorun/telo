@@ -1,0 +1,11 @@
+# A library declaring an instance of another library's templated kind, the map
+# its body repeats over bound to the library's own variable.
+kind: Telo.Library
+metadata: { name: ConsumerLibraryBinding }
+imports: { Lib: ../consumer-expansion }
+variables: { extra: { type: object } }
+---
+kind: Lib.Moded
+metadata: { name: moded }
+mode: a
+hooks: !cel "variables.extra"

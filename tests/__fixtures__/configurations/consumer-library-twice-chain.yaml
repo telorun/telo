@@ -1,0 +1,13 @@
+# One library imported twice, the second import's binding chained to this
+# application's dimension: refused at that import where `variables.mode` is b.
+kind: Telo.Application
+metadata: { name: ConsumerLibraryTwiceChain }
+variables:
+  mode: { env: MODE, type: string, enum: [a, b], default: a }
+imports:
+  A:
+    source: ../check-run-agreement/template-init/moded-dependent
+    variables: { mode: a }
+  B:
+    source: ../check-run-agreement/template-init/moded-dependent
+    variables: { mode: !cel "variables.mode" }

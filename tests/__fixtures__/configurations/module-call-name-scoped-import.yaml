@@ -1,0 +1,29 @@
+# A scoped import named like a variable a kind puts in scope is no import of the
+# module, so no call can reach it; a top-level import named like one still is.
+kind: Telo.Application
+metadata: { name: ModuleCallNameScopedImport }
+imports: { Billing: ./scoped-import-kind-lib }
+targets: [!ref seq]
+---
+kind: Telo.Definition
+metadata: { name: Gate }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties:
+    handler:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { Billing: { type: object }, Gateway: { type: object } } }
+---
+kind: Self.Gate
+metadata: { name: gate }
+handler: x
+---
+kind: Telo.Sequence
+metadata: { name: seq }
+with:
+  - { kind: Telo.Import, metadata: { name: Gateway }, source: ./scoped-import-kind-lib }
+steps:
+  - { name: noop, value: 1 }

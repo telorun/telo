@@ -24,12 +24,10 @@
 import { ruleKindsProblems } from "./rule-kinds.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import { MODULE_CALL_DISPATCH_KEY, type ModuleCallDispatch } from "@telorun/templating";
-import type { CallableFlags } from "./callable-flags.js";
 import {
   RULE_BUDGET_EXHAUSTED,
   UNTAGGED_CONDITION,
   compileRuleCondition,
-  conditionCallRefusals,
   conditionRefused,
   conditionRefusals,
   exhaustedRuleBudget,
@@ -660,34 +658,6 @@ function reachableProblems(entry: Record<string, unknown>, rule: string): { at: 
     });
   }
   return out;
-}
-
-/**
- * Every refusal a kind's rule conditions earn through the module calls they make
- * — asked once the analysis knows every function, since whether a call may run
- * in a rule is derived from the function it reaches (`conditionCallRefusals`).
- */
-export function resourceRuleCallIssues(
-  manifest: ResourceManifest,
-  moduleNames: ReadonlySet<string>,
-  flagsOf: (qualified: string) => CallableFlags | undefined,
-): ResourceRuleIssue[] {
-  const raw = readRawResourceRules((manifest as unknown as Record<string, unknown>).schema);
-  if (!Array.isArray(raw)) return [];
-  const issues: ResourceRuleIssue[] = [];
-  raw.forEach((entry, index) => {
-    const condition = isObject(entry) ? celSourceOf(entry.condition) : undefined;
-    if (!condition) return;
-    for (const message of conditionCallRefusals(condition, moduleNames, flagsOf)) {
-      issues.push({
-        code: "RESOURCE_RULE_INVALID",
-        manifest,
-        path: `schema.${RESOURCE_RULES_ANNOTATION}[${index}].condition`,
-        message,
-      });
-    }
-  });
-  return issues;
 }
 
 /** One declaration a `coReferrers:` rule binds, with the kind it is read as —

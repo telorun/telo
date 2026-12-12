@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: LibraryChoice, version: 0.0.0 }
+variables: { flag1: { env: FLAG1, type: boolean, default: true } }
+imports:
+  Api:
+    source: ./server-lib
+    variables:
+      port: !if
+        if: !cel "variables.flag1"
+        then: !cel "ports.api"
+        else: 9000
+ports: { api: { env: PORT, protocol: acme, default: 8090 } }

@@ -60,6 +60,23 @@ export interface PassTable {
   /** Its findings inside lifted template bodies, which no configuration
    *  lists: each is labelled from its condition and emitted once. */
   readonly body?: readonly PassBodyFinding[];
+  /** Its findings a CEL key already placed where they are written, which
+   *  placement leaves as they are: over the configurations, and in branches no
+   *  configuration takes. */
+  readonly written?: { readonly found: readonly WrittenFinding[]; readonly dead: readonly WrittenDeadFinding[] };
+}
+
+/** A finding placed where it is written, holding where `held` does. */
+export interface WrittenFinding {
+  readonly diagnostic: AnalysisDiagnostic;
+  readonly held: Condition;
+}
+
+/** A finding placed where it is written, inside the branch no configuration
+ *  takes named by its choice's sentinel and the branch. */
+export interface WrittenDeadFinding {
+  readonly diagnostic: AnalysisDiagnostic;
+  readonly branch: { readonly sentinel: object; readonly branch: string };
 }
 
 /**
@@ -105,10 +122,10 @@ export function passTableOf(entries: readonly PassEntry[]): PassTable {
 }
 
 /** What `pass` finds in each branch no configuration takes, each read once. */
-export function readDeadBranches(
+export function readDeadBranches<B extends DeadBranchRun>(
   pass: UnionPassName,
-  deadBranches: readonly DeadBranchRun[],
-  find: (branch: DeadBranchRun) => readonly DeadFinding[],
+  deadBranches: readonly B[],
+  find: (branch: B) => readonly DeadFinding[],
 ): DeadFinding[] {
   return deadBranches.flatMap((branch) => {
     reportPassBranch(pass, branch);

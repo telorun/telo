@@ -1,0 +1,15 @@
+# A library's job started only by the boot graph, through the library's target
+# booted where variables.flag1 holds: refused where it is not.
+kind: Telo.Application
+metadata: { name: NeverRunBootTarget }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Jobs: ./never-run-boot-target }
+targets:
+  - !ref reader
+  - !if { if: !cel "variables.flag1", then: !ref Jobs.stack }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !cel "resources.Jobs.job.status.done"

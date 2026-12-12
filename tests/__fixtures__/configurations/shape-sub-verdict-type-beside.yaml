@@ -1,0 +1,36 @@
+# A sub-verdict's class types an inner boundary's value beside its reference:
+# `S2` holds `next` to an object naming `S3`, varying under `variables.flag2`,
+# where `variables.flag1` holds. The value is an object, so nothing is refused
+# in any configuration.
+kind: Telo.Application
+metadata: { name: ShapeSubVerdictTypeBeside }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  flag2: { env: FLAG_2, type: boolean, default: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: S3 }
+schema: !if
+  if: !cel "variables.flag2"
+  then: { type: object, properties: { y: { type: integer } } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: S2 }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, properties: { next: { $ref: "telo://Self/S3", type: object } } }
+  else: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: S1 }
+schema: { type: object, properties: { next: { $ref: "telo://Self/S2" } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Runnable
+schema: { type: object, properties: { s: { $ref: "telo://Self/S1" } } }
+---
+kind: Self.Holder
+metadata: { name: holder }
+s: { next: { next: { y: 1 } } }

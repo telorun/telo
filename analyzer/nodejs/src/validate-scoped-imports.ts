@@ -3,6 +3,7 @@ import { expansionTagLabel } from "@telorun/templating";
 import type { Holding } from "./conditioned-expansion.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
+import { moduleImports, ROOT_MODULE_KEY } from "./module-imports.js";
 import type { ScopedImportIndex } from "./scoped-import-index.js";
 import { scopesDeclaredBy } from "./scope-members.js";
 import { pathText } from "./template-expansion.js";
@@ -58,15 +59,12 @@ export function scopedImportAliasCollisions(
   return out;
 }
 
-/** The aliases each module's own `Telo.Import` documents declare, read off
- *  `manifests`. */
+/** The aliases each module's own imports declare, read off `manifests` by the
+ *  one imports reader. */
 export function moduleImportAliases(manifests: readonly ResourceManifest[]): (module: string) => ReadonlySet<string> {
   const byModule = new Map<string, Set<string>>();
-  for (const m of manifests) {
-    if (m.kind !== "Telo.Import" || isForwardedDeclaration(m)) continue;
-    const module = (m.metadata as { module?: string } | undefined)?.module;
-    const alias = m.metadata?.name;
-    if (typeof module !== "string" || typeof alias !== "string") continue;
+  for (const { alias, manifest, module } of moduleImports(manifests)) {
+    if (isForwardedDeclaration(manifest) || module === undefined || module === ROOT_MODULE_KEY) continue;
     const aliases = byModule.get(module) ?? new Set<string>();
     aliases.add(alias);
     byModule.set(module, aliases);

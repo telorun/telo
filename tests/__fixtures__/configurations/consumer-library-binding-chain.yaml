@@ -1,0 +1,11 @@
+# A library's own consumer repeats over a map the import binds to this
+# application's dimension: the integer-like key is refused at the import where
+# `variables.extra` holds it.
+kind: Telo.Application
+metadata: { name: ConsumerLibraryBindingChain }
+variables:
+  extra: { env: EXTRA, type: object, enum: [{ ok: {} }, { "2024": {} }], default: { ok: {} } }
+imports:
+  Dep:
+    source: ./consumer-library-binding
+    variables: { extra: !cel "variables.extra" }

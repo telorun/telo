@@ -1,0 +1,21 @@
+# One `Telo.Target` named alike under both branches of a choice, each starting
+# another instance of a library through the library's own targets: each
+# branch's own starts count, for a status read nothing starts and for a
+# duplicate start alike.
+kind: Telo.Application
+metadata: { name: TargetBranchStarts }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Jobs: ./target-branch-starts }
+targets: [!ref stack, !ref Jobs.first, !ref reader]
+---
+!if
+metadata: { name: stack }
+if: !cel "variables.flag1"
+then: { kind: Telo.Target, targets: [!ref Jobs.stackA] }
+else: { kind: Telo.Target, targets: [!ref Jobs.stackB] }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !cel "resources.Jobs.second.status.done"

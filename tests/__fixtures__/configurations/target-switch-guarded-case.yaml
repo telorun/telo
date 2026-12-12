@@ -1,0 +1,26 @@
+# A `Telo.Target` item chosen by a switch, one case a `{ ref, when }` entry and
+# another a bare reference: each case's start is read as its own case writes it.
+kind: Telo.Application
+metadata: { name: TargetSwitchGuardedCase }
+variables:
+  mode: { env: MODE, type: string, enum: [a, b], default: a }
+targets: [!ref job, !ref t]
+---
+kind: Telo.Target
+metadata: { name: t }
+targets:
+  - !switch
+    switch: !cel "variables.mode"
+    cases:
+      a: { ref: !ref job2, when: !cel "true" }
+      b: !ref job
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - { name: say, invoke: { kind: Telo.Value, value: 1 } }
+---
+kind: Telo.Sequence
+metadata: { name: job2 }
+steps:
+  - { name: say, invoke: { kind: Telo.Value, value: 1 } }

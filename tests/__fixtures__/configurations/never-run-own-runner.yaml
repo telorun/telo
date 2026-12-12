@@ -1,0 +1,39 @@
+# A job only a runner starts, through a target the runner holds, the runner
+# booted only where variables.flag1 holds: a read of the job's observed state
+# is refused where it is not, naming the target.
+kind: Telo.Application
+metadata: { name: NeverRunOwnRunner }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets:
+  - !ref reader
+  - !if { if: !cel "variables.flag1", then: !ref runner }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Telo.Definition
+metadata: { name: Runner }
+capability: Telo.Service
+schema:
+  type: object
+  properties: { start: { x-telo-ref: { kind: [Telo.Runnable, Telo.Service], use: call } } }
+---
+kind: Self.Job
+metadata: { name: job }
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref job]
+---
+kind: Self.Runner
+metadata: { name: runner }
+start: !ref stack
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !cel "resources.job.status.done"
