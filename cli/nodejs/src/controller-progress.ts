@@ -32,10 +32,13 @@ const SILENT_SOURCES = new Set(["cache", "local"]);
  *
  * Concurrent loads each occupy their own line: each pending entry tracks
  * how many lines back from the cursor it lives, and incoming Loadings push
- * existing entries one further up.
+ * existing entries one further up. Loads overlap the rest of startup, so
+ * anything else written to stdout or stderr while a row is open (a log line,
+ * the application's output) leaves that row where no cursor arithmetic can
+ * find it: its `✓` / `✗` is then printed as a fresh line instead.
  *
- * Stdout-as-TTY also gives us `moveCursor`/`clearLine`. On the `force` path
- * (e.g. piped `--verbose` capture), those methods are absent — we skip the
+ * Stdout-as-TTY also gives us cursor movement. On the `force` path
+ * (e.g. piped `--verbose` capture) there is none — we skip the
  * in-progress `⬇` line entirely (we'd never be able to rewrite it later) and
  * emit only the terminal `✓` / `✗` line at `Loaded` / `Failed`. That keeps
  * captured logs orphan-free at the cost of no in-progress feedback in piped
@@ -53,13 +56,14 @@ export function attachControllerProgress(
   // future `install --verbose -o json` would otherwise interleave progress
   // lines into the payload.
   if (out.isJson) return;
-  const isTty = Boolean(process.stdout.isTTY);
-  if (!options.force && !isTty) {
+  const canRewrite = out.canRewriteLines;
+  if (!options.force && !canRewrite) {
     attachPlainProgress(kernel, log, out);
     return;
   }
 
-  type Pending = { linesBack: number };
+  /** `stale` once something else was written below the row. */
+  type Pending = { linesBack: number; stale: boolean };
   // Keyed by `<emitter-namespace> <purl>` (see `attemptKey`). Two
   // definitions referencing the same controller PURL must each get their
   // own pending entry; a purl-only key would let a concurrent peer's
@@ -81,12 +85,6 @@ export function attachControllerProgress(
     return Boolean(options.force) || !SILENT_SOURCES.has(source);
   }
 
-  // The in-place rewrite path needs cursor controls. Without them (piped
-  // stdout under `--verbose`), we skip the `⬇` line at Loading altogether and
-  // print a single `✓` line at Loaded. Cursor controls are available iff
-  // stdout is a real TTY.
-  const canRewrite = isTty;
-
   function workLine(purl: string, work: string): string {
     return `  ${log.dim("⬇")} ${formatPurl(purl)} ${log.dim(`${work}…`)}`;
   }
@@ -107,44 +105,61 @@ export function attachControllerProgress(
     for (const entry of pending.values()) entry.linesBack += 1;
   }
 
+  // Every write reaching either stream while a row is open, told apart from
+  // this trail's own by `writingOwn` (writes are synchronous).
+  let writingOwn = false;
+  let stopWatching: (() => void) | undefined;
+  function own(write: () => void): void {
+    writingOwn = true;
+    try {
+      write();
+    } finally {
+      writingOwn = false;
+    }
+  }
+
+  function opened(key: string): void {
+    pending.set(key, { linesBack: 0, stale: false });
+    stopWatching ??= out.watchWrites(() => {
+      if (writingOwn) return;
+      for (const entry of pending.values()) entry.stale = true;
+    });
+  }
+
+  /** A fresh line of the trail's own, below every open row. */
+  function printLine(text: string): void {
+    own(() => out.line(text));
+    bumpAfterPrint();
+  }
+
+  function closed(key: string): void {
+    pending.delete(key);
+    if (pending.size > 0) return;
+    stopWatching?.();
+    stopWatching = undefined;
+  }
+
   /**
-   * Replace the in-place `⬇ …` line for `purl` with `text`. Requires a real
-   * TTY — `moveCursor`/`clearLine` aren't on plain piped streams. When there
-   * is no such line (a silent source, or the piped path), return false so the
+   * Replace the in-place `⬇ …` line for `key` with `text`. Only an open row
+   * nothing else has written below can be found: otherwise return false so the
    * caller prints `text` as a fresh line instead.
-   *
-   * Cursor accounting: after `write("text\n")` the cursor sits one row below
-   * the rewritten line. Coming from `up` rows above the original cursor, we
-   * need `up - 1` rows back down to restore. (If `up === 1` the trailing
-   * `\n` already lands us back at the original row.)
    */
-  function rewritePendingInPlace(key: string, text: string): boolean {
+  function rewriteRow(key: string, text: string): boolean {
     const entry = pending.get(key);
-    if (!entry) return false;
-    const rewritten = rewritePending(key, text);
-    // The row survives — this is a re-label, not a close-out.
-    if (rewritten) pending.set(key, entry);
+    if (!entry || entry.stale) return false;
+    let rewritten = false;
+    own(() => {
+      rewritten = out.rewriteLine(entry.linesBack, text);
+    });
     return rewritten;
   }
 
-  function rewritePending(key: string, text: string): boolean {
-    const entry = pending.get(key);
-    if (!entry) return false;
-    pending.delete(key);
-    const stdout = process.stdout as NodeJS.WriteStream & {
-      moveCursor?: (dx: number, dy: number) => void;
-      clearLine?: (dir: number) => void;
-      cursorTo?: (x: number) => void;
-    };
-    if (!stdout.moveCursor || !stdout.clearLine || !stdout.cursorTo) {
-      return false;
-    }
-    const up = entry.linesBack;
-    stdout.moveCursor(0, -up);
-    stdout.cursorTo(0);
-    stdout.clearLine(0);
-    stdout.write(`${text}\n`);
-    if (up > 1) stdout.moveCursor(0, up - 1);
+  /** Close the row for `key` with `text`, rewriting it in place when it can be found. */
+  function closeRow(key: string, text: string): boolean {
+    if (!pending.has(key)) return false;
+    const rewritten = rewriteRow(key, text);
+    closed(key);
+    if (!rewritten) printLine(text);
     return true;
   }
 
@@ -154,12 +169,15 @@ export function attachControllerProgress(
     if (!canRewrite) return; // see comment by `canRewrite` declaration
     const key = attemptKey(event.name, purl);
     // One row per attempt: an install followed by a compile is one wait, so a
-    // second work event re-labels the row rather than opening another.
+    // second work event re-labels the row rather than opening another. A row
+    // something was written below keeps its first label.
     const work: string = event?.payload?.work ?? "working";
-    if (rewritePendingInPlace(key, workLine(purl, work))) return;
-    pending.set(key, { linesBack: 0 });
-    out.line(workLine(purl, work));
-    bumpAfterPrint();
+    if (pending.has(key)) {
+      rewriteRow(key, workLine(purl, work));
+      return;
+    }
+    opened(key);
+    printLine(workLine(purl, work));
   });
 
   kernel.on("*.ControllerLoaded", (event: any) => {
@@ -171,15 +189,25 @@ export function attachControllerProgress(
     const text = loadedLine(purl, source, ms);
     // A row exists iff work was reported, and work is always worth recording —
     // the source filter only decides whether a load that did *no* work is.
-    if (rewritePending(key, text)) return;
-    if (worthReporting(source)) out.line(text);
+    if (closeRow(key, text)) return;
+    if (worthReporting(source)) printLine(text);
   });
 
   kernel.on("*.ControllerLoadFailed", (event: any) => {
     const purl: string | undefined = event?.payload?.purl;
     const error: string = event?.payload?.error ?? "unknown error";
     const text = failedLine(purl, error);
-    if (!purl || !rewritePending(attemptKey(event.name, purl), text)) out.line(text);
+    if (!purl || !closeRow(attemptKey(event.name, purl), text)) printLine(text);
+  });
+
+  // A candidate this environment cannot host: its row is erased, and nothing new is printed.
+  kernel.on("*.ControllerLoadSkipped", (event: any) => {
+    const purl: string | undefined = event?.payload?.purl;
+    if (!purl) return;
+    const key = attemptKey(event.name, purl);
+    if (!pending.has(key)) return;
+    rewriteRow(key, "");
+    closed(key);
   });
 }
 

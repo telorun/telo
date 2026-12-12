@@ -1,4 +1,5 @@
 import { NOOP_LOGGER, type Logger } from "@telorun/sdk";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -172,7 +173,6 @@ export async function tryBuildControllerBundle(
 }
 
 const buildsInFlight = new Map<string, Promise<string | null>>();
-let tmpCounter = 0;
 
 /** A bundle that anchors path resolution to its own directory (esbuild rewrites
  *  `__dirname`/`__filename` to `import.meta.url`) can't be safely relocated.
@@ -193,13 +193,10 @@ const REQUIRE_BANNER =
 /** A cached bundle is usable only when its `.ok` sidecar is present — written
  *  once after the build passed the safety guard. Checking the marker (two stats)
  *  avoids re-reading the whole bundle on every load. A bundle without its marker
- *  (written before the guard existed, a torn write, or a failed build) self-heals
- *  to the loose import and is cleared on a writable FS. */
+ *  (written before the guard existed, or by a peer process still finishing its
+ *  build) is rebuilt over, never removed: the peer imports the file it renamed. */
 async function usableCachedBundle(bundleFile: string): Promise<boolean> {
-  if ((await pathExists(okMarker(bundleFile))) && (await pathExists(bundleFile))) return true;
-  await fs.rm(bundleFile, { force: true }).catch(() => {});
-  await fs.rm(okMarker(bundleFile), { force: true }).catch(() => {});
-  return false;
+  return (await pathExists(okMarker(bundleFile))) && (await pathExists(bundleFile));
 }
 
 function okMarker(bundleFile: string): string {
@@ -219,7 +216,7 @@ async function buildBundle(
   // Build in memory, then write to a unique temp and atomically rename into
   // place — so a cross-process race never leaves a half-written bundle for a
   // concurrent reader (or a concurrent build) to import.
-  const tmpFile = `${bundleFile}.${process.pid}.${tmpCounter++}.tmp`;
+  const tmpFile = `${bundleFile}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   try {
     const result = await esbuild.build({
       entryPoints: [entryFile],

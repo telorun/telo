@@ -1,0 +1,16 @@
+kind: Telo.Library
+metadata:
+  name: Gate
+  version: 1.0.0
+  description: >-
+    Test fixture: a kind whose creation waits until some controller module of
+    the test's board has loaded, so the init loop can pass it only when a kind
+    declared after it was loaded ahead of the loop.
+---
+kind: Telo.Definition
+metadata:
+  name: Wait
+  description: Created once a controller module on the test's board has loaded.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/wait.mjs#Wait]
+schema: { type: object, additionalProperties: false }

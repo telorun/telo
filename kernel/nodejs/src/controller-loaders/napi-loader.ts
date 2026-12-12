@@ -11,6 +11,7 @@ import {
   type FunctionContext,
 } from "@telorun/sdk";
 import { execFile } from "child_process";
+import { randomBytes } from "node:crypto";
 import * as fs from "fs/promises";
 import { createRequire } from "module";
 import { PackageURL } from "packageurl-js";
@@ -183,7 +184,7 @@ export class NapiControllerLoader {
    * `local_path` exists (the fail-fast checks), then defer the cargo build +
    * dylib load — the expensive part — into the returned `importInstance` thunk.
    * A cache hit resolves instantly. Used by lazy controller loading so the build
-   * is paid on the kind's first instantiation, not at boot.
+   * is paid only for a kind a resource is declared with.
    */
   async resolve(
     purl: string,
@@ -341,7 +342,7 @@ export class NapiControllerLoader {
     }
 
     const nodePath = path.join(path.dirname(dylibPath), `${libName}.node`);
-    await fs.copyFile(dylibPath, nodePath);
+    await placeAddon(dylibPath, nodePath);
 
     let rawModule: any;
     try {
@@ -356,6 +357,41 @@ export class NapiControllerLoader {
     _napiModuleCache.set(cacheKey, rawModule);
     return { rawModule, nodePath };
   }
+}
+
+/**
+ * Put the built addon at `nodePath`, which another process sharing the target
+ * directory may have loaded. Identical bytes are left in place; anything else is
+ * copied aside and renamed over it, so no reader ever sees it rewritten. Windows
+ * refuses to replace a loaded addon: that refusal is success only when a peer has
+ * already placed the same bytes.
+ */
+async function placeAddon(dylibPath: string, nodePath: string): Promise<void> {
+  if (await holdsSameBytes(nodePath, dylibPath)) return;
+  const tmp = `${nodePath}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    await fs.copyFile(dylibPath, tmp);
+    await fs.rename(tmp, nodePath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if ((code !== "EPERM" && code !== "EBUSY") || !(await holdsSameBytes(nodePath, dylibPath))) throw error;
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
+}
+
+/** Whether `file` exists and holds exactly the bytes of `reference`. */
+async function holdsSameBytes(file: string, reference: string): Promise<boolean> {
+  let size: number;
+  try {
+    size = (await fs.stat(file)).size;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+  if (size !== (await fs.stat(reference)).size) return false;
+  const [held, built] = await Promise.all([fs.readFile(file), fs.readFile(reference)]);
+  return held.equals(built);
 }
 
 /**

@@ -59,6 +59,13 @@ export interface BuiltinControllerContext extends ResourceContext {
    *  analyzed during `Kernel.load()`. */
   isImportValidatedAtLoad(url: string): boolean;
   libraryAnalysisHost(): LibraryAnalysisHost;
+  /** Load the controllers of the kinds a library's `declarations` create in
+   *  `context` ahead of its init loop, each kind resolved through `registry`. */
+  loadControllersEarly(
+    declarations: readonly ResourceManifest[],
+    registry: AnalysisRegistry,
+    context: EvaluationContext,
+  ): void;
   /** The kernel's schema validator as a table of named schemas — what an import
    *  registers its library's input shapes into before it validates them. */
   registeredSchemas(): Pick<SchemaValidator, "getSchema" | "addSchema" | "compile">;
