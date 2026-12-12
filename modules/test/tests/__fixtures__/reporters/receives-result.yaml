@@ -12,6 +12,7 @@ reporters:
     expected:
       suite: suite
       cancelled: null
+      shard: null
       tests:
         - { name: cases/fails.yaml, status: failed, fileEndsWithName: true, failureCode: ERR_ASSERTION_FAILED, cause: '[ERR_ASSERTION_FAILED] Assert.Equals "check": expected 2, got 1', hasOutput: true }
         - { name: cases/passes.yaml, status: passed, fileEndsWithName: true, failureCode: "", cause: "", hasOutput: false }

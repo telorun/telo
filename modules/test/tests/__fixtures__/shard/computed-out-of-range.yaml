@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: ShardComputedOutOfRange, version: 1.0.0 }
+variables: { shard: { type: string, env: TELO_TEST_SHARD_FIXTURE, default: "5/4" } }
+imports: { Test: ../../.. }
+targets: [!ref suite]
+---
+kind: Test.Suite
+metadata: { name: suite }
+include: ["cases/*.yaml"]
+exclude: []
+shard: !cel "variables.shard"

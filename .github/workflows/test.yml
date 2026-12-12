@@ -12,6 +12,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its superseded run. Every other run is its own
+# group: GitHub cancels a pending run in a shared group whatever `cancel-in-progress` says.
+concurrency:
+  group: tests-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     name: Static & release checks
@@ -299,6 +305,8 @@ jobs:
     outputs:
       mode: ${{ steps.select.outputs.mode }}
       args: ${{ steps.select.outputs.args }}
+      # JSON array of `<index>/<total>` shards the Node manifest tests split into.
+      node_shards: ${{ steps.shards.outputs.node_shards }}
       unit_mode: ${{ steps.packages.outputs.unit_mode }}
       unit_build_args: ${{ steps.packages.outputs.unit_build_args }}
       unit_test_args: ${{ steps.packages.outputs.unit_test_args }}
@@ -514,6 +522,27 @@ jobs:
             echo
             jq -r '.affected[] | "- `" + . + "`"' <<<"$json"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Four shards for a full run and for a selection past 200 tests (each job pays
+      # about two minutes of setup), one otherwise. FAIL OPEN: an unknown mode shards.
+      - name: Split the Node manifest tests into shards
+        id: shards
+        if: always()
+        shell: bash
+        env:
+          MODE: ${{ steps.select.outputs.mode }}
+          ARGS: ${{ steps.select.outputs.args }}
+        run: |
+          four='["1/4","2/4","3/4","4/4"]'
+          case "$MODE" in
+            none) shards='[]' ;;
+            selected)
+              count=$(jq 'length / 2 | floor' <<<"$ARGS") || count=1000
+              if [ "$count" -gt 200 ]; then shards=$four; else shards='["1/1"]'; fi
+              ;;
+            *) shards=$four ;;
+          esac
+          echo "node_shards=$shards" >> "$GITHUB_OUTPUT"
 
       # FAIL OPEN, like the step above: anything but an answer from the script
       # is a full run of everything.
@@ -857,6 +886,9 @@ jobs:
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$BUILD_ARGS")
           pnpm -r "${args[@]}" run build
 
+      # `--no-sort`: a package's tests read its dependencies' built output, never
+      # their tests, so test runs need no dependency order (here and in every
+      # unit and core job below).
       - name: Run package unit tests
         if: needs.select.outputs.unit_mode == 'full' || (needs.select.outputs.unit_mode == 'selected' && needs.select.outputs.unit_test_args != '[]')
         shell: bash
@@ -864,7 +896,7 @@ jobs:
           TEST_ARGS: ${{ needs.select.outputs.unit_test_args }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$TEST_ARGS")
-          pnpm -r "${args[@]}" test
+          pnpm -r "${args[@]}" --no-sort test
 
       - name: Save staged module files
         if: always() && steps.staged.outputs.key != '' && steps.staged.outputs.cache-hit != 'true'
@@ -873,11 +905,129 @@ jobs:
           key: ${{ steps.staged.outputs.key }}
           paths: ${{ steps.staged.outputs.paths }}
 
+  # The tests split across shards (see `select`), one job each. `scope` carries the job
+  # index so no two shards save the same staged-files cache key.
   node:
-    name: "Linux: manifest tests (Node)"
+    name: "Linux: manifest tests (Node, shard ${{ matrix.shard }})"
     runs-on: ubuntu-latest
     needs: select
-    if: needs.select.outputs.mode != 'none' || needs.select.outputs.suites == 'true'
+    if: needs.select.outputs.mode != 'none'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select.outputs.node_shards) }}
+
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b # v2.4.1
+        with:
+          version: 10.28.2
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - name: Setup pnpm cache
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Staged files are fetched from third parties on first use; cache them so a
+      # flaky download fails one job at most once per key.
+      - name: Restore staged module files
+        id: staged
+        uses: $/.github/actions/restore-staged-files
+        with:
+          scope: ${{ github.job }}-${{ strategy.job-index }}
+
+      # A manifest test runs the CLI, which is all that reads built output: the
+      # kernel builds every module controller from source at load.
+      - name: Build for Node.js
+        run: pnpm --filter "@telorun/cli..." run build
+
+      - name: Run tests (node)
+        shell: bash
+        env:
+          SUITE_ARGS: ${{ needs.select.outputs.args }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$SUITE_ARGS")
+          pnpm run test:node "${args[@]}" --shard "$SHARD"
+
+      # Smoke-test loading a manifest from an HTTP URL using the branch's
+      # just-built CLI. Pulls a fixture over raw.githubusercontent.com at
+      # the workflow's commit SHA, so the test exercises the https-anchored
+      # install root path (~/.cache/telo/...) end-to-end. The fixture imports
+      # the console module from ghcr.io by pin, so this also verifies the OCI
+      # round-trip on top of HTTP-rooted controller installs. An example cannot
+      # stand in: it imports the working copy by relative path, which a raw URL
+      # reaches only as source with no built controller.
+      - name: Run remote manifest over raw.githubusercontent.com
+        if: startsWith(matrix.shard, '1/')
+        env:
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          URL="https://raw.githubusercontent.com/$REPOSITORY/$SHA/tests/__fixtures__/remote-open/telo.yaml"
+          # raw.githubusercontent.com's CDN lags behind the pushed commit, so
+          # the SHA-pinned URL 404s for a short while. Poll until it serves.
+          for attempt in $(seq 1 30); do
+            if curl -fsSL "$URL" >/dev/null 2>&1; then
+              break
+            fi
+            echo "URL not available yet (attempt $attempt), sleeping 10s..."
+            sleep 10
+          done
+          set +e
+          output=$(pnpm run telo "$URL" 2>&1)
+          status=$?
+          set -e
+          echo "$output"
+          if [ "$status" -ne 0 ]; then
+            echo "telo exited with status $status"
+            exit "$status"
+          fi
+          echo "$output" | grep -q "Hello from Telo!"
+
+      - name: Save staged module files
+        if: always() && steps.staged.outputs.key != '' && steps.staged.outputs.cache-hit != 'true'
+        uses: $/.github/actions/save-staged-files
+        with:
+          key: ${{ steps.staged.outputs.key }}
+          paths: ${{ steps.staged.outputs.paths }}
+
+  # Example, starter and blueprint tests import the working copy's modules by
+  # relative path, so a breaking module change fails the PR that caused it.
+  node-suites:
+    name: "Linux: example, starter and blueprint tests (Node)"
+    runs-on: ubuntu-latest
+    needs: select
+    if: needs.select.outputs.suites == 'true'
 
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -930,63 +1080,13 @@ jobs:
       - name: Build for Node.js
         run: pnpm --filter "@telorun/cli..." run build
 
-      - name: Run tests (node)
-        if: needs.select.outputs.mode != 'none'
-        shell: bash
-        env:
-          SUITE_ARGS: ${{ needs.select.outputs.args }}
-        run: |
-          args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$SUITE_ARGS")
-          pnpm run test:node "${args[@]}"
-
-      # Smoke-test loading a manifest from an HTTP URL using the branch's
-      # just-built CLI. Pulls a fixture over raw.githubusercontent.com at
-      # the workflow's commit SHA, so the test exercises the https-anchored
-      # install root path (~/.cache/telo/...) end-to-end. The fixture imports
-      # the console module from ghcr.io by pin, so this also verifies the OCI
-      # round-trip on top of HTTP-rooted controller installs. An example cannot
-      # stand in: it imports the working copy by relative path, which a raw URL
-      # reaches only as source with no built controller.
-      - name: Run remote manifest over raw.githubusercontent.com
-        if: needs.select.outputs.mode != 'none'
-        env:
-          REPOSITORY: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          URL="https://raw.githubusercontent.com/$REPOSITORY/$SHA/tests/__fixtures__/remote-open/telo.yaml"
-          # raw.githubusercontent.com's CDN lags behind the pushed commit, so
-          # the SHA-pinned URL 404s for a short while. Poll until it serves.
-          for attempt in $(seq 1 30); do
-            if curl -fsSL "$URL" >/dev/null 2>&1; then
-              break
-            fi
-            echo "URL not available yet (attempt $attempt), sleeping 10s..."
-            sleep 10
-          done
-          set +e
-          output=$(pnpm run telo "$URL" 2>&1)
-          status=$?
-          set -e
-          echo "$output"
-          if [ "$status" -ne 0 ]; then
-            echo "telo exited with status $status"
-            exit "$status"
-          fi
-          echo "$output" | grep -q "Hello from Telo!"
-
-      # Example, starter and blueprint tests import the working copy's modules by
-      # relative path, so a breaking module change fails the PR that caused it.
       - name: Run the example test suites (Node)
-        if: needs.select.outputs.suites == 'true'
         run: pnpm run telo:node ./examples/test-suite.yaml
 
       - name: Run the starter test suites (Node)
-        if: needs.select.outputs.suites == 'true'
         run: pnpm run telo:node ./starters/test-suite.yaml
 
       - name: Run the blueprint test suites (Node)
-        if: needs.select.outputs.suites == 'true'
         run: pnpm run telo:node ./blueprints/test-suite.yaml
 
       - name: Save staged module files
@@ -995,6 +1095,27 @@ jobs:
         with:
           key: ${{ steps.staged.outputs.key }}
           paths: ${{ steps.staged.outputs.paths }}
+
+  # The required status check of the main ruleset keeps this name, whatever the Node
+  # tests split into: it fails unless every job it waits on succeeded or was skipped.
+  node-required:
+    name: "Linux: manifest tests (Node)"
+    runs-on: ubuntu-latest
+    needs: [select, node, node-suites]
+    if: always()
+
+    steps:
+      - name: Require the Node manifest jobs
+        shell: bash
+        env:
+          SELECT: ${{ needs.select.result }}
+          NODE: ${{ needs.node.result }}
+          SUITES: ${{ needs.node-suites.result }}
+        run: |
+          [ "$SELECT" = success ] || { echo "select: $SELECT"; exit 1; }
+          for result in "$NODE" "$SUITES"; do
+            case "$result" in success|skipped) ;; *) echo "node: $NODE, node-suites: $SUITES"; exit 1 ;; esac
+          done
 
   docker:
     name: "Linux: manifest tests (Docker)"
@@ -1263,7 +1384,7 @@ jobs:
           TEST_ARGS: ${{ needs.select.outputs.unit_test_args }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$TEST_ARGS" | tr -d '\r')
-          pnpm -r "${args[@]}" --no-bail test
+          pnpm -r "${args[@]}" --no-sort --no-bail test
 
       - name: Save staged module files
         if: always() && steps.staged.outputs.key != '' && steps.staged.outputs.cache-hit != 'true'
@@ -1491,7 +1612,7 @@ jobs:
           TEST_ARGS: ${{ needs.select.outputs.unit_test_args }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$TEST_ARGS" | tr -d '\r')
-          pnpm -r "${args[@]}" --no-bail test
+          pnpm -r "${args[@]}" --no-sort --no-bail test
 
       - name: Save staged module files
         if: always() && steps.staged.outputs.key != '' && steps.staged.outputs.cache-hit != 'true'
@@ -1680,7 +1801,7 @@ jobs:
           TEST_ARGS: ${{ needs.select.outputs.core_test_args }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$TEST_ARGS")
-          pnpm -r "${args[@]}" --no-bail test
+          pnpm -r "${args[@]}" --no-sort --no-bail test
 
       - name: Save staged module files
         if: always() && steps.staged.outputs.key != '' && steps.staged.outputs.cache-hit != 'true'
@@ -1806,7 +1927,7 @@ jobs:
           TEST_ARGS: ${{ needs.select.outputs.core_test_args }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$TEST_ARGS" | tr -d '\r')
-          pnpm -r "${args[@]}" --no-bail test
+          pnpm -r "${args[@]}" --no-sort --no-bail test
 
       - name: Save staged module files
         if: always() && steps.staged.outputs.key != '' && steps.staged.outputs.cache-hit != 'true'

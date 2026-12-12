@@ -67,6 +67,7 @@ pnpm run test --include modules/sql/tests/query.yaml --include 'modules/sqlite/t
 | `filter` | string | no | Substring filter applied to discovered paths. An empty string filters nothing. |
 | `concurrency` | integer | no | Maximum number of tests to run in parallel (minimum `1`). Defaults to `3` — small enough that Node's single JS thread isn't the bottleneck (which would inflate per-test wall-clock without meaningfully shortening the total), large enough to overlap I/O across a few tests. Each test still runs in its own isolated kernel. When more than one test is in the run, each test's last 64 KiB of stdout/stderr is kept per-test and emitted only if the test fails (passing tests' output is dropped); single-test runs stream output live to the parent. |
 | `allowEmpty` | boolean | no | Accept a run that discovers no tests. Defaults to `false`: a suite that finds nothing prints `no tests found` and exits non-zero, so a mistyped `include` or `filter` cannot pass as green. |
+| `shard` | string or null | no | Run one slice of the discovered tests, written `"<index>/<total>"` as `--shard` is in vitest, jest and playwright, with `index` from 1 and each part at most nine digits. Null or omitted runs every test. See [Sharding](#sharding). |
 | `env` | map of string | no | Environment variables every test manifest runs with. Evaluated at startup, so a value may be computed from another resource — the address of a database the suite's application started for its tests. Wins over the host environment the suite forwards and over the tests' env files. |
 | `reporters` | list of reporters | no | [Reporters](reporters.md) called once each, in list order, when the run ends. Each entry is a kind that extends `Test.Reporter`, written inline or as a `!ref`. |
 
@@ -87,6 +88,16 @@ pnpm run test --include modules/sql/tests/query.yaml --include 'modules/sqlite/t
 9. Exits non-zero if any test fails, if none were discovered and `allowEmpty` is not set, or if a reporter fails.
 
 A reporter that fails does not stop the ones after it. The suite then raises `ERR_TEST_REPORTER_FAILED` (`Test.Suite/<name>: N reporters failed`) with one diagnostic per failed reporter, `reporters[<i>] (<kind>) failed: <its message>`, keeping that reporter's code — also when every test passed.
+
+## Sharding
+
+`shard: "2/4"` splits one run across parallel CI jobs. After `include`, `exclude` and `filter`, the discovered tests are sorted by their POSIX path relative to the module directory, compared by code unit, so every operating system cuts the same list; the test at position `i` (from 0) belongs to shard `(i mod total) + 1`. Every test lands in exactly one shard, so the shards together run what an unsharded run runs.
+
+- The command line reaches it as the suite's Application declares: a `variables:` entry with `arg: shard` passed as `shard: !cel "variables.shard"` gives `telo run ./test-suite.yaml --shard 2/4`.
+- A sharded run prints `Test.Suite.<name>: shard 2/4 — 290 of 1170 tests` before its first test and, when it runs more than one test, its `Passed / Failed / Total` line ends `(shard 2/4)`; both count this shard's tests only.
+- An `index` above `total` written literally is refused by `telo check` as `RESOURCE_RULE_VIOLATED` (rule `TEST_SHARD_INDEX_OUT_OF_RANGE`); a computed one is reported as `RESOURCE_RULE_SKIPPED` (information) and refused at run, before discovery, as `ERR_TEST_SHARD_INDEX_OUT_OF_RANGE`. A string that is not `<index>/<total>` is a `SCHEMA_VIOLATION`.
+- `allowEmpty` judges the discovered list before sharding. A shard that receives no test while discovery found some passes, so `4/4` of three tests exits 0 and prints `0 of 3`; a run that discovers nothing fails as an unsharded one does.
+- Reporters receive the shard in `Test.SuiteResult.shard` (`{ index, total, discovered }`, `discovered` counting before sharding), present exactly when the suite is sharded; `tests` holds this shard's slice. A JUnit file or job summary therefore covers one shard, so each parallel job names its own file.
 
 ## A cancelled run
 

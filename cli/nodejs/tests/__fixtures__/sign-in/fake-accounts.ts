@@ -55,6 +55,8 @@ export class FakeAccounts {
   dropRefreshAnswers = 0;
   /** Delays every refresh answer, so concurrent callers overlap. */
   refreshDelayMs = 0;
+  /** Called as each refresh request arrives, before its delay. */
+  onRefresh: (() => void) | undefined;
   /** How long a rotated-away refresh token is still answered from the window; later reuse revokes the grant. */
   reuseWindowMs = 30_000;
   /** An OAuth error every refresh is refused with, before anything rotates. */
@@ -230,6 +232,7 @@ export class FakeAccounts {
   }
 
   private async refresh(req: http.IncomingMessage, res: http.ServerResponse, presented: string, requested: string[], jkt: string): Promise<void> {
+    this.onRefresh?.();
     if (this.refreshDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.refreshDelayMs));
     if (this.refreshError !== undefined) return json(res, 400, { error: this.refreshError });
     const current = this.grants.find((grant) => grant.refreshToken === presented);

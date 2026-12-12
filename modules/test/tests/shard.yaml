@@ -1,0 +1,64 @@
+kind: Telo.Application
+metadata:
+  name: SuiteShard
+  version: 1.0.0
+  description: |
+    A sharded suite runs the tests at positions (index - 1) mod total of the sorted
+    discovered list, hands its reporters the shard with the count discovered, and
+    passes with an empty slice; an index above the total is refused at check and at run.
+imports: { Assert: ../../assert }
+targets:
+  - !ref firstSlice
+  - !ref secondSlice
+  - !ref emptySlice
+  - !ref nothingDiscovered
+  - !ref indexAboveTotal
+  - !ref malformed
+  - !ref computedIndexAboveTotal
+  - !ref tooLong
+---
+kind: Assert.Manifest
+metadata: { name: firstSlice }
+source: ./__fixtures__/shard/first.yaml
+expect: { runFails: "reporters[0] (Probes.Expect) failed: the run matched" }
+---
+kind: Assert.Manifest
+metadata: { name: secondSlice }
+source: ./__fixtures__/shard/second.yaml
+expect: { runFails: "reporters[0] (Probes.Expect) failed: the run matched" }
+---
+kind: Assert.Manifest
+metadata: { name: emptySlice }
+source: ./__fixtures__/shard/empty-slice.yaml
+expect: { stdout: "Test.Suite.suite: shard 4/4 — 0 of 3 tests\n" }
+---
+kind: Assert.Manifest
+metadata: { name: nothingDiscovered }
+source: ./__fixtures__/shard/nothing-discovered.yaml
+expect: { runFails: "no tests found" }
+---
+kind: Assert.Manifest
+metadata: { name: indexAboveTotal }
+source: ./__fixtures__/shard/out-of-range.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Test.Suite/suite: names a shard whose index is greater than its total" }
+---
+kind: Assert.Manifest
+metadata: { name: malformed }
+source: ./__fixtures__/shard/malformed.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION }
+---
+kind: Assert.Manifest
+metadata: { name: computedIndexAboveTotal }
+source: ./__fixtures__/shard/computed-out-of-range.yaml
+expect: { runFails: "shard index 5 is greater than total 4" }
+---
+kind: Assert.Manifest
+metadata: { name: tooLong }
+source: ./__fixtures__/shard/too-long.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION }

@@ -1,0 +1,5 @@
+units:
+  cli: Fixed
+body: A command that stops waiting for a kept sign-in before its refresh has begun no
+  longer ends `telo` with an unhandled rejection; the command sees its own reason, and
+  nothing is refreshed.
