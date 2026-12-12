@@ -1,5 +1,6 @@
 import { decideColor } from "@telorun/kernel";
 import { writePlainJson } from "@telorun/sdk";
+import { observeWrites } from "./stdio-tee.js";
 
 /** Output encodings the CLI can produce. `yaml` is deliberately absent: the flag
  *  is an enum precisely so it can gain a value later without a second flag.
@@ -124,6 +125,34 @@ export class Output {
    *  shell prompt sitting after a half-drawn ticker. */
   endProgress(): void {
     this.clearTransient();
+  }
+
+  /** Whether stdout is a terminal a text run can move the cursor on. */
+  get canRewriteLines(): boolean {
+    return this.format === "text" && Boolean(this.outStream.isTTY);
+  }
+
+  /** Replace the stdout row `rowsUp` rows above the cursor with `text`, leaving
+   *  the cursor where it was. Writes nothing and answers false where
+   *  {@link canRewriteLines} does not hold. */
+  rewriteLine(rowsUp: number, text: string): boolean {
+    if (!this.canRewriteLines || rowsUp < 1) return false;
+    this.clearTransient();
+    // Up, column 0, clear the row; the line's own newline lands one row below it.
+    const back = rowsUp > 1 ? `\x1b[${rowsUp - 1}B` : "";
+    this.outStream.write(`\x1b[${rowsUp}A\r\x1b[2K${text}\n${back}`);
+    return true;
+  }
+
+  /** Call `onWrite` as any write — this instance's or anyone else's — reaches
+   *  stdout or stderr, until the returned function is called. Every write still
+   *  reaches its stream unchanged and in order. */
+  watchWrites(onWrite: () => void): () => void {
+    const stops = [observeWrites(this.outStream, onWrite)];
+    if (this.errStream !== this.outStream) stops.push(observeWrites(this.errStream, onWrite));
+    return () => {
+      for (const stop of stops) stop();
+    };
   }
 
   /** Human-readable line on stdout. Suppressed under `-o json`, where stdout is

@@ -1,0 +1,4 @@
+units:
+  kernel: Fixed
+body: Several telo processes or containers sharing one cache no longer collide on a
+  temporary file while writing a bundled controller or a generated package beside it.

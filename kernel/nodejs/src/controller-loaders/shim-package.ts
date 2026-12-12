@@ -1,5 +1,6 @@
 import * as fs from "fs/promises";
 import * as path from "path";
+import { temporaryName } from "../cache-entries.js";
 
 /**
  * Writing a generated package into a `node_modules/` slot the kernel owns.
@@ -108,7 +109,7 @@ export async function clearLinkedSlot(dir: string): Promise<void> {
 export async function writeIfChanged(file: string, content: string): Promise<void> {
   if (await holds(file, content)) return;
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${shimCounter++}.tmp`;
+  const tmp = temporaryName(file);
   await fs.writeFile(tmp, content);
   try {
     await replaceWith(tmp, file, content);
@@ -157,4 +158,3 @@ async function holds(file: string, content: string): Promise<boolean> {
 const REPLACE_ATTEMPTS = 10;
 const REPLACE_BACKOFF_MS = 20;
 
-let shimCounter = 0;

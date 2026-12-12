@@ -1,0 +1,15 @@
+kind: Telo.Library
+metadata:
+  name: Bravo
+  version: 1.0.0
+  description: >-
+    Test fixture: a kind whose controller module records on the test's board,
+    as it loads, that Bravo's controller loaded.
+---
+kind: Telo.Definition
+metadata:
+  name: Thing
+  description: Records on the test's board that Bravo's controller module loaded.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/thing.mjs#Thing]
+schema: { type: object, additionalProperties: false }
