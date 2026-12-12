@@ -307,7 +307,9 @@ mod tests {
         assert!(!waiting.is_finished());
         assert_eq!(get(port, "/callback?code=c1&state=s1").await, "HTTP/1.1 200 OK");
         assert_eq!(waiting.await.unwrap(), Ok("c1".to_string()));
-        drop(idle);
+        // The idle connection's accepted socket keeps the port bound, so the OS
+        // cannot hand it to another socket before this connect is refused.
         assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
+        drop(idle);
     }
 }

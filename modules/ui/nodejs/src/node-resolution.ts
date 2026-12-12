@@ -328,7 +328,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
   }
   if (own.type === "value") {
     const target = shapeOf(chainOf(own.value as Binding), roots, reader, `${where}.value`);
-    const present = presentation(target);
+    const present = presentation(target, reader, `${where}.value`);
     return {
       ...own,
       ...(present ? { present } : {}),
@@ -336,7 +336,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
     };
   }
   if (own.type === "time") {
-    const present = timePresentation(shapeOf(chainOf(own.value as Binding), roots, reader, `${where}.value`), chainOf(own.value as Binding), `${where}.value`);
+    const present = timePresentation(shapeOf(chainOf(own.value as Binding), roots, reader, `${where}.value`), chainOf(own.value as Binding), reader, `${where}.value`);
     return { ...own, relative: own.relative ?? null, ...(present ? { present } : {}) };
   }
   if (own.type === "list") {
@@ -348,7 +348,7 @@ export function presented(node: AuthoredNode, roots: RootShapes, reader: ShapeRe
       const chain = chainOf(value);
       const target = shapeOf(chain, rowRoots, reader, `${at}.value`);
       const time = type === "time";
-      const present = time ? timePresentation(target, chain, `${at}.value`) : presentation(target);
+      const present = time ? timePresentation(target, chain, reader, `${at}.value`) : presentation(target, reader, `${at}.value`);
       return {
         ...(time ? { type: "time" } : {}),
         header: columnHeader(header as TextRecord | null | undefined, chain, target),
@@ -402,8 +402,8 @@ function declaresString(type: unknown): boolean {
  * a declared string with no date format — the runtime twin of the type
  * `telo check` gives the field, for a tree it did not judge.
  */
-function timePresentation(target: Shape | undefined, chain: Chain | undefined, where: string): Record<string, unknown> | undefined {
-  const present = presentation(target);
+function timePresentation(target: Shape | undefined, chain: Chain | undefined, reader: ShapeReader, where: string): Record<string, unknown> | undefined {
+  const present = presentation(target, reader, where);
   if (present && declaresString(present.type) && !DATE_FORMATS.includes(present.format)) {
     const written = chain ? [chain.root, ...chain.path].join(".") : "the value";
     const declared = present.format === undefined ? "with no format" : `of format ${String(present.format)}`;

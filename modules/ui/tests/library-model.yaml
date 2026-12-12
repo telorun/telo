@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata:
+  name: UiLibraryModelTest
+  version: 1.0.0
+  description: |
+    A model and a collection another module declares are judged as one the
+    application declares: a table column editing a property the library's
+    model inherits is accepted, and a form's field asking for a control the
+    property cannot be entered with is refused.
+imports: { Assert: ../../assert }
+targets:
+  - !ref libraryListing
+  - !ref libraryForm
+---
+kind: Assert.Manifest
+metadata: { name: libraryListing }
+source: ./__fixtures__/library-model/listing/telo.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: libraryForm }
+source: ./__fixtures__/library-model/form/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Form/toggleOnText at 'fields[0]': required by Ui.InputField — asks for a control its property cannot be entered with"

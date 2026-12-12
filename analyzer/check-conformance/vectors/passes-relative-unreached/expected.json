@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "X_TELO_REF_INVALID_PASSES",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Dial': x-telo-ref at 'schema.properties.knobs.items.anyOf[1]' declares 'passes.shape: 2/shpae', but '/shpae' names nothing the schema declares 2 levels above the slot's value, so the call would pass nothing.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Dial"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.knobs.items.anyOf[1].x-telo-ref.passes.shape"
+      },
+      "range": {
+        "start": {
+          "line": 83,
+          "character": 73
+        },
+        "end": {
+          "line": 83,
+          "character": 80
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_PASSES] Telo.Definition 'Dial': x-telo-ref at 'schema.properties.knobs.items.anyOf[1]' declares 'passes.shape: 2/shpae', but '/shpae' names nothing the schema declares 2 levels above the slot's value, so the call would pass nothing."
+}

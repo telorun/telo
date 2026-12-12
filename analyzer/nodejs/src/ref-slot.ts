@@ -29,6 +29,7 @@
  *     outputTo: { slot: /verifier, member: x }  # optional: where the target's output goes (`from:` a pointer into it)
  *     observes: [version, features]             # optional: need constraints it reports
  *     callsCoReferrers: { kind, slot }          # optional: dispatch calls the target's co-referrers
+ *     passes: { shape: 2/shape }                # optional: what the call passes, by input member
  */
 
 /** How control reaches a slot's target, relative to the declaring resource's own
@@ -189,6 +190,11 @@ export interface RefSlot {
    *  object with a string `kind` and `slot`; `co-referrer-slot.ts` reports the
    *  rest. */
   callsCoReferrers?: CoReferrerCall;
+  /** Where each input member the declaring resource passes the target comes
+   *  from — see {@link PassesLocation}. Members named here count as passed by
+   *  the holder. Absent unless the annotation holds an object; each entry is
+   *  read as written (a string or an object), `passes-slot.ts` judges it. */
+  passes?: Record<string, unknown>;
 }
 
 /**
@@ -386,6 +392,7 @@ export function readRefSlot(node: Record<string, any> | undefined): RefSlot | un
   let outputTo: RefOutputTo | undefined;
   const observes = new Set<NeedConstraint>();
   let callsCoReferrers: CoReferrerCall | undefined;
+  let passes: Record<string, unknown> | undefined;
 
   for (const carrier of nodes) {
     const annotation = carrier["x-telo-ref"];
@@ -407,6 +414,7 @@ export function readRefSlot(node: Record<string, any> | undefined): RefSlot | un
       for (const token of obj.observes) if (isNeedConstraint(token)) observes.add(token);
     }
     callsCoReferrers ??= readCoReferrerCall(obj.callsCoReferrers);
+    if (isSchemaObject(obj.passes)) passes ??= obj.passes;
   }
 
   const slot: RefSlot = {
@@ -425,6 +433,7 @@ export function readRefSlot(node: Record<string, any> | undefined): RefSlot | un
   if (outputTo) slot.outputTo = outputTo;
   if (observes.size > 0) slot.observes = NEED_CONSTRAINTS.filter((c) => observes.has(c));
   if (callsCoReferrers) slot.callsCoReferrers = callsCoReferrers;
+  if (passes) slot.passes = passes;
   return slot;
 }
 
@@ -438,9 +447,12 @@ export function isHolderInputType(value: unknown): value is Record<string, any> 
   return isSchemaObject(value) && isSchemaObject(value.properties);
 }
 
-/** The members a slot's holder passes itself, by name. */
-export function holderInputNames(slot: Pick<RefSlot, "inputType">): string[] {
-  return slot.inputType ? Object.keys(slot.inputType.properties as Record<string, unknown>) : [];
+/** The members a slot's holder passes itself, by name: those its `inputType`
+ *  names, then those its `passes` names. */
+export function holderInputNames(slot: { readonly inputType?: Record<string, any>; readonly passes?: Record<string, unknown> }): string[] {
+  const names = slot.inputType ? Object.keys(slot.inputType.properties as Record<string, unknown>) : [];
+  for (const member of Object.keys(slot.passes ?? {})) if (!names.includes(member)) names.push(member);
+  return names;
 }
 
 /** True when the node declares a reference slot in any accepted shape. The
@@ -473,6 +485,7 @@ export function refSlotAnnotation(slot: RefSlot): Record<string, unknown> {
   if (slot.outputTo) annotation.outputTo = { ...slot.outputTo };
   if (slot.observes) annotation.observes = [...slot.observes];
   if (slot.callsCoReferrers) annotation.callsCoReferrers = { ...slot.callsCoReferrers };
+  if (slot.passes) annotation.passes = { ...slot.passes };
   return annotation;
 }
 

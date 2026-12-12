@@ -561,6 +561,10 @@ targets:
   - !ref completedWhenNotBooleanInShapeAtRuntime
   - !ref completedWhenPointerNotBoolean
   - !ref completedWhenPointerNotBooleanAtRuntime
+  - !ref passesUnreached
+  - !ref passesUnreachedAtRuntime
+  - !ref passesSubkind
+  - !ref passesContractForms
   - !ref callsCoReferrersMalformed
   - !ref callsCoReferrersMalformedAtRuntime
   - !ref coReferrerScoped
@@ -6214,6 +6218,38 @@ expect:
   errors:
     - { code: X_TELO_REF_INVALID_COMPLETED_WHEN, message: "Telo.JsonSchema 'Bound': x-telo-ref at 'schema.properties.action' declares 'completedWhen: /prompt', but '/prompt' is not declared 'type: boolean'." }
   runFails: "[X_TELO_REF_INVALID_COMPLETED_WHEN] Imported library 'CompletedWhenPointerLib', reached through import 'Lib': Telo.JsonSchema 'Bound': x-telo-ref at 'schema.properties.action' declares 'completedWhen: /prompt'"
+---
+# A `passes` location reaching no field the kind declares — refused statically
+# at the kind, a dependency's at the import reaching it, and when the kernel
+# registers it.
+kind: Assert.Manifest
+metadata: { name: passesUnreached }
+source: ./__fixtures__/check-run-agreement/passes/lib/telo.yaml
+expect:
+  errors:
+    - code: X_TELO_REF_INVALID_PASSES
+      message: "Telo.Definition 'Dial': x-telo-ref at 'schema.properties.knobs.items' declares 'passes.shape: 2/shpae', but '/shpae' names nothing the schema declares 2 levels above the slot's value, so the call would pass nothing."
+---
+kind: Assert.Manifest
+metadata: { name: passesUnreachedAtRuntime }
+source: ./__fixtures__/check-run-agreement/passes/telo.yaml
+expect:
+  errors:
+    - { code: X_TELO_REF_INVALID_PASSES, message: "Telo.Definition 'Dial': x-telo-ref at 'schema.properties.knobs.items' declares 'passes.shape: 2/shpae', but '/shpae' names nothing the schema declares 2 levels above the slot's value, so the call would pass nothing." }
+  runFails: "[X_TELO_REF_INVALID_PASSES] Imported library 'PassesLib', reached through import 'Lib': Telo.Definition 'Dial': x-telo-ref at 'schema.properties.knobs.items' declares 'passes.shape: 2/shpae'"
+---
+# A `passes` location a kind extending the slot's kind declares is reached, as the
+# slot may hold it: neither the check nor the kernel refuses it.
+kind: Assert.Manifest
+metadata: { name: passesSubkind }
+source: ./__fixtures__/check-run-agreement/passes-subkind.yaml
+expect: { errors: [], runs: true }
+---
+# A closed input contract is read the same written inline, wrapped as `{ kind, schema }` or as a named shape.
+kind: Assert.Manifest
+metadata: { name: passesContractForms }
+source: ./__fixtures__/check-run-agreement/passes-contract-forms.yaml
+expect: { errors: [], runs: true }
 ---
 # `callsCoReferrers` names a kind and a reference slot of it able to hold this
 # slot's target — refused at the kind, and at the import reaching a dependency's.

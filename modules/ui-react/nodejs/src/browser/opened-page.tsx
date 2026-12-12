@@ -360,7 +360,7 @@ function OpenedPageContent({
   const [drawing, setDrawing] = useState<Drawing>();
   const held = useRef<PageDocument | undefined>(undefined);
   const closing = useMemo(() => ({ close: onClose, busy: (busy: boolean) => void (opened.busy.current = busy) }), [onClose, opened]);
-  const runner = useMemo(() => new MutationRunner(closeOf(opened.store)), [opened.store]);
+  const runner = useMemo(() => new MutationRunner(opened.store.order, closeOf(opened.store)), [opened.store]);
   // A page opened over another keeps its forms' records apart from the page under it.
   const forms = useMemo(() => new FormRecords(), []);
   const url = `${environment.prefix}/_telo/ui/page?path=${encodeURIComponent(path)}`;

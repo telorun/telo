@@ -158,7 +158,7 @@ export const todoColumns = [
   { header: "Task", value: row("text"), sort: "text", present: { type: "string" }, labels: [] },
   { header: "Priority", value: row("priority"), sort: "priority", present: { type: "integer" }, labels: [], style: { by: row("priority"), cases: { "1": "danger" }, default: "strong" } },
   { header: "Due", value: row("dueOn"), sort: "dueOn", present: { type: "string", format: "date" }, labels: [] },
-  { header: "State", cell: component("StatusPill", { done: row("isDone") }), labels: [] },
+  { type: "component", header: "State", cell: component("StatusPill", { done: row("isDone") }), labels: [] },
 ];
 
 /**
@@ -168,6 +168,7 @@ export const todoColumns = [
 export const listingNode = ({ columns = todoColumns, layout, ...overrides }: Record<string, any> = {}): SpecNode => ({
   type: "listing",
   schema: todoSchema,
+  update: todoSchema,
   basePath: "/api/todos",
   key: "id",
   query: {},
@@ -308,16 +309,15 @@ export const mutationSpec = (path: string, schema: Record<string, unknown>, over
   url: address(path),
   consumed: [],
   invalidates: [],
-  concurrency: "parallel",
   ...overrides,
 });
 
-const MUTATION_MEMBERS = ["id", "answer", "method", "url", "consumed", "invalidates", "concurrency"];
+const MUTATION_MEMBERS = ["id", "answer", "method", "url", "consumed", "invalidates"];
 
 /**
  * A call as `ui` provides it, every member it fills filled: of the mutation at
  * `path` over `schema`. The members of the mutation (`method`, `url`,
- * `consumed`, `invalidates`, `concurrency`, `answer`, `id`) go to it; every
+ * `consumed`, `invalidates`, `answer`, `id`) go to it; every
  * other override replaces a member of the call.
  */
 export const call = (path: string, label: string | null, schema: Record<string, unknown>, overrides: Record<string, unknown> = {}): Record<string, any> => {

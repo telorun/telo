@@ -140,6 +140,8 @@ import { valueDerivedSlot } from "./value-derived-contract.js";
 import { callableInstanceFields } from "./callable-signature.js";
 import { CARVED_PLACE, placeByProjectedKeys, placeByUnionKeys, regionSkeleton, scopePlacesOf } from "./region-part.js";
 import { isAtOrAbove, relationSiteId, type RelationReads, type RelationTarget } from "./relation-sites.js";
+import { referredIdentity } from "./referred-identity.js";
+import { viewsCarrying } from "./forward-view-referrers.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import type { NamedShapeReader, ShapeClass, ShapeInstance } from "./named-shape-reader.js";
 import type { WorldReader } from "./world-reader.js";
@@ -1563,6 +1565,47 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     return found;
   };
 
+  /** The projected keys of the declaration `inline` stands in, written in
+   *  `declaration`: the nearest declaration written inline above it, or
+   *  `declaration` itself. */
+  const enclosingDeclarationAt = (declaration: ConditionedDeclaration, inline: Keys, wit: World): Keys => {
+    for (let depth = inline.length - 1; depth > 0; depth--) {
+      if (extractedAt(declaration, inline.slice(0, depth), wit)) return inline.slice(0, depth);
+    }
+    return [];
+  };
+
+  /** The forward views carrying the references at `slots` of the referrer at
+   *  `within` of `target` forward ({@link viewsCarrying}), each a referrer at
+   *  the places it holds them — by projected keys — pushing on `classes` each
+   *  view's identity, or its absence where the witness does not declare it. */
+  const carryingViews = (
+    target: ConditionedDeclaration,
+    within: Keys,
+    slots: readonly Keys[],
+    wit: World,
+    classes: ReadClass[],
+  ): { target: ConditionedDeclaration; within: Keys; slots: Keys[] }[] => {
+    const out: { target: ConditionedDeclaration; within: Keys; slots: Keys[] }[] = [];
+    for (const { view, carried } of viewsCarrying(union, target, within, slots, wit)) {
+      const name = view.manifest.metadata?.name;
+      if (!declared(view, wit)) {
+        classes.push({ text: textOf(["view", name, null]), condition: space.not(view.condition) });
+        continue;
+      }
+      const identity = identityAt(view, wit);
+      classes.push({ text: textOf(["view", name, identity.value]), condition: space.and(view.condition, identity.taken) });
+      const projected: Keys[] = [];
+      for (const unionKeys of carried) {
+        const at = placeByUnionKeys(union, view, unionKeys, wit);
+        if (at.present) projected.push(at.at);
+        else classes.push({ text: textOf(["slot", name, unionKeys, null]), condition: space.and(at.path, at.position) });
+      }
+      if (projected.length > 0) out.push({ target: view, within: [], slots: projected });
+    }
+    return out;
+  };
+
   /** A place of `declaration`: its projected value, and — for a reference read
    *  — what it reads in the declarations the references there name, or — for a
    *  referrers read — in the declarations referencing `declaration`: the places
@@ -1724,7 +1767,9 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
          *  body's reference there names by the body's lookup. */
         readonly at?: Keys;
       }
-    | { readonly referred: ConditionedDeclaration; readonly reads: ReferrerReads }
+    /** The declarations referencing `referred` — or, `at` its projected keys,
+     *  the declaration written inline there — and their forward views. */
+    | { readonly referred: ConditionedDeclaration; readonly at?: Keys; readonly reads: ReferrerReads }
     /** Every declaration of the module declaring `coDeclaredOf` some
      *  configuration varies, identified; in each other one, the places `reads`
      *  names. One no configuration varies is the same in every key. */
@@ -1864,19 +1909,49 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       if ("referred" in next) {
         const name = next.referred.manifest.metadata?.name;
         if (typeof name !== "string") continue;
-        referred.add(name);
-        for (const referrer of referrerNames(next.referred)) {
-          for (const target of identify(referrer)) {
-            if (!once(target, `referrers ${readsIdOf(next.reads)} ${name}`)) continue;
-            const slots: Keys[] = [];
-            for (const unionKeys of slotsOf(target, name)) {
-              const at = placeByUnionKeys(union, target, unionKeys, wit);
-              if (at.present) slots.push(at.at);
-              else classes.push({ text: textOf(["slot", target.manifest.metadata?.name, unionKeys, null]), condition: space.and(at.path, at.position) });
+        const inline = next.at ?? [];
+        const identity = referredIdentity(name, inline);
+        referred.add(identity);
+        /** Each declaration referencing it: a declaration of the union, where
+         *  in it the referrer stands — a declaration written inline there —
+         *  and the places of its references, by projected keys. */
+        const callers: { target: ConditionedDeclaration; within: Keys; slots: Keys[] }[] = [];
+        if (inline.length > 0) {
+          // Written inline: referenced by the declaration it is written in.
+          callers.push({ target: next.referred, within: enclosingDeclarationAt(next.referred, inline, wit), slots: [inline] });
+        } else {
+          for (const referrer of referrerNames(next.referred)) {
+            for (const target of identify(referrer)) {
+              const slots: Keys[] = [];
+              for (const unionKeys of slotsOf(target, name)) {
+                const at = placeByUnionKeys(union, target, unionKeys, wit);
+                if (at.present) slots.push(at.at);
+                else classes.push({ text: textOf(["slot", target.manifest.metadata?.name, unionKeys, null]), condition: space.and(at.path, at.position) });
+              }
+              callers.push({ target, within: [], slots });
             }
-            const places = next.reads({ ...referentAt(target, wit), slots });
-            readIn(target, [...slots.map((keys): ReadPlace => ({ kind: "value", keys })), ...places]);
           }
+        }
+        // And every forward view of each carrying the reference forward.
+        for (let i = 0; i < callers.length; i++) {
+          const caller = callers[i]!;
+          if (!once(caller.target, `referrers ${readsIdOf(next.reads)} ${identity} ${textOf(caller.within)}`)) continue;
+          const at = caller.within.length === 0 ? undefined : placeByProjectedKeys(union, caller.target, caller.within, wit);
+          const value = (at ? project(at.node, wit).value : project(caller.target.manifest, wit).value) as Record<string, any>;
+          const places = next.reads({
+            value,
+            schema: input.schemaOf(value, caller.target.manifest),
+            shapeOf: (shape) => input.shapeOf(shape, wit),
+            ...kindOfReferent(input, value, caller.target.manifest),
+            slots: caller.slots.map((keys) => keys.slice(caller.within.length)),
+          });
+          const held: ReadPlace[] = caller.slots.map((keys) => ({ kind: "value", keys }));
+          for (const place of places) {
+            if (place.kind === "referrers") queue.push({ referred: caller.target, at: caller.within, reads: place.reads });
+            else held.push({ ...place, keys: [...caller.within, ...place.keys] } as ReadPlace);
+          }
+          readIn(caller.target, held);
+          callers.push(...carryingViews(caller.target, caller.within, caller.slots, wit, classes));
         }
         continue;
       }
@@ -6028,6 +6103,10 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     // Every other declaration of its module, which a co-declared rule binds.
     for (const reads of declared.coDeclared ?? []) {
       classes.push(...namedReadClasses([{ coDeclaredOf: declaration, reads }], wit, ownReads));
+    }
+    // The declarations referencing it, which a forwarded call's inputs are read off.
+    for (const { at, reads } of declared.referrers ?? []) {
+      classes.push(...namedReadClasses([{ referred: declaration, at, reads }], wit, ownReads));
     }
     // The functions its expressions call, read as a module call reads its callee.
     if (declared.calls && declared.calls.length > 0) {

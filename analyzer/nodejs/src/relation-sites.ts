@@ -212,6 +212,10 @@ export interface RelationReads {
   /** For each read of every other declaration of its declaration's module:
    *  each one's identity, its value, and the places the reader names in it. */
   readonly coDeclared?: readonly ReferrerReads[];
+  /** For each read of the declarations referencing a declaration — its own,
+   *  or one written inline in it at `at` — and of their forward views: each
+   *  one's identity, the slot it references through, and the places named. */
+  readonly referrers?: readonly { readonly at: Keys; readonly reads: ReferrerReads }[];
 }
 
 /** What an object on the way to an anchor holds beside it, shallow: each

@@ -2,7 +2,7 @@ import { RuntimeError, type ResourceContext, type ResourceInstance, type Runtime
 import { mergeAssets, type AssetFile, type Provided, type SpecNode } from "./composite.js";
 import { namedForm } from "./query-controller.js";
 import { sourceAt } from "./collection-source.js";
-import { modelSchema, type JsonSchema } from "./model-schema.js";
+import { closeSchema, modelSchema, type JsonSchema } from "./model-schema.js";
 import { resolveNode, type AuthoredNode } from "./node-resolution.js";
 import type { Binding, StyleRule } from "./row-binding.js";
 import { pendingMutationCall, providedMutationCalls, type MutationCallConfig } from "./mutation-calls.js";
@@ -96,6 +96,7 @@ class Listing implements ResourceInstance {
         key: collection.key,
         query: collection.query,
         ...(collection.identity ? { identity: collection.identity } : {}),
+        schemas: collection.schemas,
         relations: collection.relations,
       },
       relations,
@@ -123,6 +124,7 @@ class Listing implements ResourceInstance {
     const node: SpecNode = {
       type: "listing",
       schema,
+      ...(collection.schemas.update ? { update: closeSchema(collection.schemas.update, collection.schemas.update, this.ctx) } : {}),
       basePath,
       key: collection.key,
       query: resource.query ?? {},

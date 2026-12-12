@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "X_TELO_REF_INVALID_PASSES",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Panel': x-telo-ref at 'schema.properties.rack' declares 'passes.bin: 1/feed/bi', but '/feed/bi' names nothing the schema declares 1 level above the slot's value, so the call would pass nothing.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Panel"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.rack.x-telo-ref.passes.bin"
+      },
+      "range": {
+        "start": {
+          "line": 68,
+          "character": 85
+        },
+        "end": {
+          "line": 68,
+          "character": 94
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_PASSES] Telo.Definition 'Panel': x-telo-ref at 'schema.properties.rack' declares 'passes.bin: 1/feed/bi', but '/feed/bi' names nothing the schema declares 1 level above the slot's value, so the call would pass nothing."
+}

@@ -167,6 +167,61 @@ merged map is then held to the target's input contract as any call is. The Rust
 kernel and the `Dispatch.Invoke` controller message do not carry holder
 arguments yet.
 
+## Arguments the holder passes from its own data
+
+A holder often passes its target something it holds, or something it was handed
+itself: a form passes each field its `model`, a listing passes its layout its
+`model` and its source's collection. `passes` on a `use: call` slot says where
+each input member comes from:
+
+```yaml
+fields:
+  type: array
+  items:
+    x-telo-ref: { kind: Acme.Field, use: call, passes: { model: 2/model } }
+```
+
+Each location is one of two forms:
+
+- a Relative JSON Pointer from the slot's value: a number of levels to climb,
+  then a JSON Pointer from there. `2/model` from `fields[3]` climbs to the
+  resource and reads `model`; `1/source/collection` from a top-level slot reads
+  `source` and continues past that reference slot into the declaration it
+  names, as a rule's `resolve:` pointer does;
+- `{ inputs: <JSON Pointer> }`: a member of the inputs the declaring resource is
+  itself called with, as its direct caller's slot passes them —
+  `{ inputs: /collection/schemas/update }` in a kind its listing calls with
+  `{ model, collection }`.
+
+A member `passes` names counts as passed by the holder, so the call-site checks
+above treat it as `inputType`'s members are treated. `inputs:` keeps its meaning:
+a slot may pass members of its own and take the author's map beside them.
+
+What a call passes is what a [referrer rule's `resolveInputs:`](./referrer-rules.md)
+binds, which is how one rule on a field kind judges the field wherever it is
+placed.
+
+`telo check` refuses, at the kind, `X_TELO_REF_INVALID_PASSES` for each of these
+(`ERR_X_TELO_REF_INVALID_PASSES` when the kind registers):
+
+- a location that is neither form;
+- a relative location climbing above the kind document;
+- one that reaches no property the kind's schema declares, every segment
+  walked, past reference slots into the kinds they may hold;
+- an `{ inputs: }` pointer naming nothing the kind's own `inputType` declares,
+  or a kind declaring no `inputType`;
+- a member key a slot kind's closed `inputType` does not declare.
+
+An `inputType` is read the same however it is written: inline, as
+`{ kind: Telo.JsonSchema, schema }`, or as a reference to a named shape. A slot
+reaches the kind it names and every kind extending it, so a location a subkind
+declares is accepted.
+
+A slot written inside a named shape is judged in each kind embedding it: a kind
+embedding a shape whose slot passes `{ inputs: /collection/schemas/update }`
+must declare `collection.schemas.update` in its own `inputType`. A location
+through a named shape some configurations read differently is not walked.
+
 ## Arguments that arrive as data
 
 Some holders get the rest of each call from data they read at run time — an

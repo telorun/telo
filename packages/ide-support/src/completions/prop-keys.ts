@@ -7,6 +7,7 @@ import {
   type AnalysisRegistry,
 } from "@telorun/analyzer";
 import type { CompletionResult } from "../types.js";
+import { annotationValueSchema } from "./annotation-value-schema.js";
 import { navigateSchema } from "./detect-context.js";
 
 /** Kernel-implicit fields. Every Telo resource declares its `kind` and a
@@ -73,6 +74,12 @@ export function propKeyCompletions(
     if (tail.length >= 4 && tail.length % 2 === 0 && tail.every((segment, i) => i % 2 !== 0 || segment === "properties")) {
       return buildItems(TELO_CONTEXT_MEMBER_ANNOTATIONS, existingKeys, new Set<string>());
     }
+  }
+
+  // The keys of an annotation's own mapping come from the analyzer's keyword schema.
+  const annotationSchema = annotationValueSchema(kind, yamlPath);
+  if (annotationSchema?.properties) {
+    return buildItems(annotationSchema.properties as Record<string, any>, existingKeys, new Set<string>());
   }
 
   const targetSchema = yamlPath.length === 0

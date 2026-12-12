@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The tick lock: `lock.sh acquire` | `lock.sh release`. One backlog tick at a time, however it was
-# started. acquire exits 0 when this Claude process holds the lock, 3 when a live tick holds it.
+# The run lock: `lock.sh acquire` | `lock.sh release`. One backlog run at a time, however it was
+# started. acquire exits 0 when this Claude process holds the lock, 3 when a live run holds it.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,7 +9,7 @@ state="$main/.claude/loops/backlog"
 lock="$state/tick.lock"
 mkdir -p "$state"
 
-# The lock belongs to the Claude process running the tick, the nearest `claude` ancestor.
+# The lock belongs to the Claude process running the campaign, the nearest `claude` ancestor.
 claude_pid() {
   local pid=$$
   while [ "$pid" -gt 1 ]; do
@@ -42,12 +42,12 @@ case "${1:-}" in
       exit 0
     fi
     if alive "$pid"; then
-      echo "busy: tick $pid running since $started"
+      echo "busy: run $pid running since $started"
       exit 3
     fi
-    # Stale: only one contender's rename succeeds, so two ticks never both take it over.
+    # Stale: only one contender's rename succeeds, so two runs never both take it over.
     if ! mv "$lock" "$lock.stale.$me" 2>/dev/null || ! mkdir "$lock" 2>/dev/null; then
-      echo "busy: another tick took over the stale lock of $pid"
+      echo "busy: another run took over the stale lock of $pid"
       exit 3
     fi
     rm -rf "$lock.stale.$me"

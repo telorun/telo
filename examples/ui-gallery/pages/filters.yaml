@@ -272,13 +272,13 @@ pageSize: 5
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.title"
-    - value: !cel "row.status"
-    - value: !cel "row.label"
-    - value: !cel "row.priority"
-    - value: !cel "row.estimate"
-    - value: !cel "row.dueOn"
-    - value: !cel "row.assigneeEmail"
+    - title
+    - status
+    - label
+    - priority
+    - estimate
+    - dueOn
+    - assigneeEmail
 ---
 # The page every application lists at /filters, placing the view.
 kind: Ui.Page

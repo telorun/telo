@@ -1,0 +1,91 @@
+kind: Telo.Library
+metadata:
+  name: UiInvalidInlineFieldKinds
+  version: 1.0.0
+  description: Test fixture exporting listings whose inline field is a file, a parsed text, an object or a key-value field over a property it cannot enter.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+exports: { resources: [fileOverStream, fileOverText, parsedMismatch, objectMismatch, keyValueOverText] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema: { type: object, additionalProperties: false, required: [x, y], properties: { x: { type: integer }, y: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Size }
+schema: { type: object, additionalProperties: false, required: [width], properties: { width: { type: integer } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Loose }
+schema: { type: object, properties: { window: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: TaskEdit }
+schema:
+  type: object
+  properties:
+    attachment: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+    note: { type: string }
+    at: { $ref: "telo://Self/Point" }
+    strict: { type: object, required: [window], properties: { window: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+extends: TaskEdit
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: DataModel.Collection
+metadata: { name: tasks }
+model: !ref Task
+schemas: { update: !ref TaskEdit }
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+# A file cannot travel in a merge patch: refused by the update shape's type, wherever the field kind says nothing against it.
+kind: Ui.Listing
+metadata: { name: fileOverStream }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: { kind: Ui.FileField, property: attachment } }] }
+---
+kind: Ui.Listing
+metadata: { name: fileOverText }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: { kind: Ui.FileField, property: note } }] }
+---
+kind: Ui.Listing
+metadata: { name: parsedMismatch }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - kind: Ui.FieldColumn
+      field: { kind: Ui.ParsedTextField, property: at, valueModel: !ref Size, parse: /api/size/parse, format: /api/size/format }
+---
+kind: Ui.Listing
+metadata: { name: objectMismatch }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: { kind: Ui.ObjectField, property: strict, model: !ref Loose } }] }
+---
+kind: Ui.Listing
+metadata: { name: keyValueOverText }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: { kind: Ui.KeyValueField, property: note } }] }
+---
+# The same field over the shape it names: no finding.
+kind: Ui.Listing
+metadata: { name: parsedMatch }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - kind: Ui.FieldColumn
+      field: { kind: Ui.ParsedTextField, property: at, valueModel: !ref Point, parse: /api/point/parse, format: /api/point/format }

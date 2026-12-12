@@ -2,7 +2,7 @@ import { useStep } from "../control-size.js";
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import { ruleStyle, styleAttribute, type StyleRule } from "../bindings.js";
 import { clockBindings, outcomeKey, useClockSite } from "../clock-site.js";
-import { evaluate, type Binding } from "../delegated.js";
+import { evaluate, type Binding, type Outcome } from "../delegated.js";
 import { ValueError } from "../value-error.js";
 import { leadOf, resolveDestination, type DestinationWire } from "../destination.js";
 import { useViewer } from "../current-location.js";
@@ -10,11 +10,14 @@ import { anyLeadsHere, columnLeads } from "../record-selection.js";
 import { useControl } from "../effective-controls.js";
 import type { LayoutProps, ListingDrawing } from "../listing.js";
 import type { ListedRecord } from "../listing-engine.js";
+import { InlineField, OptionText, type InlineSite } from "../inline-field.js";
+import type { Field } from "../record-fields.js";
 import { Loading, Node, type SpecNode } from "../nodes.js";
 import { Press, type PressSpec } from "../press.js";
 import { useWindowedBlock } from "../record-window.js";
 import { RelatedValue } from "../related-labels.js";
 import { RecordLinkContext, RootsContext } from "../renderer-context.js";
+import type { Roots } from "../scope.js";
 import { useText, type ValueLabel, type WireText } from "../texts.js";
 import { Presented } from "../value-cell.js";
 
@@ -27,7 +30,9 @@ interface RowReads {
   selects: boolean;
 }
 
+/** A column spec, tagged on `type`: a value, a component drawn per row, or an inline field over a value. */
 interface Column {
+  type: "value" | "component" | "field";
   header: WireText;
   value?: Binding;
   sort?: string;
@@ -37,6 +42,16 @@ interface Column {
   style?: StyleRule;
   cell?: SpecNode;
   to?: DestinationWire;
+  /** Present when the cell is an inline field; the value, labels and relation above draw its read-only text. */
+  field?: Field;
+}
+
+/** A column's value as text: what a cell draws unless it is an inline field whose condition holds. */
+function readOnly(column: Column, outcome: Outcome | undefined, read: unknown, scope: Roots, site: () => InlineSite): ReactNode {
+  if (outcome?.kind === "failure") return <ValueError />;
+  if (column.field?.options !== undefined) return <OptionText field={column.field} site={site()} />;
+  if (column.relation !== undefined) return <RelatedValue relation={column.relation} value={read} />;
+  return <Presented value={read} present={column.present} labels={column.labels} to={resolveDestination(column.to, scope, "table column to")} />;
 }
 
 /**
@@ -66,22 +81,20 @@ function TableRow({ record, columns, drawing, span, press, reads }: { record: Li
     <>
       <tr data-telo-part="table-row" data-style={drawing.rowStyle(row)} data-selected={selected ? "true" : undefined}>
         {columns.map((column, index) => {
-          const outcome = column.cell || column.value === undefined ? undefined : evaluate(column.value, scope);
+          const outcome = column.type === "component" || column.value === undefined ? undefined : evaluate(column.value, scope);
           const read = outcome?.kind === "value" ? outcome.value : undefined;
           return (
             <td key={index} data-telo-part="table-cell" data-style={styleAttribute(ruleStyle(column.style, scope))}>
               {index === 0 && press !== null && <Press press={press} roots={scope} />}
               <RecordLinkContext.Provider value={true}>
-                {column.cell ? (
+                {column.type === "component" ? (
                   <RootsContext.Provider value={scope}>
-                    <Node node={column.cell} />
+                    <Node node={column.cell as SpecNode} />
                   </RootsContext.Provider>
-                ) : outcome?.kind === "failure" ? (
-                  <ValueError />
-                ) : column.relation !== undefined ? (
-                  <RelatedValue relation={column.relation} value={read} />
+                ) : column.type === "field" ? (
+                  <InlineField field={column.field as Field} site={drawing.inlineSite(record)} fallback={readOnly(column, outcome, read, scope, () => drawing.inlineSite(record))} />
                 ) : (
-                  <Presented value={read} present={column.present} labels={column.labels} to={resolveDestination(column.to, scope, "table column to")} />
+                  readOnly(column, outcome, read, scope, () => drawing.inlineSite(record))
                 )}
               </RecordLinkContext.Provider>
             </td>
@@ -138,7 +151,7 @@ export function TableLayout({ spec, node, drawing }: LayoutProps): ReactNode {
   const reads = useMemo<RowReads>(
     () => ({
       // A cell drawn by a node of its own is that node's place.
-      cells: clockBindings(columns.map(({ cell, header, ...own }) => own)),
+      cells: clockBindings(columns.map(({ cell, header, field, ...own }) => own)),
       styled: clockBindings(node.rowStyle).length > 0,
       pressed: clockBindings(press?.to).length > 0,
       selects: clockBindings(columns.map(({ cell }) => cell)).length > 0,

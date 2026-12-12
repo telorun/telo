@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: UiInvalidInlineLayoutListApp, version: 1.0.0 }
+imports: { Lib: ../inline-layout-writes, Probe: ../../probe }
+targets:
+  - invoke: !ref read
+---
+kind: Probe.Read
+metadata: { name: read }
+source: !ref Lib.onList

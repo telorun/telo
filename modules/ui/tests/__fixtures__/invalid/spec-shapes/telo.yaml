@@ -97,3 +97,15 @@ node:
   apply: commit
   state: { address: false, store: { type: server }, fields: [] }
   presets: []
+---
+kind: Echo.TypedNode
+metadata: { name: valuePresentation }
+node:
+  type: value
+  fill: false
+  value: { expression: row.address, chain: { root: row, path: [address] } }
+  labels: []
+  present:
+    type: object
+    additionalProperties: null
+    members: [{ property: city, title: { set: Ui.Translations, key: noRows }, labels: [], format: date }]

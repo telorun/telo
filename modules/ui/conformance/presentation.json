@@ -1,0 +1,505 @@
+{
+  "description": "How a value is drawn as text, wherever a renderer draws one: a value column, a field column's read-only text, a `value` node, a `list` column and the button of an inline object or key-value field. A row is a `value` over a `present` (the `Presentation` `ui` builds from the value's shape: a scalar's `type` and `format`, an object's `members` — each `property`, `title`, `labels` and `present` — and `additionalProperties`, a list's `items`; absent where no shape is known) and `labels` (what each value of an enumeration is shown as, `{ value, label }`), and the `text` drawn. Titles and labels are the texts already in the viewer's language. The texts are `ui`'s English: `yes` Yes, `no` No, `valueMember` \"{$name}: {$value}\", `valueSeparator` \", \", `valueMore` \"+{$count} more\". An object draws its declared members in order, each as `valueMember` of its title and value, then the members it does not declare by key in code point order, each as `valueMember` of its key and value; a list draws its items; a part presenting as nothing is skipped, and a compound with no part is drawn as nothing. At most three leaves are drawn, depth first, joined by `valueSeparator`; the top-level parts left out or drawn only in part are counted by `valueMore`, which closes the text as one more part. A value is drawn as the kind it is at run time where its presentation does not say, or says another. A boolean is `yes` or `no`, a labelled value its label, a `format: date` string as a medium date in English and UTC, any other leaf as written.",
+  "rows": [
+    {
+      "name": "an object draws each declared member as its title and value, in the order declared",
+      "value": {
+        "city": "Oslo",
+        "street": "Main 1"
+      },
+      "present": {
+        "type": "object",
+        "members": [
+          {
+            "property": "street",
+            "title": "Street",
+            "labels": []
+          },
+          {
+            "property": "city",
+            "title": "City",
+            "labels": []
+          }
+        ],
+        "additionalProperties": null
+      },
+      "text": "Street: Main 1, City: Oslo"
+    },
+    {
+      "name": "a member the object does not hold is skipped",
+      "value": {
+        "city": "Oslo"
+      },
+      "present": {
+        "type": "object",
+        "members": [
+          {
+            "property": "street",
+            "title": "Street",
+            "labels": []
+          },
+          {
+            "property": "city",
+            "title": "City",
+            "labels": []
+          }
+        ],
+        "additionalProperties": null
+      },
+      "text": "City: Oslo"
+    },
+    {
+      "name": "a member holding nothing or an empty text is skipped",
+      "value": {
+        "street": "",
+        "city": null
+      },
+      "present": {
+        "type": "object",
+        "members": [
+          {
+            "property": "street",
+            "title": "Street",
+            "labels": []
+          },
+          {
+            "property": "city",
+            "title": "City",
+            "labels": []
+          }
+        ],
+        "additionalProperties": null
+      },
+      "text": ""
+    },
+    {
+      "name": "the members no declaration names follow, by key",
+      "value": {
+        "zip": "0150",
+        "city": "Oslo",
+        "street": "Main 1"
+      },
+      "present": {
+        "type": "object",
+        "members": [
+          {
+            "property": "street",
+            "title": "Street",
+            "labels": []
+          },
+          {
+            "property": "city",
+            "title": "City",
+            "labels": []
+          }
+        ],
+        "additionalProperties": null
+      },
+      "text": "Street: Main 1, City: Oslo, zip: 0150"
+    },
+    {
+      "name": "a map draws its entries by key",
+      "value": {
+        "b": 2,
+        "a": 1,
+        "c": 3
+      },
+      "present": {
+        "type": "object",
+        "members": [],
+        "additionalProperties": {
+          "labels": []
+        }
+      },
+      "text": "a: 1, b: 2, c: 3"
+    },
+    {
+      "name": "a map draws its keys in code point order, not in the order a language lists its members",
+      "value": {
+        "a": 1,
+        "B": 2,
+        "9": 3,
+        "10": 4
+      },
+      "present": {
+        "type": "object",
+        "members": [],
+        "additionalProperties": {
+          "labels": []
+        }
+      },
+      "text": "10: 4, 9: 3, B: 2, +1 more"
+    },
+    {
+      "name": "a key above the basic plane follows one below it",
+      "value": {
+        "😀": 1,
+        "～": 2
+      },
+      "present": {
+        "type": "object",
+        "members": [],
+        "additionalProperties": {
+          "labels": []
+        }
+      },
+      "text": "～: 2, 😀: 1"
+    },
+    {
+      "name": "a map of forty entries draws the three first and counts the rest",
+      "value": {
+        "k00": 0,
+        "k01": 1,
+        "k02": 2,
+        "k03": 3,
+        "k04": 4,
+        "k05": 5,
+        "k06": 6,
+        "k07": 7,
+        "k08": 8,
+        "k09": 9,
+        "k10": 10,
+        "k11": 11,
+        "k12": 12,
+        "k13": 13,
+        "k14": 14,
+        "k15": 15,
+        "k16": 16,
+        "k17": 17,
+        "k18": 18,
+        "k19": 19,
+        "k20": 20,
+        "k21": 21,
+        "k22": 22,
+        "k23": 23,
+        "k24": 24,
+        "k25": 25,
+        "k26": 26,
+        "k27": 27,
+        "k28": 28,
+        "k29": 29,
+        "k30": 30,
+        "k31": 31,
+        "k32": 32,
+        "k33": 33,
+        "k34": 34,
+        "k35": 35,
+        "k36": 36,
+        "k37": 37,
+        "k38": 38,
+        "k39": 39
+      },
+      "present": {
+        "type": "object",
+        "members": [],
+        "additionalProperties": {
+          "labels": []
+        }
+      },
+      "text": "k00: 0, k01: 1, k02: 2, +37 more"
+    },
+    {
+      "name": "a list draws its items in order",
+      "value": [
+        "x",
+        "y"
+      ],
+      "present": {
+        "type": "array",
+        "items": null
+      },
+      "text": "x, y"
+    },
+    {
+      "name": "a list draws its three first items and counts the rest",
+      "value": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "present": {
+        "type": "array",
+        "items": {
+          "labels": []
+        }
+      },
+      "text": "1, 2, 3, +2 more"
+    },
+    {
+      "name": "a part holding nothing is skipped and not counted",
+      "value": [
+        null,
+        "x",
+        "",
+        null,
+        "y"
+      ],
+      "present": {
+        "type": "array",
+        "items": null
+      },
+      "text": "x, y"
+    },
+    {
+      "name": "a boolean member is yes or no",
+      "value": {
+        "blocked": true,
+        "done": false
+      },
+      "present": {
+        "type": "object",
+        "members": [
+          {
+            "property": "blocked",
+            "title": "Blocked",
+            "labels": []
+          },
+          {
+            "property": "done",
+            "title": "Done",
+            "labels": []
+          }
+        ],
+        "additionalProperties": null
+      },
+      "text": "Blocked: Yes, Done: No"
+    },
+    {
+      "name": "an enum member is its option's label",
+      "value": {
+        "state": "open"
+      },
+      "present": {
+        "type": "object",
+        "members": [
+          {
+            "property": "state",
+            "title": "State",
+            "labels": [
+              {
+                "value": "open",
+                "label": "Open now"
+              }
+            ]
+          }
+        ],
+        "additionalProperties": null
+      },
+      "text": "State: Open now"
+    },
+    {
+      "name": "a date member is formatted",
+      "value": {
+        "due": "2025-01-15"
+      },
+      "present": {
+        "type": "object",
+        "members": [
+          {
+            "property": "due",
+            "title": "Due",
+            "labels": [],
+            "present": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "additionalProperties": null
+      },
+      "text": "Due: Jan 15, 2025"
+    },
+    {
+      "name": "a list's items are drawn by what the list says of them",
+      "value": [
+        "open",
+        "done"
+      ],
+      "present": {
+        "type": "array",
+        "items": {
+          "labels": [
+            {
+              "value": "open",
+              "label": "Open now"
+            }
+          ]
+        }
+      },
+      "text": "Open now, done"
+    },
+    {
+      "name": "a member that is itself an object is drawn the same way",
+      "value": {
+        "address": {
+          "city": "Oslo",
+          "street": "Main 1"
+        }
+      },
+      "present": {
+        "type": "object",
+        "members": [
+          {
+            "property": "address",
+            "title": "Address",
+            "labels": [],
+            "present": {
+              "type": "object",
+              "members": [
+                {
+                  "property": "street",
+                  "title": "Street",
+                  "labels": []
+                },
+                {
+                  "property": "city",
+                  "title": "City",
+                  "labels": []
+                }
+              ],
+              "additionalProperties": null
+            }
+          }
+        ],
+        "additionalProperties": null
+      },
+      "text": "Address: Street: Main 1, City: Oslo"
+    },
+    {
+      "name": "a part drawn only in part counts as one left out",
+      "value": {
+        "a": 1,
+        "b": {
+          "x": 2,
+          "y": 3,
+          "z": 4
+        },
+        "c": 5
+      },
+      "text": "a: 1, b: x: 2, y: 3, +2 more"
+    },
+    {
+      "name": "a value nested ten levels deep draws three leaves",
+      "value": {
+        "a": {
+          "a": {
+            "a": {
+              "a": {
+                "a": {
+                  "a": {
+                    "a": {
+                      "a": {
+                        "a": {
+                          "a": {
+                            "a": 1,
+                            "b": 2,
+                            "c": 3,
+                            "d": 4
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "text": "a: a: a: a: a: a: a: a: a: a: a: 1, b: 2, c: 3, +1 more"
+    },
+    {
+      "name": "a value holding no leaf is drawn as nothing",
+      "value": {
+        "a": null,
+        "b": {
+          "c": []
+        }
+      },
+      "text": ""
+    },
+    {
+      "name": "an empty list and an empty object are drawn as nothing",
+      "value": [],
+      "text": ""
+    },
+    {
+      "name": "a value with no presentation is drawn as the kind it is",
+      "value": {
+        "n": 1,
+        "ok": true,
+        "s": "x"
+      },
+      "text": "n: 1, ok: Yes, s: x"
+    },
+    {
+      "name": "a value that is not what its presentation says is drawn as the kind it is",
+      "value": {
+        "city": "Oslo"
+      },
+      "present": {
+        "type": "array",
+        "items": null
+      },
+      "text": "city: Oslo"
+    },
+    {
+      "name": "a text where an object is declared is drawn as written",
+      "value": "Main 1",
+      "present": {
+        "type": "object",
+        "members": [
+          {
+            "property": "street",
+            "title": "Street",
+            "labels": []
+          },
+          {
+            "property": "city",
+            "title": "City",
+            "labels": []
+          }
+        ],
+        "additionalProperties": null
+      },
+      "text": "Main 1"
+    },
+    {
+      "name": "a scalar at the top is drawn alone",
+      "value": true,
+      "text": "Yes"
+    },
+    {
+      "name": "a number is drawn as written",
+      "value": 3,
+      "text": "3"
+    },
+    {
+      "name": "nothing is drawn as nothing",
+      "value": null,
+      "text": ""
+    },
+    {
+      "name": "a labelled value at the top is its label",
+      "value": "open",
+      "labels": [
+        {
+          "value": "open",
+          "label": "Open now"
+        }
+      ],
+      "text": "Open now"
+    },
+    {
+      "name": "a date at the top is formatted",
+      "value": "2025-01-15",
+      "present": {
+        "type": "string",
+        "format": "date"
+      },
+      "text": "Jan 15, 2025"
+    }
+  ]
+}

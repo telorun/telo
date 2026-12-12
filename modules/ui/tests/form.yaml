@@ -68,7 +68,6 @@ onSubmit:
       - /api/reports
       - /api/archive
       - { path: "/api/months/{month}/**", pathParams: { month: !cel "input.month" } }
-    concurrency: serial
   inputs: { month: !cel "values.month" }
   label: Generate
   result:
@@ -358,7 +357,6 @@ steps:
                 - { path: { value: /api/reports }, pathParams: {}, queryParams: {} }
                 - { path: { value: /api/archive }, pathParams: {}, queryParams: {} }
                 - { path: { value: "/api/months/{month}/**" }, pathParams: { month: { expression: input.month, chain: { root: input, path: [month] } } }, queryParams: {} }
-              concurrency: serial
               contentType: application/json
             inputs: { month: { expression: values.month, chain: { root: values, path: [month] } } }
             label: { text: Generate, context: null, lang: und, computed: false }
@@ -390,7 +388,6 @@ steps:
                         url: { path: { value: /api/archive }, pathParams: {}, queryParams: {} }
                         consumed: []
                         invalidates: []
-                        concurrency: parallel
                         contentType: application/json
                       label: { text: Archive, context: null, lang: und, computed: false }
                       prompt: null

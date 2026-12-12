@@ -1,0 +1,61 @@
+# One field kind of another module with ONE rule over the model it is called
+# with, placed over a property of text in every place a field goes.
+kind: Telo.Library
+metadata:
+  name: UiInvalidInlineRating
+  version: 1.0.0
+  description: Test fixture exporting a form, a prompt, an object field, a table and a card layout, each placing a star rating over a property of text.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model, Stars: ../../external-field-inputs }
+exports: { resources: [form, prompt, nested, table, cards] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  properties:
+    id: { type: integer }
+    title: { type: string }
+    details: { type: object, properties: { title: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Details }
+schema: { type: object, properties: { title: { type: string } } }
+---
+kind: DataModel.Collection
+metadata: { name: tasks }
+model: !ref Task
+schemas: { update: !ref Task }
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: Ui.Form
+metadata: { name: form }
+model: !ref Task
+fields: [{ kind: Stars.Rating, property: title }]
+---
+kind: Ui.Prompt
+metadata: { name: prompt }
+model: !ref Task
+fields: [{ kind: Stars.Rating, property: title }]
+---
+kind: Ui.Form
+metadata: { name: nested }
+model: !ref Task
+fields:
+  - { kind: Ui.ObjectField, property: details, model: !ref Details, fields: [{ kind: Stars.Rating, property: title }] }
+---
+kind: Ui.Listing
+metadata: { name: table }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: { kind: Stars.Rating, property: title } }] }
+---
+kind: Ui.Listing
+metadata: { name: cards }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.CardLayout, fields: [{ kind: Stars.Rating, property: title }] }

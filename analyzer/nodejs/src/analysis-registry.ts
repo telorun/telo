@@ -783,6 +783,15 @@ export class AnalysisRegistry {
     });
   }
 
+  /** Canonical kinds of every registered definition that extends `kind`, to any
+   *  depth, abstracts included — what a reference slot of `kind` may hold. */
+  kindsExtending(kind: string): string[] {
+    return (this._context().definitions?.getByExtends(kind) ?? []).map((def) => {
+      const module = (def.metadata as { module?: string } | undefined)?.module;
+      return module ? `${module}.${def.metadata?.name as string}` : String(def.metadata?.name);
+    });
+  }
+
   allKinds(): string[] {
     return this._context().definitions?.kinds() ?? [];
   }

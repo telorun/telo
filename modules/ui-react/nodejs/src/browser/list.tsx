@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo } from "react";
-import { presentValue, ruleStyle, styleAttribute, type Style, type StyleRule } from "./bindings.js";
+import { ruleStyle, styleAttribute, type Style, type StyleRule } from "./bindings.js";
 import { clockBindings, useClockOutcomes } from "./clock-site.js";
 import { evaluate, holds, reportUnusable, type Binding } from "./delegated.js";
 import { useOutcomeKey } from "./outcome-key.js";
@@ -15,6 +15,7 @@ import { useMutationCalls, type MutationCalls } from "./mutation-calls.js";
 import { useRowActionsDisplay, type ActionsSetting } from "./row-actions-display.js";
 import { useSay, useText, type ValueLabel, type WireText } from "./texts.js";
 import { TimeValue } from "./time-value.js";
+import { usePresentValue, type Presentation } from "./presented-text.js";
 import { Presented, ValueLink } from "./value-cell.js";
 
 /** A column of a list: a value, presented as its schema says, or a date or a date-time drawn as a `time` node draws one. */
@@ -22,7 +23,7 @@ export interface ListColumn {
   type?: "time";
   header: WireText;
   value: Binding;
-  present?: { type?: unknown; format?: unknown };
+  present?: Presentation;
   labels?: ValueLabel[];
   visible?: Binding;
   to?: DestinationWire;
@@ -152,7 +153,7 @@ function ListRow({
   actions?: { calls: MutationCalls; display: ReturnType<typeof useRowActionsDisplay> };
 }) {
   const viewer = useViewer();
-  const say = useSay();
+  const presentValue = usePresentValue();
   const scope = extendRoots(roots, { row }, { row: rowSchema });
   useClockOutcomes(reads, scope);
   return (
@@ -172,7 +173,7 @@ function ListRow({
               {value.kind === "failure" || zone?.kind === "failure" ? (
                 <ValueError />
               ) : column.type === "time" ? (
-                <ValueLink to={to} naming={presentValue(read, column.present, say)}>
+                <ValueLink to={to} naming={presentValue(read, column.present)}>
                   <TimeValue value={read} relative={column.relative === true} timeZone={zone?.kind === "value" && typeof zone.value === "string" ? zone.value : undefined} />
                 </ValueLink>
               ) : (

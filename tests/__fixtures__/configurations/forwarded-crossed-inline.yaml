@@ -1,0 +1,67 @@
+# A templated kind forwards, past a reference its consumer holds, an inline
+# dial the referenced store writes. The store's own extraction is the one
+# instance: the body entry calls it, and the forward view extracts no copy.
+kind: Telo.Application
+metadata: { name: ForwardedCrossedInline }
+variables: { wide: { env: WIDE, type: boolean, default: false } }
+---
+kind: Telo.Definition
+metadata: { name: Knob }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, additionalProperties: false, properties: { property: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Dial }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    knobs: { type: array, items: { x-telo-ref: { kind: Self.Knob, use: call } } }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    label: { type: string }
+    control: { x-telo-ref: { kind: Self.Dial, use: call } }
+---
+kind: Telo.Definition
+metadata: { name: Panel }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { control: { x-telo-ref: { kind: Self.Dial, use: call } } }
+---
+kind: Telo.Definition
+metadata: { name: Board }
+capability: Telo.Provider
+schema:
+  type: object
+  additionalProperties: false
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } } }
+resources:
+  - kind: Self.Panel
+    metadata: { name: panel }
+    control: !cel "self.store.control"
+provide: !ref panel
+---
+kind: Self.Store
+metadata: { name: store }
+label: !if
+  if: !cel "variables.wide"
+  then: wide
+  else: narrow
+control: { kind: Self.Dial, knobs: [{ kind: Self.Knob, property: blocked }] }
+---
+kind: Self.Board
+metadata: { name: board }
+store: !ref store

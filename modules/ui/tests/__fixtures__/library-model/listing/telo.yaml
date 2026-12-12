@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata:
+  name: UiLibraryModelListingApp
+  version: 1.0.0
+imports: { Ui: ../../../../, Lib: ../lib }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref Lib.tasks
+basePath: /api/tasks
+---
+# The model and the collection's update shape are both a library's, with `title` inherited.
+kind: Ui.Listing
+metadata: { name: editTitle }
+source: !ref tasksSource
+model: !ref Lib.Task
+layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.FieldColumn, field: title }] }

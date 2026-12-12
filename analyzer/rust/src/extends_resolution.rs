@@ -3,7 +3,8 @@
 //! capability, the controller-bearing ancestor and delegation, each over the registry or over
 //! a resolver (`DefResolver`) reading a kind as written. Of the author-facing schema fold only
 //! what a closed parent decides is read ([`effective_author_closure`]); the root-context, rule
-//! and text-keys joins have no reader here yet, and neither have the contract readers.
+//! and text-keys joins have no reader here yet. Of the contract readers only the nearest
+//! declaration of a contract field is read ([`effective_contract_field`]).
 
 use std::collections::HashSet;
 
@@ -124,6 +125,13 @@ pub fn effective_author_closure(definition: &Definition, resolve: &DefResolver) 
         }
     }
     (properties, additional)
+}
+
+/// The contract field `field` (`inputType`, `outputType`) as the nearest declaration along
+/// `extends` writes it, self first — `None` when nothing in the chain declares one.
+pub fn effective_contract_field<'d>(definition: &Definition<'d>, resolve: &DefResolver<'_, '_, 'd>, field: &str) -> Option<&'d Value> {
+    let declared = |definition: &Definition<'d>| definition.document().get(field).filter(|value| !value.is_null());
+    declared(definition).or_else(|| ancestors_from(definition.extends(), resolve).into_iter().find_map(declared))
 }
 
 /// The capability a definition declares, as Node's truthiness reads it.

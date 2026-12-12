@@ -1,4 +1,5 @@
 import type { ResponseWatcher } from "./host.js";
+import { NO_READER, type Reader, type Validators } from "./validators.js";
 import { findingText, type Say } from "./texts.js";
 import { ReloadTimer } from "./timed-reload.js";
 import { requestErrorOf, unansweredError, type RequestError } from "./ui-error.js";
@@ -47,6 +48,10 @@ export interface Holder {
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 type OnChanged = (path: string, listener: () => void) => () => void;
+/** What the reads tell the page's validators: which paths a node reads, when a read is in flight, and a change no read follows. */
+type ReadValidators = Pick<Validators, "hold" | "forget" | "started">;
+
+const UNKEPT: ReadValidators = { hold: () => NO_READER, forget: () => {}, started: () => () => {} };
 
 /** One request of one query and every node drawing it. */
 class Read {
@@ -58,6 +63,8 @@ class Read {
   /** A trigger arrived while no holder was shown — the first read included. */
   wanted = true;
   timer?: ReloadTimer;
+  /** The read's hold on its path's validator, told whether a holder is shown. */
+  reader: Reader = NO_READER;
   readonly stops: (() => void)[] = [];
 
   constructor(
@@ -93,6 +100,7 @@ export class QueryReads {
   constructor(
     private readonly fetch: Fetch,
     private readonly onChanged: OnChanged,
+    private readonly validators: ReadValidators = UNKEPT,
   ) {}
 
   /** The key one request of one query is read under: two queries are two reads whatever they resolve to. */
@@ -149,7 +157,12 @@ export class QueryReads {
   /** What reads a read again besides its nodes: a change at its path, focus, a timer. */
   private arm(read: Read): void {
     const { terms, request } = read;
-    if (request.changeAt !== undefined) read.stops.push(this.onChanged(request.changeAt, () => this.run(read, false)));
+    if (request.changeAt !== undefined) {
+      // The validator of the path is kept as long as the read is, and sent while a holder is shown.
+      read.reader = this.validators.hold(request.changeAt);
+      read.stops.push(() => read.reader.release());
+      read.stops.push(this.onChanged(request.changeAt, () => this.run(read, false)));
+    }
     if (terms.reloadOn.includes("focus")) {
       read.stops.push(onViewerReturn(() => this.run(read, false)));
     }
@@ -164,6 +177,7 @@ export class QueryReads {
 
   /** Bring a read up to its holders: its timer runs while one is shown, and a trigger that waited is read. */
   private follow(read: Read): void {
+    read.reader.show(read.shown);
     if (!read.shown) {
       read.timer?.stop();
       return;
@@ -186,6 +200,8 @@ export class QueryReads {
     if (this.reads.get(read.key) !== read) return;
     if (!read.shown) {
       read.wanted = true;
+      // Read again only once shown: until then what it kept does not describe the record, unless a reader of the path is shown.
+      if (read.request.changeAt !== undefined) this.validators.forget(read.request.changeAt);
       return;
     }
     if (read.controller) {
@@ -195,6 +211,7 @@ export class QueryReads {
     read.wanted = false;
     const controller = new AbortController();
     read.controller = controller;
+    const answered = read.request.changeAt === undefined ? () => {} : this.validators.started(read.request.changeAt);
     const settled = this.answer(read, controller.signal, read.say).catch(
       (error): Outcome => ({
         ok: false,
@@ -202,13 +219,18 @@ export class QueryReads {
       }),
     );
     void settled.then((outcome) => {
-      if (controller.signal.aborted || this.reads.get(read.key) !== read) return;
-      read.controller = undefined;
-      read.state = { outcome: { ...outcome, tick }, data: outcome.ok ? outcome.data : read.state.data };
-      for (const listener of [...(this.listeners.get(read.key) ?? [])]) listener();
-      if (read.again) {
-        read.again = false;
-        this.run(read, false);
+      try {
+        if (controller.signal.aborted || this.reads.get(read.key) !== read) return;
+        read.controller = undefined;
+        read.state = { outcome: { ...outcome, tick }, data: outcome.ok ? outcome.data : read.state.data };
+        for (const listener of [...(this.listeners.get(read.key) ?? [])]) listener();
+        if (read.again) {
+          read.again = false;
+          this.run(read, false);
+        }
+      } finally {
+        // Said after a read run again has started, so a write waiting for the path waits for that one too.
+        answered();
       }
     });
   }

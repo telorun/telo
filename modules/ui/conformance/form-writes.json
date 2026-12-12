@@ -1,5 +1,5 @@
 {
-  "description": "When a form's entered values settle, what its `form` root holds, and when its `autosave` sends a write: the settle rule, the settled valid record, and the send, hold, coalesce and baseline rules. Each row is a sequence of steps; a step names what happened and what is expected right after it.",
+  "description": "When a form's entered values settle, what its `form` root holds, and when its `autosave` sends a write: the settle rule, the settled valid record, and the send, hold, coalesce, baseline and reread rules. Each row is a sequence of steps; a step names what happened and what is expected right after it.",
   "rows": [
     {
       "name": "a choice settles at once",
@@ -216,7 +216,7 @@
       ]
     },
     {
-      "name": "a change back to the baseline while a write waits in a queue replaces the queued record",
+      "name": "a change back to the baseline while a write is held behind another replaces the held record",
       "kind": "autosave",
       "queued": true,
       "schema": { "type": "object", "properties": { "title": { "type": "string" } } },
@@ -285,7 +285,7 @@
       ]
     },
     {
-      "name": "a write waiting in a serial mutation's queue takes every change made before it starts, and goes as one",
+      "name": "a write held behind another takes every change made before it starts, and goes as one",
       "kind": "autosave",
       "queued": true,
       "schema": { "type": "object", "properties": { "title": { "type": "string" } } },
@@ -314,6 +314,62 @@
         { "discard": true, "state": "submitting" },
         { "answer": "acknowledged", "state": "idle", "unsaved": true },
         { "elapse": 1000 }
+      ]
+    },
+    {
+      "name": "a write dropped behind one that did not succeed leaves the form unsaved, and nothing is sent until a value changes",
+      "kind": "autosave",
+      "queued": true,
+      "schema": { "type": "object", "properties": { "title": { "type": "string" } } },
+      "start": { "title": "A" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B" }, "how": "choice", "state": "submitting" },
+        { "answer": "dropped", "state": "error", "unsaved": true },
+        { "elapse": 1000, "state": "error", "unsaved": true },
+        { "change": { "title": "C" }, "how": "choice", "state": "submitting" },
+        { "begin": true, "sent": [{ "title": "C" }] },
+        { "answer": "acknowledged", "state": "idle", "unsaved": false }
+      ]
+    },
+    {
+      "name": "a read again with nothing pending moves the baseline: the record read is not sent back",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "reread": { "title": "A", "body": "y" }, "unsaved": true },
+        { "change": { "title": "A", "body": "y" }, "how": "choice", "state": "idle", "unsaved": false },
+        { "elapse": 1000 }
+      ]
+    },
+    {
+      "name": "a read again keeps what was typed: only the typed change is sent over the record read",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 1000,
+      "steps": [
+        { "change": { "title": "AB", "body": "x" }, "how": "typed", "unsaved": true },
+        { "reread": { "title": "A", "body": "y" } },
+        { "change": { "title": "AB", "body": "y" }, "how": "typed", "unsaved": true },
+        { "elapse": 1000, "sent": [{ "title": "AB", "body": "y" }] },
+        { "answer": "acknowledged", "state": "idle", "unsaved": false }
+      ]
+    },
+    {
+      "name": "a read again while a write is in flight leaves the baseline to that write's answer",
+      "kind": "autosave",
+      "schema": { "type": "object", "properties": { "title": { "type": "string" }, "body": { "type": "string" } } },
+      "start": { "title": "A", "body": "x" },
+      "debounce": 0,
+      "steps": [
+        { "change": { "title": "B", "body": "x" }, "how": "choice", "sent": [{ "title": "B", "body": "x" }] },
+        { "reread": { "title": "A", "body": "y" }, "state": "submitting" },
+        { "change": { "title": "B", "body": "y" }, "how": "choice", "state": "submitting" },
+        { "answer": "acknowledged", "sent": [{ "title": "B", "body": "y" }] },
+        { "answer": "acknowledged", "state": "idle", "unsaved": false }
       ]
     }
   ]

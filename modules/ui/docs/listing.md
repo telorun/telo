@@ -166,6 +166,21 @@ relation under `relations`, keyed by property, as the
 from: the keys of every page answered in one render turn are looked up with
 `in`, in batches of the relation's `pageSize`, skipping keys already labelled.
 
+## Nested values in a cell
+
+A value column, a field column's read-only text and an inline object or
+key–value field's button draw an object, a map or a list as a summary of its
+parts, never as JSON: an object's declared members in order, each as
+`title: value`; a map's entries by key in code point order, each as
+`key: value`; a list's items in order — the first three joined by ui's
+`valueSeparator` and the rest counted by `valueMore` (`Main 1, Oslo, +2 more`
+for a four-member address). A part that is empty is skipped, booleans read
+`yes` or `no`, enumerations their labels and dates are formatted, and a part
+that is itself nested is summarized the same way. Nothing is written for
+this. To show one member in full, write a `Ui.ValueColumn` over it
+(`row.address.city`). [`conformance/presentation.json`](../conformance/README.md)
+pins the text for every renderer.
+
 ## Create and edit
 
 A record's create screen and edit screen are [`Ui.Page`](page.md)s, and `create`
@@ -286,7 +301,11 @@ the write succeeds, the listings whose source has the same `basePath`
 reload, the call's `result` tree is drawn in place of its button — kept while
 that record is shown, through the reload — and its `onSuccess` effects run; a
 failure draws its `failure` tree beside the button, or in the confirmation when
-one was open. The mutation's `concurrency` applies wherever it runs.
+one was open. A row's call is made on its record, so it names the record's
+address and is [sent in order](mutation.md#the-order-writes-are-sent-in) behind
+an earlier write naming it — another row's goes at once — and one dropped behind
+a write that did not succeed draws its failure tree with
+`ERR_UI_REQUEST_NOT_SENT`.
 
 ### Asking for more
 
@@ -380,15 +399,18 @@ labels.
 
 **What a success announces.** After a 2xx a call announces the resolved path
 of its mutation's `url` and of each `invalidates` entry; in a listing
-it announces the listing's own `basePath` too, and a listing's own item write
-(create, edit, delete, move) announces the item path (`<basePath>/<key>`) as
-well. A `Ui.Query`, `Ui.Listing` or `Ui.Chat` reads again exactly when the
+it announces the listing's own `basePath` and the record's path
+(`<basePath>/<key>`) too, as a listing's own item write (create, edit, delete,
+move) does. A write with no answer, or a status neither 2xx nor 4xx, announces
+the same, since its effect is unknown. A `Ui.Query`, `Ui.Listing` or `Ui.Chat` reads again exactly when the
 resolved, encoded, app-relative path of its request equals an announced one;
 the query is not compared. A `Ui.Query.url`, a `Ui.CollectionSource.basePath` and a `Ui.CollectionEndpoint.basePath`
 — a templated one as it resolves — are matched this way.
 
-**A refused precondition.** A `DELETE` or a row action answered `412` (the
-record changed since it was read, for a path whose read carried an `ETag`)
+**A refused precondition.** A `DELETE` or a row action carries `If-Match` only
+while a node reading the record's path is shown, such as the record's page open
+in a panel, so a page closed earlier, or hidden, never refuses it. One answered `412` (the
+record changed since it was read, for a path whose shown read carried an `ETag`)
 announces the item path and the listing's own `basePath` as a success does, so
 the listing reads again and shows the record as it now is. A form's `PATCH` answered
 `412` announces the item path, so the record is read again. The form
@@ -440,8 +462,13 @@ is read again, and the facet requests over its source with it.
 | `UI_LISTING_SORT_NOT_ACCEPTED` | `sort.by.property` is not a property of the collection's `query.sort` |
 
 What a layout needs of the listing — a grouping, a span or a parent the
-collection can filter by — is refused at the listing too, by the layout's
-[`UI_LAYOUT_*` rules](listing-layouts.md#refused).
+collection can filter by, and for its [inline fields](listing-layouts.md#editing-in-place)
+an update shape declaring and typing each property (`UI_WRITE_UNDECLARED`,
+`UI_WRITE_SHAPE_MISMATCH`, `UI_LAYOUT_PROPERTY_UNKNOWN`,
+`UI_FIELD_GROUP_UNKNOWN`) — is refused at the listing too, by the layout's
+[rules](listing-layouts.md#refused). The listing's `layout` and `compact` slots
+declare what they pass the layout (`model`, `collection` — carrying the bodies
+its writes accept as `schemas: { create?, update? }` — and `relations`).
 
 A `filters` key naming a property the model does not declare is refused by
 the key's own type (`SCHEMA_VIOLATION`).
@@ -455,7 +482,9 @@ each problem its layout answers.
 ## The node
 
 What the listing provides is a `type: listing` node carrying `schema`,
-`basePath`, `key`, `query`, `filters`, `pageSize`, `paging`, `sort`
+`update` (the collection's `schemas.update`, self-contained, present when the
+collection declares one: the shape an inline field's property is typed and held
+by), `basePath`, `key`, `query`, `filters`, `pageSize`, `paging`, `sort`
 (`{ sortable, initial }`: the properties the viewer may sort by — none when the
 order is fixed — and the order sent until they choose, `-` leading a descending
 one, or null), `show` (`{ count }`), `rowStyle`, `create`, `edit`, `delete` (`false`, or `{ onSuccess, onFailure }` effect specs),

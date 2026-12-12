@@ -305,9 +305,9 @@ describe("one mutation run from several places", () => {
     ]);
   });
 
-  it("is one queue under `serial`, across a row and a button: one at a time, in the order pressed", async () => {
+  it("is one order where its writes name a common path, across a row and a button: one at a time, in the order pressed", async () => {
     const finishes: ((response: Response) => void)[] = [];
-    rendered = await showing({ concurrency: "serial" }, { "/api/archive": () => new Promise<Response>((resolve) => finishes.push(resolve)) });
+    rendered = await showing({ invalidates: [address("/api/archived")] }, { "/api/archive": () => new Promise<Response>((resolve) => finishes.push(resolve)) });
     await rendered.click(rendered.part("button"));
     await rendered.click(rendered.part("row-action"));
     expect(rendered.sent.map((each) => each.body)).toEqual([{ name: "from-button" }]);
@@ -319,7 +319,7 @@ describe("one mutation run from several places", () => {
     expect(rendered.parts("mutation-result")).toHaveLength(2);
   });
 
-  it("is no queue under `parallel`: the second is sent while the first is pending", async () => {
+  it("is no order where its writes name nothing in common: the second is sent while the first is pending", async () => {
     const finishes: ((response: Response) => void)[] = [];
     rendered = await showing({}, { "/api/archive": () => new Promise<Response>((resolve) => finishes.push(resolve)) });
     await rendered.click(rendered.part("button"));

@@ -1,0 +1,60 @@
+kind: Telo.Library
+metadata:
+  name: CrudUiInlineFieldStaticRefusals
+  version: 1.0.0
+  description: Test fixture exporting admins whose tables edit in place through a control their property cannot be entered with, and through a named table, a property the collection's update shape does not declare.
+imports:
+  CrudUi: ../../../../
+  Crud: ../../../../../crud
+  SQLite: ../../../../../sqlite
+  Ui: ../../../../../ui
+exports: { resources: [byControl, byTable] }
+---
+kind: SQLite.Table
+metadata: { name: tasksTable }
+table: tasks
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  title: { type: text, nullable: false }
+  priority: { type: text, nullable: false }
+---
+kind: Telo.JsonSchema
+metadata: { name: TaskDraft }
+schema:
+  type: object
+  required: [title, priority]
+  additionalProperties: false
+  properties: { title: { type: string }, priority: { enum: [low, high] } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+extends: TaskDraft
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: Crud.Collection
+metadata: { name: tasks }
+model: !ref Task
+table: !ref tasksTable
+schemas: { list: !ref Task, create: !ref TaskDraft, update: !ref TaskDraft }
+query: { filters: [{ property: title, operator: contains }], sort: [] }
+---
+kind: CrudUi.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: CrudUi.Admin
+metadata: { name: byControl }
+source: !ref tasksSource
+layout:
+  kind: Ui.TableLayout
+  columns: [{ kind: Ui.FieldColumn, field: { kind: Ui.InputField, property: title, control: toggle } }]
+---
+kind: Ui.TableLayout
+metadata: { name: table }
+columns: [{ kind: Ui.FieldColumn, field: id }]
+---
+kind: CrudUi.Admin
+metadata: { name: byTable }
+source: !ref tasksSource
+layout: !ref table

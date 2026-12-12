@@ -39,7 +39,7 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.Component/pill: `props` does not satisfy the type declared at `component.props`: / must NOT have additional properties ('colour' is not allowed)"
     - code: SCHEMA_VIOLATION
-      message: "Ui.Listing/both: /layout/columns/0 must match exactly one schema in oneOf"
+      message: "Ui.Listing/both: /layout/columns/0 must NOT have additional properties ('value' is not allowed)"
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.Listing/both: !cel: 'row.txt' is not defined (available: id, text, isDone)"
 ---

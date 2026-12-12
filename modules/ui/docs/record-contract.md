@@ -45,6 +45,7 @@ bodies, the same problems — and a 400 for the body carries its issues at
 | 401, 403 | optionally a problem | `failure`; without a `code`, `error.code` is `ERR_UI_UNAUTHORIZED` / `ERR_UI_FORBIDDEN` |
 | anything else | optionally a problem | `failure`, `error.code` `ERR_UI_REQUEST_FAILED` when the body names none |
 | no answer at all | — | `failure`, `error.status` absent, `error.code` `ERR_UI_REQUEST_FAILED` |
+| not sent: a write to the record held behind one that did not succeed | — | the writer's failure, `error.status` absent, `error.code` `ERR_UI_REQUEST_NOT_SENT`; a read is never held |
 
 `error` is a `Ui.RequestError`: `status` the response's status, `code` the
 problem body's `code` (RFC 9457, `application/problem+json`, what an `Http.Api`
@@ -52,10 +53,13 @@ answers every error with) and `message` its `detail`; without a `detail`,
 `message` is `ui`'s own text for the status. Keywords of the model
 outside the profile are left to the API.
 
-A record answered with an `ETag` (a strong validator, quoted) is guarded: the
-renderer keeps it for the request path and sends it as `If-Match` with the next
-`PATCH`, `PUT` or `DELETE` to that path, as the [mutation contract](mutation-contract.md#preconditions)
-says. A read answered with none leaves nothing kept.
+A record answered with an `ETag` (a strong validator, quoted) is guarded while
+the query node reading it is shown: the renderer keeps the `ETag` of the latest
+answer at the request path while a node reads it, and sends it as `If-Match`
+with a `PATCH`, `PUT` or `DELETE` to that path while one is shown, as the
+[mutation contract](mutation-contract.md#preconditions) says. It is dropped with
+the last node reading the path, so a page closed earlier never refuses a later
+write. A read answered with none leaves nothing kept.
 
 A 401 or 403 to a request made *inside* the children of a query node — a listing's page, a form's
 save — is shown where it happened, not by the query; with `reloadOn:

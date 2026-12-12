@@ -192,6 +192,7 @@ export * as TimeSeriesChartController from "./time-series-chart-controller.js";
 export { IconButtonController, TextButtonController } from "./button-display.js";
 export * as ListingController from "./listing-controller.js";
 export * as TableLayoutController from "./table-layout.js";
+export { ComponentColumnController, FieldColumnController, ValueColumnController } from "./table-columns.js";
 export {
   BoardLayoutController,
   CalendarLayoutController,

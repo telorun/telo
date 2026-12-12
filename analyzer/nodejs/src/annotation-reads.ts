@@ -87,6 +87,8 @@ export const ANNOTATION_READS: AnnotationReadTable = {
   "x-telo-provides-zone": providesZoneReads,
   "x-telo-raises": raisesReads,
   "x-telo-ref": refSlotReads,
+  // Judged by the `referrerRules` relation group, which declares what its rules read.
+  "x-telo-referrer-rules": READS_NOTHING,
   "x-telo-requires-zone": requiresZoneReads,
   // Judged by the `resourceRules` relation group, which declares what its rules read.
   "x-telo-resource-rules": READS_NOTHING,

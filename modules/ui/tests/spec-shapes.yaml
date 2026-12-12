@@ -50,6 +50,8 @@ expect:
       message: "Echo.TypedNode (UiSpecEcho.TypedNode)/filtersPlacement: /node/placement/type must be equal to one of the allowed values (above | aside | collapsible | overlay | searchBox)"
     - code: SCHEMA_VIOLATION
       message: "Echo.TypedNode (UiSpecEcho.TypedNode)/filtersStore: /node/state/store/type must be equal to one of the allowed values (memory | local | session)"
+    - code: SCHEMA_VIOLATION
+      message: "Echo.TypedNode (UiSpecEcho.TypedNode)/valuePresentation: /node/present/members/0 must NOT have additional properties ('format' is not allowed)"
 ---
 kind: Telo.Sequence
 metadata: { name: provided }
@@ -239,7 +241,6 @@ steps:
               url: { path: { value: /api/todos/archive }, pathParams: {}, queryParams: {} }
               consumed: []
               invalidates: []
-              concurrency: parallel
               contentType: application/json
             inputs: {}
             label: { set: Ui.Translations, key: save }

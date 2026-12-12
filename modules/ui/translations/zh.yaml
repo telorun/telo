@@ -24,6 +24,9 @@ messages:
   loadMore: 加载更多
   moveTo: 移动到
   valueCount: "{$label}（{$count}）"
+  valueMember: "{$name}：{$value}"
+  valueSeparator: "，"
+  valueMore: "还有 {$count} 项"
   yes: 是
   no: 否
   none: 无
@@ -93,6 +96,7 @@ messages:
   requestUnauthorized: 你尚未登录，或会话已过期。
   requestForbidden: 你无权执行此操作。
   requestPreconditionFailed: 该记录已被他人修改。请检查后重新保存。
+  requestNotSent: 未发送，因为之前的更改未得到确认。
   valueUnavailable: 不可用
   requestFailedStatus: 请求失败，状态码 {$status}。
   requestFailed: 请求失败：{$reason}

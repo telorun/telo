@@ -66,8 +66,8 @@ What every field kind has:
 | `visible` | always | a [condition](conditions.md) over `values`, the record the form holds now — typed from the model of whichever form or prompt places the field |
 
 A field kind judges its own fit to the model it is placed in: a rule on the
-form or prompt referencing it, for `telo check`, and the same answer from the
-kind's `invoke` when the form is first read. `Ui.Field` is a `Telo.Invocable`
+field kind itself, for `telo check`, and the same answer from the kind's
+`invoke` when the form is first read. `Ui.Field` is a `Telo.Invocable`
 taking `{ model }` — the JSON Schema of the record as declared, a property
 written as a reference to a named shape kept as `{ $ref: "telo:<Module>/<Shape>" }`,
 the shape's canonical identity, exactly as the rule condition sees it — and answering
@@ -78,6 +78,48 @@ is wrong. The owner raises `ERR_<code>` for the first problem, naming no field
 kind, so a field kind from another module is placed and judged with no change
 to `ui`. A field kind requiring more than `model` is refused at the `fields`
 slot (`CONTRACT_SLOT_INPUTS_UNSATISFIABLE`).
+
+### One rule over the model it is called with
+
+A field's fit depends only on the `model` it is called with, whoever calls it.
+`Ui.Form`, `Ui.Prompt` and `Ui.ObjectField` declare that their `fields` are
+called with `{ model: <their own model> }`, and a layout's
+[inline fields](listing-layouts.md#editing-in-place) with the collection's
+update shape (`x-telo-ref.passes`), so a field kind states each rule once, as a
+referrer rule over the call's `inputs` — no `referrer:`, `resolveInputs: [/model]`:
+
+```yaml
+x-telo-referrer-rules:
+  - resolveInputs: [/model]
+    condition: !cel >-
+      !has(inputs.model.properties) || !(self.property in inputs.model.properties)
+      || Ui.controlFits('slider', inputs.model.properties[self.property], null)
+    code: STARS_RATING_UNBOUNDED
+    message: rates a property that is not a number declaring `minimum` and `maximum`.
+```
+
+`inputs.model` is the effective JSON Schema of the model the call passes, so
+one rule is judged in a form, a prompt, a nested object field, a table column
+and a layout's `fields`, from `ui` and from any module's own panel kind that
+declares `passes: { model: 2/model }` on its `fields` slot — with no change to
+`ui` or to the field kind. `inputs.modle` is `CEL_UNKNOWN_FIELD` at the kind.
+
+All eight field kinds of `ui` (`Ui.InputField`, `Ui.ChoiceField`,
+`Ui.PickerField`, `Ui.DateRangeField`, `Ui.ParsedTextField`, `Ui.ObjectField`,
+`Ui.KeyValueField` and `Ui.FileField`) and `MetricsUi.ExpressionField` state
+each of their rules once this way. A property written as a reference to a named
+shape keeps its canonical `{ $ref }` in `inputs.model`, as the controller
+receives it, so a rule comparing it to a shape — `UI_FIELD_VALUE_MODEL_MISMATCH`
+— is judged inline too. A field placed in a layout is judged as in a form: by
+`telo check` at its entry, and again when the listing is first read. Only a file
+is refused there by what the field edits: `Ui.FileField`, or any field, over a
+property the update shape types as a file is `UI_WRITE_SHAPE_MISMATCH`.
+
+A rule that still filters on `referrer: Ui.Form` (or `Ui.Prompt`,
+`Ui.ObjectField`) is judged only where that owner places the field: placed in a
+layout's `fields` or a field column, the field is judged by its own `invoke`
+when the listing is first read, never by `telo check`. Replace one such rule per
+owner with the one rule above.
 
 ## `Ui.InputField`
 
@@ -263,6 +305,12 @@ property in the address and the store, and lands a 400 issue at
 pointer goes (`conformance/issue-landing.json`). An entry in the nested record
 no nested field enters is not sent.
 
+Placed [inline](listing-layouts.md#editing-in-place), the field is a button
+showing the property's value as a [summary of its members](listing.md#nested-values-in-a-cell)
+that opens it in a popover, and sends the nested
+merge patch of the property — only the members that changed, a removed member
+as `null` — when the popover closes holding a value its model accepts.
+
 ## Key–value fields
 
 `Ui.KeyValueField` enters a map property — an object with no `properties` and
@@ -290,7 +338,8 @@ the browser, with the keyed texts `duplicateKey` and `emptyKey`; the row's
 parts are named by `entryKey` and `entryValue`, and the buttons `addEntry` and
 `removeEntry`. An emptied map is left out of the record sent, and rows keep the
 order they were added in. The field is entered on a form, a prompt and an
-[object field](#uiobjectfield) alike.
+[object field](#uiobjectfield) alike, and [inline](listing-layouts.md#editing-in-place)
+in a popover, where a removed entry is sent as `null` (`{ "labels": { "b": null } }`).
 
 `UI_KEY_VALUE_PROPERTY_INVALID` (twin `ERR_UI_KEY_VALUE_PROPERTY_INVALID`) is
 raised for a property that is no such map — a scalar, an object with fixed

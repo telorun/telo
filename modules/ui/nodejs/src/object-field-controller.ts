@@ -1,7 +1,7 @@
 import type { ResourceContext, ResourceInstance } from "@telorun/sdk";
 import { enteredFields, type GroupConfig } from "./entered-fields.js";
 import { baseSpec, type FieldAnswer, type FieldProblem, type FieldResource } from "./field-answer.js";
-import { declaredModel, modelSchema, plainTypes, type JsonSchema } from "./model-schema.js";
+import { declaredModel, modelSchema, plainTypes, propertyPresentation, type JsonSchema } from "./model-schema.js";
 
 type ObjectFieldResource = FieldResource & {
   model: unknown;
@@ -53,7 +53,7 @@ export async function create(resource: ObjectFieldResource, ctx: ResourceContext
         owner,
         "model",
       );
-      return { property: resource.property, problems: [], spec: { ...baseSpec("object", resource, property), model: schema, fields, groups } };
+      return { property: resource.property, problems: [], spec: { ...baseSpec("object", resource, property), model: schema, fields, groups, present: propertyPresentation(model, resource.property, { ctx, owner }) } };
     },
   };
 }

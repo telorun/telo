@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: Slots }
+---
+kind: Telo.Definition
+metadata: { name: Panel }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    racks: { type: array, items: { x-telo-ref: { kind: Self.Rack, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Rack }
+capability: Telo.Type
+schema:
+  type: object
+  additionalProperties: false
+  properties: { slots: { type: array, items: { type: string } } }
+  x-telo-referrer-rules:
+    - referrer: Self.Panel
+      in: /slts
+      condition: !cel "this != ''"
+      code: SLOT_EMPTY
+      message: names no slot.

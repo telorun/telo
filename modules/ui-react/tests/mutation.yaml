@@ -34,7 +34,7 @@ steps:
         status: !cel "steps.page.result.status"
         form: !cel "steps.page.result.body.children[0].type"
         formId: !cel "steps.page.result.body.children[0].id"
-        onSubmit: !cel "{'label': steps.page.result.body.children[0].onSubmit.label, 'inputs': steps.page.result.body.children[0].onSubmit.inputs, 'mutation': steps.page.result.body.children[0].onSubmit.mutation.url.path.value, 'method': steps.page.result.body.children[0].onSubmit.mutation.method, 'concurrency': steps.page.result.body.children[0].onSubmit.mutation.concurrency, 'invalidates': steps.page.result.body.children[0].onSubmit.mutation.invalidates, 'result': steps.page.result.body.children[0].onSubmit.result.type}"
+        onSubmit: !cel "{'label': steps.page.result.body.children[0].onSubmit.label, 'inputs': steps.page.result.body.children[0].onSubmit.inputs, 'mutation': steps.page.result.body.children[0].onSubmit.mutation.url.path.value, 'method': steps.page.result.body.children[0].onSubmit.mutation.method, 'concurrency': has(steps.page.result.body.children[0].onSubmit.mutation.concurrency), 'invalidates': steps.page.result.body.children[0].onSubmit.mutation.invalidates, 'result': steps.page.result.body.children[0].onSubmit.result.type}"
         listing: !cel "steps.page.result.body.children[1].type"
         rowActions: !cel "steps.page.result.body.children[1].rowActions.map(r, {'mutation': [r.mutation.id, r.mutation.url.path.value], 'label': r.label, 'result': r.result, 'inputs': r.inputs, 'confirm': r.confirm, 'enabled': r.enabled, 'prompt': r.prompt, 'onSuccess': r.onSuccess})"
         months: !cel "steps.page.result.body.children[2].rowActions.map(r, {'mutation': r.mutation.id, 'label': r.label, 'inputs': r.inputs, 'prompt': r.prompt})"
@@ -52,7 +52,7 @@ steps:
             recipients: { expression: values.recipients, chain: { root: values, path: [recipients] } }
           mutation: /api/reports
           method: POST
-          concurrency: serial
+          concurrency: false
           invalidates: [{ path: { value: /api/todos }, pathParams: {}, queryParams: {} }]
           result: list
         listing: listing

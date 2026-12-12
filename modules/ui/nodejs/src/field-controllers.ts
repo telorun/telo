@@ -12,7 +12,7 @@ import {
   type FieldProblem,
   type FieldResource,
 } from "./field-answer.js";
-import { labelOf, plainTypes, type JsonSchema } from "./model-schema.js";
+import { labelOf, plainTypes, propertyPresentation, type JsonSchema } from "./model-schema.js";
 import { descriptionOf } from "./spec-texts.js";
 import { isOptionSource, type OptionSourceSpec } from "./option-source.js";
 import { dialogSpec, isSurface } from "./surface-spec.js";
@@ -127,7 +127,7 @@ export function isMap(property: JsonSchema): boolean {
   );
 }
 
-export const KeyValueFieldController = fieldController<FieldResource & { control?: Control | null }>(async (resource, property) => {
+export const KeyValueFieldController = fieldController<FieldResource & { control?: Control | null }>(async (resource, property, ctx, model) => {
   const control = resource.control ?? "auto";
   const name = resource.property;
   if (!isMap(property)) {
@@ -152,6 +152,7 @@ export const KeyValueFieldController = fieldController<FieldResource & { control
       label: labelOf(name, property),
       description: descriptionOf(property),
       control,
+      present: propertyPresentation(model, name, { ctx, owner: `Ui.KeyValueField '${resource.metadata.name}'` }),
       ...(resource.group != null ? { group: resource.group } : {}),
       ...(resource.visible != null ? { visible: resource.visible } : {}),
     },

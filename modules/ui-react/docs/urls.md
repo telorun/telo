@@ -505,8 +505,9 @@ the result must be an address under the mount or an `https:`, `http:` or
 Readers and writers meet at one key: the resolved, percent-encoded,
 app-relative path, its query left out. After a 2xx the renderer announces a
 mutation's resolved `url` path, each resolved `invalidates` path and, inside a
-listing, its `basePath`; a listing's own edit (`PATCH`) and delete also announce
-the record's path (`<basePath>/<key>`). Announcing reloads, by exact equality:
+listing, its `basePath` and the record's path (`<basePath>/<key>`); a write with
+no answer, or a status neither 2xx nor 4xx, announces the same but for an entry
+reading `result`, its effect being unknown. Announcing reloads, by exact equality:
 every query whose resolved `url` path is that path, whatever its method (an `invalidates`
 entry whose literal path holds a `*` / `**` segment instead reads again every
 subscribed reader — query, listing or chat — whose key it matches, segment by
@@ -516,14 +517,19 @@ whose open conversation path (`<basePath>/conversations/<id>`) is — read again
 unless a turn is running in it. A chat announces its own `invalidates` when a send
 is admitted and when a turn ends.
 
-**The kept validator.** The renderer keeps, per that same key, the `ETag` of the
-last `GET`, `PATCH` or `PUT` answer at the path — a `Ui.Query` read, a listing's
-edit read, a write's answer — and sends it as `If-Match` with every `PATCH`,
-`PUT` and `DELETE` to the path, whoever makes the request (a form, a call, a
-row action, a listing's delete). A write's answer replaces it, an answer with
-no `ETag` (or a weak one, `W/…`, which `If-Match` never matches) drops it, the
-least recently used of the 2,000 paths kept is dropped past that, a removed or missing record drops it, and a `POST` keeps
-nothing, its `ETag` being the new record's. A server that sends none is sent no
+**The kept validator.** While a `query` node reading a path is drawn, the
+renderer keeps, per that same key, the `ETag` of the latest `GET`, `PATCH` or
+`PUT` answer at the path — the query's read, a write's answer — and sends it as
+`If-Match` with every `PATCH`, `PUT` and `DELETE` to the path, whoever makes the
+request (a form, a call, a row action, a listing's delete, a component's
+`useHost().fetch`). It is dropped with the last such node, so a record page
+closed earlier never refuses a later write, and a change announced while every
+such node is hidden drops it until the read made when one is shown. A write's
+answer replaces it, an answer with no `ETag` (or a weak one, `W/…`, which
+`If-Match` never matches) drops it, a removed or missing record drops it, and a
+`POST` keeps nothing, its `ETag` being the new record's. A write held behind
+another that announced its path waits for the read that announcement starts,
+and carries its `ETag`. A server that sends none is sent no
 `If-Match`. A `412` announces the path like a success does, so every reader of it
 reads again and takes the new validator, and the write's own failure is drawn
 with the problem's `code` (`ERR_UI_PRECONDITION_FAILED` when it names none); a

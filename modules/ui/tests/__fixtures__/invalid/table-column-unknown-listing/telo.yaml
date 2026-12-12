@@ -1,0 +1,31 @@
+kind: Telo.Library
+metadata:
+  name: UiInvalidTableColumnUnknown
+  version: 1.0.0
+  description: Test fixture exporting a listing whose table shows a property its model does not declare.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
+exports: { resources: [columnUnknown] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [id]
+  properties: { id: { type: integer }, title: { type: string } }
+---
+kind: DataModel.Collection
+metadata: { name: tasks }
+model: !ref Task
+query: { filters: [], sort: [] }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+# A bare property name the model does not declare.
+kind: Ui.Listing
+metadata: { name: columnUnknown }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TableLayout, columns: [notes] }

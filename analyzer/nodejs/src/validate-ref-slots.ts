@@ -241,6 +241,7 @@ const REF_ANNOTATION_KEYS = new Set([
   "outputTo",
   "observes",
   "callsCoReferrers",
+  "passes",
 ]);
 
 /** True when a node is a reference slot: it carries `x-telo-ref` directly or on

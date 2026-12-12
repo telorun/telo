@@ -42,11 +42,12 @@ children:
           layout:
             kind: Ui.TableLayout
             columns:
-              - value: !cel "row.title"
+              - kind: Ui.ValueColumn
+                value: !cel "row.title"
                 to: { kind: Ui.Navigate, href: { path: !ref review, pathParams: { id: !cel "row.id" } } }
-              - value: !cel "row.product"
-              - value: !cel "row.state"
-              - value: !cel "row.revisedAt"
+              - product
+              - state
+              - revisedAt
   - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: review.yaml, anchor: reviewsFilters } } }
 ---
 kind: Ui.Page

@@ -4,13 +4,15 @@ import type { JsonSchema } from "./model-schema.js";
 import type { OptionSourceSpec } from "./option-source.js";
 
 /** The collection a listing reads, as its layout sees it: its record shape,
- *  key and accepted query, which declaration it is, and the target of each
- *  relation it declares — either unknown where it cannot be followed. */
+ *  key and accepted query, the bodies its writes accept, which declaration it
+ *  is, and the target of each relation it declares — either unknown where it
+ *  cannot be followed. */
 export interface LayoutCollection {
   model: JsonSchema;
   key: string;
   query: AcceptedQuery;
   identity?: CollectionIdentity;
+  schemas: { create?: JsonSchema; update?: JsonSchema };
   relations: Record<string, { target?: CollectionIdentity }>;
 }
 

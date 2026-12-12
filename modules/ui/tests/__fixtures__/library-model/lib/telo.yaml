@@ -1,0 +1,29 @@
+kind: Telo.Library
+metadata:
+  name: UiLibraryModelData
+  version: 1.0.0
+  description: Test fixture exporting a task model whose properties come from a parent shape, and a collection holding it.
+imports: { DataModel: ../../../../../data-model }
+exports:
+  resources: [Task, tasks]
+---
+kind: Telo.JsonSchema
+metadata: { name: TaskDraft }
+schema:
+  type: object
+  additionalProperties: false
+  required: [title]
+  properties:
+    title: { type: string }
+    done: { type: boolean }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+extends: TaskDraft
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: DataModel.Collection
+metadata: { name: tasks }
+model: !ref Task
+schemas: { create: !ref TaskDraft, update: !ref TaskDraft }
+query: { filters: [], sort: [] }

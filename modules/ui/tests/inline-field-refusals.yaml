@@ -1,0 +1,306 @@
+kind: Telo.Application
+metadata:
+  name: UiInlineFieldRefusalsTest
+  version: 1.0.0
+  description: |
+    What a layout's inline fields are refused for before anything runs, and
+    again when the listing is first read: a property the update shape omits,
+    types differently or types as a file, one the listing's model lacks, a
+    collection declaring no update shape, a control its property cannot be
+    entered with, a field kind of another module judged by its own single
+    rule, and a group a layout cannot declare. Each table column is judged on
+    its own, and every layout that takes `fields` states the same rules. A
+    column holding a key of another column kind, and an expression reading a
+    property the model lacks, are refused as well, and a parsed-text, object
+    or key-value field over a property it does not fit is judged inline.
+imports: { Assert: ../../assert }
+targets:
+  - !ref columnRules
+  - !ref tableWriteShapeMismatchAtRuntime
+  - !ref tablePropertyUnknownAtRuntime
+  - !ref tableColumnPropertyUnknownAtRuntime
+  - !ref tableControlUnsupportedAtRuntime
+  - !ref tableRatingUnboundedAtRuntime
+  - !ref tableGroupUnknownAtRuntime
+  - !ref cardWriteUndeclaredAtRuntime
+  - !ref layoutRules
+  - !ref layoutCardsAtRuntime
+  - !ref layoutListAtRuntime
+  - !ref layoutBoardAtRuntime
+  - !ref layoutCalendarAtRuntime
+  - !ref layoutTimelineAtRuntime
+  - !ref layoutTreeAtRuntime
+  - !ref columnKeys
+  - !ref fieldKinds
+  - !ref fileStreamAtRuntime
+  - !ref ratingEverywhere
+  - !ref namedLayout
+---
+kind: Assert.Manifest
+metadata: { name: columnRules }
+source: ./__fixtures__/invalid/inline-fields/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/writeShapeMismatch at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/writeShapeMismatch) — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/propertyUnknown at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/propertyUnknown) — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/controlUnsupported at 'layout.columns[0].field': required by Ui.InputField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/controlUnsupported) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/ratingUnbounded at 'layout.columns[0].field': required by Stars.Rating (StarsInputs.Rating) (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/ratingUnbounded) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/groupUnknown: names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/undeclared references it at 'layout' — edits a property of a collection that declares no `schemas.update`" }
+---
+kind: Assert.Manifest
+metadata: { name: tableWriteShapeMismatchAtRuntime }
+source: ./__fixtures__/invalid/inline-table-write-shape-mismatch/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/writeShapeMismatch at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/writeShapeMismatch) — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/propertyUnknown at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/propertyUnknown) — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/controlUnsupported at 'layout.columns[0].field': required by Ui.InputField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/controlUnsupported) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/ratingUnbounded at 'layout.columns[0].field': required by Stars.Rating (StarsInputs.Rating) (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/ratingUnbounded) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/groupUnknown: names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/undeclared references it at 'layout' — edits a property of a collection that declares no `schemas.update`" }
+  runFails: "Ui.FieldColumn 'writeShapeMismatch_layout_columns_0': 'field' edits 'id', which the collection's 'schemas.update' does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: tablePropertyUnknownAtRuntime }
+source: ./__fixtures__/invalid/inline-table-property-unknown/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/writeShapeMismatch at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/writeShapeMismatch) — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/propertyUnknown at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/propertyUnknown) — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/controlUnsupported at 'layout.columns[0].field': required by Ui.InputField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/controlUnsupported) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/ratingUnbounded at 'layout.columns[0].field': required by Stars.Rating (StarsInputs.Rating) (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/ratingUnbounded) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/groupUnknown: names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/undeclared references it at 'layout' — edits a property of a collection that declares no `schemas.update`" }
+  runFails: "Ui.FieldColumn 'propertyUnknown_layout_columns_0': 'field' edits a property the listing's model does not declare ('notes')"
+---
+kind: Assert.Manifest
+metadata: { name: tableControlUnsupportedAtRuntime }
+source: ./__fixtures__/invalid/inline-table-control-unsupported/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/writeShapeMismatch at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/writeShapeMismatch) — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/propertyUnknown at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/propertyUnknown) — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/controlUnsupported at 'layout.columns[0].field': required by Ui.InputField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/controlUnsupported) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/ratingUnbounded at 'layout.columns[0].field': required by Stars.Rating (StarsInputs.Rating) (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/ratingUnbounded) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/groupUnknown: names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/undeclared references it at 'layout' — edits a property of a collection that declares no `schemas.update`" }
+  runFails: "Ui.FieldColumn 'controlUnsupported_layout_columns_0': 'field' asks for a control its property cannot be entered with ('toggle' for 'status')"
+---
+kind: Assert.Manifest
+metadata: { name: tableRatingUnboundedAtRuntime }
+source: ./__fixtures__/invalid/inline-table-rating-unbounded/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/writeShapeMismatch at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/writeShapeMismatch) — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/propertyUnknown at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/propertyUnknown) — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/controlUnsupported at 'layout.columns[0].field': required by Ui.InputField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/controlUnsupported) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/ratingUnbounded at 'layout.columns[0].field': required by Stars.Rating (StarsInputs.Rating) (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/ratingUnbounded) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/groupUnknown: names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/undeclared references it at 'layout' — edits a property of a collection that declares no `schemas.update`" }
+  runFails: "Ui.FieldColumn 'ratingUnbounded_layout_columns_0': 'field' rates a property that is not a number declaring 'minimum' and 'maximum' ('title')"
+---
+kind: Assert.Manifest
+metadata: { name: tableGroupUnknownAtRuntime }
+source: ./__fixtures__/invalid/inline-table-group-unknown/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/writeShapeMismatch at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/writeShapeMismatch) — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/propertyUnknown at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/propertyUnknown) — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/controlUnsupported at 'layout.columns[0].field': required by Ui.InputField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/controlUnsupported) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/ratingUnbounded at 'layout.columns[0].field': required by Stars.Rating (StarsInputs.Rating) (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/ratingUnbounded) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/groupUnknown: names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/undeclared references it at 'layout' — edits a property of a collection that declares no `schemas.update`" }
+  runFails: "Ui.FieldColumn 'groupUnknown_layout_columns_0': 'field' names a group, and a layout declares none ('flags')"
+---
+kind: Assert.Manifest
+metadata: { name: cardWriteUndeclaredAtRuntime }
+source: ./__fixtures__/invalid/inline-card-write-undeclared/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/writeShapeMismatch at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/writeShapeMismatch) — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/propertyUnknown at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/propertyUnknown) — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/controlUnsupported at 'layout.columns[0].field': required by Ui.InputField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/controlUnsupported) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/ratingUnbounded at 'layout.columns[0].field': required by Stars.Rating (StarsInputs.Rating) (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/ratingUnbounded) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/groupUnknown: names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/undeclared references it at 'layout' — edits a property of a collection that declares no `schemas.update`" }
+  runFails: "Ui.CardLayout 'undeclared_layout': 'fields[0]' edits a property of a collection that declares no 'schemas.update'"
+---
+# Moved onto every other layout that takes `fields`, each refusal reports the same code.
+kind: Assert.Manifest
+metadata: { name: layoutRules }
+source: ./__fixtures__/invalid/inline-fields-layouts/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/onCards references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[1]': required by Ui.CardLayout where Ui.Listing/onCards references it at 'layout' — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onCards at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onCards) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onCards at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onCards) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.CardLayout/onCards_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[0]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[1]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onList at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onList) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onList at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onList) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.ListLayout/onList_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[0]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[1]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onBoard at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onBoard) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onBoard at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onBoard) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.BoardLayout/onBoard_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[0]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[1]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onCalendar at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onCalendar) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onCalendar at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onCalendar) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.CalendarLayout/onCalendar_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[0]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[1]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onTimeline at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onTimeline) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onTimeline at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onTimeline) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.TimelineLayout/onTimeline_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[0]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[1]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the listing's model does not declare" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onTree at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onTree) — asks for a control its property cannot be entered with" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onTree at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onTree) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.TreeLayout/onTree_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+---
+kind: Assert.Manifest
+metadata: { name: layoutCardsAtRuntime }
+source: ./__fixtures__/invalid/inline-layout-cards/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/onCards references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[0]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[0]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[0]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[0]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[0]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+  runFails: "Ui.CardLayout 'onCards_layout': 'fields[0]' edits 'id', which the collection's 'schemas.update' does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: layoutListAtRuntime }
+source: ./__fixtures__/invalid/inline-layout-list/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/onCards references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[0]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[0]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[0]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[0]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[0]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+  runFails: "Ui.ListLayout 'onList_layout': 'fields[0]' edits 'id', which the collection's 'schemas.update' does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: layoutBoardAtRuntime }
+source: ./__fixtures__/invalid/inline-layout-board/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/onCards references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[0]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[0]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[0]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[0]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[0]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+  runFails: "Ui.BoardLayout 'onBoard_layout': 'fields[0]' edits 'id', which the collection's 'schemas.update' does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: layoutCalendarAtRuntime }
+source: ./__fixtures__/invalid/inline-layout-calendar/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/onCards references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[0]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[0]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[0]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[0]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[0]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+  runFails: "Ui.CalendarLayout 'onCalendar_layout': 'fields[0]' edits 'id', which the collection's 'schemas.update' does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: layoutTimelineAtRuntime }
+source: ./__fixtures__/invalid/inline-layout-timeline/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/onCards references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[0]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[0]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[0]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[0]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[0]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+  runFails: "Ui.TimelineLayout 'onTimeline_layout': 'fields[0]' edits 'id', which the collection's 'schemas.update' does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: layoutTreeAtRuntime }
+source: ./__fixtures__/invalid/inline-layout-tree/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[0]': required by Ui.CardLayout where Ui.Listing/onCards references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[0]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[0]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[0]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[0]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[0]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+  runFails: "Ui.TreeLayout 'onTree_layout': 'fields[0]' edits 'id', which the collection's 'schemas.update' does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: columnKeys }
+source: ./__fixtures__/invalid/inline-field-keys/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Ui.Listing/valueOnFieldColumn: /layout/columns/0 must NOT have additional properties ('value' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "Ui.Listing/fieldOnValueColumn: /layout/columns/0 must NOT have additional properties ('field' is not allowed)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Listing/visibleUnknown: !cel: 'values.nope' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.Listing/valueUnknown: !cel: 'row.nope' is not defined" }
+---
+# One rule of a field kind of another module, over the model it is called with, judged wherever the field is placed.
+kind: Assert.Manifest
+metadata: { name: ratingEverywhere }
+source: ./__fixtures__/invalid/inline-rating-everywhere/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Form/form at 'fields[0]': required by Stars.Rating (StarsInputs.Rating) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Prompt/prompt at 'fields[0]': required by Stars.Rating (StarsInputs.Rating) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Form/nested at 'fields[0].fields[0]': required by Stars.Rating (StarsInputs.Rating) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/table at 'layout.columns[0].field': required by Stars.Rating (StarsInputs.Rating) (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/table) — rates a property that is not a number declaring `minimum` and `maximum`" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/cards at 'layout.fields[0]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/cards) — rates a property that is not a number declaring `minimum` and `maximum`" }
+---
+# One named card layout used by three listings: a finding for each listing whose update shape it misfits, on the layout's own line.
+kind: Assert.Manifest
+metadata: { name: namedLayout }
+source: ./__fixtures__/invalid/inline-named-layout/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.CardLayout/flagCards at 'fields[0]': required by Ui.CardLayout where Ui.Listing/retyped references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.CardLayout/flagCards at 'fields[0]': required by Ui.CardLayout where Ui.Listing/omitted references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+---
+# What a field kind says of the property it is placed over holds inline: a file is refused by the update shape's type, and the
+# rules of a parsed-text, object and key-value field judge the update shape as in a form, a prompt and an object field.
+kind: Assert.Manifest
+metadata: { name: fieldKinds }
+source: ./__fixtures__/invalid/inline-field-kinds/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/fileOverStream at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/fileOverStream) — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/fileOverText at 'layout.columns[0].field': required by Ui.FileField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/fileOverText) — enters a property that is neither a byte stream nor a list of them" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/parsedMismatch at 'layout.columns[0].field': required by Ui.ParsedTextField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/parsedMismatch) — enters a property that is not the shape its `valueModel` names" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/objectMismatch at 'layout.columns[0].field': required by Ui.ObjectField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/objectMismatch) — enters a property its `model` does not fit" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/keyValueOverText at 'layout.columns[0].field': required by Ui.KeyValueField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/keyValueOverText) — enters a property that is not a map" }
+---
+kind: Assert.Manifest
+metadata: { name: fileStreamAtRuntime }
+source: ./__fixtures__/invalid/inline-file-stream-at-runtime/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/fileOverStream at 'layout.columns[0]': required by Ui.FieldColumn (called through Ui.Listing/fileOverStream) — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/fileOverText at 'layout.columns[0].field': required by Ui.FileField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/fileOverText) — enters a property that is neither a byte stream nor a list of them" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/parsedMismatch at 'layout.columns[0].field': required by Ui.ParsedTextField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/parsedMismatch) — enters a property that is not the shape its `valueModel` names" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/objectMismatch at 'layout.columns[0].field': required by Ui.ObjectField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/objectMismatch) — enters a property its `model` does not fit" }
+    - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/keyValueOverText at 'layout.columns[0].field': required by Ui.KeyValueField (called through the inline Ui.TableLayout at 'layout', then Ui.Listing/keyValueOverText) — enters a property that is not a map" }
+  runFails: "Ui.FieldColumn 'fileOverStream_layout_columns_0': 'field' edits 'attachment', which the collection's 'schemas.update' declares as a file"
+---
+kind: Assert.Manifest
+metadata: { name: tableColumnPropertyUnknownAtRuntime }
+source: ./__fixtures__/invalid/table-column-unknown/telo.yaml
+expect:
+  errors:
+    - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TableLayout at 'layout.columns[0]': required by Ui.TableLayout where Ui.Listing/columnUnknown references it at 'layout' — shows a property the listing's model does not declare" }
+  runFails: "Ui.TableLayout 'columnUnknown_layout': 'columns[0]' shows a property the listing's model does not declare ('notes')"

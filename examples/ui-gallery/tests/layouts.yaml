@@ -71,6 +71,7 @@ steps:
           - [/api/posts, calendar]
           - [/api/milestones, timeline]
           - [/api/employees, tree]
+          - [/api/tasks, board]
         cards: [scroll, sm, list, {}]
         board:
           - status

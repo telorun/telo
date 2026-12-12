@@ -271,6 +271,8 @@ export {
 export type { CoReferrerCallProblem } from "./co-referrer-slot.js";
 export { COMPLETED_WHEN_CODE, completedWhenProblems } from "./completed-when-slot.js";
 export { OUTPUT_TO_CODE, outputToProblems } from "./output-to-slot.js";
+export { PASSES_CODE, passesProblems, readPassesLocation } from "./passes-slot.js";
+export type { PassesLocation, PassesProblem, PassesReading } from "./passes-slot.js";
 export type { OutputToProblem } from "./output-to-slot.js";
 export { withReachedFragmentDefs } from "./pointer-base-fragments.js";
 export {
@@ -1148,6 +1150,8 @@ export {
   ruleExercised,
   type ResourceRuleIssue,
   type ResourceRuleFinding,
+  type KindSchemas,
+  type RuleShapeLookup,
 } from "./validate-resource-rules.js";
 export {
   REFERRER_RULES_ANNOTATION,

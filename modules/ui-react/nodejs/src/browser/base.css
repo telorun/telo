@@ -213,6 +213,7 @@
   :where(td)[data-telo-part="row-actions"] { white-space: nowrap; text-align: right; width: 1%; }
   :where(div)[data-telo-part="row-actions"] { display: flex; flex-wrap: wrap; align-items: center; }
   :where([data-telo-part="row-actions"])[data-display="inline"] > * { flex: none; white-space: nowrap; }
+  :where(div)[data-telo-part="row-fields"] { display: flex; flex-wrap: wrap; align-items: center; }
   [data-telo-part="listing-empty"],
   [data-telo-part="listing-loading"],
   [data-telo-part="list-empty"] { text-align: center; }
@@ -328,8 +329,9 @@
   [data-telo-part="calendar-layout"] { display: flex; flex-direction: column; min-width: 0; }
   /* A list record is one line: the content takes the room, the actions sit at its end. */
   [data-telo-part="list-item"] { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
-  [data-telo-part="list-item"] > :not([data-telo-part="row-actions"], [data-telo-part="record-move"], [data-telo-part="listing-detail"]) { flex: 1 1 0; min-width: 0; }
-  [data-telo-part="list-item"] > :is([data-telo-part="row-actions"], [data-telo-part="record-move"]) { flex: none; margin-inline-start: auto; }
+  [data-telo-part="list-item"] > :not([data-telo-part="row-fields"], [data-telo-part="row-actions"], [data-telo-part="record-move"], [data-telo-part="listing-detail"]) { flex: 1 1 0; min-width: 0; }
+  [data-telo-part="list-item"] > :is([data-telo-part="row-fields"], [data-telo-part="row-actions"], [data-telo-part="record-move"]) { flex: none; margin-inline-start: auto; }
+  [data-telo-part="list-item"] > [data-telo-part="row-fields"] ~ :is([data-telo-part="row-actions"], [data-telo-part="record-move"]) { margin-inline-start: 0; }
   [data-telo-part="list-item"] > [data-telo-part="listing-detail"] { flex: 1 0 100%; }
   [data-telo-part="cards-layout"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--telo-width-md) * 0.6), 1fr)); }
   [data-telo-part="cards-layout"][data-size="sm"] { grid-template-columns: repeat(auto-fill, minmax(calc(var(--telo-width-sm) * 0.6), 1fr)); }

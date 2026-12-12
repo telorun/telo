@@ -408,12 +408,19 @@ export function conditionRefusals(
   condition: string,
   moduleNames: ReadonlySet<string> | undefined,
   bindings: readonly string[],
+  /** Bindings typed to full depth by a JSON Schema (a referrer rule's `inputs`,
+   *  by the kind's `inputType`); every other binding is `dyn`. */
+  typed?: Readonly<Record<string, Record<string, any>>>,
 ): RuleConditionFinding[] {
   const out: RuleConditionFinding[] = [];
   const env = moduleNamesEnvironment(ruleEnv(), moduleNames ?? EMPTY_NAMES).clone();
   // Exactly the bindings the family's evaluation binds, so any other root is the
   // engine's unknown identifier at the kind, whether or not a resource exists.
-  for (const name of bindings) if (!env.hasVariable(name)) env.registerVariable(name, "dyn");
+  for (const name of bindings) {
+    if (env.hasVariable(name)) continue;
+    const schema = typed?.[name];
+    env.registerVariable(name, schema ? { schema } : "dyn");
+  }
   const result = celEngine.analyze(condition, {
     celEnv: env,
     moduleNames,
@@ -453,11 +460,12 @@ export function conditionRefused(
   condition: string,
   moduleNames: ReadonlySet<string> | undefined,
   bindings: readonly string[],
+  typed?: Readonly<Record<string, Record<string, any>>>,
 ): boolean {
-  const key = `${bindings.join(",")}\u0001${cacheKey(condition, moduleNames)}`;
+  const key = `${bindings.join(",")}\u0001${typed ? JSON.stringify(typed) : ""}\u0001${cacheKey(condition, moduleNames)}`;
   const cached = refusedConditions.get(key);
   if (cached !== undefined) return cached;
-  const refused = conditionRefusals(condition, moduleNames, bindings).length > 0;
+  const refused = conditionRefusals(condition, moduleNames, bindings, typed).length > 0;
   if (refusedConditions.size >= RULE_CACHE_LIMIT) {
     const oldest = refusedConditions.keys().next();
     if (!oldest.done) refusedConditions.delete(oldest.value);

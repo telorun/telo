@@ -1,17 +1,17 @@
 import { useContext, type ReactNode } from "react";
 import { CurrentAnchor } from "./current-location.js";
-import { presentValue } from "./bindings.js";
 import { DestinationAnchor, type ResolvedDestination } from "./destination.js";
 import { useHostStore } from "./host.js";
 import { applicationPath, linkAddress } from "./link-address.js";
 import { matchPage } from "./page-route.js";
 import { RecordLinkContext, RendererContext } from "./renderer-context.js";
-import { labelFor, useSay, useText, type ValueLabel } from "./texts.js";
+import { usePresentValue, type Presentation } from "./presented-text.js";
+import { labelFor, type ValueLabel } from "./texts.js";
 
 interface PresentedProps {
   value: unknown;
   /** What the model says the value is. */
-  present?: { type?: unknown; format?: unknown };
+  present?: Presentation;
   /** What each value the model labels is shown as. */
   labels?: readonly ValueLabel[];
   /** Drawn for a link in place of its address. */
@@ -33,10 +33,8 @@ export function presentedAddress(value: unknown, present: PresentedProps["presen
  * origin serves, another site — opens beside the application.
  */
 export function Presented({ value, present, labels, text, to }: PresentedProps): ReactNode {
-  const format = useText();
-  const say = useSay();
-  const label = labelFor(labels, value);
-  const shown = label ? format(label) : presentValue(value, present, say);
+  const presentValue = usePresentValue();
+  const shown = presentValue(value, present, labels);
   const drawn = text ?? shown;
   return (
     <ValueLink address={presentedAddress(value, present, labels, to?.address)} to={to} plain={shown} naming={drawn}>

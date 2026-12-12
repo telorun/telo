@@ -76,22 +76,31 @@ are aligned by hand. A 400 whose issue points at `/body/<property>` marks that
 property's field, as for JSON; any other issue is shown under the form.
 
 There is no upload progress: the form or button shows its usual `submitting`
-state until the answer, and a long upload holds a `serial` mutation's queue
-like any other write in flight. An `autosave` never sends files
+state until the answer, and a long upload holds the writes naming a path it
+names, like any other write in flight. An `autosave` never sends files
 ([`UI_FORM_AUTOSAVE_FILE_UNSUPPORTED`](form.md#refused)), since it re-sends the
 whole draft on every settled change.
 
 ## Preconditions
 
 A server opts in to conditional writes by answering a read or a write of a
-record with an `ETag`. The renderer keeps, per request path (its query left
-out), the `ETag` of the last `GET`, `PATCH` or `PUT` answer at that path, and a
-`PATCH`, `PUT` or `DELETE` to the path carries it as `If-Match`; a write's
-answer replaces it. A server sending no `ETag` is sent no `If-Match` and
-behaves as it always did. Nothing is declared in the manifest: the validator
-belongs to the path, so a mutation whose url is a record's path is guarded
-once that record has been read — by a [`Ui.Query`](query.md), a form's
-edit page — and one whose target nothing read is not.
+record with an `ETag`. The validator is kept while a node reading a request path
+(its query left out) is mounted — a [`Ui.Query`](query.md), a form's edit page —
+and sent while one is shown. The renderer keeps the `ETag` of the latest `GET`,
+`PATCH` or `PUT` answer at that path, replaced by each answer and dropped with
+the last node reading the path. A `PATCH`, `PUT` or `DELETE` to the path
+carries it as `If-Match` only while at least one such node is shown: a node
+hidden by a false `visible` keeps its record and its validator, which agree
+again when it is shown, but is not what the viewer is acting on, so nothing is
+sent for it. A change announced at the path while every such node is hidden
+drops the validator, and the read runs again once one is shown. A server
+sending no `ETag` is sent no `If-Match` and behaves as it always did. Nothing is
+declared in the manifest: a mutation whose url is a record's path is guarded
+while that record is shown, and one whose target no node reads is not. A
+`PATCH`, `PUT` or `DELETE` to a path whose read is in flight waits for that
+read, and so does one held behind a write that announced its path, and carries
+its `ETag`. A listing's read keeps none: its answer is a page of a collection,
+not the record at any path.
 
 A refused precondition answers `412`. It draws the call's `failure` tree with the
 problem's own `code` (`ERR_UI_PRECONDITION_FAILED` when it names none), the
@@ -107,7 +116,8 @@ same inputs against the current record.
 | 400 | the record was refused | on the fields, and the `failure` tree |
 | 401, 403 | not allowed | the `failure` tree |
 | 412 | the record changed since it was read ([below](#preconditions)) | the `failure` tree |
-| anything else, or no answer at all | failed | the `failure` tree |
+| anything else, or no answer at all | failed, its effect unknown: its paths are announced | the `failure` tree |
+| not sent | held behind a write naming a common path that was refused or whose effect is unknown ([order](mutation.md#the-order-writes-are-sent-in)) | the `failure` tree, `code` `ERR_UI_REQUEST_NOT_SENT`, no `status` |
 
 **A 2xx body** is a JSON object valid against `outputModel`. It is read only
 when something reads `result` — the call's `result` tree, an `onSuccess`
@@ -123,7 +133,8 @@ Without a `code`, `code` is `ERR_UI_UNAUTHORIZED` for a 401, `ERR_UI_FORBIDDEN`
 for a 403, `ERR_UI_PRECONDITION_FAILED` for a 412 and `ERR_UI_REQUEST_FAILED`
 otherwise; without a `detail`, `message`
 is `ui`'s own text for the status. With no answer at all `status` is
-absent and `code` is `ERR_UI_REQUEST_FAILED`.
+absent and `code` is `ERR_UI_REQUEST_FAILED`. A write not sent has no `status`,
+`code` `ERR_UI_REQUEST_NOT_SENT` and `ui`'s `requestNotSent` text as `message`.
 
 **A 400** is the validation problem
 [a collection answers with](https://hub.telo.run/module/oci/ghcr.io/telorun/data-model/), its findings
@@ -249,8 +260,10 @@ is shown on its dialog's fields, as a form's is.
 ## After a 2xx
 
 The resolved `url` path, each resolved `invalidates` path and, in a listing, its
-`basePath` are announced as changed (a listing's own item writes announce the
-item path too). A `Ui.Query`, `Ui.Listing` or `Ui.Chat` whose request path —
+`basePath` and the record's own path `<basePath>/<key value>` are announced as
+changed. A write with no answer, or answered with a status neither 2xx nor 4xx,
+announces the same, but for an `invalidates` entry reading `result`, since its
+effect is unknown. A `Ui.Query`, `Ui.Listing` or `Ui.Chat` whose request path —
 resolved, encoded, app-relative, query excluded — equals an announced one reads
 again. A form's write announces the same: `onSubmit` the mutation's, an
 `autosave` its own url and `invalidates` after each acknowledged save, and a

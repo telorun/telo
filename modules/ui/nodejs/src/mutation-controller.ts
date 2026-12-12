@@ -10,7 +10,7 @@ type RequestMethod = "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** One write as a renderer receives it, every member but `answer` present. */
 export interface MutationSpec {
-  /** The declaration's identity: every call of it shares one `concurrency` queue. */
+  /** The declaration's identity. */
   id: string;
   schema: JsonSchema;
   /** What a success's body is held to, present when declared. */
@@ -20,7 +20,6 @@ export interface MutationSpec {
   /** The input properties the url reads whole, which the body leaves out. */
   consumed: string[];
   invalidates: AddressSpec[];
-  concurrency: "parallel" | "serial";
   /** How the body is sent: `multipart/form-data` when a property it carries is a file
    *  or a list of them, else `application/json`; null for a `DELETE`, which sends none. */
   contentType: "application/json" | "multipart/form-data" | null;
@@ -42,7 +41,6 @@ type MutationResource = RuntimeResource & {
   method?: RequestMethod | null;
   url: AddressConfig;
   invalidates?: AddressConfig[] | null;
-  concurrency?: "parallel" | "serial" | null;
 };
 
 /** The input properties a target's parameters read whole (`input.<property>`),
@@ -84,7 +82,6 @@ class Mutation implements ResourceInstance, MutationInstance {
       url,
       consumed,
       invalidates: (resource.invalidates ?? []).map((target, index) => addressSpec(target, ctx, `${owner} invalidates[${index}]`)),
-      concurrency: resource.concurrency ?? "parallel",
       contentType: method === "DELETE" ? null : holdsFile(schema, consumed) ? "multipart/form-data" : "application/json",
     };
   }

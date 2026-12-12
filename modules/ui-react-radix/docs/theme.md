@@ -43,6 +43,8 @@ keyboard focus. It holds:
   styling all five control steps through `data-size`;
 - `controls` — `Radix.controls`.
 
+Inline fields are styled as parts of their own: `row-fields` holds a record's inline controls ahead of its row actions, `row-field` holds one control with its `saving` text and failure, dimmed while its write is awaited, and `row-field-trigger` is the button of an object or key–value field that opens its popover, styled as the other triggers (`picker-trigger`, `range-trigger`).
+
 On a narrow screen (`data-compact="true"` on the `app` part) the stylesheet
 fits the same parts to the width: the header scrolls away with the page, and
 its menu button, title, start and end share one row; filter bounds and controls shrink and wrap; and a table's frame

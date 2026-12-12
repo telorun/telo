@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "X_TELO_REF_INVALID_PASSES",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Rack': x-telo-ref at 'schema.properties.slots.items.properties.knob' declares 'passes.shape: { inputs: /bin/shapes/edi }', but this kind's 'inputType' declares nothing at '/bin/shapes/edi', so the call would pass nothing.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Rack"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.slots.items.properties.knob.x-telo-ref.passes.shape"
+      },
+      "range": {
+        "start": {
+          "line": 57,
+          "character": 77
+        },
+        "end": {
+          "line": 57,
+          "character": 104
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_PASSES] Telo.Definition 'Rack': x-telo-ref at 'schema.properties.slots.items.properties.knob' declares 'passes.shape: { inputs: /bin/shapes/edi }', but this kind's 'inputType' declares nothing at '/bin/shapes/edi', so the call would pass nothing."
+}

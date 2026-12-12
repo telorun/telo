@@ -31,7 +31,7 @@ import { holderInputNames } from "./ref-slot.js";
 import type { ReachSite } from "./reference-reach.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
+import { followSchemaReferences, resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
 import { asking, type ConditionJudge, type Judgement } from "./schema-comparison.js";
 import { targetLabel, type ReferenceOutputIssue } from "./validate-reference-output.js";
 import type { CallScopes } from "./validate-step-inputs.js";
@@ -75,6 +75,41 @@ export function contractDeclaresMember(
     }
   }
   return unread ? undefined : false;
+}
+
+/**
+ * A kind's input contract as written, read as the schema it declares and the
+ * document its own references resolve in: the `{ kind, schema }` wrapper
+ * unwrapped, and a reference to a named shape followed through `lookup`.
+ * Undefined where it is no schema read here — a reference that cannot be
+ * followed, a wrapper extending another shape — so nothing is decided from it.
+ * The one reader of a contract's shape for `passes`, `resolveInputs` and the
+ * kernel's registration guard.
+ */
+export function readInputContract(value: unknown, lookup: NamedShapeLookup | undefined): { node: Schema; document: Schema } | undefined {
+  const written = unwrapInputContract(value);
+  if (!isSchema(written) || isResolvedReference(written)) return undefined;
+  if (typeof written.$ref !== "string") return { node: written, document: written };
+  const target = resolveSchemaReference(written.$ref, written, lookup);
+  return target ? { node: target.node, document: target.document } : undefined;
+}
+
+/** A contract with its `{ kind, schema }` wrapper removed; undefined for a wrapper
+ *  extending another shape, whose members are not all written here. */
+export function unwrapInputContract(value: unknown): unknown {
+  if (!isSchema(value) || typeof value.kind !== "string" || !isSchema(value.schema) || value.type !== undefined || value.properties !== undefined) return value;
+  return value.extends === undefined ? unwrapInputContract(value.schema) : undefined;
+}
+
+/** Whether a slot kind's input contract, as written, is closed and declares
+ *  no member `member` — what refuses a `passes` key at the kind. */
+export function closedContractLacks(written: unknown, member: string, lookup?: NamedShapeLookup): boolean {
+  const contract = readInputContract(written, lookup);
+  return (
+    contract !== undefined &&
+    contract.node.additionalProperties === false &&
+    contractDeclaresMember(contract.node, member, lookup, contract.document) === false
+  );
 }
 
 /** One member the holder passes, and the sibling whose output fills it. */
@@ -123,9 +158,21 @@ export function undeclaredHolderMemberIssuesAt(
     if (written !== undefined && written !== null) return [];
   }
   const label = targetLabel(target);
+  // A `passes` member a slot kind's closed contract does not declare is the
+  // kind's own refusal (`X_TELO_REF_INVALID_PASSES`), reported once there.
+  const refusedAtKind = (member: string, lookup: NamedShapeLookup): boolean =>
+    holder.passes !== undefined &&
+    Object.hasOwn(holder.passes, member) &&
+    site.refs.some(({ slot }) =>
+      slot.kinds.some((kind) => {
+        const slotKind = contractScope.resolveIn(kind, readingModule) as ResourceDefinition | undefined;
+        return closedContractLacks(slotKind ? effectiveContractField(slotKind, contractScope.resolveDefinition, "inputType") : undefined, member, lookup);
+      }),
+    );
   return asking((ask) => {
     const out: ReferenceOutputIssue[] = [];
     for (const { member, from } of passedMembers(holder)) {
+      if (from === undefined && refusedAtKind(member, ask.shape)) continue;
       if (contract && contractDeclaresMember(contract, member, ask.shape) !== false) continue;
       const how = from === undefined ? "itself" : `from the output of '${from}'`;
       out.push({

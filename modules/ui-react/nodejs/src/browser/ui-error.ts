@@ -99,6 +99,16 @@ export function unansweredError(error: unknown, say: Say): RequestError {
   };
 }
 
+/** A write dropped unsent, because a write it was held behind was refused or ended with no known outcome: no status, since nothing was asked. */
+export function notSentError(say: Say): RequestError {
+  return { code: "ERR_UI_REQUEST_NOT_SENT", message: say("requestNotSent") };
+}
+
+/** The same, drawn as an `error` node. */
+export function notSentSpec(say: Say): ErrorSpec {
+  return { type: "error", code: "ERR_UI_REQUEST_NOT_SENT", message: say("requestNotSent"), text: { key: "requestNotSent" } };
+}
+
 /** What `error` holds where a request failed, `Ui.RequestError`'s shape: the status is an integer. */
 export const REQUEST_ERROR_SCHEMA = {
   type: "object",

@@ -1,0 +1,34 @@
+kind: Telo.Application
+metadata:
+  name: CrudUiAdminInlineFieldsTest
+  version: 1.0.0
+  description: |
+    An inline field in a layout written at a `CrudUi.Admin` is judged against
+    the collection the admin's listing reads: a table column editing a
+    property the update shape does not declare, or through a control its
+    property cannot be entered with, is refused by `telo check` at the admin
+    that wrote it — or at a named table it references — and again when the
+    listing is first read.
+imports: { Assert: ../../assert }
+targets:
+  - !ref shapeMismatchAtRuntime
+  - !ref staticRefusals
+---
+kind: Assert.Manifest
+metadata: { name: shapeMismatchAtRuntime }
+source: ./__fixtures__/inline-field-refusals/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "CrudUi.Admin/byId at 'layout.columns[0]': required by Ui.FieldColumn (called through the Ui.Listing entry 'listing') — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file"
+  runFails: "Ui.FieldColumn 'byId_layout_columns_0': 'field' edits 'id', which the collection's 'schemas.update' does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: staticRefusals }
+source: ./__fixtures__/inline-field-refusals/static/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "CrudUi.Admin/byControl at 'layout.columns[0].field': required by Ui.InputField (called through the inline Ui.TableLayout at 'layout', then the Ui.Listing entry 'listing') — asks for a control its property cannot be entered with"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.TableLayout/table at 'columns[0]': required by Ui.FieldColumn (called through the Ui.Listing entry 'listing' of CrudUi.Admin/byTable) — edits a property the collection's `schemas.update` does not declare"

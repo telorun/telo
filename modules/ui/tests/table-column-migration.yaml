@@ -1,0 +1,96 @@
+kind: Telo.Application
+metadata:
+  name: UiTableColumnMigrationTest
+  version: 1.0.0
+  description: |
+    A table written with columns that name no kind — `{ value, to }` and
+    `{ cell }` — loads, with one warning per rewritten column saying a column
+    is a kind, and draws the same value and component columns as the columns
+    written as `Ui.ValueColumn` and `Ui.ComponentColumn`.
+imports:
+  Ui: ../
+  DataModel: ../../data-model
+  Widgets: ./__fixtures__/widgets
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref columnsRewritten
+  - !ref main
+---
+kind: Assert.Manifest
+metadata: { name: columnsRewritten }
+source: ./__fixtures__/manifest-migrations/ui-table-column-is-kind/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_TABLE_COLUMN_IS_KIND }
+    - { code: UI_TABLE_COLUMN_IS_KIND }
+---
+kind: Telo.JsonSchema
+metadata: { name: Todo }
+schema:
+  type: object
+  required: [id, text]
+  properties:
+    id: { type: integer }
+    text: { type: string, title: Task }
+    isDone: { type: boolean }
+---
+kind: DataModel.Collection
+metadata: { name: todos }
+model: !ref Todo
+query: { filters: [], sort: [{ property: text }] }
+---
+kind: Ui.CollectionSource
+metadata: { name: todosSource }
+collection: !ref todos
+basePath: /api/todos
+---
+kind: Ui.Listing
+metadata: { name: legacy }
+source: !ref todosSource
+model: !ref Todo
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - value: !cel "row.text"
+      to: { kind: Ui.Navigate, href: { path: "/todos/{id}", pathParams: { id: !cel "row.id" } } }
+    - cell:
+        kind: Ui.Component
+        component: !ref Widgets.statusPill
+        model: !ref Todo
+        props: { done: !cel "row.isDone", label: Done }
+---
+kind: Ui.Listing
+metadata: { name: current }
+source: !ref todosSource
+model: !ref Todo
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - kind: Ui.ValueColumn
+      value: !cel "row.text"
+      to: { kind: Ui.Navigate, href: { path: "/todos/{id}", pathParams: { id: !cel "row.id" } } }
+    - kind: Ui.ComponentColumn
+      cell:
+        kind: Ui.Component
+        component: !ref Widgets.statusPill
+        model: !ref Todo
+        props: { done: !cel "row.isDone", label: Done }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: legacy
+    invoke: { kind: Probe.Read, source: !ref legacy }
+  - name: current
+    invoke: { kind: Probe.Read, source: !ref current }
+  - name: sameColumns
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        types: !cel "steps.legacy.result.node.layout.columns.map(c, c.type)"
+        same: !cel "steps.legacy.result.node.layout.columns == steps.current.result.node.layout.columns"
+      expected:
+        types: [value, component]
+        same: true

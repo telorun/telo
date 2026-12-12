@@ -50,3 +50,20 @@ export function mergePatchOf(properties: readonly string[], start: Record<string
   }
   return patch;
 }
+
+/**
+ * What an edit form holds once its record is read again: of the `properties`
+ * it shows, each the viewer changed from `start` keeps what was entered, an
+ * emptied one staying empty, and every other takes the record `read`. A save
+ * then sends the merge patch against `read`, so it never sends back a change
+ * it did not make. Held to `conformance/merge-patch.json`.
+ */
+export function rereadRecord(properties: readonly string[], start: Record<string, unknown>, entered: Record<string, unknown>, read: Record<string, unknown>): Record<string, unknown> {
+  const changed = mergePatchOf(properties, start, entered);
+  const held: Record<string, unknown> = {};
+  for (const property of properties) {
+    const value = Object.hasOwn(changed, property) ? entered[property] : read[property];
+    if (present(value)) setMember(held, property, value);
+  }
+  return held;
+}

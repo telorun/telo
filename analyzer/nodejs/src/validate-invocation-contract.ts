@@ -1,3 +1,4 @@
+import { closedContractLacks } from "./holder-members.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -125,11 +126,21 @@ function checkRefSlotWiring(
     const holder = slotHolderInputs(site);
     // A holder declaring what it passes itself supplies exactly those members,
     // and a sibling's `outputTo` the member it fills.
-    const declared = entry.inputType
-      ? Object.keys(entry.inputType.properties as Record<string, unknown>)
+    const declared = entry.inputType || entry.passes
+      ? holderInputNames(entry)
       : slotDeclaredInputs(entry.refs, resolveDef, manifests);
     const fed = holder?.fed.map(({ member }) => member) ?? [];
     const slotDeclares = declared === undefined && fed.length === 0 ? undefined : [...new Set([...(declared ?? []), ...fed])];
+    // A `passes` key a slot kind's closed contract refuses is the kind's own
+    // refusal; the call sites are judged once it is fixed.
+    if (
+      entry.passes &&
+      Object.keys(entry.passes).some((member) =>
+        entry.refs.some((kind) => closedContractLacks(effectiveContractField(resolveDef(kind, m as never), resolveDef, "inputType"), member)),
+      )
+    ) {
+      continue;
+    }
     const runSite = isRunOnlySlot(entry.refs, resolveDef);
     // The inputs the holder does not pass arrive per call as data.
     const rest = entry.restInputs === "data" && !runSite;
@@ -202,7 +213,7 @@ function checkRefSlotWiring(
         code: "CONTRACT_SLOT_INPUTS_UNSATISFIABLE",
         source: SOURCE,
         message:
-          entry.inputType && holder
+          (entry.inputType || entry.passes) && holder
             ? `${printedKindOf(m)}/${resource.name}: '${name}' is wired at '${path}', whose holder passes only ` +
               `${list(holderPassedNames(holder)) || "nothing"} itself, ` +
               `but its contract requires ${list(unsatisfiable)}. Nothing could supply them.`

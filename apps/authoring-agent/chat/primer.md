@@ -410,6 +410,11 @@ supplies is `CONTRACT_SLOT_INPUTS_UNSATISFIABLE`. Every member the holder passes
 these and what an `outputTo` fills — must be declared by the target's input
 contract, closed or open; a target that does not declare one (a sequence with no
 `inputType:` included) is `CONTRACT_SLOT_INPUTS_UNDECLARED`.
+`passes: { model: 2/model }` says what the call passes from the holder's own data, by
+input member: a Relative JSON Pointer from the slot's value (`1/source/collection`
+continues past a reference slot) or `{ inputs: /collection/schemas/update }`, a
+member of the inputs the holder is called with itself; each counts as passed by the
+holder, and a location reaching nothing is `X_TELO_REF_INVALID_PASSES` at the kind.
 `restInputs: data` beside it says the target's other inputs arrive per call as
 data the holder judges (a saved rule's arguments): none is unsatisfiable, but each
 must be serializable (`SCHEMA_NOT_SERIALIZABLE`).
@@ -1780,11 +1785,18 @@ Declaring it on the referring side would mean naming the mounted kind as a
 string, and a manifest spells a kind with the alias ITS author imported it
 under — so the rule would silently pass on every other spelling. Declared
 here, the subject is chosen by the reference itself. In scope: `self` (the
-referenced resource) and `referrer`. There is no `this`.
+referenced resource) and `referrer`; `this` and `key` only under `in:`.
 
 `referrer:` is an alias-qualified kind, the same grammar as `extends:`. Omit it
 and the rule applies to every referrer, which conflates "references me" with
-the relation the rule is about — write it.
+the relation the rule is about — write it, unless the rule reads `inputs`.
+
+`resolveInputs: [/model]` binds `inputs` to what the slot reaching me passes
+(its `x-telo-ref` `passes`), typed by my `inputType`, a named shape read as its
+effective schema — so a field kind states one rule over `inputs.model` with no
+`referrer:`, judged in every holder whose slot passes `model`. `in: /columns`
+runs the rule once per element of MY collection, `this` bound to it, each
+verdict at its element; it never sits beside `peers:`.
 
 ### `peers:` — the declarations listed beside me
 
@@ -3042,7 +3054,7 @@ record answer with an `ETag` (strong, quoted; also on read-one and `POST`), and
 `PATCH`, `PUT` and `DELETE` honour `If-Match`: a stale one is a 412
 `application/problem+json` (`code: ERR_CRUD_PRECONDITION_FAILED`), compared
 inside the write's own transaction. A screen needs nothing for this — the
-renderer keeps the `ETag` of what it read and sends it back; a hand-written
+renderer keeps the `ETag` of what it read while a node reads it and sends it back while one is shown; a hand-written
 collection that wants it sends an `ETag` and answers 412. A write body holds
 the properties that have a value; a value of another JSON type (`"1"` for an
 integer) is a 400 naming the property.
@@ -5610,8 +5622,10 @@ Where to start:
     through a query.
     `Ui.Mutation` is a write and draws nothing: `inputModel`, `outputModel?`,
     `method` (`POST` default, `PUT`, `PATCH` or `DELETE`), `url` (an address over
-    `input`), `invalidates?` and `concurrency?` (`parallel` | `serial`, across
-    every call of it on the page). An input property bound as exactly
+    `input`) and `invalidates?`. Writes naming a common path (a `PUT` / `PATCH` /
+    `DELETE` url, an `invalidates` entry, a listing record) go one at a time, and
+    one held behind a refused or unanswered write is dropped (`ERR_UI_REQUEST_NOT_SENT`).
+    An input property bound as exactly
     `input.<name>` is consumed: it travels in the url and is left out of the JSON
     body; a `DELETE` sends no body and must consume every input property
     (`UI_MUTATION_INPUT_UNSENT`). A 2xx with no body (204) is a success unless
@@ -5689,7 +5703,14 @@ Where to start:
     (`span`), `Ui.TreeLayout` (`parent`), or `Ui.ComponentLayout` for a
     component of your own (built for `ui_react_layouts-2`); `compact` is the layout below the narrow-screen
     breakpoint, and a layout's `move` (a `Ui.Move`, a call without `label` and `result`) runs when a card,
-    event or tree item is dragged. `telo check` refuses a layout whose filter
+    event or tree item is dragged. A table's `columns` list property names (read-only) and kinds under
+    `Ui.TableColumn`: `Ui.ValueColumn` (`value`, `to?`), `Ui.ComponentColumn` (`cell`) and `Ui.FieldColumn`
+    (`field`, no `value`), each with `header?` and `style?`; a key of another column kind is `SCHEMA_VIOLATION`, and a
+    column kind of another module extends `Ui.TableColumn`. A `Ui.FieldColumn` and the other built-in layouts'
+    `fields: [...]` (`Ui.InlineEdit`) draw a control that sends a one-member `PATCH` through the collection's
+    `schemas.update`; any field kind is drawn inline but a file (`UI_WRITE_SHAPE_MISMATCH`), an object or key–value field
+    as the property's text on a button opening a popover that sends the nested merge patch when it closes, and two
+    inline fields of one property are no conflict. `telo check` refuses a layout whose filter
     the collection does not accept. `Ui.Collection`, `Ui.Table` and `Crud.Ui`
     no longer exist.
     A `Ui.Filters` bar's `policy` is `{ placement, apply, state }`; the display

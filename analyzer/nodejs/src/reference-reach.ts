@@ -250,6 +250,7 @@ export function refFieldEntryOf(
   if (slot.outputTo) entry.outputTo = slot.outputTo;
   if (slot.observes) entry.observes = slot.observes;
   if (slot.callsCoReferrers) entry.callsCoReferrers = slot.callsCoReferrers;
+  if (slot.passes) entry.passes = slot.passes;
   return entry;
 }
 
@@ -264,6 +265,7 @@ export function refSlotOfEntry(entry: RefFieldEntry): RefSlot {
   if (entry.useCases) slot.useCases = entry.useCases;
   if (entry.inputs !== undefined) slot.inputs = entry.inputs;
   if (entry.inputType) slot.inputType = entry.inputType;
+  if (entry.passes) slot.passes = entry.passes;
   if (entry.restInputs) slot.restInputs = entry.restInputs;
   if (entry.completedWhen !== undefined) slot.completedWhen = entry.completedWhen;
   if (entry.throwsThrough) slot.throwsThrough = true;
@@ -1189,6 +1191,7 @@ export function siteRefEntry(site: ReachSite): RefFieldEntry {
     if (slot.useCases && !entry.useCases) entry.useCases = slot.useCases;
     if (slot.inputs !== undefined && entry.inputs === undefined) entry.inputs = slot.inputs;
     if (slot.inputType && !entry.inputType) entry.inputType = slot.inputType;
+    if (slot.passes && !entry.passes) entry.passes = slot.passes;
     if (slot.restInputs && !entry.restInputs) entry.restInputs = slot.restInputs;
     if (slot.completedWhen !== undefined && entry.completedWhen === undefined) entry.completedWhen = slot.completedWhen;
     if (context && !entry.context) entry.context = context;

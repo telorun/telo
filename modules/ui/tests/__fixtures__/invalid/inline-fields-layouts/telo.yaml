@@ -1,0 +1,141 @@
+kind: Telo.Library
+metadata:
+  name: UiInvalidInlineFieldsLayouts
+  version: 1.0.0
+  description: Test fixture exporting one listing per layout that takes inline fields, each holding the entries its collection or model cannot take.
+imports: { Ui: ../../../../, DataModel: ../../../../../data-model, Stars: ../../external-field-inputs }
+exports: { resources: [onCards, onList, onBoard, onCalendar, onTimeline, onTree] }
+---
+kind: Telo.JsonSchema
+metadata: { name: TaskDraft }
+schema:
+  type: object
+  additionalProperties: false
+  required: [title]
+  properties:
+    title: { type: string }
+    status: { type: string, enum: [todo, doing, done] }
+    priority: { type: integer, minimum: 1, maximum: 5 }
+    dueOn: { type: string, format: date }
+    blocked: { type: boolean }
+    parentId: { type: [integer, "null"] }
+---
+# What a PATCH is held to once merged: it declares no `id`.
+kind: Telo.JsonSchema
+metadata: { name: TaskEdit }
+extends: TaskDraft
+schema: { type: object, required: [status] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Task }
+extends: TaskEdit
+schema: { type: object, required: [id], properties: { id: { type: integer } } }
+---
+kind: DataModel.Collection
+metadata: { name: tasks }
+model: !ref Task
+schemas: { create: !ref TaskDraft, update: !ref TaskEdit }
+query:
+  filters:
+    - { property: id, operator: in }
+    - { property: status, operator: eq }
+    - { property: dueOn, operator: gte }
+    - { property: dueOn, operator: lte }
+    - { property: parentId, operator: eq }
+    - { property: parentId, operator: absent }
+  sort: []
+relations:
+  parentId: { collection: !ref tasks }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: Ui.Listing
+metadata: { name: onCards }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.CardLayout
+  fields:
+    - id
+    - notes
+    - { kind: Ui.InputField, property: status, control: toggle }
+    - { kind: Stars.Rating, property: title }
+    - { kind: Ui.InputField, property: blocked, group: flags }
+    - blocked
+---
+kind: Ui.Listing
+metadata: { name: onList }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.ListLayout
+  fields:
+    - id
+    - notes
+    - { kind: Ui.InputField, property: status, control: toggle }
+    - { kind: Stars.Rating, property: title }
+    - { kind: Ui.InputField, property: blocked, group: flags }
+    - blocked
+---
+kind: Ui.Listing
+metadata: { name: onBoard }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.BoardLayout
+  groups: { property: status }
+  fields:
+    - id
+    - notes
+    - { kind: Ui.InputField, property: status, control: toggle }
+    - { kind: Stars.Rating, property: title }
+    - { kind: Ui.InputField, property: blocked, group: flags }
+    - blocked
+---
+kind: Ui.Listing
+metadata: { name: onCalendar }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.CalendarLayout
+  span: { start: dueOn }
+  fields:
+    - id
+    - notes
+    - { kind: Ui.InputField, property: status, control: toggle }
+    - { kind: Stars.Rating, property: title }
+    - { kind: Ui.InputField, property: blocked, group: flags }
+    - blocked
+---
+kind: Ui.Listing
+metadata: { name: onTimeline }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.TimelineLayout
+  span: { start: dueOn }
+  fields:
+    - id
+    - notes
+    - { kind: Ui.InputField, property: status, control: toggle }
+    - { kind: Stars.Rating, property: title }
+    - { kind: Ui.InputField, property: blocked, group: flags }
+    - blocked
+---
+kind: Ui.Listing
+metadata: { name: onTree }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.TreeLayout
+  parent: parentId
+  fields:
+    - id
+    - notes
+    - { kind: Ui.InputField, property: status, control: toggle }
+    - { kind: Stars.Rating, property: title }
+    - { kind: Ui.InputField, property: blocked, group: flags }
+    - blocked

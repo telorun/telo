@@ -144,7 +144,8 @@ Both are refused again when the form is first read (`ERR_UI_WRITE_UNDECLARED`,
 
 An edit page reads the record with a [`query`](query.md) node at the item's
 address and places the form among its children with `initialValues` over
-`data`; the query's `ETag` is the validator the form's `PATCH` carries.
+`data`; its `ETag` is the validator the form's `PATCH` carries, kept while the
+query is mounted and sent while it is shown.
 
 ```yaml
 children:
@@ -162,8 +163,11 @@ children:
 A form starts from `initialValues` when it is drawn, and the address and its
 `state` store are read only where `initialValues` is absent. It starts again,
 the unsaved-input question asked first, when the resolved address of the query
-its `initialValues` reads changes; a re-read at the same address keeps the form
-and what was typed. `initialValues` is held to fit `model`. A file is never
+its `initialValues` reads changes. A re-read at the same address — after
+another write to the record, such as a button's or a row's beside the form —
+keeps the form and what was typed, and moves its baseline to the record read:
+every field the viewer has not changed takes the new value, and a typed value
+is kept. `initialValues` is held to fit `model`. A file is never
 started from: `initialValues`, the address and the store hold none, so a file
 field starts empty.
 
@@ -189,21 +193,26 @@ The listing reloads after every submit. `afterSubmit` applies after the write's
 - **Creating** (no `record.key`), the record holds each field that has a value. A field left
   empty is left out of it.
 - **Editing** (`record.key`), the form starts from `initialValues`. What it sends is the merge
-  patch (RFC 7396) of the shown properties whose value differs from that
-  record: the entered value for one that changed, `null` for one emptied, and
+  patch (RFC 7396) of the shown properties whose value differs from its
+  baseline — that record, or the one last saved or read again: the entered value for one that changed, `null` for one emptied, and
   for an object only the members that changed (a removed one as `null`); a list
   is sent whole. A property the form does not show, or did not change, is not named, so a form
   over a narrower model than the record leaves every other column as it is, and
   a form that changed nothing sends `{}`, which the collection answers with the
-  stored record. The patch and the `If-Match` it carries are pinned by
-  `conformance/merge-patch.json`.
-- The `ETag` of the last read or write at the item's path, when the server sent
-  one, is sent back as `If-Match`
-  ([preconditions](mutation-contract.md#preconditions)). When another save came
-  first the collection answers `412`: the form shows the problem's `code`
-  (`ERR_UI_PRECONDITION_FAILED` without one), keeps every value entered, reads
-  the record again for its new validator, and pressing save again sends the
-  same changes against the current record.
+  stored record. A save after a re-read never sends back a change another
+  write made. The patch, the re-read and the `If-Match` a save carries are
+  pinned by `conformance/merge-patch.json`.
+- The `ETag` of the latest read or write at the item's path, when the server
+  sent one, is kept while a node reading it — the edit page's query — is mounted
+  and sent back as `If-Match` while one is shown ([preconditions](mutation-contract.md#preconditions)). When
+  another save came first the collection answers `412`: the form shows the
+  problem's `code` (`ERR_UI_PRECONDITION_FAILED` without one), keeps every value
+  entered, reads the record again for its new validator, and pressing save
+  again sends the same changes against the current record.
+- The save is sent in the application's [write order](mutation.md#the-order-writes-are-sent-in):
+  an edit names the record's address and waits for an earlier write naming it;
+  a create names nothing. One dropped behind a write that did not succeed draws
+  `ERR_UI_REQUEST_NOT_SENT`, and the form keeps what was typed, unsaved.
 - A record that fails the mutation's `inputModel` before a write is sent draws
   the write's `failure` with `code: ERR_UI_MUTATION_INPUT_INVALID` (read as
   `error.code`), and nothing is sent.
@@ -326,8 +335,9 @@ onFailure:
 ```
 
 `result` is not in scope: `result.name` there is `CEL_UNKNOWN_IDENTIFIER`. It
-runs only when a submit write was sent and did not succeed, so an `autosave`
-failure runs none. Like `onSuccess` it needs `record` or `onSubmit` — under
+runs only when a submit write was made and did not succeed — a write dropped
+unsent included — so a record refused in the page and an `autosave` failure run
+none. Like `onSuccess` it needs `record` or `onSubmit` — under
 `onSubmit` or `record` themselves it is `SCHEMA_VIOLATION`. The effects are
 [toasts](toasts.md) and the other effect kinds.
 
@@ -364,21 +374,24 @@ mutation's `inputModel`, differs from the baseline and is not the record already
 in flight.
 
 - **Baseline.** The newest record the server acknowledged; the form's starting
-  record at first, so nothing is sent at start. A failure clears it, since the
-  outcome is unknown, so after a failure any valid record — a reverted one
-  included — is sent.
+  record at first, so nothing is sent at start. When the query the form starts
+  from reads the record again with no write pending, the record read is the
+  baseline, so what another write changed is not sent back. A failure clears
+  it, since the outcome is unknown, so after a failure any valid record — a
+  reverted one included — is sent.
 - **Send.** A choice or a commit sends at once, typed text after `debounce`, and
   the page becoming hidden sends a waiting write.
 - **Hold and coalesce.** A change made while a write is in flight is held, the
   newest replacing older, and sent when that write answers, whether it succeeded
   or failed; a change to a record that cannot be sent drops what was held. A
-  write is never aborted and never reordered. Under a `serial` mutation a write
-  also waits its turn in the mutation's page-wide queue behind other calls of
-  it, taking every change made meanwhile and going once; the coalescing is the
-  same under `parallel`.
+  write is never aborted and never reordered. A write held in the application's
+  [write order](mutation.md#the-order-writes-are-sent-in) behind another write
+  naming a common path takes every change made meanwhile and goes once.
 - **Failure.** A failed write replaces the answer with the `failure` tree plus a
   retry button, and lasts until the next change or that button — nothing is
-  retried automatically.
+  retried automatically. A write dropped behind one that did not succeed is a
+  failure too (`ERR_UI_REQUEST_NOT_SENT`): the form stays unsaved and does not
+  autosave again until a value changes.
 
 The form's `data-state` is `submitting` while a write is in flight or held,
 `error` after a failure until the next change or retry, else `idle`. Beneath the
@@ -497,10 +510,12 @@ A page that saves a draft as it is typed and publishes it on request:
    `onSubmit` Publish whose mutation's `inputModel` is strict.
 3. Each save announces its own url — the address the editor's query reads — so
    the query reads again after every save; the re-read keeps the form and what
-   was typed since.
+   was typed since, and moves the baseline to the draft read.
 
-A mutation call carries no `If-Match`, so with two tabs editing one draft the
-last write wins. Publishing with an empty title sends nothing: the finding is on
+While the editor's query is shown, each `PUT` carries the `ETag` it last read
+or wrote as `If-Match`, so against a server sending `ETag`s a second tab's save
+over a draft this one changed is refused with a `412`; against one sending none,
+the last write wins. Publishing with an empty title sends nothing: the finding is on
 the field and typing a title clears it.
 
 ## How a control is derived
@@ -569,13 +584,18 @@ form as its path and that text; a 400 with no issues shows its `detail`.
 | `UI_FIELD_GROUP_DUPLICATE` | two groups share a name |
 | `UI_STATE_FIELD_UNKNOWN` | `state.fields` names a property no field shows |
 | `UI_STATE_FIELD_NOT_KEPT` | `state.fields` names a property that is never kept: a file, a list of files or a `writeOnly` property |
-| `UI_WRITE_UNDECLARED`, `UI_WRITE_SHAPE_MISMATCH` | [the collection's write shapes](#what-it-edits) |
+| `UI_WRITE_UNDECLARED`, `UI_WRITE_SHAPE_MISMATCH` | [the collection's write shapes](#what-it-edits); a listing's [inline fields](listing-layouts.md#editing-in-place) are held to the same codes |
 | `UI_FORM_AUTOSAVE_NOT_IDEMPOTENT` | `autosave` over a mutation whose `method` is `POST`, written or by default |
 | `UI_FORM_AUTOSAVE_FILE_UNSUPPORTED` | `autosave` over a mutation whose input holds a file or a list of files |
 | `UI_FORM_CLEAR_UNKNOWN_PROPERTY` | `clearAnswerOn` names a property `model` does not declare |
 
 What a field kind refuses of its own fit is its kind's rule, reported at the
-field's place in `fields` ([field kinds](field-kinds.md#refused)). The form
+field's place in `fields` ([field kinds](field-kinds.md#refused)). The form's
+`fields` slot declares that its fields are called with `{ model: <the form's
+model> }` (`x-telo-ref` `passes: { model: 2/model }`), which is what lets one
+rule of a field kind judge it
+([one rule over the model it is called with](field-kinds.md#one-rule-over-the-model-it-is-called-with)).
+The form
 refuses the same things itself when it is first read (`ERR_<code>`), asking
 each field kind for its own answer, for a manifest that never passed
 `telo check`.

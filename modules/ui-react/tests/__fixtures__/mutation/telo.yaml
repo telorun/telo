@@ -90,7 +90,6 @@ inputModel: !ref ReportRequest
 outputModel: !ref ReportAnswer
 url: /api/reports
 invalidates: [/api/todos]
-concurrency: serial
 ---
 kind: Ui.Mutation
 metadata: { name: archive }
@@ -126,7 +125,7 @@ model: !ref Todo
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
+    - text
 rowActions:
   - mutation: !ref archive
     inputs:

@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "X_TELO_REF_INVALID_PASSES",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Dial': x-telo-ref at 'schema.properties.knobs.items.anyOf[1]' declares 'passes.shape: 3/shape', but it climbs 3 levels from the slot's value, which sits 2 levels below the kind document, so it names nothing a resource holds.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Dial"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.knobs.items.anyOf[1].x-telo-ref.passes.shape"
+      },
+      "range": {
+        "start": {
+          "line": 83,
+          "character": 73
+        },
+        "end": {
+          "line": 83,
+          "character": 80
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_PASSES] Telo.Definition 'Dial': x-telo-ref at 'schema.properties.knobs.items.anyOf[1]' declares 'passes.shape: 3/shape', but it climbs 3 levels from the slot's value, which sits 2 levels below the kind document, so it names nothing a resource holds."
+}

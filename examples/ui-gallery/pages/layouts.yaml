@@ -155,6 +155,28 @@ content:
               - { type: value, value: !cel "row.name" }
               - { type: value, value: !cel "row.title", style: muted }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: tree } } }
+
+    # ---- A board edited in place ----
+    - { type: text, text: A board edited in place, style: heading }
+    - type: text
+      style: muted
+      text: >-
+        The tasks by status, each card carrying its priority slider and its blocked checkbox in `fields`,
+        drawn ahead of the card's row actions. The board does not edit the status its columns are made of.
+    - type: composite
+      ref: &inlineBoard
+        kind: Ui.Listing
+        source: !ref tasksSource
+        model: !ref Task
+        pageSize: 5
+        layout:
+          kind: Ui.BoardLayout
+          groups: { property: status }
+          content: { type: value, value: !cel "row.title" }
+          fields:
+            - { kind: Ui.InputField, property: priority, control: slider }
+            - blocked
+    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: layouts.yaml, anchor: inlineBoard } } }
 ---
 kind: Ui.Page
 metadata: { name: newEmployeePage }

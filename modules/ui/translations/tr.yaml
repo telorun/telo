@@ -24,6 +24,9 @@ messages:
   loadMore: Daha fazla yükle
   moveTo: Şuraya taşı
   valueCount: "{$label} ({$count})"
+  valueMember: "{$name}: {$value}"
+  valueSeparator: ", "
+  valueMore: "+{$count} daha"
   yes: Evet
   no: Hayır
   none: Yok
@@ -93,6 +96,7 @@ messages:
   requestUnauthorized: Oturum açmadınız ya da oturumunuz sona erdi.
   requestForbidden: Bunu yapma izniniz yok.
   requestPreconditionFailed: Kayıt başka biri tarafından değiştirildi. Kontrol edip yeniden kaydedin.
+  requestNotSent: Önceki değişiklik onaylanmadığı için gönderilmedi.
   valueUnavailable: Kullanılamıyor
   requestFailedStatus: "İstek başarısız oldu, durum kodu: {$status}."
   requestFailed: "İstek başarısız oldu: {$reason}"

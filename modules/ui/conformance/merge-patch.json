@@ -1,5 +1,5 @@
 {
-  "description": "What a renderer sends to change a record: the merge patch of what a form changed, and the validator a write carries as If-Match.",
+  "description": "What a renderer sends to change a record: the merge patch of what a form changed, what an edit form holds once its record is read again, and the validator a write carries as If-Match while a node reading its path is shown.",
   "rows": [
     {
       "name": "a form over fewer properties names only what changed",
@@ -234,6 +234,30 @@
       }
     },
     {
+      "name": "a removed map entry is null",
+      "kind": "patch",
+      "properties": [
+        "labels"
+      ],
+      "start": {
+        "id": 7,
+        "labels": {
+          "a": "one",
+          "b": "two"
+        }
+      },
+      "entered": {
+        "labels": {
+          "a": "one"
+        }
+      },
+      "patch": {
+        "labels": {
+          "b": null
+        }
+      }
+    },
+    {
       "name": "a nested object changes by its own members",
       "kind": "patch",
       "properties": [
@@ -306,6 +330,9 @@
       "kind": "precondition",
       "steps": [
         {
+          "shown": "/api/tasks/7"
+        },
+        {
           "answered": {
             "method": "GET",
             "path": "/api/tasks/7",
@@ -341,6 +368,9 @@
       "name": "a PUT and a DELETE carry it too, a read does not",
       "kind": "precondition",
       "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
         {
           "answered": {
             "method": "GET",
@@ -382,6 +412,9 @@
       "kind": "precondition",
       "steps": [
         {
+          "shown": "/api/tasks/7"
+        },
+        {
           "answered": {
             "method": "GET",
             "path": "/api/tasks/7",
@@ -407,6 +440,9 @@
       "name": "the query is not part of the path",
       "kind": "precondition",
       "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
         {
           "answered": {
             "method": "GET",
@@ -435,6 +471,9 @@
       "name": "a server sending no ETag gets no If-Match",
       "kind": "precondition",
       "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
         {
           "answered": {
             "method": "GET",
@@ -468,6 +507,9 @@
       "kind": "precondition",
       "steps": [
         {
+          "shown": "/api/tasks/7"
+        },
+        {
           "answered": {
             "method": "GET",
             "path": "/api/tasks/7",
@@ -494,6 +536,9 @@
       "name": "a weak ETag is not kept",
       "kind": "precondition",
       "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
         {
           "answered": {
             "method": "GET",
@@ -522,6 +567,9 @@
       "name": "a refused precondition keeps the validator until a read replaces it",
       "kind": "precondition",
       "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
         {
           "answered": {
             "method": "GET",
@@ -566,6 +614,9 @@
       "kind": "precondition",
       "steps": [
         {
+          "shown": "/api/tasks"
+        },
+        {
           "answered": {
             "method": "POST",
             "path": "/api/tasks",
@@ -585,6 +636,12 @@
       "name": "a delete or a missing record drops the validator",
       "kind": "precondition",
       "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "shown": "/api/tasks/8"
+        },
         {
           "answered": {
             "method": "GET",
@@ -628,6 +685,552 @@
           }
         }
       ]
+    },
+    {
+      "name": "a closed page keeps no validator, so a later write carries none",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "closed": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          }
+        },
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          }
+        }
+      ]
+    },
+    {
+      "name": "with the page shown, the second write carries the first answer's ETag",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "answered": {
+            "method": "PATCH",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "a write's answer at a path no node reads is not kept",
+      "kind": "precondition",
+      "steps": [
+        {
+          "answered": {
+            "method": "PATCH",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          }
+        }
+      ]
+    },
+    {
+      "name": "two nodes reading one path: the validator lasts until the last is closed",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "closed": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "closed": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a write behind a POST that announced the path waits for the read it starts and carries that read's ETag",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "answered": {
+            "method": "POST",
+            "path": "/api/tasks/7/archive",
+            "status": 200
+          }
+        },
+        {
+          "reading": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "waits": true,
+          "ifMatch": "\"aaa\""
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"ccc\""
+          }
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "ifMatch": "\"ccc\""
+        }
+      ]
+    },
+    {
+      "name": "a change announced while every node reading the path is hidden drops the validator until it is read",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "hidden": "/api/tasks/7"
+        },
+        {
+          "stale": "/api/tasks/7"
+        },
+        {
+          "revealed": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          }
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"ddd\""
+          }
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "ifMatch": "\"ddd\""
+        }
+      ]
+    },
+    {
+      "name": "a hidden node's validator is kept, with what it is answered meanwhile, until it is shown again",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "hidden": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "PATCH",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"bbb\""
+          }
+        },
+        {
+          "revealed": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "ifMatch": "\"bbb\""
+        }
+      ]
+    },
+    {
+      "name": "a validator is not sent while every node reading the path is hidden",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "hidden": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          }
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/api/tasks/7"
+          }
+        },
+        {
+          "revealed": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "ifMatch": "\"aaa\""
+        }
+      ]
+    },
+    {
+      "name": "a change announced while one node reading the path is shown keeps the validator",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "hidden": "/api/tasks/7"
+        },
+        {
+          "stale": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "ifMatch": "\"aaa\""
+        }
+      ]
+    },
+    {
+      "name": "a hidden node closed lets go of the validator with the last",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "hidden": "/api/tasks/7"
+        },
+        {
+          "closed": "/api/tasks/7"
+        },
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a write to a path whose read is in flight waits for it, whether or not it is queued behind a write",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "hidden": "/api/tasks/7"
+        },
+        {
+          "reading": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "waits": true
+        },
+        {
+          "revealed": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"ccc\""
+          }
+        },
+        {
+          "request": {
+            "method": "PATCH",
+            "path": "/api/tasks/7"
+          },
+          "ifMatch": "\"ccc\""
+        }
+      ]
+    },
+    {
+      "name": "a listing's delete after the record's page was closed carries no validator",
+      "kind": "precondition",
+      "steps": [
+        {
+          "shown": "/api/tasks/7"
+        },
+        {
+          "answered": {
+            "method": "GET",
+            "path": "/api/tasks/7",
+            "status": 200,
+            "etag": "\"aaa\""
+          }
+        },
+        {
+          "closed": "/api/tasks/7"
+        },
+        {
+          "request": {
+            "method": "DELETE",
+            "path": "/api/tasks/7"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a read again with nothing typed: every field takes the record read, and a save sends nothing back",
+      "kind": "reread",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "start": {
+        "id": 7,
+        "title": "Ship it",
+        "blocked": false
+      },
+      "entered": {
+        "title": "Ship it",
+        "blocked": false
+      },
+      "read": {
+        "id": 7,
+        "title": "Ship it",
+        "blocked": true
+      },
+      "holds": {
+        "title": "Ship it",
+        "blocked": true
+      },
+      "patch": {}
+    },
+    {
+      "name": "a read again with a field typed: the typed value is kept, every other takes the record read, and a save sends only what was typed",
+      "kind": "reread",
+      "properties": [
+        "title",
+        "blocked"
+      ],
+      "start": {
+        "id": 7,
+        "title": "Ship it",
+        "blocked": false
+      },
+      "entered": {
+        "title": "Ship it today",
+        "blocked": false
+      },
+      "read": {
+        "id": 7,
+        "title": "Ship it",
+        "blocked": true
+      },
+      "holds": {
+        "title": "Ship it today",
+        "blocked": true
+      },
+      "patch": {
+        "title": "Ship it today"
+      }
+    },
+    {
+      "name": "a field emptied by the viewer stays empty, and is sent as null",
+      "kind": "reread",
+      "properties": [
+        "title",
+        "notes"
+      ],
+      "start": {
+        "id": 7,
+        "title": "Ship it",
+        "notes": "soon"
+      },
+      "entered": {
+        "title": "Ship it"
+      },
+      "read": {
+        "id": 7,
+        "title": "Ship it later",
+        "notes": "soon"
+      },
+      "holds": {
+        "title": "Ship it later"
+      },
+      "patch": {
+        "notes": null
+      }
+    },
+    {
+      "name": "a typed value equal to the record read sends nothing",
+      "kind": "reread",
+      "properties": [
+        "title"
+      ],
+      "start": {
+        "id": 7,
+        "title": "Ship it"
+      },
+      "entered": {
+        "title": "Ship it today"
+      },
+      "read": {
+        "id": 7,
+        "title": "Ship it today"
+      },
+      "holds": {
+        "title": "Ship it today"
+      },
+      "patch": {}
     }
   ]
 }

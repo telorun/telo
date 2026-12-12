@@ -35,7 +35,10 @@ turns what it produces into a web application.
   on narrow screens — with paging, sorting, labels, create and edit buttons and row actions
   declared once. A layout grouping, spanning or nesting by something the API
   cannot filter by is refused by `telo check`, and another module adds a layout
-  without changing this one.
+  without changing this one. A table column `{ kind: Ui.FieldColumn, field: blocked }` or a layout's
+  `fields` edits a property where it is shown, judged before the app runs
+  against what the collection's update shape accepts, whichever module's field
+  kind draws it.
 - **One read, drawn in several places, with a structured input.** A `Ui.Query`
   is a read declared once: the signed-in account in the layout's header and in
   the page body is one request and one answer, not two that can disagree. A
@@ -156,6 +159,7 @@ turns what it produces into a web application.
 | [`Ui.Query`](docs/query.md) | A declared read that draws nothing: the shape of an answer, its address, an optional structured request body (`QUERY` or `POST`) built from the page's parameters, and when it is read again. A [`query` node](docs/nodes.md#the-query-node) draws one query's answer — a sign-in gate, an account panel, a report — and nodes drawing the same query share one read. |
 | [`Ui.Listing`](docs/listing.md) | A collection's records read page by page, sorted, labelled, opened, acted on and deleted, drawn by a layout. |
 | [`Ui.TableLayout`](docs/listing-layouts.md#uitablelayout) | A listing drawn as a data grid. |
+| [`Ui.TableColumn`, `Ui.ValueColumn`, `Ui.ComponentColumn`, `Ui.FieldColumn`](docs/listing-layouts.md#uitablelayout) | The contract every table column answers through, and the three columns of `ui`: a value, a component drawn per row, and a property edited in place. |
 | [`Ui.ListLayout`, `Ui.CardLayout`](docs/listing-layouts.md#uilistlayout) | A listing drawn as a list or feed, or as cards or a gallery. |
 | [`Ui.BoardLayout`](docs/listing-layouts.md#uiboardlayout) | A listing drawn as a kanban board, a column per value of a property, records moved between columns. |
 | [`Ui.CalendarLayout`, `Ui.TimelineLayout`](docs/listing-layouts.md#uicalendarlayout) | A listing drawn on a calendar, or as bars along time in lanes, records rescheduled by a move. |

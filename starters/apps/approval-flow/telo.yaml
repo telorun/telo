@@ -583,11 +583,11 @@ children:
       layout:
         kind: Ui.TableLayout
         columns:
-          - value: !cel "row.requester"
-          - value: !cel "row.item"
-          - value: !cel "row.amountCents"
-          - value: !cel "row.costCenter"
-          - value: !cel "row.submittedAt"
+          - requester
+          - item
+          - amountCents
+          - costCenter
+          - submittedAt
       create:
         to: { kind: Ui.OpenPage, page: !ref newRequestPage }
       rowActions:
@@ -615,12 +615,12 @@ children:
       layout:
         kind: Ui.TableLayout
         columns:
-          - value: !cel "row.item"
-          - value: !cel "row.requester"
-          - value: !cel "row.amountCents"
-          - value: !cel "row.status"
-          - value: !cel "row.decidedBy"
-          - value: !cel "row.note"
+          - item
+          - requester
+          - amountCents
+          - status
+          - decidedBy
+          - note
 ---
 # The whole frontend: the requests waiting, each with its two decisions and a
 # form to submit another, and under it the ledger.

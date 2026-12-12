@@ -91,7 +91,7 @@ content:
   type: stack
   children:
     - type: composite
-      ref: { kind: Ui.Listing, model: !ref Todo, source: !ref todosSource, layout: { kind: Ui.TableLayout, columns: [{ value: !cel "row.text" }] } }
+      ref: { kind: Ui.Listing, model: !ref Todo, source: !ref todosSource, layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.ValueColumn, value: !cel "row.text" }] } }
 ---
 kind: Ui.Form
 metadata: { name: form }

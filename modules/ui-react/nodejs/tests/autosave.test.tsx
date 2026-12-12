@@ -132,8 +132,8 @@ describe("a form's autosave", () => {
     await server.answer();
   });
 
-  it.each(["parallel", "serial"])("sends two edits made during a %s write as exactly one more write, of the newest values", async (concurrency) => {
-    const server = await editor(draftForm({}, {}, { concurrency }));
+  it("sends two edits made during a write as exactly one more write, of the newest values", async () => {
+    const server = await editor();
     server.hold = true;
     await rendered!.enter(title(rendered!), "One");
     await rendered!.enter(title(rendered!), "Two");
@@ -157,8 +157,8 @@ describe("a form's autosave", () => {
     expect([shape(server).map(([, , body]) => (body as { title: string }).title), rendered!.part("form").getAttribute("data-dirty")]).toEqual([["Second", "First post"], null]);
   });
 
-  it("waits in a serial mutation's queue behind a button's press of it, one write at a time, coalesced", async () => {
-    const shared = mutationSpec("/api/posts/{id}", saveSchema, { method: "PUT", url: address("/api/posts/{id}", { id: input("id") }), concurrency: "serial" });
+  it("waits behind a button's write to the same draft, one write at a time, coalesced", async () => {
+    const shared = mutationSpec("/api/posts/{id}", saveSchema, { method: "PUT", url: address("/api/posts/{id}", { id: input("id") }) });
     const button = buttonOf(call("/api/posts/{id}", "Rename", saveSchema, { ...shared, inputs: literals({ id: "1", title: "From the button" }) }));
     const server = await editor(draftForm({ mutation: shared }), {}, [button]);
     server.hold = true;
@@ -170,6 +170,25 @@ describe("a form's autosave", () => {
     expect(shape(server).map(([, , body]) => (body as { title: string }).title)).toEqual(["From the button", "Two"]);
     await server.answer();
     expect(server.writes).toHaveLength(2);
+  });
+
+  it("is dropped behind a refused write it waits for: the form stays unsaved and sends nothing until a value changes", async () => {
+    const rename = mutationSpec("/api/posts/{id}", saveSchema, { method: "PUT", url: address("/api/posts/{id}", { id: input("id") }) });
+    const button = buttonOf(call("/api/posts/{id}", "Rename", saveSchema, { ...rename, inputs: literals({ id: "1", title: "From the button" }) }));
+    const server = await editor(draftForm(), {}, [button]);
+    server.hold = true;
+    await rendered!.click(rendered!.part("button"));
+    await rendered!.enter(title(rendered!), "Second");
+    await server.answer(() => json({ type: "about:blank", title: "Conflict", status: 409, detail: "The draft is locked.", code: "ERR_DRAFT_LOCKED" }, 409));
+    // The autosave held behind the refused write is never sent, and says so.
+    expect([shape(server).map(([, , body]) => (body as { title: string }).title), rendered!.part("mutation-failure").textContent, rendered!.part("form").getAttribute("data-dirty")]).toEqual([
+      ["From the button"],
+      "ERR_UI_REQUEST_NOT_SENT" + "Not sent, because the change made before it was not confirmed.",
+      "true",
+    ]);
+    server.hold = false;
+    await rendered!.enter(title(rendered!), "Third");
+    expect(shape(server).map(([, , body]) => (body as { title: string }).title)).toEqual(["From the button", "Third"]);
   });
 
   it("draws a failure and a retry button, sends nothing more until a change or the button, and stays unsaved until a write is acknowledged", async () => {

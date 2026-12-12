@@ -1,0 +1,13 @@
+units:
+  analyzer: Added
+body: "A `use: call` slot's `x-telo-ref` takes `passes`: a map from input member to
+  where the call takes it — a Relative JSON Pointer from the slot's value (`2/model`,
+  `1/source/collection`, continuing past reference slots) or `{ inputs: <JSON Pointer>
+  }`, a member of the inputs the holder is called with. A member it names counts as
+  passed by the holder at every call site. A location that is malformed, climbs above
+  the kind, reaches nothing the kind's schema or `inputType` declares, or a member key a
+  slot kind's closed `inputType` lacks is `X_TELO_REF_INVALID_PASSES` at the kind. A
+  referrer rule takes `resolveInputs:`, binding `inputs` to what the slot reaching the
+  resource passes (a named shape read as its effective schema), typed by the kind's
+  `inputType`, with `referrer:` optional beside it; and `in:`, one verdict per element
+  of the declaring resource's collection, anchored at the element."

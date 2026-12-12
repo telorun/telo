@@ -1,0 +1,225 @@
+kind: Telo.Application
+metadata:
+  name: UiInlineFieldsTest
+  version: 1.0.0
+  description: |
+    A listing's records are edited where they are shown. A table column
+    `{ kind: Ui.FieldColumn, field }` is the control of a property and keeps
+    the property's value as the text drawn where the field's condition does not hold; the six layouts
+    drawing records with a node tree take `fields`, a list of the same entries.
+    A property name is a field of its own, and a field kind of another module
+    is called with the collection's update shape as its model, so its spec is
+    built from what the write accepts. A property edited by two inline fields
+    is edited by both.
+imports:
+  Ui: ../
+  DataModel: ../../data-model
+  Stars: ./__fixtures__/external-field-inputs
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref main
+---
+# The shape a list reads.
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  required: [id, title]
+  properties:
+    id: { type: integer }
+    title: { type: string }
+    priority: { type: integer, title: Priority as listed, minimum: 1, maximum: 5 }
+    blocked: { type: boolean, title: Blocked }
+    dueOn: { type: string, format: date }
+    parentId: { type: [integer, "null"] }
+---
+# The shape a PATCH is held to: its titles are what an inline field is built from.
+kind: Telo.JsonSchema
+metadata: { name: TaskEdit }
+schema:
+  type: object
+  properties:
+    priority: { type: integer, title: Priority as written, minimum: 1, maximum: 5 }
+    blocked: { type: boolean, title: Blocked as written }
+    dueOn: { type: string, format: date }
+    parentId: { type: [integer, "null"] }
+---
+kind: DataModel.Collection
+metadata: { name: tasks }
+model: !ref Task
+schemas: { update: !ref TaskEdit }
+query:
+  filters:
+    - { property: id, operator: in }
+    - { property: blocked, operator: eq }
+    - { property: dueOn, operator: gte }
+    - { property: dueOn, operator: lte }
+    - { property: parentId, operator: eq }
+    - { property: parentId, operator: absent }
+  sort: [{ property: title }]
+relations:
+  parentId: { collection: !ref tasks }
+---
+kind: Ui.CollectionSource
+metadata: { name: tasksSource }
+collection: !ref tasks
+basePath: /api/tasks
+---
+kind: Ui.Listing
+metadata: { name: table }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.TableLayout
+  columns:
+    - title
+    - { kind: Ui.FieldColumn, field: blocked }
+    - kind: Ui.FieldColumn
+      header: Rate
+      style: { by: !cel "row.blocked", cases: { "true": muted } }
+      field: { kind: Ui.InputField, property: priority, control: slider, visible: !cel "values.blocked == false" }
+---
+kind: Ui.Listing
+metadata: { name: cards }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.CardLayout
+  fields: [blocked, { kind: Stars.Rating, property: priority }]
+---
+kind: Ui.Listing
+metadata: { name: list }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.ListLayout, fields: [blocked] }
+---
+kind: Ui.Listing
+metadata: { name: board }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.BoardLayout, groups: { property: blocked }, fields: [blocked] }
+---
+kind: Ui.Listing
+metadata: { name: calendar }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.CalendarLayout, span: { start: dueOn }, fields: [blocked] }
+---
+kind: Ui.Listing
+metadata: { name: timeline }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TimelineLayout, span: { start: dueOn }, fields: [blocked] }
+---
+kind: Ui.Listing
+metadata: { name: tree }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.TreeLayout, parent: parentId, fields: [blocked] }
+---
+# A property edited by two inline fields: nothing conflicts, both write it.
+kind: Ui.Listing
+metadata: { name: twice }
+source: !ref tasksSource
+model: !ref Task
+layout:
+  kind: Ui.TableLayout
+  columns: [{ kind: Ui.FieldColumn, field: blocked }, { kind: Ui.FieldColumn, field: blocked }]
+---
+kind: Ui.Listing
+metadata: { name: twiceList }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.ListLayout, fields: [blocked, blocked] }
+---
+kind: Ui.Listing
+metadata: { name: plain }
+source: !ref tasksSource
+model: !ref Task
+layout: { kind: Ui.CardLayout }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: table, invoke: { kind: Probe.Read, source: !ref table } }
+  - { name: cards, invoke: { kind: Probe.Read, source: !ref cards } }
+  - { name: list, invoke: { kind: Probe.Read, source: !ref list } }
+  - { name: board, invoke: { kind: Probe.Read, source: !ref board } }
+  - { name: calendar, invoke: { kind: Probe.Read, source: !ref calendar } }
+  - { name: timeline, invoke: { kind: Probe.Read, source: !ref timeline } }
+  - { name: tree, invoke: { kind: Probe.Read, source: !ref tree } }
+  - { name: plain, invoke: { kind: Probe.Read, source: !ref plain } }
+  - { name: twice, invoke: { kind: Probe.Read, source: !ref twice } }
+  - { name: twiceList, invoke: { kind: Probe.Read, source: !ref twiceList } }
+  - name: checkTable
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "slice(steps.table.result.node.layout.columns, 1, 3)"
+      expected:
+        # A bare property: the control its schema calls for, its label from what the update shape says.
+        - type: field
+          header: { text: Blocked, context: null, lang: und, computed: false }
+          value: { expression: row.blocked, chain: { root: row, path: [blocked] } }
+          present: { type: boolean }
+          labels: []
+          field:
+            type: input
+            property: blocked
+            label: { text: Blocked as written, context: null, lang: und, computed: false }
+            description: null
+            labels: []
+            control: auto
+        # A field kind: called with the update shape, its `visible` kept for the renderer to read over the row.
+        - type: field
+          header: { text: Rate, context: null, lang: und, computed: false }
+          value: { expression: row.priority, chain: { root: row, path: [priority] } }
+          present: { type: integer }
+          labels: []
+          style: { by: { expression: row.blocked, chain: { root: row, path: [blocked] } }, cases: { "true": muted } }
+          field:
+            type: input
+            property: priority
+            label: { text: Priority as written, context: null, lang: und, computed: false }
+            description: null
+            labels: []
+            control: slider
+            visible: { expression: values.blocked == false }
+  - name: checkCards
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.cards.result.node.layout.fields"
+      expected:
+        - type: input
+          property: blocked
+          label: { text: Blocked as written, context: null, lang: und, computed: false }
+          description: null
+          labels: []
+          control: auto
+        - type: input
+          property: priority
+          label: { text: Priority as written, context: null, lang: und, computed: false }
+          description: null
+          labels: []
+          control: slider
+  - name: checkOthers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        list: !cel "steps.list.result.node.layout.fields.map(f, f.property)"
+        board: !cel "steps.board.result.node.layout.fields.map(f, f.property)"
+        calendar: !cel "steps.calendar.result.node.layout.fields.map(f, f.property)"
+        timeline: !cel "steps.timeline.result.node.layout.fields.map(f, f.property)"
+        tree: !cel "steps.tree.result.node.layout.fields.map(f, f.property)"
+        plain: !cel "steps.plain.result.node.layout.fields"
+        twiceColumns: !cel "steps.twice.result.node.layout.columns.map(c, [c.type, c.field.property])"
+        twiceList: !cel "steps.twiceList.result.node.layout.fields.map(f, f.property)"
+      expected:
+        list: [blocked]
+        board: [blocked]
+        calendar: [blocked]
+        timeline: [blocked]
+        tree: [blocked]
+        plain: []
+        twiceColumns: [[field, blocked], [field, blocked]]
+        twiceList: [blocked, blocked]

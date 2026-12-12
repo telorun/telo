@@ -4,7 +4,7 @@ import { fileCardinality } from "./file-property.js";
 import { plainTypes, type JsonSchema } from "./model-schema.js";
 
 /** Whether a record of `have` fits where the write shape declares `want`. */
-const typeFits = (have: string[], want: string[]): boolean =>
+export const typeFits = (have: string[], want: string[]): boolean =>
   have.every((type) => want.includes(type) || (type === "integer" && want.includes("number")));
 
 /**

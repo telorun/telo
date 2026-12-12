@@ -24,6 +24,15 @@ messages:
   loadMore: Загрузить ещё
   moveTo: Переместить в
   valueCount: "{$label} ({$count})"
+  valueMember: "{$name}: {$value}"
+  valueSeparator: ", "
+  valueMore:
+    plural: count
+    cases:
+      one: "+{$count} ещё"
+      few: "+{$count} ещё"
+      many: "+{$count} ещё"
+      other: "+{$count} ещё"
   yes: Да
   no: Нет
   none: Не задано
@@ -123,6 +132,7 @@ messages:
   requestUnauthorized: Вы не вошли в систему, или ваш сеанс завершился.
   requestForbidden: У вас нет прав на это действие.
   requestPreconditionFailed: Запись изменил кто-то другой. Проверьте её и сохраните снова.
+  requestNotSent: Не отправлено, потому что предыдущее изменение не подтвердилось.
   valueUnavailable: Недоступно
   requestFailedStatus: Запрос завершился ошибкой, статус {$status}.
   requestFailed: "Запрос завершился ошибкой: {$reason}"

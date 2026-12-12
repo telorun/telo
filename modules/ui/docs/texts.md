@@ -129,6 +129,9 @@ receive the messages of every served language.
 | `loadMore` | Load more |
 | `moveTo` | Move to |
 | `valueCount` | {$label} ({$count}) — a value offered with how many records hold it |
+| `valueMember` | {$name}: {$value} — one member of a record, or one entry of a map, drawn as text |
+| `valueSeparator` | `, ` — between the parts of a value drawn as one line |
+| `valueMore` | +{$count} more — ends a value drawn as text when parts are left out, counting them |
 | `yes` | Yes |
 | `no` | No |
 | `none` | None |
@@ -195,6 +198,7 @@ receive the messages of every served language.
 | `requestUnauthorized` | You are not signed in, or your session has ended. |
 | `requestForbidden` | You are not allowed to do this. |
 | `requestPreconditionFailed` | The record was changed by someone else. Review it and save again. |
+| `requestNotSent` | Not sent, because the change made before it was not confirmed. |
 | `valueUnavailable` | Unavailable |
 | `requestFailedStatus` | The request failed with status {$status}. |
 | `requestFailed` | The request failed: {$reason} |
@@ -306,9 +310,9 @@ receive the messages of every served language.
 | `fileDropMultiple` | Drop files here |
 | `fileRemove` | Remove {$name} |
 
-`saving` is drawn beside a form's answer while an [`autosave`](form.md#autosave)
-write is awaited, and `retry` names the button that sends a failed autosave
-write again. Override them like any key, for one draft editor or the whole
+`saving` is drawn while any write is awaited — beside a form's answer during an
+[`autosave`](form.md#autosave) write, and on an inline field that is waiting —
+and `retry` names the button that sends a failed autosave write again. Override them like any key, for one draft editor or the whole
 application.
 
 The keys from `invalid` to the end are the validation texts: what the

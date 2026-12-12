@@ -13,8 +13,7 @@ of the answer belong to the place that runs it, a [call](#calls).
 | `outputModel` | | the shape of a success's body, read as `result`; a body is held to it |
 | `method` | `POST` | `POST`, `PUT`, `PATCH` or `DELETE`; a read is a [`Ui.Query`](query.md) |
 | `url` | required | a [request target](nodes.md#addresses) over `input` |
-| `invalidates` | none | the request targets announced after a success, each a [`Ui.InvalidationTarget`](#invalidation) over `input` and `result` |
-| `concurrency` | `parallel` | `parallel` or `serial`: whether the calls of this mutation run at once or one after another across the page |
+| `invalidates` | none | the request targets announced after a success, each a [`Ui.InvalidationTarget`](#invalidation) over `input` and `result`; writes naming a common one are [sent one at a time](#the-order-writes-are-sent-in) |
 
 The route it reaches must speak [the mutation contract](mutation-contract.md):
 one `<method> <url>` request, its body the input minus what the url reads — JSON,
@@ -239,8 +238,8 @@ call and not to the mutation: one mutation saves and stays from an autosave,
 saves and navigates from a submit, and saves silently from a row.
 
 `onFailure` is the same list for a write that does not succeed — any answer but
-a 2xx, no answer at all, or a 2xx body the output model refuses — over `error`
-and `input`, run after the call's `failure` tree is drawn. `result` is not in
+a 2xx, no answer at all, a 2xx body the output model refuses, or a write
+[dropped unsent](#the-order-writes-are-sent-in) — over `error` and `input`, run after the call's `failure` tree is drawn. `result` is not in
 scope there, nor `error` in `onSuccess`: reading either is
 `CEL_UNKNOWN_IDENTIFIER`. Besides destinations an effect is a
 [`Ui.Toast`](toasts.md#uitoast) or a [`Ui.Close`](toasts.md#uiclose).
@@ -259,8 +258,10 @@ typed as declared:
 | `values` | a form's `result` and `failure` | what the form holds now, typed from the form's `model` |
 
 `failure` is drawn for every answer but a 2xx — a 400 still marks the fields it
-names — for no answer at all, and for a 2xx body that is not a JSON object or
-that `outputModel` refuses (`code: ERR_UI_RESPONSE_INVALID`). A record that fails
+names — for no answer at all, for a 2xx body that is not a JSON object or
+that `outputModel` refuses (`code: ERR_UI_RESPONSE_INVALID`), and for a write
+dropped unsent behind one that did not succeed (`code: ERR_UI_REQUEST_NOT_SENT`,
+no `status`, `ui`'s [`requestNotSent`](texts.md#uis-own-texts) text). A record that fails
 the mutation's `inputModel` before it is sent draws it too, with
 `code: ERR_UI_MUTATION_INPUT_INVALID` and nothing sent. Left out, it draws the
 error's code and message.
@@ -269,19 +270,68 @@ A `when` in either tree is evaluated once, when the tree is resolved, over what
 exists then (`variables`, `secrets`, `resources`); a node whose `when` is false is
 not delivered.
 
-## Pressing and `concurrency`
+## Pressing
 
-A button, or one row, takes no press while its last is pending or queued. With
-`concurrency: serial` the calls of the mutation — from a row, a button, a form's
-`onSubmit` and its `autosave` alike — run one after another, in the order they
-were made on this page; with `parallel` they run at once. Either way the record
-sent is the one entered when the button was pressed. `serial` orders the calls
-of one page and promises nothing about the operation itself.
+A button, or one row, takes no press while its last is pending or held. The
+record sent is the one entered when the button was pressed. An autosave
+coalesces behind its own write in flight: a pending autosave write takes every
+change made meanwhile and goes once, with the newest record; see
+[`autosave`](form.md#autosave).
 
-An autosave takes its turn in the same queue as the presses: under `serial`, a
-pending autosave write waits behind the calls ahead of it, takes every change
-made meanwhile and goes once, with the newest record. The coalescing is the same
-under both values; see [`autosave`](form.md#autosave).
+## The order writes are sent in
+
+Every write of an application goes through one order, whoever makes it: a
+call, a form's submit or `autosave`, a layout's move and a listing's delete. A
+write names:
+
+- for a `PUT`, `PATCH` or `DELETE`, its resolved `url` path. A `POST`'s url names
+  the handler, not what it changes, so creates on one collection, and moves
+  naming their record in the body, do not wait on each other;
+- each resolved `invalidates` entry, a `*` / `**` one as its pattern, except an
+  entry reading `result`;
+- for a write made on a listing's record — a row action, a move, the listing's
+  delete — that record's address, `<basePath>/<key value>`. The listing's own
+  `basePath`, announced after its writes, is not named, so writes to different
+  records go out together.
+
+Paths are compared as [invalidation](#invalidation) compares them, and two
+writes conflict when a path one names equals, matches or overlaps a path the
+other names. A write is held while an earlier write it conflicts with is in
+flight or held, and sent once every one of those has succeeded. So
+`/my-feature/enable` then `/my-feature/disable`, both invalidating
+`/my-feature`, land in the order pressed, as do two writes invalidating
+`/api/projects/7/**`; `POST /api/import` invalidating `/api/accounts` does not
+hold up `PATCH /api/accounts/3`. A write ends one of three ways:
+
+| Ends | When | Then |
+| --- | --- | --- |
+| succeeded | a 2xx, a body the `outputModel` refuses included | the writes held behind it go on |
+| refused | a 4xx | every write held behind it, directly or behind another held write, is dropped unsent |
+| unknown | no answer, or any other status | the held writes are dropped the same way, and the paths it names are announced as after a 2xx, with a listing's own reload, so every reader of them shows what the server holds |
+
+The renderer sets no deadline of its own: aborting a request does not stop the
+server. A dropped write is its writer's failure, `ERR_UI_REQUEST_NOT_SENT`, since
+it was made against a state the server never confirmed; resending is the
+viewer's choice. A writer shows only the first of its writes that did not
+succeed, and a write made after a failure is drawn is new and is sent as usual.
+
+Where order matters across targets, name a common path in `invalidates`. An API
+that refuses overlapping calls serializes them at its route, as a lease or lock
+around the handler does: that holds across tabs, viewers and replicas, as no
+page can.
+
+**Validators.** A validator is kept while a node reading its resolved path is
+mounted and sent while one is shown. A `PATCH`, `PUT` or `DELETE` carries
+`If-Match` only while a [`Ui.Query`](query.md) reading its path is shown, such as
+the record's page open in a panel, with the `ETag` of the latest answer there, a
+read's or a write's. It is dropped with the last such node, so a closed record
+page never refuses a later write; a node hidden by a false `visible` keeps it
+without sending it, and a change announced while every such node is hidden
+drops it, the read running again once one is shown. A write to a path whose read
+is in flight, queued behind another or not, waits for that read and carries its
+`ETag`, so the viewer's own action never earns a later write a `412`. A
+`412` draws the call's `failure` and announces the path, as the
+[mutation contract](mutation-contract.md#preconditions) says.
 
 ## What `telo check` says
 
@@ -312,14 +362,13 @@ A mutation is a `Ui.MutationSpec`:
 
 | Member | |
 | --- | --- |
-| `id` | the declaration's identity, so every call of it shares one `concurrency` queue |
+| `id` | the declaration's identity |
 | `schema` | the input model's JSON Schema |
 | `answer` | the output model's JSON Schema, present when one is declared |
 | `method` | always present (`POST` by default) |
 | `url` | an [address](nodes.md#addresses) `{ path, pathParams, queryParams }` whose bindings read `input` |
 | `consumed` | the input properties the url reads whole, in the input model's order — the renderer sends the others in the body, with no CEL of its own |
 | `invalidates` | addresses over `input` and `result`; `[]` when none |
-| `concurrency` | `parallel` or `serial` |
 | `contentType` | how the body is sent: `multipart/form-data` when a property it carries (one not consumed) is a byte stream or a list of them, else `application/json`; `null` for a `DELETE`. The renderer encodes by it and reads no schema to decide |
 
 A call is `{ mutation, inputs, label, confirm?, prompt, enabled?, onSuccess,

@@ -10,7 +10,7 @@ metadata:
     zoomable chart and in a table, browse label names and each metric's type, help
     and unit, and follow exemplars to the trace that recorded them. A JSON API over
     any metric source serves the page, and a field edits a stored expression as text.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 imports: { Metrics: ../metrics, Ui: ../ui, Http: ../http-server }
 exports: { kinds: [ParseExpression, PrintExpression, ExpressionField, Api, Explorer] }
 ---
@@ -79,28 +79,9 @@ schema:
       description: The app-relative path a `MetricsUi.Api` is mounted at, whose expression routes read and write the text.
       type: string
   x-telo-referrer-rules:
-    - referrer: Ui.Form
-      resolve: [/model]
+    - resolveInputs: [/model]
       condition: !cel >-
-        cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
-          !has(m.properties) || !(self.property in m.properties)
-          || (type(m.properties[self.property]) == map && '$ref' in m.properties[self.property]
-              && m.properties[self.property]['$ref'] == 'telo:Metrics/Expression'))
-      code: METRICS_UI_EXPRESSION_PROPERTY_INVALID
-      message: enters a property that is not a metrics expression; PromQL text in a string property is a plain text field.
-    - referrer: Ui.Prompt
-      resolve: [/model]
-      condition: !cel >-
-        cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
-          !has(m.properties) || !(self.property in m.properties)
-          || (type(m.properties[self.property]) == map && '$ref' in m.properties[self.property]
-              && m.properties[self.property]['$ref'] == 'telo:Metrics/Expression'))
-      code: METRICS_UI_EXPRESSION_PROPERTY_INVALID
-      message: enters a property that is not a metrics expression; PromQL text in a string property is a plain text field.
-    - referrer: Ui.ObjectField
-      resolve: [/model]
-      condition: !cel >-
-        cel.bind(m, has(referrer.model.schema) ? referrer.model.schema : referrer.model,
+        cel.bind(m, inputs.model,
           !has(m.properties) || !(self.property in m.properties)
           || (type(m.properties[self.property]) == map && '$ref' in m.properties[self.property]
               && m.properties[self.property]['$ref'] == 'telo:Metrics/Expression'))

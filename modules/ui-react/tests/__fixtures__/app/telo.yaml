@@ -144,13 +144,15 @@ rowStyle:
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
-    - value: !cel "row.priority"
+    - text
+    - kind: Ui.ValueColumn
+      value: !cel "row.priority"
       style:
         by: !cel "row.priority"
         cases: { "1": danger, "2": warning }
-    - value: !cel "row.dueOn"
-    - header: State
+    - dueOn
+    - kind: Ui.ComponentColumn
+      header: State
       cell:
         kind: Ui.Component
         component: !ref Widgets.statusPill
@@ -188,8 +190,8 @@ model: !ref Todo
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
-    - value: !cel "row.dueOn"
+    - text
+    - dueOn
 source: !ref todoSource
 ---
 kind: Ui.Listing
@@ -198,9 +200,9 @@ model: !ref Todo
 layout:
   kind: Ui.TableLayout
   columns:
-    - value: !cel "row.text"
-    - value: !cel "row.dueOn"
-    - value: !cel "row.priority"
+    - text
+    - dueOn
+    - priority
 source: !ref todoSource
 ---
 kind: Font.Family
@@ -256,8 +258,8 @@ pages:
           layout:
             kind: Ui.TableLayout
             columns:
-              - value: !cel "row.text"
-              - value: !cel "row.dueOn"
+              - text
+              - dueOn
           source: !ref todoSource
   - kind: Ui.Page
     path: /all
@@ -301,7 +303,7 @@ pages:
           layout:
             kind: Ui.TableLayout
             columns:
-              - value: !cel "row.text"
+              - text
           source:
             kind: Ui.CollectionSource
             collection:

@@ -41,15 +41,17 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - { header: Where, value: !cel "row.projectCode" }
-            - value: !cel "row.status"
+            - title
+            - { kind: Ui.ValueColumn, header: Where, value: !cel "row.projectCode" }
+            - kind: Ui.ValueColumn
+              value: !cel "row.status"
               style: { by: !cel "row.status", cases: { todo: muted, doing: accent, review: warning, done: success } }
-            - value: !cel "row.priority"
+            - kind: Ui.ValueColumn
+              value: !cel "row.priority"
               style: { by: !cel "row.priority", cases: { "5": danger, "4": warning }, default: muted }
-            - value: !cel "row.estimate"
-            - value: !cel "row.dueOn"
-            - value: !cel "row.assigneeEmail"
+            - estimate
+            - dueOn
+            - assigneeEmail
         rowStyle: { by: !cel "row.blocked", cases: { "true": [ strong, danger ] } }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: tables.yaml, anchor: writtenColumns } } }
 
@@ -74,12 +76,17 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.assignee.name"
-            - value: !cel "row.assignee.contact"
-            - value: !cel "row.project.code"
-            - value: !cel "row.project.name"
-            - value: !cel "row.project.brief"
+            - title
+            - kind: Ui.ValueColumn
+              value: !cel "row.assignee.name"
+            - kind: Ui.ValueColumn
+              value: !cel "row.assignee.contact"
+            - kind: Ui.ValueColumn
+              value: !cel "row.project.code"
+            - kind: Ui.ValueColumn
+              value: !cel "row.project.name"
+            - kind: Ui.ValueColumn
+              value: !cel "row.project.brief"
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: tables.yaml, anchor: nestedMembers } } }
 
     # ---- Filtered by the address, and by a fixed value ----
@@ -111,10 +118,10 @@ content:
                 layout:
                   kind: Ui.TableLayout
                   columns:
-                    - value: !cel "row.title"
-                    - value: !cel "row.status"
-                    - value: !cel "row.assigneeEmail"
-                    - value: !cel "row.dueOn"
+                    - title
+                    - status
+                    - assigneeEmail
+                    - dueOn
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: tables.yaml, anchor: filteredByAddress } } }
     - { type: text, text: Blocked tasks, style: subheading }
     - type: text
@@ -130,10 +137,11 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.projectCode"
-            - value: !cel "row.status"
-            - header: Rank
+            - title
+            - projectCode
+            - status
+            - kind: Ui.ValueColumn
+              header: Rank
               value: !cel "'P' + string(row.priority) + (row.status == 'review' ? ' · waiting for review' : '')"
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: tables.yaml, anchor: fixedFilter } } }
 
@@ -161,9 +169,9 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.status"
-            - value: !cel "row.dueOn"
+            - title
+            - status
+            - dueOn
         create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: { kind: Ui.Dialog, size: sm } } }
         edit:
           to:
@@ -194,9 +202,9 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.status"
-            - value: !cel "row.dueOn"
+            - title
+            - status
+            - dueOn
         create: { to: { kind: Ui.OpenPage, page: !ref createTaskPage, surface: { kind: Ui.Drawer, side: start, size: sm } } }
         edit:
           to:
@@ -222,9 +230,9 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.status"
-            - value: !cel "row.dueOn"
+            - title
+            - status
+            - dueOn
         create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: { kind: Ui.Drawer, side: top, modal: false } } }
         edit:
           to:
@@ -250,9 +258,9 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.status"
-            - value: !cel "row.dueOn"
+            - title
+            - status
+            - dueOn
         create:
           to:
             kind: Ui.OpenPage
@@ -285,9 +293,9 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.status"
-            - value: !cel "row.dueOn"
+            - title
+            - status
+            - dueOn
         create:
           to:
             kind: Ui.OpenPage
@@ -318,9 +326,9 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.status"
-            - value: !cel "row.dueOn"
+            - title
+            - status
+            - dueOn
         create:
           to:
             kind: Ui.OpenPage
@@ -354,12 +362,39 @@ content:
         layout:
           kind: Ui.TableLayout
           columns:
-            - value: !cel "row.title"
-            - value: !cel "row.status"
-            - value: !cel "row.dueOn"
+            - title
+            - status
+            - dueOn
         create: { to: { kind: Ui.Navigate, href: { path: !ref newTaskPage } } }
         edit: { to: { kind: Ui.Navigate, href: { path: !ref taskPage, pathParams: { id: !cel "row.id" } } } }
     - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: tables.yaml, anchor: pageSurfaces } } }
+
+    # ---- Edited where they are shown ----
+    - { type: text, text: Edited where they are shown, style: heading }
+    - type: text
+      style: muted
+      text: >-
+        A `Ui.FieldColumn` is a control in every row, sent as a one-member `PATCH`
+        of the task. The status is a select, the priority a slider sent when it is let go and shown as text once
+        a task is done, the due date a box sent on Enter or when it loses focus (Escape gives it up), and the
+        blocked flag a checkbox sent when ticked. A refusal puts the control back and says why; every list of
+        tasks reads again.
+    - type: composite
+      ref: &inlineFields
+        kind: Ui.Listing
+        source: !ref tasksSource
+        model: !ref Task
+        pageSize: 6
+        layout:
+          kind: Ui.TableLayout
+          columns:
+            - title
+            - { kind: Ui.FieldColumn, field: { kind: Ui.InputField, property: status, control: select } }
+            - { kind: Ui.FieldColumn, field: { kind: Ui.InputField, property: priority, control: slider, visible: !cel "values.status != 'done'" } }
+            - { kind: Ui.FieldColumn, field: dueOn }
+            - { kind: Ui.FieldColumn, header: Blocked?, field: blocked }
+    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: tables.yaml, anchor: inlineFields } } }
+
 ---
 # A task's pages. The listings above open them in every kind of surface, and
 # each is a full page at its own address. This one starts a fresh form after a

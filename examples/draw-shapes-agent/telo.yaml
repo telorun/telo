@@ -372,7 +372,6 @@ children:
           inputModel: !ref DrawingRequest
           outputModel: !ref Drawing
           url: /v1/drawings
-          concurrency: serial
         inputs: { prompt: !cel "values.prompt" }
         label: Draw
         result:

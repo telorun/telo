@@ -11,6 +11,7 @@ import { boundTo, equalsTo, rule } from "./delegated-support.js";
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
 
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const cells = (r: Rendered, column: number) => r.parts("table-row").map((row) => row.children[column].textContent);
 const show = (children: unknown[], rows: Record<string, unknown>[] = todos) =>
   render({ path: "/", loadModule: loadFixtureComponents, required: ["text"], collections: { "/api/todos": rows }, pages: { "/": { title: "Todos", children: children as never }, ...recordPages() } });
@@ -196,20 +197,30 @@ describe("a table", () => {
     expect(rendered.part("pager-status").textContent).toBe("1–2 of 4");
   });
 
-  it("refuses a delete of a record changed since it was read, shows why, and reads the listing again", async () => {
+  it("deletes a record changed elsewhere after its page was closed: the closed page's validator is not sent", async () => {
     rendered = await show([listingNode()]);
-    // Opening the record reads it, and its validator is kept for its path.
+    // Opening the record reads it; closing the page drops the validator kept for its path.
     await rendered.click(rendered.parts("row-edit")[0]);
     await rendered.click(rendered.part("cancel"));
     await fetch("/api/todos/1", { method: "PATCH", body: JSON.stringify({ text: "Changed elsewhere" }) });
+    await rendered.click(rendered.parts("row-delete")[0]);
+    await rendered.click(rendered.part("surface").querySelector('[data-telo-part="submit"]') as HTMLElement);
+    expect([rendered.requests.includes("DELETE /api/todos/1"), (await fetch("/api/todos/1")).status]).toEqual([true, 404]);
+  });
+
+  it("refuses a delete of a record changed since it was read, shows why, and reads the listing again", async () => {
+    rendered = await show([listingNode()]);
+    rendered.answer("/api/todos/1", ({ method }) =>
+      method === "DELETE"
+        ? json({ type: "about:blank", title: "Precondition Failed", status: 412, detail: "The task changed since it was read.", code: "ERR_CRUD_PRECONDITION_FAILED" }, 412)
+        : json(todos[0]),
+    );
     const lists = () => rendered!.requests.filter((request) => request.startsWith("GET /api/todos?")).length;
     const before = lists();
     await rendered.click(rendered.parts("row-delete")[0]);
     await rendered.click(rendered.part("surface").querySelector('[data-telo-part="submit"]') as HTMLElement);
-    expect(rendered.requests).toContain("DELETE /api/todos/1");
     expect(rendered.part("surface").querySelector('[data-telo-part="error-code"]')?.textContent).toBe("ERR_CRUD_PRECONDITION_FAILED");
     expect(lists()).toBe(before + 1);
-    expect((await (await fetch("/api/todos/1")).json()).text).toBe("Changed elsewhere");
   });
 
   it("lists, creates, edits and deletes under the mount, and reloads on the change it announces", async () => {
@@ -438,18 +449,17 @@ describe("a table", () => {
     expect(rendered.sent).toEqual([]);
   });
 
-  it("orders the presses of a serial action on the page: the second row's waits for the first's", async () => {
+  it("sends the presses of two rows at once: each names its own record, not the url they share", async () => {
     const finishes: ((response: Response) => void)[] = [];
-    rendered = await show([acting({ rowActions: [archiving({ concurrency: "serial" })] })]);
+    rendered = await show([acting()]);
     rendered.answer("/api/todos/archive", () => new Promise<Response>((resolve) => finishes.push(resolve)));
     await rendered.click(rendered.parts("row-action")[0]);
-    await rendered.click(rendered.parts("row-action")[1]);
-    expect(rendered.sent.map((each) => each.body)).toEqual([{ id: 1, status: "archived" }]);
-    expect(rendered.parts("row-action").map((button) => button.getAttribute("data-state"))).toEqual(["submitting", "submitting"]);
-    finishes[0](new Response(null, { status: 204 }));
-    await rendered.settle();
-    expect(rendered.sent.map((each) => each.body)).toEqual([{ id: 1, status: "archived" }, { id: 2, status: "archived" }]);
-    finishes[1](new Response(null, { status: 204 }));
+    await rendered.click(rendered.parts("row-action")[2]);
+    expect(rendered.sent.map((each) => each.body)).toEqual([
+      { id: 1, status: "archived" },
+      { id: 2, status: "archived" },
+    ]);
+    for (const finish of finishes) finish(new Response(null, { status: 204 }));
     await rendered.settle();
   });
 
@@ -484,14 +494,6 @@ describe("a table", () => {
     ["a 403", () => new Response(null, { status: 403 }), "ERR_UI_FORBIDDEN", "You are not allowed to do this."],
     ["a 409", () => new Response(JSON.stringify({ type: "about:blank", title: "Conflict", status: 409, detail: "It is referenced.", code: "ERR_REFERENCED" }), { status: 409 }), "ERR_REFERENCED", "It is referenced."],
     [
-      "no answer at all",
-      () => {
-        throw new TypeError("Failed to fetch");
-      },
-      "ERR_UI_REQUEST_FAILED",
-      "The request failed: Failed to fetch",
-    ],
-    [
       "a 400",
       () => new Response(JSON.stringify({ type: "about:blank", title: "Bad Request", status: 400, detail: "The request is not valid.", code: "ERR_INPUT_INVALID", data: { issues: [{ pointer: "/body/id", keyword: "type", params: { type: "integer" } }] } }), { status: 400 }),
       "ERR_INPUT_INVALID",
@@ -511,6 +513,24 @@ describe("a table", () => {
     expect(rendered.sent.map((each) => each.request)).toEqual(["POST /api/todos/archive", "POST /api/todos/archive"]);
     expect(rendered.parts("mutation-failure")).toEqual([]);
     expect(lists(rendered)).toHaveLength(before + 1);
+  });
+
+  it.each([
+    [
+      "no answer at all",
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+      "ERR_UI_REQUEST_FAILED",
+      "The request failed: Failed to fetch",
+    ],
+    ["a 503", () => new Response(null, { status: 503 }), "ERR_UI_REQUEST_FAILED", "The request failed with status 503."],
+  ])("draws %s to a row operation as its failure and reads the listing again, since the outcome is unknown", async (name, respond, code, message) => {
+    rendered = await show([acting()]);
+    rendered.answer("/api/todos/archive", respond);
+    const before = lists(rendered).length;
+    await rendered.click(rendered.parts("row-action")[0]);
+    expect([failureOf(rendered), lists(rendered).length]).toEqual([[code, message], before + 1]);
   });
 
   it("shows a refusal to a row operation it asked about in that confirmation, and sends it again on confirm", async () => {

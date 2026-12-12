@@ -1,0 +1,21 @@
+units:
+  modules/ui: Added
+body: "Writes are ordered by the paths they name, and `Ui.Mutation`'s `concurrency` is
+  removed (breaking): a mutation still writing it loads with
+  `UI_MUTATION_CONCURRENCY_REMOVED` until `telo migrate` deletes it, and
+  `Ui.MutationSpec` carries no `concurrency` member (`id` stays, naming the
+  declaration). Writes whose order matters name a common path in `invalidates` — two
+  writes invalidating `/api/projects/7/**` are sent one at a time; an API that refuses
+  overlapping calls serializes them at its route, as a lease or lock does. A write held
+  behind one that was refused or got no known answer is not sent, and is its writer's
+  failure `ERR_UI_REQUEST_NOT_SENT` with the new keyed text `requestNotSent`, translated
+  in the fourteen `Ui.<language>Translations`. `conformance/write-order.json` pins what
+  a write names, when two conflict and the send, drop and announcement order;
+  `conformance/merge-patch.json` adds the validator's lifetime (kept while a node
+  reading the path is mounted, sent while one is shown, dropped by a change announced
+  while all are hidden, every write waiting for a read of its path in flight), a removed
+  map entry as null, and the form's baseline after a read again;
+  `conformance/form-writes.json` adds a dropped autosave and a read again. A write found
+  at its turn to be unmakable — its record fails its schema or its url does not resolve
+  — sends nothing and is neither refused nor unknown: `conformance/write-order.json`
+  pins that the writes held behind it go on and nothing is announced."

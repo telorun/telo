@@ -38,7 +38,13 @@ import {
 } from "./conditioned-expansion.js";
 import type { ChoiceReading, StandInConstruct } from "./choice-reading.js";
 import type { ConditionedNameIndex } from "./conditioned-name-index.js";
-import { isModuleInstanceDeclaration, type DeclarationRequests, type NameRequests, type ReferringSlot } from "./declaration-requests.js";
+import {
+  isModuleInstanceDeclaration,
+  type DeclarationRequests,
+  type ForwardEntry,
+  type NameRequests,
+  type ReferringSlot,
+} from "./declaration-requests.js";
 import type { DecidedInput, InputNarrowing } from "./kernel-globals.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { analysisOrder, type SharedLayer } from "./key-parts.js";
@@ -59,6 +65,8 @@ import { scopeAddress } from "./scope-address.js";
 import { resolutionOver, type NameResolution } from "./reference-resolution.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { resolveScopedName, type ScopedNameResolver } from "./scoped-name-resolver.js";
+import { referredIdentityOf } from "./referred-identity.js";
+import { pathText } from "./template-expansion.js";
 
 /** A request a key's door cannot answer: a read no class of the key covers. */
 export class DoorRefusal extends Error {
@@ -254,6 +262,31 @@ function doorNames(layers: DoorLayers, scope: DoorScope): NameRequests {
       return inner.inModule(name, module, importPath);
     },
   };
+}
+
+/** What a key's door reads of a declaration's referrers beyond the
+ *  references its layers write: the declaration one written inline is written
+ *  in, and the forward views of the union carrying a referrer's reference
+ *  forward — each read where the union holds it, never built. */
+export interface DoorForwards {
+  /** The declaration of the key `m` was drawn out of, if any. */
+  parentOf(m: ResourceManifest): ResourceManifest | undefined;
+  /** The body entry `m` is a forward view of, for a view the key holds. */
+  entryOf(m: ResourceManifest): ForwardEntry | undefined;
+  /** The forward views carrying the reference at `path` of `referrer`
+   *  forward, each where it holds it; undefined where one is not held. */
+  viewsOf(referrer: ResourceManifest, path: string): readonly ReferringSlot[] | undefined;
+}
+
+/** The slot of the declaration `m` is written in holding it, for one drawn
+ *  out of a declaration of the key — never a step's dispatch target, which
+ *  is identified by name. */
+function writtenInOf(m: ResourceManifest, forwards: DoorForwards): ReferringSlot | undefined {
+  const origin = (m.metadata as { xTeloOrigin?: { keysFromParent?: readonly (string | number)[]; stepTarget?: true } } | undefined)
+    ?.xTeloOrigin;
+  if (!origin?.keysFromParent || origin.stepTarget) return undefined;
+  const parent = forwards.parentOf(m);
+  return parent ? { manifest: parent, path: pathText(origin.keysFromParent) } : undefined;
 }
 
 /** How a door answers the slots referencing a declaration: over its layers,
@@ -460,6 +493,8 @@ export function doorRequests(
   /** What reads a derived shape off a declaration of the layers, given these
    *  requests (`DeclarationRequests.derivedShapeOf`). */
   derivedShapeReader?: (requests: DeclarationRequests) => (declaration: Record<string, any>) => Record<string, any> | undefined,
+  /** The referrers read beyond the layers' references. */
+  forwards?: DoorForwards,
 ): DeclarationRequests {
   const names = doorNames(layers, scope);
   let kinds: readonly ResourceManifest[] | undefined;
@@ -487,12 +522,27 @@ export function doorRequests(
       return whole();
     },
     referrersOf: (m) => {
-      const name = m.metadata?.name;
-      if (!(typeof name === "string" && scope.coverage.referrers.has(name)) && !coversEverything(scope)) {
-        throw new DoorRefusal(scope.site, `for the declarations referencing '${String(name)}'`);
+      // A declaration written inline is covered as its place in its top-level holder.
+      const identity = referredIdentityOf(m, (child) => forwards?.parentOf(child as ResourceManifest));
+      if (!(identity !== undefined && scope.coverage.referrers.has(identity)) && !coversEverything(scope)) {
+        throw new DoorRefusal(scope.site, `for the declarations referencing '${String(m.metadata?.name)}'`);
       }
-      return referrers(layers, names, m);
+      const found = [...referrers(layers, names, m)];
+      if (!forwards) return found;
+      const same = (a: ReferringSlot, b: ReferringSlot) => a.manifest === b.manifest && a.path === b.path;
+      const written = writtenInOf(m, forwards);
+      if (written && !found.some((each) => same(each, written))) found.unshift(written);
+      // Each referrer's forward views carrying the reference, and theirs.
+      for (let i = 0; i < found.length; i++) {
+        const views = forwards.viewsOf(found[i]!.manifest, found[i]!.path);
+        if (!views) throw new DoorRefusal(scope.site, `for the forward views referencing '${String(m.metadata?.name)}'`);
+        for (const view of views) if (!found.some((each) => same(each, view))) found.push(view);
+      }
+      return found;
     },
+    ...(forwards
+      ? { writtenIn: (m: ResourceManifest) => writtenInOf(m, forwards), forwardEntryOf: (m: ResourceManifest) => forwards.entryOf(m) }
+      : {}),
     declaredInModule: (module) => {
       for (const d of scope.union.declarations) {
         const name = d.manifest.metadata?.name;

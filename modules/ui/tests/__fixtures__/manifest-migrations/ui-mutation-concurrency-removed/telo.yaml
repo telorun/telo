@@ -1,0 +1,36 @@
+# A named mutation and one declared in place, each with the removed `concurrency`.
+kind: Telo.Application
+metadata: { name: ConcurrencyRemoved }
+imports: { Ui: ../../../../ }
+---
+kind: Telo.JsonSchema
+metadata: { name: Archive }
+schema: { type: object, required: [id], properties: { id: { type: string } } }
+---
+kind: Ui.Mutation
+metadata: { name: archive }
+inputModel: !ref Archive
+url: /api/archive
+invalidates: [/api/projects]
+concurrency: serial
+---
+kind: Ui.Page
+metadata: { name: projects }
+path: /
+title: Projects
+children:
+  - type: button
+    action:
+      mutation: !ref archive
+      inputs: { id: "7" }
+      label: Archive
+  - type: button
+    action:
+      mutation:
+        kind: Ui.Mutation
+        inputModel: !ref Archive
+        url: /api/restore
+        invalidates: [/api/projects]
+        concurrency: parallel
+      inputs: { id: "7" }
+      label: Restore

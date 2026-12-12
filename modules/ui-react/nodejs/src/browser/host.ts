@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import type { Host, HostLocation } from "../contract/ui-react.js";
 import { Validators } from "./validators.js";
+import { WriteOrder } from "./write-order.js";
 import { changeKey, refreshCovers, type Refresh } from "./address-wire.js";
 import { openKey, openValue, withFiltersOf, withOpen } from "./open-address.js";
 import { pageKey, withOnlyPage, withPage } from "./page-key.js";
@@ -40,6 +41,8 @@ interface Channels {
   rereads: Map<string, Set<() => void>>;
   writes: Map<string, Set<(record: Record<string, unknown>) => void>>;
   validators: Validators;
+  /** The order every write of the application is sent in. */
+  order: WriteOrder;
   toasts: ToastBoard;
   /** Each set of date range presets' pins and default, by where they are kept. */
   preferences: PreferenceBoard;
@@ -106,8 +109,8 @@ export class HostStore {
     readonly prefix: string,
     memory?: { at: HostLocation; shares: HostStore },
   ) {
-    this.channels = memory?.shares.channels ?? { changes: new Map(), kept: new Set(), rereads: new Map(), writes: new Map(), validators: new Validators(), toasts: new ToastBoard(), preferences: new PreferenceBoard(), beforeRequest: new Set() };
-    this.queries = memory?.shares.queries ?? new QueryReads(this.fetch, this.onChanged);
+    this.channels = memory?.shares.channels ?? this.ownChannels();
+    this.queries = memory?.shares.queries ?? new QueryReads(this.fetch, this.onChanged, this.channels.validators);
     if (memory) {
       this.host = this.hostAt(memory.at);
       this.position = 0;
@@ -117,6 +120,18 @@ export class HostStore {
     const stamped = positionOf(window.history.state);
     this.position = stamped ?? 0;
     if (stamped === undefined) window.history.replaceState({ ...window.history.state, [POSITION]: 0 }, "");
+  }
+
+  /** What one application's stores share, made by the application's own. */
+  private ownChannels(): Channels {
+    const validators = new Validators();
+    const order = new WriteOrder({ announce: (path) => this.notifyRefresh(path), readsSettled: (path) => validators.settled(path) });
+    return { changes: new Map(), kept: new Set(), rereads: new Map(), writes: new Map(), validators, order, toasts: new ToastBoard(), preferences: new PreferenceBoard(), beforeRequest: new Set() };
+  }
+
+  /** The order every write of the application is sent in, which a page opened over it shares. */
+  get order(): WriteOrder {
+    return this.channels.order;
   }
 
   /** The application's toasts, which a page opened over it posts into too. */
@@ -477,7 +492,7 @@ export class HostStore {
     return () => this.channels.beforeRequest.delete(listener);
   };
 
-  /** Requests go through the validators: a write carries the kept `If-Match`, an answer's `ETag` is kept, and a refused precondition tells the readers of its path. */
+  /** Requests go through the validators: a write carries the `If-Match` kept for a read of its path, an answer's `ETag` is kept while a node reads the path, and a refused precondition tells the readers of its path. */
   private readonly fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     for (const listener of [...this.channels.beforeRequest]) listener();
     const address = input instanceof Request ? input.url : String(input);

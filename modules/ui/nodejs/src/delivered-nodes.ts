@@ -49,7 +49,6 @@ const JUDGED_ANSWER = {
     url: { path: { value: "/" }, pathParams: {}, queryParams: {} },
     consumed: [],
     invalidates: [],
-    concurrency: "parallel",
     contentType: "application/json",
   },
   prompt: null,

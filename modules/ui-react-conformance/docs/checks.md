@@ -100,6 +100,8 @@ A stylesheet the parser cannot parse, or a selector the window cannot match, is
 the theme's controls is `scene-failed`; and each of the theme's sets is checked
 as `CheckControls` checks it.
 
+One scene draws each inline control — a table column's `field` and a record's `fields` — and opens an inline object field's and key–value field's popover, so a theme is held to styling `row-field`, `row-fields` and `row-field-trigger`, and the popover they open, like every other part.
+
 The scenes are what catch controls that work alone and fail together. Every
 layer on a page comes from one implementation — a set implementing any of the
 eleven [layer controls](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/) implements

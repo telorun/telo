@@ -1,6 +1,6 @@
 import { createContext } from "react";
 import type { Size } from "../contract/ui-react-controls.js";
-import { addressReads, resolveRefresh, resolveRequest, type AddressWire } from "./address-wire.js";
+import { addressReads, resolveRefresh, resolveRequest, type AddressWire, type Refresh } from "./address-wire.js";
 import { readsRoot, type Binding } from "./delegated.js";
 import { multipartBody } from "./multipart-body.js";
 import { documentRoots, extendRoots, type Roots } from "./scope.js";
@@ -8,10 +8,11 @@ import { destinationReads, openDestination, resolveDestination, type Destination
 import type { Host } from "./host.js";
 import type { Field, Group } from "./record-fields.js";
 import { underMount } from "./renderer-context.js";
-import { errorSpec, requestErrorOf, unansweredError, REQUEST_ERROR_SCHEMA, type RequestError } from "./ui-error.js";
+import { errorSpec, notSentError, requestErrorOf, unansweredError, REQUEST_ERROR_SCHEMA, type RequestError } from "./ui-error.js";
 import { validate, type JsonSchema } from "./validation.js";
 import { findingText, type Say, type WireText } from "./texts.js";
 import type { ToastWire } from "./toasts.js";
+import { WriteOrder } from "./write-order.js";
 
 type Node = { type: string } & Record<string, any>;
 
@@ -19,7 +20,7 @@ export type RequestMethod = "POST" | "PUT" | "PATCH" | "DELETE";
 
 /** A declared write as a renderer receives it: the same for every call of it on the page. */
 export interface MutationSpec {
-  /** The declaration's identity: every call of it shares one `concurrency` queue. */
+  /** The declaration's identity, which tells one toast's call from another's. */
   id: string;
   /** The record the inputs make, which every request is judged against. */
   schema: JsonSchema;
@@ -31,7 +32,6 @@ export interface MutationSpec {
   consumed: string[];
   /** The request targets announced after a success. */
   invalidates: AddressWire[];
-  concurrency: "parallel" | "serial";
   /** How the body is encoded: JSON, `multipart/form-data` where the input holds a file, none for a `DELETE`. Absent from a document served before it was computed, which is JSON. */
   contentType?: "application/json" | "multipart/form-data" | null;
 }
@@ -182,6 +182,15 @@ type Answered = Reads & Pick<MutationCallSpec, "onFailure">;
 const readsBody = (call: Reads): boolean =>
   readsResult(call.result) || call.onSuccess.some((effect) => effectReads(effect, "result")) || call.mutation.invalidates.some((each) => addressReads(each, "result"));
 
+/** What one request of a mutation came to, and the status it was answered with: none when nothing answered. */
+interface RequestAnswer {
+  outcome: Outcome;
+  /** The status the request was answered with; none when it got no answer, or was never made. */
+  status: number | undefined;
+  /** The request was never made: the record failed its schema, or the url did not resolve. */
+  unsent?: true;
+}
+
 /**
  * Send a record to a mutation, its path read under the mount `prefix`, and
  * read what it answered. The record is judged against the mutation's schema
@@ -189,21 +198,22 @@ const readsBody = (call: Reads): boolean =>
  * follows reads it — the `result` tree, an effect or an invalidation through
  * it — and is then held to the declared answer.
  */
-export async function runMutation(host: Host, prefix: string, call: Reads, input: Record<string, unknown>, say: Say, placed?: Roots): Promise<Outcome> {
+async function requestOutcome(host: Host, prefix: string, call: Reads, input: Record<string, unknown>, say: Say, placed?: Roots): Promise<RequestAnswer> {
   const { mutation } = call;
   const findings = validate(mutation.schema, input);
   if (findings.length > 0) {
-    return { ok: false, error: { code: "ERR_UI_MUTATION_INPUT_INVALID", message: findingText(findings[0], say) }, input };
+    return { outcome: { ok: false, error: { code: "ERR_UI_MUTATION_INPUT_INVALID", message: findingText(findings[0], say) }, input }, status: undefined, unsent: true };
   }
   const resolved = resolveRequest(mutation.url, extendRoots(placed ?? documentRoots(undefined, {}), { input }, { input: mutation.schema }), "mutation url");
-  if (!resolved.ok) return { ok: false, error: { code: resolved.error.code, message: resolved.error.message }, input };
+  if (!resolved.ok) return { outcome: { ok: false, error: { code: resolved.error.code, message: resolved.error.message }, input }, status: undefined, unsent: true };
   const target = resolved.address;
   let response: Response;
   try {
     response = await requestMutation(host, underMount(prefix, target), mutation, input);
   } catch (error) {
-    return { ok: false, error: unansweredError(error, say), input };
+    return { outcome: { ok: false, error: unansweredError(error, say), input }, status: undefined };
   }
+  const { status } = response;
   if (!response.ok) {
     let body: unknown;
     try {
@@ -211,11 +221,11 @@ export async function runMutation(host: Host, prefix: string, call: Reads, input
     } catch {
       // A body that is not JSON: the status alone is the report.
     }
-    return { ok: false, error: requestErrorOf(response.status, body, say), input, body };
+    return { outcome: { ok: false, error: requestErrorOf(status, body, say), input, body }, status };
   }
   // A success with no body (a 204) is a success unless something reads it.
-  if (!readsBody(call)) return { ok: true, result: undefined, input, target };
-  const invalid = (message: string): Outcome => ({ ok: false, error: { status: response.status, code: "ERR_UI_RESPONSE_INVALID", message }, input });
+  if (!readsBody(call)) return { outcome: { ok: true, result: undefined, input, target }, status };
+  const invalid = (message: string): RequestAnswer => ({ outcome: { ok: false, error: { status, code: "ERR_UI_RESPONSE_INVALID", message }, input }, status });
   let body: unknown;
   try {
     body = await response.json();
@@ -225,7 +235,7 @@ export async function runMutation(host: Host, prefix: string, call: Reads, input
   if (body === null || typeof body !== "object" || Array.isArray(body)) return invalid(say("answerNotObject"));
   const answerFindings = mutation.answer ? validate(mutation.answer, body, [], { formats: false }) : [];
   if (answerFindings.length > 0) return invalid(say("answerNotModel", { detail: findingText(answerFindings[0], say) }));
-  return { ok: true, result: body as Record<string, unknown>, input, target };
+  return { outcome: { ok: true, result: body as Record<string, unknown>, input, target }, status };
 }
 
 /** What a call runs in: the application it is pressed in, and what names it. */
@@ -237,7 +247,9 @@ export interface CallEnvironment {
   destinations: Omit<DestinationContext, "address">;
   /** The text of what ran the call: the title of a page it opens that has none. */
   naming: string;
-  /** Listings' own paths that read again beside the mutation's targets. */
+  /** The address of the listing's record the call was made on: the write names it, and an answer announces it. */
+  record?: string;
+  /** A listing's own path, announced after an answer and not named by the write. */
   also?: readonly string[];
   /** The element a page the success opens is placed against, read when it opens. */
   opener?: () => HTMLElement | null;
@@ -252,49 +264,45 @@ export interface CallEnvironment {
 }
 
 /**
- * The page shell's side of calls, one per page drawn. It owns what must not
- * follow the component that made a call: the queue of a `serial` mutation —
- * one per mutation `id`, shared by every call of it from a row, a button, an
- * annotation, a move or a form's write — and what a success does, which runs
- * here, from the request's answer, so it still happens once the surface the
- * call was pressed in has closed.
+ * The page shell's side of calls, one per page drawn. It sends every write
+ * through the application's write order — a row's, a button's, an
+ * annotation's, a move's or a form's alike — and owns what must not follow
+ * the component that made a call: what a success does runs here, from the
+ * request's answer, so it still happens once the surface the call was
+ * pressed in has closed.
  */
 export class MutationRunner {
-  private readonly tails = new Map<string, Promise<void>>();
-
-  /** `close` closes the opened surface the runner's calls are pressed in, if it is still open. */
-  constructor(private readonly close?: () => void) {}
-
-  /**
-   * Run `work` — one request — once every earlier one of the same serial
-   * mutation has finished; a parallel mutation's runs at once. This is the
-   * entry for anything that writes a mutation, a form's `onSubmit` and
-   * `autosave` included.
-   */
-  enqueue<T>(mutation: Pick<MutationSpec, "id" | "concurrency">, work: () => Promise<T>): Promise<T> {
-    if (mutation.concurrency !== "serial") return work();
-    const prior = this.tails.get(mutation.id) ?? Promise.resolve();
-    const running = prior.then(work);
-    const tail = running.then(
-      () => {},
-      () => {},
-    );
-    this.tails.set(mutation.id, tail);
-    return running;
-  }
+  /** `order` is the application's write order; `close` closes the opened surface the runner's calls are pressed in, if it is still open. */
+  constructor(
+    readonly order: WriteOrder = new WriteOrder(),
+    private readonly close?: () => void,
+  ) {}
 
   /**
-   * What a success tells the page: every reader over the resolved target path,
-   * each resolved `invalidates` path and `also` (a listing's own paths) reads
-   * again. An invalidation that does not resolve is skipped.
+   * Send one write of a mutation in its turn and read what it answered: the
+   * one entry for anything that writes a mutation, a form's `onSubmit` and
+   * `autosave` included. The record is judged and the url resolved first, and
+   * neither failure is sent; what the write names is read from `input`, and
+   * `take`, where given, supplies the record sent when its turn comes. A write
+   * dropped behind one that did not succeed is a failure,
+   * `ERR_UI_REQUEST_NOT_SENT`, and its answer is announced by the order.
    */
-  invalidate(mutation: Pick<MutationSpec, "invalidates" | "schema" | "answer">, outcome: Extract<Outcome, { ok: true }>, env: CallEnvironment): void {
-    const roots = extendRoots(env.placed ?? documentRoots(undefined, {}), { result: outcome.result, input: outcome.input }, { input: mutation.schema, result: mutation.answer });
-    for (const path of [outcome.target, ...(env.also ?? [])]) env.host.notifyChanged(path);
-    for (const each of mutation.invalidates) {
-      const invalidated = resolveRefresh(each, roots, "mutation invalidates");
-      if (invalidated !== undefined) env.destinations.store.notifyRefresh(invalidated);
-    }
+  async send(call: Reads, input: Record<string, unknown>, env: CallEnvironment, take?: () => Record<string, unknown>): Promise<Outcome> {
+    const { mutation } = call;
+    const findings = validate(mutation.schema, input);
+    if (findings.length > 0) return { ok: false, error: { code: "ERR_UI_MUTATION_INPUT_INVALID", message: findingText(findings[0], env.say) }, input };
+    const placed = env.placed ?? documentRoots(undefined, {});
+    const resolved = resolveRequest(mutation.url, extendRoots(placed, { input }, { input: mutation.schema }), "mutation url");
+    if (!resolved.ok) return { ok: false, error: { code: resolved.error.code, message: resolved.error.message }, input };
+    const invalidates = mutation.invalidates
+      .filter((each) => !addressReads(each, "result"))
+      .flatMap((each) => resolveRefresh(each, extendRoots(placed, { input }, { input: mutation.schema }), "mutation invalidates") ?? []);
+    const written = await this.order.submit({ method: mutation.method, target: resolved.address, invalidates, record: env.record, also: env.also }, async () => {
+      const { outcome, status, unsent } = await requestOutcome(env.host, env.prefix, call, take ? take() : input, env.say, env.placed);
+      if (unsent) return { unsent: true, value: outcome };
+      return { status, value: outcome, announces: outcome.ok ? answerInvalidations(mutation, outcome, placed) : [] };
+    });
+    return written.sent ? written.value : (written.value ?? { ok: false, error: notSentError(env.say), input });
   }
 
   /**
@@ -326,9 +334,8 @@ export class MutationRunner {
     }
   }
 
-  /** What a call's success does beyond being drawn: its invalidations, then its effects over `result` and `input`. */
+  /** What a call's success does beyond being drawn and announced: its effects over `result` and `input`. */
   async succeed(call: Pick<MutationCallSpec, "mutation" | "onSuccess">, outcome: Extract<Outcome, { ok: true }>, env: CallEnvironment): Promise<void> {
-    this.invalidate(call.mutation, outcome, env);
     await this.follow(call.onSuccess, extendRoots(env.placed ?? documentRoots(undefined, {}), { result: outcome.result, input: outcome.input }, { input: call.mutation.schema, result: call.mutation.answer }), env);
   }
 
@@ -337,10 +344,9 @@ export class MutationRunner {
     return this.follow(call.onFailure, extendRoots(env.placed ?? documentRoots(undefined, {}), { error: outcome.error, input: outcome.input }, { error: REQUEST_ERROR_SCHEMA, input: call.mutation.schema }), env);
   }
 
-  /** Run a call with its record: queued as its mutation says, then followed by its `onSuccess` or its `onFailure`. */
+  /** Run a call with its record: sent in its turn, then followed by its `onSuccess` or its `onFailure`. */
   async execute(call: Answered, input: Record<string, unknown>, env: CallEnvironment): Promise<Outcome> {
-    const outcome = await this.enqueue(call.mutation, () => runMutation(env.host, env.prefix, call, input, env.say, env.placed));
-    return this.settle(call, outcome, env);
+    return this.settle(call, await this.send(call, input, env), env);
   }
 
   /** A call whose inputs could not be read sends nothing: it fails as an input the mutation refuses, and its `onFailure` runs. */
@@ -365,6 +371,12 @@ export class MutationRunner {
     const failure = errorSpec(error, "ERR_UI_EFFECT_FAILED");
     env.destinations.store.toast({ text: `${failure.code}: ${failure.message}`, tone: "danger" });
   }
+}
+
+/** The `invalidates` entries that read `result`, resolved over a success's answer; one that does not resolve is skipped. */
+function answerInvalidations(mutation: MutationSpec, outcome: Extract<Outcome, { ok: true }>, placed: Roots): Refresh[] {
+  const roots = extendRoots(placed, { result: outcome.result, input: outcome.input }, { input: mutation.schema, result: mutation.answer });
+  return mutation.invalidates.filter((each) => addressReads(each, "result")).flatMap((each) => resolveRefresh(each, roots, "mutation invalidates") ?? []);
 }
 
 /** The runner of the page being drawn. */

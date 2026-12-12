@@ -88,7 +88,8 @@ by a React renderer this module ships prebuilt.
   "Load more" button or infinite scroll, drawing only the pages in view. A
   card dragged to another column, an event to another day or a record under
   another parent runs the layout's move, with a "Move to" menu as its keyboard
-  path. A write anywhere
+  path. A column or a record's `fields` can be [edited where they are shown](docs/app.md#inline-fields),
+  each control sending a one-member `PATCH`. A write anywhere
   on the page reloads every listing of that collection without losing the
   viewer's place, an open form or what it holds, and a related record is shown
   by its label, looked up in batches. [How listings behave](docs/app.md#listings-and-filter-bars).

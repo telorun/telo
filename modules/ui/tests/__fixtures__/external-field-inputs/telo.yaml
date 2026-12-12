@@ -1,0 +1,30 @@
+# A field kind declared outside `ui` with ONE rule over the model it is called
+# with, so it is judged wherever it is placed — a form, a prompt, an object
+# field, a table column or a layout's `fields` — with no change to `ui`.
+kind: Telo.Library
+metadata:
+  name: StarsInputs
+  version: 1.0.0
+  description: >-
+    Test fixture: a star rating field, a slider over a bounded number.
+imports: { Ui: ../../.. }
+exports: { kinds: [Rating] }
+---
+kind: Telo.Definition
+metadata:
+  name: Rating
+  description: A form field entering a bounded number as a row of stars.
+capability: Telo.Invocable
+extends: Ui.Field
+controllers: [pkg:telo/local/js?path=./rating.mjs#Rating]
+schema:
+  type: object
+  additionalProperties: false
+  properties: {}
+  x-telo-referrer-rules:
+    - resolveInputs: [/model]
+      condition: !cel >-
+        !has(inputs.model.properties) || !(self.property in inputs.model.properties)
+        || Ui.controlFits('slider', inputs.model.properties[self.property], null)
+      code: STARS_RATING_UNBOUNDED
+      message: rates a property that is not a number declaring `minimum` and `maximum`.

@@ -378,6 +378,34 @@ fn a_library_exporting_one_name_twice_is_refused_at_its_import() {
     );
 }
 
+/// A dependency's `passes` naming nothing its kind declares refuses the load at the import
+/// reaching it, as `tests/check-run-agreement.yaml`'s `passesUnreachedAtRuntime` pins for the
+/// Node kernel: every definition this kernel registers was judged by the load's analysis, so the
+/// refusal is that analysis's, before any module is created.
+#[test]
+fn a_dependency_kind_passing_from_nowhere_is_refused_at_its_import() {
+    let (_dir, err) = load(&[
+        ("app/telo.yaml", "kind: Telo.Application\nmetadata: { name: PassesApp }\nimports: { Lib: ../lib }\n"),
+        (
+            "lib/telo.yaml",
+            "kind: Telo.Library\nmetadata: { name: PassesLib }\nexports: { kinds: [Field, Form] }\n---\n\
+             kind: Telo.Definition\nmetadata: { name: Field }\ncapability: Telo.Type\n\
+             inputType: { type: object, additionalProperties: false, properties: { model: { type: object } } }\n---\n\
+             kind: Telo.Definition\nmetadata: { name: Form }\ncapability: Telo.Type\n\
+             schema:\n  type: object\n  additionalProperties: false\n  properties:\n\
+             \x20   model: { x-telo-ref: { kind: Telo.Type, use: schema } }\n\
+             \x20   fields: { type: array, items: { x-telo-ref: { kind: Self.Field, use: call, passes: { model: 2/modle } } } }\n",
+        ),
+    ]);
+    assert_eq!(
+        err.to_string(),
+        "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_PASSES] Imported library 'PassesLib', \
+         reached through import 'Lib': Telo.Definition 'Form': x-telo-ref at 'schema.properties.fields.items' declares \
+         'passes.model: 2/modle', but '/modle' names nothing the schema declares 2 levels above the slot's value, so the call \
+         would pass nothing."
+    );
+}
+
 /// A name two `reexport: true` imports both bring is refused where the library's export table is
 /// built, naming both owners; the app's load does not compute the library's own verdict.
 #[test]

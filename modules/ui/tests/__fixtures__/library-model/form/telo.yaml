@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata:
+  name: UiLibraryModelFormApp
+  version: 1.0.0
+imports: { Ui: ../../../../, Lib: ../lib }
+---
+kind: Ui.Form
+metadata: { name: toggleOnText }
+model: !ref Lib.Task
+fields:
+  - { kind: Ui.InputField, property: title, control: toggle }

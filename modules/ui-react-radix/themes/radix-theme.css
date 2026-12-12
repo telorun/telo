@@ -238,8 +238,8 @@ button[data-telo-part="row-action"] { height: var(--ui-react-h); padding: 0 var(
 [data-telo-part="textarea"] { height: auto; min-height: calc(var(--ui-react-h) * 2.5); padding: var(--telo-space-sm) var(--telo-space-md); resize: vertical; }
 [data-telo-part="input"]::placeholder, [data-telo-part="textarea"]::placeholder, [data-telo-part="filter-input"]::placeholder, [data-telo-part="picker-search"]::placeholder, [data-telo-part="range-search"]::placeholder { color: var(--telo-color-muted); }
 [data-telo-part="input"]:focus-visible, [data-telo-part="textarea"]:focus-visible, [data-telo-part="filter-input"]:focus-visible, [data-telo-part="picker-search"]:focus-visible, [data-telo-part="range-search"]:focus-visible, [data-telo-part="date-range-from"]:focus-visible, [data-telo-part="date-range-to"]:focus-visible { border-color: var(--ui-react-radix-ring); box-shadow: var(--ui-react-radix-focus); }
-button[data-telo-part="select"], button[data-telo-part="filter-select"], [data-telo-part="picker-trigger"], [data-telo-part="range-trigger"] { gap: var(--telo-space-sm); padding: 0 var(--telo-space-sm) 0 var(--telo-space-md); border-color: var(--telo-color-border); background: var(--ui-react-radix-input); box-shadow: var(--ui-react-radix-raised); font-weight: 400; }
-button[data-telo-part="select"]:hover, button[data-telo-part="filter-select"]:hover, [data-telo-part="picker-trigger"]:hover, [data-telo-part="range-trigger"]:hover { background: var(--ui-react-radix-fill); }
+button[data-telo-part="select"], button[data-telo-part="filter-select"], [data-telo-part="picker-trigger"], [data-telo-part="range-trigger"], [data-telo-part="row-field-trigger"] { gap: var(--telo-space-sm); padding: 0 var(--telo-space-sm) 0 var(--telo-space-md); border-color: var(--telo-color-border); background: var(--ui-react-radix-input); box-shadow: var(--ui-react-radix-raised); font-weight: 400; }
+button[data-telo-part="select"]:hover, button[data-telo-part="filter-select"]:hover, [data-telo-part="picker-trigger"]:hover, [data-telo-part="range-trigger"]:hover, [data-telo-part="row-field-trigger"]:hover { background: var(--ui-react-radix-fill); }
 button[data-telo-part="select"][data-state="open"], button[data-telo-part="filter-select"][data-state="open"] { border-color: var(--ui-react-radix-ring); box-shadow: var(--ui-react-radix-focus); }
 [data-telo-part="select"][data-placeholder], [data-telo-part="filter-select"][data-placeholder] { color: var(--telo-color-muted); }
 [data-telo-part="select"] > [data-telo-part="icon"], [data-telo-part="filter-select"] > [data-telo-part="icon"] { color: var(--telo-color-muted); opacity: 0.7; }
@@ -469,6 +469,12 @@ button[data-telo-part="table-sort"] { height: var(--ui-react-h); padding: 0 var(
 [data-telo-part="row-actions"] { text-align: right; white-space: nowrap; }
 :where(td)[data-telo-part="row-actions"] { padding-block: var(--telo-space-xs); }
 [data-telo-part="row-actions"] > * + * { margin-left: var(--telo-space-xs); }
+[data-telo-part="row-fields"] { gap: var(--telo-space-sm); }
+[data-telo-part="row-field"] { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--telo-space-xs); text-align: left; white-space: normal; }
+[data-telo-part="row-field"][data-pending] { opacity: 0.7; }
+[data-telo-part="row-field"][data-invalid] [data-telo-part="field-error"] { flex-basis: 100%; }
+[data-telo-part="row-field"] > [data-telo-part="mutation-failure"] { flex-basis: 100%; margin-top: 0; }
+button[data-telo-part="row-field-trigger"] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 [data-telo-part="table-detail"] { padding: var(--telo-space-md); border-bottom: 1px solid var(--telo-color-border); background: var(--ui-react-radix-chrome); }
 [data-telo-part="listing-empty"], [data-telo-part="list-empty"], [data-telo-part="listing-loading"] { height: calc(var(--ui-react-h) * 3.5); padding: var(--telo-space-md); color: var(--telo-color-muted); text-align: center; }
 [data-telo-part="pager-status"] { color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); font-variant-numeric: tabular-nums; }

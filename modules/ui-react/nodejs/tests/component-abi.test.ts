@@ -6,7 +6,7 @@ import { call, component, listingNode } from "./spec-nodes.js";
 describe("a listing's components", () => {
   it("are replaced where this renderer cannot host them: a layout's table cells, its compact layout's and the empty node", () => {
     const foreign = { ...component("StatusPill"), abi: "ui_react-0" };
-    const table = { type: "table", columns: [{ header: "State", cell: foreign, labels: [] }], reads: {} };
+    const table = { type: "table", columns: [{ type: "component", header: "State", cell: foreign, labels: [] }], reads: {} };
     const hosted = withUnhostedComponentsReplaced(listingNode({ layout: table, compact: table, empty: foreign }), { abis: ["ui_react-1"], layoutAbis: [layouts.generation], specifiers: ["react"] }, () => {});
     const codes = [hosted.layout.columns[0].cell, hosted.compact.columns[0].cell, hosted.empty].map((node) => node.code);
     expect(codes).toEqual(["ERR_UI_COMPONENT_ABI_UNSUPPORTED", "ERR_UI_COMPONENT_ABI_UNSUPPORTED", "ERR_UI_COMPONENT_ABI_UNSUPPORTED"]);

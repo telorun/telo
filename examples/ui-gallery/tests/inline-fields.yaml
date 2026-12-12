@@ -1,0 +1,107 @@
+kind: Telo.Application
+metadata:
+  name: UiGalleryInlineFieldsTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/ui-gallery` on a database of its own and reads the two
+    pages that edit values where they are shown: the tasks table whose columns
+    are controls, and the board whose cards carry their own. It then sends
+    what a control sends, a one-member merge patch, and reads the task back
+    with everything else kept.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  # The DIRECTORY each run's database goes in; see `serves-the-showcase.yaml`.
+  dbFile:
+    env: UI_SHOWCASE_TEST_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: HttpClient.Client
+metadata: { name: browser }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    variables:
+      dbFile: !cel "variables.dbFile.joinPath('ui-gallery-inline-' + uuidv4() + '.db')"
+    ports: { http: !cel "ports.http" }
+targets:
+  - !ref app
+steps:
+  - name: tables
+    invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/tables" }
+  - name: layouts
+    invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/layouts" }
+  - name: table
+    value: !cel "steps.tables.result.body.children[0].children.filter(n, n.type == 'listing' && n.layout.type == 'table' && n.layout.columns.exists(c, 'field' in c))[0]"
+  - name: board
+    value: !cel "steps.layouts.result.body.children[0].children.filter(n, n.type == 'listing' && n.layout.type == 'board' && size(n.layout.fields) > 0)[0]"
+
+  # The table's columns: a read-only title, then a control per `field`, the priority's drawn only
+  # while its row's task is not done.
+  - name: verifyWire
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        columns: !cel "steps.table.result.layout.columns.map(c, 'field' in c ? [c.field.type, c.field.property, c.field.control] : ['value'])"
+        guarded: !cel "steps.table.result.layout.columns[2].field.visible.expression"
+        board: !cel "steps.board.result.layout.fields.map(f, [f.type, f.property, f.control])"
+      expected:
+        columns:
+          - [value]
+          - [input, status, select]
+          - [input, priority, slider]
+          - [input, dueOn, auto]
+          - [input, blocked, auto]
+        guarded: 'values.status != "done"'
+        board:
+          - [input, priority, slider]
+          - [input, blocked, auto]
+
+  # What a checkbox sends: the one member, and the task keeps the rest.
+  - name: create
+    invoke: { kind: HttpClient.Request, client: !ref browser, url: /api/tasks, method: POST }
+    inputs:
+      body: { title: !cel "'Inline ' + uuidv4()", projectCode: TEL-42, priority: 4, status: doing }
+  - name: tick
+    invoke: { kind: HttpClient.Request, client: !ref browser, method: PATCH, headers: { content-type: application/merge-patch+json } }
+    inputs:
+      url: !cel "'/api/tasks/' + string(steps.create.result.body.id)"
+      body: { blocked: true }
+  - name: read
+    invoke: { kind: HttpClient.Request, client: !ref browser }
+    inputs:
+      url: !cel "'/api/tasks/' + string(steps.create.result.body.id)"
+  - name: refused
+    invoke: { kind: HttpClient.Request, client: !ref browser, method: PATCH, headers: { content-type: application/merge-patch+json } }
+    inputs:
+      url: !cel "'/api/tasks/' + string(steps.create.result.body.id)"
+      body: { dueOn: tomorrow }
+  - name: remove
+    invoke: { kind: HttpClient.Request, client: !ref browser, method: DELETE }
+    inputs:
+      url: !cel "'/api/tasks/' + string(steps.create.result.body.id)"
+  - name: verifyWrites
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tick: !cel "[steps.tick.result.status, steps.tick.result.body.blocked]"
+        kept: !cel "cel.bind(t, steps.read.result.body, [t.blocked, t.priority, t.status, t.title == steps.create.result.body.title])"
+        refused: !cel "[steps.refused.result.status, steps.refused.result.body.data.issues[0].pointer]"
+        removed: !cel "steps.remove.result.status"
+      expected:
+        tick: [200, true]
+        kept: [true, 4, doing, true]
+        refused: [400, /body/dueOn]
+        removed: 204
