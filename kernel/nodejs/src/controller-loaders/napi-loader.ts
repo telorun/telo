@@ -203,7 +203,7 @@ export class NapiControllerLoader {
    * `local_path` exists (the fail-fast checks), then defer the cargo build +
    * dylib load — the expensive part — into the returned `importInstance` thunk.
    * A cache hit resolves instantly. Used by lazy controller loading so the build
-   * is paid on the kind's first instantiation, not at boot.
+   * is paid only for a kind a resource is declared with.
    */
   async resolve(
     purl: string,

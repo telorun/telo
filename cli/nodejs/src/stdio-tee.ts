@@ -57,3 +57,24 @@ export function teeStdio(onLine: StdioLineHandler): () => void {
     for (const restore of restores) restore();
   };
 }
+
+/**
+ * Call `onWrite` as each write reaches `stream`, before passing it on unchanged.
+ * The returned function stops watching: it puts the stream's previous `write`
+ * back while this watcher is still the outermost one, and otherwise only stops
+ * calling `onWrite`, so a wrapper installed after it keeps working.
+ */
+export function observeWrites(stream: { write(...args: never[]): unknown }, onWrite: () => void): () => void {
+  const target = stream as unknown as { write: (...args: unknown[]) => unknown };
+  const original = target.write;
+  let watching = true;
+  const observed = function (this: unknown, ...args: unknown[]): unknown {
+    if (watching) onWrite();
+    return original.apply(this, args);
+  };
+  target.write = observed;
+  return () => {
+    watching = false;
+    if (target.write === observed) target.write = original;
+  };
+}

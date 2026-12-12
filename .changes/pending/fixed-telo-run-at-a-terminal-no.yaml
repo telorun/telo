@@ -1,0 +1,6 @@
+units:
+  cli: Fixed
+body: "telo run at a terminal no longer writes a controller's finished line over a log
+  line or application output printed while the controller was downloading or building:
+  the line is printed below that output instead, and the in-progress line stays above
+  it."

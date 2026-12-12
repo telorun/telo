@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
+import { temporaryName } from "../cache-entries.js";
 import { hostEnv } from "../host-env.js";
 import { REALM_COLLAPSE_NAMES } from "./realm.js";
 import { loadEsbuild } from "./esbuild-runtime.js";
@@ -191,8 +192,6 @@ async function bundleFileFor(installRoot: string, entryFile: string): Promise<st
 }
 
 const buildsInFlight = new Map<string, Promise<string | null>>();
-let tmpCounter = 0;
-
 /** A bundle that anchors path resolution to its own directory (esbuild rewrites
  *  `__dirname`/`__filename` to `import.meta.url`) can't be safely relocated.
  *  Tested against esbuild's raw output only — the {@link REQUIRE_BANNER} (which
@@ -234,7 +233,7 @@ async function buildBundle(
   // Build in memory, then write to a unique temp and atomically rename into
   // place — so a cross-process race never leaves a half-written bundle for a
   // concurrent reader (or a concurrent build) to import.
-  const tmpFile = `${bundleFile}.${process.pid}.${tmpCounter++}.tmp`;
+  const tmpFile = temporaryName(bundleFile);
   try {
     const result = await esbuild.build({
       entryPoints: [entryFile],

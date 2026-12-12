@@ -141,6 +141,18 @@ describe("controller bundling", () => {
     expect(polluted).toEqual([]);
   });
 
+  it("never removes a bundle a peer process renamed into place before writing its marker", async () => {
+        const entry = path.join(root, "node_modules/ctrl-asset/index.js");
+    const peerBundle = path.join(root, "node_modules/ctrl-asset/.telobundle.index.js.mjs");
+    await fs.writeFile(peerBundle, "export const peer = true;");
+    try {
+      expect(await tryBuildControllerBundle(root, entry)).toBeNull();
+      expect(await fs.readFile(peerBundle, "utf8")).toBe("export const peer = true;");
+    } finally {
+      await fs.rm(peerBundle, { force: true });
+    }
+  });
+
   it("skips a CJS controller entry (esbuild can't lift its named exports)", async () => {
     const entry = path.join(root, "node_modules/cjsctrl/index.js");
     expect(await tryBuildControllerBundle(root, entry)).toBeNull();

@@ -1304,6 +1304,14 @@ export class ResourceContextImpl implements ResourceContext {
     return this.kernel.libraryAnalysisHost();
   }
 
+  loadControllersEarly(
+    declarations: readonly ResourceManifest[],
+    registry: AnalysisRegistry,
+    context: EvaluationContext,
+  ): void {
+    this.kernel.loadControllersEarly(declarations, registry, context);
+  }
+
   registeredSchemas(): Pick<SchemaValidator, "getSchema" | "addSchema" | "compile"> {
     return this.validator;
   }
