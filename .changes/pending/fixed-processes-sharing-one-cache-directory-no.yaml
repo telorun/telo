@@ -1,0 +1,7 @@
+units:
+  kernel: Fixed
+body: "Processes sharing one cache directory no longer break each other's controller
+  loads: a Rust addon is replaced in one step instead of rewritten while another process
+  has it loaded, a bundled npm controller another process is still finishing is no
+  longer deleted, and temporary files stay unique across containers sharing the
+  directory."

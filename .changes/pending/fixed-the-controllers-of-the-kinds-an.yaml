@@ -1,0 +1,5 @@
+units:
+  kernel: Fixed
+body: The controllers of the kinds an application uses are loaded up to four at a time
+  as their definitions register, instead of one by one as startup reaches each resource,
+  and telo deploy prepares controllers four at a time.

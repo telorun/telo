@@ -20,11 +20,15 @@ export interface PreparedController {
   readonly reasons: readonly { readonly purl: string; readonly reason: string }[];
 }
 
+/** How many candidates are resolved at once. */
+const PREPARE_LIMIT = 4;
+
 /**
  * Make a tree's bundled controllers loadable on `platform` with nothing left to write: each
  * candidate is resolved as a run resolves it — its layer materialized, the packages it imports
  * generated beside it — and none is imported, so no module code runs. A candidate only a package
- * manager or a crate build delivers is not a file, and is not looked at.
+ * manager or a crate build delivers is not a file, and is not looked at. Up to
+ * {@link PREPARE_LIMIT} candidates resolve at once; the result is in the order of `controllers`.
  */
 export async function prepareControllers(
   controllers: readonly ControllerToPrepare[],
@@ -37,20 +41,34 @@ export async function prepareControllers(
     undefined,
     () => options.platform,
   );
-  const prepared: PreparedController[] = [];
-  for (const { purls, baseUri, artifact, libraries } of controllers) {
+  const candidates = controllers.flatMap(({ purls, baseUri, artifact, libraries }) =>
+    purls
+      .filter((purl) => purl.startsWith("pkg:telo/"))
+      .map((purl) => ({ purl, resolve: () => loader.resolve(purl, baseUri, artifact, libraries) })),
+  );
+  const outcomes = new Array<string | undefined>(candidates.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < candidates.length) {
+      const index = next++;
+      try {
+        await candidates[index]!.resolve();
+      } catch (err) {
+        outcomes[index] = err instanceof Error ? err.message : String(err);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PREPARE_LIMIT, candidates.length) }, worker));
+  let at = 0;
+  return controllers.map(({ purls }) => {
     const ready: string[] = [];
     const reasons: { purl: string; reason: string }[] = [];
     for (const purl of purls) {
       if (!purl.startsWith("pkg:telo/")) continue;
-      try {
-        await loader.resolve(purl, baseUri, artifact, libraries);
-        ready.push(purl);
-      } catch (err) {
-        reasons.push({ purl, reason: err instanceof Error ? err.message : String(err) });
-      }
+      const reason = outcomes[at++];
+      if (reason === undefined) ready.push(purl);
+      else reasons.push({ purl, reason });
     }
-    prepared.push({ ready, reasons });
-  }
-  return prepared;
+    return { ready, reasons };
+  });
 }

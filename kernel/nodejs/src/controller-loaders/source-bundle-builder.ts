@@ -1,7 +1,7 @@
 import { DEFAULT_MANIFEST_FILENAME, type LibraryCandidate } from "@telorun/analyzer";
 import { RuntimeError, type Logger } from "@telorun/sdk";
 import { existsSync, readFileSync, type Dirent } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 // Type-only, so this builder stays free of a runtime edge to the dispatcher.
@@ -308,7 +308,6 @@ async function readIndex(file: string): Promise<BuildIndexEntry | null> {
 /** In-process single-flight per entry point — the cheap common case, on top of
  *  the cross-process safety the content-addressed path already provides. */
 const buildsInFlight = new Map<string, Promise<string>>();
-let tmpCounter = 0;
 
 /**
  * Return the path of a current bundle for `entryFile`, building it if the cache
@@ -731,12 +730,12 @@ async function build(
 
   await fs.mkdir(path.dirname(target), { recursive: true });
   const index = indexPath(cacheDir, entryFile);
-  const tmp = `${target}.${process.pid}.${tmpCounter++}.tmp`;
+  const tmp = `${target}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   await fs.writeFile(tmp, text);
   await fs.rename(tmp, target);
   // Index last: a reader that finds it trusts the bundle it names to be on disk.
   // A torn index self-heals — an unparseable one reads as a miss and rebuilds.
-  const tmpIndex = `${index}.${process.pid}.${tmpCounter++}.tmp`;
+  const tmpIndex = `${index}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   await fs.writeFile(tmpIndex, JSON.stringify({ inputs, contributors, key } satisfies BuildIndexEntry));
   await fs.rename(tmpIndex, index);
   await pruneStale(cacheDir, log);

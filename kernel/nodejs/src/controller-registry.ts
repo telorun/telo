@@ -164,8 +164,9 @@ export class ControllerRegistry {
   /**
    * Register a deferred controller for a (kind, fingerprint). The definition's
    * metadata is already registered (so analysis/refs work); the controller
-   * module itself is imported lazily by {@link takeLazyController} on the kind's
-   * first instantiation. Mirrors `registerController`'s fingerprint keying.
+   * module itself is imported by {@link startLazyLoad} (an early load) or by
+   * {@link takeLazyController} on the kind's first instantiation, whichever
+   * comes first. Mirrors `registerController`'s fingerprint keying.
    */
   registerLazyController(
     kind: string,
@@ -190,6 +191,10 @@ export class ControllerRegistry {
    * controller is registered), false when there is none — letting the caller
    * fall through to its existing "no controller" handling. Same fingerprint
    * fallback order as `getControllerOrUndefined`.
+   *
+   * A failed load stays on its entry until a take receives it. Every take
+   * joining that attempt raises its failure, and the first to resume clears it,
+   * so a later take loads again.
    */
   async takeLazyController(
     kind: string,
@@ -200,15 +205,37 @@ export class ControllerRegistry {
     const entry =
       byFp.get(fingerprint) ?? byFp.get(DEFAULT_FINGERPRINT) ?? byFp.values().next().value;
     if (!entry) return false;
-    if (!entry.loading) {
-      // Reset on failure so a later instantiation re-attempts and re-surfaces
-      // the error rather than awaiting a cached rejection forever.
-      entry.loading = entry.load().catch((err) => {
-        entry.loading = undefined;
-        throw err;
-      });
+    const loading = begin(entry);
+    try {
+      await loading;
+    } catch (error) {
+      // Only the attempt this take received: a concurrent take may already have
+      // cleared it and started the next.
+      if (entry.loading === loading) entry.loading = undefined;
+      throw error;
     }
-    await entry.loading;
     return true;
   }
+
+  /** Whether a deferred controller is registered for exactly this (kind, fingerprint). */
+  hasLazyController(kind: string, fingerprint: string): boolean {
+    return this.lazyByKind.get(kind)?.has(fingerprint) ?? false;
+  }
+
+  /**
+   * Start the deferred load registered for exactly this (kind, fingerprint),
+   * the one {@link takeLazyController} then joins. Undefined when none is
+   * registered or it is already loading, loaded, or holding a failure no take
+   * has received yet.
+   */
+  startLazyLoad(kind: string, fingerprint: string): Promise<void> | undefined {
+    const entry = this.lazyByKind.get(kind)?.get(fingerprint);
+    if (!entry || entry.loading) return undefined;
+    return begin(entry);
+  }
+}
+
+function begin(entry: LazyControllerEntry): Promise<void> {
+  entry.loading ??= entry.load();
+  return entry.loading;
 }

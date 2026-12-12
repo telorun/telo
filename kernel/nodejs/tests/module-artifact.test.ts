@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stringify } from "yaml";
 
 import {
   computeFilesIntegrity,
@@ -15,7 +16,8 @@ import {
   moduleArtifactFor,
   moduleDirectoryFor,
 } from "../src/bundle/module-artifact.js";
-import type { TransportRegistry } from "../src/transports/transport-registry.js";
+import { InMemoryTransport } from "../src/transports/in-memory-transport.js";
+import { TransportRegistry } from "../src/transports/transport-registry.js";
 
 const REF = "oci://reg.test/acme/demo@1.0.0#sha256-abc";
 
@@ -197,6 +199,35 @@ describe("ModuleArtifact", () => {
     await artifact.materializeController({ format: "js" });
 
     expect(fetched).toEqual([js.blob]);
+  });
+
+  // Two processes sharing a cache root: each handle has its own memo and its own
+  // registry, and reaches the directory by its own path, so the in-process queue
+  // (keyed by path) does not order them — only the directory's cross-process lock does.
+  it("extracts a layer once when two independent handles materialize it at the same time", async () => {
+    const files = [file("nodejs/c.mjs", "export const x = 1")];
+    const published = async () => {
+      const registry = new InMemoryTransport();
+      const layers = await registry.layerIndex([{ role: "controller", selector: { format: "js" }, files }]);
+      const { url } = await registry.publish("memory-registry://acme/demo", {
+        manifest: stringify({ kind: "Telo.Library", metadata: { name: "Demo", version: "1.0.0" }, layers }),
+        layers: [{ role: "controller", selector: { format: "js" }, files }],
+      });
+      return { pinnedRef: url, layers, transports: new TransportRegistry([registry]) };
+    };
+    const moduleDir = path.join(dir, "module");
+    fs.mkdirSync(moduleDir);
+    const otherPath = path.join(dir, "same-module");
+    fs.symlinkSync(moduleDir, otherPath, "junction");
+
+    const results = await Promise.all([
+      new ModuleArtifact({ ...(await published()), dir: moduleDir }).materializeController({ format: "js" }),
+      new ModuleArtifact({ ...(await published()), dir: otherPath }).materializeController({ format: "js" }),
+    ]);
+
+    expect(results.map((result) => result?.layer.files)).toEqual([["nodejs/c.mjs"], ["nodejs/c.mjs"]]);
+    expect(results.map((result) => result?.transferred).sort()).toEqual([false, true]);
+    expect(fs.readFileSync(path.join(moduleDir, "nodejs/c.mjs"), "utf-8")).toBe("export const x = 1");
   });
 
   // What the CLI's progress trail keys on: a warm start does no work, so it must

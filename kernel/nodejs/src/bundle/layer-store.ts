@@ -12,6 +12,7 @@
 
 import { RuntimeError } from "@telorun/sdk";
 import type { ArtifactLayer } from "@telorun/analyzer";
+import { randomBytes } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
@@ -66,8 +67,6 @@ export async function readStoredLayer(
   return undefined;
 }
 
-let tmpCounter = 0;
-
 /**
  * The layer's files from the store, fetched by `blob` from the artifact
  * `pinnedRef` names and stored first when the store does not hold them. The
@@ -103,7 +102,7 @@ export async function materializeStoredLayer(options: {
     );
   }
   const dir = storedLayerDirectory(cacheRoot, layer.blob);
-  const tmp = `${dir}.${process.pid}.${tmpCounter++}.tmp`;
+  const tmp = `${dir}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   const escaping = files.find((file) => {
     const relative = path.relative(tmp, path.resolve(tmp, file.name));
     return relative === "" || relative.startsWith("..") || path.isAbsolute(relative);

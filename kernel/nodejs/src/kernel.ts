@@ -214,6 +214,7 @@ import {
 import { applicationTimeZone, DEFAULT_TIME_ZONE, resolveTimeZone } from "./time-zone-resolution.js";
 import { TELO_RUNTIME_VERSION } from "./telo-runtime-version.js";
 import { ControllerRegistry } from "./controller-registry.js";
+import { EarlyControllerLoads } from "./early-controller-loads.js";
 import { loadBuiltinControllers } from "./builtin-controllers.js";
 import { EventBus } from "./events.js";
 import { enableBigIntJson } from "./bigint-json.js";
@@ -548,6 +549,8 @@ export class Kernel implements IKernel {
   private readonly analyzer = new StaticAnalyzer({ celHandlers: nodeCelHandlers });
   private readonly registry = new AnalysisRegistry();
   private controllers: ControllerRegistry = new ControllerRegistry();
+  /** The controllers this load's declared resources need, loaded ahead of the init loop. */
+  private readonly earlyControllerLoads = new EarlyControllerLoads(this.controllers, () => this.logging.kernelLogger());
   private eventBus: EventBus = new EventBus();
   private readonly tracer = new KernelTracer();
   /** The metrics signal (`kernel/specs/metrics.md`): on while `metrics.sinks` lists a sink. */
@@ -861,8 +864,9 @@ export class Kernel implements IKernel {
   /**
    * Register a deferred controller. The definition is already registered; the
    * controller module is imported (and `register()` fired, via the `load` thunk
-   * calling back into `registerController`) only on the kind's first
-   * instantiation — see `_createInstance` / `ControllerRegistry.takeLazyController`.
+   * calling back into `registerController`) by an early load when a declaration
+   * of the load creates a resource of the kind, else on its first instantiation
+   * — see `EarlyControllerLoads` / `ControllerRegistry.takeLazyController`.
    */
   registerLazyController(
     moduleName: string,
@@ -871,6 +875,28 @@ export class Kernel implements IKernel {
     load: () => Promise<void>,
   ): void {
     this.controllers.registerLazyController(`${moduleName}.${kindName}`, fingerprint, load);
+    this.earlyControllerLoads.registered(`${moduleName}.${kindName}`, fingerprint);
+  }
+
+  /**
+   * Load the controllers of the kinds `declarations` create in `context` ahead
+   * of the init loop. Each kind resolves through `registry`, the declaring
+   * scope's alias table, first; a spelling it does not resolve is taken as written.
+   */
+  loadControllersEarly(
+    declarations: readonly ResourceManifest[],
+    registry: AnalysisRegistry,
+    context: IEvaluationContext,
+  ): void {
+    const fingerprint = policyFingerprint(findEnclosingPolicy(context));
+    const kinds = new Set<string>();
+    for (const declaration of declarations) {
+      const written = String(declaration.kind);
+      kinds.add(registry.resolveKind(written) ?? written);
+    }
+    for (const kind of kinds) {
+      if (!this.controllers.getControllerOrUndefined(kind, fingerprint)) this.earlyControllerLoads.want(kind, fingerprint);
+    }
   }
 
   /**
@@ -2082,6 +2108,7 @@ export class Kernel implements IKernel {
     inputResolver?: ApplicationInputResolver,
   ): Promise<void> {
     let rootApplicationManifest: ResourceManifest | undefined;
+    const registered: ResourceManifest[] = [];
     for (const manifest of normalizedManifests) {
       if (isModuleKind(manifest.kind)) {
         // Root is always Telo.Application (Library root rejected above).
@@ -2158,7 +2185,9 @@ export class Kernel implements IKernel {
       if (isCelEnvironmentDoc(manifest)) continue;
       markWrittenDeclaration(manifest);
       this.rootContext.registerManifest(manifest);
+      registered.push(manifest);
     }
+    this.loadControllersEarly(registered, this.registry, this.rootContext);
 
     if (rootApplicationManifest) {
       const environment = this._needTable?.environment ?? [];
@@ -3038,6 +3067,7 @@ export class Kernel implements IKernel {
     this._isTornDown = true;
     this.readinessListener?.set("stopping");
 
+    const earlyLoadsSettled = this.earlyControllerLoads.close();
     await this.eventBus.emit("Kernel.Stopping", {});
     for (const detach of this.importedSinkDetachers.splice(0)) await detach();
     await this.finishMetricExports();
@@ -3049,6 +3079,7 @@ export class Kernel implements IKernel {
     } catch (error) {
       teardownFailure = { error };
     }
+    await earlyLoadsSettled;
     this.listenerClaims?.stopped();
     this.assignedClaims.stopped();
     // The assigned sockets close once every server serving one has let it go.
@@ -4151,9 +4182,9 @@ export class Kernel implements IKernel {
     let controller = mapper ? undefined : this.controllers.getControllerOrUndefined(resolvedKind, fingerprint);
     if (!controller && !mapper) {
       // Lazy controller loading: the kind's Telo.Definition registered a deferred
-      // controller (resolved but not imported). Import + register it now, on this
-      // first instantiation, then re-resolve. A kind with no lazy entry (abstract,
-      // or genuinely unknown) falls through to the error below unchanged.
+      // controller. Join its early load, or import + register it now, then
+      // re-resolve. A kind with no lazy entry (abstract, or genuinely unknown)
+      // falls through to the error below unchanged.
       const loaded = await this.controllers
         .takeLazyController(resolvedKind, fingerprint)
         .catch((error) => {

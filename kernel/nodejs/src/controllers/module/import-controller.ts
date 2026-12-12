@@ -481,6 +481,7 @@ export async function create(
   }
 
   const policy = (child as ModuleContext).getControllerPolicy();
+  const registered: ResourceManifest[] = [];
   for (const manifest of manifests) {
     // The kind-only stand-ins the loader synthesizes behind a `resources:` entry
     // are a DECLARATION for the analyzer, never an instantiation: the instance
@@ -499,7 +500,10 @@ export async function create(
     }
     markWrittenDeclaration(manifest);
     child.registerManifest(manifest);
+    registered.push(manifest);
   }
+  // A library a scope run imports is created on the spot; only a load's import loads early.
+  if (!ctx.scopeRunContext()) ctx.loadControllersEarly(registered, libraryRegistry, child as ModuleContext);
 
   // Initialize the child's resources in dependency order, mirroring the root
   // context (kernel.boot → setInitOrder). Without this, an imported library's

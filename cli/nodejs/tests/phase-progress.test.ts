@@ -108,3 +108,67 @@ describe("attachControllerProgress on piped output", () => {
     expect(stdout).toEqual([]);
   });
 });
+
+describe("attachControllerProgress on a terminal", () => {
+  const purl = "pkg:telo/local/js?path=./x.mjs#WritelineController";
+  const event = (name: string, payload: object) => ({ name: `Writeline.${name}`, payload: { purl, ...payload } });
+  let terminal: string[];
+  let terminalStderr: { isTTY: boolean; write(chunk: string): void };
+  let restoreTerminal: () => void;
+
+  beforeEach(() => {
+    terminal = [];
+    terminalStderr = { isTTY: true, write: (chunk) => void terminal.push(chunk) };
+    restoreTerminal = installOutput(
+      new Output({
+        format: "text",
+        stdout: { isTTY: true, write: (chunk) => void terminal.push(chunk) },
+        stderr: terminalStderr,
+        env: { NO_COLOR: "1" },
+      }),
+    );
+  });
+  afterEach(() => restoreTerminal());
+
+  function attach(): EventEmitter {
+    const kernel = new EventEmitter();
+    const on = kernel.on.bind(kernel);
+    (kernel as any).on = (name: string, handler: (event: unknown) => void) => on(name, handler);
+    attachControllerProgress(kernel as unknown as Kernel, createLogger(false));
+    return kernel;
+  }
+
+  it("rewrites the row in place when nothing else was written below it", () => {
+    const kernel = attach();
+    kernel.emit("*.ControllerWorkStarted", event("ControllerWorkStarted", { work: "bundle" }));
+    kernel.emit("*.ControllerLoaded", event("ControllerLoaded", { source: "bundle", durationMs: 605 }));
+    expect(terminal).toEqual([
+      "  ⬇ telo:local/js#WritelineController bundle…\n",
+      "\x1b[1A\r\x1b[2K  ✓ telo:local/js#WritelineController (bundle, 605ms)\n",
+    ]);
+  });
+
+  it("erases the row of a skipped candidate, leaving no open row for a later load to rewrite", () => {
+    const kernel = attach();
+    kernel.emit("*.ControllerWorkStarted", event("ControllerWorkStarted", { work: "bundle" }));
+    kernel.emit("*.ControllerLoadSkipped", event("ControllerLoadSkipped", { reason: "not this host" }));
+    kernel.emit("*.ControllerLoaded", event("ControllerLoaded", { source: "bundle", durationMs: 605 }));
+    expect(terminal).toEqual([
+      "  ⬇ telo:local/js#WritelineController bundle…\n",
+      "\x1b[1A\r\x1b[2K\n",
+      "  ✓ telo:local/js#WritelineController (bundle, 605ms)\n",
+    ]);
+  });
+
+  it("prints the closing line fresh when something else was written below the row", () => {
+    const kernel = attach();
+    kernel.emit("*.ControllerWorkStarted", event("ControllerWorkStarted", { work: "bundle" }));
+    terminalStderr.write("server listening\n");
+    kernel.emit("*.ControllerLoaded", event("ControllerLoaded", { source: "bundle", durationMs: 605 }));
+    expect(terminal).toEqual([
+      "  ⬇ telo:local/js#WritelineController bundle…\n",
+      "server listening\n",
+      "  ✓ telo:local/js#WritelineController (bundle, 605ms)\n",
+    ]);
+  });
+});

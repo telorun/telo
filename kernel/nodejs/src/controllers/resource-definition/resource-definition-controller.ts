@@ -293,12 +293,12 @@ class ResourceDefinition implements ResourceInstance {
     const controllers = this.resource.controllers;
     const source = this.resource.metadata.source;
     const policy = ctx.getControllerPolicy();
-    // Resolution AND import are deferred to the kind's first instantiation,
-    // matching the Rust kernel: a definition whose candidate list nothing in
-    // this environment can host registers fine and errors — naming the kind —
-    // only when a resource of it is declared. That is what lets both kernels
-    // load a partially-covered module (e.g. console's stream kinds with no Rust
-    // controller) instead of rejecting it over kinds nobody uses.
+    // Resolution AND import are deferred until a resource of the kind is declared
+    // (loaded early) or first instantiated, so a definition whose candidate list
+    // nothing in this environment can host registers fine and errors — naming the
+    // kind — only when a resource of it is created, as in the Rust kernel. That is
+    // what lets both kernels load a partially-covered module (one whose stream kinds
+    // have no Rust controller) instead of rejecting it over kinds nobody uses.
     // Lifecycle events are emitted here (not in the loader) so ControllerLoading
     // / ControllerLoaded / ControllerLoadFailed — and the import duration —
     // surface when the load actually happens, with the resolved PURL + source.

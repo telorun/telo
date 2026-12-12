@@ -1,5 +1,5 @@
 import { RuntimeError } from "@telorun/sdk";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 
@@ -190,7 +190,6 @@ async function exists(file: string): Promise<boolean> {
 }
 
 const buildsInFlight = new Map<string, Promise<BuiltBrowserGroup>>();
-let tmpCounter = 0;
 
 function failure(group: BrowserBuildGroup, detail: string): RuntimeError {
   const names = group.entries.map((e) => `'${e.specifier}'`).join(", ");
@@ -352,7 +351,7 @@ async function build(
   const directory = path.join(cacheDir, key);
 
   if (!(await exists(directory))) {
-    const tmp = `${directory}.${process.pid}.${tmpCounter++}.tmp`;
+    const tmp = `${directory}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
     for (const [file, content] of contents) {
       const target = path.join(tmp, file);
       await fs.mkdir(path.dirname(target), { recursive: true });
@@ -367,7 +366,7 @@ async function build(
     }
   }
   const superseded = (await readIndex(indexFile))?.key;
-  const tmpIndex = `${indexFile}.${process.pid}.${tmpCounter++}.tmp`;
+  const tmpIndex = `${indexFile}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   await fs.writeFile(
     tmpIndex,
     JSON.stringify({ inputs, contributors, key, files } satisfies BuildIndexEntry),

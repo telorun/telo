@@ -35,8 +35,9 @@ export type ControllerResolveSource =
  * A controller candidate that has been *resolved* (verified hostable: package
  * installed / bundle present / crate located) but not yet imported/evaluated.
  * `importInstance` performs the deferred — and expensive — module load; lazy
- * controller loading calls it on the kind's first instantiation. `purl`/`source`
- * are known at resolve time and carried for the load-time events.
+ * controller loading calls it when the kind's controller loads — early, or at
+ * its first instantiation. `purl`/`source` are known at resolve time and
+ * carried for the load-time events.
  */
 export interface ResolvedController {
   purl: string;
@@ -216,10 +217,10 @@ export class ControllerLoader {
    * environment can host (same ordering + env-missing fallback as {@link load}),
    * verify it's present, and return a {@link ResolvedController} whose
    * `importInstance` defers the actual import/eval. Lazy controller loading
-   * calls this from the kind's first instantiation — never at boot — so a
-   * definition whose candidate list nothing in this environment can host
-   * registers fine and errors only when a resource of it is declared (matching
-   * the Rust kernel's deferral).
+   * calls this only for a kind a resource of the load is declared with, or at
+   * its first instantiation, so a definition whose candidate list nothing in
+   * this environment can host registers fine and errors only when a resource
+   * of it is declared (matching the Rust kernel's deferral).
    *
    * Emits `ControllerWorkStarted` whenever a sub-loader enters a branch that
    * makes the caller wait, and `ControllerLoadSkipped` per candidate this

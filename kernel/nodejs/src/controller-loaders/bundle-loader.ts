@@ -490,8 +490,8 @@ export class BundleControllerLoader {
       const prebuilt = path.resolve(this.moduleDir(baseUri), relPath);
       return {
         source: "local",
-        // Deferred like every other branch: the build is paid on the kind's
-        // first instantiation, so a manifest pays only for the kinds it uses.
+        // Deferred like every other branch: the build is paid only when the
+        // kind's controller loads, so a manifest pays only for the kinds it uses.
         // A build FAILURE is user code and propagates unchanged; only a missing
         // *environment* falls back, and only to a file that is actually there.
         importInstance: async () => {
