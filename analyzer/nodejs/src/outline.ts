@@ -35,7 +35,7 @@ import type { NeedEnvironmentEntry, NeedImporterEntry, NeedTable } from "./need-
 import { isTriggerUse } from "./ref-slot.js";
 import { resolveThrowsUnion, type ThrowsUnion } from "./resolve-throws-union.js";
 import { readResourceInputs } from "./resource-input.js";
-import { collectRunReachableNames } from "./validate-observed-state.js";
+import { graphDeclarationOf, type StartedDeclarations } from "./started-declarations.js";
 import { writtenValueOf, type WrittenValue, type WrittenValueContext } from "./written-value.js";
 
 export const OUTLINE_VERSION = 1;
@@ -239,6 +239,8 @@ export interface OutlineSources {
   root: ResourceManifest | undefined;
   graph: ModuleGraph;
   callGraph: CallGraph;
+  /** What a run of the set starts, by declaration: the never-run cover. */
+  started: StartedDeclarations;
   /** A kind resolved in its declaring module's scope. */
   definition(kind: string, module?: string): ResourceDefinition | undefined;
   ladder: CatchLadder;
@@ -380,10 +382,12 @@ function rootsOf(sources: OutlineSources, application: boolean): string[] {
     .filter((edge) => edge.boot)
     .sort((a, b) => (rowIndex.get(a.row ?? "") ?? 0) - (rowIndex.get(b.row ?? "") ?? 0));
   for (const edge of boot) add(edge.to);
-  const started = collectRunReachableNames(sources.callGraph);
+  const { started } = sources;
   for (const node of graph.nodes) {
     if (node.root || node.external || node.capability !== "Telo.Service") continue;
-    if (started.has(node.name)) add(node.id);
+    // A box carries the call graph's id of the declaration it draws.
+    const drawn = sources.callGraph.nodes.get(node.id);
+    if (started.starts(drawn?.type === "resource" ? graphDeclarationOf(sources.callGraph, drawn.id) : node.id)) add(node.id);
   }
   return out;
 }

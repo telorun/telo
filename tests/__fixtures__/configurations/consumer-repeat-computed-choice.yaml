@@ -1,0 +1,16 @@
+# A consumer declared only where `variables.flag1` holds repeats over a value
+# no configuration decides: the refusal holds there alone.
+kind: Telo.Application
+metadata: { name: ConsumerRepeatComputedChoice }
+imports: { Lib: ./consumer-expansion }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  hooks: { env: HOOKS, type: object, default: {} }
+---
+!if
+metadata: { name: moded }
+if: !cel "variables.flag1"
+then:
+  kind: Lib.Moded
+  mode: a
+  hooks: !cel "variables.hooks"

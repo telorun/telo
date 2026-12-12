@@ -1,0 +1,17 @@
+# An import supplies a native function's data input with a resource declared
+# differently under each branch of a choice: only the one holding a per-call
+# expression is refused, at the import.
+kind: Telo.Application
+metadata: { name: CallableDataInputDeclarationChoice, version: 1.0.0 }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports:
+  Kinds: ../check-run-agreement/callable-data/kinds
+  Input:
+    source: ../check-run-agreement/callable-data/input
+    resources: { source: !ref late }
+---
+!if
+metadata: { name: late }
+if: !cel "variables.flag1"
+then: { kind: Kinds.Late, greeting: !cel "'hello'" }
+else: { kind: Kinds.Late, greeting: hello }

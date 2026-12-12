@@ -497,6 +497,13 @@ export function forbiddenCatalogCall(call: {
   return undefined;
 }
 
+/** The module functions a condition calls, as written (`Self.fits`), in call
+ *  order; none where it does not parse — `conditionRefusals` reports that. */
+export function conditionModuleCalls(condition: string, moduleNames: ReadonlySet<string>): string[] {
+  const parsed = moduleNamesEnvironment(ruleEnv(), moduleNames).parse(condition);
+  return parsed.diagnostics.length > 0 ? [] : [...moduleCallNames(parsed.root)];
+}
+
 /**
  * Why the MODULE calls a condition makes stop it serving as a check — the
  * catalog's two refusals applied through each function's derived flags.
@@ -514,11 +521,8 @@ export function conditionCallRefusals(
   flagsOf: (qualified: string) => CallableFlags | undefined,
 ): string[] {
   const out: string[] = [];
-  const parsed = moduleNamesEnvironment(ruleEnv(), moduleNames).parse(condition);
-  // `conditionRefusals` reports the syntax error.
-  if (parsed.diagnostics.length > 0) return out;
   const reported = new Set<string>();
-  for (const qualified of moduleCallNames(parsed.root)) {
+  for (const qualified of conditionModuleCalls(condition, moduleNames)) {
     if (reported.has(qualified)) continue;
     reported.add(qualified);
     const flags = flagsOf(qualified);

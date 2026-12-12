@@ -1,0 +1,21 @@
+# A library whose exported target starts its job through a target it keeps.
+kind: Telo.Library
+metadata: { name: NeverRunBootJobs }
+exports: { resources: [job, stack] }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Self.Job
+metadata: { name: job }
+---
+kind: Telo.Target
+metadata: { name: inner }
+targets: [!ref job]
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref inner]

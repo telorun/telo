@@ -22,6 +22,9 @@
  */
 import type { ResourceManifest } from "@telorun/sdk";
 import { isModuleKind } from "./module-kinds.js";
+import { declaringModuleKey, moduleImports, ROOT_MODULE_KEY } from "./module-imports.js";
+
+export { declaringModuleKey, ROOT_MODULE_KEY };
 
 /** The built-in namespace, ungated and available with no `imports:` entry. */
 export const TELO_MODULE_NAME = "Telo";
@@ -34,17 +37,6 @@ function baseNames(moduleName?: string): Set<string> {
   const names = new Set<string>([SELF_ALIAS, TELO_MODULE_NAME]);
   if (moduleName) names.add(moduleName);
   return names;
-}
-
-/** The `imports:` keys a module doc declares, in the inline map form the loader
- *  desugars later. Read here rather than after desugaring because compilation
- *  happens first: `precompileDoc` runs inside `parseLoadedFile`, before
- *  `desugarLoadedFile`. */
-function inlineImportAliases(moduleDoc: Record<string, unknown> | undefined): string[] {
-  const imports = moduleDoc?.imports;
-  return imports !== null && typeof imports === "object" && !Array.isArray(imports)
-    ? Object.keys(imports as Record<string, unknown>)
-    : [];
 }
 
 /**
@@ -65,40 +57,10 @@ export function moduleCallNamesOfFile(
   const names = baseNames(
     typeof moduleDoc.metadata?.name === "string" ? moduleDoc.metadata.name : undefined,
   );
-  for (const alias of inlineImportAliases(moduleDoc)) names.add(alias);
-  // An authored `Telo.Import` document is the other spelling of the same map,
-  // and a file may carry both.
-  for (const m of manifests) {
-    const alias = m?.kind === "Telo.Import" ? m.metadata?.name : undefined;
-    if (typeof alias === "string" && alias) names.add(alias);
-  }
+  // Read before the loader desugars the `imports:` map, which compilation
+  // precedes; an authored `Telo.Import` is the map's other spelling.
+  for (const { alias } of moduleImports(manifests)) names.add(alias);
   return names;
-}
-
-/**
- * The module a manifest's OWN NAMES are written in, in the key shape this
- * table uses.
- *
- * `metadata.module` is not that module for every manifest: a re-exported
- * instance is emitted once per re-exporting module with `module` overwritten
- * (`forwardReExportManifests`), so a library's expression would be read in the
- * scope of a module that merely passes it on — reporting the aliases of one
- * author's file against another's. `metadata.moduleGlobals.module` is the
- * DECLARING module doc's own metadata and travels with the manifest unchanged,
- * so it answers where the text was written; `metadata.module` is the fallback
- * for everything that never crossed a boundary.
- *
- * The same rule `buildKernelGlobalsIndex` and the `module.<field>` scope follow,
- * and for the same reason: a forwarded manifest's globals are its library's.
- */
-export function declaringModuleKey(manifest: ResourceManifest | undefined): string {
-  const meta = manifest?.metadata as
-    | { module?: unknown; moduleGlobals?: { module?: { name?: unknown } } }
-    | undefined;
-  const declared = meta?.moduleGlobals?.module?.name;
-  if (typeof declared === "string" && declared) return declared;
-  const stamped = meta?.module;
-  return typeof stamped === "string" && stamped ? stamped : ROOT_MODULE_KEY;
 }
 
 /**
@@ -124,16 +86,10 @@ export function moduleCallNamesByModule(
     const name = m.metadata?.name;
     if (typeof name !== "string" || !name) continue;
     rootModules.add(name);
-    const names = namesFor(name);
-    for (const alias of inlineImportAliases(m as Record<string, unknown>)) names.add(alias);
+    namesFor(name);
   }
 
-  for (const m of manifests) {
-    if (m.kind !== "Telo.Import") continue;
-    const alias = m.metadata?.name;
-    if (typeof alias !== "string" || !alias) continue;
-    namesFor(declaringModuleKey(m)).add(alias);
-  }
+  for (const { alias, module } of moduleImports(manifests)) if (module !== undefined) namesFor(module).add(alias);
 
   // Every module that declares anything at all gets an entry, so a lookup for a
   // library whose only contribution is a definition still knows `Self` and the
@@ -152,10 +108,6 @@ export function moduleCallNamesByModule(
 
   return byModule;
 }
-
-/** Lookup key for a manifest the entry itself owns — one that carries no
- *  `metadata.module` stamp. */
-export const ROOT_MODULE_KEY = "";
 
 /** The names in force for one manifest, given the per-module table. */
 export function moduleCallNamesOf(

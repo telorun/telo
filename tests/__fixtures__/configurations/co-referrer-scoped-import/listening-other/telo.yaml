@@ -1,0 +1,10 @@
+# A second library listening to the shared library's topic.
+kind: Telo.Library
+metadata: { name: CoReferrerScopedListeningOther }
+imports: { Co: ../../../calls-co-referrers/kinds, Shared: ../shared }
+exports: { resources: [onShared] }
+---
+kind: Co.Listener
+metadata: { name: onShared }
+topic: !ref Shared.Joined
+invoke: { kind: Telo.Sequence, steps: [] }

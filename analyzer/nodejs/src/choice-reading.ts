@@ -166,8 +166,9 @@ export interface ChoiceReading {
    *  beneath one is its consequence, reported once by the refusal. */
   readonly refusedBranches: readonly { readonly holder: ResourceManifest; readonly path: string }[];
   /** The value of `source`, written in `holder`, in `assignment` — when every
-   *  name it reads is a literal or a dimension of this reading; undefined when
-   *  the configuration does not decide it. */
+   *  name it reads is a literal or a dimension of this reading, or a library
+   *  input its import binds behind a choice whose every option is one;
+   *  undefined when the configuration does not decide it. */
   valueIn(holder: ResourceManifest, source: string, assignment: Assignment): { value: unknown } | undefined;
   /** Every value {@link valueIn} gives `source` over `space`, each with the
    *  configurations giving it — evaluated once per assignment of the dimensions
@@ -1415,6 +1416,8 @@ export function readChoices(
   const dimensionKeys = new Set(dimensions.map((d) => d.key));
   const decidedBy = (resolution: Resolution | Neutral): boolean => {
     if (resolution.kind === "constant" || resolution.kind === "module") return true;
+    // A binding behind a choice: each option, where the importer takes it.
+    if (resolution.kind === "chosen") return decidable(resolution.site) && resolution.branches.every(decidedBy);
     const reading =
       resolution.kind === "root"
         ? rootReadingOf(resolution.module, resolution.read)

@@ -39,6 +39,8 @@ import {
   moduleOf,
   type ConsumerExpansion,
   type ConsumerLift,
+  type HeldReport,
+  type HeldTargets,
 } from "./template-consumer-expansion.js";
 import { holdsTemplateConstructs } from "./template-definition-check.js";
 import type { AnalysisDiagnostic } from "./types.js";
@@ -58,6 +60,10 @@ export interface TemplateConsumers {
   readonly refused: readonly { readonly holder: ResourceManifest; readonly path: string }[];
   /** The refusals whose value is chained to an input no configuration decides. */
   readonly open: ReadonlySet<AnalysisDiagnostic>;
+  /** LIFTED: every report, each where it holds relative to its consumer. */
+  readonly held: readonly HeldReport[];
+  /** LIFTED: every expansion whose `targets:` are judged. */
+  readonly targets: readonly HeldTargets[];
   /** What `holder` — a consumer, or a view a body entry of one makes — gives
    *  each expression `runner`'s body reads, read as the expansion reads it. */
   bindingOf(holder: ResourceManifest, runner: ResourceDefinition): ViewBinding;
@@ -82,6 +88,8 @@ export interface TemplateConsumerInputs {
   readonly judgesTargets?: (runner: ResourceDefinition) => boolean;
   /** The modules whose consumers are expanded (default: `rootModules`). */
   readonly consumerModules?: ReadonlySet<string>;
+  /** Only these consumers are expanded (default: every one of `manifests`). */
+  readonly only?: ReadonlySet<ResourceManifest>;
   /** LIFTED: each consumer expanded over every configuration at once — its
    *  values the union's, every choice inside them an option node. */
   readonly lift?: ConsumerLift;
@@ -144,7 +152,7 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
   });
 
   for (const consumer of manifests) {
-    if (!isConsumer(consumer, consumerModules)) continue;
+    if (!isConsumer(consumer, consumerModules) || (inputs.only && !inputs.only.has(consumer))) continue;
     const definition = definitionInScope<ResourceDefinition>(
       registry,
       consumer.kind,
@@ -181,6 +189,8 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
     reads: expander.records.reads,
     refused: expander.records.refused,
     open: expander.records.open,
+    held: expander.records.held,
+    targets: expander.records.targets,
     bindingOf: (holder, runner) => expander.binding(holder, runner),
   };
 }

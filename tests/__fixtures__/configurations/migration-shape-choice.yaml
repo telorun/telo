@@ -1,0 +1,32 @@
+# A library's migrations against named shapes a choice decides: a rule's `match`
+# overlaps only the open class of `Link`, and `Gone` is declared only where the
+# choice takes it.
+kind: Telo.Library
+metadata: { name: MigrationShapeChoice }
+variables: { flag1: { type: boolean, default: false } }
+migrations:
+  LINK_HREF_MOVED:
+    reason: A link names its destination as `to`.
+    rules:
+      - rewrite: Self.Link
+        match: { type: object, required: [href] }
+        move: { /href: /to }
+  GONE_URL_MOVED:
+    reason: A gone entry names its destination as `to`.
+    rules:
+      - rewrite: Self.Gone
+        match: { type: object, required: [url] }
+        move: { /url: /to }
+---
+kind: Telo.JsonSchema
+metadata: { name: Link }
+schema: !if
+  if: !cel "variables.flag1"
+  then: { type: object, required: [to], properties: { to: { type: string } } }
+  else: { type: object, required: [to], additionalProperties: false, properties: { to: { type: string } } }
+--- !if
+metadata: { name: Gone }
+if: !cel "variables.flag1"
+then:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [to], additionalProperties: false, properties: { to: { type: string } } }

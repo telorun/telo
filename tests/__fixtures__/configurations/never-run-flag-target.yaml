@@ -1,0 +1,25 @@
+# A job started only where a choice puts it in `targets:`: a read of its
+# observed state is refused where nothing starts it.
+kind: Telo.Application
+metadata: { name: NeverRunFlagTarget }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets:
+  - !ref reader
+  - !if
+    if: !cel "variables.flag1"
+    then: !ref job
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Self.Job
+metadata: { name: job }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !cel "resources.job.status.done"

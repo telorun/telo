@@ -1,0 +1,39 @@
+# A library exporting a runner whose start slot holds a target starting its
+# job: whoever imports it may start either, so its own check refuses nothing.
+kind: Telo.Library
+metadata: { name: NeverRunRunnerJobs }
+variables: { flag1: { type: boolean, default: false } }
+exports: { kinds: [Job, Runner], resources: [job, stack, runner] }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Telo.Definition
+metadata: { name: Runner }
+capability: Telo.Service
+schema:
+  type: object
+  properties: { start: { x-telo-ref: { kind: [Telo.Runnable, Telo.Service], use: call } } }
+---
+kind: Self.Job
+metadata: { name: job }
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref job]
+---
+kind: Self.Runner
+metadata: { name: runner }
+start: !ref stack
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !if
+      if: !cel "variables.flag1"
+      then: !cel "resources.job.status.done"
+      else: false

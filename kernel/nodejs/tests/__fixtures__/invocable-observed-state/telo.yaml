@@ -40,11 +40,17 @@ kind: Telo.Value
 metadata: { name: silentSnapshots }
 value: !cel "resources.silent.snapshots"
 ---
-# The control edges that let each invocable report: never run by the tests,
-# which invoke the resources themselves.
-kind: Telo.Sequence
+# The control edges that let each invocable report: an invocable's calls,
+# never made by the tests, which invoke the resources themselves.
+kind: Telo.Definition
+metadata: { name: Caller }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./nodejs/invocable.mjs#caller]
+schema:
+  type: object
+  properties:
+    calls: { type: array, items: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+---
+kind: Self.Caller
 metadata: { name: edges }
-steps:
-  - { name: tally, invoke: !ref tally }
-  - { name: untouched, invoke: !ref untouched }
-  - { name: silent, invoke: !ref silent }
+calls: [!ref tally, !ref untouched, !ref silent]

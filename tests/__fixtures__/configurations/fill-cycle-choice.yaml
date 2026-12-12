@@ -1,0 +1,48 @@
+# Two entries of a list fill a record's members and read each other's: the
+# second reads the first's member only where a choice picks it, which is the one
+# configuration where no entry can be entered first.
+kind: Telo.Application
+metadata: { name: FillCycleChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.CelEnvironment
+metadata: { name: Painter }
+---
+kind: Telo.Definition
+metadata: { name: Form }
+capability: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    model: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    fields:
+      type: array
+      x-telo-context:
+        type: object
+        properties:
+          values: { x-telo-context-from-root: model, x-telo-context-eval: delegated, x-telo-context-item-fills: ["/property"] }
+      items:
+        type: object
+        additionalProperties: false
+        properties:
+          property: { type: string }
+          at: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Record }
+schema:
+  type: object
+  properties: { title: { type: string }, sheet: { type: string }, note: { type: string } }
+---
+kind: Self.Form
+metadata: { name: form }
+model: !ref Record
+fields:
+  - property: sheet
+    at: !cel "values.title"
+  - !if
+    if: !cel "variables.flag1"
+    then: { property: title, at: !cel "values.sheet" }
+    else: { property: title, at: !cel "values.note" }

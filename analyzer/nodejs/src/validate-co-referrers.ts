@@ -2,6 +2,9 @@ import type { ResourceManifest } from "@telorun/sdk";
 import type { CallGraph, ResourceGraphNode } from "./call-graph.js";
 import { coReferrerScopedMessage, registeredCoReferrerCalls, scopedCoReferrerCalls } from "./co-referrers.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
+import type { AliasResolver } from "./alias-resolver.js";
+import { canonicalKindOf } from "./co-referrer-slot.js";
+import { moduleAliasScope } from "./module-alias-scope.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { writtenPlaceOf } from "./diagnostic-identity.js";
 import { importAnchoredDiagnostic, type ImportReach } from "./reaching-import.js";
@@ -19,7 +22,9 @@ export const CO_REFERRER_SCOPED = "CO_REFERRER_SCOPED";
  * scoped `Telo.Import` reaches whose target lives in an instance that outlives
  * it (the application's, a `shared` library's, an enclosing scope's). Reported
  * at the member for the entry's own modules, and at the import reaching a
- * dependency's — an `imports:` entry, or the scoped `Telo.Import` itself.
+ * dependency's — an `imports:` entry, or the scoped `Telo.Import` itself. Over
+ * every configuration it is the `scopedCoReferrers` pass
+ * (`co-referrer-findings.ts`).
  */
 export function coReferrerScopedDiagnostics(
   graph: CallGraph,
@@ -121,12 +126,30 @@ export function coReferrerScopedDiagnostics(
   return out;
 }
 
+/** The canonical kind of a declaration, resolved in its module's scope. */
+export function coReferrerKindIn(
+  defs: DefinitionRegistry,
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+  m: ResourceManifest,
+): string | undefined {
+  const kind = m.kind as string;
+  const canonical = defs.resolve(kind) ? kind : moduleAliasScope(m.metadata, aliases, aliasesByModule)?.resolveKind(kind);
+  const definition = canonical ? defs.resolve(canonical) : undefined;
+  return definition ? canonicalKindOf(definition) : undefined;
+}
+
 /** The reference at `path` of `manifest` as written (`Lib.Joined`). */
 export function shownReference(manifest: ResourceManifest, path: string): string | undefined {
   let value: unknown = manifest;
   for (const key of path.split(/[.[\]]/).filter((k) => k !== "")) {
     value = value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
   }
+  return shownReferenceValue(value);
+}
+
+/** A reference value as written (`Lib.Joined`). */
+export function shownReferenceValue(value: unknown): string | undefined {
   const sentinel = refSentinelTarget(value);
   if (sentinel) return sentinel.source;
   if (isResolvedReference(value)) {

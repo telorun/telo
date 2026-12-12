@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectFilePositions } from "../src/diagnostic-location.js";
+import { collectApplicationSources } from "../src/child-application.js";
 import { collectModuleDocuments, flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { Loader } from "../src/manifest-loader.js";
 import { frozenDocuments } from "./frozen-documents.js";
@@ -29,7 +30,7 @@ export async function loadFile(file: string) {
   const manifests = flattenForAnalyzer(graph);
   const moduleDocuments = collectModuleDocuments(graph);
   frozenDocuments([manifests, moduleDocuments]);
-  return { manifests, moduleDocuments, positions: collectFilePositions(graph) };
+  return { manifests, moduleDocuments, positions: collectFilePositions(graph), applicationSources: collectApplicationSources(graph) };
 }
 
 const TAG = /(?:^|:|-|---)\s*!(?:if|switch)\b/m;

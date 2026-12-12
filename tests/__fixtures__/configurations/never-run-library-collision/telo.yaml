@@ -1,0 +1,18 @@
+# A library declaring a job and a sequence starting it, both exported.
+kind: Telo.Library
+metadata: { name: NeverRunLibraryJobs }
+exports: { kinds: [Job], resources: [job, runJob] }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Self.Job
+metadata: { name: job }
+---
+kind: Telo.Sequence
+metadata: { name: runJob }
+steps:
+  - { name: run, invoke: !ref job }

@@ -26,7 +26,6 @@ import { ruleKindsProblems } from "./rule-kinds.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { CelCostBudget } from "@telorun/cel";
 import { MODULE_CALL_DISPATCH_KEY, type ModuleCallDispatch } from "@telorun/templating";
-import type { CallableFlags } from "./callable-flags.js";
 import {
   REFERRER_RULES_ANNOTATION,
   readRawReferrerRules,
@@ -59,7 +58,6 @@ import {
   RULE_BUDGET_EXHAUSTED,
   UNTAGGED_CONDITION,
   compileRuleCondition,
-  conditionCallRefusals,
   conditionRefused,
   conditionRefusals,
   exhaustedRuleBudget,
@@ -302,31 +300,6 @@ export function validateReferrerRuleDeclarations(
     }
   });
 
-  return issues;
-}
-
-/** The refusals a kind's referrer-rule conditions earn through the module calls
- *  they make — the resource-rule twin, see `resourceRuleCallIssues`. */
-export function referrerRuleCallIssues(
-  manifest: ResourceManifest,
-  moduleNames: ReadonlySet<string>,
-  flagsOf: (qualified: string) => CallableFlags | undefined,
-): ReferrerRuleIssue[] {
-  const raw = readRawReferrerRules((manifest as unknown as Record<string, unknown>).schema);
-  if (!Array.isArray(raw)) return [];
-  const issues: ReferrerRuleIssue[] = [];
-  raw.forEach((entry, index) => {
-    const condition = isObject(entry) ? celSourceOf(entry.condition) : undefined;
-    if (!condition) return;
-    for (const message of conditionCallRefusals(condition, moduleNames, flagsOf)) {
-      issues.push({
-        code: "REFERRER_RULE_INVALID",
-        manifest,
-        path: `schema.${REFERRER_RULES_ANNOTATION}[${index}].condition`,
-        message,
-      });
-    }
-  });
   return issues;
 }
 

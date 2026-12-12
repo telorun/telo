@@ -5124,8 +5124,13 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   `x-telo-eval: compile`. Read it where the call happens: a step's `inputs:`,
   an invoke-time field like `Http.Request`'s `url`, a route handler, or a
   `returns:` expression. The producing resource must also be started by
-  something — listed in a `targets:` or named by a step's `invoke:` — or the
-  read is rejected before the app boots. Cross-module reads
+  something — listed in a `targets:`, started by a service or runnable that is
+  itself started, or invoked, called or triggered by a handler, a mounted
+  router or another resource that is neither — or the read is rejected before
+  the app boots. It is the resource the read names that must be started:
+  starting another of the same name (a `with:` member, another library's) does
+  not count, and a service or runnable nothing starts (a `Telo.Target` among
+  them) starts nothing. Cross-module reads
   (`resources.<Alias>.<name>.status.<field>`, an imported library's exported
   instance) are checked the same way.
 - CALL FORM is part of a CEL function's signature and is NOT interchangeable.

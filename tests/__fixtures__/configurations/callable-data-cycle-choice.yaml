@@ -1,0 +1,39 @@
+# A native function's referent closes a reference cycle only where a choice
+# points the second resource back at the first.
+kind: Telo.Application
+metadata: { name: CallableDataCycleChoice, version: 1.0.0 }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.Definition
+metadata: { name: Late }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties:
+    greeting: { type: string, x-telo-eval: runtime }
+    next: { x-telo-ref: { kind: Self.Late, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Read }
+capability: Telo.Callable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { source: { x-telo-ref: { kind: Self.Late, use: dependency } } }
+---
+kind: Self.Late
+metadata: { name: first }
+next: !ref second
+---
+kind: Self.Late
+metadata: { name: second }
+next: !if { if: !cel "variables.flag1", then: !ref first, else: !ref third }
+---
+kind: Self.Late
+metadata: { name: third }
+greeting: hello
+---
+kind: Self.Read
+metadata: { name: read }
+source: !ref first

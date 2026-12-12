@@ -1,0 +1,6 @@
+units:
+  analyzer: Fixed
+body: "`CO_REFERRER_SCOPED` for a co-referrer of a library a scoped `Telo.Import`
+  written under a choice reaches is now reported at that import, worded by the holder
+  whose scope declares it, wherever that import is present — as each configuration's own
+  analysis reports it — rather than at the library's own file."

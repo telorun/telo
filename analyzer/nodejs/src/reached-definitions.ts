@@ -8,6 +8,7 @@
  *
  * Browser-safe.
  */
+import { isExpansionSentinel } from "@telorun/templating";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import { moduleScopedDefResolver } from "./alias-resolver.js";
@@ -37,6 +38,9 @@ export function reachedDefinitions(
   aliases: AliasResolver,
   aliasesByModule: Map<string, AliasResolver>,
   entryModules: ReadonlySet<string>,
+  /** The declarations of the libraries the entry loads: each runs the kinds it
+   *  names, whether or not the entry holds an instance of it. */
+  libraryDeclarations: readonly ResourceManifest[] = [],
 ): ReachedDefinitions {
   const isOwnModule = (m: { metadata?: unknown }) => {
     const module = (m.metadata as { module?: unknown } | undefined)?.module;
@@ -72,6 +76,11 @@ export function reachedDefinitions(
     for (const field of Object.values(value)) kindsIn(field, within);
   };
   for (const m of declarations) {
+    // A document a choice writes: every kind its branches name.
+    if (isExpansionSentinel(m)) {
+      if (isOwnModule(m)) kindsIn(m, m.metadata);
+      continue;
+    }
     if (typeof m.kind !== "string" || !isOwnModule(m) || isModuleKind(m.kind)) continue;
     if (m.kind === "Telo.Definition") {
       read.add(identityOf(m));
@@ -79,6 +88,10 @@ export function reachedDefinitions(
       continue;
     }
     if (isKindDocumentOrImport(m)) continue;
+    kindsIn(m, m.metadata);
+  }
+  for (const m of libraryDeclarations) {
+    if (typeof m.kind !== "string" || isModuleKind(m.kind) || m.kind === "Telo.Definition" || isKindDocumentOrImport(m)) continue;
     kindsIn(m, m.metadata);
   }
   for (let i = 0; i < queue.length; i++) {

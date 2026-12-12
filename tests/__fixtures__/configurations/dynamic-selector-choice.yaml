@@ -1,0 +1,31 @@
+# A slot whose `use` a case map chooses by a sibling field, written in CEL only
+# in one branch of a choice: the call graph cannot be read there alone.
+kind: Telo.Application
+metadata: { name: DynamicSelectorChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.Definition
+metadata: { name: Hold }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    shapeOnly: { type: boolean, default: false, x-telo-eval: compile }
+    next:
+      x-telo-ref:
+        kind: Self.Hold
+        use: { by: /shapeOnly, cases: { "false": dependency, "true": schema } }
+resources:
+  - { kind: Telo.Value, metadata: { name: body }, value: ok }
+invoke: !ref body
+---
+kind: Self.Hold
+metadata: { name: left }
+shapeOnly: !if
+  if: !cel "variables.flag1"
+  then: !cel "1 == 1"
+  else: false
+next: !ref right
+---
+kind: Self.Hold
+metadata: { name: right }

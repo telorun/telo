@@ -1,0 +1,23 @@
+# A root inline invoke step starts the application's job, beside a library
+# exporting a job of the same name nothing starts: a read of the first is
+# refused nowhere, a read of the library's where it is written. It writes no
+# choice: over the union, the root `targets:` reference to `job` beside the
+# library's `job` is reported unresolved, which one configuration's analysis is
+# not.
+kind: Telo.Application
+metadata: { name: NeverRunRootInvoke }
+imports: { X: ./never-run-boot-target }
+targets:
+  - { name: first, invoke: !ref job }
+  - !ref reader
+---
+kind: X.Job
+metadata: { name: job }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: own
+    value: !cel "resources.job.status.done"
+  - name: imported
+    value: !cel "resources.X.job.status.done"

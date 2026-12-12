@@ -571,14 +571,22 @@ describe("the per-site model's boundary", () => {
     expect(readers).toEqual([
       // The driver: one analysis, its configurations and the site solution.
       "analyzer.ts",
+      // The one boot walk, lifted over the union: each reach where it holds.
+      "boot-targets.ts",
       // Which boundary shapes a CEL key splits on, by where their classes hold.
       "boundary-split.ts",
+      // What a native function's data site holds, over every configuration: a
+      // pass carrying conditions.
+      "callable-data-findings.ts",
       // A lifted body's findings reported with their conditions, for a test.
       "cel-site-judgements.ts",
       // The site model and the witness loop.
       "cel-site-solve.ts",
       // The reading of choices, which produces each branch's condition.
       "choice-reading.ts",
+      // Co-referrers in a scope, in a scoped import's instance, or reached by
+      // no dispatch, over every configuration: passes carrying conditions.
+      "co-referrer-findings.ts",
       // The call graph over every configuration, each element under its
       // condition.
       "conditioned-call-graph.ts",
@@ -588,11 +596,17 @@ describe("the per-site model's boundary", () => {
       // Labels: the one cover.
       "configuration-dimensions.ts",
       "configuration-merge.ts",
+      // What a consumer's expansion of a template body refuses, over every
+      // configuration: a pass carrying conditions.
+      "consumer-expansion-findings.ts",
       // Init-order loops over every configuration: a pass carrying conditions.
       "cycle-findings.ts",
       // The document-level stages: the module documents' judged once per class
       // of the choices in the fields each reads, the kind documents' once.
       "document-findings.ts",
+      // Edges a selector written in CEL decides, over every configuration: a
+      // pass carrying conditions.
+      "dynamic-selector-findings.ts",
       // Eval-mode conflicts between a union's branches, held where reached.
       "eval-mode-branch-findings.ts",
       // A refused construct's consequences, as a cover holding where it does.
@@ -628,10 +642,16 @@ describe("the per-site model's boundary", () => {
       // The one function index: each callable's classes, each under its
       // condition, and a name's resolution conditioned in written order.
       "module-function-index.ts",
+      // The passes over a module's whole population of declarations: import aliases
+      // a kind's contexts shadow, and export entries naming nothing.
+      "module-population-findings.ts",
       // The one reader of named shapes: classes, reach and stand-ins.
       "named-shape-reader.ts",
       // The need table over every configuration: a pass carrying conditions.
       "need-table-findings.ts",
+      // Status reads nothing starts, over every configuration: a pass carrying
+      // conditions.
+      "observed-state-never-run-findings.ts",
       // A dependency's references to an optional input an import omits, held
       // in the library's own space and carried into the importer's.
       "omitted-input-references.ts",
@@ -641,6 +661,8 @@ describe("the per-site model's boundary", () => {
       "own-check-sites.ts",
       // The one placement: a view's place map moves a finding to its consumer.
       "placement.ts",
+      // The port checks over every configuration: passes carrying conditions.
+      "port-findings.ts",
       // Where a region of a declaration stands at a witness: what a relation
       // site's key is normalized in.
       "region-part.ts",
@@ -661,6 +683,9 @@ describe("the per-site model's boundary", () => {
       "scope-member-findings.ts",
       // The scoped imports a module writes, each with its presence.
       "scoped-import-index.ts",
+      // A second start of one instance over every configuration: a pass
+      // carrying conditions.
+      "target-duplicate-findings.ts",
       // Template body and forward checks over every configuration: passes
       // carrying conditions.
       "template-body-findings.ts",

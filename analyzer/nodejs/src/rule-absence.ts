@@ -41,6 +41,8 @@ export interface RuleAbsenceInputs {
   /** Where a resource of a kind declaring each tallied referrer rule holds. */
   readonly referrerSeen: ReadonlyMap<string, Condition>;
   readonly referrerSites: readonly ReferrerRuleSite[];
+  /** The referrer rules whose condition does not compile, each where it holds. */
+  readonly failures: readonly { readonly diagnostic: AnalysisDiagnostic; readonly condition: Condition }[];
   /** The order verdicts are decided in: where each is written. */
   readonly order: FindingOrder;
 }
@@ -51,6 +53,7 @@ export class RuleAbsence {
     private readonly space: ConditionSpace,
     private readonly resource: ReadonlyMap<string, { readonly report: RuleReport; readonly condition: Condition }>,
     private readonly referrer: readonly { readonly order: number; readonly report: AnalysisDiagnostic; readonly condition: Condition }[],
+    private readonly failures: readonly { readonly diagnostic: AnalysisDiagnostic; readonly condition: Condition }[] = [],
   ) {}
 
   /** Every unexercised rule, with where it holds unexercised. */
@@ -58,6 +61,7 @@ export class RuleAbsence {
     return [
       ...[...this.resource.values()].map((found) => ({ diagnostic: ruleReportDiagnostic(found.report), condition: found.condition })),
       ...this.referrer.map((found) => ({ diagnostic: found.report, condition: found.condition })),
+      ...this.failures,
     ];
   }
 
@@ -178,5 +182,5 @@ export function ruleAbsence(inputs: RuleAbsenceInputs): RuleAbsence {
     if (condition !== FALSE) referrer.push({ order: tracked.order, report: tracked.report, condition });
   }
   referrer.sort((a, b) => a.order - b.order);
-  return new RuleAbsence(space, resource, referrer);
+  return new RuleAbsence(space, resource, referrer, [...inputs.failures]);
 }

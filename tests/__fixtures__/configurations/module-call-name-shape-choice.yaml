@@ -1,0 +1,45 @@
+# A kind reaches a named shape whose content a choice decides, and that shape
+# reaches another only in one of its contents: the binding `Billing` stands in
+# the second, so it is in scope only where the choice takes that content. The
+# kind's own binding `Ledger` is in scope everywhere.
+kind: Telo.Application
+metadata: { name: ModuleCallNameShapeChoice }
+imports: { Billing: ../../../modules/run, Ledger: ../../../modules/run }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Inner }
+schema:
+  type: object
+  properties:
+    cell:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { Billing: { type: object } } }
+---
+!if
+metadata: { name: Row }
+if: !cel "variables.flag1"
+then:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { inner: { $ref: "telo://Self/Inner" } } }
+else:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { inner: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Table }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties:
+    shaped: { $ref: "telo://Self/Row" }
+    own:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { Ledger: { type: object } } }
+---
+kind: Self.Table
+metadata: { name: table }
+shaped: {}

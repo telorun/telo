@@ -833,10 +833,13 @@ export function expansionCovers(
       out.push({
         declarations,
         ...(holds.world === undefined ? {} : { world: holds.world }),
-        covers: (d) => {
+        covers: (d, finding) => {
           if (exempt(d)) return FALSE;
           const found = (d.data as { path?: unknown } | undefined)?.path;
-          return typeof found === "string" && prefixes.some((prefix) => isAtOrUnder(found, prefix)) ? where : FALSE;
+          if (typeof found !== "string" || !prefixes.some((prefix) => isAtOrUnder(found, prefix))) return FALSE;
+          // A finding standing beneath it in a dead branch's world shows its
+          // holder present there, whatever the configurations hold of it.
+          return finding.dead ? TRUE : where;
         },
       });
     const own = coverKey(holder.kind ?? expansionTagLabel(holder), meta?.name, meta?.source);

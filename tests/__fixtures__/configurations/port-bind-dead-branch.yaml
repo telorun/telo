@@ -1,0 +1,22 @@
+# Loopback binds a constant condition never takes: each is still checked, inside
+# the branch no configuration takes.
+kind: Telo.Application
+metadata: { name: BindDeadBranch, version: 0.0.0 }
+imports: { Acme: ../listen-address/acme }
+ports:
+  api: { env: PORT, protocol: acme, default: 8090 }
+  admin: { env: ADMIN_PORT, protocol: acme, default: 8091 }
+--- !if
+metadata: { name: server }
+if: !cel "module.version == '0.0.0'"
+then: { kind: Acme.Server, listen: { address: 0.0.0.0, port: !cel "ports.api" } }
+else: { kind: Acme.Server, listen: { address: 127.0.0.1, port: !cel "ports.api" } }
+---
+kind: Acme.Server
+metadata: { name: admin }
+listen:
+  address: !if
+    if: !cel "module.version == '0.0.0'"
+    then: 0.0.0.0
+    else: localhost
+  port: !cel "ports.admin"

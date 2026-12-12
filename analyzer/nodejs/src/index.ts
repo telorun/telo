@@ -376,12 +376,12 @@ export {
   applyReadingNode,
   buildObservedStateIndex,
   buildObservedStateResourcesSchema,
-  collectRunReachableNames,
   observedStateRead,
   reportsFromInit,
   startupObservedStateReads,
   validateObservedStateDeclarations,
 } from "./validate-observed-state.js";
+export { graphDeclarationOf, startedDeclarations, type StartedDeclarations } from "./started-declarations.js";
 export { bodyResourcesFor, templateBodyResourcesOf } from "./template-body-resources.js";
 export { importPathOf } from "./scoped-name-resolver.js";
 export type { TemplateBodyResources } from "./template-body-resources.js";

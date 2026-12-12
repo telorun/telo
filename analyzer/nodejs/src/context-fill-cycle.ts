@@ -21,7 +21,6 @@
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { accessChains, readSourcesOf } from "./cel-access-chains.js";
-import { nodeIdFor, type CallGraph } from "./call-graph.js";
 import { readFromReferrer } from "./context-from-referrer.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
 import { contextChainAt, extractContextsFromSchema } from "./validate-cel-context.js";
@@ -47,7 +46,8 @@ export function itemFillsValueProblem(value: unknown): string | undefined {
 
 /** What the pass needs from its host. */
 export interface FillCycleHost {
-  readonly graph: CallGraph;
+  /** The declarations `m` references, each with the place it does at. */
+  edgesFrom(m: ResourceManifest): readonly { readonly path: string; readonly to: ResourceManifest }[];
   readonly shapes: NamedShapeLookup;
   /** A resource's kind, resolved in its module's scope. */
   definitionOf(m: ResourceManifest): ResourceDefinition | undefined;
@@ -109,8 +109,22 @@ const valueAt = (root: unknown, pointer: string): unknown => {
   return node;
 };
 
-/** Every read forming a fill cycle in `owner`'s lists. */
-export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost): FillCycleFinding[] {
+/** The places of `owner`'s lists whose entries fill a binding's members. */
+export function fillCycleLists(owner: ResourceManifest, host: Pick<FillCycleHost, "shapes" | "definitionOf" | "schemaOf">): string[] {
+  const schema = host.schemaOf(host.definitionOf(owner));
+  if (!schema) return [];
+  const out = new Set<string>();
+  for (const region of extractContextsFromSchema(schema, host.shapes)) {
+    for (const declared of Object.values((region.schema.properties ?? {}) as Record<string, unknown>)) {
+      if (!readItemFills(declared)) continue;
+      for (const { path, value } of resolveScopeValues(owner as Record<string, any>, region.scope)) if (Array.isArray(value)) out.add(path);
+    }
+  }
+  return [...out];
+}
+
+/** Every read forming a fill cycle in `owner`'s list at `at`. */
+export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost, at: string): FillCycleFinding[] {
   const schema = host.schemaOf(host.definitionOf(owner));
   if (!schema) return [];
   const regions = extractContextsFromSchema(schema, host.shapes);
@@ -134,12 +148,7 @@ export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost):
     return owners;
   };
   const targetOf = (m: ResourceManifest, path: string): ResourceManifest | undefined => {
-    for (const edge of host.graph.edgesFrom(nodeIdFor(m))) {
-      if (edge.path !== path || edge.moduleCall || !edge.to) continue;
-      const node = host.graph.nodes.get(edge.to);
-      if (node?.type === "resource") return node.manifest;
-    }
-    return undefined;
+    return host.edgesFrom(m).find((edge) => edge.path === path)?.to;
   };
 
   for (const region of regions) {
@@ -147,7 +156,7 @@ export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost):
       const pointers = readItemFills(declared);
       if (!pointers) continue;
       for (const { path: listPath, value: list } of resolveScopeValues(owner as Record<string, any>, region.scope)) {
-        if (!Array.isArray(list)) continue;
+        if (!Array.isArray(list) || listPath !== at) continue;
         const fills: (string | undefined)[] = list.map((item, i) => {
           const declaration = targetOf(owner, `${listPath}[${i}]`) ?? item;
           for (const pointer of pointers) {
@@ -170,10 +179,10 @@ export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost):
             if (!carriers(read.root, holder)) continue;
             reads.push({ item, member: read.member, manifest: m, path: read.path, chain: read.text });
           }
-          for (const edge of host.graph.edgesFrom(nodeIdFor(m))) {
-            if (edge.moduleCall || !edge.to || (prefix !== "" && edge.path !== prefix && !edge.path.startsWith(`${prefix}.`) && !edge.path.startsWith(`${prefix}[`))) continue;
-            const node = host.graph.nodes.get(edge.to);
-            if (node?.type !== "resource" || seen.has(node.manifest)) continue;
+          for (const edge of host.edgesFrom(m)) {
+            if (prefix !== "" && edge.path !== prefix && !edge.path.startsWith(`${prefix}.`) && !edge.path.startsWith(`${prefix}[`)) continue;
+            if (seen.has(edge.to)) continue;
+            const node = { manifest: edge.to };
             // The names the referent's bindings forward: those in scope at the
             // slot that carry the origin's record.
             const forwarded = new Set(

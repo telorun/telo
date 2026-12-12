@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: ScopeInputsRunRefusesEmptyNamed }
+targets:
+  - !ref greet
+---
+kind: Telo.JsonSchema
+metadata: { name: Greeting }
+schema: { type: object, required: [greeting], properties: { greeting: { type: string } } }
+---
+# A contract named by `$ref` is resolved before `{}` is held to it.
+kind: Telo.Definition
+metadata: { name: Greeter }
+capability: Telo.Runnable
+inputType: { $ref: "telo://Self/Greeting" }
+schema: { type: object }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: main }
+    steps:
+      - { name: say, value: 1 }
+run: !ref main
+---
+kind: Self.Greeter
+metadata: { name: greet }

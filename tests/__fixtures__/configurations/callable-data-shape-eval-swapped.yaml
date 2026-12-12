@@ -1,0 +1,34 @@
+# A native function holds a resource whose expression a varying named shape
+# marks at creation where `variables.flag1` holds, and per call elsewhere: the
+# branches of `callable-data-shape-eval-choice.yaml` in the other order.
+kind: Telo.Application
+metadata: { name: CallableDataShapeEvalSwapped, version: 1.0.0 }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+!if
+metadata: { name: Greeting }
+if: !cel "variables.flag1"
+then: { kind: Telo.JsonSchema, schema: { type: object, properties: { greeting: { type: string, x-telo-eval: compile } } } }
+else: { kind: Telo.JsonSchema, schema: { type: object, properties: { greeting: { type: string, x-telo-eval: runtime } } } }
+---
+kind: Telo.Definition
+metadata: { name: Late }
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object, properties: { inner: { $ref: "telo://Self/Greeting" } } }
+---
+kind: Telo.Definition
+metadata: { name: Read }
+capability: Telo.Callable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { source: { x-telo-ref: { kind: Self.Late, use: dependency } } }
+---
+kind: Self.Late
+metadata: { name: late }
+inner: { greeting: !cel "'hello'" }
+---
+kind: Self.Read
+metadata: { name: read }
+source: !ref late

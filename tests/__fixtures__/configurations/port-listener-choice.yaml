@@ -1,0 +1,11 @@
+# The only server reading a port is declared where a choice takes it: the port
+# reaches no listen endpoint where the choice leaves the server out.
+kind: Telo.Application
+metadata: { name: ListenerChoice, version: 0.0.0 }
+imports: { Acme: ../listen-address/acme }
+variables: { flag1: { env: FLAG1, type: boolean, default: true } }
+ports: { api: { env: PORT, protocol: acme, default: 8090 } }
+--- !if
+metadata: { name: server }
+if: !cel "variables.flag1"
+then: { kind: Acme.Server, listen: { address: 0.0.0.0, port: !cel "ports.api" } }

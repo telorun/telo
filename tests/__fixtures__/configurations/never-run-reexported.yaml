@@ -1,0 +1,12 @@
+# A status read of a re-exported job only the library's target starts, which
+# the application does not boot: refused, naming that target.
+kind: Telo.Application
+metadata: { name: NeverRunReexportedRead }
+imports: { T: ./never-run-reexported }
+targets: [!ref reader]
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !cel "resources.T.job.status.done"

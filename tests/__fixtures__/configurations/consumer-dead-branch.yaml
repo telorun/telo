@@ -1,0 +1,23 @@
+# Consumers that repeat over a value no configuration decides only in a branch
+# no configuration takes: refused in no configuration.
+kind: Telo.Application
+metadata: { name: ConsumerDeadBranch, version: 1.0.0 }
+imports: { Lib: ./consumer-expansion }
+variables: { hooks: { env: HOOKS, type: object, default: {} } }
+--- !if
+metadata: { name: moded }
+if: !cel "module.version == '1.0.0'"
+then: { kind: Lib.Moded, mode: a, hooks: { first: {} } }
+else:
+  kind: Lib.Moded
+  mode: a
+  hooks: !cel "variables.hooks"
+---
+kind: Lib.Moded
+metadata: { name: valued }
+mode: a
+hooks:
+  !if
+  if: !cel "module.version == '1.0.0'"
+  then: { first: {} }
+  else: !cel "variables.hooks"

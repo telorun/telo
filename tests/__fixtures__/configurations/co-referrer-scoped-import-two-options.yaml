@@ -1,0 +1,17 @@
+# One scoped import whose two options reach two listening libraries: each
+# library's listener is refused only where the option importing it is taken.
+kind: Telo.Application
+metadata: { name: CoReferrerScopedImportTwoOptions }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Shared: ./co-referrer-scoped-import/shared }
+---
+kind: Telo.Sequence
+metadata: { name: first }
+with:
+  - !if
+    metadata: { name: Inner }
+    if: !cel "variables.flag1"
+    then: { kind: Telo.Import, source: ./co-referrer-scoped-import/listening }
+    else: { kind: Telo.Import, source: ./co-referrer-scoped-import/listening-other }
+steps:
+  - { name: noop, value: 1 }

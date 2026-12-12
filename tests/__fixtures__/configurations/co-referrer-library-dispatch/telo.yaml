@@ -1,0 +1,10 @@
+# Re-exports a topic it imports, and announces on it through a resource it
+# keeps to itself.
+kind: Telo.Library
+metadata: { name: LibraryDispatch }
+imports: { Co: ../../calls-co-referrers/kinds, Topics: ./topics }
+exports: { resources: [Topics.Joined] }
+---
+kind: Co.Announce
+metadata: { name: announce }
+topic: !ref Topics.Joined

@@ -1,0 +1,12 @@
+# One library imported twice, its consumer's mode bound to a different literal
+# by each import: the instance whose mode reaches the bad combination is refused
+# at its own import, the other is silent.
+kind: Telo.Application
+metadata: { name: ConsumerLibraryTwice }
+imports:
+  A:
+    source: ../check-run-agreement/template-init/moded-dependent
+    variables: { mode: a }
+  B:
+    source: ../check-run-agreement/template-init/moded-dependent
+    variables: { mode: b }

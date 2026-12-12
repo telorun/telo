@@ -1,0 +1,15 @@
+# The re-exported job read while the library's target that starts it is booted
+# only where variables.flag1 holds: refused where it is not, naming the target.
+kind: Telo.Application
+metadata: { name: NeverRunReexportedTarget }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { T: ./never-run-reexported }
+targets:
+  - !ref reader
+  - !if { if: !cel "variables.flag1", then: !ref T.stack }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !cel "resources.T.job.status.done"

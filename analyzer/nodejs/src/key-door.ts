@@ -83,12 +83,24 @@ export function holdsChoice(value: unknown): boolean {
   return (Array.isArray(value) ? value : Object.values(value)).some(holdsChoice);
 }
 
+/** Whether an instance declaration written with no choice holds a cut point
+ *  (`KeyParts.holdsCutPoint`): a choice its normalization writes. */
+export type CutPointHolder = (declaration: ConditionedDeclaration) => boolean;
+
+/** Whether `declaration` holds a choice its normalization writes: a cut point
+ *  of an instance declaration. A kind or module document is read whole by
+ *  every key, through the enumerations a door answers without a cover. */
+function holdsCut(declaration: ConditionedDeclaration, cuts: CutPointHolder | undefined): boolean {
+  return cuts !== undefined && isModuleInstanceDeclaration(declaration.manifest) && cuts(declaration);
+}
+
 /** The declarations of the union no configuration varies: declared in every
- *  configuration, with no choice inside. */
-export function invariantDeclarations(union: ConditionedExpansion): ReadonlySet<ConditionedDeclaration> {
+ *  configuration, with no choice inside — none written, and, read through
+ *  `cuts`, no cut point its normalization writes. */
+export function invariantDeclarations(union: ConditionedExpansion, cuts?: CutPointHolder): ReadonlySet<ConditionedDeclaration> {
   const out = new Set<ConditionedDeclaration>();
   for (const declaration of union.declarations) {
-    if (declaration.condition === TRUE && !holdsChoice(declaration.manifest)) out.add(declaration);
+    if (declaration.condition === TRUE && !holdsChoice(declaration.manifest) && !holdsCut(declaration, cuts)) out.add(declaration);
   }
   return out;
 }
@@ -105,13 +117,14 @@ export interface DoorCare {
 
 /**
  * The door's care over `care`, the configurations kept: a declaration or view
- * declared throughout them whose every choice takes one option throughout them
- * is invariant, one declared in none of them is out of view. Without `care`,
- * the whole space a branch no configuration takes is read in: a declaration is
- * invariant only where no choice is written in it, and none is out of view.
+ * declared throughout them whose every choice takes one option throughout them,
+ * and that holds no cut point `cuts` reads, is invariant, one declared in none
+ * of them is out of view. Without `care`, the whole space a branch no
+ * configuration takes is read in: a declaration is invariant only where no
+ * choice is written in it and no cut point held, and none is out of view.
  */
-export function doorCare(union: ConditionedExpansion, care?: Condition): DoorCare {
-  if (care === undefined) return { invariant: invariantDeclarations(union), outOfView: new Set() };
+export function doorCare(union: ConditionedExpansion, care?: Condition, cuts?: CutPointHolder): DoorCare {
+  if (care === undefined) return { invariant: invariantDeclarations(union, cuts), outOfView: new Set() };
   const { space } = union;
   const decided = (value: unknown): boolean => {
     if (isAlternatives(value)) {
@@ -125,7 +138,9 @@ export function doorCare(union: ConditionedExpansion, care?: Condition): DoorCar
   const outOfView = new Set<ConditionedDeclaration>();
   for (const declaration of [...union.declarations, ...union.views]) {
     if (space.and(declaration.condition, care) === FALSE) outOfView.add(declaration);
-    else if (space.implies(care, declaration.condition) && decided(declaration.manifest)) invariant.add(declaration);
+    else if (space.implies(care, declaration.condition) && decided(declaration.manifest) && !holdsCut(declaration, cuts)) {
+      invariant.add(declaration);
+    }
   }
   return { invariant, outOfView };
 }

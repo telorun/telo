@@ -92,13 +92,13 @@ import {
 } from "@telorun/templating";
 import { readReporterOf } from "./annotation-reads.js";
 import { celSiteName } from "./cel-site-name.js";
-import { observingKeyCosts, observingRelationParity, reportKeyCost } from "./cel-site-judgements.js";
+import { observingKeyCosts, observingRelationParity, reportKeyCost, startAnalysisStage } from "./cel-site-judgements.js";
 import { countNodes, regionExtent } from "./key-parts.js";
 import { STEP_GUARD_FIELDS, STEP_GUARDED_BRANCHES } from "./step-guards.js";
 import { parseCelSource } from "./cel-environment.js";
 import { stepNamesReadBy, stepRecordBodies, stepRecordNames } from "./cel-scope.js";
 import { contractReads } from "./invocation-contract.js";
-import { invariantDeclarations, narrowingAt } from "./key-door.js";
+import { invariantDeclarations, narrowingAt, type CutPointHolder } from "./key-door.js";
 import type { ChoiceReading } from "./choice-reading.js";
 import {
   isAlternatives,
@@ -157,7 +157,7 @@ import {
   type PairReading,
   type SubVerdictEntry,
 } from "./comparison-boundaries.js";
-import { mergedFill, projectedFill, readsNothing, relocatedFill, relocatedReading, type FillReading } from "./fill-reading.js";
+import { mergedFill, placeSegments, projectedFill, readsNothing, relocatedFill, relocatedReading, type FillReading } from "./fill-reading.js";
 import type { CompatJudgement, DeferredPair, PairSide } from "./schema-compat.js";
 import { READS_IDENTITY, type ReadKeys, type ReadPlace, type Referent, type ReferentPlace, type ReferentReads, type ReferrerReads } from "./read-place.js";
 import type { ScopeSite } from "./scope-address.js";
@@ -237,6 +237,10 @@ export interface KeyCoverage {
   readonly presence: boolean;
   /** Whether any declaration reports observed state, when the key holds it. */
   readonly observed?: boolean;
+  /** The named shapes a walk passes only on the way to the key's anchor, each
+   *  read as the class the key holds of it and never held as a declaration:
+   *  no request by name answers one. */
+  readonly ways?: ReadonlySet<string>;
 }
 
 /** One key to judge: the site, where the key is read, and what it covers. */
@@ -311,6 +315,11 @@ export interface OwnKeyRequest {
     readonly prefill?: BoundaryFill;
     /** Only the boundaries its filled value reaches are asked for. */
     readonly discover?: boolean;
+    /** Its read-set's door, by union keys: the value at `at` — absent where
+     *  the declaration writes nothing there — the way to it an address only,
+     *  each place `carved` standing as its marker; with the places `reads`
+     *  names beside it. Without it, its site's region. */
+    readonly door?: { readonly root?: Keys; readonly carved: readonly Keys[] };
   };
 }
 
@@ -462,6 +471,16 @@ export interface CelSiteSolveInput {
   readonly ownSchemas: OwnSiteSchemas;
   /** Judge one key of a declaration's own-check site in its own environment. */
   readonly judgeOwnKey: (request: OwnKeyRequest) => OwnVerdict;
+  /** Whether a sub-verdict's class, judged through the schema focused on its
+   *  position, reads anything at the inner boundary at `at` (projected keys,
+   *  standing as `carve`) beyond its presence (`fill-reading.ts`). */
+  readonly readsBeyondPresence: (request: {
+    readonly site: OwnSite;
+    readonly witness: World;
+    readonly focus: { readonly shape: string; readonly ref: string; readonly index: number; readonly at: Keys; readonly held: readonly string[] };
+    readonly at: Keys;
+    readonly carve: string;
+  }) => boolean;
   /** The relational groups judged per instance, at relation sites. */
   readonly relationGroups: readonly string[];
   /** The groups whose instances read the instances of their own group beneath
@@ -481,6 +500,9 @@ export interface CelSiteSolveInput {
    *  where each of its sides holds. An anchor at or beneath one holds on the
    *  side the witness takes. */
   readonly slotCutsAt: (declaration: ConditionedDeclaration, witness: World) => readonly { readonly keys: Keys; readonly sides: readonly Condition[] }[];
+  /** Whether a declaration written with no choice holds a cut point: one some
+   *  configuration varies, as the door's care reads it. */
+  readonly holdsCutPoint: CutPointHolder;
   /** What the instance of `group` anchored at `unionKeys` reads, read off its
    *  anchor region normalized at the witness with the places at `carved` (union
    *  keys) carved out — an internal error where the reader no longer reports
@@ -846,13 +868,13 @@ let nextReadsId = 0;
 /** A reader's identity, as a number. */
 const moduleOf = (m: ResourceManifest): unknown => (m.metadata as { module?: unknown } | undefined)?.module;
 
-/** The names of each module's instance declarations some configuration varies,
- *  by module, once per union. */
+/** The names of each module's instance declarations some configuration varies
+ *  — a cut point `cuts` reads among what varies — by module, once per union. */
 const varyingModuleNamesOf = new WeakMap<ConditionedExpansion, ReadonlyMap<unknown, ReadonlySet<string>>>();
-function varyingModuleNames(union: ConditionedExpansion): ReadonlyMap<unknown, ReadonlySet<string>> {
+function varyingModuleNames(union: ConditionedExpansion, cuts: CutPointHolder): ReadonlyMap<unknown, ReadonlySet<string>> {
   let known = varyingModuleNamesOf.get(union);
   if (!known) {
-    const invariant = invariantDeclarations(union);
+    const invariant = invariantDeclarations(union, cuts);
     const out = new Map<unknown, Set<string>>();
     for (const d of union.declarations) {
       const name = d.manifest.metadata?.name;
@@ -1189,6 +1211,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     readonly referrers?: Iterable<string>;
     readonly presence?: true;
     readonly observed?: boolean;
+    readonly ways?: Iterable<string>;
   }
 
   /** One class: its text, the configurations holding it, and what it covers. */
@@ -1898,7 +1921,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       }
       if ("coDeclaredOf" in next) {
         const module = moduleOf(next.coDeclaredOf.manifest);
-        for (const name of varyingModuleNames(union).get(module) ?? []) {
+        for (const name of varyingModuleNames(union, input.holdsCutPoint).get(module) ?? []) {
           for (const target of identify(name)) {
             if (target === next.coDeclaredOf || !once(target, `coDeclared ${readsIdOf(next.reads)}`)) continue;
             readIn(target, next.reads({ ...referentAt(target, wit), slots: [] }));
@@ -3049,6 +3072,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     const outcomes = new Set<string>();
     const parts = new Map<ConditionedDeclaration, Map<string, Keys>>();
     const referrers = new Set<string>();
+    const ways = new Set<string>();
     let presence = false;
     let observed: boolean | undefined;
     for (const read of classes) {
@@ -3070,6 +3094,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
         for (const keys of roots) held.set(textOf(keys), keys);
       }
       for (const n of covers.referrers ?? []) referrers.add(n);
+      for (const n of covers.ways ?? []) ways.add(n);
       if (covers.presence) presence = true;
       if (covers.observed !== undefined) observed = covers.observed;
     }
@@ -3082,6 +3107,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       referrers,
       presence,
       ...(observed !== undefined ? { observed } : {}),
+      ...(ways.size > 0 ? { ways } : {}),
     };
     return { text: textOf([...prefix, ...classes.map((c) => c.text)]), condition, coverage };
   };
@@ -3425,7 +3451,12 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
 
   /** What a key covers beyond its site's own region. */
   const coveredBy = (coverage: KeyCoverage): number =>
-    coverage.names.size + coverage.named.size + coverage.outcomes.size + coverage.parts.size + coverage.referrers.size;
+    coverage.names.size +
+    coverage.named.size +
+    coverage.outcomes.size +
+    coverage.parts.size +
+    coverage.referrers.size +
+    (coverage.ways?.size ?? 0);
 
   /** Report whether the site of a key about to be judged is absent at its
    *  witness — a template body's site never is — and which key it is. */
@@ -3584,6 +3615,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   const levels: UnionSite[][] = [];
   for (const site of sites) (levels[level(site, new Set())] ??= []).push(site);
 
+  const endCelSiteKeys = startAnalysisStage("celSiteKeys");
   for (const wave of levels) {
     if (!wave) continue;
     const pending: {
@@ -3649,6 +3681,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     }
     for (const { site, key, witness, coverage, region } of pending) judge(site, site.declaration, key, witness, coverage, region, site.unionKeys);
   }
+  endCelSiteKeys();
 
   // A template body's expressions, read once off its lifted reading
   // (`template-body-sites.ts`): each keyed over its definition's own
@@ -3696,6 +3729,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     classes.push(...site.unitClasses(witness, all ? "all" : [...names]));
     return keyOf([site.id, site.dead ? "dead" : "live"], site.dead ? universe : space.and(site.condition, universe), classes);
   };
+  const endBodySiteKeys = startAnalysisStage("bodySiteKeys");
   {
     for (const site of input.bodySites) {
       const declaration = holderOf.get(site.holder);
@@ -3754,6 +3788,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       }
     }
   }
+  endBodySiteKeys();
   /** A template body site read where a branch no configuration takes reads it:
    *  its whole-care key at that witness, shared by text with the site's other
    *  whole-care keys — the body decided at its definition's first values. */
@@ -3851,14 +3886,18 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   /** A site's region at the witness, its cut regions standing as markers: its
    *  content, the options taken in it, its expressions and its inline
    *  declarations. */
-  const regionOf = (site: OwnSite, wit: World) => {
+  const regionOf = (site: OwnSite, wit: World) => regionWalk(site.declaration, site.unionKeys, new Set(carvedIn(site, wit)), wit);
+  /** The region of `declaration` rooted at `unionKeys` at the witness, each
+   *  place at `carved` (union keys' text) beneath its root standing as a
+   *  marker: its content, where the options taken in it hold, its expressions,
+   *  its references and its inline declarations. */
+  const regionWalk = (declaration: ConditionedDeclaration, unionKeys: Keys, carved: ReadonlySet<string>, wit: World) => {
     const expressions: { engine: string; source: string }[] = [];
     const refs: { value: unknown; unionKeys: Keys }[] = [];
     const inlines: Record<string, any>[] = [];
     const dead: AlternativeOption[] = [];
-    const carved = new Set(carvedIn(site, wit));
     const walk = (value: unknown, keys: Keys): { value: unknown; taken: Condition } => {
-      if (keys.length > site.unionKeys.length && carved.has(JSON.stringify(keys))) return { value: CARVED_PLACE, taken: TRUE };
+      if (keys.length > unionKeys.length && carved.has(JSON.stringify(keys))) return { value: CARVED_PLACE, taken: TRUE };
       if (isAlternatives(value)) {
         for (const option of value.options) if (option.unreachable && option.present) dead.push(option);
         const option = optionAt(value, wit);
@@ -3891,7 +3930,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       if (keys.length > 0 && typeof out.kind === "string") inlines.push(out);
       return { value: out, taken };
     };
-    const projected = walk(unionNodeAt(site.declaration.manifest, site.unionKeys, wit), site.unionKeys);
+    const projected = walk(unionNodeAt(declaration.manifest, unionKeys, wit), unionKeys);
     return { ...projected, expressions, refs, inlines, dead };
   };
 
@@ -3913,6 +3952,10 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       readonly stops?: (id: string) => boolean;
       readonly beneath?: boolean;
       readonly lookup?: (id: string) => Record<string, any> | undefined;
+      /** Walked from `keys` alone, at `node` of the named shape `shape`'s
+       *  `document`, in the declaration beginning at `root`; no inline
+       *  declaration beneath a boundary is walked — its sub-verdict's. */
+      readonly start?: { readonly node: Record<string, any>; readonly document: Record<string, any>; readonly shape: string; readonly root: Keys };
     },
   ): { node: Record<string, any>; at: Keys; root: Keys; shape?: string }[] => {
     const out: { node: Record<string, any>; at: Keys; root: Keys; shape?: string }[] = [];
@@ -3922,6 +3965,8 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     // never followed.
     const shapeDocuments = new WeakMap<object, string>();
     const lookup = (id: string) => boundaries?.lookup?.(id) ?? input.shapeOf(id, wit);
+    /** The data places a boundary stands at, where nothing beneath is walked. */
+    const closed = new Set<string>();
     const visit = (node: unknown, at: Keys, root: Keys, document: Record<string, any>, seen: Set<object>): void => {
       if (!node || typeof node !== "object" || Array.isArray(node)) return;
       // A carved place is its own site's: nothing at or beneath it is read here.
@@ -3938,6 +3983,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
           (!boundaries.beneath || at.length >= keys.length) &&
           shapeDocuments.has(document) &&
           boundaries.stops(id);
+        if (boundary && boundaries?.start) closed.add(textOf(at));
         if (!boundary) {
           if (id !== undefined) {
             const shape = input.shapeNameOf(id);
@@ -3969,6 +4015,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
         // An inline declaration beneath a field is judged by its own kind.
         if (
           at.length > 0 &&
+          !closed.has(textOf(at)) &&
           child &&
           typeof child === "object" &&
           !Array.isArray(child) &&
@@ -4008,6 +4055,12 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
         }
       }
     };
+    const start = boundaries?.start;
+    if (start) {
+      shapeDocuments.set(start.document, start.shape);
+      visit(start.node, keys, start.root, start.document, new Set());
+      return out;
+    }
     const rootSchema = input.schemaOf(data as Record<string, any>, within);
     if (rootSchema) visit(rootSchema, [], [], rootSchema, new Set());
     return out;
@@ -4025,7 +4078,8 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
    * way, held as what the way reads in it — the nodes of its document met on
    * the way, each without the schemas beneath it — under every class of the
    * shape meeting the same ones: a reach edge through the shape, never its
-   * content. Covers the shape's name, so the door reads the class it holds.
+   * content. Covers the shape's name as a way, so the door reads the class it
+   * holds without holding its declaration.
    */
   const wayClass = (
     id: string,
@@ -4044,7 +4098,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       );
     const held = reader.classIn(instance, id, readAt(wit));
     const name = input.shapeNameOf(id);
-    const covers: Cover | undefined = name === undefined ? undefined : { names: new Set([name]), readers: new Map([[name, "shape" as WholeNameReader]]) };
+    const covers: Cover | undefined = name === undefined ? undefined : { ways: [name] };
     if (!held) {
       return {
         text: textOf(["way", id, null]),
@@ -4195,14 +4249,68 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
    *  branch `bodyDead` no value its definition can be given takes, where given. */
   const ownKeyAt = (site: OwnSite, wit: World, dead?: DeadBranch, phase: OwnPhase = "final", bodyDead?: BodyUnitDeadBranch) =>
     readingKeyOf(site.declaration.manifest, false, () => ownKeyIn(site, wit, dead, phase, bodyDead));
-  const ownKeyIn = (site: OwnSite, wit: World, dead: DeadBranch | undefined, phase: OwnPhase, bodyDead: BodyUnitDeadBranch | undefined) => {
-    const outcomeClasses = (declaration: ConditionedDeclaration, ref: { value: unknown; unionKeys: Keys }): ReadClass[] => {
-      const resolution = resolutionAt(declaration, ref.value, ref.unionKeys, wit);
-      return resolution ? [resolution.outcomeClass] : [];
-    };
-    const declaration = site.declaration;
+  /** What a reference written at `ref.unionKeys` of `declaration` resolves to:
+   *  its outcome, never the content of the declaration it names. */
+  const refOutcomeClasses = (declaration: ConditionedDeclaration, ref: { value: unknown; unionKeys: Keys }, wit: World): ReadClass[] => {
+    const resolution = resolutionAt(declaration, ref.value, ref.unionKeys, wit);
+    return resolution ? [resolution.outcomeClass] : [];
+  };
+  // The reads of a region: what a key's or a sub-verdict's region of a
+  // declaration reads beyond its own content.
+  /** The inputs the whole-value chains among `expressions`, written in
+   *  `declaration`, read: each held to its slot as its decided value. */
+  const inputReads = (declaration: ConditionedDeclaration, expressions: readonly { engine: string; source: string }[], wit: World): ReadClass[] => {
     const module = (declaration.manifest.metadata as { module?: string } | undefined)?.module;
     const importPath = (declaration.manifest.metadata as { importPath?: string[] } | undefined)?.importPath;
+    const classes: ReadClass[] = [];
+    for (const { engine, source } of expressions) {
+      for (const [head, second] of treeReads(engine, source, input.moduleNamesOf(declaration.manifest)).chains) {
+        if (head !== "variables" && head !== "secrets" && head !== "resources") continue;
+        const name = second === undefined || second === INDEX_SEGMENT ? undefined : second;
+        classes.push(inputClass(module, importPath, head, name, wit));
+        classes.push(...inputShapeClasses(declaration.manifest, module, head, name, wit));
+      }
+    }
+    return classes;
+  };
+  /** The places each annotation on `nodes`, met in `data` of `declaration`,
+   *  reads — each onto `readKeys` but a referrers read — and what each
+   *  resolves to: a reference one hop by its value and the outcome of every
+   *  reference there, a template body's reference to a sibling entry by the
+   *  body's lookup; a reference followed on, by the places its reader names. */
+  const annotationReads = (
+    declaration: ConditionedDeclaration,
+    data: unknown,
+    nodes: readonly { node: Record<string, any>; at: Keys; root: Keys }[],
+    wit: World,
+    readKeys: Keys[],
+  ): ReadClass[] => {
+    const classes: ReadClass[] = [];
+    for (const place of regionAnnotationPlaces(nodes, data, declaration.manifest)) {
+      if (place.kind !== "referrers") readKeys.push(place.keys);
+      if (place.kind !== "reference" || place.transitive) {
+        classes.push(...placeClasses(declaration, place, wit, { own: declaration, reads: readKeys }));
+        continue;
+      }
+      classes.push(...placeClasses(declaration, { kind: "value", keys: place.keys }, wit));
+      const at = placeByProjectedKeys(union, declaration, place.keys, wit);
+      if (!at.present) continue;
+      const read = regionWalk(declaration, at.unionKeys, new Set(), wit);
+      for (const ref of read.refs) {
+        // A template body's reference to a sibling entry reads that entry,
+        // a place of the definition.
+        const body = TEMPLATE_BODY_FIELDS.includes(String(place.keys[0])) ? bodyTargetOf(declaration, ref.value, wit) : undefined;
+        if (body) classes.push(body.found);
+        if (body?.keys) readKeys.push(body.keys);
+        if (body?.target.kind !== "sibling") classes.push(...refOutcomeClasses(declaration, ref, wit));
+      }
+    }
+    return classes;
+  };
+  const ownKeyIn = (site: OwnSite, wit: World, dead: DeadBranch | undefined, phase: OwnPhase, bodyDead: BodyUnitDeadBranch | undefined) => {
+    const outcomeClasses = (declaration: ConditionedDeclaration, ref: { value: unknown; unionKeys: Keys }): ReadClass[] =>
+      refOutcomeClasses(declaration, ref, wit);
+    const declaration = site.declaration;
     const region = regionOf(site, wit);
     const classes: ReadClass[] = [{ text: textOf(region.value), condition: region.taken }];
     // A varying slot's site: the reference where the slot holds, the value as
@@ -4250,14 +4358,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     // A slot's site reads the shape in force there, whoever's schema declares it.
     for (const node of site.slot?.nodes ?? []) namesIn(node, shapes, false);
     // An input a whole-value chain reads is held to its slot as its decided value.
-    for (const { engine, source } of region.expressions) {
-      for (const [head, second] of treeReads(engine, source, input.moduleNamesOf(declaration.manifest)).chains) {
-        if (head !== "variables" && head !== "secrets" && head !== "resources") continue;
-        const name = second === undefined || second === INDEX_SEGMENT ? undefined : second;
-        classes.push(inputClass(module, importPath, head, name, wit));
-        classes.push(...inputShapeClasses(declaration.manifest, module, head, name, wit));
-      }
-    }
+    classes.push(...inputReads(declaration, region.expressions, wit));
     // What every annotation in the region reads.
     const projected = project(declaration.manifest, wit).value as Record<string, unknown>;
     const keys = place.at;
@@ -4275,29 +4376,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       for (const { node } of nodes) {
         for (const [keyword, value] of Object.entries(node)) if (keyword.startsWith("x-telo-")) namesIn(value, shapes, false);
       }
-      // A reference an annotation reads is read for its own content and what
-      // it resolves to; a read crossing it reads what it names.
-      for (const place of regionAnnotationPlaces(nodes, projected, declaration.manifest)) {
-        if (place.kind !== "referrers") readKeys.push(place.keys);
-        // A reference an annotation reads one hop is judged by what it
-        // resolves to; one it follows on, by the places its reader names.
-        if (place.kind !== "reference" || place.transitive) {
-          classes.push(...placeClasses(declaration, place, wit, { own: declaration, reads: readKeys }));
-          continue;
-        }
-        classes.push(...placeClasses(declaration, { kind: "value", keys: place.keys }, wit));
-        const at = placeByProjectedKeys(union, declaration, place.keys, wit);
-        if (!at.present) continue;
-        const read = regionOf({ declaration, unionKeys: at.unionKeys, carved: new Set() } as unknown as OwnSite, wit);
-        for (const ref of read.refs) {
-          // A template body's reference to a sibling entry reads that entry,
-          // a place of the definition.
-          const body = TEMPLATE_BODY_FIELDS.includes(String(place.keys[0])) ? bodyTargetOf(declaration, ref.value, wit) : undefined;
-          if (body) classes.push(body.found);
-          if (body?.keys) readKeys.push(body.keys);
-          if (body?.target.kind !== "sibling") classes.push(...outcomeClasses(declaration, ref));
-        }
-      }
+      classes.push(...annotationReads(declaration, projected, nodes, wit, readKeys));
     }
     // A kind document or a named shape is checked against what it names: the
     // shapes it references, whole, and — a kind document's — what every
@@ -4343,7 +4422,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     classes.push(...scopeMembersClass(declaration, roots, wit));
     // Each schema carve the region meets, read by its decision summary.
     const domain = { region: textOf(region.value), domain: region.taken };
-    const carves = carveReadsAt(ownHost(site), boundaries, domain, wit, keyOf(keyText, site.condition, classes).coverage);
+    const carves = carveReadsAt(ownHost(site), boundaries, (boundary) => ownNode(site, boundary, domain, undefined), wit, keyOf(keyText, site.condition, classes).coverage);
     classes.push(...carves.classes);
     return {
       ...keyOf(keyText, site.condition, classes),
@@ -4553,8 +4632,9 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   // schema carve — a boundary beneath a keyword relating members, and every
   // boundary inside a carve's class — stands as the `schemaCarve` keyword
   // answering its sub-verdict's decision summary, which the judgement reading
-  // it splits on. One memo entry per (host, region, reference, position,
-  // class, decision of each carve the judgement reads), one validation each.
+  // it splits on. One memo entry per (host, node, class, decision of each carve
+  // the judgement reads, fill cells, and — an own check's — its read-set), one
+  // validation each.
   // The sub-verdicts are joined to the keys by one reach fixpoint over
   // (reference, position) nodes, an edge labelled by the class holding it and
   // — beneath a carve — by the holder's judgement reporting what the carve
@@ -4568,8 +4648,9 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     readonly ref: string;
     readonly id: string;
     readonly at: Keys;
-    /** What it lies beneath, and where that holds: an own check's region, or
-     *  a relation comparison's ordinal and the value at its position. */
+    /** What it lies beneath, and where that holds: an own check's prefill
+     *  under its site (a template body's site's under its key's region too),
+     *  or a relation comparison's ordinal and the value at its position. */
     readonly region: string;
     readonly domain: Condition;
     /** A relation comparison's: the value as its holder prepared everything
@@ -4601,6 +4682,17 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     /** Each finding it reports phrased over its carves' texts. */
     readonly textReads: readonly CarveTextReading[];
   };
+  /** What one sub-verdict reads: its classes as one text, where they hold, the
+   *  coverage its door holds, and its door — the root at its position and the
+   *  places carved beneath it, by union keys — with the places beyond it its
+   *  reads hold (projected keys). */
+  type SubReadSet = {
+    readonly text: string;
+    readonly condition: Condition;
+    readonly coverage: KeyCoverage;
+    readonly door: { readonly root?: Keys; readonly carved: readonly Keys[] };
+    readonly reads: readonly Keys[];
+  };
   /** What a sub-verdict is judged for: an own-check site's schema or a
    *  relation site's comparisons. */
   type SubHost = {
@@ -4612,12 +4704,16 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     /** The boundaries a sub-verdict of `node` meets beneath it, at `witness`,
      *  its shape's class `own` held and `fills` written beneath it, each with
      *  what it reads of the boundary's fill where it reaches its stand-in. */
+    /** What a sub-verdict of `node` is judged on at `witness`, its shape's
+     *  class `own` held, where it is judged on a read-set of its own. */
+    readonly readSet?: (node: SubNode, witness: World, own: ShapeClass) => SubReadSet | undefined;
     readonly inner: (
       node: SubNode,
       witness: World,
       own: ShapeClass,
       coverage: KeyCoverage,
       fills: BoundaryFills,
+      set: SubReadSet | undefined,
     ) => readonly { readonly node: SubNode; readonly reading?: FillReading }[];
     /** One sub-verdict judged, `reads` the carves it reads beneath and `fills`
      *  the fills written beneath it. */
@@ -4630,6 +4726,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       key: string,
       textParts: number,
       fills: BoundaryFills,
+      set: SubReadSet | undefined,
     ) => Omit<SubResult, "condition" | "inner" | "summary"> & { readonly passed: readonly string[]; readonly summary?: SchemaCarveSummary };
     /** A deferred pair's comparison, its named sides as the classes `indices`
      *  names of the shapes `held` names. */
@@ -4781,7 +4878,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   const carveReadsAt = (
     host: SubHost,
     boundaries: readonly SchemaBoundary[],
-    domain: { readonly region: string; readonly domain: Condition },
+    nodeOf: (boundary: SchemaBoundary) => SubNode,
     wit: World,
     coverage: KeyCoverage,
   ): { classes: ReadClass[]; reads: OwnCarveRead[] } => {
@@ -4790,7 +4887,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     if (!input.namedShapes) return { classes, reads };
     for (const boundary of boundaries) {
       if (!boundary.carve) continue;
-      const read = carveClassAt(host, { kind: "carve", ref: boundary.ref, id: boundary.id, at: boundary.at, ...domain }, wit, coverage);
+      const read = carveClassAt(host, nodeOf(boundary), wit, coverage);
       classes.push(read.class);
       if (read.read) reads.push(read.read);
     }
@@ -4896,21 +4993,25 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     }
     // The boundaries beneath, found again with the fills of those it meets
     // written until the fills it meets are those it was given.
+    // What it reads, where it is judged on a read-set of its own: its door
+    // holds what that set covers.
+    const set = host.readSet?.(node, witness, own);
+    const door = set?.coverage ?? coverage;
     let fills: BoundaryFills = new Map();
     let fillClasses: ReadClass[] = [];
-    let found = host.inner(node, witness, own, coverage, fills);
+    let found = host.inner(node, witness, own, door, fills, set);
     for (let round = 0; ; round++) {
       const met = fillsAt(host, found, witness, coverage);
       if (textOf(met.classes.map((each) => each.text)) === textOf(fillClasses.map((each) => each.text))) break;
       if (round > found.length) throw new Error(`internal: the fills beneath ${host.what} do not settle.`);
       fills = met.fills;
       fillClasses = met.classes;
-      found = host.inner(node, witness, own, coverage, fills);
+      found = host.inner(node, witness, own, door, fills, set);
     }
     // Inside a carve's class every boundary is read by its summary.
     const inner = found.map(({ node: each }): SubNode => (node.kind === "carve" ? { ...each, kind: "carve" } : each));
-    let condition = fillClasses.reduce((held, each) => space.and(held, each.condition), own.condition);
-    const classes: string[] = fillClasses.map((each) => each.text);
+    let condition = fillClasses.reduce((held, each) => space.and(held, each.condition), space.and(own.condition, set?.condition ?? TRUE));
+    const classes: string[] = [...(set ? [set.text] : []), ...fillClasses.map((each) => each.text)];
     const reads: OwnCarveRead[] = [];
     let textParts = 0;
     for (const each of inner) {
@@ -4924,7 +5025,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     const memo = JSON.stringify([host.id, nodeText(node), own.index, classes]);
     const known = subVerdictMemo.get(memo);
     if (known) return known;
-    const verdict = host.judge(node, witness, own, coverage, reads, memo, textParts, fills);
+    const verdict = host.judge(node, witness, own, door, reads, memo, textParts, fills, set);
     const passed = new Set(verdict.passed);
     const result: SubResult = {
       condition,
@@ -5070,38 +5171,173 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     const at = pointerOfKeys(boundary.at);
     return verdict?.reached?.find((each) => each.carve === carve && each.at === at);
   };
-  /** The node an own check's `boundary` is beneath a region, with what its
-   *  holder filled there before reaching it. */
-  const ownNode = (boundary: SchemaBoundary, region: string, domain: Condition, reached: OwnReached | undefined): SubNode => {
+  /** Whether `site`'s sub-verdicts are judged on its key's door whole: a lifted
+   *  template body's, whose keys hold the definition whole. */
+  const ownDoorWhole = (site: OwnSite): boolean => site.unit !== undefined || site.units !== undefined;
+  /** The node an own check's `boundary` is beneath `site`: its kind, reference,
+   *  position and what its holder filled there before reaching it, under the
+   *  site — beneath a template body's site, under the region of the key
+   *  `holder` it lies beneath too, which its door holds whole. */
+  const ownNode = (
+    site: OwnSite,
+    boundary: SchemaBoundary,
+    holder: { readonly region: string; readonly domain: Condition },
+    reached: OwnReached | undefined,
+  ): SubNode => {
     const prefill = reached?.prefill ?? [];
+    const whole = ownDoorWhole(site);
+    const region = whole ? holder.region : "";
     return {
       kind: boundary.carve ? "carve" : "member",
       ref: boundary.ref,
       id: boundary.id,
       at: boundary.at,
       region: prefill.length > 0 ? textOf([region, fillText(prefill)]) : region,
-      domain,
+      domain: whole ? holder.domain : site.drawn === undefined ? site.condition : space.and(site.condition, site.drawn),
       ...(prefill.length > 0 ? { prefill } : {}),
     };
+  };
+  /** Each declaration projected whole at a key's witness, once: what a
+   *  sub-verdict's read-set is found in. */
+  const wholeProjections = new WeakMap<ConditionedDeclaration, Map<string, unknown>>();
+  const projectedWhole = (declaration: ConditionedDeclaration, wit: World): unknown => {
+    if (wit.forcing !== undefined || wit.bodyForcing !== undefined) return project(declaration.manifest, wit).value;
+    let byWitness = wholeProjections.get(declaration);
+    if (!byWitness) wholeProjections.set(declaration, (byWitness = new Map()));
+    const text = JSON.stringify(Object.keys(wit.assignment).sort().map((key) => [key, wit.assignment[key]]));
+    if (!byWitness.has(text)) byWitness.set(text, project(declaration.manifest, wit).value);
+    return byWitness.get(text);
+  };
+  /** Where the declaration holding the place `at` of `data`, written in
+   *  `within`, begins: the deepest inline declaration above it, else the root. */
+  const declarationRootOf = (data: unknown, at: Keys, within: ResourceManifest): Keys => {
+    for (let depth = at.length - 1; depth >= 2; depth--) {
+      const value = valueAt(data, at.slice(0, depth));
+      if (
+        value !== null &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        typeof (value as { kind?: unknown }).kind === "string" &&
+        (value as { kind: string }).kind !== "Telo.Definition" &&
+        input.schemaOf(value as Record<string, any>, within) !== undefined
+      ) {
+        return at.slice(0, depth);
+      }
+    }
+    return [];
   };
   const ownHosts = new WeakMap<OwnSite, SubHost>();
   const ownHost = (site: OwnSite): SubHost => {
     let host = ownHosts.get(site);
     if (host) return host;
-    const within = site.declaration.manifest;
-    /** The boundaries beneath each node, per class and fills written. */
+    const declaration = site.declaration;
+    const within = declaration.manifest;
+    /** The boundaries beneath each node, per class, read-set and fills written. */
     const discovered = new Map<string, readonly { node: SubNode; reading?: FillReading }[]>();
+    /** Whether the class a node holds reads anything beyond presence at an
+     *  inner boundary, by node, class and boundary. */
+    const beyondPresence = new Map<string, boolean>();
+    const focusOf = (node: SubNode, own: ShapeClass) => ({ shape: node.id, ref: node.ref, index: own.index, at: node.at, held: [node.id] });
+    // A sub-verdict is judged on its read-set: the value at its position — the
+    // way to it an address only — beneath each inner member-wise boundary only
+    // what its class reads there beyond presence, the places its class's
+    // annotations read, and the classes of what those and its references
+    // resolve to. A template body's site's is its key's door whole.
+    const readSet = (node: SubNode, witness: World, own: ShapeClass): SubReadSet | undefined =>
+      ownDoorWhole(site) ? undefined : readingKeyOf(within, false, () => readSetIn(node, witness, own));
+    const readSetIn = (node: SubNode, witness: World, own: ShapeClass): SubReadSet => {
+      const projected = projectedWhole(declaration, witness);
+      // The value as the validator holds it on reaching the boundary.
+      const handed = node.prefill ? withFill(projected, relocatedFill(node.prefill, node.at)) : projected;
+      const place = placeByProjectedKeys(union, declaration, node.at, witness);
+      const sitePlace = placeByUnionKeys(union, declaration, site.unionKeys, witness);
+      const target = resolveSchemaReference(node.ref, undefined, (id) => (id === node.id ? own.schema : undefined));
+      let condition = space.and(place.path, place.position);
+      // The sub-sites cut beneath the position, each where its slot holds — the
+      // position's content elsewhere.
+      const cut: { unionKeys: Keys; at: Keys }[] = [];
+      if (place.present) {
+        for (const text of site.carved) {
+          const unionKeys = JSON.parse(text) as Keys;
+          if (unionKeys.length <= place.unionKeys.length || !isAtOrAbove(place.unionKeys, unionKeys)) continue;
+          const when = site.carvedWhen?.get(text);
+          const holds = when === undefined || space.holds(when, witness.assignment);
+          if (when !== undefined) condition = space.and(condition, holds ? when : space.not(when));
+          if (!holds) continue;
+          const at = placeByUnionKeys(union, declaration, unionKeys, witness);
+          if (at.present) cut.push({ unionKeys, at: at.at });
+        }
+      }
+      const cutAt = cut.map((each) => each.at);
+      // What the class's annotations read, from the position down to its inner
+      // boundaries.
+      const readKeys: Keys[] = [];
+      const nodes =
+        target && valueAt(handed, node.at) !== undefined
+          ? nodesUnder(handed, node.at, within, new Set(), witness, cutAt, {
+              stops: (id) => id !== node.id && shapeVaries(id),
+              lookup: (id) => (id === node.id ? own.schema : undefined),
+              start: { node: target.node, document: target.document, shape: node.id, root: declarationRootOf(handed, node.at, within) },
+            })
+          : [];
+      const annotations = annotationReads(declaration, handed, nodes, witness, readKeys);
+      // A place a read reaches is held whole: no carve at, above or beneath it.
+      const held = (keys: Keys) => !readKeys.some((read) => isAtOrAbove(read, keys) || isAtOrAbove(keys, read));
+      const carved = cut.filter((each) => held(each.at));
+      // Beneath an inner member-wise boundary the class reads nothing but its
+      // presence, and nothing written there is prefilled or read: carved.
+      if (node.kind === "member" && target && place.present && sitePlace.present) {
+        for (const boundary of boundariesAt(handed, node.at, within, sitePlace.at, cutAt, witness, target, node.id)) {
+          if (boundary.carve || !held(boundary.at)) continue;
+          const beneath = boundary.at.slice(node.at.length);
+          if ((node.prefill ?? []).some((entry) => isAtOrAbove(beneath, placeSegments(entry.place)))) continue;
+          const at = placeByProjectedKeys(union, declaration, boundary.at, witness);
+          if (!at.present) continue;
+          const memo = textOf([node.id, node.ref, own.index, node.at, boundary.at, boundary.ref]);
+          let reads = beyondPresence.get(memo);
+          if (reads === undefined) {
+            reads = input.readsBeyondPresence({ site, witness, focus: focusOf(node, own), at: boundary.at, carve: carveIdOf(boundary) });
+            beyondPresence.set(memo, reads);
+          }
+          if (!reads) carved.push({ unionKeys: at.unionKeys, at: boundary.at });
+        }
+      }
+      const walk = place.present
+        ? regionWalk(declaration, place.unionKeys, new Set(carved.map((each) => JSON.stringify(each.unionKeys))), witness)
+        : undefined;
+      const classes: ReadClass[] = [
+        { text: textOf(["read-set", place.present ? place.unionKeys : null, walk?.value ?? null]), condition: space.and(condition, walk?.taken ?? TRUE) },
+        ...inputReads(declaration, walk?.expressions ?? [], witness),
+        ...annotations,
+      ];
+      for (const ref of walk?.refs ?? []) classes.push(...refOutcomeClasses(declaration, ref, witness));
+      const roots: Keys[] = place.present ? [place.unionKeys] : [];
+      for (const keys of readKeys) {
+        const at = placeByProjectedKeys(union, declaration, keys, witness);
+        if (at.present) roots.push(at.unionKeys);
+      }
+      classes.push(...scopeMembersClass(declaration, roots, witness));
+      const key = keyOf([], TRUE, classes);
+      return {
+        text: key.text,
+        condition: key.condition,
+        coverage: key.coverage,
+        door: { ...(place.present ? { root: place.unionKeys } : {}), carved: carved.map((each) => each.unionKeys) },
+        reads: readKeys,
+      };
+    };
     host = {
       id: `own\0${site.id}`,
       what: `own-check site ${site.id}`,
       within,
-      inner: (node, witness, own, coverage, fills) => {
-        const memo = JSON.stringify([nodeText(node), own.index, fillsText(fills)]);
+      readSet,
+      inner: (node, witness, own, coverage, fills, set) => {
+        const memo = JSON.stringify([nodeText(node), own.index, set?.text ?? null, fillsText(fills)]);
         const known = discovered.get(memo);
         if (known) return known;
-        const place = placeByUnionKeys(union, site.declaration, site.unionKeys, witness);
+        const place = placeByUnionKeys(union, declaration, site.unionKeys, witness);
         const carvedAt = carvedIn(site, witness)
-          .map((text) => placeByUnionKeys(union, site.declaration, JSON.parse(text) as Keys, witness))
+          .map((text) => placeByUnionKeys(union, declaration, JSON.parse(text) as Keys, witness))
           .filter((at) => at.present)
           .map((at) => at.at);
         const target = resolveSchemaReference(node.ref, undefined, (id) => (id === node.id ? own.schema : undefined));
@@ -5110,7 +5346,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
           return [];
         }
         // The value as the validator holds it on reaching the boundary.
-        const value = project(within, witness).value;
+        const value = projectedWhole(declaration, witness);
         const handed = node.prefill ? withFill(value, relocatedFill(node.prefill, node.at)) : value;
         const written = boundariesAt(handed, node.at, within, place.at, carvedAt, witness, target, node.id);
         // What the sub-verdict's filling walk fills and reaches, where it can
@@ -5124,16 +5360,13 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
                 witness,
                 coverage,
                 sites: siblingSites.get(site) ?? [site],
-                reads: [],
+                reads: set?.reads ?? [],
                 carves: [],
                 ...(fills.size > 0 ? { fills } : {}),
                 focus: {
-                  shape: node.id,
-                  ref: node.ref,
-                  index: own.index,
-                  at: node.at,
-                  held: [node.id],
+                  ...focusOf(node, own),
                   ...(node.prefill ? { prefill: node.prefill } : {}),
+                  ...(set ? { door: set.door } : {}),
                   discover: true,
                 },
               });
@@ -5142,29 +5375,26 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
           : written;
         const inner = boundaries.map((boundary) => {
           const reached = reachedOf(filled, boundary);
-          return { node: ownNode(boundary, node.region, node.domain, reached), ...(reached ? { reading: reached.reading } : {}) };
+          return { node: ownNode(site, boundary, node, reached), ...(reached ? { reading: reached.reading } : {}) };
         });
         discovered.set(memo, inner);
         return inner;
       },
-      judge: (node, witness, own, coverage, reads, key, textParts, fills) => {
+      judge: (node, witness, own, coverage, reads, key, textParts, fills, set) => {
         const verdict = input.judgeOwnKey({
           site,
           key,
           witness,
           coverage,
           sites: siblingSites.get(site) ?? [site],
-          reads: [],
+          reads: set?.reads ?? [],
           carves: reads,
           ...(fills.size > 0 ? { fills } : {}),
           focus: {
-            shape: node.id,
-            ref: node.ref,
-            index: own.index,
-            at: node.at,
-            held: [node.id],
+            ...focusOf(node, own),
             textParts,
             ...(node.prefill ? { prefill: node.prefill } : {}),
+            ...(set ? { door: set.door } : {}),
           },
         });
         return {
@@ -5191,7 +5421,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     const nodesOf = (key: OwnSolvedKey, found: OwnFound): { node: SubNode; passed: boolean }[] => {
       const passed = new Set(key.verdict.carves?.passed ?? []);
       return found.boundaries.map((boundary) => {
-        const node = ownNode(boundary, found.region, found.domain, reachedOf(key.verdict, boundary));
+        const node = ownNode(site, boundary, found, reachedOf(key.verdict, boundary));
         return { node, passed: !boundary.carve || passed.has(carvePlaceText(node)) };
       });
     };
@@ -5436,7 +5666,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       const written = new Set(found.boundaries.map(boundaryText));
       const nodes = boundaries.map((boundary) => {
         const reached = reachedOf(verdict, boundary);
-        return { node: ownNode(boundary, found.region, found.domain, reached), ...(reached ? { reading: reached.reading } : {}) };
+        return { node: ownNode(site, boundary, found, reached), ...(reached ? { reading: reached.reading } : {}) };
       });
       nodes.forEach(({ node }, at) => {
         // A carve its key read as written is read again where the walk filled
@@ -5537,6 +5767,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
 
   // A forward view's schema checks are its own sites', keyed on its regions;
   // the declaration it is built from holds none of them.
+  const endOwnChecks = startAnalysisStage("ownChecks");
   for (const declaration of [...union.declarations, ...union.views]) {
     const view = viewSites.has(declaration);
     const cutStarted = observingKeyCosts() ? performance.now() : undefined;
@@ -5595,6 +5826,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       if (!site.unit && !site.units) judgeSubVerdicts(site, pending);
     }
   }
+  endOwnChecks();
 
   // --- Relation sites ------------------------------------------------------
   // Each relational group's instances are found by a CENSUS by position: one
@@ -5711,6 +5943,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     const live = space.and(condition, universe);
     return live === FALSE ? undefined : World.key(space.firstAssignment(live)!);
   };
+  const endCensus = startAnalysisStage("census");
   if (input.relationGroups.length > 0) {
     for (const declaration of [...union.declarations, ...union.views]) {
       const identity = holderIdentity(declaration);
@@ -5841,6 +6074,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     if (!byGroup) censusOf.set(site.declaration, (byGroup = new Map()));
     byGroup.set(site.group, [...(byGroup.get(site.group) ?? []), site]);
   }
+  endCensus();
   /** The union paths of `site`'s own group's anchors nested beneath `root`,
    *  the outermost of each nest — never one holding the site's own anchor. */
   const nestedAnchors = (site: RelationSite, root: Keys): Keys[] => {
@@ -6606,6 +6840,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   const bodyRelationKeys: { site: RelationSite; definition: ResourceManifest; keys: OwnSolvedKey[] }[] = [];
   /** Where each relation key was judged. */
   const relationWitnesses = new WeakMap<OwnSolvedKey, World>();
+  const endRelationKeys = startAnalysisStage("relationKeys");
   for (const site of relationSites.values()) {
     const keys: OwnSolvedKey[] = [];
     ownSolved.set(site.id, keys);
@@ -6722,6 +6957,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     }
     judgeRelationSubVerdicts(site, pending);
   }
+  endRelationKeys();
   /** What a relation site holding at `witness` finds judged on its carved
    *  regions, and on the same regions whole. */
   const carveParityAt = (witness: World) => {

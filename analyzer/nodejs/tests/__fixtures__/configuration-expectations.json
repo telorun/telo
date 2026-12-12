@@ -1,5 +1,14 @@
 {
   "modules/crawl/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/callable-data/template-lifted/telo.yaml": [
+    {
+      "code": "CALLABLE_REFERENCE_NOT_DATA",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/callable-data/template-lifted/telo.yaml",
+      "path": "resources[1].then.target",
+      "message": "Telo.Definition/LateHeld: the Kinds.Peek (CallableDataKinds.Peek) entry 'peekLate': holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when self.peek is true)"
+    }
+  ],
   "tests/__fixtures__/check-run-agreement/clock-branch-condition.yaml": [
     {
       "code": "CEL_UNKNOWN_IDENTIFIER",
@@ -421,6 +430,20 @@
     }
   ],
   "tests/__fixtures__/check-run-agreement/template-init/both-lib/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/template-init/consumer/binding-choice.yaml": [
+    {
+      "code": "REPEAT_NUMERIC_KEY",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/template-init/consumer/binding-choice.yaml",
+      "path": "imports.Dep",
+      "message": "Imported library 'ConsumerLibraryBinding', reached through import 'Dep': Lib.Moded (ConsumerExpansionLib.Moded)/moded: '2024' is an integer-like key of a map the template of ConsumerExpansionLib.Moded repeats over. Such keys are ordered numerically, not as written, so the order the repeat emits in would not be the one written here. Give it a key that is not an integer. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/check-run-agreement/template-init/crossing-lib/telo.yaml": [],
   "tests/__fixtures__/check-run-agreement/template-init/lib/telo.yaml": [
     {
@@ -629,6 +652,8 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/application-need-child/telo.yaml": [],
+  "tests/__fixtures__/configurations/application-need-choice.yaml": [],
   "tests/__fixtures__/configurations/backends/telo.yaml": [],
   "tests/__fixtures__/configurations/binding-lib/telo.yaml": [
     {
@@ -788,6 +813,82 @@
       "message": "Run.Value/byClock: The condition of '!if' calls 'Self.afterEpoch', which re-evaluates per call (Self.afterEpoch → now()); a choice decided before boot must read the same value in every check."
     }
   ],
+  "tests/__fixtures__/configurations/callable-data-chain-choice.yaml": [
+    {
+      "code": "DEPENDENCY_CYCLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-chain-choice.yaml",
+      "path": "metadata.name",
+      "message": "Circular dependency detected:\n  Self.Late (CallableDataChainChoice.Late) \"first\"\n    → Self.Late (CallableDataChainChoice.Late) \"second\"\n    → Self.Late (CallableDataChainChoice.Late) \"first\""
+    },
+    {
+      "code": "CALLABLE_REFERENCE_NOT_DATA",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-chain-choice.yaml",
+      "path": "source",
+      "message": "Self.Read (CallableDataChainChoice.Read)/read: holds 'first' at 'source' as data, but 'second', which it reaches through 'first', holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "CALLABLE_REFERENCE_NOT_DATA",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-chain-choice.yaml",
+      "path": "source",
+      "message": "Self.Read (CallableDataChainChoice.Read)/read: holds 'first' at 'source' as data, but the references 'first' → 'second' → 'first' form a cycle, so its configuration would contain itself. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/callable-data-cycle-choice.yaml": [
+    {
+      "code": "DEPENDENCY_CYCLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-cycle-choice.yaml",
+      "path": "metadata.name",
+      "message": "Circular dependency detected:\n  Self.Late (CallableDataCycleChoice.Late) \"first\"\n    → Self.Late (CallableDataCycleChoice.Late) \"second\"\n    → Self.Late (CallableDataCycleChoice.Late) \"first\" (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "CALLABLE_REFERENCE_NOT_DATA",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-cycle-choice.yaml",
+      "path": "source",
+      "message": "Self.Read (CallableDataCycleChoice.Read)/read: holds 'first' at 'source' as data, but the references 'first' → 'second' → 'first' form a cycle, so its configuration would contain itself. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/callable-data-dead-branch.yaml": [
+    {
+      "code": "BRANCH_CASE_UNREACHABLE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/callable-data-dead-branch.yaml",
+      "path": "else",
+      "message": "!if/peek: The 'else:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+    },
+    {
+      "code": "CALLABLE_REFERENCE_NOT_DATA",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-dead-branch.yaml",
+      "path": "else.target",
+      "message": "Kinds.Peek (CallableDataKinds.Peek)/peek: holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (in a branch no configuration takes)",
+      "configurations": []
+    }
+  ],
   "tests/__fixtures__/configurations/callable-data-import-choice.yaml": [
     {
       "code": "CALLABLE_REFERENCE_NOT_DATA",
@@ -798,6 +899,62 @@
       "configurations": [
         {
           "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/callable-data-input-declaration-choice.yaml": [
+    {
+      "code": "CALLABLE_REFERENCE_NOT_DATA",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-input-declaration-choice.yaml",
+      "path": "imports.Input",
+      "message": "Imported library 'CallableDataInput', reached through import 'Input': Kinds.Peek (CallableDataKinds.Peek)/peekInput: holds 'source' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/callable-data-runtime-choice.yaml": [
+    {
+      "code": "CALLABLE_REFERENCE_NOT_DATA",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-runtime-choice.yaml",
+      "path": "target",
+      "message": "Kinds.Peek (CallableDataKinds.Peek)/peekLate: holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/callable-data-shape-eval-choice.yaml": [
+    {
+      "code": "CALLABLE_REFERENCE_NOT_DATA",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-shape-eval-choice.yaml",
+      "path": "source",
+      "message": "Self.Read (CallableDataShapeEvalChoice.Read)/read: holds 'late' at 'source' as data, but it holds `!cel` at 'inner.greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/callable-data-shape-eval-swapped.yaml": [
+    {
+      "code": "CALLABLE_REFERENCE_NOT_DATA",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/callable-data-shape-eval-swapped.yaml",
+      "path": "source",
+      "message": "Self.Read (CallableDataShapeEvalSwapped.Read)/read: holds 'late' at 'source' as data, but it holds `!cel` at 'inner.greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
         }
       ]
     }
@@ -909,6 +1066,133 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/co-referrer-library-dispatch.yaml": [],
+  "tests/__fixtures__/configurations/co-referrer-library-dispatch/telo.yaml": [],
+  "tests/__fixtures__/configurations/co-referrer-library-dispatch/topics/telo.yaml": [],
+  "tests/__fixtures__/configurations/co-referrer-scoped-choice.yaml": [
+    {
+      "code": "CO_REFERRER_SCOPED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/co-referrer-scoped-choice.yaml",
+      "path": "then.with[0].topic",
+      "message": "Co.Listener (CoKinds.Listener) 'captureJoined' names Joined at 'topic', which makes it a co-referrer that every dispatch through a 'callsCoReferrers' slot naming Joined calls, but it is declared in the `with:` scope of 'announceTest', so it exists only while that scope runs and no such dispatch can reach it; declare it at module scope. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/co-referrer-scoped-import-choice.yaml": [
+    {
+      "code": "CO_REFERRER_SCOPED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/co-referrer-scoped-import-choice.yaml",
+      "path": "then.with[0]",
+      "message": "Imported library 'CoReferrerScopedListening', reached through import 'Inner': Co.Listener (CoKinds.Listener) 'onShared' names Shared.Joined at 'topic', which makes it a co-referrer that every dispatch through a 'callsCoReferrers' slot naming Shared.Joined calls, but it is declared in the library imported as 'Inner' in the `with:` scope of 'first', which exists only while that scope runs, while Shared.Joined outlives it; declare the handler in a module that lives as long as Shared.Joined. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "CO_REFERRER_SCOPED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/co-referrer-scoped-import-choice.yaml",
+      "path": "then.with[0]",
+      "message": "Imported library 'CoReferrerScopedListening', reached through import 'Inner': Co.Listener (CoKinds.Listener) 'onShared' names Shared.Joined at 'topic', which makes it a co-referrer that every dispatch through a 'callsCoReferrers' slot naming Shared.Joined calls, but it is declared in the library imported as 'Inner' in the `with:` scope of 'second', which exists only while that scope runs, while Shared.Joined outlives it; declare the handler in a module that lives as long as Shared.Joined. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/co-referrer-scoped-import-item-choice.yaml": [
+    {
+      "code": "CO_REFERRER_SCOPED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/co-referrer-scoped-import-item-choice.yaml",
+      "path": "with[0].then",
+      "message": "Imported library 'CoReferrerScopedListening', reached through import 'Inner': Co.Listener (CoKinds.Listener) 'onShared' names Shared.Joined at 'topic', which makes it a co-referrer that every dispatch through a 'callsCoReferrers' slot naming Shared.Joined calls, but it is declared in the library imported as 'Inner' in the `with:` scope of 'first', which exists only while that scope runs, while Shared.Joined outlives it; declare the handler in a module that lives as long as Shared.Joined. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/co-referrer-scoped-import-two-options.yaml": [
+    {
+      "code": "CO_REFERRER_SCOPED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/co-referrer-scoped-import-two-options.yaml",
+      "path": "with[0].then",
+      "message": "Imported library 'CoReferrerScopedListening', reached through import 'Inner': Co.Listener (CoKinds.Listener) 'onShared' names Shared.Joined at 'topic', which makes it a co-referrer that every dispatch through a 'callsCoReferrers' slot naming Shared.Joined calls, but it is declared in the library imported as 'Inner' in the `with:` scope of 'first', which exists only while that scope runs, while Shared.Joined outlives it; declare the handler in a module that lives as long as Shared.Joined. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "CO_REFERRER_SCOPED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/co-referrer-scoped-import-two-options.yaml",
+      "path": "with[0].else",
+      "message": "Imported library 'CoReferrerScopedListeningOther', reached through import 'Inner': Co.Listener (CoKinds.Listener) 'onShared' names Shared.Joined at 'topic', which makes it a co-referrer that every dispatch through a 'callsCoReferrers' slot naming Shared.Joined calls, but it is declared in the library imported as 'Inner' in the `with:` scope of 'first', which exists only while that scope runs, while Shared.Joined outlives it; declare the handler in a module that lives as long as Shared.Joined. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/co-referrer-scoped-import/listening-other/telo.yaml": [],
+  "tests/__fixtures__/configurations/co-referrer-scoped-import/listening/telo.yaml": [],
+  "tests/__fixtures__/configurations/co-referrer-scoped-import/shared/telo.yaml": [],
+  "tests/__fixtures__/configurations/co-referrer-twin-choice.yaml": [
+    {
+      "code": "CO_REFERRER_UNREACHED",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/co-referrer-twin-choice.yaml",
+      "path": "topic",
+      "message": "Co.Listener (CoKinds.Listener) 'onJoined' names Topic.Joined at 'topic', but no dispatch through a 'callsCoReferrers' slot names that Topic.Joined in this application, so it is never called. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "CO_REFERRER_UNREACHED",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/co-referrer-twin-choice.yaml",
+      "path": "topic",
+      "message": "Co.Listener (CoKinds.Listener) 'onJoined' names Topic.Joined at 'topic', but no dispatch through a 'callsCoReferrers' slot names that Topic.Joined: the dispatch names another instance of it, because module 'TwinChoiceTopic' is imported more than once as isolated. Declare that library 'lifecycle: shared' so every import reaches one instance. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/co-referrer-twin-choice/telo.yaml": [],
+  "tests/__fixtures__/configurations/co-referrer-unreached-choice.yaml": [
+    {
+      "code": "CO_REFERRER_UNREACHED",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/co-referrer-unreached-choice.yaml",
+      "path": "topic",
+      "message": "Co.Listener (CoKinds.Listener) 'onJoined' names Joined at 'topic', but no dispatch through a 'callsCoReferrers' slot names that Joined in this application, so it is never called. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/completed-when-own-choice.yaml": [
     {
       "code": "X_TELO_REF_INVALID_COMPLETED_WHEN",
@@ -963,6 +1247,336 @@
       "file": "tests/__fixtures__/configurations/consumer-body-defect.yaml",
       "path": "",
       "message": "Lib.Pair (BodyDefect.Pair)/pair: `Lib.Pair` body entry `target`, field `limits`: /limits must match \"then\" schema"
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-dead-branch.yaml": [
+    {
+      "code": "DEPRECATED_KIND",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-dead-branch.yaml",
+      "path": "then",
+      "message": "!if/moded: `Lib.Moded (ConsumerExpansionLib.Moded)` body entry `labelled`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+    },
+    {
+      "code": "DEPRECATED_KIND",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-dead-branch.yaml",
+      "path": "then",
+      "message": "!if/moded: `Lib.Moded (ConsumerExpansionLib.Moded)` body entry `other`, field `kind`: Kind 'Run.Sequence' is deprecated: Identical to the kernel built-in Telo.Sequence, which needs no import. Use 'Telo.Sequence' instead."
+    },
+    {
+      "code": "BRANCH_CASE_UNREACHABLE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-dead-branch.yaml",
+      "path": "else",
+      "message": "!if/moded: The 'else:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+    },
+    {
+      "code": "REPEAT_COMPUTED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-dead-branch.yaml",
+      "path": "else.hooks",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/moded: the template of ConsumerExpansionLib.Moded repeats over this value, but it is computed, and no configuration decides it. A repeat's source is a collection written literally, so the analysis knows every element before boot; write the elements out here. (in a branch no configuration takes)",
+      "configurations": []
+    },
+    {
+      "code": "DEPRECATED_KIND",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-dead-branch.yaml",
+      "path": "",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/valued: `Lib.Moded` body entry `labelled`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+    },
+    {
+      "code": "DEPRECATED_KIND",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-dead-branch.yaml",
+      "path": "",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/valued: `Lib.Moded` body entry `other`, field `kind`: Kind 'Run.Sequence' is deprecated: Identical to the kernel built-in Telo.Sequence, which needs no import. Use 'Telo.Sequence' instead."
+    },
+    {
+      "code": "BRANCH_CASE_UNREACHABLE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-dead-branch.yaml",
+      "path": "hooks.else",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/valued: The 'else:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+    },
+    {
+      "code": "REPEAT_COMPUTED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-dead-branch.yaml",
+      "path": "hooks.else",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/valued: the template of ConsumerExpansionLib.Moded repeats over this value, but it is computed, and no configuration decides it. A repeat's source is a collection written literally, so the analysis knows every element before boot; write the elements out here. (in a branch no configuration takes)",
+      "configurations": []
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-expansion/telo.yaml": [
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-expansion/telo.yaml",
+      "path": "targets[0]",
+      "message": "Telo.Definition/Moded: 'targets[0]: !ref other' names no entry in 'resources:'. Available: labelled. (when self.mode is b)"
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-binding-chain.yaml": [
+    {
+      "code": "REPEAT_NUMERIC_KEY",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-binding-chain.yaml",
+      "path": "imports.Dep",
+      "message": "Imported library 'ConsumerLibraryBinding', reached through import 'Dep': Lib.Moded (ConsumerExpansionLib.Moded)/moded: '2024' is an integer-like key of a map the template of ConsumerExpansionLib.Moded repeats over. Such keys are ordered numerically, not as written, so the order the repeat emits in would not be the one written here. Give it a key that is not an integer. (when variables.extra is {\"2024\":{}})",
+      "configurations": [
+        {
+          "variables.extra": {
+            "2024": {}
+          }
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-binding-choice.yaml": [
+    {
+      "code": "REPEAT_NUMERIC_KEY",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-binding-choice.yaml",
+      "path": "imports.Dep",
+      "message": "Imported library 'ConsumerLibraryBinding', reached through import 'Dep': Lib.Moded (ConsumerExpansionLib.Moded)/moded: '2024' is an integer-like key of a map the template of ConsumerExpansionLib.Moded repeats over. Such keys are ordered numerically, not as written, so the order the repeat emits in would not be the one written here. Give it a key that is not an integer. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-binding/telo.yaml": [
+    {
+      "code": "REPEAT_COMPUTED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-binding/telo.yaml",
+      "path": "hooks",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/moded: the template of ConsumerExpansionLib.Moded repeats over this value, but it is computed, and no configuration decides it. A repeat's source is a collection written literally, so the analysis knows every element before boot; write the elements out here."
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-chain.yaml": [
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-chain.yaml",
+      "path": "imports.Dep",
+      "message": "Imported library 'TemplateInitModedDependent', reached through import 'Dep': Lib.Moded (TemplateInitModed.Moded)/moded: the template of TemplateInitModed.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: (none). (when variables.mode is b)",
+      "configurations": [
+        {
+          "variables.mode": "b"
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-open.yaml": [
+    {
+      "code": "BRANCH_UNDECIDABLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-open.yaml",
+      "path": "imports.Dep.variables.mode",
+      "message": "Import 'Dep' binds a value a choice of the library decides on before boot, but 'variables.mode' is not declared 'enum', 'const' or 'type: boolean', so its value is open. Bind it to a literal, or to an expression reading only inputs whose values are decided before boot (an 'enum', 'const' or boolean variable, a member an 'enum' argument binds, a presence test)."
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-scoped-choice.yaml": [
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-scoped-choice.yaml",
+      "path": "then.with[0]",
+      "message": "Imported library 'TemplateInitModedDependent', reached through import 'Dep': Lib.Moded (TemplateInitModed.Moded)/moded: the template of TemplateInitModed.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: (none). (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-scoped-dead.yaml": [
+    {
+      "code": "BRANCH_CASE_UNREACHABLE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-library-scoped-dead.yaml",
+      "path": "else",
+      "message": "!if/seq: The 'else:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+    },
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-scoped-dead.yaml",
+      "path": "else.with[0]",
+      "message": "Imported library 'TemplateInitModedDependent', reached through import 'Dep': Lib.Moded (TemplateInitModed.Moded)/moded: the template of TemplateInitModed.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: (none). (in a branch no configuration takes)",
+      "configurations": []
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-shared-scoped.yaml": [
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-shared-scoped.yaml",
+      "path": "with.then[0]",
+      "message": "Imported library 'ConsumerLibraryShared', reached through import 'S1': Lib.Moded (TemplateInitModed.Moded)/moded: the template of TemplateInitModed.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: (none). (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-shared-scoped.yaml",
+      "path": "with[0]",
+      "message": "Imported library 'ConsumerLibraryShared', reached through import 'S2': Lib.Moded (TemplateInitModed.Moded)/moded: the template of TemplateInitModed.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: (none). (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-shared/telo.yaml": [
+    {
+      "code": "DEPRECATED_KIND",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-library-shared/telo.yaml",
+      "path": "",
+      "message": "Lib.Moded (TemplateInitModed.Moded)/moded: `Lib.Moded` body entry `other`, field `kind`: Kind 'Run.Sequence' is deprecated: Identical to the kernel built-in Telo.Sequence, which needs no import. Use 'Telo.Sequence' instead. (when variables.mode is a)",
+      "configurations": [
+        {
+          "variables.mode": "a"
+        }
+      ]
+    },
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-shared/telo.yaml",
+      "path": "",
+      "message": "Lib.Moded (TemplateInitModed.Moded)/moded: the template of TemplateInitModed.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: (none). (when variables.mode is b)",
+      "configurations": [
+        {
+          "variables.mode": "b"
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-twice-chain.yaml": [
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-twice-chain.yaml",
+      "path": "imports.B",
+      "message": "Imported library 'TemplateInitModedDependent', reached through import 'B': Lib.Moded (TemplateInitModed.Moded)/moded: the template of TemplateInitModed.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: (none). (when variables.mode is b)",
+      "configurations": [
+        {
+          "variables.mode": "b"
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-library-twice.yaml": [
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-library-twice.yaml",
+      "path": "imports.B",
+      "message": "Imported library 'TemplateInitModedDependent', reached through import 'B': Lib.Moded (TemplateInitModed.Moded)/moded: the template of TemplateInitModed.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: (none)."
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-refusal-cover.yaml": [
+    {
+      "code": "REPEAT_COMPUTED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-refusal-cover.yaml",
+      "path": "hooks",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/plain: the template of ConsumerExpansionLib.Moded repeats over this value, but it is computed, and no configuration decides it. A repeat's source is a collection written literally, so the analysis knows every element before boot; write the elements out here."
+    },
+    {
+      "code": "DEPRECATED_KIND",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-refusal-cover.yaml",
+      "path": "",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/dead: `Lib.Moded` body entry `labelled`, field `kind`: Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
+    },
+    {
+      "code": "DEPRECATED_KIND",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-refusal-cover.yaml",
+      "path": "",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/dead: `Lib.Moded` body entry `other`, field `kind`: Kind 'Run.Sequence' is deprecated: Identical to the kernel built-in Telo.Sequence, which needs no import. Use 'Telo.Sequence' instead."
+    },
+    {
+      "code": "BRANCH_CASE_UNREACHABLE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/consumer-refusal-cover.yaml",
+      "path": "hooks.else",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/dead: The 'else:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+    },
+    {
+      "code": "REPEAT_COMPUTED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-refusal-cover.yaml",
+      "path": "hooks.else",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/dead: the template of ConsumerExpansionLib.Moded repeats over this value, but it is computed, and no configuration decides it. A repeat's source is a collection written literally, so the analysis knows every element before boot; write the elements out here. (in a branch no configuration takes)",
+      "configurations": []
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-repeat-computed-choice.yaml": [
+    {
+      "code": "REPEAT_COMPUTED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-repeat-computed-choice.yaml",
+      "path": "then.hooks",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/moded: the template of ConsumerExpansionLib.Moded repeats over this value, but it is computed, and no configuration decides it. A repeat's source is a collection written literally, so the analysis knows every element before boot; write the elements out here. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-targets-choice.yaml": [
+    {
+      "code": "TEMPLATE_TARGET_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-targets-choice.yaml",
+      "path": "",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/moded: the template of ConsumerExpansionLib.Moded, expanded for this instance: 'targets[0]: !ref other' names no entry in 'resources:'. Available: labelled. (when variables.flag1 is true and variables.flag2 is false)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.flag2": false
+        }
+      ]
+    },
+    {
+      "code": "REPEAT_COMPUTED",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-targets-choice.yaml",
+      "path": "labels.then",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/moded: the template of ConsumerExpansionLib.Moded repeats over this value, but it is computed, and no configuration decides it. A repeat's source is a collection written literally, so the analysis knows every element before boot; write the elements out here. (when variables.flag2 is true)",
+      "configurations": [
+        {
+          "variables.flag2": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/consumer-undecidable-choice.yaml": [
+    {
+      "code": "BRANCH_UNDECIDABLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/consumer-undecidable-choice.yaml",
+      "path": "mode.then",
+      "message": "Lib.Moded (ConsumerExpansionLib.Moded)/moded: a choice of the template of ConsumerExpansionLib.Moded is decided by this value when the instance is created, but it is computed, and no configuration decides it. Write a literal here, or a '!cel' reading only inputs whose values are decided before boot (an 'enum', 'const' or boolean variable, a member an 'enum' argument binds, a presence test). (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
     }
   ],
   "tests/__fixtures__/configurations/contract-inputs-form-choice.yaml": [
@@ -1459,6 +2073,20 @@
       "message": "Kind 'Run.Value' is deprecated: Identical to the kernel built-in Telo.Value, which needs no import. Use 'Telo.Value' instead."
     }
   ],
+  "tests/__fixtures__/configurations/dynamic-selector-choice.yaml": [
+    {
+      "code": "X_TELO_REF_DYNAMIC_SELECTOR",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/dynamic-selector-choice.yaml",
+      "path": "shapeOnly.then",
+      "message": "The mode selector at 'shapeOnly' is a CEL expression, so which 'use' holds for the reference at 'next' cannot be resolved statically. The selector must be a literal or take its schema default — a call graph known only at runtime is not statically analyzable. Write the mode as a literal, or split the wiring into one resource per mode. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/enum-backends.yaml": [],
   "tests/__fixtures__/configurations/eval-mode-branch-nested-shapes-choice.yaml": [
     {
@@ -1583,6 +2211,46 @@
       "file": "tests/__fixtures__/configurations/eval-mode-branch-under-eval-choice.yaml",
       "path": "schema.properties.v.oneOf[1].properties.x",
       "message": "Telo.JsonSchema 'S' declares a union at 'schema.properties.v' whose branches give 'x' two eval modes: oneOf[1] makes it evaluated at load (`x-telo-eval: compile`), and oneOf[0] makes it evaluated per call (`x-telo-eval: runtime`). Every branch is read at one path before a value picks one, so a property means the same in each: give it the same `x-telo-eval` in every branch declaring it, or another name where it means something else. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/export-resource-choice.yaml": [
+    {
+      "code": "EXPORT_RESOURCE_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/export-resource-choice.yaml",
+      "path": "exports.resources[0]",
+      "message": "Telo.Library/ExportResourceChoice: 'exports.resources: shown' names no resource declared in this library. Declared: other. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/fill-cycle-choice.yaml": [
+    {
+      "code": "CONTEXT_FILL_CYCLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/fill-cycle-choice.yaml",
+      "path": "fields[0].at",
+      "message": "Self.Form (FillCycleChoice.Form)/form: 'values.title' makes the entry filling 'sheet' depend on 'title', which the entry filling 'title' fills, so the entries of 'fields' depend on each other in a cycle (sheet → title → sheet) and none can be entered first. Read a member no entry of the cycle fills. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "CONTEXT_FILL_CYCLE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/fill-cycle-choice.yaml",
+      "path": "fields[1].then.at",
+      "message": "Self.Form (FillCycleChoice.Form)/form: 'values.sheet' makes the entry filling 'title' depend on 'sheet', which the entry filling 'sheet' fills, so the entries of 'fields' depend on each other in a cycle (sheet → title → sheet) and none can be entered first. Read a member no entry of the cycle fills. (when variables.flag1 is true)",
       "configurations": [
         {
           "variables.flag1": true
@@ -2315,6 +2983,97 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/migration-shape-choice.yaml": [
+    {
+      "code": "MIGRATION_MATCH_OVERLAPS_SCHEMA",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/migration-shape-choice.yaml",
+      "path": "migrations.LINK_HREF_MOVED.rules[0].match",
+      "message": "Telo.Library/MigrationShapeChoice: `match` also accepts the current schema of Self.Link: a value with `to` matches it, since it declares no `additionalProperties: false`, so it accepts `href`. Require a key the schema refuses, or pin a `const` / `enum` it refuses. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "MIGRATION_TYPE_UNKNOWN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/migration-shape-choice.yaml",
+      "path": "migrations.GONE_URL_MOVED.rules[0].rewrite",
+      "message": "Telo.Library/MigrationShapeChoice: `rewrite: Self.Gone` names no type MigrationShapeChoice declares. Name the current type that now holds the position, or, for a removed kind, give it a replacement with a rule writing `set: { kind: Self.<Kind> }` at its root. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/module-call-name-kinds-choice.yaml": [
+    {
+      "code": "IMPORT_ALIAS_SHADOWS_CONTEXT",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/module-call-name-kinds-choice.yaml",
+      "path": "metadata.name",
+      "message": "Import alias 'Billing' is also a CEL variable Self.Alpha puts in scope. A call written 'Billing.f(…)' resolves to the imported module, so the variable cannot be reached through one. Rename the alias. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "IMPORT_ALIAS_SHADOWS_CONTEXT",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/module-call-name-kinds-choice.yaml",
+      "path": "metadata.name",
+      "message": "Import alias 'Billing' is also a CEL variable Self.Beta puts in scope. A call written 'Billing.f(…)' resolves to the imported module, so the variable cannot be reached through one. Rename the alias. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/module-call-name-order.yaml": [
+    {
+      "code": "IMPORT_ALIAS_SHADOWS_CONTEXT",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/module-call-name-order.yaml",
+      "path": "metadata.name",
+      "message": "Import alias 'Billing' is also a CEL variable Self.Beta puts in scope. A call written 'Billing.f(…)' resolves to the imported module, so the variable cannot be reached through one. Rename the alias."
+    }
+  ],
+  "tests/__fixtures__/configurations/module-call-name-scoped-import.yaml": [
+    {
+      "code": "IMPORT_ALIAS_SHADOWS_CONTEXT",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/module-call-name-scoped-import.yaml",
+      "path": "metadata.name",
+      "message": "Import alias 'Billing' is also a CEL variable Self.Gate puts in scope. A call written 'Billing.f(…)' resolves to the imported module, so the variable cannot be reached through one. Rename the alias."
+    }
+  ],
+  "tests/__fixtures__/configurations/module-call-name-shape-choice.yaml": [
+    {
+      "code": "IMPORT_ALIAS_SHADOWS_CONTEXT",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/module-call-name-shape-choice.yaml",
+      "path": "metadata.name",
+      "message": "Import alias 'Billing' is also a CEL variable Self.Table puts in scope. A call written 'Billing.f(…)' resolves to the imported module, so the variable cannot be reached through one. Rename the alias. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "IMPORT_ALIAS_SHADOWS_CONTEXT",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/module-call-name-shape-choice.yaml",
+      "path": "metadata.name",
+      "message": "Import alias 'Ledger' is also a CEL variable Self.Table puts in scope. A call written 'Ledger.f(…)' resolves to the imported module, so the variable cannot be reached through one. Rename the alias."
+    }
+  ],
   "tests/__fixtures__/configurations/named-shape-alias-kind-choice-reversed.yaml": [
     {
       "code": "REFERENCE_KIND_MISMATCH",
@@ -2635,6 +3394,228 @@
       "message": "Telo.Value/other: 'metadata.xTeloOrigin' is written by the loader — the declaration an extracted inline resource was written in — and cannot be written in a manifest. Remove it."
     }
   ],
+  "tests/__fixtures__/configurations/never-run-boot-target.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-boot-target.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'Jobs.job' reports 'done' only while it is running, and nothing starts it. Add '!ref Jobs.job' to a targets: list, or invoke it from a step. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-boot-target/telo.yaml": [],
+  "tests/__fixtures__/configurations/never-run-flag-target.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-flag-target.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'job' reports 'done' only while it is running, and nothing starts it. Add '!ref job' to a targets: list, or invoke it from a step. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-guarded-target.yaml": [],
+  "tests/__fixtures__/configurations/never-run-library-collision.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-library-collision.yaml",
+      "path": "steps[0].value.then",
+      "message": "Telo.Sequence/reader: 'job' reports 'done' only while it is running, and nothing starts it; another resource named 'job' is started, but not the one this expression reads. Add '!ref job' to a targets: list, or invoke it from a step. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-library-collision/telo.yaml": [],
+  "tests/__fixtures__/configurations/never-run-library-export/telo.yaml": [],
+  "tests/__fixtures__/configurations/never-run-library-target/telo.yaml": [],
+  "tests/__fixtures__/configurations/never-run-member-collision.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-member-collision.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'job' reports 'done' only while it is running, and nothing starts it. Add '!ref job' to a targets: list, or invoke it from a step. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-member-collision.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'job' reports 'done' only while it is running, and nothing starts it; another resource named 'job' is started, but not the one this expression reads. Add '!ref job' to a targets: list, or invoke it from a step. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-mounted-handler.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-mounted-handler.yaml",
+      "path": "steps[1].value.then",
+      "message": "Telo.Sequence/reader: 'heard' reports 'done' only while it is running, and nothing starts it: 'listener' starts it, but nothing starts 'listener'. Add '!ref listener' to a targets: list. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-own-runner.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-own-runner.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'job' reports 'done' only while it is running, and nothing starts it: 'stack' starts it, but nothing starts 'stack'. Add '!ref stack' to a targets: list. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-own-target.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-own-target.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'job' reports 'done' only while it is running, and nothing starts it: 'stack' starts it, but nothing starts 'stack'. Add '!ref stack' to a targets: list. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-reexported-target.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-reexported-target.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'T.job' reports 'done' only while it is running, and nothing starts it: 'T.stack' starts it, but nothing starts 'T.stack'. Add '!ref T.stack' to a targets: list. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-reexported.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-reexported.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'T.job' reports 'done' only while it is running, and nothing starts it: 'T.stack' starts it, but nothing starts 'T.stack'. Add '!ref T.stack' to a targets: list."
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-reexported/jobs/telo.yaml": [],
+  "tests/__fixtures__/configurations/never-run-reexported/telo.yaml": [],
+  "tests/__fixtures__/configurations/never-run-root-invoke.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-root-invoke.yaml",
+      "path": "steps[1].value",
+      "message": "Telo.Sequence/reader: 'X.job' reports 'done' only while it is running, and nothing starts it; another resource named 'job' is started, but not the one this expression reads. Add '!ref X.job' to a targets: list, or invoke it from a step."
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-service-slot.yaml": [],
+  "tests/__fixtures__/configurations/never-run-step-target.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-step-target.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'job' reports 'done' only while it is running, and nothing starts it: 'stack' starts it, but nothing starts 'stack'. Add '!ref stack' to a targets: list. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-template-body-choice.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-template-body-choice.yaml",
+      "path": "resources[0].steps[0].value.then",
+      "message": "Telo.Definition/Wrapper: 'job' reports 'done' only while it is running, and nothing starts it. Add '!ref job' to a targets: list, or invoke it from a step. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-template-stack.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-template-stack.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'X.job' reports 'done' only while it is running, and nothing starts it. Add '!ref X.job' to a targets: list, or invoke it from a step. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-template-stack/telo.yaml": [],
+  "tests/__fixtures__/configurations/never-run-unbooted-runner.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-unbooted-runner.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'X.job' reports 'done' only while it is running, and nothing starts it: 'X.stack' starts it, but nothing starts 'X.stack'. Add '!ref X.stack' to a targets: list. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/never-run-unbooted-runner/telo.yaml": [],
+  "tests/__fixtures__/configurations/never-run-uninvoked-sequence.yaml": [
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/never-run-uninvoked-sequence.yaml",
+      "path": "steps[0].value.then",
+      "message": "Telo.Sequence/reader: 'job' reports 'done' only while it is running, and nothing starts it: 'runner' starts it, but nothing starts 'runner'. Add '!ref runner' to a targets: list. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/nullable-input.yaml": [
     {
       "code": "DEPRECATED_KIND",
@@ -2805,6 +3786,66 @@
         {
           "variables.flag1": true,
           "variables.flag2": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/port-bind-address-choice.yaml": [
+    {
+      "code": "PORT_LOOPBACK_BIND",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/port-bind-address-choice.yaml",
+      "path": "listen.address.then",
+      "message": "Acme.Server/server: 'listen' binds '127.0.0.1', a loopback address, but its port is ports.api, a network port: a runner exposing the port reaches nothing. Bind '0.0.0.0', or declare 'exposure: local' on ports.api when only this machine may connect. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/port-bind-dead-branch.yaml": [
+    {
+      "code": "BRANCH_CASE_UNREACHABLE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/port-bind-dead-branch.yaml",
+      "path": "else",
+      "message": "!if/server: The 'else:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+    },
+    {
+      "code": "PORT_LOOPBACK_BIND",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/port-bind-dead-branch.yaml",
+      "path": "else.listen.address",
+      "message": "Acme.Server/server: 'listen' binds '127.0.0.1', a loopback address, but its port is ports.api, a network port: a runner exposing the port reaches nothing. Bind '0.0.0.0', or declare 'exposure: local' on ports.api when only this machine may connect. (in a branch no configuration takes)",
+      "configurations": []
+    },
+    {
+      "code": "BRANCH_CASE_UNREACHABLE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/port-bind-dead-branch.yaml",
+      "path": "listen.address.else",
+      "message": "Acme.Server/admin: The 'else:' branch of '!if' is taken in no configuration — its condition is the same in every one. It is still checked."
+    },
+    {
+      "code": "PORT_LOOPBACK_BIND",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/port-bind-dead-branch.yaml",
+      "path": "listen.address.else",
+      "message": "Acme.Server/admin: 'listen' binds 'localhost', a loopback address, but its port is ports.admin, a network port: a runner exposing the port reaches nothing. Bind '0.0.0.0', or declare 'exposure: local' on ports.admin when only this machine may connect. (in a branch no configuration takes)",
+      "configurations": []
+    }
+  ],
+  "tests/__fixtures__/configurations/port-listener-choice.yaml": [
+    {
+      "code": "PORT_LISTENER_UNDECLARED",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/port-listener-choice.yaml",
+      "path": "ports.api",
+      "message": "Telo.Application/ListenerChoice: ports.api (PORT) reaches no listen endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child application's port. A socket held for it (the port supplied 0, or held by the host) has no server to claim it, so such a run is refused; feed ports.api to the server's listen endpoint, or supply a concrete port number. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
         }
       ]
     }
@@ -3028,6 +4069,46 @@
           "variables.flag1": false
         }
       ]
+    }
+  ],
+  "tests/__fixtures__/configurations/referrer-rule-uncompiled-choice.yaml": [
+    {
+      "code": "REFERRER_RULE_INVALID",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/referrer-rule-uncompiled-choice.yaml",
+      "path": "schema.x-telo-referrer-rules[0]",
+      "message": "Referrer rule 'READER_TABLE' on kind 'Self.Table' (ReferrerRuleUncompiledChoice.Table) failed to evaluate: the expression ends before it is complete. Guard an optional field with 'in' or '.?'. This is a defect in the rule, not in the manifest it ran against. Reported once for this rule, however many referrers it fails on. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "REFERRER_RULE_INVALID",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/referrer-rule-uncompiled-choice.yaml",
+      "path": "schema.x-telo-referrer-rules[0]",
+      "message": "Referrer rule 'READER_TABLE' on kind 'Self.WideTable' (ReferrerRuleUncompiledChoice.WideTable) failed to evaluate: the expression ends before it is complete. Guard an optional field with 'in' or '.?'. This is a defect in the rule, not in the manifest it ran against. Reported once for this rule, however many referrers it fails on. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "CEL_SYNTAX_ERROR",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/referrer-rule-uncompiled-choice.yaml",
+      "path": "schema.x-telo-referrer-rules[0].condition",
+      "message": "CEL syntax error: the expression ends before it is complete"
+    },
+    {
+      "code": "CEL_SYNTAX_ERROR",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/referrer-rule-uncompiled-choice.yaml",
+      "path": "schema.x-telo-referrer-rules[0].condition",
+      "message": "Rule condition: the expression ends before it is complete"
     }
   ],
   "tests/__fixtures__/configurations/refusal-non-uniform.yaml": [
@@ -3575,6 +4656,20 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/rule-call-onward-choice.yaml": [
+    {
+      "code": "RESOURCE_RULE_INVALID",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/rule-call-onward-choice.yaml",
+      "path": "schema.x-telo-resource-rules[0].condition",
+      "message": "Rule condition calls 'Self.isSized', which re-evaluates per call (Self.isSized → Self.probed → uuidv4()). A check whose verdict depends on when it ran is not a check. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/rule-callable-choice.yaml": [
     {
       "code": "RESOURCE_RULE_INVALID",
@@ -3635,6 +4730,20 @@
       "configurations": [
         {
           "variables.flag1": false
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/run-site-contract-choice.yaml": [
+    {
+      "code": "CONTRACT_INPUTS_AT_RUN_SITE",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/run-site-contract-choice.yaml",
+      "path": "job",
+      "message": "Self.Runner (RunSiteContractChoice.Runner)/runner: 'job' is wired at 'job', which starts it with `run()` — a dispatch whose inputs are its contract applied to `{}` — but its contract refuses `{}`: / is missing required property 'x'. Invoke it from a step instead, or let the contract accept an empty call. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
         }
       ]
     }
@@ -4589,6 +5698,25 @@
       ]
     }
   ],
+  "tests/__fixtures__/configurations/shape-sub-verdict-annotation.yaml": [],
+  "tests/__fixtures__/configurations/shape-sub-verdict-enum-above.yaml": [],
+  "tests/__fixtures__/configurations/shape-sub-verdict-pattern-member.yaml": [],
+  "tests/__fixtures__/configurations/shape-sub-verdict-read-class.yaml": [
+    {
+      "code": "DEPENDENT_SCHEMA_MISMATCH",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/shape-sub-verdict-read-class.yaml",
+      "path": "s.next.mode",
+      "message": "Self.Holder (ShapeSubVerdictReadClass.Holder)/holder: 's.next.mode' does not match the schema 'slowEngine' declares at '/modes': / must be equal to one of the allowed values (slow) (when variables.flag1 is true and variables.flag2 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.flag2": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/shape-sub-verdict-type-beside.yaml": [],
   "tests/__fixtures__/configurations/shape-way-slot-choice.yaml": [
     {
       "code": "REFERENCE_KIND_MISMATCH",
@@ -4996,6 +6124,194 @@
   ],
   "tests/__fixtures__/configurations/supervisor/telo.yaml": [],
   "tests/__fixtures__/configurations/supervisor/worker/telo.yaml": [],
+  "tests/__fixtures__/configurations/target-branch-starts.yaml": [
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-branch-starts.yaml",
+      "path": "targets[1]",
+      "message": "Telo.Application/TargetBranchStarts 'targets[1]' starts 'Jobs.first', which Telo.Target/stack 'targets[0]' already started through Telo.Target/stackA, Telo.Target/innerA; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "OBSERVED_STATE_NEVER_RUN",
+      "severity": 1,
+      "file": "tests/__fixtures__/configurations/target-branch-starts.yaml",
+      "path": "steps[0].value",
+      "message": "Telo.Sequence/reader: 'Jobs.second' reports 'done' only while it is running, and nothing starts it. Add '!ref Jobs.second' to a targets: list, or invoke it from a step. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/target-branch-starts/telo.yaml": [],
+  "tests/__fixtures__/configurations/target-choice-guarded-cases.yaml": [
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-choice-guarded-cases.yaml",
+      "path": "targets[1].cases.b",
+      "message": "Telo.Application/TargetChoiceGuardedCases 'targets[1].cases.b' starts 'job', which Telo.Target/t 'targets[0]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is true and variables.mode is b)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.mode": "b"
+        }
+      ]
+    },
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-choice-guarded-cases.yaml",
+      "path": "targets[2]",
+      "message": "Telo.Application/TargetChoiceGuardedCases 'targets[2]' starts 'job', which Telo.Application/TargetChoiceGuardedCases 'targets[1].cases.a' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.mode is a)",
+      "configurations": [
+        {
+          "variables.mode": "a"
+        }
+      ]
+    },
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-choice-guarded-cases.yaml",
+      "path": "targets[2]",
+      "message": "Telo.Application/TargetChoiceGuardedCases 'targets[2]' starts 'job', which Telo.Target/t 'targets[0]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is true and variables.mode is b)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.mode": "b"
+        }
+      ]
+    },
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-choice-guarded-cases.yaml",
+      "path": "targets[3].then",
+      "message": "Telo.Application/TargetChoiceGuardedCases 'targets[3].then' starts 'job2', which Telo.Target/t 'targets[0]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is true and variables.mode is c)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.mode": "c"
+        }
+      ]
+    },
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-choice-guarded-cases.yaml",
+      "path": "targets[3].then",
+      "message": "Telo.Application/TargetChoiceGuardedCases 'targets[3].then' starts 'job2', which Telo.Target/t 'targets[1]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is true and variables.mode is a or b)",
+      "configurations": [
+        {
+          "variables.flag1": true,
+          "variables.mode": "a"
+        },
+        {
+          "variables.flag1": true,
+          "variables.mode": "b"
+        }
+      ]
+    },
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-choice-guarded-cases.yaml",
+      "path": "targets[0].cases.b",
+      "message": "Telo.Target/t 'targets[0].cases.b' starts 'job', which Telo.Application/TargetChoiceGuardedCases 'targets[2]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is false and variables.mode is b)",
+      "configurations": [
+        {
+          "variables.flag1": false,
+          "variables.mode": "b"
+        }
+      ]
+    },
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-choice-guarded-cases.yaml",
+      "path": "targets[1]",
+      "message": "Telo.Target/t 'targets[1]' starts 'job2', which Telo.Target/t 'targets[0].cases.c' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.mode is c)",
+      "configurations": [
+        {
+          "variables.mode": "c"
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/target-duplicate-choice.yaml": [
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-duplicate-choice.yaml",
+      "path": "targets[1].then",
+      "message": "Telo.Application/TargetDuplicateChoice 'targets[1].then' starts 'job', which Telo.Application/TargetDuplicateChoice 'targets[0]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/target-duplicate-first-present.yaml": [
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-duplicate-first-present.yaml",
+      "path": "targets[2]",
+      "message": "Telo.Application/TargetDuplicateFirstPresent 'targets[2]' starts 'job', which Telo.Target/first 'targets[0]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    },
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-duplicate-first-present.yaml",
+      "path": "targets[2]",
+      "message": "Telo.Application/TargetDuplicateFirstPresent 'targets[2]' starts 'job', which Telo.Target/second 'targets[0]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is false)",
+      "configurations": [
+        {
+          "variables.flag1": false
+        }
+      ]
+    },
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-duplicate-first-present.yaml",
+      "path": "targets[0]",
+      "message": "Telo.Target/second 'targets[0]' starts 'job', which Telo.Target/first 'targets[0]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.flag1 is true)",
+      "configurations": [
+        {
+          "variables.flag1": true
+        }
+      ]
+    }
+  ],
+  "tests/__fixtures__/configurations/target-switch-guarded-case.yaml": [
+    {
+      "code": "TARGET_DUPLICATE",
+      "severity": 2,
+      "file": "tests/__fixtures__/configurations/target-switch-guarded-case.yaml",
+      "path": "targets[0].cases.b",
+      "message": "Telo.Target/t 'targets[0].cases.b' starts 'job', which Telo.Application/TargetSwitchGuardedCase 'targets[0]' already started; an instance starts once, so this entry starts nothing. Remove one of the two. (when variables.mode is b)",
+      "configurations": [
+        {
+          "variables.mode": "b"
+        }
+      ]
+    }
+  ],
   "tests/__fixtures__/configurations/template-body-choice.yaml": [
     {
       "code": "TEMPLATE_REF_UNKNOWN",
@@ -5857,6 +7173,15 @@
       ]
     }
   ],
+  "tests/__fixtures__/listen-address/library-choice.yaml": [
+    {
+      "code": "PORT_LISTENER_UNDECLARED",
+      "severity": 2,
+      "file": "tests/__fixtures__/listen-address/library-choice.yaml",
+      "path": "ports.api",
+      "message": "Telo.Application/LibraryChoice: ports.api (PORT) reaches no listen endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child application's port. A socket held for it (the port supplied 0, or held by the host) has no server to claim it, so such a run is refused; feed ports.api to the server's listen endpoint, or supply a concrete port number."
+    }
+  ],
   "tests/__fixtures__/listen-address/loopback-choice.yaml": [
     {
       "code": "PORT_LOOPBACK_BIND",
@@ -5869,6 +7194,15 @@
           "variables.loopback": true
         }
       ]
+    }
+  ],
+  "tests/__fixtures__/listen-address/scoped-library-choice.yaml": [
+    {
+      "code": "PORT_LISTENER_UNDECLARED",
+      "severity": 2,
+      "file": "tests/__fixtures__/listen-address/scoped-library-choice.yaml",
+      "path": "ports.api",
+      "message": "Telo.Application/ScopedLibraryChoice: ports.api (PORT) reaches no listen endpoint — no field typed as a bind endpoint reads it, directly, through a library input or as a child application's port. A socket held for it (the port supplied 0, or held by the host) has no server to claim it, so such a run is refused; feed ports.api to the server's listen endpoint, or supply a concrete port number."
     }
   ],
   "tests/__fixtures__/resource-inputs/optional/lib/telo.yaml": [],

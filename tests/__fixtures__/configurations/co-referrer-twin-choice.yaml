@@ -1,0 +1,24 @@
+# A listener on one instance of an isolated topic library, and an announce of
+# the other instance declared under a choice: never called either way, worded
+# by the other instance's announce where it is declared.
+kind: Telo.Application
+metadata: { name: CoReferrerTwinChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports:
+  Co: ../calls-co-referrers/kinds
+  Topic: ./co-referrer-twin-choice
+  Other: ./co-referrer-twin-choice
+---
+kind: Telo.Sequence
+metadata: { name: handle }
+steps: []
+---
+!if
+metadata: { name: announce }
+if: !cel "variables.flag1"
+then: { kind: Co.Announce, topic: !ref Other.Joined }
+---
+kind: Co.Listener
+metadata: { name: onJoined }
+topic: !ref Topic.Joined
+invoke: !ref handle

@@ -1,0 +1,46 @@
+# The first declaration putting `Billing` in scope in written order is the
+# holder's inline `Beta`; the top-level `Alpha` after it comes first in a run's
+# list of declarations, since extraction appends what it draws out.
+kind: Telo.Application
+metadata: { name: ModuleCallNameOrder }
+imports: { Billing: ../../../modules/run }
+---
+kind: Telo.Definition
+metadata: { name: Alpha }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties:
+    handler:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { Billing: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Beta }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties:
+    handler:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { Billing: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { child: { x-telo-ref: { kind: Telo.Runnable, use: dependency } } }
+---
+kind: Self.Holder
+metadata: { name: holder }
+child: { kind: Self.Beta, handler: x }
+---
+kind: Self.Alpha
+metadata: { name: alpha }
+handler: x

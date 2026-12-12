@@ -1,0 +1,38 @@
+# A templated kind whose `targets:` names an entry its `a` mode alone declares,
+# and whose body repeats over maps the consumer writes.
+kind: Telo.Library
+metadata: { name: ConsumerExpansionLib }
+exports: { kinds: [Moded] }
+imports: { Run: ../../../../modules/run }
+---
+kind: Telo.Definition
+metadata: { name: Moded }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties:
+    mode: { type: string, enum: [a, b], x-telo-eval: compile }
+    hooks: { type: object, x-telo-eval: compile, additionalProperties: { type: object } }
+    labels: { type: object, x-telo-eval: compile, additionalProperties: { type: object } }
+resources:
+  - kind: Run.Value
+    metadata: { name: labelled }
+    value:
+      - !for-each
+        in: !cel "self.labels"
+        as: label
+        emit: !cel "label.key"
+  - !if
+    metadata: { name: other }
+    if: !cel "self.mode == 'a'"
+    then:
+      kind: Run.Sequence
+      steps:
+        - name: names
+          value:
+            - !for-each
+              in: !cel "self.hooks"
+              as: hook
+              emit: !cel "hook.key"
+targets:
+  - !ref other

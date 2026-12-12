@@ -1,0 +1,33 @@
+# A template body reading a module job nothing starts, behind a choice: refused
+# where the branch reading it is taken.
+kind: Telo.Application
+metadata: { name: NeverRunTemplateBodyChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref wrapped]
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Self.Job
+metadata: { name: job }
+---
+kind: Telo.Definition
+metadata: { name: Wrapper }
+capability: Telo.Runnable
+schema: { type: object }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: inner }
+    steps:
+      - name: read
+        value: !if
+          if: !cel "variables.flag1"
+          then: !cel "resources.job.status.done"
+          else: false
+run: !ref inner
+---
+kind: Self.Wrapper
+metadata: { name: wrapped }

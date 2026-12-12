@@ -33,6 +33,17 @@ export const UNION_PASS_FAMILIES = [
   "scopedKindDocuments",
   "expansion",
   "importHostPaths",
+  "moduleCallNames",
+  "exports",
+  "callableData",
+  "scopedCoReferrers",
+  "unreachedCoReferrers",
+  "dynamicSelectors",
+  "observedStateNeverRun",
+  "targetDuplicates",
+  "consumerExpansion",
+  "portBinds",
+  "portListeners",
 ] as const;
 
 /** The document-level stages the passes of `moduleDocuments`, `kindDocuments`
@@ -67,6 +78,7 @@ export const DOCUMENT_STAGES = [
   "libraryNestedStamps",
   "importAliases",
   "libraryBlocks",
+  "libraryMigrations",
   "libraryBrowserExports",
   "libraryScopedKindDocuments",
   "libraryTextKeys",
@@ -104,7 +116,7 @@ export type OwnStage = (typeof OWN_STAGES)[number];
 
 /** The per-declaration relational stages judged at relation sites, once per
  *  relation key, each counted where it is evaluated. */
-export const RELATION_STAGES = ["stepInvokes", "scopedNameReach", "namedShapeReferences"] as const;
+export const RELATION_STAGES = ["stepInvokes", "scopedNameReach", "namedShapeReferences", "ruleCalls", "slotWiring", "applicationNeeds", "fillCycles"] as const;
 
 export type RelationStage = (typeof RELATION_STAGES)[number];
 
@@ -114,7 +126,16 @@ export function isRelationStage(group: string): group is RelationStage {
 }
 
 /** The families judged per site rather than over the union. */
-export const SITE_FAMILIES = ["references", "ruleAbsence", "presenceReads", "scopedNameReach", "namedShapeReferences"] as const;
+export const SITE_FAMILIES = [
+  "references",
+  "ruleAbsence",
+  "presenceReads",
+  "scopedNameReach",
+  "namedShapeReferences",
+  "contractWiring",
+  "applicationNeeds",
+  "fillCycles",
+] as const;
 
 /** The families a whole-application pass emits beside its own, stamped on the
  *  finding where it is rendered. */

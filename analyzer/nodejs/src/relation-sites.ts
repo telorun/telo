@@ -38,6 +38,7 @@ import type { DefinitionLookup } from "./definition-registry.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
 import type { InputNarrowing } from "./kernel-globals.js";
 import type { ReferentReads, ReferrerReads } from "./read-place.js";
+import type { ChildApplication } from "./child-application.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import { declared, isDeclaredJudgement, type Judgement } from "./schema-comparison.js";
 import { liftedReaderExtent, withinReaderExtent } from "./reader-extent.js";
@@ -57,6 +58,9 @@ export type OwnGroup =
   | "unboundCalls"
   | "referenceOutputs"
   | "slotHolderMembers"
+  | "slotWiring"
+  | "applicationNeeds"
+  | "fillCycles"
   | "slotInputs"
   | "stepInputs"
   | "bindings"
@@ -70,6 +74,7 @@ export type OwnGroup =
   | "slotFitCalls"
   | "resourceRules"
   | "referrerRules"
+  | "ruleCalls"
   | "scopeEntries"
   | "references"
   | "stepInvokes"
@@ -270,6 +275,10 @@ export interface RelationDoor {
    *  names, read in the scope holding there — refused unless the instance reads
    *  scopes; undefined for an import or a name nothing declares. */
   resolveTarget(reference: Record<string, any>, keys: Keys): Record<string, any> | undefined;
+  /** The declaration a resolved reference `holder` writes at `path` names, in
+   *  the scope `holder` is declared in — refused unless the instance reads
+   *  scopes; `holder` is the subject or a declaration the instance's reads reach. */
+  resolveFrom(holder: Record<string, any>, reference: Record<string, any>, path: string): Record<string, any> | undefined;
   /** The value at a declared read place; any other place is refused. */
   place(keys: Keys): unknown;
   /** The declaration holding the anchor, as the instance reads it: its
@@ -295,6 +304,11 @@ export interface RelationDoor {
   /** What the maps feeding a child application are typed by: what the child
    *  the loader followed declares. */
   applicationInputsSchema(resource: ResourceManifest, authorSchema: Record<string, any>): Record<string, any> | undefined;
+  /** The file the declaration was written in: its own, or its outermost
+   *  holder's for a scope member or an extraction. */
+  declaringFile(resource: ResourceManifest): string | undefined;
+  /** The child application the loader followed for `source`, written in `file`. */
+  childApplication(file: string | undefined, source: string): ChildApplication | undefined;
   /** The `steps` schema the declared step reads are typed against: each named
    *  step's result, every other step open — refused unless the instance reads
    *  steps; undefined where the declaration has no step body. */

@@ -1,0 +1,18 @@
+# A library reached only through a scoped import of a sequence declared under a
+# choice: what its consumer refuses is reported at the scoped import, where the
+# sequence is declared.
+kind: Telo.Application
+metadata: { name: ConsumerLibraryScopedChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+!if
+metadata: { name: seq }
+if: !cel "variables.flag1"
+then:
+  kind: Telo.Sequence
+  with:
+    - kind: Telo.Import
+      metadata: { name: Dep }
+      source: ../check-run-agreement/template-init/moded-dependent
+      variables: { mode: b }
+  steps: [{ name: a, value: 1 }]

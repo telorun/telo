@@ -1,0 +1,24 @@
+# A listener whose only announce is declared under a choice: never called where
+# that announce is not.
+kind: Telo.Application
+metadata: { name: CoReferrerUnreachedChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Co: ../calls-co-referrers/kinds }
+---
+kind: Co.Topic
+metadata: { name: Joined }
+schema: { type: object }
+---
+kind: Telo.Sequence
+metadata: { name: handle }
+steps: []
+---
+!if
+metadata: { name: announce }
+if: !cel "variables.flag1"
+then: { kind: Co.Announce, topic: !ref Joined }
+---
+kind: Co.Listener
+metadata: { name: onJoined }
+topic: !ref Joined
+invoke: !ref handle

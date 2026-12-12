@@ -1,0 +1,9 @@
+# A library re-exporting the job it imports, beside a target starting it.
+kind: Telo.Library
+metadata: { name: NeverRunReexported }
+imports: { Inner: ./jobs }
+exports: { resources: [stack, Inner.job] }
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets: [!ref Inner.job]

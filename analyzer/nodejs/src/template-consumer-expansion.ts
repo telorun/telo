@@ -47,7 +47,7 @@ import {
   type ChoiceStep,
   type Holding,
 } from "./conditioned-expansion.js";
-import { FALSE, type ConditionSpace } from "./presence-condition.js";
+import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
 import { readDecisionExpression } from "./decision-reads.js";
 import { declaredCelViewAt, declaredViewPaths } from "./declared-cel-view.js";
 import type { DeclaredScalarPath } from "./invocation-contract.js";
@@ -62,13 +62,15 @@ import { gatherPropertySchemas, resolveLocalRef } from "./schema-walk.js";
 import { templateTargetProblems } from "./template-targets.js";
 import { forwardKeys, isIndexedForward, readForwardPath, type ForwardIndex } from "./template-self-forward.js";
 import {
-  expandTemplateBody,
+  assembleTemplateBody,
   parseKeys,
+  walkTemplateBody,
   pathText,
   type ConsumerForward,
   type LoopBinding,
   type LoopElement,
   type LoopInstance,
+  type RawTemplateBody,
   type TemplateBodyExpansion,
 } from "./template-expansion.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -185,6 +187,41 @@ export interface ConsumerLift {
   ): unknown;
   /** Where a consumer's root is written in its holder's document. */
   writtenAt(consumer: ResourceManifest): readonly (string | number)[];
+  /** Whether a holding holds where the expansion is read: absent, wherever its
+   *  condition is not FALSE; at a branch no configuration takes, its witness. */
+  holds?(holding: Holding): boolean;
+  /** Where a consumer is declared: a place two consumers' expansions refuse
+   *  is reported for the first present one. Absent, everywhere. */
+  presence?(consumer: ResourceManifest): Condition;
+}
+
+/** LIFTED: one report of an expansion — the place it is about, where it holds
+ *  relative to its consumer's own presence, and what it says past the label of
+ *  the declaration it is about. */
+export interface HeldReport {
+  readonly code: string;
+  readonly text: string;
+  readonly consumer: ResourceManifest;
+  /** The declaration it is about, and the place: `keys` its union keys. */
+  readonly at: Location;
+  readonly holding: Holding;
+  /** A value refused as computed or undecided: what else is found there is its
+   *  consequence. */
+  readonly refusal: boolean;
+  /** Chained to an input no configuration decides: the configuration reading
+   *  reports that binding, once. */
+  readonly open: boolean;
+}
+
+/** LIFTED: a consumer's expansion whose `targets:` are judged where none of
+ *  its refusals holds, on the body as each configuration decides it. */
+export interface HeldTargets {
+  readonly consumer: ResourceManifest;
+  readonly runner: ResourceDefinition;
+  /** The body expanded over every configuration at once. */
+  readonly definition: ResourceManifest;
+  /** Where each refusal of the expansion holds. */
+  readonly refusals: readonly Holding[];
 }
 
 export interface ConsumerExpansionRecords {
@@ -196,6 +233,10 @@ export interface ConsumerExpansionRecords {
   /** The refusals whose value is chained to an input no configuration
    *  decides: the configuration reading reports that binding, once. */
   readonly open: Set<AnalysisDiagnostic>;
+  /** LIFTED: every report, each where it holds — in place of `diagnostics`. */
+  readonly held: HeldReport[];
+  /** LIFTED: every expansion whose `targets:` are judged. */
+  readonly targets: HeldTargets[];
 }
 
 type Resolved =
@@ -220,13 +261,46 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
   binding(consumer: ResourceManifest, runner: ResourceDefinition): ViewBinding;
 } {
   const { registry, aliases, aliasesByModule } = env;
-  const records: ConsumerExpansionRecords = { diagnostics: [], reads: [], refused: [], open: new Set() };
+  const records: ConsumerExpansionRecords = { diagnostics: [], reads: [], refused: [], open: new Set(), held: [], targets: [] };
   const reported = new Set<string>();
 
-  const report = (code: string, at: Location, message: string, open = false) => {
+  const lift = env.lift;
+  const space = lift?.space;
+  const both = (a: Holding, b: Holding): Holding => meet(space, a, b);
+  const holds = (h: Holding): boolean => (lift?.holds ? lift.holds(h) : h.condition !== FALSE);
+  /** LIFTED: where each (code, place) is reported already. */
+  const claimed = new Map<string, Condition | true>();
+
+  const report = (code: string, at: Location, message: string, open = false, holding: Holding = EVERYWHERE, consumer?: ResourceManifest) => {
     const meta = at.holder.metadata as { name?: unknown; source?: unknown } | undefined;
     const path = pathText(at.keys);
     const key = `${code}\0${String(meta?.name)}\0${String(meta?.source)}\0${path}`;
+    if (lift && consumer) {
+      // The first report of a place holds where it does; a later one only
+      // where no earlier one of the same code there holds.
+      const known = claimed.get(key);
+      let where = holding;
+      if (lift.holds) {
+        if (known !== undefined) return;
+        claimed.set(key, true);
+      } else {
+        const present = lift.presence ? space!.and(holding.condition, lift.presence(consumer)) : holding.condition;
+        const condition = known === undefined ? present : space!.and(present, space!.not(known as Condition));
+        if (condition === FALSE) return;
+        claimed.set(key, known === undefined ? present : space!.or(known as Condition, present));
+        where = { condition, path: holding.path };
+      }
+      records.held.push({
+        code,
+        text: message,
+        consumer,
+        at,
+        holding: where,
+        refusal: code === "REPEAT_COMPUTED" || code === "BRANCH_UNDECIDABLE",
+        open,
+      });
+      return;
+    }
     if (reported.has(key)) return;
     reported.add(key);
     if (code === "REPEAT_COMPUTED" || code === "BRANCH_UNDECIDABLE") records.refused.push({ holder: at.holder, path });
@@ -244,11 +318,6 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
     records.diagnostics.push(diagnostic);
     if (open) records.open.add(diagnostic);
   };
-
-  const lift = env.lift;
-  const space = lift?.space;
-  const both = (a: Holding, b: Holding): Holding => meet(space, a, b);
-  const holds = (h: Holding): boolean => h.condition !== FALSE;
 
   /** How `consumer`'s values are read for `runner`'s body: each chain an
    *  expression reads, and each expression's value — every outcome, each where
@@ -582,9 +651,12 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
     const located = new WeakMap<LoopElement, Location>();
     const bindings = new Map<ExpansionSite, LoopBinding>();
     let refusals = 0;
-    const refuse = (code: string, at: Location, message: string, open = false) => {
+    /** LIFTED: where each refusal holds. */
+    const refusedWhere: Holding[] = [];
+    const refuse = (code: string, at: Location, message: string, open = false, holding: Holding = EVERYWHERE) => {
       refusals++;
-      report(code, at, message, open);
+      if (lift) refusedWhere.push(holding);
+      report(code, at, message, open, holding, consumer);
     };
     const bindingOf = (site: ExpansionSite): LoopBinding => {
       const known = bindings.get(site);
@@ -605,7 +677,11 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
 
     /** The key a splice's element emits in `instance` — every outcome, each
      *  where it holds; undefined leaves the element out there. */
-    const keysOf = (sentinel: ExpansionSentinel, instance: LoopInstance): { key: string | undefined; holding: Holding }[] => {
+    const keysOf = (
+      sentinel: ExpansionSentinel,
+      instance: LoopInstance,
+      within: Holding = EVERYWHERE,
+    ): { key: string | undefined; holding: Holding }[] => {
       const written = (sentinel as Record<string, unknown>).key;
       if (typeof written === "string") return [{ key: written, holding: EVERYWHERE }];
       const source = celSource(written);
@@ -617,14 +693,14 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
           refuse("REPEAT_COMPUTED", resolved.at,
             `the key ${runnerLabel(runner)} splices this element under reads a value that ${resolved.reason}. ` +
               `A splice's key reads only the element's literal parts and its binding.`,
-            resolved.undecided === true);
+            resolved.undecided === true, both(within, holding));
           return { key: undefined, holding };
         }
         if (typeof resolved.value !== "string") return { key: undefined, holding };
         if (isIntegerLike(resolved.value) && elementAt) {
           refuse("REPEAT_NUMERIC_KEY", elementAt,
             `this element is spliced under the integer-like key '${resolved.value}', which a map orders ` +
-              `numerically rather than as written. Choose a key that is not an integer.`);
+              `numerically rather than as written. Choose a key that is not an integer.`, false, both(within, holding));
         }
         return { key: resolved.value, holding };
       });
@@ -634,6 +710,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
     const branchesOf = (
       sentinel: ExpansionSentinel,
       instance: LoopInstance,
+      within: Holding = EVERYWHERE,
     ): { branch: string | null; holding: Holding }[] | undefined => {
       const site = sites.get(sentinel);
       if (!site) return undefined;
@@ -652,7 +729,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
             `a choice of ${runnerLabel(runner)} is decided by this value when the instance is created, but ` +
               `${value.resolved.reason}. Write a literal here, or a '!cel' reading only inputs whose values are decided ` +
               `before boot (an 'enum', 'const' or boolean variable, a member an 'enum' argument binds, a presence test).`,
-            value.resolved.undecided === true);
+            value.resolved.undecided === true, both(within, value.holding));
           // Undecided, the choice contributes nothing: its refusal is the one report.
           out.push({ branch: null, holding: value.holding });
           continue;
@@ -677,6 +754,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       holding: Holding,
       out: LoopElement[],
       keyed: { value: boolean },
+      within: Holding,
     ): void => {
       const written = (key: string | number, option?: { at: readonly (string | number)[]; moved: boolean }) =>
         lift ? { written: option?.moved ? [...option.at] : [...(at.written ?? at.keys), key] } : {};
@@ -707,7 +785,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
               refuse("REPEAT_NUMERIC_KEY", elementAt,
                 `'${key}' is an integer-like key of a map ${runnerLabel(runner)} repeats over. Such keys are ` +
                   `ordered numerically, not as written, so the order the repeat emits in would not be the ` +
-                  `one written here. Give it a key that is not an integer.`);
+                  `one written here. Give it a key that is not an integer.`, false, both(within, h));
             }
             const element: LoopElement = {
               ...(typeof key === "string" ? { key } : {}),
@@ -742,14 +820,14 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       return [...byIndex].map(([index, holding]) => ({ index, holding }));
     };
 
-    const expansion = expandTemplateBody(runnerDoc, {
+    const raw = walkTemplateBody(runnerDoc, {
       positionOf: (sentinel) => sites.get(sentinel)?.position,
       ...(lift ? { space: lift.space, branches: branchesOf } : {}),
       decide: (sentinel, instance) => {
         const outcomes = branchesOf(sentinel, instance);
         return outcomes?.[0]?.branch;
       },
-      elements: (sentinel, instance) => {
+      elements: (sentinel, instance, within = EVERYWHERE) => {
         const site = sites.get(sentinel);
         if (!site) return undefined;
         const binding = bindingOf(site);
@@ -767,25 +845,26 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
               `${runnerLabel(runner)} repeats over this value, but ${r.reason}. A repeat's source is a ` +
                 `collection written literally, so the analysis knows every element before boot; write the ` +
                 `elements out here.`,
-              r.undecided === true);
+              r.undecided === true, both(within, outcome.holding));
             if (!lift) return { binding, elements: [] };
             continue;
           }
           if (r.at && r.value !== undefined && !isLiteralCollection(r.value)) {
             refuse("REPEAT_COMPUTED", r.at,
-              `${runnerLabel(runner)} repeats over this value, but it is not a collection written literally.`);
+              `${runnerLabel(runner)} repeats over this value, but it is not a collection written literally.`,
+              false, both(within, outcome.holding));
             if (!lift) return { binding, elements: [] };
             continue;
           }
           if (r.value === undefined || r.value === null || !r.at) continue;
-          elementsOf(r.value, r.at, outcome.holding, elements, keyed);
+          elementsOf(r.value, r.at, outcome.holding, elements, keyed, within);
         }
         return { binding: { ...binding, keyed: keyed.value }, elements };
       },
       ...(lift
         ? {
-            keys: (sentinel: ExpansionSentinel, instance: LoopInstance) =>
-              keysOf(sentinel, instance).flatMap((k) => (k.key === undefined ? [] : [{ key: k.key, holding: k.holding }])),
+            keys: (sentinel: ExpansionSentinel, instance: LoopInstance, within?: Holding) =>
+              keysOf(sentinel, instance, within).flatMap((k) => (k.key === undefined ? [] : [{ key: k.key, holding: k.holding }])),
           }
         : {}),
       key: (sentinel, instance) => keysOf(sentinel, instance)[0]?.key,
@@ -821,6 +900,19 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       },
     });
 
+    const expansion = assembleTemplateBody(raw);
+    if (lift) {
+      for (const duplicate of heldDuplicateSplicedKeys(raw, space!, holds, lift.holds !== undefined)) {
+        const at = locate(duplicate.instance);
+        if (!at) continue;
+        refuse("REPEAT_KEY_DUPLICATE", at, duplicateKeyText(duplicate.key), false, duplicate.holding);
+      }
+      // Judged where none of the expansion's refusals holds.
+      if (env.judgesTargets(runner)) {
+        records.targets.push({ consumer, runner, definition: expansion.definition, refusals: refusedWhere });
+      }
+      return { consumer, runner, expansion, refused: refusals > 0, locate };
+    }
     for (const d of duplicateSplicedKeys(expansion, locate)) {
       refusals++;
       records.diagnostics.push(d);
@@ -828,18 +920,8 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
     // A body the expansion left undecided has no `targets:` to judge: its
     // refusal is the one report.
     if (refusals === 0 && env.judgesTargets(runner)) {
-      const problems = templateTargetProblems(
-        expansion.definition as unknown as Record<string, unknown>,
-        registry.effectiveKindOf(runner)?.capability ?? (runner as { capability?: string }).capability,
-        undefined,
-        (kind) =>
-          registry.effectiveKindOf(
-            definitionInScope<ResourceDefinition>(registry, kind, runner.metadata, aliases, aliasesByModule),
-          )?.capability,
-      ).filter((p) => p.code === "TEMPLATE_TARGET_UNKNOWN" || p.code === "TEMPLATE_TARGETS_CAPABILITY");
-      for (const problem of problems) {
-        report(problem.code, { holder: consumer, keys: [] },
-          `${runnerLabel(runner)}, expanded for this instance: ${problem.message}`);
+      for (const problem of consumerTargetProblems(registry, aliases, aliasesByModule, runner, expansion.definition)) {
+        report(problem.code, { holder: consumer, keys: [] }, problem.text);
       }
     }
     return { consumer, runner, expansion, refused: refusals > 0, locate };
@@ -871,10 +953,7 @@ function duplicateSplicedKeys(
       severity: DiagnosticSeverity.Error,
       code: "REPEAT_KEY_DUPLICATE",
       source: SOURCE,
-      message:
-        `${printedKindOf(at.holder)}/${String(meta?.name)}: this element is spliced under the key '${spliced.key}', ` +
-        `which another entry of the same mapping already holds. Each element's key must be unique, and ` +
-        `differ from every key written beside the splice.`,
+      message: `${printedKindOf(at.holder)}/${String(meta?.name)}: ${duplicateKeyText(spliced.key)}`,
       data: {
         resource: { kind: at.holder.kind, name: meta?.name },
         ...(typeof meta?.source === "string" ? { filePath: meta.source } : {}),
@@ -883,6 +962,77 @@ function duplicateSplicedKeys(
     });
   }
   return out;
+}
+
+function duplicateKeyText(key: string): string {
+  return (
+    `this element is spliced under the key '${key}', which another entry of the same mapping already holds. ` +
+    `Each element's key must be unique, and differ from every key written beside the splice.`
+  );
+}
+
+/** LIFTED: each spliced key emitted where an earlier element of the same
+ *  mapping, or a key written beside the splice, already holds it — where both
+ *  hold. At a witness (`witness`), every record holds there. */
+function heldDuplicateSplicedKeys(
+  raw: RawTemplateBody,
+  space: ConditionSpace,
+  holds: (holding: Holding) => boolean,
+  witness: boolean,
+): { key: string; instance: LoopInstance; holding: Holding }[] {
+  const out: { key: string; instance: LoopInstance; holding: Holding }[] = [];
+  const taken = new Map<string, Map<string, Condition>>();
+  const takenIn = (container: string) => {
+    let known = taken.get(container);
+    if (!known) taken.set(container, (known = new Map()));
+    return known;
+  };
+  for (const { item, holding } of raw.literalKeys) {
+    if (!holds(holding)) continue;
+    const known = takenIn(pathText(item.container));
+    for (const key of item.keys) known.set(key, witness ? TRUE : space.or(known.get(key) ?? FALSE, holding.condition));
+  }
+  for (const { item, holding } of raw.splicedKeys) {
+    if (!holds(holding)) continue;
+    const known = takenIn(pathText(item.container));
+    const earlier = known.get(item.key);
+    if (witness) {
+      if (earlier !== undefined) out.push({ key: item.key, instance: item.instance, holding });
+      known.set(item.key, TRUE);
+      continue;
+    }
+    const twice = earlier === undefined ? FALSE : space.and(holding.condition, earlier);
+    if (twice !== FALSE) out.push({ key: item.key, instance: item.instance, holding: { condition: twice, path: holding.path } });
+    known.set(item.key, space.or(earlier ?? FALSE, holding.condition));
+  }
+  return out;
+}
+
+/** The `targets:` problems of `definition`, `runner`'s body as one consumer's
+ *  expansion decides it, worded at the consumer. */
+export function consumerTargetProblems(
+  registry: DefinitionRegistry,
+  aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
+  runner: ResourceDefinition,
+  definition: ResourceManifest,
+): { readonly code: string; readonly text: string }[] {
+  return templateTargetProblems(
+    definition as unknown as Record<string, unknown>,
+    registry.effectiveKindOf(runner)?.capability ?? (runner as { capability?: string }).capability,
+    undefined,
+    (kind) =>
+      registry.effectiveKindOf(
+        definitionInScope<ResourceDefinition>(registry, kind, runner.metadata, aliases, aliasesByModule),
+      )?.capability,
+  )
+    .filter((p) => p.code === "TEMPLATE_TARGET_UNKNOWN" || p.code === "TEMPLATE_TARGETS_CAPABILITY")
+    .map((problem) => ({ code: problem.code, text: `${runnerLabel(runner)}, expanded for this instance: ${problem.message}` }));
+}
+
+/** The label a report about `holder` opens with. */
+export function reportLabel(holder: ResourceManifest): string {
+  return `${printedKindOf(holder)}/${String((holder.metadata as { name?: unknown } | undefined)?.name)}`;
 }
 
 /** The marker the analyzer's consumer check hands an emitted item for a value it

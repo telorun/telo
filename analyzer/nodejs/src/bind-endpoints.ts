@@ -14,15 +14,23 @@
  * there: a literal, the endpoint's default, or another forwarded field, read in the
  * resource with the template field's default when it is unset.
  *
+ * The reader is lifted: a value a choice decides is read once per option, each
+ * endpoint with where it holds — its resource's holding and the options on the way
+ * to its port and to its address ({@link ValueReading}). Over one configuration
+ * nothing chooses and the holding is the one given ({@link AS_WRITTEN}).
+ *
  * Browser-safe.
  */
 import { readStructuralShapeSlot, structuralShapeSchema, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { expansionTagOf, isExpansionSentinel, isTaggedSentinel, plainChainOf } from "@telorun/templating";
-import { moduleScopedDefResolver } from "./alias-resolver.js";
+import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
+import type { DefinitionRegistry } from "./definition-registry.js";
 import type { AnalysisRegistry } from "./analysis-registry.js";
 import type { DefResolver } from "./extends-resolution.js";
 import { definitionInScope } from "./module-alias-scope.js";
+import { readApplicationSourceSlot } from "./application-source-slot.js";
 import { readBaseMapping, selfForwardPath, templateRunnerOf } from "./template-forward.js";
+import { pathText } from "./template-expansion.js";
 import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 
 type Schema = Record<string, unknown>;
@@ -34,24 +42,56 @@ export type WrittenAddress =
   | { readonly input: string; readonly default?: string }
   | { readonly unjudged: true };
 
-/** One bind endpoint field of a resource. */
-export interface BindEndpoint {
-  /** The dotted path of the endpoint's value (`listen`). */
-  readonly path: string;
-  /** The dotted path of its address member (`listen.address`). */
-  readonly addressPath: string;
-  /** The dotted path of its port member (`listen.port`). */
-  readonly portPath: string;
+type Keys = readonly (string | number)[];
+
+/** How a value a choice may decide is read: each value it stands for, with the
+ *  holding met with where that value is there. */
+export interface ValueReading<H> {
+  options(value: unknown, holding: H): readonly { readonly value: unknown; readonly holding: H }[];
+}
+
+/** The reading of values no choice decides: each is itself, where it is given. */
+export const AS_WRITTEN: ValueReading<undefined> = { options: (value, holding) => [{ value, holding }] };
+
+/** One bind endpoint field of a resource, as one reading of it holds it. */
+export interface BindEndpoint<H = undefined> {
+  /** The keys of the endpoint's value (`["listen"]`). */
+  readonly keys: Keys;
+  /** Its address and port members' keys beneath it. */
+  readonly addressKey: string;
+  readonly portKey: string;
   readonly port: unknown;
   /** The address written, or undefined when the member is unset. */
   readonly address: unknown;
   /** The address member's default, the value an unset address binds. */
   readonly addressDefault: string | undefined;
+  /** Where this reading holds: the resource's, and the options on the way to its
+   *  port and to its address. */
+  readonly holding: H;
 }
 
-/** A bind endpoint a resource holds or forwards, as the port checks read it. */
-export interface ReadBindEndpoint {
+/** A bind endpoint a resource holds or forwards, as the port checks read it,
+ *  with where it holds. */
+export interface HeldBindEndpoint<H> {
   /** The port value, as the resource writes it. */
+  readonly port: unknown;
+  readonly address: WrittenAddress;
+  /** How a finding names it: the endpoint's own keys, or the field a template
+   *  forwards and the endpoint it reaches. */
+  readonly named: { readonly keys: Keys } | { readonly forwarded: string; readonly endpoint: string };
+  /** The keys in the resource a finding about its address is anchored at. */
+  readonly anchor: Keys;
+  readonly holding: H;
+}
+
+/** How a finding names an endpoint, its keys written as `path` writes them. */
+export function endpointLabel(named: HeldBindEndpoint<unknown>["named"], path: (keys: Keys) => string): string {
+  return "keys" in named ? `'${path(named.keys)}'` : `'${named.forwarded}' (forwarded to ${named.endpoint})`;
+}
+
+/** A bind endpoint over one configuration: as {@link HeldBindEndpoint}, named and
+ *  anchored by its path in the resource. */
+export interface ReadBindEndpoint {
   readonly port: unknown;
   readonly address: WrittenAddress;
   /** How a finding names it (`'listen'`). */
@@ -79,39 +119,57 @@ function followed(schema: unknown, root: Schema): Schema | undefined {
 
 /** Every bind endpoint field `manifest` holds, walked beside `schema`. */
 export function bindEndpointsOf(manifest: ResourceManifest, schema: Schema | undefined): BindEndpoint[] {
-  const out: BindEndpoint[] = [];
+  return heldBindEndpointsOf(manifest, schema, undefined, AS_WRITTEN);
+}
+
+/** Every bind endpoint field `value` — a resource — holds, walked beside
+ *  `schema`, each option of a choice on the way read with where it is. */
+export function heldBindEndpointsOf<H>(value: unknown, schema: Schema | undefined, holding: H, reading: ValueReading<H>): BindEndpoint<H>[] {
+  const out: BindEndpoint<H>[] = [];
   if (!schema) return out;
-  const walk = (value: unknown, node: Schema | undefined, path: string, depth: number): void => {
-    if (!node || depth > 32 || isTaggedSentinel(value)) return;
-    const shape = readStructuralShapeSlot(node);
-    const bind = shape?.entry?.bind;
-    if (bind && isRecord(value)) {
-      const composed = structuralShapeSchema(node)!;
-      const member = (composed.properties as Record<string, unknown>)[bind.address];
-      out.push({
-        path,
-        addressPath: `${path}.${bind.address}`,
-        portPath: `${path}.${bind.port}`,
-        port: value[bind.port],
-        address: value[bind.address],
-        addressDefault: defaultOf(member),
-      });
-      return;
-    }
-    if (Array.isArray(value)) {
-      const items = followed(node.items, schema);
-      value.forEach((item, i) => walk(item, items, `${path}[${i}]`, depth + 1));
-      return;
-    }
-    if (!isRecord(value)) return;
-    const properties = isRecord(node.properties) ? node.properties : {};
-    for (const [key, child] of Object.entries(value)) {
-      walk(child, followed(properties[key], schema), path ? `${path}.${key}` : key, depth + 1);
+  const walk = (written: unknown, node: Schema | undefined, keys: Keys, held: H, depth: number): void => {
+    if (!node || depth > 32) return;
+    for (const { value, holding } of reading.options(written, held)) {
+      if (isTaggedSentinel(value)) continue;
+      const shape = readStructuralShapeSlot(node);
+      const bind = shape?.entry?.bind;
+      if (bind && isRecord(value)) {
+        const composed = structuralShapeSchema(node)!;
+        const member = (composed.properties as Record<string, unknown>)[bind.address];
+        const addressDefault = defaultOf(member);
+        for (const port of reading.options(value[bind.port], holding)) {
+          for (const address of reading.options(value[bind.address], port.holding)) {
+            out.push({
+              keys,
+              addressKey: bind.address,
+              portKey: bind.port,
+              port: port.value,
+              address: address.value,
+              addressDefault,
+              holding: address.holding,
+            });
+          }
+        }
+        continue;
+      }
+      if (Array.isArray(value)) {
+        const items = followed(node.items, schema);
+        value.forEach((item, i) => walk(item, items, [...keys, i], holding, depth + 1));
+        continue;
+      }
+      if (!isRecord(value)) continue;
+      const properties = isRecord(node.properties) ? node.properties : {};
+      for (const [key, child] of Object.entries(value)) {
+        walk(child, followed(properties[key], schema), [...keys, key], holding, depth + 1);
+      }
     }
   };
-  for (const [key, value] of Object.entries(manifest)) {
-    if (key === "kind" || key === "metadata") continue;
-    walk(value, followed((schema.properties as Record<string, unknown> | undefined)?.[key], schema), key, 0);
+  for (const { value: root, holding: held } of reading.options(value, holding)) {
+    if (!isRecord(root)) continue;
+    for (const [key, member] of Object.entries(root)) {
+      if (key === "kind" || key === "metadata") continue;
+      walk(member, followed((schema.properties as Record<string, unknown> | undefined)?.[key], schema), [key], held, 0);
+    }
   }
   return out;
 }
@@ -156,7 +214,7 @@ export function portChainOf(value: unknown): string | undefined {
 }
 
 /** An endpoint's address as written, in the module that wrote it. */
-export function writtenAddressOf(endpoint: BindEndpoint): WrittenAddress {
+export function writtenAddressOf(endpoint: BindEndpoint<unknown>): WrittenAddress {
   if (endpoint.address === undefined) {
     return endpoint.addressDefault === undefined ? { unjudged: true } : { literal: endpoint.addressDefault, unset: true };
   }
@@ -209,6 +267,26 @@ function valueAt(holder: unknown, path: readonly string[]): unknown {
   return node;
 }
 
+/** The values at `path` beneath `holder`, one per option on the way, each with
+ *  where it is: undefined where the path leads nowhere. */
+export function heldValuesAt<H>(
+  holder: unknown,
+  path: readonly (string | number)[],
+  holding: H,
+  reading: ValueReading<H>,
+): { readonly value: unknown; readonly holding: H }[] {
+  let found = reading.options(holder, holding);
+  for (const key of path) {
+    found = found.flatMap(({ value, holding }) => {
+      const next = typeof key === "number"
+        ? (Array.isArray(value) ? value[key] : undefined)
+        : isRecord(value) && !isTaggedSentinel(value) ? value[key] : undefined;
+      return reading.options(next, holding);
+    });
+  }
+  return [...found];
+}
+
 /**
  * The bind endpoints of resources, read through one registry: each resource's own
  * endpoint fields and the fields its templated kind forwards to one. A kind's
@@ -219,31 +297,58 @@ export class BindReader {
 
   constructor(private readonly scope: BindScope) {}
 
-  /** The effective schema of `manifest`'s kind, spelled in the module `writtenIn` stamps. */
-  schemaOf(manifest: ResourceManifest, writtenIn: unknown = manifest.metadata): Schema | undefined {
-    return typeof manifest.kind === "string" ? this.scope.schemaOf(this.scope.definitionOf(manifest.kind, writtenIn)) : undefined;
-  }
-
   /** Every endpoint `manifest` holds, its kind spelled in the module `writtenIn` stamps. */
   endpointsOf(manifest: ResourceManifest, writtenIn: unknown = manifest.metadata): ReadBindEndpoint[] {
     if (typeof manifest.kind !== "string") return [];
-    const definition = this.scope.definitionOf(manifest.kind, writtenIn);
-    const out: ReadBindEndpoint[] = bindEndpointsOf(manifest, this.scope.schemaOf(definition)).map((endpoint) => ({
+    return this.heldEndpointsOf(manifest, manifest.kind, writtenIn, undefined, AS_WRITTEN).map((endpoint) => ({
+      port: endpoint.port,
+      address: endpoint.address,
+      label: endpointLabel(endpoint.named, pathText),
+      anchor: pathText(endpoint.anchor),
+    }));
+  }
+
+  /**
+   * Every endpoint `value` — a resource of `kind`, spelled in the module `writtenIn`
+   * stamps — holds or forwards, once per option of a choice on the way to its port
+   * and to its address, each held where `holding` and those options are.
+   */
+  heldEndpointsOf<H>(value: unknown, kind: string, writtenIn: unknown, holding: H, reading: ValueReading<H>): HeldBindEndpoint<H>[] {
+    const definition = this.scope.definitionOf(kind, writtenIn);
+    const out: HeldBindEndpoint<H>[] = heldBindEndpointsOf(value, this.scope.schemaOf(definition), holding, reading).map((endpoint) => ({
       port: endpoint.port,
       address: writtenAddressOf(endpoint),
-      label: `'${endpoint.path}'`,
-      anchor: endpoint.address === undefined ? endpoint.path : endpoint.addressPath,
+      named: { keys: endpoint.keys },
+      anchor: endpoint.address === undefined ? endpoint.keys : [...endpoint.keys, endpoint.addressKey],
+      holding: endpoint.holding,
     }));
     for (const bind of definition ? this.forwardedBindsOf(definition) : []) {
-      const address = this.addressIn(manifest, bind.address);
-      out.push({
-        port: valueAt(manifest, bind.port),
-        address: address.read,
-        label: `'${bind.port.join(".")}' (forwarded to ${bind.endpoint})`,
-        anchor: address.anchor ?? bind.port.join("."),
-      });
+      for (const port of heldValuesAt(value, bind.port, holding, reading)) {
+        for (const address of this.addressIn(value, bind.address, port.holding, reading)) {
+          out.push({
+            port: port.value,
+            address: address.read,
+            named: { forwarded: bind.port.join("."), endpoint: bind.endpoint },
+            anchor: address.anchor ?? bind.port,
+            holding: address.holding,
+          });
+        }
+      }
     }
     return out;
+  }
+
+  /** The `ports:` entries `value` — a resource of `kind` — feeds a child
+   *  application through `x-telo-application-source`, each value once per option
+   *  on the way to it. */
+  heldFedPortsOf<H>(value: unknown, kind: string, writtenIn: unknown, holding: H, reading: ValueReading<H>): { readonly value: unknown; readonly holding: H }[] {
+    const feeds = readApplicationSourceSlot(this.scope.schemaOf(this.scope.definitionOf(kind, writtenIn)))?.feeds.ports;
+    if (!feeds) return [];
+    return heldValuesAt(value, feeds, holding, reading).flatMap((fed) =>
+      isRecord(fed.value) && !isTaggedSentinel(fed.value)
+        ? Object.values(fed.value).flatMap((entry) => reading.options(entry, fed.holding))
+        : [],
+    );
   }
 
   /** Every scope member `manifest` holds, at any depth, each with the metadata its
@@ -271,14 +376,20 @@ export class BindReader {
     return out;
   }
 
-  /** The address a forward reads, in the resource holding it, and the field it is written at. */
-  private addressIn(manifest: ResourceManifest, address: ForwardedAddress): { read: WrittenAddress; anchor?: string } {
-    if (!("self" in address)) return { read: address };
-    const value = valueAt(manifest, address.self);
-    if (value === undefined) {
-      return { read: address.default === undefined ? { unjudged: true } : { literal: address.default, unset: true } };
-    }
-    return { read: addressValue(value), anchor: address.self.join(".") };
+  /** The address a forward reads, in the resource holding it, and the field it
+   *  is written at — once per option on the way to it. */
+  private addressIn<H>(
+    value: unknown,
+    address: ForwardedAddress,
+    holding: H,
+    reading: ValueReading<H>,
+  ): { read: WrittenAddress; anchor?: readonly string[]; holding: H }[] {
+    if (!("self" in address)) return [{ read: address, holding }];
+    return heldValuesAt(value, address.self, holding, reading).map((found) =>
+      found.value === undefined
+        ? { read: address.default === undefined ? { unjudged: true } : { literal: address.default, unset: true }, holding: found.holding }
+        : { read: addressValue(found.value), anchor: address.self, holding: found.holding },
+    );
   }
 
   /** The fields `definition`'s body forwards to a bind endpoint's port. */
@@ -312,7 +423,7 @@ export class BindReader {
           out.push({
             port,
             address: this.bodyAddress(endpoint.address, endpoint.addressDefault, schema),
-            endpoint: `${entryName}'s '${endpoint.path}'`,
+            endpoint: `${entryName}'s '${pathText(endpoint.keys)}'`,
           });
         }
         for (const inner of entryDefinition ? this.forwardedBindsOf(entryDefinition) : []) {
@@ -435,6 +546,16 @@ function childPath(base: unknown, path: readonly string[]): string[] | undefined
  *  entry's own modules, whose kinds resolve through the entry's aliases. */
 export function bindReaderOf(registry: AnalysisRegistry, rootModules: ReadonlySet<string>): BindReader {
   const { definitions, aliases, aliasesByModule } = registry._context();
+  return bindReaderOver(definitions, aliases, aliasesByModule ?? new Map(), rootModules);
+}
+
+/** A reader over `definitions` and the alias scopes. */
+export function bindReaderOver(
+  definitions: DefinitionRegistry | undefined,
+  aliases: AliasResolver | undefined,
+  aliasesByModule: Map<string, AliasResolver>,
+  rootModules: ReadonlySet<string>,
+): BindReader {
   return new BindReader({
     definitionOf: (kind, writtenIn) =>
       definitions
@@ -444,7 +565,7 @@ export function bindReaderOf(registry: AnalysisRegistry, rootModules: ReadonlySe
         : undefined,
     schemaOf: (definition) => definitions?.effectiveSchemaOf(definition) as Schema | undefined,
     resolveDef: definitions
-      ? moduleScopedDefResolver<ResourceDefinition>(definitions, aliases, { aliasesByModule: aliasesByModule ?? new Map(), rootModules })
+      ? moduleScopedDefResolver<ResourceDefinition>(definitions, aliases, { aliasesByModule, rootModules })
       : () => undefined,
   });
 }

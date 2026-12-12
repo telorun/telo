@@ -4,7 +4,7 @@ priority: high
 depends-on: []
 packages: [analyzer/nodejs, analyzer/rust, analyzer/check-conformance, kernel/nodejs, kernel/rust, templating/nodejs, templating/rust, templating/cel-conformance, templating/tag-conformance, cel/nodejs, cel/rust, sdk, cli/nodejs, modules, apps/authoring-agent, apps/hub, examples, starters, tests, docs]
 refinement: ready
-tracking: feat/templating-follow-ups-4
+tracking: feat/templating-follow-ups-5
 ---
 
 # Templating follow-ups: finish the analysis over configurations, close the template-body gaps
@@ -101,6 +101,8 @@ None.
   argument types are resolved for one call.
 - `ERR_SCHEMA_TYPE_REF_UNRESOLVED` — raised when an import initializes, for an entry naming a
   shape its configuration does not declare.
+- `startedDeclarations` / `graphDeclarationOf` / `StartedDeclarations` — `@telorun/analyzer`
+  exports answering what a run starts, by declaration.
 
 **Changed**
 
@@ -111,9 +113,14 @@ None.
 - `MODULE_PATH_NOT_FOUND` / `INCLUDE_FILE_NOT_FOUND` / `HOST_PATH_ENTRY_MISMATCH` /
   `HOST_PATH_CONTENT_MISMATCH` / `ERR_MODULE_PATH_NOT_FOUND` — now also reported at an
   import's inputs.
-- `IMPORT_ALIAS_SHADOWS_CONTEXT` — no longer reported for a `Telo.Import` declared as a
-  scope member; where several kinds put one alias in scope, the message names the kind of
-  the first such declaration in source order.
+- `IMPORT_ALIAS_SHADOWS_CONTEXT` — where several kinds put one alias in scope, the message
+  names the kind of the first such declaration in source order.
+- `EXPORT_RESOURCE_UNKNOWN` — its "Declared: …" list no longer names a generated name or a
+  scope member, nor its "Did you mean" a scope member.
+- `REFERRER_RULE_INVALID` — where resources of several kinds carry the rule, the message
+  names the kind of the first such declaration in source order.
+- `PORT_LOOPBACK_BIND` / `PORT_LOCAL_BIND_EXPOSED` — also reported at a bind endpoint
+  inside a branch no configuration takes, labelled so.
 - `CEL_TYPE_ERROR` / `CEL_UNKNOWN_FIELD` / `CEL_NULLABLE_ACCESS` — decided by the type
   checker at every depth of a binding, so an operand or argument read below a binding's
   first level is type-checked (`self.a.x + 1` with `x` a string), at every CEL site of a
@@ -214,15 +221,32 @@ None.
 - CEL type text (`typeName` on a check result, every diagnostic naming a type): written whole
   up to 64 type nodes, then cut with `...`.
 - `ResolvedCall.argumentTypes` now holds types, and the text moves to `argumentTypeNames`.
+- `OBSERVED_STATE_NEVER_RUN` — matched by the declaration a read resolves to, so a start of another resource with the same name (a scope member, another module's, another import's instance) no longer covers it; where one is started, the message adds that it is a different resource.
+- `OBSERVED_STATE_NEVER_RUN` — also reported for a status read inside a template body that writes a choice, labelled by the configurations taking the branch holding the read, and for a read of an instance started only by services or runnables nothing starts (a `Telo.Target`, or a resource holding it in a slot or a step — the application's own or a library's), the message naming the first such; no longer reported for an instance a library re-exports when the application boots a resource that starts it, nor, in a library's own check, for an instance the library exports or one an exported resource starts.
 - `NamespaceListing.functions` lists each function as `{ declaration, resultType? }`:
   `declaration` is the text that was `functions`' entry — the signature, or `name(…): <result>`
   cut past its bound — and `resultType` is the CEL type of a result declared as a JSON Schema,
   present exactly then; the environment digest reads `resultType` structurally, and
   `telorun-cel`'s listing carries the same entry shape.
+- `REPEAT_COMPUTED` / `BRANCH_UNDECIDABLE` — also reported where the consumer writes the value
+  a template body's repeat or choice reads behind an `!if` / `!switch` (at the branch holding
+  it, labelled by the configurations taking it, or in a branch no configuration takes).
+- `TEMPLATE_TARGET_UNKNOWN` / `TEMPLATE_TARGETS_CAPABILITY` / `REPEAT_COMPUTED` /
+  `REPEAT_NUMERIC_KEY` / `REPEAT_KEY_DUPLICATE` / `BRANCH_UNDECIDABLE` at an import reaching a
+  library's own consumer of a templated kind — reported for every instance of a library imported
+  more than once, each at its own import through its own binding, and for a binding written
+  behind an `!if` / `!switch` of literals, labelled by the configurations taking each option.
+- `CONTRACT_INPUTS_AT_RUN_SITE` — also reported where the target's kind names its input
+  contract by `$ref`.
+- `CALLABLE_REFERENCE_NOT_DATA` — also reported for a native function in a template body that
+  holds a choice or a repeat, labelled by the choice over the template's own fields that takes it.
+- `CO_REFERRER_SCOPED` — for a co-referrer of a library a scoped `Telo.Import` written under a
+  choice reaches, reported at that import wherever it is present, at the import's own place.
 
 **Removed**
 
 - `open` — on `@telorun/cel`'s record type, replaced by `additionalFields`.
+- `collectRunReachableNames` — `@telorun/analyzer` export.
 
 ## The oracle and the measurements
 
@@ -332,7 +356,10 @@ it lists, each listed change with a fragment line.
   places it reads, and the digest of the value as the validator holds it on reaching the
   boundary), or for a comparison by (position pair, class pair), each memo entry one
   judgement, joined to the check by the one condition-labelled reach graph and its
-  fixpoint, so its finding holds under class ∧ reach. A CEL chain through k nested shapes is judged hop by hop: a sum, not
+  fixpoint, so its finding holds under class ∧ reach. A sub-verdict is judged on its
+  read-set — the value at its position, beneath each inner boundary only what its class
+  reads there beyond presence, plus what its annotations read — keyed and conditioned by
+  that read-set and by what its reads resolve to. A CEL chain through k nested shapes is judged hop by hop: a sum, not
   a product. A slot schema beneath a named shape is the reader's census answer per class. A
   missing shape is skipped, since `CONTRACT_TYPE_NOT_FOUND` / `SCHEMA_TYPE_REF_UNRESOLVED`
   report it. A finding's text is the plain driver's; where it differs per position it is
@@ -620,18 +647,38 @@ it lists, each listed change with a fragment line.
 ### 1g. Every stage over all configurations stays linear
 
 - **Before:** no stage-by-stage profile exists, and C(8) runs out of memory.
-- **After:** a table of time and counters per stage over all configurations — key parts,
-  the census, the CEL-site solve, kind annotations, kind contracts, and the rest — at
-  k = 1/4/8/16 on C(k) and 1f's chain, each stage within t(2k)/t(k) ≤ 2.5. The
-  configuration list, the condition over the configurations it lists, and the configuration
-  and dead-branch runs are part 3's.
+- **After:** a table of counters, nodes and time per stage over all configurations — key
+  parts, the census, the CEL-site solve, kind annotations, kind contracts, and the rest — at
+  k = 1/4/8/16 on C(k) and 1f's chain. Every stage's counters and nodes are within
+  t(2k)/t(k) ≤ 2.5, and the stage test fails on them and on nothing else. Every stage's time
+  is within the same bound, or its excess is garbage collection the configuration list and
+  the condition over it cause. The configuration list, the condition over the configurations
+  it lists, and the configuration and dead-branch runs are part 3's.
 - **Verify:** the table, recorded in the change's report, measures each stage up to the
   start of the first configuration or dead-branch run, at k = 1/4/8/16 on C(k) and on 1f's
   chain. The configuration list, the condition over it, and the configuration and
   dead-branch runs are listed with their times as part 3's and are not held to the bound.
   Every other stage — the setup run, key parts, the census, the CEL-site solve, kind
-  annotations, kind contracts and the rest — is within t(2k)/t(k) ≤ 2.5; any stage over the
-  bound is fixed in this part.
+  annotations, kind contracts and the rest — has its counters and its nodes (door nodes plus
+  regions) within t(2k)/t(k) ≤ 2.5, asserted by the stage test, which asserts no time. Its
+  time is the median of 5 runs, each k in a fresh process after one discarded run. A stage
+  whose time t(2k)/t(k) exceeds 2.5 is CPU-profiled at both k, and passes only when every
+  function holding at least 5% of its self time at the larger k stays within 2.5 and the
+  rest of the excess is the profile's garbage collection. Any other excess is work the
+  counters miss: it gains a counter in the stage test, which turns red on it, and it is
+  fixed in this part. The table records, per stage, counters, nodes and time, and for each
+  profiled stage its garbage-collection share.
+  - C(k) ownChecks nodes within t(2k)/t(k) ≤ 2.5.
+  - Counter: every own sub-verdict's door nodes are equal at every depth of C(k) at
+    k = 4/8/16.
+  - Seeded faults: holding the site region puts C(k) over the bound; holding the path makes
+    the per-depth counter grow; carving regardless of the fill reading turns red one
+    fixture per case (`const` / `enum` above the inner boundary, `type` beside the `$ref`,
+    a `patternProperties` member also matching it, an `x-telo-*` annotation at it);
+    carving beneath a prefilled place turns a fill fixture red; dropping read classes from
+    the memo turns red a fixture whose class's annotation reads a place resolving
+    differently under `variables.flag2`.
+  - Differential green throughout.
 
 ### 1h. CEL reads are typed by the engine, to full depth
 
@@ -1198,10 +1245,10 @@ turns the differential red.
 ### 2b. Passes over a module's whole population
 
 - **Before:** `IMPORT_ALIAS_SHADOWS_CONTEXT`, a referrer rule whose condition fails to
-  compile, and `EXPORT_KIND_UNKNOWN` / `EXPORT_RESOURCE_UNKNOWN` run per configuration. The
-  first counts a `Telo.Import` declared as a scope member as one of the module's imports, so
-  a scoped import aliased like a context variable is reported though no module call can
-  reach it.
+  compile, and `EXPORT_KIND_UNKNOWN` / `EXPORT_RESOURCE_UNKNOWN` run per configuration.
+  `PORT_LOOPBACK_BIND` / `PORT_LOCAL_BIND_EXPOSED` and `PORT_LISTENER_UNDECLARED` run in
+  each configuration run, and in no branch no configuration takes; a library's
+  `migrations:` findings (`MIGRATION_*`, `SCHEMA_VIOLATION`) in every run.
 - **After:**
   - **Module-call names** — one pass over every present declaration of each of the entry's
     modules (top level, extracted, scope members, forward views), each with its condition.
@@ -1218,18 +1265,41 @@ turns the differential red.
     source order, once per (kind, code).
   - **Exports** — one pass over the conditioned name index: an entry naming nothing holds
     where no declaration of that name is present.
+  - **Bind endpoints** — one reader of the bind endpoints lifted over the union, degenerate
+    over one configuration as the kernel reads it: every endpoint of the entry's own
+    modules with its holding (its declaration's condition and the options on the way to
+    its port and to its address), every import input its `listenPortInputs` stamp lists
+    (the import's presence and the options on the way to the value supplied), and every
+    entry of a `ports:` map an `x-telo-application-source` resource feeds. *Binds*: each
+    endpoint whose port is a plain chain to a root `ports:` entry, judged once per option
+    of its address, held under the endpoint's holding, that option's and the entry's
+    presence; in a branch no configuration takes holding an endpoint, judged at its
+    witness. *Listeners*: `PORT_LISTENER_UNDECLARED` holds where the entry is present and
+    no endpoint, stamped input or fed `ports:` entry reaching it holds.
+  - **Library migrations** — a module-document stage judged once over the library's
+    document as written; a rule against a named shape is judged once per class of the
+    shapes it reads, through the named-shape reader, held under each class; a `rewrite:`
+    target names nothing where no declaration of that name is present.
 - **Verify:**
   - Kinds A and B both put `Billing` in scope, their declarations under the two branches of
     `!if variables.flag1` → two wordings, each labelled as `within` gives it; a fault
     forcing Pi to TRUE turns the differential red; a fault taking list order turns red a
     fixture whose list order differs from its written order.
-  - A scoped `Telo.Import` aliased like a context variable → no
-    `IMPORT_ALIAS_SHADOWS_CONTEXT`; a top-level one still gets it.
   - A context binding inside a named shape varying under `flag1` → the finding labelled; the
     kind's own bindings unlabelled; each class's names computed once at N = 1/4/8; a fault
     taking reach as TRUE turns it red; no context walk counted in any run.
   - An export naming a resource declared only under `flag1` → `EXPORT_RESOURCE_UNKNOWN`
     labelled `(when variables.flag1 is false)`.
+  - `loopback-choice.yaml` labelled as `within` gives each configuration; an address
+    `!if variables.flag1` (`127.0.0.1` / `0.0.0.0`) on a network port →
+    `PORT_LOOPBACK_BIND` labelled `(when variables.flag1 is true)`; a loopback bind inside
+    a branch no configuration takes → reported there; a port reached only by a server
+    declared under `flag1` → `PORT_LISTENER_UNDECLARED` labelled `(when variables.flag1 is
+    false)`; a port reached through an import input supplied by `!if` → labelled. A
+    library rule overlapping one class of a named shape varying under `flag1` →
+    `MIGRATION_MATCH_OVERLAPS_SCHEMA` labelled. Faults: an endpoint's holding forced TRUE
+    turns the differential red; the migration stage reading the registry's shape turns the
+    class fixture red.
 
 ### 2c. Callable data
 
@@ -1252,22 +1322,23 @@ turns the differential red.
 ### 2d. Passes over the call graph
 
 - **Before:** `CO_REFERRER_SCOPED`, `X_TELO_REF_DYNAMIC_SELECTOR`, and the never-run half of
-  `OBSERVED_STATE_NEVER_RUN` run per configuration.
+  `OBSERVED_STATE_NEVER_RUN` run per configuration. `TARGET_DUPLICATE` and `CO_REFERRER_UNREACHED` run in every configuration and dead-branch run.
 - **After:** each reads the conditioned call graph:
   - *scoped co-referrers* — the graph carries each node's scope, scope owner and site, and
-    the lifetime of a scoped import's instance (from its members' presence); a finding also
-    names the scoped import kinds it involves;
+    the lifetime of a scoped import's instance (from its members' presence); a finding holds
+    where the member — or the scoped import whose instance holds the co-referrer — and its
+    reference are present, worded as today from that member's scope field, owner and alias;
   - *dynamic selectors* — every edge whose use a dynamic selector decides is reported where
     the edge holds; the graph is the one reader of use selectors;
-  - *never run* — a CEL key emits a candidate naming its resolved target; a cover removes the
-    candidate wherever the target is reached by a control-transferring route from a root
-    (a fixpoint over the graph's connectives; an injected declaration counts as reached).
+  - *never run* — a CEL key emits a candidate naming the declaration its status read resolves to; a cover removes it wherever that declaration is started, matched by resolved declaration in both drivers, never by name. Started is one reach over control-transferring edges (a `callsCoReferrers` fan-out edge where both of its edges reach the target) from three roots: (1) every root `targets:` item — `!ref`, `{ ref, when }` and inline invoke step alike, each resolved by the walk's same-module lookup; (2) every injected declaration, and in a library's own analysis every entry of its `exports.resources`; (3) the target of every control-transferring edge whose source's effective capability (a step's, its owner's) is neither `Telo.Service` nor `Telo.Runnable`, in every module instance the walk reads — such a source is taken as invoked wherever it is present, since whether a mounted or dispatched declaration is itself invoked is not a fact of the graph. A started declaration whose effective capability is `Telo.Service` or `Telo.Runnable` (a `Telo.Target` among them) has every one of its control-transferring edges followed, and only where it is started, since every use acts during the source's own invocation. A started consumer of a templated kind starts the forward views of the entries its body dispatches (`run:`, `invoke:`, `provide:`, `mount:`, a `targets:` item); a consumer of neither capability dispatches wherever it is present. The reach is the start walk: entry-module declarations through the conditioned call graph, a library's documents as written per module instance, an imported instance recorded by every declaration a read of it resolves to; a declaration the walk cannot place in a module instance continues along its own edges in the conditioned call graph under the same rule. A reach holds where every step on its way does; each declaration's edges are read once per walk. Where a not-started `Telo.Service` or `Telo.Runnable` the entry can write a `!ref` to has an edge reaching the declaration, the finding names the first such in walk order as the entry writes it.
+  - *boot graph* — one boot walk lifted over the union: root `targets:` items with their holdings, each `Telo.Target` of the entry's modules through the conditioned name index, its start slots as the conditioned call graph's edges, a library's documents as written under the reach entering them; a reach holds where every step on its way does and descends only where it is its instance's first unguarded reach. The never-run cover reads the same walk, seeded by its three roots and following every started service's or runnable's edges (above); `TARGET_DUPLICATE` reads only reaches seeded at root `targets:` items, and holds at a reach where an earlier unguarded reach of the instance holds (not both through a shared library's `Telo.Target`), worded by the first earlier reach present in walk order; a branch no configuration takes holding a root `targets:` item or a `Telo.Target` is walked at its witness.
+  - *unreached co-referrers* — read off the candidates `scopedCoReferrers` reads: holds where the node and its slot's edge are present and no co-referrer edge into it holds; the 'imported more than once' wording where a same-call dispatch naming another instance of it holds.
 - **Verify:** a scope member co-referrer under `!if variables.flag1` labelled; a scoped
   import's instance whose target outlives it reported only where the import is present; a
   dynamic selector in one branch labelled; a target started only where `flag1` holds → the
-  never-run finding labelled `(when variables.flag1 is false)`. Faults: an edge condition
+  never-run finding labelled `(when variables.flag1 is false)`; a status read of a top-level `job` while only a `with:` member named `job` is started → reported, worded with the different-resource clause; a library's own `x` started inside it does not cover the application's `x`; the cover keyed by name instead of declaration turns this fixture red; the same co-referrer reached through scoped imports declared in two holders' scopes under the two branches of `!if variables.flag1` → two wordings, each labelled; a fault forcing the import's presence to TRUE turns the differential red. Faults: an edge condition
   forced TRUE turns the differential red; the reach cover forced FALSE turns the never-run
-  fixture red.
+  fixture red. A root `targets:` item `!if variables.flag1` starting a job another item starts → `TARGET_DUPLICATE` labelled `(when variables.flag1 is true)`; a `Telo.Target` named alike under both branches of `!if variables.flag1`, starting different library instances → each branch's own starts, for the never-run cover and the duplicates alike; a co-referrer whose only dispatch is declared under `flag1` → `CO_REFERRER_UNREACHED` labelled `(when variables.flag1 is false)`; the twin wording in one branch only → two wordings. Faults: a reach's holding forced TRUE turns the differential red; list order in place of first-present order turns red a fixture whose orders differ; boot-walk visits on S at N = 1/4/8 grow linearly.
 
 ### 2e. What a consumer's expansion of a template body refuses
 
@@ -1286,11 +1357,8 @@ turns the differential red.
   `REPEAT_COMPUTED` labelled; a targets problem in a branch with no refusal → labelled; a
   library consumer value chained through the binding to the entry's dimension →
   import-anchored and labelled; an open binding → only `BRANCH_UNDECIDABLE`. Fault: holding
-  forced TRUE turns the differential red. The consumer expander runs in no configuration
-  run (counter).
-- The last change of this part also shows every configuration run and dead-branch run
-  emitting zero findings across the corpus and the generated corpus (counter) — part 3's
-  precondition.
+  forced TRUE turns the differential red. No configuration or dead-branch run reports, covers or records anything of a consumer's expansion (the run counter below); a run still expands each consumer for the forward views its own call graph and the parity oracles read, and part 3 deletes that expansion with the run. `conditioned-pass-count` holds `consumerExpansion` judged once per analysis.
+- The last change of this part shows that no configuration run or dead-branch run contributes anything to the output, across the corpus and the generated corpus — part 3's precondition. The run counter (`configuration-run-findings`) observes the result of every configuration run and every dead-branch run of every checking analysis, and requires of each: no diagnostic; no refusal, so no refusal cover — what the expansion reader refuses is covered once over the union, where the declaration holding the construct is taken and wholly in a branch no configuration takes wherever a finding of that world stands beneath it, and a consumer expansion's refusals are the `consumerExpansion` pass's; no rule verdicts of its own; no dependency-definition findings. What a run still computes — its forward views, its call graph and what the relation-parity and dependency-parity oracles compare — reaches no finding, and part 3 deletes it with the run.
 
 ## 3. Delete the per-configuration loop
 
@@ -1326,8 +1394,10 @@ turns the differential red.
   - The chain gate's stop at the first configuration or dead-branch run is removed: C(k) at
     k = 1/4/8/16 is analysed whole, k = 16 completes with 0 configuration runs and 0
     dead-branch runs, and 1b's and 1c's counter rows hold over the whole analysis. C(k): the
-    whole `telo check` t(8)/t(4) ≤ 2.5 and t(16)/t(8) ≤ 2.5. 1g's table no longer lists the
-    configuration list or the condition over it.
+    whole `telo check` t(8)/t(4) ≤ 2.5 and t(16)/t(8) ≤ 2.5. 1g's table, re-measured on C(k) and 1f's chain at k = 1/4/8/16 as 1g measures time, no
+    longer lists the configuration list or the condition over it, and every stage's time,
+    garbage collection included, is within t(2k)/t(k) ≤ 2.5; a stage over the bound is fixed
+    in this part.
   - `telo check` at N = 16 ≤ 2 × N = 1; a cold `telo run` at N = 8 ≤ 2 × N = 1.
   - The signature bench (`reached` and `isolated`, median of 10): no choice ≤ 1.05 × the tree
     before this part; one configuration ≤ 1.5 × no choice at 300 and at 3,000 resources, the

@@ -1,0 +1,16 @@
+# A library's job only its runner starts, through a target the runner holds,
+# the runner booted only where variables.flag1 holds: a read of the job's
+# observed state is refused where it is not, naming the target.
+kind: Telo.Application
+metadata: { name: NeverRunUnbootedRunner }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { X: ./never-run-unbooted-runner }
+targets:
+  - !ref reader
+  - !if { if: !cel "variables.flag1", then: !ref X.runner }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !cel "resources.X.job.status.done"

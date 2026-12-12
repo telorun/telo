@@ -1,0 +1,28 @@
+# A listener declared in a sequence's `with:` scope, where a choice declares
+# that sequence: a co-referrer no dispatch reaches, refused only there.
+kind: Telo.Application
+metadata: { name: CoReferrerScopedChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Co: ../calls-co-referrers/kinds }
+---
+kind: Co.Topic
+metadata: { name: Joined }
+schema: { type: object }
+---
+kind: Telo.Sequence
+metadata: { name: handle }
+steps: []
+---
+!if
+metadata: { name: announceTest }
+if: !cel "variables.flag1"
+then:
+  kind: Telo.Sequence
+  with:
+    - kind: Co.Listener
+      metadata: { name: captureJoined }
+      topic: !ref Joined
+      invoke: !ref handle
+  steps:
+    - name: announce
+      invoke: { kind: Co.Announce, topic: !ref Joined }

@@ -1,0 +1,27 @@
+# The same listening library imported in the `with:` scope of one of two
+# sequences, each declared under one branch of a choice: its listener's topic
+# outlives each scoped instance, refused only where that import is present.
+kind: Telo.Application
+metadata: { name: CoReferrerScopedImportChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Shared: ./co-referrer-scoped-import/shared }
+---
+!if
+metadata: { name: first }
+if: !cel "variables.flag1"
+then:
+  kind: Telo.Sequence
+  with:
+    - { kind: Telo.Import, metadata: { name: Inner }, source: ./co-referrer-scoped-import/listening }
+  steps:
+    - { name: noop, value: 1 }
+---
+!if
+metadata: { name: second }
+if: !cel "!variables.flag1"
+then:
+  kind: Telo.Sequence
+  with:
+    - { kind: Telo.Import, metadata: { name: Inner }, source: ./co-referrer-scoped-import/listening }
+  steps:
+    - { name: noop, value: 1 }

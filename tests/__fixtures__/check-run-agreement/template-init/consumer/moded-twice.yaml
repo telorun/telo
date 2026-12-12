@@ -1,0 +1,7 @@
+# One library imported twice, its consumer's mode bound to a different literal by
+# each import: the second instance reaches the bad combination.
+kind: Telo.Application
+metadata: { name: TemplateInitModedTwice }
+imports:
+  A: { source: ../moded-dependent, variables: { mode: a } }
+  B: { source: ../moded-dependent, variables: { mode: b } }

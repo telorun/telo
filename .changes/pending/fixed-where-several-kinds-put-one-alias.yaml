@@ -1,0 +1,5 @@
+units:
+  analyzer: Fixed
+body: Where several kinds put one alias in scope, `IMPORT_ALIAS_SHADOWS_CONTEXT` names
+  the kind of the first such declaration in written order, in each configuration it
+  holds in.

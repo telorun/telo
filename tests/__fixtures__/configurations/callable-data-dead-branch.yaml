@@ -1,0 +1,20 @@
+# A constant condition whose dead branch declares a native function holding a
+# resource with a per-call expression: refused in no configuration, inside the
+# branch.
+kind: Telo.Application
+metadata: { name: CallableDataDeadBranch, version: 1.0.0 }
+imports: { Kinds: ../check-run-agreement/callable-data/kinds }
+---
+kind: Kinds.Late
+metadata: { name: late }
+greeting: !cel "'hello'"
+---
+kind: Kinds.Late
+metadata: { name: plain }
+greeting: hello
+---
+!if
+metadata: { name: peek }
+if: !cel "module.version == '1.0.0'"
+then: { kind: Kinds.Peek, target: !ref plain }
+else: { kind: Kinds.Peek, target: !ref late }

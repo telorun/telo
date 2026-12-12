@@ -123,6 +123,7 @@ export function moduleInstanceTreeOfSet(
     const imp: ImportDocument = {
       alias: meta.name,
       target: meta.resolvedModuleName,
+      ...(typeof meta.resolvedSource === "string" ? { source: meta.resolvedSource } : {}),
       ...(holders ? { holders } : {}),
       ...(meta.sharedLibrary === true ? { shared: true } : {}),
       ...(field !== undefined ? { field } : {}),
@@ -160,6 +161,8 @@ export function moduleInstanceTreeOfSet(
 export interface ImportDocument {
   readonly alias: string;
   readonly target: string;
+  /** The resolved source of the module it reaches, where the loader stamped one. */
+  readonly source?: string;
   /** A scope member's holders; absent for an `imports:` entry. */
   readonly holders?: readonly string[];
   /** Whether it reaches a `lifecycle: shared` library. */

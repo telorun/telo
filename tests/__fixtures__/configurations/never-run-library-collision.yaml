@@ -1,0 +1,20 @@
+# An application declaring its own job beside a library that starts its job of
+# the same name: the library's start does not start the application's, refused
+# where the library is imported.
+kind: Telo.Application
+metadata: { name: NeverRunLibraryCollision }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+imports: { Jobs: ./never-run-library-collision }
+targets: [!ref Jobs.runJob, !ref reader]
+---
+kind: Jobs.Job
+metadata: { name: job }
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !if
+      if: !cel "variables.flag1"
+      then: !cel "resources.job.status.done"
+      else: false

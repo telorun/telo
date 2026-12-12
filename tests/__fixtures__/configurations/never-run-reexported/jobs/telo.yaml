@@ -1,0 +1,13 @@
+# A library declaring a job that reports observed state.
+kind: Telo.Library
+metadata: { name: NeverRunJobs }
+exports: { kinds: [Job], resources: [job] }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Self.Job
+metadata: { name: job }

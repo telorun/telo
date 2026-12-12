@@ -36,6 +36,17 @@ export interface FillReading {
   read(place: Keys): PlaceRead;
 }
 
+/** A reading at the boundary's own position: also whether the holder reads
+ *  anything there beyond the boundary's presence — a `const`, an `enum`,
+ *  `uniqueItems` or another boundary's stand-in on the way, a keyword at the
+ *  position that is no applicator or annotation (a `type` beside the `$ref`,
+ *  an `x-telo-*` annotation), anything beneath it, or its members as a set.
+ *  Where it reads nothing more, what is written beneath the position is no
+ *  input of the holder's verdict. */
+export interface PositionReading extends FillReading {
+  readonly beyondPresence: boolean;
+}
+
 const APPLICATORS = new Set([
   "$ref", "allOf", "anyOf", "oneOf", "not", "if", "then", "else", "properties", "patternProperties",
   "additionalProperties", "items", "prefixItems", "additionalItems", "contains", "dependentSchemas", SCHEMA_CARVE_KEYWORD,
@@ -76,7 +87,7 @@ export function fillReadingAt(
   lookup: (id: string) => Schema | undefined,
   at: Keys,
   own: string,
-): FillReading {
+): PositionReading {
   // Every named shape the holder reaches, read now: the layer holding them
   // closes before the reading is asked.
   const documents = new Map<string, Schema>();
@@ -260,7 +271,8 @@ export function fillReadingAt(
     atBoundary.map((entry) => entry.node),
     [...documents].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   ], replacer);
-  return { text, read };
+  const beyondPresence = above || readsBeneath(atBoundary, own) || readsMembers(atBoundary);
+  return { text, read, beyondPresence };
 }
 
 /** A reading moved beneath `prefix` of the position it reads at. */

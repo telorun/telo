@@ -1,0 +1,25 @@
+# A job three entries start, the first only where a choice takes it: each later
+# start names the first earlier one taken where it holds.
+kind: Telo.Application
+metadata: { name: TargetDuplicateFirstPresent }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets:
+  - !if { if: !cel "variables.flag1", then: !ref first }
+  - !ref second
+  - !ref job
+---
+kind: Telo.Target
+metadata: { name: first }
+targets: [!ref job]
+---
+kind: Telo.Target
+metadata: { name: second }
+targets: [!ref job]
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+---
+kind: Self.Job
+metadata: { name: job }

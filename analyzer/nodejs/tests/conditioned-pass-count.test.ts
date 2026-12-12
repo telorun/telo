@@ -3,11 +3,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
-import { observeConditionedPasses, observePassBranches, type ConditionedPass } from "../src/cel-site-judgements.js";
+import { observeConditionedPasses, observeKeyCosts, observePassBranches, type ConditionedPass } from "../src/cel-site-judgements.js";
 import { flagTargets, loadGenerated } from "./configuration-cost-fixtures.js";
 import { loadFile, ROOT } from "./configuration-corpus.js";
 
-const PASSES: ConditionedPass[] = ["duplicateNames", "unusedDeclarations", "sinkAttachment", "observedStateDeclarations", "markReach", "ruleAbsence", "scopedDuplicates", "scopedSinks", "cycles", "rethrowPlacement", "zoneRequirements", "zoneViolations", "durableRegions", "throwsCoverage", "resourceInputs", "optionalInputReferences", "templateBody", "needTable", "texts", "moduleDocuments", "kindDocuments", "scopedKindDocuments", "expansion", "importHostPaths", "scopedImportCollisions"];
+const PASSES: ConditionedPass[] = ["duplicateNames", "unusedDeclarations", "sinkAttachment", "observedStateDeclarations", "markReach", "ruleAbsence", "scopedDuplicates", "scopedSinks", "cycles", "rethrowPlacement", "zoneRequirements", "zoneViolations", "durableRegions", "throwsCoverage", "resourceInputs", "optionalInputReferences", "templateBody", "needTable", "texts", "moduleDocuments", "kindDocuments", "scopedKindDocuments", "expansion", "importHostPaths", "moduleCallNames", "exports", "callableData", "scopedCoReferrers", "unreachedCoReferrers", "dynamicSelectors", "observedStateNeverRun", "targetDuplicates", "consumerExpansion", "portBinds", "portListeners", "scopedImportCollisions"];
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "../src");
 
@@ -65,6 +65,26 @@ describe("the passes that carry presence conditions", () => {
     }
     expect(new Set(counts).size).toBe(1);
     expect(JSON.parse(counts[0]!).every(([, union]: [string, number]) => union === 1)).toBe(true);
+  }, 240_000);
+
+  it("walk the boot graph in reaches linear in its size: fixture S at N=1, 4 and 8", async () => {
+    const visits: number[] = [];
+    for (const n of [1, 4, 8]) {
+      const loaded = await loadGenerated(`conditioned-pass-boot-S-${n}.yaml`, flagTargets(n));
+      let count = 0;
+      const stop = observeKeyCosts((cost) => {
+        if (cost.kind === "boot-visit") count++;
+      });
+      try {
+        new StaticAnalyzer().analyze(loaded.manifests, { moduleDocuments: loaded.moduleDocuments });
+      } finally {
+        stop();
+      }
+      visits.push(count);
+    }
+    expect(visits[0]).toBeGreaterThan(0);
+    // The same number of reaches per added job.
+    expect((visits[2]! - visits[1]!) * 3).toBe((visits[1]! - visits[0]!) * 4);
   }, 240_000);
 
   it("read each branch no configuration takes once, the branches every reading pass reads alike", async () => {

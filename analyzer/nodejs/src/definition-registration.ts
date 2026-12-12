@@ -12,6 +12,7 @@ import { isKindDocument, kindDeclarationOf } from "./kind-declaration.js";
 import { libraryDeclarations, type LibraryDeclarations } from "./library-declarations.js";
 import { declaringModuleScope } from "./module-alias-scope.js";
 import type { ModuleDocuments } from "./module-documents.js";
+import { moduleImports } from "./module-imports.js";
 import { isModuleKind } from "./module-kinds.js";
 import { needTypeOf } from "./need-type.js";
 import { readReferrerRules, type ReferrerRule } from "./referrer-rule.js";
@@ -157,6 +158,10 @@ export function registerDefinitions(
         }
       }
     }
+  }
+  // Each top-level `Telo.Import` — an `imports:` entry as the loader desugars
+  // it, carrying its target's stamps — read by the one imports reader.
+  for (const { manifest: m } of moduleImports(plane)) {
     if (m.kind === "Telo.Import") {
       const alias = m.metadata.name as string;
       const source = (m as any).source as string | undefined;

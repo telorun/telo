@@ -1,0 +1,36 @@
+# Two kinds put the alias `Billing` in scope; the declaration of one stands
+# under each branch of a choice, so each branch names its own kind.
+kind: Telo.Application
+metadata: { name: ModuleCallNameKindsChoice }
+imports: { Billing: ../../../modules/run }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+---
+kind: Telo.Definition
+metadata: { name: Alpha }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties:
+    handler:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { Billing: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Beta }
+capability: Telo.Runnable
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties:
+    handler:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { Billing: { type: object } } }
+---
+!if
+metadata: { name: charge }
+if: !cel "variables.flag1"
+then: { kind: Self.Alpha, handler: x }
+else: { kind: Self.Beta, handler: x }

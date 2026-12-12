@@ -22,11 +22,11 @@
  */
 import type { ResourceManifest } from "@telorun/sdk";
 import { readApplicationPorts, type ApplicationPortDeclaration } from "./application-ports.js";
-import { isKindDocument } from "./kind-declaration.js";
-import { portChainOf, type BindReader, type WrittenAddress } from "./bind-endpoints.js";
-import { suppliedAddress, variableDefaultOf, type ListenPortInput } from "./listen-port-inputs.js";
-import { isModuleKind } from "./module-kinds.js";
+import { AS_WRITTEN, endpointLabel, portChainOf, type BindReader, type WrittenAddress } from "./bind-endpoints.js";
+import { bindReachOf, plainBindSources } from "./bind-reach.js";
+import { variableDefaultOf, type ListenPortInput } from "./listen-port-inputs.js";
 import { importAnchoredDiagnostic } from "./reaching-import.js";
+import { pathText } from "./template-expansion.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { printedKindOf } from "./kind-spelling.js";
 
@@ -115,6 +115,80 @@ function finding(code: string, port: ApplicationPortDeclaration, endpoint: strin
         `'exposure: local': other machines could connect. Bind '127.0.0.1'.`;
 }
 
+export interface BindVerdict {
+  readonly code: string;
+  readonly port: ApplicationPortDeclaration;
+  readonly address: string;
+}
+
+/** What an endpoint's port and written address break, and how the finding
+ *  describes the address — undefined where its port is no root `ports:` entry,
+ *  the address is not judged, or the two agree. `app` is the root Application,
+ *  whose variables an address reading one is read through. */
+export function bindVerdict(
+  ports: ReadonlyMap<string, ApplicationPortDeclaration>,
+  portValue: unknown,
+  address: WrittenAddress,
+  app: unknown,
+): BindVerdict | undefined {
+  const portName = portChainOf(portValue);
+  const port = portName === undefined ? undefined : ports.get(portName);
+  if (!port) return undefined;
+  const text = addressText(address, app);
+  const code = text && judged(port, text.text);
+  if (!text || !code) return undefined;
+  return { code, port, address: describeAddress(text, address) };
+}
+
+/** The finding at an endpoint of the entry's own modules. */
+export function endpointBindDiagnostic(
+  verdict: BindVerdict,
+  resource: { readonly kind: string; readonly name: string },
+  shown: string,
+  label: string,
+  filePath: string | undefined,
+  path: string,
+): AnalysisDiagnostic {
+  return {
+    severity: DiagnosticSeverity.Error,
+    code: verdict.code,
+    source: SOURCE,
+    message: `${shown}/${resource.name}: ${finding(verdict.code, verdict.port, label, verdict.address)}`,
+    // An unset address has no node of its own: the field holding the endpoint stands for it.
+    data: { resource, filePath, path },
+  };
+}
+
+/** The finding of a library endpoint whose port input the import `metadata`
+ *  stamps feeds from `ports.*`, at `via`. */
+export function importBindDiagnostic(
+  verdict: BindVerdict,
+  metadata: Readonly<Record<string, unknown>>,
+  reached: ListenPortInput,
+  via: { readonly resource: { readonly kind: string; readonly name: string }; readonly filePath: string | undefined; readonly path: string },
+): AnalysisDiagnostic {
+  const alias = String(metadata.name ?? "");
+  const library = String(metadata.resolvedModuleName ?? alias);
+  const endpoint =
+    `${reached.endpoint.resource} in library '${reached.endpoint.module}' ('${reached.endpoint.address}', ` +
+    `its port fed through variable '${reached.input}')`;
+  return importAnchoredDiagnostic(
+    verdict.code,
+    library,
+    { alias, ...(via.filePath !== undefined ? { filePath: via.filePath } : {}), path: via.path, resource: via.resource },
+    finding(verdict.code, verdict.port, endpoint, verdict.address),
+    null,
+  );
+}
+
+/** The root Application of the entry's own modules, among `manifests`. */
+export function entryApplication(
+  manifests: readonly ResourceManifest[],
+  rootModules: ReadonlySet<string>,
+): ResourceManifest | undefined {
+  return manifests.find((m) => m.kind === "Telo.Application" && rootModules.has(String(m.metadata?.name ?? "")));
+}
+
 /** The bind findings of the entry's own modules and of the libraries its imports feed. */
 export function validatePortBinds(
   manifests: readonly ResourceManifest[],
@@ -122,80 +196,38 @@ export function validatePortBinds(
   reader: BindReader,
   analysisOnly: (manifest: ResourceManifest) => boolean,
 ): AnalysisDiagnostic[] {
-  const app = manifests.find(
-    (m) => m.kind === "Telo.Application" && rootModules.has(String(m.metadata?.name ?? "")),
-  );
+  const app = entryApplication(manifests, rootModules);
   if (!app) return [];
   const ports = new Map(readApplicationPorts(app).map((port) => [port.name, port]));
   if (ports.size === 0) return [];
   const out: AnalysisDiagnostic[] = [];
-  for (const manifest of manifests) {
-    const module = (manifest.metadata as { module?: unknown } | undefined)?.module;
-    if (typeof module !== "string" || !rootModules.has(module) || analysisOnly(manifest)) continue;
-    if (manifest.kind === "Telo.Import") {
-      out.push(...importFindings(manifest, ports, app));
+  const sources = plainBindSources(manifests, rootModules, reader, analysisOnly, false);
+  for (const item of bindReachOf(reader, sources, AS_WRITTEN)) {
+    if (item.reach === "fed") continue;
+    const verdict = bindVerdict(ports, item.port, item.reach === "endpoint" ? item.endpoint.address : item.address, app);
+    if (!verdict) continue;
+    const manifest = item.source;
+    const metadata = (manifest.metadata ?? {}) as Record<string, unknown>;
+    const filePath = typeof metadata.source === "string" ? metadata.source : undefined;
+    if (item.reach === "input") {
+      const alias = String(metadata.name ?? "");
+      out.push(
+        importBindDiagnostic(verdict, metadata, item.input, {
+          resource: { kind: "Telo.Import", name: alias },
+          filePath,
+          path: `variables.${item.input.input}`,
+        }),
+      );
       continue;
     }
-    if (isModuleKind(manifest.kind) || isKindDocument(manifest)) continue;
-    const name = String(manifest.metadata?.name ?? "");
-    const filePath = (manifest.metadata as { source?: string } | undefined)?.source;
-    for (const endpoint of reader.endpointsOf(manifest)) {
-      const portName = portChainOf(endpoint.port);
-      const port = portName === undefined ? undefined : ports.get(portName);
-      if (!port) continue;
-      const address = addressText(endpoint.address, app);
-      const code = address && judged(port, address.text);
-      if (!address || !code) continue;
-      out.push({
-        severity: DiagnosticSeverity.Error,
-        code,
-        source: SOURCE,
-        message: `${printedKindOf(manifest)}/${name}: ${finding(code, port, endpoint.label, describeAddress(address, endpoint.address))}`,
-        // An unset address has no node of its own: the field holding the endpoint stands for it.
-        data: { resource: { kind: manifest.kind, name }, filePath, path: endpoint.anchor },
-      });
-    }
-  }
-  return out;
-}
-
-/** The findings of a library endpoint whose port input `importDoc` feeds from `ports.*`. */
-function importFindings(
-  importDoc: ResourceManifest,
-  ports: ReadonlyMap<string, ApplicationPortDeclaration>,
-  app: ResourceManifest,
-): AnalysisDiagnostic[] {
-  const metadata = (importDoc.metadata ?? {}) as Record<string, unknown>;
-  const stamped = metadata.listenPortInputs;
-  if (!Array.isArray(stamped)) return [];
-  const supplied = ((importDoc as Record<string, unknown>).variables ?? {}) as Record<string, unknown>;
-  const alias = String(metadata.name ?? "");
-  const library = String(metadata.resolvedModuleName ?? alias);
-  const out: AnalysisDiagnostic[] = [];
-  for (const reached of stamped as ListenPortInput[]) {
-    const portName = portChainOf(supplied[reached.input]);
-    const port = portName === undefined ? undefined : ports.get(portName);
-    if (!port) continue;
-    const read =
-      "input" in reached.address ? suppliedAddress(supplied[reached.address.input], reached.address.default) : reached.address;
-    const address = addressText(read, app);
-    const code = address && judged(port, address.text);
-    if (!address || !code) continue;
-    const endpoint =
-      `${reached.endpoint.resource} in library '${reached.endpoint.module}' ('${reached.endpoint.address}', ` +
-      `its port fed through variable '${reached.input}')`;
     out.push(
-      importAnchoredDiagnostic(
-        code,
-        library,
-        {
-          alias,
-          ...(typeof metadata.source === "string" ? { filePath: metadata.source } : {}),
-          path: `variables.${reached.input}`,
-          resource: { kind: "Telo.Import", name: alias },
-        },
-        finding(code, port, endpoint, describeAddress(address, read)),
-        null,
+      endpointBindDiagnostic(
+        verdict,
+        { kind: manifest.kind, name: String(metadata.name ?? "") },
+        printedKindOf(manifest),
+        endpointLabel(item.endpoint.named, pathText),
+        filePath,
+        pathText(item.endpoint.anchor),
       ),
     );
   }

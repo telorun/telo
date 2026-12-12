@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: ScopedLibraryChoice, version: 0.0.0 }
+variables: { flag1: { env: FLAG1, type: boolean, default: true } }
+ports: { api: { env: PORT, protocol: acme, default: 8090 } }
+targets: [!ref serve]
+---
+kind: Telo.Sequence
+metadata: { name: serve }
+with:
+  - kind: Telo.Import
+    metadata: { name: Api }
+    source: ./server-lib
+    variables:
+      port: !if
+        if: !cel "variables.flag1"
+        then: !cel "ports.api"
+        else: 9000
+steps: [{ name: noop, value: 1 }]

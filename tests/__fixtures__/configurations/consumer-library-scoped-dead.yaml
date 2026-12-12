@@ -1,0 +1,17 @@
+# A library reached only through a scoped import in a branch no configuration
+# takes: what its consumer refuses is reported there, in that branch alone.
+kind: Telo.Application
+metadata: { name: ConsumerLibraryScopedDead, version: 1.0.0 }
+---
+!if
+metadata: { name: seq }
+if: !cel "module.version == '1.0.0'"
+then: { kind: Telo.Sequence, steps: [{ name: a, value: 1 }] }
+else:
+  kind: Telo.Sequence
+  with:
+    - kind: Telo.Import
+      metadata: { name: Dep }
+      source: ../check-run-agreement/template-init/moded-dependent
+      variables: { mode: b }
+  steps: [{ name: a, value: 1 }]

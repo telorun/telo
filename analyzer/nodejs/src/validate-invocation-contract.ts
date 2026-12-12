@@ -3,18 +3,17 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
-import { type ContractDirection, type DefResolver, effectiveContractField } from "./extends-resolution.js";
+import { type DefResolver, effectiveContractField } from "./extends-resolution.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
-import { reachSites, siteRefEntry } from "./reference-reach.js";
+import { reachSites, siteRefEntry, type ReachSite } from "./reference-reach.js";
 import { holderPassedNames, slotHolderInputs } from "./derived-slots.js";
 import { holderInputNames } from "./ref-slot.js";
 import { restInputsLiveMember, restInputsLiveMessage } from "./rest-inputs-slot.js";
-import { finishedValidation, SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, validateAgainstSchemaWithDefaults } from "./schema-validation.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
+import { declared as declaredJudgement, issuesOf, unfinishedOf, type Ask, type ComparisonVerdict, type Judgement, type ValueComparison } from "./schema-comparison.js";
 import { type SignatureMismatch } from "./signature-substitution.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import type { ScopeSite } from "./scope-address.js";
-import { manifestNames, scopeReadAt } from "./scoped-name-resolver.js";
 import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
@@ -44,39 +43,38 @@ const SOURCE = "telo-analyzer";
  * way for an author to record the intent. A warning that cannot be silenced on
  * correct code teaches people to ignore warnings.
  */
-export function validateInvocationContract(
-  manifests: ResourceManifest[],
-  registry: DefinitionRegistry,
-  aliases: AliasResolver,
-  aliasesByModule: Map<string, AliasResolver>,
-  rootModules: ReadonlySet<string>,
-): AnalysisDiagnostic[] {
-  const diagnostics: AnalysisDiagnostic[] = [];
-  const resolveDef: DefResolver = (kind, from) => {
-    const scope = moduleAliasScope(from?.metadata, aliases, aliasesByModule);
-    return registry.resolve(kind) ?? registry.resolve(scope.resolveKind(kind) ?? kind);
-  };
 
-  // A published dependency's declarations are not the consumer's to fix.
-  const isOwn = (m: ResourceManifest): boolean => isEntryOwned(m, rootModules);
+/** What the wiring rule asks of its host: the declaration a reference names and
+ *  the contracts it reads, never a list of every declaration. */
+export interface WiringHost {
+  readonly resolveDef: DefResolver;
+  /** The declaration a resolved reference written at `path` of the holder names. */
+  targetOf(reference: { kind: string; name: string }, path: string): ResourceManifest | undefined;
+  /** The input contract of `target` — or, undefined, of the kind `definition` alone. */
+  contractOf(target: ResourceManifest | undefined, definition: ResourceDefinition | undefined): Record<string, any> | undefined;
+}
 
-  for (const m of manifests) {
-    if (!isOwn(m)) continue;
-    const name = m.metadata?.name as string | undefined;
-    if (!name) continue;
-    const filePath = (m.metadata as { source?: string } | undefined)?.source;
-    const resource = { kind: m.kind, name };
-    if (m.kind === "Telo.Definition" || m.kind === "Telo.Abstract") continue;
+/** The reference sites of `m` the wiring rule judges: every slot naming a kind
+ *  whose `inputs:` pointer the author does not fill. */
+export function wiringSites(schema: Record<string, any>, m: unknown): ReachSite[] {
+  return reachSites(schema, m).filter((site) => site.refs.length > 0 && !site.refs.some((ref) => ref.slot.inputs !== undefined));
+}
 
-    // A RESOURCE (an instance of some kind) — a leftover `inputs:` map is only
-    // meaningful against a kind whose schema no longer declares one.
-    const definition = resolveDef(m.kind, m as unknown as ResourceDefinition);
-    if (!definition) continue;
-    const kindSchema = registry.effectiveSchemaOf(definition) as Record<string, any> | undefined;
-    checkRefSlotWiring(m, kindSchema, manifests, resolveDef, resource, filePath, diagnostics, (ref) => registry.schemaForId(ref));
-  }
-
-  return diagnostics;
+/**
+ * Whether the rule can find anything at `site`, decided by the slot and the
+ * kinds it accepts alone: a run site, a slot passing the rest as data, or one
+ * whose holder or accepted kinds declare what is supplied.
+ */
+export function wiringSiteJudged(site: ReachSite, resolveDef: DefResolver): boolean {
+  const entry = siteRefEntry(site);
+  if (isRunOnlySlot(entry.refs, resolveDef)) return true;
+  if (entry.restInputs === "data" || entry.inputType || entry.passes) return true;
+  if ((slotHolderInputs(site)?.fed.length ?? 0) > 0) return true;
+  return entry.refs.some((ref) => {
+    const def = resolveDef(ref);
+    const declared = def ? effectiveContractField(def, resolveDef, "inputType") : undefined;
+    return declared !== undefined && declared !== null;
+  });
 }
 
 /**
@@ -103,127 +101,137 @@ export function validateInvocationContract(
  * satisfied there. Both are keyed on declared capability and declared contracts,
  * never on a kind's name.
  */
-function checkRefSlotWiring(
-  m: ResourceManifest,
-  schema: Record<string, any> | undefined,
-  manifests: ResourceManifest[],
-  resolveDef: DefResolver,
-  resource: { kind: string; name: string },
-  filePath: string | undefined,
-  diagnostics: AnalysisDiagnostic[],
-  external: (ref: string) => Record<string, any> | undefined,
-): void {
-  if (!schema) return;
+export function refSlotWiringFindings(m: ResourceManifest, site: ReachSite, host: WiringHost, ask: Ask): Judgement<AnalysisDiagnostic[]> {
+  /** What the slot's references find, in order: a finding, or a run site's contract held to `{}`. */
+  const parts: (AnalysisDiagnostic | RunSiteCheck)[] = [];
+  const diagnostics = parts as AnalysisDiagnostic[];
+  const name0 = m.metadata?.name as string | undefined;
+  if (!name0 || site.refs.length === 0 || site.refs.some((ref) => ref.slot.inputs !== undefined)) return diagnostics;
+  const { resolveDef } = host;
+  const filePath = (m.metadata as { source?: string } | undefined)?.source;
+  const resource = { kind: m.kind, name: name0 };
+  const entry = siteRefEntry(site);
+  const holder = slotHolderInputs(site);
+  // A holder declaring what it passes itself supplies exactly those members,
+  // and a sibling's `outputTo` the member it fills.
+  const declared = entry.inputType || entry.passes
+    ? holderInputNames(entry)
+    : slotDeclaredInputs(entry.refs, resolveDef, host);
+  const fed = holder?.fed.map(({ member }) => member) ?? [];
+  const slotDeclares = declared === undefined && fed.length === 0 ? undefined : [...new Set([...(declared ?? []), ...fed])];
+  // A `passes` key a slot kind's closed contract refuses is the kind's own
+  // refusal; the call sites are judged once it is fixed.
+  if (
+    entry.passes &&
+    Object.keys(entry.passes).some((member) =>
+      entry.refs.some((kind) => closedContractLacks(effectiveContractField(resolveDef(kind, m as never), resolveDef, "inputType"), member, ask.shape)),
+    )
+  ) {
+    return diagnostics;
+  }
+  const runSite = isRunOnlySlot(entry.refs, resolveDef);
+  // The inputs the holder does not pass arrive per call as data.
+  const rest = entry.restInputs === "data" && !runSite;
+  if (!runSite && !rest && slotDeclares === undefined) return diagnostics;
 
-  const ownModule = (m.metadata as { module?: string } | undefined)?.module;
-  for (const site of reachSites(schema, m)) {
-    if (site.refs.length === 0) continue;
-    // A slot whose own `inputs:` pointer names an argument map is the author's
-    // to fill; its values are checked at the call site instead
-    // (`CONTRACT_INPUTS_MISMATCH`), against the target's own contract.
-    if (site.refs.some((ref) => ref.slot.inputs !== undefined)) continue;
-    const entry = siteRefEntry(site);
-    const holder = slotHolderInputs(site);
-    // A holder declaring what it passes itself supplies exactly those members,
-    // and a sibling's `outputTo` the member it fills.
-    const declared = entry.inputType || entry.passes
-      ? holderInputNames(entry)
-      : slotDeclaredInputs(entry.refs, resolveDef, manifests);
-    const fed = holder?.fed.map(({ member }) => member) ?? [];
-    const slotDeclares = declared === undefined && fed.length === 0 ? undefined : [...new Set([...(declared ?? []), ...fed])];
-    // A `passes` key a slot kind's closed contract refuses is the kind's own
-    // refusal; the call sites are judged once it is fixed.
-    if (
-      entry.passes &&
-      Object.keys(entry.passes).some((member) =>
-        entry.refs.some((kind) => closedContractLacks(effectiveContractField(resolveDef(kind, m as never), resolveDef, "inputType"), member)),
-      )
-    ) {
+  const path = site.path;
+  for (const name of referencedNames(site.data)) {
+    // Scoped to the declaring module: a resource of the same name in another
+    // module is a different resource, and checking against its contract would
+    // report on something the author never wired.
+    const target = host.targetOf(name, path);
+    if (!target) continue;
+    const targetDef = resolveDef(target.kind, target as unknown as ResourceDefinition);
+    const targetSchema = host.contractOf(target, targetDef);
+    // A run is the contract applied to `{}` with defaults filled, as the kernel
+    // binds it: whatever it still refuses can never be started there.
+    if (runSite) {
+      if (targetSchema) {
+        const label = `${printedKindOf(m)}/${resource.name}`;
+        parts.push({
+          comparison: { kind: "value", value: {}, schema: targetSchema, defaults: "creation" },
+          phrase: (verdict) => {
+            const unfinished = unfinishedOf(verdict);
+            if (unfinished) {
+              return {
+                severity: DiagnosticSeverity.Error,
+                code: SCHEMA_NESTING_EXCEEDED,
+                source: SOURCE,
+                message: schemaNestingExceededMessage(label, `the call \`run()\` makes of '${name.name}' at '${path}'`, unfinished),
+                data: { resource, filePath, path },
+              };
+            }
+            const issues = issuesOf(verdict);
+            if (issues.length === 0) return undefined;
+            return {
+              severity: DiagnosticSeverity.Error,
+              code: "CONTRACT_INPUTS_AT_RUN_SITE",
+              source: SOURCE,
+              message:
+                `${label}: '${name.name}' is wired at '${path}', which starts it with \`run()\` — ` +
+                `a dispatch whose inputs are its contract applied to \`{}\` — but its contract refuses \`{}\`: ` +
+                `${issues.map((issue) => issue.message).join("; ")}. Invoke it from a step instead, or let the ` +
+                `contract accept an empty call.`,
+              data: { resource, filePath, path },
+            };
+          },
+        });
+      }
       continue;
     }
-    const runSite = isRunOnlySlot(entry.refs, resolveDef);
-    // The inputs the holder does not pass arrive per call as data.
-    const rest = entry.restInputs === "data" && !runSite;
-    if (!runSite && !rest && slotDeclares === undefined) continue;
-
-    const path = site.path;
-    for (const name of referencedNames(site.data)) {
-      // Scoped to the declaring module: a resource of the same name in another
-      // module is a different resource, and checking against its contract would
-      // report on something the author never wired.
-      const target = findInModule(manifests, name, ownModule, scopeReadAt(m, path));
-      if (!target) continue;
-      const targetDef = resolveDef(target.kind, target as unknown as ResourceDefinition);
-      const targetSchema = contractSchemaFor(target, targetDef, resolveDef, manifests);
-      // A run is the contract applied to `{}` with defaults filled, as the kernel
-      // binds it: whatever it still refuses can never be started there.
-      if (runSite) {
-        const outcome = targetSchema ? validateAgainstSchemaWithDefaults({}, targetSchema) : finishedValidation([]);
-        if (!outcome.finished) {
-          diagnostics.push({
-            severity: DiagnosticSeverity.Error,
-            code: SCHEMA_NESTING_EXCEEDED,
-            source: SOURCE,
-            message: schemaNestingExceededMessage(
-              `${printedKindOf(m)}/${resource.name}`,
-              `the call \`run()\` makes of '${name}' at '${path}'`,
-              outcome,
-            ),
-            data: { resource, filePath, path },
-          });
-          continue;
-        }
-        const issues = outcome.issues;
-        if (issues.length > 0) {
-          diagnostics.push({
-            severity: DiagnosticSeverity.Error,
-            code: "CONTRACT_INPUTS_AT_RUN_SITE",
-            source: SOURCE,
-            message:
-              `${printedKindOf(m)}/${resource.name}: '${name}' is wired at '${path}', which starts it with \`run()\` — ` +
-              `a dispatch whose inputs are its contract applied to \`{}\` — but its contract refuses \`{}\`: ` +
-              `${issues.map((issue) => issue.message).join("; ")}. Invoke it from a step instead, or let the ` +
-              `contract accept an empty call.`,
-            data: { resource, filePath, path },
-          });
-        }
-        continue;
+    if (rest) {
+      const live = targetSchema && restInputsLiveMember(targetSchema, [...holderInputNames(entry), ...fed], ask.shape);
+      if (live) {
+        diagnostics.push({
+          severity: DiagnosticSeverity.Error,
+          code: "SCHEMA_NOT_SERIALIZABLE",
+          source: SOURCE,
+          message: `${printedKindOf(m)}/${resource.name}: ${restInputsLiveMessage(name.name, path, live)}`,
+          data: { resource, filePath, path },
+        });
       }
-      if (rest) {
-        const live = targetSchema && restInputsLiveMember(targetSchema, [...holderInputNames(entry), ...fed], external);
-        if (live) {
-          diagnostics.push({
-            severity: DiagnosticSeverity.Error,
-            code: "SCHEMA_NOT_SERIALIZABLE",
-            source: SOURCE,
-            message: `${printedKindOf(m)}/${resource.name}: ${restInputsLiveMessage(name, path, live)}`,
-            data: { resource, filePath, path },
-          });
-        }
-        continue;
-      }
-      const targetRequired = requiredInputsOf(targetSchema);
-      if (!targetRequired || targetRequired.length === 0) continue;
-
-      const unsatisfiable = targetRequired.filter((key) => !(slotDeclares ?? []).includes(key));
-      if (unsatisfiable.length === 0) continue;
-
-      diagnostics.push({
-        severity: DiagnosticSeverity.Error,
-        code: "CONTRACT_SLOT_INPUTS_UNSATISFIABLE",
-        source: SOURCE,
-        message:
-          (entry.inputType || entry.passes) && holder
-            ? `${printedKindOf(m)}/${resource.name}: '${name}' is wired at '${path}', whose holder passes only ` +
-              `${list(holderPassedNames(holder)) || "nothing"} itself, ` +
-              `but its contract requires ${list(unsatisfiable)}. Nothing could supply them.`
-            : `${printedKindOf(m)}/${resource.name}: '${name}' is wired at '${path}', where the consumer builds the ` +
-              `arguments from the slot's declared kind alone, but its contract requires ${list(unsatisfiable)} ` +
-              `which that kind does not declare. Nothing could supply them.`,
-        data: { resource, filePath, path },
-      });
+      continue;
     }
+    const targetRequired = requiredInputsOf(targetSchema);
+    if (!targetRequired || targetRequired.length === 0) continue;
+
+    const unsatisfiable = targetRequired.filter((key) => !(slotDeclares ?? []).includes(key));
+    if (unsatisfiable.length === 0) continue;
+
+    diagnostics.push({
+      severity: DiagnosticSeverity.Error,
+      code: "CONTRACT_SLOT_INPUTS_UNSATISFIABLE",
+      source: SOURCE,
+      message:
+        (entry.inputType || entry.passes) && holder
+          ? `${printedKindOf(m)}/${resource.name}: '${name.name}' is wired at '${path}', whose holder passes only ` +
+            `${list(holderPassedNames(holder)) || "nothing"} itself, ` +
+            `but its contract requires ${list(unsatisfiable)}. Nothing could supply them.`
+          : `${printedKindOf(m)}/${resource.name}: '${name.name}' is wired at '${path}', where the consumer builds the ` +
+            `arguments from the slot's declared kind alone, but its contract requires ${list(unsatisfiable)} ` +
+            `which that kind does not declare. Nothing could supply them.`,
+      data: { resource, filePath, path },
+    });
   }
+  const runs = parts.filter((part): part is RunSiteCheck => "comparison" in part);
+  if (runs.length === 0) return diagnostics;
+  return declaredJudgement(
+    runs.map((run) => run.comparison),
+    (verdicts) => {
+      let next = 0;
+      return parts.flatMap((part) => {
+        if (!("comparison" in part)) return [part];
+        const found = part.phrase(verdicts[next++]!);
+        return found ? [found] : [];
+      });
+    },
+  );
+}
+
+/** A run site's contract held to `{}`, and what its verdict says. */
+interface RunSiteCheck {
+  readonly comparison: ValueComparison;
+  readonly phrase: (verdict: ComparisonVerdict) => AnalysisDiagnostic | undefined;
 }
 
 const list = (keys: string[]): string => keys.map((k) => `'${k}'`).join(", ");
@@ -236,16 +244,12 @@ const list = (keys: string[]): string => keys.map((k) => `'${k}'`).join(", ");
  *  plausibly supply. Taking the first kind's contract would make the check
  *  depend on the order `anyOf` branches happen to be written in. Undefined when
  *  no accepted kind declares a contract at all — the "nothing to violate" case. */
-function slotDeclaredInputs(
-  refs: string[],
-  resolveDef: DefResolver,
-  manifests: ResourceManifest[],
-): string[] | undefined {
+function slotDeclaredInputs(refs: string[], resolveDef: DefResolver, host: WiringHost): string[] | undefined {
   let seen: Set<string> | undefined;
   for (const ref of refs) {
     const def = resolveDef(ref);
     if (!def) continue;
-    const schema = contractSchemaFor(undefined, def, resolveDef, manifests);
+    const schema = host.contractOf(undefined, def);
     if (!schema) continue;
     seen ??= new Set<string>();
     for (const key of Object.keys((schema.properties ?? {}) as Record<string, unknown>)) {
@@ -268,38 +272,6 @@ function isRunOnlySlot(refs: string[], resolveDef: DefResolver): boolean {
   });
 }
 
-/** The resolved contract schema for a target: its own declaration first, then
- *  the nearest along `extends`. Inline schemas only — a named reference resolves
- *  through machinery this pass does not carry, and half-resolving would be worse
- *  than not reporting. */
-function contractSchemaFor(
-  manifest: ResourceManifest | undefined,
-  definition: ResourceDefinition | undefined,
-  resolveDef: DefResolver,
-  manifests: ResourceManifest[],
-  direction: ContractDirection = "inputType",
-): Record<string, any> | undefined {
-  const declaringModule = ((manifest ?? definition)?.metadata as { module?: string } | undefined)
-    ?.module;
-  const own = manifest ? (manifest as unknown as Record<string, unknown>)[direction] : undefined;
-  const declared =
-    own !== undefined && own !== null
-      ? own
-      : effectiveContractField(definition, resolveDef, direction);
-  const inline = inlineSchemaOf(declared);
-  if (inline) return inline;
-  // A `!ref` / bare name: resolve it to the named type resource in scope.
-  const named =
-    typeof declared === "string"
-      ? declared
-      : isResolvedReference(declared)
-        ? declared.name
-        : undefined;
-  if (!named) return undefined;
-  const typeManifest = findInModule(manifests, named, declaringModule, scopeReadAt(manifest));
-  return typeManifest ? inlineSchemaOf(typeManifest) : undefined;
-}
-
 /** The input names a contract makes mandatory. Undefined means "no contract
  *  declared" — distinct from an empty list, which means "declared, requires
  *  nothing". */
@@ -309,13 +281,13 @@ function requiredInputsOf(schema: Record<string, any> | undefined): string[] | u
 }
 
 /** The `{kind, name}` references a site holds — one, or each item of a list. */
-function referencedNames(value: unknown): string[] {
-  const out: string[] = [];
+function referencedNames(value: unknown): { kind: string; name: string }[] {
+  const out: { kind: string; name: string }[] = [];
   for (const item of Array.isArray(value) ? value : [value]) {
     // A reference carries the resolved-reference marker. An inline invoke step
     // (`{ name, invoke, inputs }`) is no reference to a resource called after
     // the step: that `name` labels the step, and the step is an invoke site anyway.
-    if (isResolvedReference(item)) out.push(item.name);
+    if (isResolvedReference(item)) out.push(item);
   }
   return out;
 }
@@ -404,27 +376,4 @@ export function leftoverInputsSchemaFindings(
       `reference, or an inline schema).`,
     data: { resource, filePath, path: "inputs" },
   }];
-}
-
-/** The schema behind an INLINE type declaration, which is all this pass can read
- *  without a manifest lookup. A named reference resolves elsewhere; skipping it
- *  here keeps the check total rather than half-informed. */
-function inlineSchemaOf(value: unknown): Record<string, any> | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const obj = value as Record<string, any>;
-  if (obj.schema && typeof obj.schema === "object") return obj.schema;
-  if (obj.properties && typeof obj.properties === "object") return obj;
-  return undefined;
-}
-
-/** Find a manifest by name as read from a module, inside `within` when given —
- *  the scoped name rule over the set, so an ambiguous global match resolves to
- *  nothing rather than to a guess. */
-function findInModule(
-  manifests: ResourceManifest[],
-  name: string,
-  module: string | undefined,
-  within: ScopeSite | undefined,
-): ResourceManifest | undefined {
-  return manifestNames(manifests).resolve(name, module, within);
 }

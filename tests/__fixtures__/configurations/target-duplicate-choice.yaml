@@ -1,0 +1,16 @@
+# A job started by a root `targets:` item and again by one a choice puts there:
+# the second start is a duplicate where that item is taken.
+kind: Telo.Application
+metadata: { name: TargetDuplicateChoice }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets:
+  - !ref job
+  - !if { if: !cel "variables.flag1", then: !ref job }
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+schema: { type: object }
+---
+kind: Self.Job
+metadata: { name: job }

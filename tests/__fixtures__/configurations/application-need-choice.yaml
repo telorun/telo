@@ -1,0 +1,20 @@
+# A child application's need is supplied by a `!ref` to a declaration a choice
+# decides: a fulfilment where flag1 holds, a plain value where it does not,
+# which is no need or fulfilment of the child's need type.
+kind: Telo.Application
+metadata: { name: ApplicationNeedChoice }
+imports: { App: ../../../modules/app }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref child]
+---
+!if
+metadata: { name: dir }
+if: !cel "variables.flag1"
+then: { kind: Telo.DurableDirectory, fields: { path: /var/storage } }
+else: { kind: Telo.Value, value: 1 }
+---
+kind: App.Instance
+metadata: { name: child }
+source: ./application-need-child/telo.yaml
+needs:
+  state: !ref dir

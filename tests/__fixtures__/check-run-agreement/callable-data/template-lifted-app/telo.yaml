@@ -1,0 +1,6 @@
+# Imports the library next door, whose templated resource creates its function
+# as the import initializes. Its entry-scoped check is silent about the
+# library's body by design, so what refuses it here is the kernel.
+kind: Telo.Application
+metadata: { name: CallableDataTemplateLiftedApp, version: 1.0.0 }
+imports: { Lifted: ../template-lifted }

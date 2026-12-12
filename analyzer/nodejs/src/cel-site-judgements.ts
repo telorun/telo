@@ -53,6 +53,30 @@ export function reportAnalysisRun(purpose: AnalysisRunPurpose): void {
   runObserver?.(purpose);
 }
 
+/** What one analysis pass returns toward the output: its findings, whether it
+ *  settled rule verdicts of its own, and what it found in the dependency
+ *  definitions it reached. */
+export interface RunContribution {
+  readonly diagnostics: readonly AnalysisDiagnostic[];
+  readonly ruleVerdicts: boolean;
+  readonly dependencyDefinitionFindings: readonly AnalysisDiagnostic[];
+}
+
+let runFindingObserver: ((purpose: AnalysisRunPurpose, contribution: RunContribution) => void) | undefined;
+
+/** Observe, until the returned function is called, what each analysis pass
+ *  contributes as it returns it. */
+export function observeRunFindings(listener: (purpose: AnalysisRunPurpose, contribution: RunContribution) => void): () => void {
+  runFindingObserver = listener;
+  return () => {
+    if (runFindingObserver === listener) runFindingObserver = undefined;
+  };
+}
+
+export function reportRunFindings(purpose: AnalysisRunPurpose, contribution: () => RunContribution): void {
+  if (runFindingObserver) runFindingObserver(purpose, contribution());
+}
+
 /** A finding inside a lifted template body, as the analysis emits it: where
  *  it holds over the analysis's space (`live`), none for one found only in a
  *  branch no assignment takes. */
@@ -112,6 +136,8 @@ export type KeyCost =
       readonly outcomes: string;
     }
   | { readonly kind: "scope" }
+  /** One reach of the boot walk read: an instance's declaration, or none. */
+  | { readonly kind: "boot-visit"; readonly declaration: object | undefined }
   | { readonly kind: "typed-environment"; readonly content: string }
   /** One key's environment built: whether its key is one a kept configuration
    *  holds, and how many declarations and forward views present at its
@@ -233,6 +259,8 @@ export type KeyCost =
       readonly kind: "door-nodes";
       readonly family: "cel" | "schema" | "relation";
       readonly site: string;
+      /** A sub-verdict's door: the data position it judges. */
+      readonly focus?: string;
       readonly nodes: number;
       readonly byNameNodes: number;
       readonly byNameExtent: number;
@@ -453,6 +481,73 @@ export function observeRuleEvaluations(listener: (family: RuleFamily, configurat
 
 export function reportRuleEvaluation(family: RuleFamily, configurationRun: boolean): void {
   ruleObserver?.(family, configurationRun);
+}
+
+/**
+ * The stages of the analysis over all configurations, for whoever times them:
+ * each is a span of `analyzeFindings` (or of the CEL-site solve inside it) that
+ * runs once per analysis, never per configuration. A stage may nest in another.
+ */
+export type AnalysisStage =
+  | "choices"
+  | "setupRun"
+  | "definitions"
+  | "configurationList"
+  | "configurationCondition"
+  | "union"
+  | "namedShapes"
+  | "keyParts"
+  | "templateBodies"
+  | "celSiteSolve"
+  | "celSiteKeys"
+  | "bodySiteKeys"
+  | "ownChecks"
+  | "census"
+  | "relationKeys"
+  | "callGraph"
+  | "zoneRegions"
+  | "kindDocumentsRead"
+  | "writtenExpansion"
+  | "bootGraph"
+  | `pass:${ConditionedPass}`
+  | "ruleAbsence"
+  | "keyFindings"
+  | "passFindings"
+  | "scopedImportCollisions"
+  | "bodyFindings"
+  | "dependencyDefinitions"
+  | "configurationRuns"
+  | "deadBranchRuns";
+
+let stageObserver: ((stage: AnalysisStage, phase: "start" | "end") => void) | undefined;
+
+/** Observe the start and end of every analysis stage until the returned
+ *  function is called. */
+export function observeAnalysisStages(listener: (stage: AnalysisStage, phase: "start" | "end") => void): () => void {
+  stageObserver = listener;
+  return () => {
+    if (stageObserver === listener) stageObserver = undefined;
+  };
+}
+
+const NOT_OBSERVED = (): void => {};
+
+/** Start `stage`; the returned function ends it. */
+export function startAnalysisStage(stage: AnalysisStage): () => void {
+  const observer = stageObserver;
+  if (!observer) return NOT_OBSERVED;
+  observer(stage, "start");
+  return () => observer(stage, "end");
+}
+
+/** `body`, run as `stage`: reported to an observer, and ended however it exits. */
+export function inAnalysisStage<T>(stage: AnalysisStage, body: () => T): T {
+  const end = startAnalysisStage(stage);
+  try {
+    return body();
+  } finally {
+    end();
+  }
 }
 
 let keysOpen = 0;

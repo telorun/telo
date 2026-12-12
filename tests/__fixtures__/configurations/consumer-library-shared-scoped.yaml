@@ -1,0 +1,32 @@
+# One shared library reached through three scoped imports, the first under a
+# choice: it is loaded once, through the first import present, and what its
+# consumer refuses is reported there alone.
+kind: Telo.Application
+metadata: { name: ConsumerLibrarySharedScoped }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets: [!ref first, !ref second]
+---
+kind: Telo.Sequence
+metadata: { name: first }
+with: !if
+  if: !cel "variables.flag1"
+  then:
+    - kind: Telo.Import
+      metadata: { name: S1 }
+      source: ./consumer-library-shared
+      variables: { mode: b }
+  else: []
+steps: [{ name: noop, value: 1 }]
+---
+kind: Telo.Sequence
+metadata: { name: second }
+with:
+  - kind: Telo.Import
+    metadata: { name: S2 }
+    source: ./consumer-library-shared
+    variables: { mode: b }
+  - kind: Telo.Import
+    metadata: { name: S3 }
+    source: ./consumer-library-shared
+    variables: { mode: b }
+steps: [{ name: noop, value: 1 }]

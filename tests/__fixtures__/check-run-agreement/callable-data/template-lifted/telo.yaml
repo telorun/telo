@@ -1,0 +1,32 @@
+# A native function a template body holds only where a choice over the
+# template's own fields takes it, over a sibling whose expression its kind
+# evaluates per call. Refused at the definition by this library's own
+# `telo check`, labelled by the choice, and by the kernel as it creates the
+# function.
+kind: Telo.Library
+metadata:
+  name: CallableDataTemplateLifted
+  version: 1.0.0
+  description: >-
+    Fixture library whose template body holds, behind a choice, a native
+    function over what it cannot hold as data.
+imports: { Kinds: ../kinds }
+variables: { greeting: { type: string, default: hello } }
+---
+kind: Telo.Definition
+metadata: { name: LateHeld }
+capability: Telo.Invocable
+schema: { type: object, properties: { peek: { type: boolean } } }
+invoke: !ref late
+resources:
+  - kind: Kinds.Late
+    metadata: { name: late }
+    greeting: !cel "variables.greeting"
+  - !if
+    metadata: { name: peekLate }
+    if: !cel "self.peek"
+    then: { kind: Kinds.Peek, target: !ref late }
+---
+kind: Self.LateHeld
+metadata: { name: lateHeld }
+peek: true

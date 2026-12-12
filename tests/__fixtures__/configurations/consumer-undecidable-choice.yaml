@@ -1,0 +1,13 @@
+# A consumer whose mode, which a choice of the template body decides on, is a
+# value no configuration decides only where `variables.flag1` holds: refused at
+# the branch holding it, there alone.
+kind: Telo.Application
+metadata: { name: ConsumerUndecidableChoice }
+imports: { Lib: ./consumer-expansion }
+variables:
+  flag1: { env: FLAG_1, type: boolean, default: false }
+  name: { env: NAME, type: string, default: a }
+---
+kind: Lib.Moded
+metadata: { name: moded }
+mode: !if { if: !cel "variables.flag1", then: !cel "variables.name", else: a }

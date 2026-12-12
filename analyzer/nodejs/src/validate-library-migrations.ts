@@ -1,6 +1,7 @@
 import { canonicalTypeSchemaId, isCompiledValue, type ResourceManifest } from "@telorun/sdk";
 import { expansionTagLabel, isTaggedSentinel, plainChainOf } from "@telorun/templating";
 import type { DefinitionRegistry } from "./definition-registry.js";
+import type { NamedShapeLookup } from "./eval-paths.js";
 import { isKindDocument } from "./kind-declaration.js";
 import {
   migrationPointerSegments,
@@ -60,104 +61,120 @@ export function validateLibraryMigrations(
   registry: DefinitionRegistry,
   rootModules: ReadonlySet<string>,
 ): AnalysisDiagnostic[] {
+  return manifests.flatMap((lib) => libraryMigrationDiagnostics(lib, manifests, registry, rootModules, registry.shapeLookup));
+}
+
+/**
+ * {@link validateLibraryMigrations} for one library document as written, its kind
+ * documents among `kinds`: a kind is the registry's, a named shape — a rule's
+ * target, a `before`, the node an `at` reads, and every shape their schemas
+ * reference — is what `shapes` answers, which over every configuration is one
+ * class of each shape it is asked, and nothing where no declaration of the shape
+ * is present.
+ */
+export function libraryMigrationDiagnostics(
+  lib: ResourceManifest,
+  kinds: readonly ResourceManifest[],
+  registry: DefinitionRegistry,
+  rootModules: ReadonlySet<string>,
+  shapes: NamedShapeLookup,
+): AnalysisDiagnostic[] {
+  if (lib.kind !== "Telo.Library") return [];
+  const moduleName = lib.metadata?.name as string | undefined;
+  if (!moduleName || !rootModules.has(moduleName)) return [];
+  const block = (lib as { migrations?: unknown }).migrations;
+  if (block === undefined) return [];
   const out: AnalysisDiagnostic[] = [];
-  for (const lib of manifests) {
-    if (lib.kind !== "Telo.Library") continue;
-    const moduleName = lib.metadata?.name as string | undefined;
-    if (!moduleName || !rootModules.has(moduleName)) continue;
-    const block = (lib as { migrations?: unknown }).migrations;
-    if (block === undefined) continue;
-    const filePath = (lib.metadata as { source?: string } | undefined)?.source;
-    const resource = { kind: lib.kind, name: moduleName };
-    const report = (code: string, path: string, message: string) =>
-      out.push({
-        severity: DiagnosticSeverity.Error,
-        code,
-        source: SOURCE,
-        message: `Telo.Library/${moduleName}: ${message}`,
-        data: { resource, filePath, path },
+  const filePath = (lib.metadata as { source?: string } | undefined)?.source;
+  const resource = { kind: lib.kind, name: moduleName };
+  const report = (code: string, path: string, message: string) =>
+    out.push({
+      severity: DiagnosticSeverity.Error,
+      code,
+      source: SOURCE,
+      message: `Telo.Library/${moduleName}: ${message}`,
+      data: { resource, filePath, path },
+    });
+
+  for (const site of opaqueSites(block, "migrations")) report("SCHEMA_VIOLATION", site.path, site.message);
+
+  const declaredKinds = new Set<string>();
+  for (const m of kinds) {
+    const module = (m.metadata as { module?: string } | undefined)?.module;
+    if ((module === undefined || module === moduleName) && isKindDocument(m) && typeof m.metadata?.name === "string") {
+      declaredKinds.add(m.metadata.name);
+    }
+  }
+  const exportedKinds = (lib as { exports?: { kinds?: unknown } }).exports?.kinds;
+  const reExported = new Set([
+    ...(Array.isArray(exportedKinds) ? exportedKinds.filter((k): k is string => typeof k === "string" && k.includes(".")) : []),
+    ...stampedReexports(lib).kinds,
+  ]);
+  const imports = (lib as { imports?: unknown }).imports;
+  const importAliases = new Set(isMigrationMap(imports) ? Object.keys(imports) : []);
+  const migrations = readLibraryMigrations(lib);
+
+  const readings = new Map<string, TypeReading | undefined>();
+  const typeReading = (name: string): TypeReading | undefined => {
+    if (readings.has(name)) return readings.get(name);
+    const definition = registry.resolve(`${moduleName}.${name}`);
+    const reading: TypeReading | undefined = definition
+      ? { schema: (registry.effectiveSchemaOf(definition) ?? {}) as Record<string, any>, injected: INJECTED_KIND_KEYS }
+      : (() => {
+          const shape = shapes(canonicalTypeSchemaId(moduleName, name));
+          return shape ? { schema: shape, injected: new Set<string>() } : undefined;
+        })();
+    readings.set(name, reading);
+    return reading;
+  };
+  const removedKinds = removedKindNames(migrations, (name) => typeReading(name) !== undefined);
+  for (const migration of migrations) {
+    for (const rule of migration.rules) {
+      if (typeReading(rule.rewrite) || removedKinds.has(rule.rewrite)) continue;
+      report(
+        "MIGRATION_TYPE_UNKNOWN",
+        `${rule.path}.rewrite`,
+        `\`rewrite: Self.${rule.rewrite}\` names no type ${moduleName} declares. Name the current type that now ` +
+          `holds the position, or, for a removed kind, give it a replacement with a rule writing ` +
+          `\`set: { kind: Self.<Kind> }\` at its root.`,
+      );
+    }
+  }
+  const overlapOf = (rule: MigrationRule, type: string): MatchOverlap | undefined => {
+    const reading = typeReading(type);
+    if (!reading) return undefined;
+    return matchOverlap(reading.schema, rule.match, {
+      lookup: shapes,
+      injectedRootKeys: reading.injected,
+    });
+  };
+
+  // Read off every rule as written, so a rule refused for another reason
+  // still has its kinds judged.
+  for (const written of kindsWritten(block)) {
+    const self = selfTypeName(written.kind);
+    if (self !== undefined && (declaredKinds.has(self) || removedKinds.has(self))) continue;
+    if (reExported.has(written.kind)) continue;
+    report("MIGRATION_KIND_FOREIGN", written.path, foreignKindMessage(written.kind, {
+      moduleName,
+      kinds: [...declaredKinds, ...removedKinds],
+      importAliases,
+    }));
+  }
+
+  for (const migration of migrations) {
+    for (const rule of migration.rules) {
+      const invalidBefore = checkBindings(migration, rule, typeReading, shapes, report);
+      if (invalidBefore) continue;
+      const overlap = overlapOf(rule, rule.rewrite);
+      if (!overlap) continue;
+      const befores = rule.resolve.flatMap((binding) => (binding.before ? [binding.before] : []));
+      const handedOver = befores.some((type) => {
+        const handOver = migration.rules.find((r) => r.rewrite === type);
+        return handOver !== undefined && overlapOf(handOver, type) === undefined;
       });
-
-    for (const site of opaqueSites(block, "migrations")) report("SCHEMA_VIOLATION", site.path, site.message);
-
-    const declaredKinds = new Set<string>();
-    for (const m of manifests) {
-      const module = (m.metadata as { module?: string } | undefined)?.module;
-      if ((module === undefined || module === moduleName) && isKindDocument(m) && typeof m.metadata?.name === "string") {
-        declaredKinds.add(m.metadata.name);
-      }
-    }
-    const exportedKinds = (lib as { exports?: { kinds?: unknown } }).exports?.kinds;
-    const reExported = new Set([
-      ...(Array.isArray(exportedKinds) ? exportedKinds.filter((k): k is string => typeof k === "string" && k.includes(".")) : []),
-      ...stampedReexports(lib).kinds,
-    ]);
-    const imports = (lib as { imports?: unknown }).imports;
-    const importAliases = new Set(isMigrationMap(imports) ? Object.keys(imports) : []);
-    const migrations = readLibraryMigrations(lib);
-
-    const readings = new Map<string, TypeReading | undefined>();
-    const typeReading = (name: string): TypeReading | undefined => {
-      if (readings.has(name)) return readings.get(name);
-      const definition = registry.resolve(`${moduleName}.${name}`);
-      const reading: TypeReading | undefined = definition
-        ? { schema: (registry.effectiveSchemaOf(definition) ?? {}) as Record<string, any>, injected: INJECTED_KIND_KEYS }
-        : (() => {
-            const shape = registry.schemaForId(canonicalTypeSchemaId(moduleName, name));
-            return shape ? { schema: shape, injected: new Set<string>() } : undefined;
-          })();
-      readings.set(name, reading);
-      return reading;
-    };
-    const removedKinds = removedKindNames(migrations, (name) => typeReading(name) !== undefined);
-    for (const migration of migrations) {
-      for (const rule of migration.rules) {
-        if (typeReading(rule.rewrite) || removedKinds.has(rule.rewrite)) continue;
-        report(
-          "MIGRATION_TYPE_UNKNOWN",
-          `${rule.path}.rewrite`,
-          `\`rewrite: Self.${rule.rewrite}\` names no type ${moduleName} declares. Name the current type that now ` +
-            `holds the position, or, for a removed kind, give it a replacement with a rule writing ` +
-            `\`set: { kind: Self.<Kind> }\` at its root.`,
-        );
-      }
-    }
-    const overlapOf = (rule: MigrationRule, type: string): MatchOverlap | undefined => {
-      const reading = typeReading(type);
-      if (!reading) return undefined;
-      return matchOverlap(reading.schema, rule.match, {
-        lookup: registry.shapeLookup,
-        injectedRootKeys: reading.injected,
-      });
-    };
-
-    // Read off every rule as written, so a rule refused for another reason
-    // still has its kinds judged.
-    for (const written of kindsWritten(block)) {
-      const self = selfTypeName(written.kind);
-      if (self !== undefined && (declaredKinds.has(self) || removedKinds.has(self))) continue;
-      if (reExported.has(written.kind)) continue;
-      report("MIGRATION_KIND_FOREIGN", written.path, foreignKindMessage(written.kind, {
-        moduleName,
-        kinds: [...declaredKinds, ...removedKinds],
-        importAliases,
-      }));
-    }
-
-    for (const migration of migrations) {
-      for (const rule of migration.rules) {
-        const invalidBefore = checkBindings(migration, rule, typeReading, registry, report);
-        if (invalidBefore) continue;
-        const overlap = overlapOf(rule, rule.rewrite);
-        if (!overlap) continue;
-        const befores = rule.resolve.flatMap((binding) => (binding.before ? [binding.before] : []));
-        const handedOver = befores.some((type) => {
-          const handOver = migration.rules.find((r) => r.rewrite === type);
-          return handOver !== undefined && overlapOf(handOver, type) === undefined;
-        });
-        if (handedOver) continue;
-        report("MIGRATION_MATCH_OVERLAPS_SCHEMA", `${rule.path}.match`, overlapMessage(rule, overlap, befores));
-      }
+      if (handedOver) continue;
+      report("MIGRATION_MATCH_OVERLAPS_SCHEMA", `${rule.path}.match`, overlapMessage(rule, overlap, befores));
     }
   }
   return out;
@@ -169,7 +186,7 @@ function checkBindings(
   migration: LibraryMigration,
   rule: MigrationRule,
   typeReading: (name: string) => TypeReading | undefined,
-  registry: DefinitionRegistry,
+  shapes: NamedShapeLookup,
   report: (code: string, path: string, message: string) => void,
 ): boolean {
   let invalidBefore = false;
@@ -188,7 +205,7 @@ function checkBindings(
     }
     const segments = migrationPointerSegments(binding.at);
     if (requiresAlong(rule.match, segments)) continue;
-    if (target && schemaNodesAt(target.schema, target.schema, segments, registry.shapeLookup).some((node) => isRefSlot(node))) {
+    if (target && schemaNodesAt(target.schema, target.schema, segments, shapes).some((node) => isRefSlot(node))) {
       continue;
     }
     report(
