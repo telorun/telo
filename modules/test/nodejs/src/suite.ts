@@ -29,7 +29,14 @@ import { parseShard, shardTests } from "./shard.js";
 import { discoverTests } from "./test-discovery.js";
 
 /** Available cores minus one, at least 1. */
-const defaultConcurrency = (): number => Math.max(1, os.availableParallelism() - 1);
+const defaultConcurrency = (): number => {
+  const cores = os.availableParallelism();
+  // Bun derives it from `navigator`, which code in the process may replace.
+  if (!Number.isInteger(cores)) {
+    throw new Error(`Test.Suite: the host reports ${String(cores)} available cores; set 'concurrency'.`);
+  }
+  return Math.max(1, cores - 1);
+};
 /** How long the reporters of a cancelled run have, all of them together. */
 export const CANCELLED_REPORTERS_BUDGET_MS = 5000;
 
