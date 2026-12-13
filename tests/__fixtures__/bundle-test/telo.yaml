@@ -71,7 +71,7 @@ schema:
   type: object
   additionalProperties: false
 ---
-# Format-based fallback: the first candidate's file exists, but format=napi is
+# Format-based fallback: the first candidate's file exists, but format=wasm is
 # not hostable by the Node bundle loader → ControllerEnvMissingError → advance
 # to the format=js candidate. Proves dispatch is by runtime/format, not just
 # file presence — the polyglot contract.
@@ -80,7 +80,7 @@ metadata:
   name: ProducerFormatFallback
 capability: Telo.Invocable
 controllers:
-  - pkg:telo/local/napi?path=./producer.mjs#producer
+  - pkg:telo/local/wasm?path=./producer.mjs#producer
   - pkg:telo/local/js?path=./producer.mjs#producer
 inputType:
   kind: Telo.JsonSchema

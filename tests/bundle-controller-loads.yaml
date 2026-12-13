@@ -39,7 +39,7 @@ targets:
     inputs:
       text: !cel "steps.toTextFallback.result.text"
     invoke: !ref assertText
-  # Format-based fallback: first candidate is format=napi (file present, but the
+  # Format-based fallback: first candidate is format=wasm (file present, but the
   # Node kernel can't host that format) → env-missing → loads the format=js one.
   - name: produceFormat
     inputs:
