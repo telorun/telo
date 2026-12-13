@@ -16,23 +16,108 @@ permissions:
   contents: read
 
 jobs:
-  # A pull request fails only on an advisory it introduces. Both trees are scanned with the pull
-  # request's own suppressions, so a base without them (or with older ones) still compares.
-  osv-diff:
-    name: OSV-Scanner (new advisories)
-    if: github.event_name == 'pull_request'
+  # One job, so the checks share one runner instead of queueing for six; every check
+  # runs (`!cancelled()`) whatever an earlier one concluded, and any failure fails the job.
+  security:
+    name: Security checks
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      # zizmor and cargo-deny.
+      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        with:
+          tool: zizmor@1.32.0,cargo-deny@0.21.0
+      - name: Audit workflows and actions (zizmor)
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          zizmor --config .github/zizmor.yml --format sarif --no-exit-codes .github > zizmor.sarif
+          zizmor --config .github/zizmor.yml --format plain .github || status=$?
+          exit $status
+      - name: Upload zizmor SARIF
+        if: ${{ !cancelled() && hashFiles('zizmor.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: zizmor.sarif
+          category: zizmor
+
+      # cargo-deny, once per Cargo workspace.
+      - name: cargo-deny (.)
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          cargo deny --manifest-path Cargo.toml --config deny.toml --format sarif check advisories bans sources > cargo-deny-root.sarif || status=$?
+          cargo deny --manifest-path Cargo.toml --config deny.toml check advisories bans sources || true
+          exit $status
+      - name: Upload cargo-deny (.) SARIF
+        if: ${{ !cancelled() && hashFiles('cargo-deny-root.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: cargo-deny-root.sarif
+          category: cargo-deny/.
+      - name: cargo-deny (apps/studio/src-tauri)
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          cargo deny --manifest-path apps/studio/src-tauri/Cargo.toml --config deny.toml --format sarif check advisories bans sources > cargo-deny-shell.sarif || status=$?
+          cargo deny --manifest-path apps/studio/src-tauri/Cargo.toml --config deny.toml check advisories bans sources || true
+          exit $status
+      - name: Upload cargo-deny (apps/studio/src-tauri) SARIF
+        if: ${{ !cancelled() && hashFiles('cargo-deny-shell.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: cargo-deny-shell.sarif
+          category: cargo-deny/apps/studio/src-tauri
+
+      # OSV-Scanner over the whole tree, uploaded under one category so no alert of main reads as
+      # fixed on a pull request. Push and schedule fail on any unsuppressed advisory; a pull
+      # request is gated by the diff below.
+      - name: OSV-Scanner (whole tree)
+        id: osv-full
+        if: ${{ !cancelled() }}
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        continue-on-error: true
+        with:
+          scan-args: |-
+            --format=sarif
+            --output=osv-scanner.sarif
+            --config=osv-scanner.toml
+            --lockfile=pnpm-lock.yaml
+            --lockfile=Cargo.lock
+            --lockfile=apps/studio/src-tauri/Cargo.lock
+      - name: Upload OSV-Scanner SARIF
+        if: ${{ !cancelled() && hashFiles('osv-scanner.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: osv-scanner.sarif
+          category: osv-scanner
+      - name: Fail on an unsuppressed advisory
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && steps.osv-full.outcome == 'failure' }}
+        run: |
+          echo "::error::OSV-Scanner found an unsuppressed advisory or could not scan; see the OSV-Scanner (whole tree) step."
+          exit 1
+
+      # OSV-Scanner diff: a pull request fails only on an advisory it introduces. Both trees are
+      # scanned with the pull request's own suppressions, so a base without them (or with older
+      # ones) still compares. Last, since it checks out the base.
       - name: Keep this pull request's suppressions
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: cp osv-scanner.toml .osv-scanner-pr.toml
       - name: Check out the base
-        run: git checkout --detach "origin/$GITHUB_BASE_REF"
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: git checkout -f --detach "origin/$GITHUB_BASE_REF"
       - name: Scan the base
-        id: scan-old
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         continue-on-error: true
         with:
@@ -44,9 +129,10 @@ jobs:
             --lockfile=Cargo.lock
             --lockfile=apps/studio/src-tauri/Cargo.lock
       - name: Check out this pull request
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: git checkout -f --detach "$GITHUB_SHA"
       - name: Scan this pull request
-        id: scan-new
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         continue-on-error: true
         with:
@@ -59,6 +145,7 @@ jobs:
             --lockfile=apps/studio/src-tauri/Cargo.lock
       # A scan exits non-zero both on findings and when it cannot scan; only the second writes no results.
       - name: Check that both scans completed
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: |
           status=0
           for side in old new; do
@@ -69,6 +156,7 @@ jobs:
           done
           exit "$status"
       - name: Fail on an advisory this pull request introduces
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: google/osv-scanner-action/osv-reporter-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
         with:
           scan-args: |-
@@ -78,116 +166,17 @@ jobs:
             --gh-annotations=true
             --fail-on-vuln=true
 
-  # The whole tree, uploaded under one category so no alert of main reads as fixed on a pull request.
-  # Push and schedule fail on any unsuppressed advisory; a pull request is gated by osv-diff.
-  osv-full:
-    name: OSV-Scanner (whole tree)
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      security-events: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Scan
-        id: scan
-        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
-        continue-on-error: true
-        with:
-          scan-args: |-
-            --format=sarif
-            --output=osv-scanner.sarif
-            --config=osv-scanner.toml
-            --lockfile=pnpm-lock.yaml
-            --lockfile=Cargo.lock
-            --lockfile=apps/studio/src-tauri/Cargo.lock
-      - name: Upload SARIF
-        if: ${{ !cancelled() && hashFiles('osv-scanner.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          sarif_file: osv-scanner.sarif
-          category: osv-scanner
-      - name: Fail on an unsuppressed advisory
-        if: ${{ github.event_name != 'pull_request' && steps.scan.outcome == 'failure' }}
-        run: |
-          echo "::error::OSV-Scanner found an unsuppressed advisory or could not scan; see the Scan step."
-          exit 1
-
-  cargo-deny:
-    name: cargo-deny (${{ matrix.workspace }})
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-    strategy:
-      fail-fast: false
-      matrix:
-        workspace: [".", "apps/studio/src-tauri"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
-        with:
-          tool: cargo-deny@0.21.0
-      - name: Check advisories, bans and sources
-        env:
-          WORKSPACE: ${{ matrix.workspace }}
-        run: |
-          status=0
-          cargo deny --manifest-path "$WORKSPACE/Cargo.toml" --config deny.toml --format sarif check advisories bans sources > cargo-deny.sarif || status=$?
-          cargo deny --manifest-path "$WORKSPACE/Cargo.toml" --config deny.toml check advisories bans sources || true
-          exit $status
-      - name: Upload SARIF
-        if: ${{ !cancelled() && hashFiles('cargo-deny.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          sarif_file: cargo-deny.sarif
-          category: cargo-deny/${{ matrix.workspace }}
-
-  zizmor:
-    name: zizmor
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
-        with:
-          tool: zizmor@1.32.0
-      - name: Audit workflows and actions
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          status=0
-          zizmor --config .github/zizmor.yml --format sarif --no-exit-codes .github > zizmor.sarif
-          zizmor --config .github/zizmor.yml --format plain .github || status=$?
-          exit $status
-      - name: Upload SARIF
-        if: ${{ !cancelled() && hashFiles('zizmor.sarif') != '' }}
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          sarif_file: zizmor.sarif
-          category: zizmor
-
-  suppressions:
-    name: Suppression rule
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      # Suppression rule. Last: it runs npm code, which must not reach the scanners above.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() }}
         with:
           node-version: 24
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - name: Install the script's dependencies
+        if: ${{ !cancelled() }}
+      - name: Install the suppression check's dependencies
+        if: ${{ !cancelled() }}
         run: pnpm install --frozen-lockfile --ignore-scripts --filter .
       - name: Check suppressions
+        if: ${{ !cancelled() }}
         run: pnpm run check:suppressions
