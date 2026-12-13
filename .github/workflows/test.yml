@@ -1396,7 +1396,8 @@ jobs:
   windows-manifest:
     name: "Windows: manifest tests (Node)"
     runs-on: windows-latest
-    timeout-minutes: 60
+    # Each test costs about ten seconds here; the whole suite outgrew 60 minutes.
+    timeout-minutes: 90
     needs: select
     if: needs.select.outputs.platform_mode != 'none' || needs.select.outputs.platform_suites == 'true'
 
