@@ -104,7 +104,12 @@ export function loadPdfjs(
     globals.DOMMatrix ??= canvas.DOMMatrix;
     globals.ImageData ??= canvas.ImageData;
     globals.Path2D ??= canvas.Path2D;
+    // pdf.js replaces a `navigator` with no `language` (Bun's) by a bare object,
+    // which every other reader in the process then sees; keep the host's.
+    const navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     const module = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    if (navigator) Object.defineProperty(globalThis, "navigator", navigator);
+    else delete globals.navigator;
     // pdf.js parses in a worker, and its Node fallback loads one by importing
     // `pdf.worker.mjs` beside its own build — beside the bundle, here, where it
     // is not. The module ships the worker as an asset and names it, which is

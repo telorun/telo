@@ -1,0 +1,4 @@
+units:
+  modules/test: Fixed
+body: A Test.Suite with no concurrency fails when the host reports no core count,
+  instead of running none of its tests and reporting an empty run.

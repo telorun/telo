@@ -213,8 +213,11 @@ describe("GitHub annotation text", () => {
     expect(truncateMessage("short", ANNOTATION_MESSAGE_MAX_BYTES)).toBe("short");
   });
 
-  const workspace = new Workspace("/work/acme");
-  const test = (failure: RuntimeFailure, file = "/work/acme/orders/tests/refund.yaml"): ReportedTest => ({
+  // Absolute on the running platform, so file URLs convert on Windows too.
+  const abs = (p: string) => path.resolve(p);
+  const fileUrl = (p: string) => pathToFileURL(abs(p)).href;
+  const workspace = new Workspace(abs("/work/acme"));
+  const test = (failure: RuntimeFailure, file = abs("/work/acme/orders/tests/refund.yaml")): ReportedTest => ({
     name: "orders/tests/refund.yaml",
     file,
     status: "failed",
@@ -241,7 +244,7 @@ describe("GitHub annotation text", () => {
           {
             code: "B",
             message: "wrapper",
-            diagnostics: [{ code: "C", message: "deep", location: { source: "file:///work/acme/lib/x.yaml", line: 41, column: 9 } }],
+            diagnostics: [{ code: "C", message: "deep", location: { source: fileUrl("/work/acme/lib/x.yaml"), line: 41, column: 9 } }],
           },
         ],
       }),
@@ -253,11 +256,11 @@ describe("GitHub annotation text", () => {
   });
 
   it("falls back to the test manifest with no line when the failure has no place or lies outside the workspace, and to no file when the manifest is outside too", () => {
-    const outside = { message: "m", location: { source: "file:///elsewhere/x.yaml", line: 3, column: 1 } };
+    const outside = { message: "m", location: { source: fileUrl("/elsewhere/x.yaml"), line: 3, column: 1 } };
     expect(annotationFor(test({ message: "m" }), workspace)).toMatch(/^::error file=orders\/tests\/refund\.yaml,title=/);
     expect(annotationFor(test(outside), workspace)).toMatch(/^::error file=orders\/tests\/refund\.yaml,title=/);
-    expect(annotationFor(test(outside), workspace)).toContain("/elsewhere/x.yaml:3:1");
-    expect(annotationFor(test(outside, "/tmp/other.yaml"), workspace)).toMatch(/^::error title=/);
+    expect(annotationFor(test(outside), workspace)).toContain(`${abs("/elsewhere/x.yaml")}:3:1`);
+    expect(annotationFor(test(outside, abs("/tmp/other.yaml")), workspace)).toMatch(/^::error title=/);
   });
 });
 
