@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { createContext, useContext } from "react";
 
 /** What names the control a field draws: the id its visible label points at
@@ -24,6 +25,13 @@ export function useFieldIdPrefix(): string {
  *  `htmlFor` names. */
 export function controlIdOf(prefix: string, fieldPath: string): string {
   return `${prefix}-${fieldPath}`;
+}
+
+/** The id of the control of `key` under `parentPath` — the one function a
+ *  label's `htmlFor` uses, so it always equals the control's own id, whatever
+ *  the key holds (dots, brackets, quotes). */
+export function childControlIdOf(prefix: string, parentPath: string, key: string): string {
+  return controlIdOf(prefix, appendConcreteKey(parentPath, key));
 }
 
 export const ControlNamingProvider = NamingContext.Provider;

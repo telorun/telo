@@ -141,14 +141,14 @@ metadata: { name: componentOfGauge }
 source: ./__fixtures__/component-invalid/library/telo.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/depthBuckets at '.expr': reads a bucket, count or sum of an instrument that records no distribution" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/depthBuckets at 'expr': reads a bucket, count or sum of an instrument that records no distribution" }
 ---
 kind: Assert.Manifest
 metadata: { name: componentOfGaugeFromConsumer }
 source: ./__fixtures__/component-invalid/consumer.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/depthBuckets at '.expr': reads a bucket, count or sum of an instrument that records no distribution" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/depthBuckets at 'expr': reads a bucket, count or sum of an instrument that records no distribution" }
   runFails: "ERR_METRICS_COMPONENT_INVALID"
 ---
 kind: Assert.Manifest
@@ -160,7 +160,7 @@ expect:
     - { code: PROPERTY_NAME_UNDECLARED, message: "Metrics.Query/joined: 'reasn' names no property of the schema it is held to, which declares 'instance', 'job', 'otel_scope_name', 'otel_scope_version', 'reason'" }
     - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/depthBuckets at 'expr.expr': reads a bucket, count or sum of an instrument that records no distribution" }
   warnings:
-    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/activeRate at '.expr': applies a function to an instrument of the wrong kind" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Metrics.Query/activeRate at 'expr': applies a function to an instrument of the wrong kind" }
 ---
 kind: Assert.Manifest
 metadata: { name: labelsAccepted }

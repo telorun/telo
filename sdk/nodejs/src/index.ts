@@ -2,7 +2,7 @@ export * from "./bigint-json.js";
 export * from "./cancellation.js";
 export * from "./cel-host-value.js";
 export * from "./cel-value-identity.js";
-export { HOST_CLOCK, ManualClock, type Clock, type VirtualClock } from "./clock.js";
+export { HOST_CLOCK, ManualClock, type Clock, type ScheduleOptions, type VirtualClock } from "./clock.js";
 export * from "./schema-opaque-value.js";
 export * from "./schema-pattern.js";
 // The message core, re-exported so every controller formats through the SDK's one copy.
@@ -98,3 +98,4 @@ export * from "./durable-suspension.js";
 export * from "./durable-target-encoding.js";
 export * from "./value-type.js";
 export * from "./zone-attribute.js";
+export * from "./manifest-path.js";

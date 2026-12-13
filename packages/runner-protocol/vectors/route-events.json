@@ -1,0 +1,31 @@
+{
+  "description": "The `route` events of a session's hosts. Every `valid` event is held by RunEvent; every `invalid` one is refused, `why` naming the rule it breaks.",
+  "valid": [
+    {
+      "name": "an app port's host, programmed",
+      "event": { "type": "route", "app": "shop", "host": "8080-k3x9q2.apps.example.com", "port": 8080, "state": "programmed" }
+    },
+    {
+      "name": "the session origin, pending with why: no port and no app",
+      "event": { "type": "route", "host": "k3x9q2.apps.example.com", "state": "pending", "reason": "The session router is not started yet." }
+    },
+    {
+      "name": "the session origin, programmed",
+      "event": { "type": "route", "host": "k3x9q2.apps.example.com", "state": "programmed" }
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a route names its host",
+      "event": { "type": "route", "state": "programmed" }
+    },
+    {
+      "why": "a route's app is present only beside its port",
+      "event": { "type": "route", "app": "shop", "host": "k3x9q2.apps.example.com", "state": "programmed" }
+    },
+    {
+      "why": "a route's state is one of pending, programmed, unprogrammed",
+      "event": { "type": "route", "host": "k3x9q2.apps.example.com", "state": "routed" }
+    }
+  ]
+}

@@ -13,6 +13,7 @@
 use std::collections::HashSet;
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::{append_concrete_key, concrete_path_of, join_concrete_path, ConcretePathKey};
 
 use crate::holder_members::{contract_declares_member, read_input_contract};
 use crate::ref_slot::is_json_pointer;
@@ -133,12 +134,10 @@ struct PassesWalk<'a, 'r, 's> {
 
 impl<'s> PassesWalk<'_, '_, 's> {
     fn refuse(&mut self, annotation_path: &str, located: &Located, member: Option<&str>, value: &Value, reason: &str) {
+        let passes_path = append_concrete_key(&append_concrete_key(annotation_path, "x-telo-ref"), "passes");
         let (quoted, path) = match member {
-            None => (format!("passes: {}", json_stringify(Some(value))), format!("{annotation_path}.x-telo-ref.passes")),
-            Some(member) => (
-                format!("passes.{member}: {}", written_passes_location(value)),
-                format!("{annotation_path}.x-telo-ref.passes.{member}"),
-            ),
+            None => (format!("passes: {}", json_stringify(Some(value))), passes_path),
+            Some(member) => (format!("passes.{member}: {}", written_passes_location(value)), append_concrete_key(&passes_path, member)),
         };
         self.problems.push(PassesProblem {
             path,
@@ -244,8 +243,8 @@ impl<'s> PassesWalk<'_, '_, 's> {
         }
         let inner = |suffix: &str| -> Located {
             match &located.inside {
-                Some((shape, within)) => Located { at: located.at.clone(), inside: Some((shape.clone(), format!("{within}{suffix}"))) },
-                None => Located { at: format!("{path}{suffix}"), inside: None },
+                Some((shape, within)) => Located { at: located.at.clone(), inside: Some((shape.clone(), join_concrete_path(within, suffix))) },
+                None => Located { at: join_concrete_path(path, suffix), inside: None },
             }
         };
         if let Some(reference) = node.get("$ref").and_then(Value::as_str) {
@@ -263,15 +262,17 @@ impl<'s> PassesWalk<'_, '_, 's> {
         let mut children: Vec<(String, &'s Value)> = Vec::new();
         for group in ["properties", "patternProperties"] {
             if let Some(members) = node.get(group).and_then(Value::as_object) {
-                children.extend(members.iter().map(|(key, child)| (format!(".{group}.{key}"), child)));
+                children.extend(members.iter().map(|(key, child)| (concrete_path_of(&[group.into(), key.as_str().into()]), child)));
             }
         }
         if let Some(additional) = node.get("additionalProperties") {
-            children.push((".additionalProperties".to_string(), additional));
+            children.push(("additionalProperties".to_string(), additional));
         }
         match node.get("items") {
-            Some(Value::Array(items)) => children.extend(items.iter().enumerate().map(|(i, item)| (format!(".items[{i}]"), item))),
-            Some(item) => children.push((".items".to_string(), item)),
+            Some(Value::Array(items)) => {
+                children.extend(items.iter().enumerate().map(|(i, item)| (concrete_path_of(&["items".into(), ConcretePathKey::from(i)]), item)))
+            }
+            Some(item) => children.push(("items".to_string(), item)),
             None => {}
         }
         for (suffix, child) in children {
@@ -279,17 +280,17 @@ impl<'s> PassesWalk<'_, '_, 's> {
                 let next = place.with(child);
                 let mut beneath = here.clone();
                 beneath.push(next);
-                self.visit(next, &format!("{path}{suffix}"), inner(&suffix), &beneath);
+                self.visit(next, &join_concrete_path(path, &suffix), inner(&suffix), &beneath);
             }
         }
         for key in ["anyOf", "oneOf", "allOf"] {
             let Some(branches) = node.get(key).and_then(Value::as_array) else { continue };
             for (i, branch) in branches.iter().enumerate().filter(|(_, branch)| branch.is_object()) {
-                let suffix = format!(".{key}[{i}]");
+                let suffix = concrete_path_of(&[key.into(), ConcretePathKey::from(i)]);
                 let next = place.with(branch);
                 let mut beside = here[..here.len() - 1].to_vec();
                 beside.push(next);
-                self.visit(next, &format!("{path}{suffix}"), inner(&suffix), &beside);
+                self.visit(next, &join_concrete_path(path, &suffix), inner(&suffix), &beside);
             }
         }
     }

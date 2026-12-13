@@ -1,0 +1,23 @@
+# A schema property whose name holds a dot is one key: its `x-telo-eval` covers
+# that key alone (the nested `font: { body }` beside it is pinned in
+# check-run-agreement.yaml).
+kind: Telo.Application
+metadata: { name: QuotedKeyEvalTest, version: 1.0.0 }
+imports: { Assert: ../modules/assert, Kinds: ./__fixtures__/quoted-key-eval/kinds }
+targets: [!ref test]
+---
+kind: Kinds.Echo
+metadata: { name: echo }
+font.body: !cel "'per ' + 'call'"
+font: { body: as written }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: echoed
+    invoke: !ref echo
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.echoed.result"
+      expected: { dotted: per call, nested: as written }

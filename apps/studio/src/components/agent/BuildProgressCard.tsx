@@ -113,7 +113,7 @@ function RunningLine({ phase }: { phase: BuildPhase }) {
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="shrink-0 font-medium text-zinc-700 dark:text-zinc-300">{step.tool.name}</span>
           {args && (
-            <span className="min-w-0 truncate font-mono text-xs" title={args}>
+            <span className="min-w-0 truncate font-mono text-xs" data-tooltip={args}>
               {args}
             </span>
           )}

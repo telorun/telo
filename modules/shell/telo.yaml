@@ -11,15 +11,12 @@ metadata:
     arrives for long-running work. Commands take stdin, a per-call environment
     overlay, a working directory and a kill timeout, and can bypass shell parsing
     entirely so untrusted values cannot inject.
+requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: Arms a command's kill timeout on the kernel clock, which an older runtime does not provide, so the controller fails.
 exports: { kinds: [Host, Command, CommandStream, LocalHost] }
 ---
-# Shell.Host — the abstract execution target every driver implements. A
-# Telo.Provider whose instance exposes the spawn primitive the operations call.
-# Consumers (Shell.Command / Shell.CommandStream) reference it via
-# `x-telo-ref: Self.Host`; a concrete implementation (Shell.LocalHost,
-# or a future ShellSsh.Host) satisfies the ref. The host owns command
-# composition — `<shell> -c <command>`, env merge, and resolving a call's `cwd`
-# over its own — so the operations stay backend-agnostic.
 kind: Telo.Abstract
 metadata:
   name: Host
@@ -58,19 +55,16 @@ inputType:
       args:
         title: Argv
         description: >-
-          Program plus arguments, executed DIRECTLY without a shell (`args[0]`
-          is the program). An argument is never reinterpreted as shell syntax,
-          so an untrusted value (e.g. a file path) cannot inject. Mutually
-          exclusive with `command`.
+          Program plus arguments, executed directly without a shell, so an
+          untrusted value cannot inject. Mutually exclusive with `command`.
         type: array
         minItems: 1
         items: { type: string }
       env:
         title: Environment overlay
         description: >-
-          Per-call environment variables, merged over the host's base env. A
-          `null` value UNSETS an inherited variable (e.g. to keep a secret out
-          of the child).
+          Per-call environment variables, merged over the host's base env; a
+          `null` value unsets an inherited variable.
         type: object
         additionalProperties: { type: [string, "null"] }
       stdin:
@@ -85,9 +79,8 @@ inputType:
       cwd:
         title: Working directory
         description: >-
-          Directory this call starts in, overlaid on the host's working directory.
-          A relative path is resolved against the host's working directory. Not a
-          security boundary.
+          Directory this call starts in, a relative path resolved against the
+          host's working directory. Not a security boundary.
         type: string
         minLength: 1
 outputType:
@@ -114,10 +107,6 @@ schema:
   examples:
     - host: !ref Local
 ---
-# Streaming variant. Forwards stdout/stderr as they arrive plus a terminal
-# exit/error record on `result.output` per the streaming-Invocable convention.
-# Display-oriented: there is no declarative path to a scalar exitCode — for
-# pass/fail control flow use Shell.Command.
 kind: Telo.Definition
 metadata:
   name: CommandStream
@@ -153,8 +142,8 @@ inputType:
       env:
         title: Environment overlay
         description: >-
-          Per-call environment variables, merged over the host's base env. A
-          `null` value UNSETS an inherited variable.
+          Per-call environment variables, merged over the host's base env; a
+          `null` value unsets an inherited variable.
         type: object
         additionalProperties: { type: [string, "null"] }
       stdin:
@@ -169,9 +158,8 @@ inputType:
       cwd:
         title: Working directory
         description: >-
-          Directory this call starts in, overlaid on the host's working directory.
-          A relative path is resolved against the host's working directory. Not a
-          security boundary.
+          Directory this call starts in, a relative path resolved against the
+          host's working directory. Not a security boundary.
         type: string
         minLength: 1
 outputType:
@@ -198,11 +186,7 @@ schema:
   examples:
     - host: !ref Local
 ---
-# Shell.LocalHost — the bundled local driver. Runs commands via Node
-# child_process on the local host. `cwd` sets the working directory commands
-# start in; it is NOT a security boundary (a shell string can `cd` away, use
-# absolute paths, or spawn children). Real isolation comes from where the host
-# runs (the runner sandbox), not this field.
+# `cwd` is no security boundary: a command can `cd` away or use absolute paths.
 kind: Telo.Definition
 metadata:
   name: LocalHost
@@ -220,9 +204,8 @@ schema:
     cwd:
       title: Working directory
       description: >-
-        Directory commands start in (default the process working directory), and
-        the base a call's relative `cwd` is resolved against. Not a security
-        boundary.
+        Directory commands start in (the process working directory by default),
+        and the base a call's relative `cwd` is resolved against.
       type: string
     shell:
       title: Shell interpreter
@@ -232,8 +215,7 @@ schema:
       title: Base environment
       description: >-
         Base environment variables for every command, under the per-call
-        overlay. A `null` value UNSETS an inherited variable (e.g. to keep a
-        secret out of every child spawned on this host).
+        overlay; a `null` value unsets an inherited variable.
       type: object
       additionalProperties: { type: [string, "null"] }
   examples:

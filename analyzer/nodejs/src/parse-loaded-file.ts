@@ -6,6 +6,8 @@ import { buildCelEnvironment } from "./cel-environment.js";
 import type { LoadedFile, ParseError } from "./loaded-types.js";
 import { migrateManifests, NO_MIGRATIONS } from "./migrations/driver.js";
 import type { MigrationEntry } from "./migrations/types.js";
+import { documentKindRefusals } from "./document-kind-refusal.js";
+import { documentNameRefusals } from "./document-name-refusal.js";
 import { loaderExpansionRefusals } from "./loader-expansion-refusals.js";
 import { buildDocumentPositions, buildLineOffsets, offsetToPosition } from "./position-metadata.js";
 import { expandManifestFragments } from "./manifest-schemas.js";
@@ -184,6 +186,8 @@ export function parseYamlText(text: string): ParsedYaml {
     }
     return raw === null || raw === undefined ? null : (raw as ResourceManifest);
   });
+  parseErrors.push(...documentKindRefusals(manifests, positions));
+  parseErrors.push(...documentNameRefusals(manifests, positions));
   parseErrors.push(...loaderExpansionRefusals(text, documents, manifests, positions));
   return { documents, astDocuments, positions, parseErrors, manifests };
 }

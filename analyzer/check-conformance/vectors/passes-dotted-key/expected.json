@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "code": "X_TELO_REF_INVALID_PASSES",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties[\"knob.main\"].x-telo-ref.passes.shape",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Dial"
+        }
+      },
+      "message": "Telo.Definition 'Dial': x-telo-ref at 'schema.properties[\"knob.main\"]' declares 'passes.shape: 1/shpae', but '/shpae' names nothing the schema declares 1 level above the slot's value, so the call would pass nothing.",
+      "range": {
+        "end": {
+          "character": 83,
+          "line": 20
+        },
+        "start": {
+          "character": 76,
+          "line": 20
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "X_TELO_REF_INVALID_PASSES",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema.properties[\"knob.main\"].x-telo-ref.passes[\"size.max\"]",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Dial"
+        }
+      },
+      "message": "Telo.Definition 'Dial': x-telo-ref at 'schema.properties[\"knob.main\"]' declares 'passes.size.max: 1/shape', but 'Passes.Knob' takes a closed input contract declaring no member 'size.max'.",
+      "range": {
+        "end": {
+          "character": 102,
+          "line": 20
+        },
+        "start": {
+          "character": 95,
+          "line": 20
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [X_TELO_REF_INVALID_PASSES] Telo.Definition 'Dial': x-telo-ref at 'schema.properties[\"knob.main\"]' declares 'passes.shape: 1/shpae', but '/shpae' names nothing the schema declares 1 level above the slot's value, so the call would pass nothing.\n  [X_TELO_REF_INVALID_PASSES] Telo.Definition 'Dial': x-telo-ref at 'schema.properties[\"knob.main\"]' declares 'passes.size.max: 1/shape', but 'Passes.Knob' takes a closed input contract declaring no member 'size.max'."
+}

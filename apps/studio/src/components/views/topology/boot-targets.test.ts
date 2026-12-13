@@ -1,6 +1,8 @@
-import type { GraphNode, GraphRow, ModuleGraph } from "@telorun/analyzer";
+import { builtinDocumentSchema, type GraphNode, type GraphRow, type ModuleGraph } from "@telorun/analyzer";
 import { makeTaggedSentinel } from "@telorun/templating";
 import { describe, expect, it, vi } from "vitest";
+import { celEvalModeAtPointer } from "../../resource-schema-form/cel-utils";
+import type { JsonSchemaProperty } from "../../resource-schema-form/types";
 import { moduleRootResource } from "../../../application-adapter";
 import {
   moveResourceFieldItem,
@@ -11,19 +13,16 @@ import {
 } from "../../../loader";
 import type { ParsedManifest, Workspace, WorkspaceAdapter } from "../../../model";
 import { parseModuleDocument } from "../../../yaml-document";
-import type { RefResolver } from "../../resource-schema-form/ref-candidates";
 import {
   BOOT_FIELD,
-  bootAddCandidates,
-  bootInvokeConstraint,
   bootEntries,
-  bootEntryLabel,
   bootEntryPointer,
   bootMarkers,
-  bootToggleAction,
-  canStartAtBoot,
-  withBootInvokeStep,
-  withBootTarget,
+  bootRows,
+  bootStepArguments,
+  newBootStepArguments,
+  bootStepArgumentsNode,
+  firstInvokedStepArguments,
   withoutBootEntries,
 } from "./boot-targets";
 
@@ -91,7 +90,6 @@ describe("the boot sequence's entries", () => {
       { index: 1, form: "gated", target: "migrate", when: "variables.migrate" },
       { index: 2, form: "step", target: "seeder", name: "seed" },
     ]);
-    expect(entries.map(bootEntryLabel)).toEqual(["server", "migrate", "seed"]);
   });
 });
 
@@ -120,50 +118,6 @@ describe("the boot marker on a resource", () => {
         { index: 2, position: 3, variant: "invoked", name: "seed", when: "variables.seed" },
       ],
     });
-  });
-});
-
-describe("which resources may be started at boot", () => {
-  const resolver: RefResolver = {
-    acceptedKindsForRef: (target) =>
-      target === "Telo.Runnable"
-        ? new Set(["x.Job"])
-        : target === "Telo.Service"
-          ? new Set(["x.Server"])
-          : undefined,
-    resolveKind: (kind) => kind,
-  };
-
-  it("offers what the `targets` slot accepts and nothing else, and nothing in a Library", () => {
-    const job = node("job", { kind: "x.Job" });
-    const server = node("server", { kind: "x.Server" });
-    const handler = node("handler", { kind: "x.Handler" });
-    const app = graphOf(applicationRoot(), [job, server, handler]);
-    expect([job, server, handler].map((n) => canStartAtBoot(n, app, resolver))).toEqual([
-      true,
-      true,
-      false,
-    ]);
-
-    const library = graphOf(
-      node("lib", {
-        root: true,
-        ownership: "root",
-        kind: "Telo.Library",
-        rowArrays: [{ field: "exports.resources", kind: "export" }],
-      }),
-      [job],
-    );
-    expect(canStartAtBoot(job, library, resolver)).toBe(false);
-  });
-
-  it("toggles a resource the sequence only invokes OFF rather than starting it again", () => {
-    const handler = node("handler", { kind: "x.Handler" });
-    const job = node("job", { kind: "x.Job" });
-    const graph = graphOf(applicationRoot([targetRow(0, "handler", "handler")]), [handler, job]);
-    const markers = bootMarkers(bootEntries([{ invoke: ref("handler") }]), graph);
-    expect(bootToggleAction(handler, graph, resolver, markers.get("handler"))).toBe("stop");
-    expect(bootToggleAction(job, graph, resolver, markers.get("job"))).toBe("start");
   });
 });
 
@@ -213,134 +167,14 @@ const APP = [
   "",
 ].join("\n");
 
-describe("what the Boot + offers", () => {
-  const resolver: RefResolver = {
-    acceptedKindsForRef: (target) =>
-      target === "Telo.Runnable"
-        ? new Set(["x.Job"])
-        : target === "Telo.Service"
-          ? new Set(["x.Server"])
-          : target === "Telo.Executable"
-            ? new Set(["x.Job", "x.Handler"])
-            : undefined,
-    resolveKind: (kind) => kind,
-  };
-  const moduleSchema = {
-    properties: {
-      targets: {
-        type: "array",
-        items: {
-          anyOf: [
-            { type: "string" },
-            {
-              type: "object",
-              properties: { invoke: { "x-telo-ref": { kind: "Telo.Executable", use: "call" } } },
-            },
-          ],
-        },
-      },
-    },
-  };
-
-  it("lists what a step's `invoke:` slot accepts as Call, imports' instances included, beside what is left to Start", () => {
-    const job = node("job", { kind: "x.Job" });
-    const server = node("server", { kind: "x.Server" });
-    const writeLine = node("Console.writeLine", {
-      name: "writeLine",
-      kind: "x.Handler",
-      external: true,
-      alias: "Console",
-    } as Partial<GraphNode>);
-    const other = node("other", { kind: "x.Other" });
-    const graph = graphOf(applicationRoot([targetRow(0, "job", "job")]), [
-      job,
-      server,
-      writeLine,
-      other,
-    ]);
-    expect(bootAddCandidates(graph, resolver, moduleSchema, bootEntries([ref("job")]))).toEqual({
-      start: ["server"],
-      call: ["Console.writeLine", "job"],
-    });
-  });
-});
-
-describe("bootInvokeConstraint", () => {
-  const bodyWith = (invoke: unknown, key: "anyOf" | "oneOf") => ({
-    properties: {
-      targets: {
-        type: "array",
-        items: { [key]: [{ type: "string" }, { type: "object", properties: { invoke } }] },
-      },
-    },
-  });
-
-  it("reads a union under oneOf and the bare-string x-telo-ref form", () => {
-    expect(bootInvokeConstraint(bodyWith({ "x-telo-ref": "Telo.Executable" }, "oneOf"))).toEqual([
-      "Telo.Executable",
-    ]);
-  });
-
-  it("reads a slot whose own type is a union of ref branches", () => {
-    const invoke = {
-      anyOf: [
-        { "x-telo-ref": { kind: "Telo.Invocable", use: "call" } },
-        { "x-telo-ref": { kind: "Telo.Runnable", use: "call" } },
-      ],
-    };
-    expect(bootInvokeConstraint(bodyWith(invoke, "anyOf"))).toEqual([
-      "Telo.Invocable",
-      "Telo.Runnable",
-    ]);
-  });
-
-  it("offers Call even where no Start constraint can be read", () => {
-    const resolver: RefResolver = {
-      acceptedKindsForRef: (target) => (target === "Telo.Executable" ? new Set(["x.Job"]) : undefined),
-      resolveKind: (kind) => kind,
-    };
-    const noStartRoot = { ...applicationRoot(), rowArrays: [] };
-    const graph = graphOf(noStartRoot, [node("job", { kind: "x.Job" })]);
-    const schema = bodyWith({ "x-telo-ref": "Telo.Executable" }, "anyOf");
-    expect(bootAddCandidates(graph, resolver, schema, [])).toEqual({ start: [], call: ["job"] });
-  });
-});
-
 describe("editing the boot sequence in the manifest", () => {
-  it("appends a call as `invoke: !ref <name>` with no inputs", () => {
-    let workspace = applicationWorkspace(APP);
-    const root = rootOf(workspace);
-    workspace = setModuleRootFields(workspace, PATH, root.kind, root.name, root.fields, {
-      ...root.fields,
-      [BOOT_FIELD]: withBootInvokeStep(root.fields[BOOT_FIELD], "Console.writeLine"),
-    });
-    expect(textOf(workspace)).toMatch(/- invoke: !ref Console\.writeLine\n$/);
-    expect(bootEntries(rootOf(workspace).fields[BOOT_FIELD]).at(-1)).toEqual({
-      index: 3,
-      form: "step",
-      target: "Console.writeLine",
-    });
-  });
-
-  it("removes a started resource's entry and appends it back as `!ref <name>`", () => {
+  it("removes a started resource's entry", () => {
     let workspace = applicationWorkspace(APP);
     workspace = removeResourceFieldItem(workspace, PATH, "Telo.Application", "app", bootEntryPointer(0));
     expect(textOf(workspace)).not.toContain("!ref server");
     expect(bootEntries(rootOf(workspace).fields[BOOT_FIELD]).map((e) => e.target)).toEqual([
       "migrate",
       "seeder",
-    ]);
-
-    const root = rootOf(workspace);
-    workspace = setModuleRootFields(workspace, PATH, root.kind, root.name, root.fields, {
-      ...root.fields,
-      [BOOT_FIELD]: withBootTarget(root.fields[BOOT_FIELD], "server"),
-    });
-    expect(textOf(workspace)).toMatch(/- !ref server\n$/);
-    expect(bootEntries(rootOf(workspace).fields[BOOT_FIELD]).map((e) => e.target)).toEqual([
-      "migrate",
-      "seeder",
-      "server",
     ]);
   });
 
@@ -394,5 +228,71 @@ describe("editing the boot sequence in the manifest", () => {
       logging: { level: "debug" },
     });
     expect(textOf(workspace)).toBe(APP.replace("level: info", "level: debug"));
+  });
+});
+
+describe("opening a boot-invoked resource", () => {
+  const withInputs = (index: number, target: string, targetNode: string): GraphRow =>
+    ({ ...targetRow(index, target, targetNode), inputs: `targets[${index}].inputs` }) as GraphRow;
+  const host = { kind: "Telo.Application", name: "App" };
+  const targets = [ref("Console.start"), { invoke: ref("Console.writeLine"), inputs: { output: "hi" } }];
+
+  it("opens the arguments of the first step that invokes it", () => {
+    const graph = graphOf(
+      applicationRoot([targetRow(0, "Console.start", "start"), withInputs(1, "Console.writeLine", "writeLine")]),
+      [node("start"), node("writeLine")],
+    );
+    const entries = bootEntries(targets);
+    const markers = bootMarkers(entries, graph);
+    const selection = firstInvokedStepArguments(markers.get("writeLine"), host, entries, graph, null);
+    expect(selection?.resource).toEqual(host);
+    expect(selection?.pointer).toBe("/targets/1/inputs");
+  });
+
+  it("labels the arguments chip with the called kind as written, none when unresolved", () => {
+    const graph = graphOf(
+      applicationRoot([withInputs(0, "Console.writeLine", "writeLine"), withInputs(1, "Console.gone", "gone")]),
+      [node("writeLine", { kind: "Self.WriteLine", canonicalKind: "Console.WriteLine", external: true, alias: "Console" })],
+    );
+    const entries = bootEntries([{ invoke: ref("Console.writeLine"), inputs: {} }]);
+    const rows = bootRows(entries, graph);
+    expect(bootStepArguments(host, rows.get(0), graph, null)?.calledKind).toBe("Console.WriteLine");
+    expect(bootStepArguments(host, withInputs(1, "Console.gone", "gone"), graph, null)?.calledKind).toBeNull();
+  });
+
+  it("opens a freshly appended step's arguments with the called kind and its own pointer", () => {
+    const writeLine = node("writeLine", { kind: "Self.WriteLine", canonicalKind: "Console.WriteLine", external: true, alias: "Console" });
+    const graph = graphOf(applicationRoot([]), [writeLine]);
+    const selection = newBootStepArguments(host, 2, writeLine, graph, null);
+    expect(selection).toMatchObject({ resource: host, pointer: "/targets/2/inputs", calledKind: "Console.WriteLine" });
+    expect(newBootStepArguments(host, 2, undefined, graph, null).calledKind).toBeNull();
+  });
+
+  it("leaves a boot step's argument mode to the analyzer, which answers per call", () => {
+    const selection = newBootStepArguments(host, 2, undefined, graphOf(applicationRoot([]), []), null);
+    expect(selection.celEval).toBeUndefined();
+    expect(celEvalModeAtPointer(builtinDocumentSchema("Application") as JsonSchemaProperty, selection.pointer)).toBe("runtime");
+  });
+
+  it("names the node a boot step's arguments selection calls", () => {
+    const graph = graphOf(
+      applicationRoot([targetRow(0, "Console.start", "start"), withInputs(1, "Console.writeLine", "writeLine")]),
+      [node("start"), node("writeLine")],
+    );
+    const entries = bootEntries(targets);
+    const selection = firstInvokedStepArguments(bootMarkers(entries, graph).get("writeLine"), host, entries, graph, null);
+    expect(bootStepArgumentsNode(selection, host, entries, graph)).toBe("writeLine");
+    expect(bootStepArgumentsNode({ ...selection!, pointer: "/targets/0" }, host, entries, graph)).toBeUndefined();
+    expect(bootStepArgumentsNode({ ...selection!, resource: { kind: "Console.WriteLine", name: "x" } }, host, entries, graph)).toBeUndefined();
+  });
+
+  it("opens nothing for a resource only started by a reference", () => {
+    const graph = graphOf(
+      applicationRoot([targetRow(0, "Console.start", "start"), withInputs(1, "Console.writeLine", "writeLine")]),
+      [node("start"), node("writeLine")],
+    );
+    const entries = bootEntries(targets);
+    const markers = bootMarkers(entries, graph);
+    expect(firstInvokedStepArguments(markers.get("start"), host, entries, graph, null)).toBeUndefined();
   });
 });

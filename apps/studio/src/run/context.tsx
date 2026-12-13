@@ -15,6 +15,8 @@ import { type DebugFrame, isEventFrame } from "@telorun/debug-wire";
 
 import type { SessionAgentState, WorkspaceBridge } from "../agent/types";
 import { openExternal } from "../external-link";
+import { clearedRuns, rememberClearedRuns } from "./cleared-runs";
+import { rememberStoppedRun, stoppedRuns } from "./stopped-runs";
 import { isAlwaysOpen, setAlwaysOpen } from "./open-app-preference";
 import { isOwnPage, openAddressFor, parseWebUrl, type OpenUrlEvent, type OpenUrlRequest } from "./open-url-request";
 import { openWithoutGesture } from "./open-url-launch";
@@ -99,7 +101,9 @@ export interface RunRecord {
   /** The control plane that runs it, by its name. */
   controlPlaneName: string;
   status: AppRunStatus;
-  startedAt: number;
+  /** When this page started the run; null for one it did not see start (adopted
+   *  after a reload, or rebuilt from the session's replay), whose time is not known. */
+  startedAt: number | null;
   /** True once the run streams a terminal — read via `getTerminal(id)`. */
   hasTerminal: boolean;
   /** Latest coming-up progress of the app while its run starts. */
@@ -187,9 +191,8 @@ const DEFAULT_DOCK: RunDockState = { open: false, height: 340, maximized: false 
 
 /**
  * What the editor binds the run context to: one open workspace in Agent or
- * Manual mode, on its control plane. A new binding (another workspace, another
- * control plane or sign-in, Edit only) lets go of the previous session,
- * suspending it.
+ * Manual mode, on its control plane. A binding naming another workspace,
+ * control plane or sign-in than the session held suspends that session.
  */
 export interface WorkspaceBinding {
   workspaceKey: string;
@@ -205,9 +208,31 @@ export interface WorkspaceBinding {
   prepareRun(appPath: string): Promise<RunAppRequest | null>;
 }
 
+/** What a Run waits for before anything is started: its app joining the
+ *  session's app set (its telo version, or the engine's first analysis of the
+ *  workspace's applications), or the engine's first analysis of the app. */
+export type PreRunWait = "app-set" | "analysis";
+
+/** A Run waiting before it starts: `signal` aborts when it is cancelled, its
+ *  application goes away or the workspace is released. */
+export interface PendingRun {
+  signal: AbortSignal;
+  /** The wait is over, however it ended. */
+  end(): void;
+}
+
 interface RunContextValue {
-  /** Bind (or unbind, with null) the open workspace's session. */
+  /** Bind the open workspace's session. Null lets go of it without telling
+   *  the runner — what to bind is not known now (the editor remounted, a
+   *  workspace or a sign-in is still being found) — and binding the same
+   *  workspace on the same control plane again carries on with it. */
   bindWorkspace(binding: WorkspaceBinding | null): void;
+  /** Suspend the workspace's session and let go of it: the workspace closed or
+   *  moved to Edit only. Resolves once the runner answered; a failure is shown. */
+  closeSession(): Promise<void>;
+  /** Suspend the bound session when it is on the control plane `key` and unbind it,
+   *  resolving once the control plane has answered; a failure is shown, not thrown. */
+  suspendSessionOn(key: string): Promise<void>;
   /** The workspace session, or null where there is none. */
   session: WorkspaceSessionState | null;
   /** The runner's terms were accepted: carry on opening the session. */
@@ -244,6 +269,16 @@ interface RunContextValue {
   latestRunForApp(appPath: string): RunRecord | null;
   selectedRunForApp(appPath: string): RunRecord | null;
   isStartingApp(appPath: string): boolean;
+  /** What a Run of the app waits for before it starts, or null. */
+  runWaitFor(appPath: string): PreRunWait | null;
+  /** Start a Run's wait, opening its dock; null when a Run already waits, so
+   *  a second press queues no second start. */
+  beginRunWait(appPath: string, waitsFor: PreRunWait): PendingRun | null;
+  /** End the app's wait without starting anything. */
+  cancelRunWait(appPath: string): void;
+  /** Resolves true once the app is in the app set, false when a settled set
+   *  leaves it out, null when `signal` aborts first. */
+  untilInAppSet(appPath: string, signal: AbortSignal): Promise<boolean | null>;
 
   blockerForApp(appPath: string): RunBlocker | null;
   showBlocker(appPath: string, blocker: RunBlocker): void;
@@ -264,6 +299,8 @@ interface RunContextValue {
   forgetApp(appPath: string): void;
 
   getTerminal(recordId: string): TerminalBuffer | null;
+  /** The address the session's runner was last reached on. */
+  runnerBaseUrl(): string | null;
 
   /** Open requests of live runs: a `confirm` one is asked in a dialog, a
    *  `notice` one is shown in the run dock. */
@@ -281,14 +318,21 @@ export function useRun(): RunContextValue {
   return ctx;
 }
 
-function newRecord(fields: { appPath: string; app: string; controlPlaneName: string; status: AppRunStatus; requestedTelo?: string }): RunRecord {
+function newRecord(fields: {
+  appPath: string;
+  app: string;
+  controlPlaneName: string;
+  status: AppRunStatus;
+  requestedTelo?: string;
+  startedAt: number | null;
+}): RunRecord {
   return {
     id: crypto.randomUUID(),
     appPath: fields.appPath,
     app: fields.app,
     controlPlaneName: fields.controlPlaneName,
     status: fields.status,
-    startedAt: Date.now(),
+    startedAt: fields.startedAt,
     hasTerminal: false,
     progress: null,
     debugFrames: [],
@@ -386,6 +430,19 @@ export function RunProvider({ children }: { children: ReactNode }) {
     setRunsByApp(apply);
   }, []);
 
+  const dropRecord = useCallback((record: RunRecord) => {
+    const apply = (prev: Map<string, RunRecord[]>) => {
+      const records = prev.get(record.appPath);
+      if (!records?.some((r) => r.id === record.id)) return prev;
+      return new Map(prev).set(
+        record.appPath,
+        records.filter((r) => r.id !== record.id),
+      );
+    };
+    runsRef.current = apply(runsRef.current);
+    setRunsByApp(apply);
+  }, []);
+
   // Tear down terminals whose record left state (evicted past the per-app cap).
   useEffect(() => {
     const live = new Set<string>();
@@ -435,6 +492,32 @@ export function RunProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const controlPlaneName = () => bindingRef.current?.controlPlane.name ?? "";
+
+  // The runs cleared from this workspace session's history, read once per session.
+  const clearedRef = useRef<{ key: string; ids: Set<string> } | null>(null);
+  const clearedNow = (): { ids: Set<string>; workspaceKey: string; sessionId: string } | null => {
+    const workspaceKey = bindingRef.current?.workspaceKey;
+    const sessionId = controllerRef.current?.state.sessionId;
+    if (workspaceKey === undefined || !sessionId) return null;
+    const key = `${workspaceKey}\n${sessionId}`;
+    if (clearedRef.current?.key !== key) clearedRef.current = { key, ids: clearedRuns(workspaceKey, sessionId) };
+    return { ids: clearedRef.current.ids, workspaceKey, sessionId };
+  };
+  const clearedNowRef = useRef(clearedNow);
+  clearedNowRef.current = clearedNow;
+
+  // The runs the user stopped in this workspace session, read once per session.
+  const stoppedRef = useRef<{ key: string; ids: Set<string> } | null>(null);
+  const stoppedNow = (): Set<string> | null => {
+    const workspaceKey = bindingRef.current?.workspaceKey;
+    const sessionId = controllerRef.current?.state.sessionId;
+    if (workspaceKey === undefined || !sessionId) return null;
+    const key = `${workspaceKey}\n${sessionId}`;
+    if (stoppedRef.current?.key !== key) stoppedRef.current = { key, ids: stoppedRuns(workspaceKey, sessionId) };
+    return stoppedRef.current.ids;
+  };
+  const stoppedNowRef = useRef(stoppedNow);
+  stoppedNowRef.current = stoppedNow;
 
   /** The app's byte channel goes on to its next run: an ended run's terminal
    *  stops listening once its trailing output has arrived, keeping what it
@@ -489,22 +572,31 @@ export function RunProvider({ children }: { children: ReactNode }) {
         if (event.state === "running") {
           const records = runsRef.current.get(appPath) ?? [];
           const known = records.find((r) => r.runId === event.runId);
-          const waiting = known ?? records.find((r) => !r.runId && (r.status.kind === "starting" || r.status.kind === "queued"));
+          // A Run whose start was sent and not answered yet; one still waiting
+          // in the session is not this run, which a replay may name.
+          const sent = controllerRef.current?.isWaiting(event.app) === false;
+          const waiting =
+            known ?? (sent ? records.find((r) => !r.runId && (r.status.kind === "starting" || r.status.kind === "queued")) : undefined);
           if (waiting) {
             if (!waiting.runId) attachRun(waiting, event.runId);
             updateRecord(waiting.id, (r) => ({ ...r, status: { kind: "running" }, progress: null }));
             return;
           }
           // A run this page did not start: one live before a reload, or a
-          // rerun another client asked for.
+          // rerun another client asked for — unless its history was cleared of it.
+          if (clearedNowRef.current()?.ids.has(event.runId)) return;
           const adopted = newRecord({
             appPath,
             app: event.app,
             controlPlaneName: controlPlaneName(),
             status: { kind: "running" },
             requestedTelo: appsRef.current.telo.get(event.app),
+            startedAt: null,
           });
-          addRecord({ ...adopted, runId: event.runId, adopted: true });
+          // The replay says a run ended, never that the user stopped it: this
+          // device remembers that.
+          const stopped = stoppedNowRef.current()?.has(event.runId) === true;
+          addRecord({ ...adopted, runId: event.runId, adopted: true, ...(stopped ? { stopRequested: true } : {}) });
           // A replayed run that ended long ago arrives with its ending right
           // behind it; only one still running gets a terminal.
           setTimeout(() => {
@@ -567,13 +659,16 @@ export function RunProvider({ children }: { children: ReactNode }) {
             portReachability: new Map(r.portReachability).set(event.port, event.state),
           }));
           return;
-        case "route":
+        case "route": {
+          // The session origin's route (no port) is the workspace session's.
+          const port = event.port;
+          if (port === undefined) return;
           // Kept apart from reachability on purpose: an unprogrammed route is
           // the one failure where the port answers the runner and the URL the
           // user was handed does not.
           updateRecord(record.id, (r) => ({
             ...r,
-            portRoutes: new Map(r.portRoutes).set(event.port, {
+            portRoutes: new Map(r.portRoutes).set(port, {
               state: event.state,
               host: event.host,
               ...(event.app ? { app: event.app } : {}),
@@ -581,6 +676,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
             }),
           }));
           return;
+        }
         case "run":
           updateRecord(record.id, (r) => ({
             ...r,
@@ -762,6 +858,39 @@ export function RunProvider({ children }: { children: ReactNode }) {
     [setBlocker, setDockOpen],
   );
 
+  // Runs waiting before anything is started. They hold no record, and Stop
+  // withdraws them.
+  const runWaitsRef = useRef(new Map<string, { controller: AbortController; waitsFor: PreRunWait }>());
+  const [runWaits, setRunWaits] = useState<ReadonlyMap<string, PreRunWait>>(new Map());
+  const publishRunWaits = useCallback(() => {
+    setRunWaits(new Map([...runWaitsRef.current].map(([appPath, wait]) => [appPath, wait.waitsFor])));
+  }, []);
+  const cancelRunWait = useCallback((appPath: string) => {
+    runWaitsRef.current.get(appPath)?.controller.abort();
+  }, []);
+  const cancelAllRunWaits = useCallback(() => {
+    for (const wait of runWaitsRef.current.values()) wait.controller.abort();
+  }, []);
+  const beginRunWait = useCallback(
+    (appPath: string, waitsFor: PreRunWait): PendingRun | null => {
+      if (runWaitsRef.current.has(appPath)) return null;
+      const controller = new AbortController();
+      runWaitsRef.current.set(appPath, { controller, waitsFor });
+      publishRunWaits();
+      setDockOpen(appPath, true);
+      return {
+        signal: controller.signal,
+        end: () => {
+          if (runWaitsRef.current.get(appPath)?.controller !== controller) return;
+          runWaitsRef.current.delete(appPath);
+          publishRunWaits();
+        },
+      };
+    },
+    [publishRunWaits, setDockOpen],
+  );
+  const runWaitFor = useCallback((appPath: string) => runWaits.get(appPath) ?? null, [runWaits]);
+
   const setSelectedRunForApp = useCallback((appPath: string, recordId: string) => {
     setSelectedRunIdByApp((prev) => {
       if (prev.get(appPath) === recordId) return prev;
@@ -785,26 +914,34 @@ export function RunProvider({ children }: { children: ReactNode }) {
 
   // The last app set the editor computed, for a session bound after it.
   const desiredRef = useRef<DesiredAppSet | null>(null);
+  // The bound session's events, held until the app set first settles: they
+  // name apps by the set's names, which the engines' analysis decides.
+  const heldEventsRef = useRef<RunEvent[] | null>(null);
   const runAppRef = useRef<(appPath: string, request: RunAppRequest) => Promise<void>>(async () => undefined);
 
-  const bindWorkspace = useCallback((binding: WorkspaceBinding | null) => {
-    const previous = bindingRef.current;
-    const sameSession =
-      previous !== null &&
-      binding !== null &&
-      previous.workspaceKey === binding.workspaceKey &&
-      previous.controlPlane === binding.controlPlane;
-    bindingRef.current = binding;
-    if (sameSession) {
-      controllerRef.current?.setMode(binding.mode);
-      return;
+  // A session let go of without being suspended, with what it was bound to:
+  // suspended once a binding shows the workspace left it.
+  const parkedRef = useRef<{ workspaceKey: string; controlPlaneKey: string; controller: WorkspaceSession } | null>(null);
+
+  const suspendController = useCallback(async (controller: WorkspaceSession): Promise<void> => {
+    try {
+      await controller.suspend();
+    } catch (err) {
+      toast.error("Couldn't suspend the workspace's session", { description: message(err), duration: 10_000 });
     }
+  }, []);
+
+  // Lets go of the bound session, telling the runner nothing; parks it.
+  const releaseSession = useCallback(() => {
     const old = controllerRef.current;
+    const binding = bindingRef.current;
     controllerRef.current = null;
-    if (old) {
-      void old.suspend().catch((err: unknown) =>
-        toast.error("Couldn't suspend the workspace's session", { description: message(err), duration: 10_000 }),
-      );
+    bindingRef.current = null;
+    heldEventsRef.current = null;
+    cancelAllRunWaits();
+    if (old && binding) {
+      old.dispose();
+      parkedRef.current = { workspaceKey: binding.workspaceKey, controlPlaneKey: binding.controlPlane.key, controller: old };
     }
     for (const id of [...terminalTable.current.keys()]) disposeTerminal(id);
     setRunsByApp(new Map());
@@ -813,10 +950,53 @@ export function RunProvider({ children }: { children: ReactNode }) {
     setOpenUrlRequests([]);
     waitingOpenRef.current = [];
     handledOpenRef.current = new Set();
-    if (!binding) {
-      setSession(null);
+    setSession(null);
+  }, [disposeTerminal, cancelAllRunWaits]);
+
+  const closeSession = useCallback(async (): Promise<void> => {
+    releaseSession();
+    const parked = parkedRef.current;
+    parkedRef.current = null;
+    if (parked) await suspendController(parked.controller);
+  }, [releaseSession, suspendController]);
+
+  // Suspends without unbinding: a sign-out that then fails leaves the session
+  // to Try again; the rebind after a successful one disposes it.
+  const suspendSessionOn = useCallback(async (key: string): Promise<void> => {
+    if (bindingRef.current?.controlPlane.key !== key) return;
+    try {
+      await controllerRef.current?.suspendSession();
+    } catch (err) {
+      toast.error("Couldn't suspend the workspace's session", { description: message(err), duration: 10_000 });
+    }
+  }, []);
+
+  const bindWorkspace = useCallback((binding: WorkspaceBinding | null) => {
+    const previous = bindingRef.current;
+    const sameSession =
+      previous !== null &&
+      binding !== null &&
+      previous.workspaceKey === binding.workspaceKey &&
+      previous.controlPlane === binding.controlPlane;
+    if (sameSession) {
+      bindingRef.current = binding;
+      controllerRef.current?.setMode(binding.mode);
       return;
     }
+    // A live binding replaced by another is a switch; after a let-go, only
+    // another workspace or control plane is.
+    const switched = previous !== null && binding !== null;
+    releaseSession();
+    if (!binding) return;
+    const parked = parkedRef.current;
+    parkedRef.current = null;
+    if (
+      parked &&
+      (switched || parked.workspaceKey !== binding.workspaceKey || parked.controlPlaneKey !== binding.controlPlane.key)
+    ) {
+      void suspendController(parked.controller);
+    }
+    bindingRef.current = binding;
     const controller = new WorkspaceSession({
       workspaceKey: binding.workspaceKey,
       entry: binding.entry,
@@ -830,7 +1010,9 @@ export function RunProvider({ children }: { children: ReactNode }) {
           if (controllerRef.current === controller) setSession(controller.state);
         },
         event: (event) => {
-          if (controllerRef.current === controller) applyEventRef.current(event);
+          if (controllerRef.current !== controller) return;
+          if (heldEventsRef.current) heldEventsRef.current.push(event);
+          else applyEventRef.current(event);
         },
         runLost: (app, runId) => {
           const appPath = appsRef.current.byName.get(app);
@@ -853,20 +1035,22 @@ export function RunProvider({ children }: { children: ReactNode }) {
       },
     });
     controllerRef.current = controller;
+    heldEventsRef.current = desiredRef.current?.settled ? null : [];
     const desired = desiredRef.current;
     if (desired) controller.setDesired(desired.apps.map((a) => a.spec), desired.settled, desired.versioned);
     setSession(controller.state);
     void controller.open();
-  }, [disposeTerminal]);
+  }, [releaseSession, suspendController]);
 
-  // Let go of the session when the provider goes away (the page stays: the
-  // runner suspends it once nothing subscribes).
+  // Let go of the session when the provider goes away, suspending nothing: the
+  // runner suspends it once nothing subscribes.
   useEffect(
     () => () => {
       controllerRef.current?.dispose();
+      cancelAllRunWaits();
       for (const terminal of terminalTable.current.values()) terminal.dispose();
     },
-    [],
+    [cancelAllRunWaits],
   );
 
   const acceptSessionTerms = useCallback((version: string) => controllerRef.current?.acceptTerms(version), []);
@@ -874,6 +1058,30 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const startSessionAnew = useCallback(async () => {
     await controllerRef.current?.startAnew();
   }, []);
+  // Runs waiting for their app to join the app set, woken by every set.
+  const setWaitersRef = useRef(new Set<(set: DesiredAppSet) => void>());
+  const untilInAppSet = useCallback((appPath: string, signal: AbortSignal): Promise<boolean | null> => {
+    const verdict = (set: DesiredAppSet | null): boolean | null =>
+      set === null ? null : set.apps.some((a) => a.appPath === appPath) ? true : set.settled ? false : null;
+    const now = verdict(desiredRef.current);
+    if (now !== null) return Promise.resolve(now);
+    if (signal.aborted) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const finish = (result: boolean | null) => {
+        setWaitersRef.current.delete(waiter);
+        signal.removeEventListener("abort", abort);
+        resolve(result);
+      };
+      const waiter = (set: DesiredAppSet) => {
+        const next = verdict(set);
+        if (next !== null) finish(next);
+      };
+      const abort = () => finish(null);
+      setWaitersRef.current.add(waiter);
+      signal.addEventListener("abort", abort, { once: true });
+    });
+  }, []);
+
   const setDesiredApps = useCallback((set: DesiredAppSet) => {
     desiredRef.current = set;
     const next: AppIndex = { byPath: new Map(), byName: new Map(), telo: new Map(), ports: new Map() };
@@ -885,16 +1093,23 @@ export function RunProvider({ children }: { children: ReactNode }) {
     }
     appsRef.current = next;
     setApps(next);
+    const held = set.settled ? heldEventsRef.current : null;
+    if (held) {
+      heldEventsRef.current = null;
+      for (const event of held) applyEventRef.current(event);
+    }
     controllerRef.current?.setDesired(
       set.apps.map((a) => a.spec),
       set.settled,
       set.versioned,
     );
+    for (const waiter of [...setWaitersRef.current]) waiter(set);
   }, []);
   const setTurnActive = useCallback((active: boolean) => controllerRef.current?.setTurnActive(active), []);
   const syncWorkspace = useCallback(() => controllerRef.current?.sync(), []);
   const syncing = useCallback(() => controllerRef.current?.syncing ?? false, []);
-  const appNameOf = useCallback((appPath: string) => apps.byPath.get(appPath) ?? null, [apps]);
+  // Read from the ref, so a Run woken by a set change sees it before the render.
+  const appNameOf = useCallback((appPath: string) => appsRef.current.byPath.get(appPath) ?? null, [apps]);
   const runIo = useCallback(() => controllerRef.current?.runIo ?? "tty", []);
 
   const runApp = useCallback(
@@ -910,13 +1125,26 @@ export function RunProvider({ children }: { children: ReactNode }) {
         controlPlaneName: controlPlaneName(),
         status: { kind: "queued" },
         requestedTelo: appsRef.current.telo.get(app),
+        startedAt: Date.now(),
       });
       addRecord(record);
       setSelectedRunForApp(appPath, record.id);
       try {
         const runId = await controller.run(app, request);
-        const current = (runsRef.current.get(appPath) ?? []).find((r) => r.id === record.id);
+        const records = runsRef.current.get(appPath) ?? [];
+        const current = records.find((r) => r.id === record.id);
         if (!current) return;
+        if (controller.wasJoined(runId)) {
+          // The app runs a run already, live before a reload: the Run is that run.
+          const shown = records.find((r) => r.id !== record.id && r.runId === runId);
+          if (shown) {
+            dropRecord(current);
+            setSelectedRunForApp(appPath, shown.id);
+            return;
+          }
+          // Started before this page: its time is not known.
+          updateRecord(record.id, (r) => ({ ...r, adopted: true, startedAt: null }));
+        }
         if (!current.runId) attachRun(current, runId);
         updateRecord(record.id, (r) => (r.status.kind === "queued" ? { ...r, status: { kind: "starting" } } : r));
       } catch (err) {
@@ -927,7 +1155,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
         }));
       }
     },
-    [addRecord, attachRun, setBlocker, setDockOpen, setSelectedRunForApp, updateRecord],
+    [addRecord, attachRun, dropRecord, setBlocker, setDockOpen, setSelectedRunForApp, updateRecord],
   );
   runAppRef.current = runApp;
 
@@ -937,6 +1165,18 @@ export function RunProvider({ children }: { children: ReactNode }) {
       if (found) return found;
     }
     return null;
+  };
+
+  /** Remember on this device that the user stopped a run, for the replay after a reload. */
+  const rememberStopped = (runId: string): void => {
+    const held = clearedNowRef.current();
+    if (!held) return;
+    stoppedNowRef.current()?.add(runId);
+    try {
+      rememberStoppedRun(held.workspaceKey, held.sessionId, runId);
+    } catch (err) {
+      toast.error("Couldn't remember the stopped run; a reload may show it as ended another way", { description: message(err) });
+    }
   };
 
   /** Stop a run: a waiting one is withdrawn, a live one is ended by the runner
@@ -955,6 +1195,8 @@ export function RunProvider({ children }: { children: ReactNode }) {
           updateRecord(recordId, (r) => ({ ...r, stopRequested: false }));
           const current = findRecord(recordId);
           if (current) endLost(current, "the session no longer runs it");
+        } else {
+          rememberStopped(stopped);
         }
       } catch (err) {
         updateRecord(recordId, (r) => ({ ...r, stopRequested: false }));
@@ -1000,8 +1242,20 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const clearRunsForApp = useCallback(
     (appPath: string) => {
       const records = runsByApp.get(appPath) ?? [];
-      const clearedIds = new Set(records.filter((r) => !isRunLive(r.status)).map((r) => r.id));
+      const cleared = records.filter((r) => !isRunLive(r.status));
+      const clearedIds = new Set(cleared.map((r) => r.id));
       if (clearedIds.size === 0) return;
+      // The session's history replays them after a reload: remembered as cleared.
+      const runIds = cleared.flatMap((r) => (r.runId ? [r.runId] : []));
+      const held = clearedNowRef.current();
+      if (held && runIds.length > 0) {
+        for (const id of runIds) held.ids.add(id);
+        try {
+          rememberClearedRuns(held.workspaceKey, held.sessionId, runIds);
+        } catch (err) {
+          toast.error("Couldn't remember the cleared runs; a reload shows them again", { description: message(err) });
+        }
+      }
       forgetSelection((id) => clearedIds.has(id));
       setRunsByApp((prev) => {
         const cur = prev.get(appPath);
@@ -1047,11 +1301,12 @@ export function RunProvider({ children }: { children: ReactNode }) {
     (appPath: string) => (runsByApp.get(appPath) ?? []).some((r) => r.status.kind === "starting"),
     [runsByApp],
   );
+  const runnerBaseUrl = useCallback(() => controllerRef.current?.runnerBaseUrl ?? null, []);
   const getTerminal = useCallback((recordId: string) => terminals.get(recordId) ?? null, [terminals]);
 
   const dockHasContent = useCallback(
-    (appPath: string) => blockerByApp.has(appPath) || selectedRunForApp(appPath) !== null,
-    [blockerByApp, selectedRunForApp],
+    (appPath: string) => blockerByApp.has(appPath) || runWaits.has(appPath) || selectedRunForApp(appPath) !== null,
+    [blockerByApp, runWaits, selectedRunForApp],
   );
   const dockFillsPane = useCallback(
     (appPath: string) => {
@@ -1066,14 +1321,15 @@ export function RunProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     for (const [appPath, dock] of dockByApp) {
       if (!dock.open && !dock.maximized) continue;
-      const hasContent = blockerByApp.has(appPath) || (runsByApp.get(appPath) ?? []).length > 0;
+      const hasContent = blockerByApp.has(appPath) || runWaits.has(appPath) || (runsByApp.get(appPath) ?? []).length > 0;
       if (!hasContent) restDock(appPath);
     }
-  }, [dockByApp, runsByApp, blockerByApp, restDock]);
+  }, [dockByApp, runsByApp, blockerByApp, runWaits, restDock]);
 
   const forgetApp = useCallback(
     (appPath: string) => {
       // The application is gone, so nothing of it may keep running.
+      cancelRunWait(appPath);
       const live = (runsRef.current.get(appPath) ?? []).find((r) => isRunLive(r.status));
       const controller = controllerRef.current;
       if (live && controller) {
@@ -1107,7 +1363,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
         return next;
       });
     },
-    [disposeTerminal, setBlocker],
+    [cancelRunWait, disposeTerminal, setBlocker],
   );
 
   const sessionAgent = useMemo((): SessionAgentState => {
@@ -1150,6 +1406,8 @@ export function RunProvider({ children }: { children: ReactNode }) {
   const value = useMemo<RunContextValue>(
     () => ({
       bindWorkspace,
+      closeSession,
+      suspendSessionOn,
       session,
       acceptSessionTerms,
       retrySession,
@@ -1172,6 +1430,10 @@ export function RunProvider({ children }: { children: ReactNode }) {
       latestRunForApp,
       selectedRunForApp,
       isStartingApp,
+      runWaitFor,
+      beginRunWait,
+      cancelRunWait,
+      untilInAppSet,
       blockerForApp,
       showBlocker,
       clearBlocker,
@@ -1183,11 +1445,14 @@ export function RunProvider({ children }: { children: ReactNode }) {
       setDockMaximized,
       forgetApp,
       getTerminal,
+      runnerBaseUrl,
       openUrlRequests,
       answerOpenUrl,
     }),
     [
       bindWorkspace,
+      closeSession,
+      suspendSessionOn,
       session,
       acceptSessionTerms,
       retrySession,
@@ -1210,6 +1475,10 @@ export function RunProvider({ children }: { children: ReactNode }) {
       latestRunForApp,
       selectedRunForApp,
       isStartingApp,
+      runWaitFor,
+      beginRunWait,
+      cancelRunWait,
+      untilInAppSet,
       blockerForApp,
       showBlocker,
       clearBlocker,
@@ -1221,6 +1490,7 @@ export function RunProvider({ children }: { children: ReactNode }) {
       setDockMaximized,
       forgetApp,
       getTerminal,
+      runnerBaseUrl,
       openUrlRequests,
       answerOpenUrl,
     ],

@@ -39,6 +39,7 @@ import {
   type CelTimestamp,
 } from "@telorun/sdk";
 import { carryFailureFrames, errorTypeOf, membersEntryOfValue, moveFailureFrames, RuntimeError } from "@telorun/sdk";
+import { appendConcreteKey, type ConcretePathKey } from "@telorun/sdk";
 import {
   celResourceReads,
   concreteEvalPaths,
@@ -124,6 +125,7 @@ import {
 } from "./observed-state.js";
 import { canonicalKindName, isResolvedReference, printKind } from "@telorun/analyzer";
 import { handleOfInstance } from "./resource-handle.js";
+import { stepBodyCompilePlaces, stepBodyPatterns } from "./step-body-compile-places.js";
 
 export { resourceKey };
 
@@ -3722,6 +3724,35 @@ export class EvaluationContext implements IEvaluationContext {
     return this.inOnePass(() => this.expandEachPath(value, paths, excludePaths, holes));
   }
 
+  /**
+   * A resource's creation-time fields, expanded in one pass: every compile site
+   * of `sites`, stopping at each step body of the shared grammar, then the
+   * compile places inside step bodies. `holes` are left as written wherever
+   * they sit.
+   */
+  expandCreationFields(
+    value: Record<string, unknown>,
+    sites: CelEvalSites,
+    holes: readonly string[],
+  ): Record<string, unknown> {
+    return this.inOnePass(() => {
+      const outer = this.expandEachPath(value, [...sites.compile], [...sites.runtime], [
+        ...holes,
+        ...stepBodyPatterns(sites),
+      ]);
+      const places = stepBodyCompilePlaces(outer, sites);
+      if (places.length === 0) return outer;
+      const around = holes.length > 0 ? holesIn(outer, holes) : undefined;
+      const result = { ...outer };
+      for (const parts of places) {
+        const current = getNestedValue(result, parts);
+        if (current === undefined) continue;
+        setNestedValue(result, parts, around ? this.expandAround(current, parts, around) : this.expand(current));
+      }
+      return result;
+    });
+  }
+
   private expandEachPath(
     value: Record<string, unknown>,
     paths: string[],
@@ -3729,12 +3760,12 @@ export class EvaluationContext implements IEvaluationContext {
     holes: readonly string[],
   ): Record<string, unknown> {
     const around = holes.length > 0 ? holesIn(value, holes) : undefined;
-    const expandAt = (node: unknown, parts: readonly string[]): unknown =>
+    const expandAt = (node: unknown, parts: readonly ConcretePathKey[]): unknown =>
       around ? this.expandAround(node, parts, around) : this.expand(node);
     if (paths.includes("**")) {
       const result: Record<string, unknown> = {};
       for (const [key, v] of Object.entries(value)) {
-        result[key] = isExcluded(key, excludePaths) ? v : expandAt(v, [key]);
+        result[key] = isExcluded(appendConcreteKey("", key), excludePaths) ? v : expandAt(v, [key]);
       }
       return result;
     }
@@ -3753,7 +3784,7 @@ export class EvaluationContext implements IEvaluationContext {
 
   /** `node` expanded except at the holes it holds, copying each container on the
    *  way to one. */
-  private expandAround(node: unknown, parts: readonly string[], holes: Holes): unknown {
+  private expandAround(node: unknown, parts: readonly ConcretePathKey[], holes: Holes): unknown {
     const key = parts.join(HOLE_SEPARATOR);
     if (holes.at.has(key) || holes.under(key)) return node;
     if (!holes.above.has(key)) return this.expand(node);
@@ -3808,7 +3839,7 @@ function isExcluded(path: string, excludePaths: string[]): boolean {
   return excludePaths.some((ep) => evalPathCovers(ep, path) || evalPathCovers(path, ep));
 }
 
-function getNestedValue(obj: Record<string, unknown>, parts: string[]): unknown {
+function getNestedValue(obj: Record<string, unknown>, parts: readonly ConcretePathKey[]): unknown {
   let current: unknown = obj;
   for (const part of parts) {
     if (current === null || typeof current !== "object") return undefined;
@@ -3820,10 +3851,10 @@ function getNestedValue(obj: Record<string, unknown>, parts: string[]): unknown 
 /** Sets a value beneath `obj`, copying each plain container on the way down so
  *  the manifest the expansion started from keeps its compiled expressions — an
  *  instance re-created from it must evaluate them again. */
-function setNestedValue(obj: Record<string, unknown>, parts: string[], value: unknown): void {
+function setNestedValue(obj: Record<string, unknown>, parts: readonly ConcretePathKey[], value: unknown): void {
   let current: Record<string, unknown> = obj;
   for (let i = 0; i < parts.length - 1; i++) {
-    const next = current[parts[i]];
+    const next = current[parts[i]!];
     if (next === null || typeof next !== "object") return;
     const proto = Object.getPrototypeOf(next);
     const copy = Array.isArray(next)
@@ -3831,10 +3862,10 @@ function setNestedValue(obj: Record<string, unknown>, parts: string[], value: un
       : proto === Object.prototype || proto === null
         ? { ...(next as Record<string, unknown>) }
         : next;
-    current[parts[i]] = copy;
+    current[parts[i]!] = copy;
     current = copy as Record<string, unknown>;
   }
-  current[parts[parts.length - 1]] = value;
+  current[parts[parts.length - 1]!] = value;
 }
 
 type AccessToken = { kind: "id"; name: string } | { kind: "index"; index: number };

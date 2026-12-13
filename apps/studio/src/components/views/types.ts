@@ -67,7 +67,14 @@ export interface ViewProps {
    *  module tab — e.g. clicking an import to view the imported library. A remote
    *  (non-workspace) module opens read-only. */
   onOpenModule: (filePath: string) => void;
-  onUpdateResource: (kind: string, name: string, fields: Record<string, unknown>) => void;
+  /** Writes a resource's fields; `place` moves the sequence item the write
+   *  appended to where it belongs, in the same mutation. */
+  onUpdateResource: (
+    kind: string,
+    name: string,
+    fields: Record<string, unknown>,
+    place?: { pointer: string; toIndex: number },
+  ) => void;
   /** Removes a resource from the active module (overview-canvas Delete key). */
   onDeleteResource: (kind: string, name: string) => void;
   /** Renames a resource through the module's language engine, references
@@ -136,6 +143,8 @@ export interface ViewProps {
   /** Opens the add-import dialog — the one the module bar's Imports + and an
    *  empty canvas both reach. */
   onRequestAddImport: () => void;
+  /** Opens the same dialog with its search already asking for `query`. */
+  onFindModule?: (query: string) => void;
   /** Adds an import to the active module (Imports view). */
   onAddImport: (source: string, alias: string) => Promise<void>;
   /** Workspace-local libraries the active module can import directly, offered

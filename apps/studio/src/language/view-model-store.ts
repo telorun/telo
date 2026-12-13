@@ -66,6 +66,8 @@ const REMOTE: ViewModelStatus = { state: "remote" };
 export class ViewModelStore {
   private readonly entries = new Map<string, Entry>();
   private readonly subscriptions: Array<{ dispose(): void }>;
+  private readonly disposeListeners = new Set<() => void>();
+  private disposed = false;
 
   constructor(private readonly source: ViewModelSource) {
     this.subscriptions = [
@@ -155,10 +157,25 @@ export class ViewModelStore {
     this.evaluate(entry);
   }
 
+  /** `listener` is called once when the store is disposed, and at once when it
+   *  already is. */
+  onDispose(listener: () => void): { dispose(): void } {
+    if (this.disposed) {
+      listener();
+      return { dispose: () => undefined };
+    }
+    this.disposeListeners.add(listener);
+    return { dispose: () => void this.disposeListeners.delete(listener) };
+  }
+
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     for (const subscription of this.subscriptions) subscription.dispose();
     for (const entry of this.entries.values()) entry.listeners.clear();
     this.entries.clear();
+    for (const listener of [...this.disposeListeners]) listener();
+    this.disposeListeners.clear();
   }
 
   private changed({ owner, revision }: ViewModelChangedParams): void {

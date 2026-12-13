@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 export function NoAuthBadge({ identity }: { identity: AgentIdentityState | null }) {
   if (identity?.state !== "known" || identity.identity.auth !== "none") return null;
   return (
-    <Badge variant="destructive" title="This agent accepts every request without a token.">
+    <Badge variant="destructive" data-tooltip="This agent accepts every request without a token.">
       <ShieldOff />
       No auth
     </Badge>
@@ -72,7 +72,7 @@ export function AgentIdentityDetails({ identity }: { identity: AgentIdentityStat
           <dt className="text-muted-foreground">Version</dt>
           <dd>{version}</dd>
           <dt className="text-muted-foreground">Prompt</dt>
-          <dd className="truncate font-mono" title={promptId}>
+          <dd className="truncate font-mono" data-tooltip={promptId}>
             {promptId}
           </dd>
           {manifestRuns !== undefined && (

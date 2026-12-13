@@ -13,13 +13,16 @@ targets:
   - !ref migrate
   - !ref server
   - name: openUi
-    invoke: { kind: Telo.OpenUrl }
+    invoke: !ref openUrl
     inputs:
       url: !cel "resources.site != null ? resources.site.url : resources.server.status.localUrl"
 ports: { http: { env: PORT, protocol: http, default: 8080 } }
 needs:
   site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
   state: { kind: Telo.DurableDirectory }
+---
+kind: Telo.OpenUrl
+metadata: { name: openUrl }
 ---
 kind: SQLite.Connection
 metadata: { name: db }

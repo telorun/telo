@@ -15,6 +15,8 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.82.0" }
     reason: "Its line reader performs a revertible effect (`ctx.effect(...).perform()`), which kernels before 0.82.0 do not provide."
+  - requires: { telo: ">=unreleased" }
+    reason: The spinner's frames run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run while it waits.
 exports:
   kinds: [WriteLine, Write, ReadLine, WriteStream, StreamWait]
   resources: [writeLine, write, readLine]
@@ -108,18 +110,13 @@ inputType:
       prompt:
         title: Prompt
         description: |
-          Prompt text written to stdout before reading input. Rendered
-          character-for-character — no auto-appended `: ` suffix. Markup
-          tags `{style content}` are rendered to ANSI on a TTY and stripped
-          to plain text otherwise.
+          Prompt text written to stdout before reading input, character for
+          character with no suffix; `{style content}` markup renders as ANSI on a TTY.
         type: string
     required: [prompt]
     additionalProperties: false
 schema: { type: object, additionalProperties: false }
 ---
-# Drain a `Stream<string | Uint8Array>` to stdout. Strings use Node's native
-# UTF-8 path; Uint8Array chunks pass through unchanged. No newline policy —
-# producers control framing.
 kind: Telo.Definition
 metadata:
   name: WriteStream
@@ -142,10 +139,7 @@ inputType:
     additionalProperties: false
 schema: { type: object, additionalProperties: false }
 ---
-# Animate a single-cell frame sequence on stdout while waiting for the
-# first item from an input stream, then clear the cell and forward every
-# item unchanged. Bytes flow through the output stream — the only resource
-# that writes to stdout is the downstream sink (typically Console.WriteStream).
+# Writes nothing itself: the downstream sink writes the frames it forwards.
 kind: Telo.Definition
 metadata:
   name: StreamWait
@@ -174,10 +168,8 @@ outputType:
       output:
         x-telo-type: Telo.Stream
         description: |
-          Forwarded stream. The head of the stream carries the prefix, the
-          reserved-cell setup, animation frames, and a clear sequence; after
-          the first input item is observed, every input item is forwarded
-          verbatim.
+          Forwarded stream: its head carries the prefix, animation frames and a
+          clear sequence, then every input item verbatim.
     required: [output]
     additionalProperties: false
 schema:
@@ -186,17 +178,15 @@ schema:
     prefix:
       title: Prefix
       description: |
-        Text written once at the start, before the animation cell. Markup
-        tags `{style content}` render to ANSI on a TTY and strip to plain
-        text otherwise. Must not contain `\n`, `\r`, `\b`, or `\x1b`.
+        Text written once before the animation cell, with `{style content}`
+        markup; must not contain `\n`, `\r`, `\b` or `\x1b`.
       type: string
       default: ""
     frames:
       title: Frames
       description: |
-        Animation frames cycled at `intervalMs`. Each frame must be a
-        single-character string (`length === 1`). Default: braille
-        spinner cycle.
+        Animation frames cycled at `intervalMs`, each a single character; a
+        braille spinner by default.
       type: array
       minItems: 1
       items: { type: string, minLength: 1, maxLength: 1 }
@@ -209,10 +199,6 @@ schema:
       default: 80
   additionalProperties: false
 ---
-# Ready-made singleton instances exported via `exports.resources`. Consumers reference
-# them directly (`!ref Console.writeLine`) instead of declaring their own — `WriteLine`,
-# `Write` and `ReadLine` are config-free, so a single shared instance per import is all
-# that's needed. Declared with `Self.<Kind>` (the library's own module alias).
 kind: Self.WriteLine
 metadata:
   name: writeLine

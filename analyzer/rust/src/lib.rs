@@ -79,6 +79,7 @@ pub mod application_arguments;
 pub mod application_contract;
 pub mod artifact_layer_index;
 pub mod artifact_selector;
+pub mod boot_entry_refusals;
 pub mod builtin_vocabulary;
 pub mod builtin_vocabulary_slices;
 pub mod builtins;

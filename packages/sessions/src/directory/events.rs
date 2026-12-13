@@ -347,15 +347,18 @@ pub fn open_url_event(
     event
 }
 
-/// The runner protocol's `route` event.
+/// The runner protocol's `route` event: `port` for an app port's host, none for the session origin.
 pub fn route_event(
     app: Option<&str>,
     host: &str,
-    port: u16,
+    port: Option<u16>,
     state: &str,
     reason: Option<&str>,
 ) -> Value {
-    let mut event = json!({ "type": "route", "host": host, "port": port, "state": state });
+    let mut event = json!({ "type": "route", "host": host, "state": state });
+    if let Some(port) = port {
+        event["port"] = json!(port);
+    }
     if let Some(app) = app {
         event["app"] = json!(app);
     }

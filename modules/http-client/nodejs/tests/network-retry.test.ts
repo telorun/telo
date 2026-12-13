@@ -1,4 +1,5 @@
 import { createServer } from "node:net";
+import { HOST_CLOCK } from "@telorun/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { create } from "../src/http-request-controller.js";
 
@@ -15,7 +16,7 @@ async function attemptsMade(retry: Record<string, unknown>): Promise<{ warns: nu
   const url = `http://127.0.0.1:${await closedPort()}/x`;
   const warn = vi.fn();
   const log = { warn, info: vi.fn(), debug: vi.fn(), enabled: () => false };
-  const ctx = { log, expandValue: (value: unknown) => value, resolveRef: () => undefined };
+  const ctx = { log, clock: HOST_CLOCK, expandValue: (value: unknown) => value, resolveRef: () => undefined };
   const request = await create({ url, retry } as never, ctx as never);
   const err = await request.invoke({}).catch((e: unknown) => e);
   if (!(err as { code?: unknown }).code) throw err;

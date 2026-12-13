@@ -348,8 +348,8 @@ describe("subtreeGraph (drill-down pane)", () => {
 const inv = (
   name: string,
   kind: string,
-  spanId: number,
-  parentSpanId: number | undefined,
+  spanId: string,
+  parentSpanId: string | undefined,
   outcome: Outcome,
   suffix: string,
   detail: Record<string, unknown> = {},
@@ -372,40 +372,57 @@ describe("deriveInvocations", () => {
   });
 
   it("collects a root invocation with its resource, inputs and outputs", () => {
-    const t = deriveInvocations([inv("api", "Http.Server", 1, undefined, "ok", "Invoked", { inputs: { a: 1 }, outputs: "ok" })]);
+    const t = deriveInvocations([inv("api", "Http.Server", "s1", undefined, "ok", "Invoked", { inputs: { a: 1 }, outputs: "ok" })]);
     expect(t.roots).toHaveLength(1);
-    expect(t.roots[0]).toMatchObject({ id: 1, kind: "Http.Server", name: "api", outcome: "ok", inputs: { a: 1 }, outputs: "ok" });
+    expect(t.roots[0]).toMatchObject({ id: "s1", kind: "Http.Server", name: "api", outcome: "ok", inputs: { a: 1 }, outputs: "ok" });
   });
 
   it("links children to parents and keeps only roots at the top", () => {
     const t = deriveInvocations([
-      inv("root", "A", 1, undefined, "ok", "Invoked", { outputs: 1 }),
-      inv("child", "B", 2, 1, "ok", "Invoked", { outputs: 2 }),
-      inv("grand", "C", 3, 2, "ok", "Invoked", { outputs: 3 }),
+      inv("root", "A", "s1", undefined, "ok", "Invoked", { outputs: 1 }),
+      inv("child", "B", "s2", "s1", "ok", "Invoked", { outputs: 2 }),
+      inv("grand", "C", "s3", "s2", "ok", "Invoked", { outputs: 3 }),
     ]);
-    expect(t.roots.map((r) => r.id)).toEqual([1]);
-    expect(t.childrenOf.get(1)).toEqual([2]);
-    expect(t.childrenOf.get(2)).toEqual([3]);
+    expect(t.roots.map((r) => r.id)).toEqual(["s1"]);
+    expect(t.childrenOf.get("s1")).toEqual(["s2"]);
+    expect(t.childrenOf.get("s2")).toEqual(["s3"]);
+  });
+
+  it("reads 16-hex string span ids and treats a span whose parent is absent as a root", () => {
+    const t = deriveInvocations([
+      inv("writeLine", "Console.WriteLine", "8db014f1593f035a", "8db014f1593f0359", "ok", "Invoked", { inputs: { output: "hi" } }),
+    ]);
+    expect(t.roots.map((r) => r.id)).toEqual(["8db014f1593f035a"]);
+    expect(traceSubgraph(t, "8db014f1593f035a").nodes.map((n) => n.id)).toEqual(["Console.WriteLine.writeLine"]);
+  });
+
+  it("links a child that terminates before its parent", () => {
+    const t = deriveInvocations([
+      inv("child", "B", "aa11", "bb22", "ok", "Invoked"),
+      inv("parent", "A", "bb22", undefined, "ok", "Invoked"),
+    ]);
+    expect(t.roots.map((r) => r.id)).toEqual(["bb22"]);
+    expect(t.childrenOf.get("bb22")).toEqual(["aa11"]);
   });
 
   it("dedupes the InvokeRejected.Undeclared echo by id, keeping the primary", () => {
     const t = deriveInvocations([
-      inv("x", "A", 1, undefined, "rejected", "InvokeRejected", { code: "E" }),
-      inv("x", "A", 1, undefined, "rejected", "InvokeRejected.Undeclared", { code: "E" }),
+      inv("x", "A", "s1", undefined, "rejected", "InvokeRejected", { code: "E" }),
+      inv("x", "A", "s1", undefined, "rejected", "InvokeRejected.Undeclared", { code: "E" }),
     ]);
     expect(t.byId.size).toBe(1);
-    expect(t.byId.get(1)).toMatchObject({ outcome: "rejected", suffix: "InvokeRejected" });
+    expect(t.byId.get("s1")).toMatchObject({ outcome: "rejected", suffix: "InvokeRejected" });
   });
 });
 
 describe("traceSubgraph", () => {
   it("returns only the participating resources wired by call edges", () => {
     const t = deriveInvocations([
-      inv("root", "A", 1, undefined, "ok", "Invoked", { outputs: 1 }),
-      inv("child", "B", 2, 1, "ok", "Invoked", { outputs: 2 }),
-      inv("other", "C", 9, undefined, "ok", "Invoked", { outputs: 9 }), // a different trace
+      inv("root", "A", "s1", undefined, "ok", "Invoked", { outputs: 1 }),
+      inv("child", "B", "s2", "s1", "ok", "Invoked", { outputs: 2 }),
+      inv("other", "C", "s9", undefined, "ok", "Invoked", { outputs: 9 }), // a different trace
     ]);
-    const g = traceSubgraph(t, 1);
+    const g = traceSubgraph(t, "s1");
     expect(g.nodes.map((n) => n.id).sort()).toEqual(["A.root", "B.child"]);
     expect(g.nodes.find((n) => n.id === "A.root")?.isRoot).toBe(true);
     expect(g.edges).toEqual([{ id: "A.root->B.child", source: "A.root", target: "B.child" }]);
@@ -413,13 +430,13 @@ describe("traceSubgraph", () => {
 
   it("collapses repeated calls to one node holding every invocation", () => {
     const t = deriveInvocations([
-      inv("root", "A", 1, undefined, "ok", "Invoked", { outputs: 1 }),
-      inv("svc", "B", 2, 1, "ok", "Invoked", { outputs: 2 }),
-      inv("svc", "B", 3, 1, "ok", "Invoked", { outputs: 3 }),
+      inv("root", "A", "s1", undefined, "ok", "Invoked", { outputs: 1 }),
+      inv("svc", "B", "s2", "s1", "ok", "Invoked", { outputs: 2 }),
+      inv("svc", "B", "s3", "s1", "ok", "Invoked", { outputs: 3 }),
     ]);
-    const g = traceSubgraph(t, 1);
+    const g = traceSubgraph(t, "s1");
     const svc = g.nodes.find((n) => n.id === "B.svc");
-    expect(svc?.invocations.map((i) => i.id)).toEqual([2, 3]);
+    expect(svc?.invocations.map((i) => i.id)).toEqual(["s2", "s3"]);
     expect(g.edges).toHaveLength(1);
   });
 });

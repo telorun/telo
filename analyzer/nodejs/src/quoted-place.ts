@@ -16,6 +16,7 @@
  */
 import type { AnalysisDiagnostic } from "./types.js";
 import type { SchemaIssue } from "./schema-error-report.js";
+import { joinConcretePath, parseConcretePath } from "@telorun/sdk";
 import { parseKeys, pathText } from "./template-expansion.js";
 
 type Keys = readonly (string | number)[];
@@ -76,7 +77,9 @@ export function quotingIssue(
     if (!issue.places) return { message };
     return quotingWritten(message, issue.places.map((text, i) => ({ text, mark: "`", anywhere: i > 0 })), path);
   }
-  const keys = parseKeys(path);
+  const keys = parseConcretePath(path);
+  // A place no concrete path spells is quoted as written, with no quote recorded.
+  if (!keys) return { message: `${label}${path} ${issue.prose}${suffix}` };
   const place = pathText(keys.slice(0, keys.length - (issue.quoteTrail ?? 0)));
   const quote: QuotedPlace = { before: label, after: ` ${issue.prose}${suffix}`, place, from, path };
   return { message: renderedText([quote]), quotedPlace: [quote] };
@@ -96,8 +99,12 @@ export function quotingPaths(
   from: number | readonly number[] = 0,
 ): { message: string; quotedPlace?: QuotedPlace[] } {
   const fromOf = (i: number) => (typeof from === "number" ? from : from[i]!);
-  const plain = () => ({ message: texts.map((t, i) => `${t}${pathText(parseKeys(quoted[i] ?? "").slice(fromOf(i)))}`).join("") });
-  if (quoted.some((q) => pathText(parseKeys(q)) !== q)) return plain();
+  const below = (q: string, i: number) => {
+    const keys = parseConcretePath(q);
+    return keys ? pathText(keys.slice(fromOf(i))) : q;
+  };
+  const plain = () => ({ message: texts.map((t, i) => `${t}${below(quoted[i] ?? "", i)}`).join("") });
+  if (quoted.some((q) => parseConcretePath(q) === undefined)) return plain();
   const quotes: QuotedPlace[] = quoted.map((q, i) => ({
     before: texts[i]!,
     after: i === quoted.length - 1 ? texts[quoted.length]! : "",
@@ -117,9 +124,9 @@ export function quotingPath(
   after: string,
   path: string,
 ): { message: string; quotedPlace?: QuotedPlace[] } {
-  const keys = parseKeys(quoted);
-  const under = parseKeys(path);
-  const above = keys.length <= under.length && keys.every((key, i) => String(key) === String(under[i]));
+  const keys = parseConcretePath(quoted);
+  const under = parseConcretePath(path);
+  const above = !!keys && !!under && keys.length <= under.length && keys.every((key, i) => String(key) === String(under[i]));
   if (!above) return { message: `${before}${quoted}${after}` };
   return quotingPaths([before, after], [quoted], path);
 }
@@ -328,7 +335,8 @@ function locatedPlaces(
   written: readonly WrittenPlace[],
   path: string,
 ): { texts: string[]; places: string[]; from: number[] } | undefined {
-  const under = parseKeys(path);
+  const under = parseConcretePath(path);
+  if (!under) return undefined;
   const texts: string[] = [];
   const places: string[] = [];
   const from: number[] = [];
@@ -337,9 +345,9 @@ function locatedPlaces(
   let kept = 0;
   for (const w of written) {
     const mark = w.mark ?? "'";
-    const full = w.relativeTo === undefined ? w.text : `${w.relativeTo}.${w.text}`;
-    const keys = parseKeys(full);
-    if (pathText(keys) !== full) return undefined;
+    const full = w.relativeTo === undefined ? w.text : joinConcretePath(w.relativeTo, w.text);
+    const keys = parseConcretePath(full);
+    if (!keys) return undefined;
     if (!w.anywhere && !(keys.length <= under.length && keys.every((key, i) => String(key) === String(under[i])))) return undefined;
     const at = message.indexOf(`${mark}${w.text}${mark}`, mark === "" ? Math.max(cursor, labelled) : cursor);
     if (at < 0) return undefined;

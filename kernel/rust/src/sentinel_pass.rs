@@ -21,6 +21,7 @@
 //! `!literal` produces is never walked.
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 use telo_analyzer::untagged_interpolation::untagged_interpolation_message;
 use telo_templating::{
     build_cel_language_environment, default_registry, interpolation_shape, is_tagged_sentinel,
@@ -76,10 +77,7 @@ fn walk(owner: Owner, value: &mut Value, path: &mut String, skip: &[&str]) -> Re
                     continue;
                 }
                 path.truncate(length);
-                if !path.is_empty() {
-                    path.push('.');
-                }
-                path.push_str(key);
+                *path = append_concrete_key(path, key);
                 visit(owner, item, path)?;
             }
         }

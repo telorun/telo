@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ModuleSchemas, ParsedResource } from "../../../model";
 import { summarizeResource } from "../../../diagnostics-aggregate";
@@ -15,7 +16,7 @@ import {
 import {
   CREATE_REF_OPTION_PREFIX,
   findPendingRefCreate,
-  parseRefValue,
+  refValueText,
   resolvePendingRefCreate,
   resolveRefCandidates,
   toRefString,
@@ -23,7 +24,7 @@ import {
 } from "../../resource-schema-form/ref-candidates";
 import { getCelEvalMode } from "../../resource-schema-form/cel-utils";
 import { fieldDiagnosticsUnder, SeverityDot } from "../../resource-schema-form/field-diagnostics";
-import { controlIdOf, FieldIdPrefixProvider } from "../../resource-schema-form/field-naming";
+import { childControlIdOf, FieldIdPrefixProvider } from "../../resource-schema-form/field-naming";
 import { orderedFields } from "../../resource-schema-form/field-order";
 import type { RefResolver } from "../../resource-schema-form/ref-candidates";
 import {
@@ -38,6 +39,10 @@ import type {
 } from "../../resource-schema-form/types";
 import { Button } from "../../ui/button";
 import { useSeededFields } from "../../use-seeded-fields";
+import type { DetailSection } from "../../detail-fields";
+import { ClearValueButton, isClearable } from "../../resource-schema-form/clear-value-button";
+import { FieldHelp } from "../../resource-schema-form/field-help";
+import { isCanvasDrawn } from "../../resource-schema-form/canvas-drawn";
 import type { BindingDescriptor } from "./bindings";
 import { discoverBindings } from "./bindings";
 
@@ -73,6 +78,8 @@ interface ResourceCanvasProps {
    *  nor written by this form, which merges its edits into the resource's
    *  latest fields so it never overwrites what that editor wrote. */
   excludeFields?: readonly string[];
+  /** Headed groups for the fields; with fewer than two, no heading is drawn. */
+  sections?: readonly DetailSection[];
 }
 
 function setByPath(
@@ -125,6 +132,7 @@ function ResourceForm({
   onBackgroundClick,
   hideHeader = false,
   excludeFields,
+  sections,
 }: ResourceCanvasProps) {
   const diagState = useDiagnosticsState();
   const filePaths = useActiveFilePaths();
@@ -145,7 +153,7 @@ function ResourceForm({
   const properties = useMemo(() => {
     const raw = isRecord(schema.properties) ? schema.properties : {};
     return Object.entries(raw)
-      .filter(([name]) => !excludeFields?.includes(name))
+      .filter(([name, prop]) => !excludeFields?.includes(name) && !isCanvasDrawn(prop))
       .map(([name, prop]) => ({
         name,
         prop: prop as JsonSchemaProperty,
@@ -173,11 +181,30 @@ function ResourceForm({
     );
   }, [schema]);
 
-  const drawn = orderedFields(
+  const ordered = orderedFields(
     properties.map(({ name, prop }) => ({ name, prop: resolveField(prop, scope).prop, written: prop })),
     required,
     fields,
   );
+  // Headed groups put each section's fields together; a field in none follows.
+  const headed = sections && sections.length > 1 ? sections : [];
+  const sectionIndex = (name: string) => {
+    const at = headed.findIndex((section) => section.fields.includes(name));
+    return at === -1 ? headed.length : at;
+  };
+  const drawn = headed.length > 0 ? [...ordered].sort((a, b) => sectionIndex(a.name) - sectionIndex(b.name)) : ordered;
+  const headingBefore = (name: string, index: number) => {
+    if (headed.length === 0) return null;
+    const at = sectionIndex(name);
+    if (index > 0 && sectionIndex(drawn[index - 1].name) === at) return null;
+    const title = headed[at]?.title;
+    if (!title) return null;
+    return (
+      <h3 className="col-span-full border-b border-zinc-100 pb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+        {title}
+      </h3>
+    );
+  };
 
   const bindings = useMemo(() => discoverBindings(schema), [schema]);
   const bindingByTop = useMemo(() => {
@@ -285,7 +312,7 @@ function ResourceForm({
       <div className="flex flex-col gap-2" onClick={(e) => e.stopPropagation()}>
         <div className="flex flex-wrap gap-2">
           {entries.map((entry, index) => {
-            const name = parseRefValue(entry);
+            const name = refValueText(entry);
             const candidate = name
               ? candidates.find((c) => c.name === name)
               : undefined;
@@ -298,9 +325,10 @@ function ResourceForm({
                   <button
                     type="button"
                     className="text-zinc-800 hover:text-amber-700 dark:text-zinc-100 dark:hover:text-amber-300"
+                    data-tooltip={candidate ? `${name} (${candidate.kind})` : name}
                     onClick={() => onSelectResource(candidate?.kind ?? "", name)}
                   >
-                    {candidate ? `${candidate.kind}:${name}` : name}
+                    {name}
                   </button>
                 ) : (
                   <span className="text-zinc-500">(invalid)</span>
@@ -348,7 +376,7 @@ function ResourceForm({
           </option>
           {candidates.map((c) => (
             <option key={toRefString(c)} value={toRefString(c)}>
-              {c.kind}:{c.name}
+              {c.name} ({c.kind})
             </option>
           ))}
           {createKinds.length > 0 && (
@@ -409,7 +437,7 @@ function ResourceForm({
           const record = isRecord(entry) ? entry : {};
           const keyValue = keyFieldName ? record[keyFieldName] : undefined;
           const refValue = record[refFieldName];
-          const name = parseRefValue(refValue);
+          const name = refValueText(refValue);
           const candidate = name ? candidates.find((c) => c.name === name) : undefined;
 
           return (
@@ -448,7 +476,7 @@ function ResourceForm({
                 </option>
                 {candidates.map((c) => (
                   <option key={toRefString(c)} value={toRefString(c)}>
-                    {c.kind}:{c.name}
+                    {c.name} ({c.kind})
                   </option>
                 ))}
               </select>
@@ -457,7 +485,7 @@ function ResourceForm({
                   type="button"
                   onClick={() => onSelectResource(candidate?.kind ?? "", name)}
                   className="rounded px-1 text-zinc-500 hover:text-amber-700 dark:hover:text-amber-300"
-                  title="Peek in side panel"
+                  data-tooltip="Peek in side panel"
                 >
                   ↗
                 </button>
@@ -527,6 +555,7 @@ function ResourceForm({
             </div>
           )}
           {drawn.map(({ name, written: prop }, index) => {
+            const rendered = (() => {
             const field = resolveField(prop, scope);
             const kind = fieldKindLabel(field);
             const binding = bindingByTop.get(name);
@@ -547,8 +576,9 @@ function ResourceForm({
             const fieldOwnsLabel = ownsLabel(field.prop, getCelEvalMode(field.prop));
             const label =
               fieldOwnsLabel ? null : (
+                <div className="flex items-center gap-1">
                 <label
-                  htmlFor={controlIdOf(idPrefix, name)}
+                  htmlFor={childControlIdOf(idPrefix, "", name)}
                   className="text-xs font-medium text-zinc-600 dark:text-zinc-400"
                 >
                   {labelText}
@@ -556,14 +586,19 @@ function ResourceForm({
                   {kind ? (
                     <span className="ml-1 text-zinc-400 dark:text-zinc-600">({kind})</span>
                   ) : null}
-                  <SeverityDot diagnostics={fieldDiagnostics} fieldPath={name} />
+                  <SeverityDot diagnostics={fieldDiagnostics} fieldPath={appendConcreteKey("", name)} />
                 </label>
+                {typeof field.prop.description === "string" && <FieldHelp text={field.prop.description} label={labelText} />}
+                {isClearable(required.has(name), fields[name]) && (
+                  <ClearValueButton label={labelText} onClear={() => setTopField(name, undefined)} />
+                )}
+                </div>
               );
             const formControl = (
               <SchemaScopeContext.Provider value={scope}>
                 <FieldControl
                   rootFieldName={name}
-                  fieldPath={name}
+                  fieldPath={appendConcreteKey("", name)}
                   prop={prop}
                   value={fields[name]}
                   onValueChange={(next) => setTopField(name, next)}
@@ -576,6 +611,7 @@ function ResourceForm({
                   registry={registry}
                   label={labelText}
                   required={required.has(name)}
+                  helpInLabel={!fieldOwnsLabel}
                 />
               </SchemaScopeContext.Provider>
             );
@@ -620,6 +656,13 @@ function ResourceForm({
                   {binding ? renderBinding(binding) : null}
                 </div>
                 {showBottomDivider && divider}
+              </Fragment>
+            );
+            })();
+            return (
+              <Fragment key={name}>
+                {headingBefore(name, index)}
+                {rendered}
               </Fragment>
             );
           })}

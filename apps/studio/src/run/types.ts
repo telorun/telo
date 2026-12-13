@@ -189,9 +189,17 @@ export interface RunnerSession {
   /** One app's byte channel, from the output after `fromSeq`. */
   io(app: string, fromSeq: number): SequencedRunIo;
   /** One app's kernel debug stream at the session's front, carrying on from
-   *  where the last one this front served ended. `onClosed` reports a stream
-   *  that ended without being closed, in words. */
-  debug(app: string, onFrame: (frame: DebugFrame) => void, onClosed: (reason: string) => void): () => void;
+   *  where the last one this front served ended; a dropped connection is
+   *  opened again from there until it is closed. `onClosed` reports a stream
+   *  that ended without being closed, in words; `notServed` is set when the
+   *  front answered that it does not serve the app now (`404 unknown_app` or
+   *  `host_unrouted`, before or after it served it), which is not an ending:
+   *  the stream is opened again later. */
+  debug(
+    app: string,
+    onFrame: (frame: DebugFrame) => void,
+    onClosed: (reason: string, notServed?: boolean) => void,
+  ): () => void;
 }
 
 export interface RunIoHandlers {

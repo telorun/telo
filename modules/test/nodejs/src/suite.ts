@@ -527,15 +527,15 @@ export async function create(
       await pass();
       return failures;
     }
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disarm = () => {};
     const expired = new Promise<"expired">((resolve) => {
-      timer = setTimeout(() => resolve("expired"), CANCELLED_REPORTERS_BUDGET_MS);
+      disarm = ctx.clock.schedule(CANCELLED_REPORTERS_BUDGET_MS, () => resolve("expired"));
     });
     let outcome: "done" | "expired";
     try {
       outcome = await Promise.race([pass().then(() => "done" as const), expired]);
     } finally {
-      clearTimeout(timer);
+      disarm();
     }
     if (outcome === "expired") {
       abandoned = true;

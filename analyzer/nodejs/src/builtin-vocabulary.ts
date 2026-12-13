@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { readText, readValueTypeSlot } from "@telorun/sdk";
 import { fullFormats } from "ajv-formats/dist/formats.js";
 import { parseAllDocuments } from "yaml";
@@ -253,7 +254,7 @@ export function readBuiltinVocabulary(text: string): BuiltinVocabularyReading {
     }
     for (const [key, value] of Object.entries(node)) {
       if (key === "x-telo-type") continue;
-      closure(value, `${where}.${key}`);
+      closure(value, appendConcreteKey(where, key));
     }
   };
   for (const [name, body] of Object.entries(defs)) closure(body, `$defs.${name}`);

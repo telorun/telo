@@ -1,4 +1,4 @@
-import { celDurationFromNanos, type ResourceContext } from "@telorun/sdk";
+import { HOST_CLOCK, celDurationFromNanos, type ResourceContext } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RowSweep, SWEEP_BATCH_ROWS } from "../src/row-sweep.js";
 import { SqlFragments } from "../src/sql-fragments.js";
@@ -32,6 +32,7 @@ function harness(retention: number, removed: () => number | Promise<number> | Er
   } as unknown as SqlConnection;
   const stops: Array<() => Promise<void>> = [];
   const ctx = {
+    clock: HOST_CLOCK,
     self: { ref: { kind: "Test.Owner" } },
     log: { warn: (message: string) => warnings.push(message) },
     effect: (_reason: string, body: () => Promise<{ result: unknown; inverse: () => Promise<void> }>) => ({

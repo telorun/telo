@@ -8,6 +8,7 @@ import {
   siteRefs,
   spellingFor,
 } from "./wire";
+import { writeRefWrite } from "../ref-write";
 import { handleId } from "./graph-nodes";
 
 const port = (over: Partial<GraphPort> = {}): GraphPort => ({
@@ -51,6 +52,41 @@ describe("which slot a drag started from", () => {
 
   it("is null for a handle that belongs to no port", () => {
     expect(siteOfHandle(node(), handleId("elsewhere"))).toBeNull();
+  });
+
+  it("writes a tagged list's new entry with its tag before its reference", () => {
+    const menu = node({
+      ports: [
+        port({
+          slot: "navigation.items[].page",
+          refs: ["Acme.Page"],
+          slots: [],
+          addPath: "navigation.items[1].page",
+          addMembers: [{ path: "navigation.items[1].type", value: "page" }],
+        }),
+      ],
+    });
+    const spelling = siteOfHandle(menu, handleId("navigation.items[1].page"))!.spellings[0];
+    const fields = { navigation: { items: [{ type: "link", text: "Docs" }] as Record<string, unknown>[] } };
+    writeRefWrite(fields, spelling, "home");
+    expect(fields.navigation.items[1]).toEqual({ type: "page", page: "home" });
+    expect(Object.keys(fields.navigation.items[1]!)).toEqual(["type", "page"]);
+  });
+
+  it("carries what a slot the engine synthesized is written with", () => {
+    const holder = node({
+      ports: [
+        port({
+          slot: "trigger.run",
+          array: false,
+          slots: [{ path: "trigger.run", members: [{ path: "trigger.mode", value: "auto" }] }],
+          addPath: undefined,
+        }),
+      ],
+    });
+    expect(siteOfHandle(holder, handleId("trigger.run"))?.spellings).toEqual([
+      { concretePath: "trigger.run", refs: ["telo.Mount"], members: [{ path: "trigger.mode", value: "auto" }] },
+    ]);
   });
 });
 

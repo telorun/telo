@@ -11,7 +11,10 @@ metadata:
     it relies on, each verified against the live server at start-up — with TLS
     modes and a pooled set of connections shared by every query, statement,
     transaction and migration the application runs.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: Arms its reconnects, sweeps and statement deadlines on the kernel clock as background work, which an older runtime does not provide, so the controller fails.
 imports: { Sql: { source: ../sql, reexport: true } }
 exports: { kinds: [DatabaseAccess, Connection, Table, Enum, Schema] }
 migrations:

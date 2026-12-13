@@ -2,6 +2,7 @@ import {
   durationMs,
   resolveInvocableDispatcher,
   retryAfterMs,
+  retryAttempts,
   type InvokeContext,
   type InvokeStepRetry,
   type ResourceContext,
@@ -52,7 +53,7 @@ export class ConsumerDelivery {
       leaseMs,
       timeoutMs: this.durationField("timeout"),
       shutdownGraceMs: this.durationField("shutdownGrace", DEFAULT_SHUTDOWN_GRACE_MS),
-      retry: { ...resource.retry, attempts: Number(resource.retry?.attempts ?? 0) },
+      retry: { ...resource.retry, attempts: retryAttempts(resource.retry) },
     };
   }
 
@@ -75,6 +76,7 @@ export class ConsumerDelivery {
       store,
       log: ctx.log,
       read: (message) => reader.read(message.body, message.generation),
+      clock: ctx.clock,
       createCancellationSource: () => ctx.createCancellationSource(),
       rootContext: (cancellation) => ctx.rootContext(cancellation ? { cancellation } : undefined),
       openSpan: (message) =>

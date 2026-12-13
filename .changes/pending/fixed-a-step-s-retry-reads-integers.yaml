@@ -1,0 +1,17 @@
+units:
+  sdk: Fixed
+body: >-
+  A step's retry reads integers and refusals correctly, and editors no longer offer the
+  step's emitted identity.
+
+  - A step's retry no longer re-attempts ERR_REF_UNRESOLVED, and the refusal of an
+  inline invoke: declaration no longer says one is accepted there.
+
+  - A step's `retry` with `attempts` or `factor` written as `!cel` integers is read
+  through the shared integer reader and refuses a non-integer.
+
+  - The step fragment's emitted identity is marked readOnly, so editors do not offer it
+  to authors.
+
+  - The `acquireHold` docs now say an unreleased hold keeps the application from
+  finishing, not the process alive.

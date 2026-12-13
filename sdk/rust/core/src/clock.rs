@@ -32,6 +32,19 @@ impl Disarm {
 /// promptly.
 pub type Fire = Box<dyn FnOnce() + Send + 'static>;
 
+/// How [`Clock::schedule`] arms a timer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ScheduleOptions {
+    /// Nothing awaits the timer (a renewal, a sweep, an export interval), so it never
+    /// keeps the host's run pending.
+    pub background: bool,
+}
+
+impl ScheduleOptions {
+    /// A timer nothing awaits.
+    pub const BACKGROUND: Self = Self { background: true };
+}
+
 /// The kernel's clock: what a controller reads the time from and arms its timers on.
 /// Readable and armable from any thread.
 pub trait Clock: Send + Sync {
@@ -43,7 +56,8 @@ pub trait Clock: Send + Sync {
     fn monotonic_now(&self) -> Result<Duration>;
 
     /// Calls `fire` once, `delay` from now on the monotonic timeline. The returned
-    /// [`Disarm`] cancels it; dropping that does not. An armed timer never holds the
-    /// kernel open — an inbound source takes a kernel hold while it is armed.
-    fn schedule(&self, delay: Duration, fire: Fire) -> Result<Disarm>;
+    /// [`Disarm`] cancels it; dropping that does not. An armed timer keeps the host's run
+    /// pending until it fires or is disarmed; a [`ScheduleOptions::background`] one never
+    /// does.
+    fn schedule(&self, delay: Duration, fire: Fire, options: ScheduleOptions) -> Result<Disarm>;
 }

@@ -1,0 +1,27 @@
+# A kind declaring its step list with the legacy `x-telo-step-context` keeps a
+# region over the whole list: an expression anywhere in its items is evaluated.
+kind: Telo.Application
+metadata: { name: StepFieldLegacyStepContext }
+targets:
+  - name: call
+    invoke: !ref legacy
+---
+kind: Telo.Definition
+metadata: { name: Legacy }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    steps:
+      x-telo-step-context: { invoke: invoke }
+      type: array
+      items: { type: object }
+resources:
+  - { kind: Telo.Value, metadata: { name: answer }, value: 1 }
+invoke: !ref answer
+---
+kind: Self.Legacy
+metadata: { name: legacy }
+steps:
+  - name: !cel "'computed'"
+    label: !cel "string(1)"

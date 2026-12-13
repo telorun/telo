@@ -10,7 +10,7 @@ metadata:
     record and recover the same work. Claims each interrupted run with a single
     conditional write, so two pollers never take the same one, and wakes a waiting run
     the moment its answer arrives instead of at the next poll.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports:
   DurableLocal: { source: ../durable-local, reexport: true }
   Durable: { source: ../durable, reexport: true }

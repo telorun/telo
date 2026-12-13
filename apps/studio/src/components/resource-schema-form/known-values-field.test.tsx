@@ -39,7 +39,7 @@ describe("a field with known values", () => {
   it("asks the engine for the field and picks a value from the list", async () => {
     const picked: unknown[] = [];
     const asked = renderField((next) => picked.push(next));
-    await waitFor(() => expect(asked).toEqual([{ modulePath: "/app/telo.yaml", resource: target.resource, path: ["fallback"] }]));
+    await waitFor(() => expect(asked).toEqual([{ modulePath: "/app/telo.yaml", resource: target.resource, path: "fallback" }]));
 
     await userEvent.click(screen.getByRole("combobox"));
     expect(await screen.findByText("Read every note")).toBeTruthy();
@@ -59,7 +59,9 @@ describe("a field with known values", () => {
   it("keeps a map key with a dot whole in the path it asks for", async () => {
     const path = ["grants", "notes.read", "action"];
     const asked = renderField(() => {}, { ...target, path });
-    await waitFor(() => expect(asked).toEqual([{ modulePath: "/app/telo.yaml", resource: target.resource, path }]));
+    await waitFor(() =>
+      expect(asked).toEqual([{ modulePath: "/app/telo.yaml", resource: target.resource, path: 'grants["notes.read"].action' }]),
+    );
     expect(await screen.findByRole("combobox")).toBeTruthy();
   });
 

@@ -36,6 +36,7 @@ vi.mock("@monaco-editor/react", async () => {
           getModel: () => ({
             getPositionAt: (o: number) => ({ lineNumber: 1, column: o + 1 }),
             uri: { toString: () => "inmemory://x" },
+            setEOL: () => {},
           }),
           executeEdits: (_s: string, edits: { range: { startColumn: number; endColumn: number }; text: string }[]) => {
             harness.edits++;
@@ -47,7 +48,7 @@ vi.mock("@monaco-editor/react", async () => {
           onDidBlurEditorWidget: () => ({}),
         };
         props.onMount?.(editor, {
-          editor: { setModelLanguage: () => {} },
+          editor: { setModelLanguage: () => {}, EndOfLineSequence: { LF: 0 } },
           languages: { getLanguages: () => [] },
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps

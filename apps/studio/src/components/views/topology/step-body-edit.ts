@@ -99,16 +99,6 @@ export function writeAt(
   return setIn(fields, parse(pointer), value) as Record<string, unknown>;
 }
 
-/** A name no step in the WHOLE body is using — `steps.<name>.result` is read
- *  across branches, so uniqueness within one branch is not uniqueness. A step's
- *  result is reachable only through its name, so a new one gets one rather than
- *  being left anonymous. */
-export function freshStepName(taken: ReadonlySet<string>): string {
-  for (let i = taken.size + 1; ; i++) {
-    const name = `step${i}`;
-    if (!taken.has(name)) return name;
-  }
-}
 
 /** A new step of `variant`, carrying its required fields empty so the form has
  *  something to fill and the manifest stays legible until it is filled.

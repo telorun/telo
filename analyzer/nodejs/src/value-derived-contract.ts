@@ -1,4 +1,6 @@
+import { parseConcretePath } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
+import { evalPathOfScope } from "./eval-paths.js";
 import {
   isSingleValueScope,
   readValueSchemaLocations,
@@ -57,7 +59,8 @@ function derivingScope(defSchema: Record<string, any>, field: string): string | 
  *  {@link valueDerivedContract} reads, as keys — when its kind has one. */
 export function valueDerivedSlot(defSchema: Record<string, any> | undefined, field: string): string[] | undefined {
   const scope = defSchema && derivingScope(defSchema, field);
-  return scope?.startsWith("$.") ? scope.slice(2).split(".") : undefined;
+  const path = scope === undefined ? undefined : evalPathOfScope(scope);
+  return path ? parseConcretePath(path)?.map(String) : undefined;
 }
 
 function namesField(from: unknown, field: string): boolean {

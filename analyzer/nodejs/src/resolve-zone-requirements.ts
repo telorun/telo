@@ -14,7 +14,7 @@
  * Browser-safe: no Node built-ins.
  */
 import { isGeneratedDeclaration, shownDeclaration } from "./generated-name.js";
-import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import { parseConcretePath, parseFieldPath, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import {
@@ -275,15 +275,20 @@ export function schemaNodeAt(
  *  reference reach did not find (a value-tree or module-call site), neither of
  *  which carries segments. */
 export function dottedPattern(text: string): Pattern {
-  const out: PatternSegment[] = [];
-  for (const part of text.split(".")) {
-    const bare = part.replace(/(\[\]|\{\})+$/g, "");
-    if (bare) out.push(bare);
-    for (const marker of part.slice(bare.length).match(/\[\]|\{\}/g) ?? []) {
-      out.push(marker === "[]" ? ITEMS : MAP_VALUES);
-    }
-  }
-  return out;
+  const segments = parseFieldPath(text);
+  if (!segments) throw new Error(`'${text}' is not a field path`);
+  return segments.map((segment) =>
+    typeof segment === "string" ? segment : typeof segment === "number" || segment.wildcard === "[]" ? ITEMS : MAP_VALUES,
+  );
+}
+
+/** The pattern of the list a step array's concrete path opens in: its keys up
+ *  to the first index (`steps[0].do` → `steps`). */
+export function stepArrayRootPattern(array: string): Pattern {
+  const keys = parseConcretePath(array);
+  if (!keys) throw new Error(`'${array}' is not a concrete path`);
+  const end = keys.findIndex((key) => typeof key === "number");
+  return (end === -1 ? keys : keys.slice(0, end)) as string[];
 }
 
 /** A reference a key pointer reads, in either shape it is written in: the name
@@ -768,7 +773,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
       // zone unsatisfiable, which is exactly what a durable workflow's body is.
       const bodySlot =
         from.type === "step"
-          ? dottedPattern(from.array.replace(/\[\d+\].*$/, ""))
+          ? stepArrayRootPattern(from.array)
           : (edge.slotKeys ?? dottedPattern(edge.slot));
       const slotSchema = schemaNodeAt(
         defs.effectiveSchemaOf(callerDef) as Record<string, any> | undefined,

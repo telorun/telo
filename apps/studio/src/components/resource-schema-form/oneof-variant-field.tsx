@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { isRecord } from "../../lib/utils";
 import type { CelEvalMode } from "./cel-utils";
 import { buildEditorDefaultValue } from "./default-value";
@@ -118,7 +119,7 @@ export function OneOfVariantField({
       <div
         role="group"
         aria-label={`${name ?? "Value"} variant`}
-        className="inline-flex w-fit rounded border border-zinc-200 p-0.5 dark:border-zinc-700"
+        className="inline-flex w-fit max-w-full overflow-x-auto rounded border border-zinc-200 p-0.5 dark:border-zinc-700"
       >
         {variants.map((variant, index) => (
           <button
@@ -139,9 +140,9 @@ export function OneOfVariantField({
       <SchemaScopeContext.Provider value={scope}>
         {active.keys.map((key) => (
           <FieldControl
-            key={`${fieldPath}.${key}`}
+            key={appendConcreteKey(fieldPath, key)}
             rootFieldName={rootFieldName}
-            fieldPath={`${fieldPath}.${key}`}
+            fieldPath={appendConcreteKey(fieldPath, key)}
             prop={properties[key]}
             value={record[key]}
             onValueChange={(next) => onValueChange({ ...record, [key]: next })}
@@ -154,7 +155,7 @@ export function OneOfVariantField({
             onMoveDeclaration={onMoveDeclaration}
             celTarget={celTarget}
             fieldDiagnostics={fieldDiagnostics}
-            addressPath={`${addressPath ?? fieldPath}.${key}`}
+            addressPath={appendConcreteKey(addressPath ?? fieldPath, key)}
             typeKinds={typeKinds}
             registry={registry}
           />

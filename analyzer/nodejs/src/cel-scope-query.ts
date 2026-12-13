@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { LibraryDeclarations } from "./library-declarations.js";
 /**
  * **Ask what a CEL site sees, from outside the analysis pass.**
@@ -31,7 +32,7 @@ import {
 import { buildKernelGlobalsIndex } from "./kernel-globals.js";
 import { bodyResourcesFor } from "./template-body-resources.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
-import { navigateConcretePath } from "./manifest-path.js";
+import { navigateConcretePath } from "@telorun/sdk";
 import { kindAtPath } from "./validate-cel-context.js";
 import { resolveLocalRef, walkStepArray } from "./schema-walk.js";
 import { readStepSlot } from "./step-slot.js";
@@ -71,7 +72,7 @@ export interface ContextDeclarationSite {
 
 /** Join a concrete path segment, tolerating an empty base (the manifest root). */
 function joinPath(base: string, segment: string): string {
-  return base ? `${base}.${segment}` : segment;
+  return appendConcreteKey(base, segment);
 }
 
 /** The analyzer state a query resolves against — what an `AnalysisRegistry`

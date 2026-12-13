@@ -33,6 +33,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { AXIS_VALUE_FORMS } from "./artifact-axes.js";
 import { resolveSchemaPointer } from "./manifest-navigation.js";
 import type { BrowserEntry } from "./module-browser.js";
@@ -208,7 +209,7 @@ export function browserExportSites(schema: Record<string, any>, data: unknown): 
     const properties = isPlainObject(declared.properties) ? declared.properties : {};
     const here = { value, path };
     for (const [name, child] of Object.entries(value)) {
-      const childPath = path === "" ? name : `${path}.${name}`;
+      const childPath = appendConcreteKey(path, name);
       if (name in properties) walk(properties[name], child, childPath, here);
       else if (declared.additionalProperties && typeof declared.additionalProperties === "object") {
         walk(declared.additionalProperties, child, childPath, here);
@@ -330,7 +331,7 @@ export function browserExportAnnotationProblems(
   const render = (path: readonly (string | number)[]) =>
     path.reduce<string>(
       (out, segment) =>
-        typeof segment === "number" ? `${out}[${segment}]` : out === "" ? segment : `${out}.${segment}`,
+        typeof segment === "number" ? `${out}[${segment}]` : appendConcreteKey(out, segment),
       "",
     );
   const refuse = (path: readonly (string | number)[], detail: string) => {

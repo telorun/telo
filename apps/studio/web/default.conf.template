@@ -9,6 +9,15 @@
 # Dockerfile), which `05-studio-config.envsh` renders from `CONTROL_PLANE_URL`
 # and `ACCOUNTS_URL` just before; nginx's own variables stay as written.
 
+# A shared `?open=` link is an empty app shell until its manifest loads; keep
+# those URLs out of search indexes. The bare origin stays indexable. An empty
+# value emits no header. Keyed on `$request_uri`: the SPA fallback below is an
+# internal redirect that drops the query string, so `$arg_open` is empty by then.
+map $request_uri $studio_robots_tag {
+    default         "";
+    "~[?&]open="    "noindex";
+}
+
 server {
     listen 8080;
     server_name _;

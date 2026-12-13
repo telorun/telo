@@ -1,0 +1,7 @@
+units:
+  modules/idempotency: Added
+  modules/sql: Added
+  modules/otlp: Added
+  modules/shell: Added
+body: Requires the telo release that provides the kernel clock its timers run on; an
+  older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

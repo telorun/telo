@@ -11,6 +11,8 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { concretePathOf } from "@telorun/sdk";
+import { appendConcreteKey } from "@telorun/sdk";
 import type { NamedShapeLookup } from "./schema-reference.js";
 import { followSchemaReferences } from "./schema-reference.js";
 import {
@@ -55,7 +57,7 @@ export interface PropertyNameFinding {
 }
 
 const concretePath = (pointer: readonly string[]): string =>
-  pointer.map((segment, i) => (/^(0|[1-9][0-9]*)$/.test(segment) ? `[${segment}]` : i === 0 ? segment : `.${segment}`)).join("");
+  concretePathOf(pointer.map((segment) => (/^(0|[1-9][0-9]*)$/.test(segment) ? Number(segment) : segment)));
 
 /** Every string of `declaration` its `x-telo-property-name-of` refuses. */
 export function propertyNameFindings(declaration: Record<string, any>, synthesis: SchemaSynthesis): PropertyNameFinding[] {
@@ -85,7 +87,7 @@ export function propertyNameFindings(declaration: Record<string, any>, synthesis
 function dottedPath(prefix: readonly string[], pointer: string): string {
   const segments = [...prefix, ...pointer.split("/").slice(1).map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"))];
   return segments.reduce<string>(
-    (out, segment) => (/^(0|[1-9][0-9]*)$/.test(segment) ? `${out}[${segment}]` : out === "" ? segment : `${out}.${segment}`),
+    (out, segment) => (/^(0|[1-9][0-9]*)$/.test(segment) ? `${out}[${segment}]` : appendConcreteKey(out, segment)),
     "",
   );
 }

@@ -73,7 +73,7 @@ export function EditorTabs({ items, onActivate, onClose }: EditorTabsProps) {
               onClose(item.path);
             }
           }}
-          title={item.path}
+          data-tooltip={item.path}
           className={`group flex min-w-[7rem] max-w-[14rem] shrink cursor-pointer items-center gap-1.5 border-r border-zinc-200 px-3 text-xs dark:border-zinc-800 ${
             item.active
               ? "bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100"
@@ -87,7 +87,7 @@ export function EditorTabs({ items, onActivate, onClose }: EditorTabsProps) {
               e.stopPropagation();
               onClose(item.path);
             }}
-            title="Close"
+            data-tooltip="Close"
             aria-label={`Close ${item.label}`}
             className="invisible flex size-4 shrink-0 items-center justify-center rounded text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 group-hover:visible touch:visible touch:size-7 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
           >

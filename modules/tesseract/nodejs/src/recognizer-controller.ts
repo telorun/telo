@@ -110,6 +110,7 @@ class TesseractRecognizer implements ResourceInstance<RecognizeInputs, Recogniti
         size: this.limits.concurrency,
         queueLimit: this.limits.queueLimit,
         maxRunMs: this.limits.maxRecognitionMs,
+        clock: this.ctx.clock,
         fail,
         log: this.ctx.log,
         startEngine: () =>

@@ -1991,6 +1991,7 @@ function lingerOverUnreadBody(
     stopReading();
     socket.end();
     // Held, not unref'd: a handed connection's socket keeps nothing alive while paused, and the closing server awaits this one.
+    // Real time: the hold gives the OS time to flush the response, which the kernel's clock does not measure.
     const hold = setTimeout(() => socket.destroy(), UNREAD_BODY_LINGER_MS);
     socket.once("close", () => clearTimeout(hold));
   };

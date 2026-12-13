@@ -37,6 +37,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { readRefSlot, type RefSlot } from "./ref-slot.js";
 import { resolveSchemaReference } from "./schema-reference.js";
 import { schemaPattern, type SchemaPatternMatcher } from "@telorun/sdk";
@@ -49,7 +50,7 @@ export function renderValuePath(path: ValuePath): string {
   let out = "";
   for (const segment of path) {
     if (typeof segment === "number") out += `[${segment}]`;
-    else out += out === "" ? segment : `.${segment}`;
+    else out = appendConcreteKey(out, segment);
   }
   return out;
 }

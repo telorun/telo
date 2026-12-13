@@ -26,7 +26,7 @@ export function ControlPlaneAccountControl({ controlPlane, problem: unusable }: 
   if (!controlPlane) {
     if (!unusable) return null;
     return (
-      <Button variant="ghost" size="icon-sm" title={unusable} aria-label="Sign-in unavailable">
+      <Button variant="ghost" size="icon-sm" data-tooltip={unusable} aria-label="Sign-in unavailable">
         <TriangleAlert className="text-amber-600" />
       </Button>
     );
@@ -41,7 +41,7 @@ export function ControlPlaneAccountControl({ controlPlane, problem: unusable }: 
         size="sm"
         onClick={controlPlane.signIn}
         disabled={busy}
-        title={problem ?? `Sign in to ${name}`}
+        data-tooltip={problem ?? `Sign in to ${name}`}
       >
         {problem ? <TriangleAlert className="text-amber-600" /> : <LogIn />}
         {busy ? "Signing in…" : "Sign In"}
@@ -51,7 +51,7 @@ export function ControlPlaneAccountControl({ controlPlane, problem: unusable }: 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" title={problem ?? `Signed in to ${name}`} aria-label={`${name} account`}>
+        <Button variant="ghost" size="icon-sm" data-tooltip={problem ?? `Signed in to ${name}`} aria-label={`${name} account`}>
           {problem ? <TriangleAlert className="text-amber-600" /> : <Server />}
         </Button>
       </DropdownMenuTrigger>

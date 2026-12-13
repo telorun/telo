@@ -142,6 +142,23 @@ describe("tag completion", () => {
   });
 });
 
+describe("tag completion inside a step body", () => {
+  async function tagsInStep(...lines: string[]): Promise<string[]> {
+    const doc = ["kind: Telo.Sequence", "metadata:", "  name: seq", "steps:", ...lines];
+    return (await complete(doc)).map((r) => r.label);
+  }
+
+  it("offers no expression tag on a step's name and invoke", async () => {
+    expect(await tagsInStep("  - name: !")).not.toContain("!cel");
+    expect(await tagsInStep("  - invoke: !")).not.toContain("!cel");
+  });
+
+  it("offers an expression on a step's if and on a nested step's if", async () => {
+    expect(await tagsInStep("  - if: !")).toContain("!cel");
+    expect(await tagsInStep("  - if: x", "    then:", "      - if: !")).toContain("!cel");
+  });
+});
+
 describe("module path completion", () => {
   function adapter(listing: Record<string, ModuleEntry[]>, asked: string[] = []): IdeEnvironmentAdapter {
     return {

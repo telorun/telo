@@ -1,0 +1,28 @@
+# A provider's fields are evaluated at creation, but its step body is a boundary:
+# a step name there is still a literal.
+kind: Telo.Application
+metadata: { name: StepFieldProviderName }
+targets:
+  - !ref job
+---
+kind: Telo.Definition
+metadata: { name: Pipeline }
+capability: Telo.Provider
+schema:
+  type: object
+  properties: { steps: { type: array, items: { $ref: "telo://manifest#/$defs/Step" } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: reading }, value: 1 }
+provide: !ref reading
+---
+kind: Self.Pipeline
+metadata: { name: pipeline }
+steps:
+  - name: !cel "'first'"
+    value: 1
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - name: read
+    value: !cel "resources.pipeline"

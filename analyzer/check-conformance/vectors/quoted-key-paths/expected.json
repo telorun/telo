@@ -1,0 +1,227 @@
+{
+  "diagnostics": [
+    {
+      "code": "CAPABILITY_UNKNOWN",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "capability",
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Unrunnable"
+        }
+      },
+      "message": "Telo.Definition 'Unrunnable': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.",
+      "range": {
+        "end": {
+          "character": 26,
+          "line": 5
+        },
+        "start": {
+          "character": 12,
+          "line": 5
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "DEPRECATED_UNTAGGED_INTERPOLATION",
+      "data": {
+        "filePath": "telo.yaml",
+        "migration": {
+          "id": "untagged-interpolation",
+          "legacyPath": "[\"font.body\"].note",
+          "migratedPath": "[\"font.body\"].note"
+        },
+        "path": "[\"font.body\"].note",
+        "resource": {
+          "kind": "QuotedKeys.Tokens",
+          "name": "tokens"
+        }
+      },
+      "message": "`note: ${{ 'a' }}` is now written `note: !cel 'a'`.\nA plain string is never an expression. A value that is one `${{ }}` hole is written `!cel`, and text with values embedded in it is written `!interpolate`, whose holes convert through CEL's own `string()` and whose result is checked against the field it fills. Read this way, a hole that is null, a list or a map at runtime fails with ERR_INTERPOLATION_HOLE_NOT_CONVERTIBLE where the untagged spelling printed empty text or a comma list: guard such a hole, or convert it inside the hole.\nno quick fix (adds a tag) — run `telo migrate`",
+      "range": {
+        "end": {
+          "character": 78,
+          "line": 41
+        },
+        "start": {
+          "character": 66,
+          "line": 41
+        }
+      },
+      "severity": 2,
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ]
+    },
+    {
+      "code": "DEPRECATED_UNTAGGED_INTERPOLATION",
+      "data": {
+        "filePath": "telo.yaml",
+        "migration": {
+          "id": "untagged-interpolation",
+          "legacyPath": "[\"rows[0]\"].note",
+          "migratedPath": "[\"rows[0]\"].note"
+        },
+        "path": "[\"rows[0]\"].note",
+        "resource": {
+          "kind": "QuotedKeys.Tokens",
+          "name": "tokens"
+        }
+      },
+      "message": "`note: ${{ 'b' }}` is now written `note: !cel 'b'`.\nA plain string is never an expression. A value that is one `${{ }}` hole is written `!cel`, and text with values embedded in it is written `!interpolate`, whose holes convert through CEL's own `string()` and whose result is checked against the field it fills. Read this way, a hole that is null, a list or a map at runtime fails with ERR_INTERPOLATION_HOLE_NOT_CONVERTIBLE where the untagged spelling printed empty text or a comma list: guard such a hole, or convert it inside the hole.\nno quick fix (adds a tag) — run `telo migrate`",
+      "range": {
+        "end": {
+          "character": 76,
+          "line": 42
+        },
+        "start": {
+          "character": 64,
+          "line": 42
+        }
+      },
+      "severity": 2,
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ]
+    },
+    {
+      "code": "DEPRECATED_UNTAGGED_INTERPOLATION",
+      "data": {
+        "filePath": "telo.yaml",
+        "migration": {
+          "id": "untagged-interpolation",
+          "legacyPath": "[\"say \\\"hi\\\"\"].note",
+          "migratedPath": "[\"say \\\"hi\\\"\"].note"
+        },
+        "path": "[\"say \\\"hi\\\"\"].note",
+        "resource": {
+          "kind": "QuotedKeys.Tokens",
+          "name": "tokens"
+        }
+      },
+      "message": "`note: ${{ 'c' }}` is now written `note: !cel 'c'`.\nA plain string is never an expression. A value that is one `${{ }}` hole is written `!cel`, and text with values embedded in it is written `!interpolate`, whose holes convert through CEL's own `string()` and whose result is checked against the field it fills. Read this way, a hole that is null, a list or a map at runtime fails with ERR_INTERPOLATION_HOLE_NOT_CONVERTIBLE where the untagged spelling printed empty text or a comma list: guard such a hole, or convert it inside the hole.\nno quick fix (adds a tag) — run `telo migrate`",
+      "range": {
+        "end": {
+          "character": 77,
+          "line": 43
+        },
+        "start": {
+          "character": 65,
+          "line": 43
+        }
+      },
+      "severity": 2,
+      "source": "telo-analyzer",
+      "tags": [
+        2
+      ]
+    },
+    {
+      "code": "INVALID_REFERENCE_FORM",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "[\"font.body\"].part",
+        "quotedPlace": [
+          {
+            "after": "' is not supported; write it as '!ref Shared'",
+            "before": "QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "[\"font.body\"].part",
+            "place": "[\"font.body\"].part"
+          }
+        ],
+        "resource": {
+          "kind": "QuotedKeys.Tokens",
+          "name": "tokens"
+        }
+      },
+      "message": "QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"font.body\"].part' is not supported; write it as '!ref Shared'",
+      "range": {
+        "end": {
+          "character": 58,
+          "line": 41
+        },
+        "start": {
+          "character": 19,
+          "line": 41
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "INVALID_REFERENCE_FORM",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "[\"rows[0]\"].part",
+        "quotedPlace": [
+          {
+            "after": "' is not supported; write it as '!ref Shared'",
+            "before": "QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "[\"rows[0]\"].part",
+            "place": "[\"rows[0]\"].part"
+          }
+        ],
+        "resource": {
+          "kind": "QuotedKeys.Tokens",
+          "name": "tokens"
+        }
+      },
+      "message": "QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"rows[0]\"].part' is not supported; write it as '!ref Shared'",
+      "range": {
+        "end": {
+          "character": 56,
+          "line": 42
+        },
+        "start": {
+          "character": 17,
+          "line": 42
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    },
+    {
+      "code": "INVALID_REFERENCE_FORM",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "[\"say \\\"hi\\\"\"].part",
+        "quotedPlace": [
+          {
+            "after": "' is not supported; write it as '!ref Shared'",
+            "before": "QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '",
+            "form": "dotted",
+            "from": 0,
+            "path": "[\"say \\\"hi\\\"\"].part",
+            "place": "[\"say \\\"hi\\\"\"].part"
+          }
+        ],
+        "resource": {
+          "kind": "QuotedKeys.Tokens",
+          "name": "tokens"
+        }
+      },
+      "message": "QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"say \\\"hi\\\"\"].part' is not supported; write it as '!ref Shared'",
+      "range": {
+        "end": {
+          "character": 57,
+          "line": 43
+        },
+        "start": {
+          "character": 18,
+          "line": 43
+        }
+      },
+      "severity": 1,
+      "source": "telo-analyzer"
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CAPABILITY_UNKNOWN] Telo.Definition 'Unrunnable': 'Telo.Invokable' is not a capability. Did you mean 'Telo.Invocable'? A capability names a lifecycle role — one of: Telo.Callable, Telo.Invocable, Telo.Mount, Telo.Provider, Telo.Runnable, Telo.Service, Telo.Sink, Telo.Type.\n  [INVALID_REFERENCE_FORM] QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"font.body\"].part' is not supported; write it as '!ref Shared'\n  [INVALID_REFERENCE_FORM] QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"rows[0]\"].part' is not supported; write it as '!ref Shared'\n  [INVALID_REFERENCE_FORM] QuotedKeys.Tokens/tokens: object reference '{ kind, name }' at '[\"say \\\"hi\\\"\"].part' is not supported; write it as '!ref Shared'"
+}

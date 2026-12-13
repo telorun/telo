@@ -83,7 +83,7 @@
           "name": "SourceLinksApp"
         },
         "filePath": "telo.yaml",
-        "path": "sources.cross.entries.native/darwin/libx.so.target"
+        "path": "sources.cross.entries[\"native/darwin/libx.so\"].target"
       },
       "range": {
         "start": {

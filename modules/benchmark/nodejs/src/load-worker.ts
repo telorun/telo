@@ -160,6 +160,7 @@ class LoadGenerator {
         );
         due += interval;
       }
+      // Real time: a load generator paces real requests; a worker thread has no kernel clock.
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, due - performance.now())));
     }
   }

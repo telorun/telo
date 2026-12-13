@@ -1,3 +1,4 @@
+import type { EngineKinds } from "../language/kind-schema-store";
 import type {
   AvailableKind,
   ImportedModuleConfig,
@@ -10,18 +11,22 @@ import { reexportedKindsReader } from "./reexported-kinds";
 import { workspaceSchemas } from "./module-schemas";
 import { normalizePath, pathDirname, toPascalCase, toRelativeSource } from "./paths";
 
-export { canonicalizeSchemaRefs } from "./declaring-scope";
-
-export function getAvailableKinds(workspace: Workspace, manifest: ParsedManifest): AvailableKind[] {
+/** The kinds `manifest` imports. `engineKinds` is what the module's engine says
+ *  of each, by canonical kind; a kind it does not say, or whose schema has not
+ *  arrived yet, is read from the workspace. */
+export function getAvailableKinds(
+  workspace: Workspace,
+  manifest: ParsedManifest,
+  engineKinds?: EngineKinds | null,
+): AvailableKind[] {
   const result: AvailableKind[] = [];
   const reexportedKinds = reexportedKindsReader(workspace);
   const kindOf = (alias: string, owner: ParsedManifest, r: ParsedResource): AvailableKind => ({
     fullKind: `${alias}.${r.name}`,
     alias,
     kindName: r.name,
-    capability: resolveCapability(workspace, owner, r.fields),
+    ...declaredKindReading(workspace, owner, r, engineKinds),
     topology: typeof r.fields.topology === "string" ? (r.fields.topology as string) : undefined,
-    schema: workspaceSchemas(workspace).kindSchema(owner, (r.fields.schema ?? {}) as Record<string, unknown>),
     categories: r.categories ?? owner.metadata.categories ?? [],
     description: r.description,
   });
@@ -66,6 +71,25 @@ export function getImportedConfig(
   return out;
 }
 
+/** The capability and schema of the kind `definition` declares in `owner`: the
+ *  engine's when it says them, else read from the workspace. What a new
+ *  declaration is written with is the engine's alone. */
+export function declaredKindReading(
+  workspace: Workspace,
+  owner: ParsedManifest,
+  definition: Pick<ParsedResource, "name" | "module" | "fields">,
+  engineKinds?: EngineKinds | null,
+): Pick<AvailableKind, "capability" | "schema" | "newDeclaration"> {
+  const engine = engineKinds?.get(`${definition.module ?? owner.metadata.name}.${definition.name}`);
+  return {
+    capability: engine ? engine.capability : resolveCapability(workspace, owner, definition.fields),
+    schema:
+      engine?.schema ??
+      workspaceSchemas(workspace).kindSchema(owner, (definition.fields.schema ?? {}) as Record<string, unknown>),
+    ...(engine?.newDeclaration ? { newDeclaration: engine.newDeclaration } : {}),
+  };
+}
+
 /** A kind's capability — its own when it declares one, else the one it inherits
  *  along `extends`.
  *
@@ -79,7 +103,10 @@ export function getImportedConfig(
  *  module the workspace can read. Empty rather than undefined so a caller cannot
  *  be handed a value its type says it will never see: this used to be cast from
  *  the raw field, and an inherited-capability kind blanked the editor the moment
- *  it was imported. */
+ *  it was imported.
+ *
+ *  Read only for an engine that predates `telo/kindSchema`, whose model gives a
+ *  kind's own capability alone; delete it when those engines are dropped. */
 export function resolveCapability(
   workspace: Workspace,
   declaring: ParsedManifest,

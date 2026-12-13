@@ -3,10 +3,12 @@
  *
  * Two independent ways a value is evaluated, and every consumer needs both:
  * `x-telo-eval` names a field directly, while a REGION annotation
- * (`x-telo-context` / `x-telo-step-context` / `x-telo-error-context`, or a step
- * body) covers everything beneath it — which is how a choice kind's rows and an
- * router's route `returns:` entries hold expressions while declaring no
- * annotation of their own.
+ * (`x-telo-context` / `x-telo-step-context` / `x-telo-error-context`) covers
+ * everything beneath it — which is how a choice kind's rows and an router's
+ * route `returns:` entries hold expressions while declaring no annotation of
+ * their own. A STEP BODY of the shared grammar is a boundary instead: nothing
+ * enclosing it reaches in, and only the step fragments' own annotations decide
+ * what beneath it is evaluated ({@link stepBodyAt}).
  *
  * The consumers are on both sides of the runtime: `telo check` decides whether a
  * `!cel` here is live (`CEL_IN_NON_EVAL_FIELD`) or resolved at startup
@@ -20,13 +22,13 @@
  * Browser-safe: no Node built-ins.
  */
 
-import type { ResourceDefinition } from "@telorun/sdk";
+import { appendConcreteKey, parseConcretePath, type ConcretePathKey, type ResourceDefinition } from "@telorun/sdk";
 import {
   resolveSchemaReference,
   schemaReferenceParts,
   type NamedShapeLookup,
 } from "./schema-reference.js";
-import { isStepSlot } from "./step-slot.js";
+import { isSharedStepBody } from "./step-slot.js";
 import { canonicalJson } from "./canonical-json.js";
 import { isFrozenSchema } from "./frozen-kind-schema.js";
 import { bindingExistsAt } from "./context-eval.js";
@@ -34,8 +36,9 @@ import type { CelEvalMode } from "./eval-mode.js";
 import { withWithheldReferencesRead } from "./context-withheld.js";
 
 /**
- * THE EVAL-PATH GRAMMAR. A path is the `walkCelExpressions` spelling of where a
- * value sits (`a.b[0].c`), generalized by three pattern forms so an annotation
+ * THE EVAL-PATH GRAMMAR. A path is the concrete path of where a value sits
+ * (`a.b[0].c`, `a["b.c"]`; `sdk/manifest-path/README.md`), generalized by three
+ * pattern forms — read outside a quoted key only — so an annotation
  * below a map, a list or a recursive `$ref` can be named at all:
  *
  * - `.*` — any one key of a map (`additionalProperties` / `patternProperties`);
@@ -49,9 +52,56 @@ import { withWithheldReferencesRead } from "./context-withheld.js";
  * was before patterns existed, and is matched by string prefix as before.
  */
 const PATTERN_FORM = /[*(]/;
+const QUOTED_KEY = /\["(?:[^"\\]|\\.)*"\]/g;
+/** One key in either spelling, bare or quoted. */
+const ANY_KEY = String.raw`(?:[^.[\]"*()|]+|\["(?:[^"\\]|\\.)*"\])`;
+
+/** `path` with every quoted key's content masked, same length, so a pattern
+ *  form is found only outside one. */
+function masked(path: string): string {
+  return path.replace(QUOTED_KEY, (key) => `["${"_".repeat(key.length - 4)}"]`);
+}
 
 function isEvalPathPattern(path: string): boolean {
-  return path !== "**" && PATTERN_FORM.test(path);
+  return path !== "**" && PATTERN_FORM.test(masked(path));
+}
+
+/** An eval path holding no repeated group as a field path (`[*]` → `[]`,
+ *  `.*` → `.{}`), or undefined for one holding a repeated group. */
+export function evalPathAsFieldPath(path: string): string | undefined {
+  const mask = masked(path);
+  if (mask.includes("(")) return undefined;
+  let out = "";
+  for (let i = 0; i < path.length; i++) {
+    if (mask.startsWith("[*]", i)) {
+      out += "[]";
+      i += 2;
+    } else if (mask[i] === "*") {
+      out += "{}";
+    } else {
+      out += path[i];
+    }
+  }
+  return out;
+}
+
+/** The walk's spelling of `key` as one step: `.key`, or `["k.ey"]`. */
+function keyStep(key: string): string {
+  const spelled = appendConcreteKey("", key);
+  return spelled.startsWith("[") ? spelled : `.${spelled}`;
+}
+
+/** The scope (`$` followed by an eval path) of an eval path. */
+export function scopeOfEvalPath(path: string): string {
+  return path === "" || path.startsWith("[") ? `$${path}` : `$.${path}`;
+}
+
+/** The eval path a scope names, or undefined for text that is no scope. */
+export function evalPathOfScope(scope: string): string | undefined {
+  if (scope === "$") return "";
+  if (scope.startsWith("$.")) return scope.slice(2);
+  if (scope.startsWith("$[")) return scope.slice(1);
+  return undefined;
 }
 
 const patternSources = new Map<string, string>();
@@ -63,16 +113,21 @@ function patternSource(pattern: string, capture = false): string {
   let source = patternSources.get(key);
   if (source !== undefined) return source;
   source = "";
+  const mask = masked(pattern);
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i]!;
-    if (pattern.startsWith("[*]", i)) {
+    if (pattern.startsWith('["', i)) {
+      const end = mask.indexOf('"]', i + 2) + 2;
+      source += pattern.slice(i, end).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      i = end - 1;
+    } else if (pattern.startsWith("[*]", i)) {
       source += capture ? String.raw`(\[\d+\])` : String.raw`\[\d+\]`;
       i += 2;
     } else if (pattern.startsWith(".*", i)) {
-      source += String.raw`\.[^.[\]]+`;
+      source += String.raw`(?:\.[^.[\]"*()|]+|\["(?:[^"\\]|\\.)*"\])`;
       i += 1;
     } else if (c === "*" && i === 0) {
-      source += String.raw`[^.[\]]+`;
+      source += ANY_KEY;
     } else if (c === "(") {
       source += "(?:";
     } else if (pattern.startsWith(")*", i)) {
@@ -141,12 +196,16 @@ export function concreteEvalPaths(
   value: unknown,
   evalPath: string,
   isLeaf: (node: unknown) => boolean = () => false,
-): string[][] {
-  if (!isEvalPathPattern(evalPath)) return [evalPath.split(".")];
+): ConcretePathKey[][] {
+  if (!isEvalPathPattern(evalPath)) {
+    const keys = parseConcretePath(evalPath);
+    if (!keys) throw new Error(`eval path '${evalPath}' is not a concrete path`);
+    return [keys];
+  }
   const exact = exactRegex(evalPath);
-  const prefix = evalPath.slice(0, evalPath.search(PATTERN_FORM));
-  const out: string[][] = [];
-  const walk = (node: unknown, text: string, segments: string[]): void => {
+  const prefix = evalPath.slice(0, masked(evalPath).search(PATTERN_FORM));
+  const out: ConcretePathKey[][] = [];
+  const walk = (node: unknown, text: string, segments: ConcretePathKey[]): void => {
     if (text !== "" && exact.test(text)) {
       out.push(segments);
       return;
@@ -154,13 +213,13 @@ export function concreteEvalPaths(
     if (!prefix.startsWith(text) && !text.startsWith(prefix)) return;
     if (!node || typeof node !== "object" || isLeaf(node)) return;
     if (Array.isArray(node)) {
-      node.forEach((item, index) => walk(item, `${text}[${index}]`, [...segments, String(index)]));
+      node.forEach((item, index) => walk(item, `${text}[${index}]`, [...segments, index]));
       return;
     }
     const proto = Object.getPrototypeOf(node);
     if (proto !== Object.prototype && proto !== null) return;
     for (const [key, child] of Object.entries(node as Record<string, unknown>)) {
-      walk(child, text === "" ? key : `${text}.${key}`, [...segments, key]);
+      walk(child, appendConcreteKey(text, key), [...segments, key]);
     }
   };
   walk(value, "", []);
@@ -289,9 +348,8 @@ export function declaredEvalMode(schema: unknown): CelEvalMode | undefined {
 }
 
 /** Schema keys that declare a CEL-bearing region: a field carrying any of these
- *  is evaluated at runtime, so a `!cel` inside it (or a descendant) is live. A
- *  STEP BODY is one too, and says so through the grammar its items point at
- *  rather than through a key — {@link isStepSlot} reads either spelling. */
+ *  is evaluated at runtime, so a `!cel` inside it (or a descendant) is live. The
+ *  legacy `x-telo-step-context` is one over its whole subtree. */
 const CEL_REGION_KEYS = [
   "x-telo-context",
   "x-telo-step-context",
@@ -300,11 +358,22 @@ const CEL_REGION_KEYS = [
 
 /** True when this schema node declares a CEL-bearing region. Node-level, so a
  *  consumer holding one schema (an editor rendering one field) asks it directly
- *  rather than deriving scopes it would then have to match against. */
+ *  rather than deriving scopes it would then have to match against. A step body
+ *  of the shared grammar is no region, whatever it carries: it is a boundary
+ *  ({@link opensStepBody}), beneath which only the step fragments decide. */
 export function declaresCelRegion(schema: unknown): boolean {
   if (!schema || typeof schema !== "object") return false;
+  if (isSharedStepBody(schema)) return false;
   const node = schema as Record<string, unknown>;
-  return CEL_REGION_KEYS.some((key) => node[key] !== undefined) || isStepSlot(node);
+  return CEL_REGION_KEYS.some((key) => node[key] !== undefined);
+}
+
+/** True when this schema node opens a step body of the shared grammar: an
+ *  array whose items are the `Step` fragment, or a union with an invoke-step
+ *  branch. Node-level twin of {@link stepBodyAt}, for a consumer walking one
+ *  field at a time: what an enclosing field or region said stops here. */
+export function opensStepBody(schema: unknown): boolean {
+  return isSharedStepBody(schema);
 }
 
 /**
@@ -392,7 +461,7 @@ export function deferredEvalWalk(
   if (options.kindRoot) {
     if (node.properties && typeof node.properties === "object") {
       for (const [key, propSchema] of Object.entries(node.properties as Record<string, any>)) {
-        walk(propSchema, `.${key}`, node, [], found, state, false);
+        walk(propSchema, keyStep(key), node, [], found, state, false);
       }
     }
     descendBeyondProperties(node, "", node, [], found, state, true);
@@ -491,7 +560,7 @@ export interface WalkedUnion {
 interface Collected {
   eval: EvalSite[];
   regions: string[];
-  /** The regions that are step bodies. */
+  /** The step bodies of the shared grammar, each a boundary. */
   steps: string[];
   contexts: Array<{ path: string; schema: Record<string, any> }>;
   conflicts: EvalModeBranchConflict[];
@@ -591,7 +660,7 @@ function walkedOf(schema: Record<string, any>, shapes: NamedShapeLookup): Collec
   // eval sites are reached through the root's own `properties` alone.
   if (schema.properties && typeof schema.properties === "object") {
     for (const [key, propSchema] of Object.entries(schema.properties as Record<string, any>)) {
-      walk(propSchema, `.${key}`, schema, [], found, state, false);
+      walk(propSchema, keyStep(key), schema, [], found, state, false);
     }
   }
   descendBeyondProperties(schema, "", schema, [], found, state, true);
@@ -609,9 +678,22 @@ function contextOf(schema: Record<string, any>, document: Record<string, any>, s
   });
 }
 
+/** A node whose `x-telo-context` declares bindings. One declaring none marks
+ *  the field evaluated and leaves the scope enclosing it as it is, so it is no
+ *  link of a context chain. */
 function isContextNode(schema: Record<string, any>): boolean {
   const context = schema["x-telo-context"];
-  return !!context && typeof context === "object";
+  return !!context && typeof context === "object" && !declaresNoBinding(context);
+}
+
+const BINDING_FREE_KEYS = new Set(["type", "title", "description"]);
+
+function declaresNoBinding(context: Record<string, unknown>): boolean {
+  return Object.entries(context).every(
+    ([key, value]) =>
+      BINDING_FREE_KEYS.has(key) ||
+      (key === "properties" && !!value && typeof value === "object" && Object.keys(value).length === 0),
+  );
 }
 
 function walk(
@@ -628,7 +710,8 @@ function walk(
   const deferred = deferredShapeOf(schema, state);
   if (state.defers && !underEval && deferred === undefined) out.nodes.push({ path, node: schema, document });
   if (declaresCelRegion(schema)) out.regions.push(path);
-  if (isStepSlot(schema)) out.steps.push(path);
+  const stepBody = isSharedStepBody(schema);
+  if (stepBody) out.steps.push(path);
   if (isContextNode(schema)) out.contexts.push({ path, schema: contextOf(schema, document, state) });
   // A node's own annotation wins over whatever its `$ref` leads to; nothing
   // below it is an eval site, while regions and contexts below it still are.
@@ -637,6 +720,8 @@ function walk(
     out.eval.push({ mode: declared, path });
     underEval = true;
   }
+  // Beneath a step body only the step fragments' own annotations decide.
+  if (stepBody) underEval = false;
   if (deferred !== undefined) {
     out.refs.push({ path, ref: schema.$ref, target: deferred, pointer: schemaReferenceParts(schema.$ref).pointer, underEval, node: schema });
     return;
@@ -651,7 +736,7 @@ function walk(
   }
   if (schema.properties && typeof schema.properties === "object") {
     for (const [key, propSchema] of Object.entries(schema.properties as Record<string, any>)) {
-      walk(propSchema, `${path}.${key}`, document, frames, out, state, underEval);
+      walk(propSchema, `${path}${keyStep(key)}`, document, frames, out, state, underEval);
     }
   }
   descendBeyondProperties(schema, path, document, frames, out, state, underEval);
@@ -862,7 +947,7 @@ export function firstSegment(place: string): string {
     }
     rest = rest.slice(end + 2);
   }
-  return /^(\[\*\]|\.[^.[(]+)/.exec(rest)?.[1] ?? "";
+  return /^(\[\*\]|\["(?:[^"\\]|\\.)*"\]|\.[^.[(]+)/.exec(rest)?.[1] ?? "";
 }
 
 /** The first segments a branch gives a value — its properties, a map's values
@@ -886,7 +971,7 @@ function declaredSegments(
     return target ? declaredSegments(target.node, target.document, shapes, seen, stops) : out;
   }
   if (schema.properties && typeof schema.properties === "object") {
-    for (const key of Object.keys(schema.properties)) out.add(`.${key}`);
+    for (const key of Object.keys(schema.properties)) out.add(keyStep(key));
   }
   const mapValues = [
     schema.additionalProperties,
@@ -1007,7 +1092,7 @@ const captureRegexes = new Map<string, RegExp>();
 export function scopeMatchOf(exprPath: string, scope: string): ScopeMatch | undefined {
   // The schema root's scope covers every site, its item the resource itself.
   if (scope === "$") return ROOT_MATCH;
-  const stripped = scope.startsWith("$.") ? scope.slice(2) : scope;
+  const stripped = evalPathOfScope(scope) ?? scope;
   if (!stripped) return undefined;
   if (!isEvalPathPattern(stripped)) {
     return evalPathCovers(stripped, exprPath) ? { prefix: stripped, itemEnd: 0 } : undefined;
@@ -1032,8 +1117,8 @@ export interface CelEvalSites {
   compile: readonly string[];
   runtime: readonly string[];
   regions: readonly string[];
-  /** The regions that are step bodies, which the kernel evaluates per call whatever the
-   *  kind's capability. */
+  /** The step bodies of the shared grammar, as scopes: each a boundary no
+   *  enclosing site reaches into ({@link stepBodyAt}). */
   steps?: readonly string[];
   /** The fields whose value is an accessor: named, never evaluated. */
   accessor?: readonly AccessorSite[];
@@ -1202,20 +1287,57 @@ export function governedCelEvalSites(
  * delegated field is skipped by itself: everything beside it under the same
  * compile path is still evaluated.
  *
+ * Inside a step body of the shared grammar ({@link stepBodyAt}) only the sites
+ * declared beneath it count: an enclosing region, a region or `x-telo-eval` on
+ * the step list itself, an implicit compile root (`**`) all stop there.
+ *
  * `path` is the `walkCelExpressions` spelling (`routes[0].returns[1].when`).
  */
 export function celEvalModeAt(sites: CelEvalSites, path: string): CelEvalMode | null {
-  if (accessorSiteAt(sites, path)) return "accessor";
-  if (delegatedSiteAt(sites, path)) return "delegated";
-  const compiled = sites.compile.some((p) => {
+  const body = stepBodyAt(sites, path);
+  const own = body === undefined ? sites : sitesInsideStepBody(sites, path, body);
+  if (accessorSiteAt(own, path)) return "accessor";
+  if (delegatedSiteAt(own, path)) return "delegated";
+  const compiled = own.compile.some((p) => {
     if (!evalPathCovers(p, path)) return false;
     const effective = p === "**" ? topLevelKey(path) : p;
-    return !sites.runtime.some((rp) => evalPathCovers(rp, effective) || evalPathCovers(effective, rp));
+    return !own.runtime.some((rp) => evalPathCovers(rp, effective) || evalPathCovers(effective, rp));
   });
   if (compiled) return "compile";
-  if (evalPathsCover(sites.runtime, path)) return "runtime";
-  if (sites.regions.some((scope) => pathMatchesScope(path, scope))) return "runtime";
+  if (evalPathsCover(own.runtime, path)) return "runtime";
+  if (own.regions.some((scope) => pathMatchesScope(path, scope))) return "runtime";
   return null;
+}
+
+/**
+ * THE STEP-BODY BOUNDARY: the concrete place (`steps[0].then`) of the innermost
+ * step body of the shared grammar holding `path` — at it or beneath it — or
+ * undefined where none does. Nothing evaluated outside a step body reaches into
+ * one; beneath it the step fragments' own annotations decide, which
+ * {@link celEvalModeAt} reads. The one answer every consumer asks: the
+ * analyzer's verdicts, the kernel's expansion and deferral, the editor's offer.
+ */
+export function stepBodyAt(sites: CelEvalSites, path: string): string | undefined {
+  let innermost: string | undefined;
+  for (const scope of sites.steps ?? []) {
+    const prefix = scopeMatchOf(path, scope)?.prefix;
+    if (prefix !== undefined && (innermost === undefined || prefix.length > innermost.length)) innermost = prefix;
+  }
+  return innermost;
+}
+
+/** The sites whose place at `path` lies strictly beneath the step body at
+ *  `body`: declared inside a step item, never enclosing the list. */
+function sitesInsideStepBody(sites: CelEvalSites, path: string, body: string): CelEvalSites {
+  const inside = (scope: string): boolean => scopeMatchOf(path, scope)?.prefix.startsWith(`${body}[`) === true;
+  const field = (p: string): boolean => p !== "**" && inside(scopeOfEvalPath(p));
+  return {
+    compile: sites.compile.filter(field),
+    runtime: sites.runtime.filter(field),
+    regions: sites.regions.filter(inside),
+    accessor: (sites.accessor ?? []).filter((site) => field(site.path)),
+    delegated: (sites.delegated ?? []).filter((site) => field(site.path)),
+  };
 }
 
 /** One region in force at a site. */

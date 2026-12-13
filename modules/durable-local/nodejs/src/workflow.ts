@@ -155,6 +155,10 @@ export class WorkflowController {
       // to take it means someone is actively working the run, and the honest
       // answer is to say so rather than to invent a result or to join in.
       if (!(await journal.claimRun(runId, this.#holder, CLAIM_TTL_MS))) {
+        this.ctx.log.warn(
+          "A run is held by another worker; this start attaches to it and does not execute it",
+          { "durable.run": runId },
+        );
         return { runId, attached: true, status: existing?.status ?? "running" };
       }
     } else if (!(await journal.claimRun(runId, this.#holder, CLAIM_TTL_MS))) {
@@ -165,6 +169,10 @@ export class WorkflowController {
       //
       // Losing this race means another process admitted the same id in the
       // window — the `attach` answer, reached by a different route.
+      this.ctx.log.warn(
+        "A run was admitted by another worker first; this start attaches to it and does not execute it",
+        { "durable.run": runId },
+      );
       return { runId, attached: true, status: "running" };
     }
 
@@ -247,17 +255,31 @@ export class WorkflowController {
       body: baseStepPath(),
     });
     // The claim is held for as long as the body runs, and a body may run far
-    // longer than one TTL. Unref'd, so a renewal timer never keeps the process
-    // alive on its own — the kernel hold is what does that, and it is released
-    // the moment the run settles or parks.
-    const renew = setInterval(() => {
-      void journal.claimRun(runId, holder, CLAIM_TTL_MS).catch(() => {});
-    }, CLAIM_RENEW_MS);
-    renew.unref?.();
+    // longer than one TTL. Background: nothing awaits a renewal, and the body's
+    // own waits keep the process up.
+    let disarmRenewal = () => {};
+    const renew = () => {
+      disarmRenewal = this.ctx.clock.schedule(
+        CLAIM_RENEW_MS,
+        () => {
+          renew();
+          // The next renewal tries again; until one lands the claim may lapse.
+          void journal.claimRun(runId, holder, CLAIM_TTL_MS).catch((err) =>
+            this.ctx.log.warn(
+              "Could not renew the claim on a running run; another resumer may take it over once the claim lapses",
+              { "durable.run": runId },
+              { error: this.ctx.errorValueOf(err) },
+            ),
+          );
+        },
+        { background: true },
+      );
+    };
+    renew();
     try {
       return await this.runBody(runId, journal, cel, invokeCtx, handle);
     } finally {
-      clearInterval(renew);
+      disarmRenewal();
     }
   }
 

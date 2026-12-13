@@ -1,7 +1,8 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { AliasResolver } from "../src/alias-resolver.js";
-import { buildCallGraph, resourceId } from "../src/call-graph.js";
+import { buildCallGraph, declarationReferences, resourceId } from "../src/call-graph.js";
+import { acceptsInline } from "../src/normalize-inline-resources.js";
 import { DefinitionRegistry } from "../src/definition-registry.js";
 import { createResolveCtx, resolveThrowsUnion } from "../src/resolve-throws-union.js";
 import { possibleUses } from "../src/ref-slot.js";
@@ -13,11 +14,11 @@ import {
   contentKey,
   edgeClassOf,
   isAmbientHold,
-  isOrderedRow,
   isUnwired,
   type ModuleGraphDeps,
 } from "../src/module-graph.js";
 import { kindDeclarationOf } from "../src/kind-declaration.js";
+import { declarableBuiltinKinds } from "../src/builtins.js";
 import { AnalysisRegistry } from "../src/analysis-registry.js";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { collectModuleDocuments } from "../src/index.js";
@@ -231,7 +232,13 @@ function fixtureWith(
           (r) => (byKind.get(r) as { capability?: string } | undefined)?.capability ?? r,
         ),
         uses: usesOf(entries),
+        acceptsInline: entries.some((entry) => acceptsInline(resource.kind, entry)),
       })),
+    stepTargetsAcceptInline: (resource) => acceptsInline(resource.kind, {}),
+    declarationSteps: (declaration) => {
+      const { steps, stepPlaces } = declarationReferences(declaration, registry);
+      return { steps, places: stepPlaces };
+    },
     refSites: (resource) => refSitesOf(registry, resource),
     refPositions: (resource) => registry.referencePositions(resource),
     celScopeHolder: (resource) => celScopeHolderOf(resource, registry, undefined, undefined).holder,
@@ -372,6 +379,113 @@ describe("ports", () => {
       .ports.find((p) => p.slot === "mounts[].mount")!;
     expect(port.slots).toHaveLength(0);
     expect(port.addPath).toBe("mounts[0].mount");
+  });
+
+  // A region of nodes holds many alternative ref slots per item. Unwritten, none
+  // is a place; an app without one drew each of them as a rail line.
+  const twoSlotItems = {
+    type: "array",
+    items: {
+      type: "object",
+      properties: {
+        to: { "x-telo-ref": { kind: "acme.Connection", use: "dependency" } },
+        button: { "x-telo-ref": { kind: "acme.Connection", use: "dependency" } },
+      },
+    },
+  };
+  const acmeConnectionDef = {
+    kind: "Telo.Definition",
+    metadata: { name: "Connection", module: "acme" },
+    capability: "Telo.Provider",
+    schema: { type: "object" },
+  };
+  const acmeAppDef = {
+    kind: "Telo.Definition",
+    metadata: { name: "App", module: "acme" },
+    capability: "Telo.Service",
+    schema: {
+      type: "object",
+      properties: {
+        fallback: twoSlotItems,
+        entries: { ...twoSlotItems, "x-telo-topology-role": "entries" },
+      },
+    },
+  };
+
+  it("declares no port for the unwritten ref slots of an array of content items", () => {
+    const graph = fixtureWith([acmeConnectionDef, acmeAppDef], [
+      { kind: "acme.App", metadata: { name: "app" } } as never,
+      { kind: "acme.App", metadata: { name: "written" }, fallback: [{ to: ref("db", "acme.Connection") }] } as never,
+      { kind: "acme.Connection", metadata: { name: "db" } } as never,
+    ]);
+    const fallbackPorts = (name: string) =>
+      graph
+        .nodeById(resourceId("acme.App", name))!
+        .ports.filter((p) => p.slot.startsWith("fallback"))
+        .map((p) => [p.slot, p.slots.length]);
+    expect(fallbackPorts("app")).toEqual([]);
+    expect(fallbackPorts("written")).toEqual([["fallback[].to", 1]]);
+  });
+
+  // An entry list is not content: its first entry is written at its add port,
+  // so an empty one keeps every slot an entry may fill.
+  it("keeps the add ports of an empty entry list whose items hold several ref slots", () => {
+    const graph = fixtureWith([acmeConnectionDef, acmeAppDef], [
+      { kind: "acme.App", metadata: { name: "app" }, entries: [] } as never,
+    ]);
+    expect(
+      graph
+        .nodeById(resourceId("acme.App", "app"))!
+        .ports.filter((p) => p.slot.startsWith("entries"))
+        .map((p) => [p.slot, p.addPath, p.rowOwned]),
+    ).toEqual([
+      ["entries[].to", "entries[0].to", true],
+      ["entries[].button", "entries[0].button", true],
+    ]);
+  });
+
+  // A slot that is one value, a list of them or a plain value: only the branch written is a place.
+  it("declares only the port of the union branch the written value takes", () => {
+    const themeDef = {
+      kind: "Telo.Definition",
+      metadata: { name: "Theme", module: "acme" },
+      capability: "Telo.Service",
+      schema: {
+        type: "object",
+        properties: {
+          look: {
+            anyOf: [
+              { "x-telo-ref": { kind: "acme.Connection", use: "dependency" } },
+              {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: { look: { "x-telo-ref": { kind: "acme.Connection", use: "dependency" } } },
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+    const graph = fixtureWith([acmeConnectionDef, themeDef], [
+      { kind: "acme.Theme", metadata: { name: "one" }, look: ref("db", "acme.Connection") } as never,
+      { kind: "acme.Theme", metadata: { name: "many" }, look: [{ look: ref("db", "acme.Connection") }] } as never,
+      { kind: "acme.Theme", metadata: { name: "none" } } as never,
+      { kind: "acme.Theme", metadata: { name: "plain" }, look: "system" } as never,
+      { kind: "acme.Connection", metadata: { name: "db" } } as never,
+    ]);
+    const lookPorts = (name: string) =>
+      graph
+        .nodeById(resourceId("acme.Theme", name))!
+        .ports.map((p) => [p.slot, p.slots.map((s) => s.path), p.addPath]);
+    expect(lookPorts("one")).toEqual([["look", ["look"], undefined]]);
+    expect(lookPorts("many")).toEqual([["look[].look", ["look[0].look"], "look[1].look"]]);
+    expect(lookPorts("plain")).toEqual([]);
+    expect(lookPorts("none")).toEqual([
+      ["look", ["look"], undefined],
+      ["look[].look", [], "look[0].look"],
+    ]);
   });
 });
 
@@ -545,123 +659,180 @@ describe("edges", () => {
   });
 });
 
-describe("a declaration written at a dispatch site", () => {
-  /** `invoke: { kind: sql.Command, connection: !ref chatDb }` — a resource the
-   *  manifest genuinely declares, which the graph used to see nothing of. */
-  const inlineFixture = () =>
-    fixture([
-      { kind: "sql.Connection", metadata: { name: "chatDb" } } as never,
-      {
-        kind: "run.Sequence",
-        metadata: { name: "main" },
-        steps: [
-          {
-            name: "write",
-            invoke: {
-              kind: "sql.Command",
-              connection: { __ref: true, kind: "sql.Connection", name: "chatDb" },
-            },
-          },
-        ],
-      } as never,
-    ]);
+describe("a declaration written inline at a site", () => {
+  const KINDS = `kind: Telo.Application
+metadata: { name: Acme }
+targets:
+  - !ref main
+logging:
+  sinks: []
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Invocable
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Wrap }
+capability: Telo.Invocable
+schema:
+  type: object
+  properties:
+    inner: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Invocable, use: call } }
+---
+kind: Telo.Definition
+metadata: { name: Fanout }
+capability: Telo.Runnable
+schema:
+  type: object
+  properties:
+    handlers: { type: array, items: { x-telo-ref: { kind: Telo.Invocable, use: call } } }
+---
+kind: Acme.Job
+metadata: { name: shared }
+`;
 
-  const seqRows = (graph: ReturnType<typeof fixture>) =>
-    graph.nodeById(resourceId("run.Sequence", "main"))!.rows;
-
-  it("hangs a row for the declaration under the step that declares it", () => {
-    const rows = seqRows(inlineFixture());
-    expect(rows.map((r) => [r.kind, r.declares ?? r.name, r.depth])).toEqual([
-      ["step", "write", 0],
-      ["inline", "sql.Command", 1],
-      ["reference", "connection", 2],
-    ]);
-    expect(rows[1].parent).toBe(rows[0].id);
-    expect(rows[2].parent).toBe(rows[1].id);
-  });
-
-  it("addresses each row at the site, so an edit lands where it was written", () => {
-    const rows = seqRows(inlineFixture());
-    expect(rows[1].path).toBe("steps[0].invoke");
-    expect(rows[2].path).toBe("steps[0].invoke.connection");
-  });
-
-  it("puts the hold back on the graph — it was invisible, so its target read as unreferenced", () => {
-    const graph = inlineFixture();
-    const db = graph.nodeById(resourceId("sql.Connection", "chatDb"))!;
-    expect(graph.edgesTo(db.id).map((e) => [e.class, e.path])).toEqual([
-      ["holds", "steps[0].invoke.connection"],
-    ]);
-    expect(isUnwired(db, graph)).toBe(false);
-  });
-
-  it("attributes the edge to the reference row, and its branch to the host's property", () => {
-    const graph = inlineFixture();
-    const [edge] = graph.edgesTo(resourceId("sql.Connection", "chatDb"));
-    const rows = seqRows(graph);
-    expect(edge.row).toBe(rows[2].id);
-    // `steps[].invoke.connection` — the branch a view collapses is `steps`.
-    expect(edge.slot.startsWith("steps[]")).toBe(true);
-  });
-
-  it("emits ONE site where both walks reach it", () => {
-    // A step's `invoke:` is a step dispatch slot AND a row-owned port slot.
-    const rows = seqRows(inlineFixture());
-    expect(rows.filter((r) => r.kind === "inline")).toHaveLength(1);
-    expect(new Set(rows.map((r) => r.id)).size).toBe(rows.length);
-  });
-
-  it("nests a declaration written inside another one", () => {
-    const viewDef = {
-      kind: "Telo.Definition",
-      metadata: { name: "View", module: "cache" },
-      capability: "Telo.Invocable",
-      schema: {
-        type: "object",
-        properties: { invoke: { "x-telo-ref": { kind: "telo.Executable", use: "call" } } },
+  /** The manifest as written, through the real pipeline — an inline
+   *  declaration reaches the graph unextracted. */
+  async function graphOf(text: string) {
+    const url = "/acme/telo.yaml";
+    const source: ManifestSource = {
+      supports: () => true,
+      async read(at: string) {
+        if (at !== url) throw new Error(`File not found: ${at}`);
+        return { text: `${KINDS}${text}`, source: at };
       },
+      resolveRelative: (base: string, relative: string) => new URL(relative, `file://${base}`).pathname,
     };
-    const graph = fixtureWith([viewDef], [
-      { kind: "sql.Connection", metadata: { name: "chatDb" } } as never,
-      {
-        kind: "run.Sequence",
-        metadata: { name: "main" },
-        steps: [
-          {
-            name: "cached",
-            invoke: {
-              kind: "cache.View",
-              invoke: {
-                kind: "sql.Command",
-                connection: { __ref: true, kind: "sql.Connection", name: "chatDb" },
-              },
-            },
-          },
-        ],
-      } as never,
-    ] as never);
-    expect(seqRows(graph).map((r) => [r.kind, r.declares ?? r.name, r.depth])).toEqual([
-      ["step", "cached", 0],
-      ["inline", "cache.View", 1],
-      ["inline", "sql.Command", 2],
-      ["reference", "connection", 3],
+    const loaded = await new Loader([source]).loadGraph(url, { desugarImports: true });
+    const manifests = flattenForAnalyzer(loaded);
+    const registry = new AnalysisRegistry();
+    new StaticAnalyzer().analyze(manifests, { moduleDocuments: collectModuleDocuments(loaded) }, registry);
+    const root = manifests.find((m) => m.kind === "Telo.Application")!;
+    const options = { root, entryModule: "Acme" };
+    return registry.analysisOf(manifests).moduleGraph(registry.moduleGraphDeps(manifests, options), options);
+  }
+
+  const SEQUENCE = `---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: first
+    invoke: { kind: Acme.Wrap, inner: !ref shared }
+  - name: second
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - name: inner
+          invoke:
+            kind: Telo.Sequence
+            steps:
+              - name: deepest
+                invoke: { kind: Acme.Job }
+`;
+
+  const main = (graph: Awaited<ReturnType<typeof graphOf>>) => graph.nodes.find((n) => n.name === "main")!;
+  const ownedBy = (graph: Awaited<ReturnType<typeof graphOf>>, owner: string) =>
+    graph.nodes.filter((n) => n.owner === owner);
+
+  it("draws a step's declaration as a node owned by the step's resource and docked on the step", async () => {
+    const graph = await graphOf(SEQUENCE);
+    const seq = main(graph);
+    const [first] = seq.rows;
+    const declared = ownedBy(graph, seq.id);
+    expect(declared.map((n) => [n.id, n.kind, n.ownership, n.ownerSite])).toEqual([
+      [`${first!.id}/invoke`, "Acme.Wrap", "inline", "steps[0].invoke"],
+      [`${seq.rows[1]!.id}/invoke`, "Telo.Sequence", "inline", "steps[1].invoke"],
+    ]);
+    expect(first).toMatchObject({ targetNode: declared[0]!.id, dispatch: { path: "steps[0].invoke", inline: true } });
+    expect(seq.rows.map((r) => r.kind)).toEqual(["step", "step"]);
+    expect(graph.edgesFrom(declared[0]!.id).map((e) => [e.path, e.to])).toEqual([
+      ["inner", graph.nodes.find((n) => n.name === "shared")!.id],
     ]);
   });
 
-  it("marks a declaration whose kind resolves to nothing rather than dropping it", () => {
-    const graph = fixture([
-      {
-        kind: "run.Sequence",
-        metadata: { name: "main" },
-        steps: [{ name: "x", invoke: { kind: "Nope.Thing", a: 1 } }],
-      } as never,
+  it("draws an inline sequence's own steps, three levels deep", async () => {
+    const graph = await graphOf(SEQUENCE);
+    const second = ownedBy(graph, main(graph).id)[1]!;
+    const inner = ownedBy(graph, second.id);
+    const deepest = ownedBy(graph, inner[0]!.id);
+    expect(second.rows.map((r) => [r.name, r.path, r.targetNode])).toEqual([["inner", "steps[0]", inner[0]!.id]]);
+    expect(inner.map((n) => [n.kind, n.ownerSite])).toEqual([["Telo.Sequence", "steps[0].invoke"]]);
+    expect(inner[0]!.rows.map((r) => [r.name, r.targetNode])).toEqual([["deepest", deepest[0]!.id]]);
+    expect(deepest.map((n) => [n.kind, n.ownerSite, n.capability])).toEqual([
+      ["Acme.Job", "steps[0].invoke", "Telo.Invocable"],
     ]);
-    expect(seqRows(graph)[1]).toMatchObject({ kind: "inline", declares: "Nope.Thing", unknownKind: true });
   });
 
-  it("says which rows are ordered entries — a declaration is not one", () => {
-    const rows = seqRows(inlineFixture());
-    expect(rows.map(isOrderedRow)).toEqual([true, false, false]);
+  it("draws a reference inside a declaration at a plain slot as an edge from its node", async () => {
+    const graph = await graphOf(`---
+kind: Acme.Holder
+metadata: { name: holder }
+handler: { kind: Acme.Wrap, inner: !ref shared }
+`);
+    const holder = graph.nodes.find((n) => n.name === "holder")!;
+    const shared = graph.nodes.find((n) => n.name === "shared")!;
+    const [declared] = ownedBy(graph, holder.id);
+    expect(declared).toMatchObject({ id: `${holder.id}#inline:handler`, ownership: "inline", ownerSite: "handler" });
+    expect(holder.ports.find((p) => p.slot === "handler")!.slots).toEqual([
+      { path: "handler", inline: true, targetNode: declared!.id },
+    ]);
+    expect(graph.edgesTo(shared.id).map((e) => [e.from, e.path])).toEqual([[declared!.id, "inner"]]);
+    expect(isUnwired(shared, graph)).toBe(false);
+  });
+
+  it("keeps each declaration's id when two steps swap", async () => {
+    const ids = (graph: Awaited<ReturnType<typeof graphOf>>) =>
+      graph.nodes.filter((n) => n.ownership === "inline").map((n) => n.id).sort();
+    const swapped = SEQUENCE.replace(
+      /( {2}- name: first\n.*\n)( {2}- name: second\n(?:.*\n)*)/,
+      (_whole, first: string, second: string) => `${second}${first}`,
+    );
+    expect(swapped).not.toBe(SEQUENCE);
+    expect(ids(await graphOf(swapped))).toEqual(ids(await graphOf(SEQUENCE)));
+  });
+
+  it("keeps an unnamed declaration's id at an array slot while a field of it is edited", async () => {
+    const holderWith = (label: string) => `---
+kind: Acme.Fanout
+metadata: { name: fan }
+handlers:
+  - { kind: Acme.Job, label: ${label} }
+`;
+    const ids = (graph: Awaited<ReturnType<typeof graphOf>>) =>
+      graph.nodes.filter((n) => n.ownership === "inline").map((n) => n.id);
+    const before = await graphOf(holderWith("one"));
+    const fan = before.nodes.find((n) => n.name === "fan")!;
+    expect(ids(before)).toEqual([`${fan.id}#inline:handlers[]/0`]);
+    expect(ids(await graphOf(holderWith("two")))).toEqual(ids(before));
+  });
+
+  it("says where a declaration may be written", async () => {
+    const graph = await graphOf(SEQUENCE);
+    const root = graph.root!;
+    expect(root.ports.find((p) => p.slot === "targets[]")!.acceptsInline).toBe(false);
+    expect(root.rows[0]!.dispatch!.acceptsInline).toBe(false);
+    expect(root.ports.find((p) => p.slot === "logging.sinks[]")!.acceptsInline).toBe(true);
+    expect(main(graph).rows[0]!.dispatch!.acceptsInline).toBe(true);
+  });
+
+  it("marks a declaration whose kind resolves to nothing rather than dropping it", async () => {
+    const graph = await graphOf(`---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: x
+    invoke: { kind: Acme.Nope }
+`);
+    expect(ownedBy(graph, main(graph).id)).toMatchObject([{ kind: "Acme.Nope", unknownKind: true }]);
   });
 });
 
@@ -751,6 +922,7 @@ describe("where a row's call is written", () => {
     expect(row.dispatch).toEqual({
       path: "targets[0]",
       refs: ["Telo.Runnable", "Telo.Service"],
+      acceptsInline: false,
     });
   });
 
@@ -798,7 +970,13 @@ describe("where a row's call is written", () => {
             refs: kinds,
             capabilities: kinds,
             uses: usesOf(entries),
+            acceptsInline: entries.some((entry) => acceptsInline(resource.kind, entry)),
           })),
+        stepTargetsAcceptInline: (resource) => acceptsInline(resource.kind, {}),
+        declarationSteps: (declaration) => {
+          const { steps, stepPlaces } = declarationReferences(declaration, registry);
+          return { steps, places: stepPlaces };
+        },
         refSites: (resource) => refSitesOf(registry, resource),
         refPositions: (resource) => registry.referencePositions(resource),
         celScopeHolder: (resource) => celScopeHolderOf(resource, registry, undefined, undefined).holder,
@@ -811,13 +989,8 @@ describe("where a row's call is written", () => {
     // `targets[0].ref` accepts exactly what the bare form does, so it is the
     // same site under a second spelling and is not listed again.
     expect(row.dispatch?.alternatives).toEqual([
-      { path: "targets[0].invoke", refs: ["Telo.Executable"] },
+      { path: "targets[0].invoke", refs: ["Telo.Executable"], acceptsInline: false },
     ]);
-  });
-
-  it("gives a declaration row no dispatch — it IS what is dispatched to", () => {
-    const rows = rowsOf("seq", "run.Sequence").filter((r) => r.kind !== "step");
-    expect(rows.every((r) => r.dispatch === undefined)).toBe(true);
   });
 });
 
@@ -906,6 +1079,33 @@ describe("what a statement IS", () => {
       ["raise", "throw"],
       ["pure", "value"],
       ["blank", undefined],
+    ]);
+  });
+
+  it("reports a step's branch arrays, an unwritten one empty", () => {
+    const byName = Object.fromEntries(
+      steps().map((r) => [r.name, r.branches?.map((branch) => ({ path: branch.path, empty: branch.empty }))]),
+    );
+    expect(byName.branch).toEqual([
+      { path: "steps[3].then", empty: true },
+      { path: "steps[3].else", empty: true },
+    ]);
+    expect(byName.loop).toEqual([{ path: "steps[2].do", empty: true }]);
+    expect(byName.plain).toBeUndefined();
+  });
+
+  it("gives a dispatch only to the steps whose own branch has the slot", () => {
+    expect(steps().map((r) => [r.name, r.dispatch?.path])).toEqual([
+      ["plain", "steps[0].invoke"],
+      ["guarded", "steps[1].invoke"],
+      ["loop", undefined],
+      ["branch", undefined],
+      ["pick", undefined],
+      ["guard", undefined],
+      ["raise", undefined],
+      ["pure", undefined],
+      // A step matching no branch yet may still become any of them.
+      ["blank", "steps[8].invoke"],
     ]);
   });
 
@@ -1179,7 +1379,59 @@ describe("the kind plane", () => {
   it("keeps kinds out of the instance plane and in one of their own", () => {
     const { graph, kinds } = plane();
     expect(graph.nodes.filter((n) => !n.root).map((n) => n.name)).toEqual(["alerts"]);
-    expect(kinds.map((k) => k.id).sort()).toEqual(["ai.Model", "notify.Slack", "notify.Webhook"]);
+    expect(kinds.filter((k) => !k.builtin).map((k) => k.id).sort()).toEqual(["ai.Model", "notify.Slack", "notify.Webhook"]);
+  });
+
+  it("lists every declarable built-in kind, with the module's own instances of it", () => {
+    const graph = fixtureWith([], [{ kind: "Telo.Sequence", metadata: { name: "flow" }, steps: [] } as never], root);
+    const builtins = graph.kinds.filter((k) => k.builtin);
+    expect(builtins.map((k) => k.id).sort()).toEqual(
+      declarableBuiltinKinds().map((d) => `Telo.${d.metadata.name}`).sort(),
+    );
+    expect(builtins.find((k) => k.id === "Telo.Sequence")).toEqual({
+      id: "Telo.Sequence",
+      name: "Sequence",
+      module: "Telo",
+      abstract: false,
+      capability: "Telo.Runnable",
+      instances: [named(graph, "flow").id],
+      template: false,
+      own: false,
+      builtin: true,
+    });
+  });
+
+  it("states a kind's capability as inherited along `extends` when it writes none", async () => {
+    const text = `kind: Telo.Application
+metadata: { name: Acme }
+---
+kind: Telo.Definition
+metadata: { name: Base }
+capability: Telo.Runnable
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Child }
+extends: Acme.Base
+schema: { type: object }
+`;
+    const url = "/acme/telo.yaml";
+    const source: ManifestSource = {
+      supports: () => true,
+      async read(at: string) {
+        if (at !== url) throw new Error(`File not found: ${at}`);
+        return { text, source: at };
+      },
+      resolveRelative: (base: string, relative: string) => new URL(relative, `file://${base}`).pathname,
+    };
+    const loaded = await new Loader([source]).loadGraph(url, { desugarImports: true });
+    const manifests = flattenForAnalyzer(loaded);
+    const registry = new AnalysisRegistry();
+    new StaticAnalyzer().analyze(manifests, { moduleDocuments: collectModuleDocuments(loaded) }, registry);
+    const root = manifests.find((m) => m.kind === "Telo.Application")!;
+    const options = { root, entryModule: "Acme" };
+    const graph = registry.analysisOf(manifests).moduleGraph(registry.moduleGraphDeps(manifests, options), options);
+    expect(graph.kinds.find((k) => k.id === "Acme.Child")?.capability).toBe("Telo.Runnable");
   });
 
   it("resolves lineage to the kind it specializes", () => {
@@ -1248,11 +1500,12 @@ describe("the library root's public surface", () => {
       libraryRoot(exports),
     );
 
-  it("lists exports instead of boot targets", () => {
+  it("lists exports instead of boot targets, each name list saying what fills it", () => {
     const graph = withInstances({ kinds: ["Webhook"], resources: ["db"] });
     expect(graph.root!.rowArrays).toEqual([
-      { field: "exports.kinds", kind: "export" },
-      { field: "exports.resources", kind: "export" },
+      { field: "exports.kinds", kind: "export", names: "kind", addEntries: [] },
+      { field: "exports.resources", kind: "export", names: "resource", addEntries: [] },
+      { field: "exports.browser", kind: "export", addEntries: [] },
     ]);
   });
 
@@ -1262,7 +1515,7 @@ describe("the library root's public surface", () => {
       [],
       { kind: "Telo.Application", metadata: { name: "app" }, targets: [] } as never,
     );
-    expect(graph.root!.rowArrays).toEqual([{ field: "targets", kind: "target" }]);
+    expect(graph.root!.rowArrays).toEqual([{ field: "targets", kind: "target", addEntries: [] }]);
   });
 
   it("keeps the two export lists apart, each row named as written", () => {
@@ -1317,7 +1570,24 @@ describe("the library root's public surface", () => {
     expect(graph.root!.rowArrays.map((a) => a.field)).toEqual([
       "exports.kinds",
       "exports.resources",
+      "exports.browser",
     ]);
+  });
+
+  it("draws each browser entry as a row named by its specifier, with no edge", () => {
+    const graph = withInstances({
+      browser: [
+        { specifier: "@acme/badges", path: "./browser/badges.js" },
+        { path: "./browser/unnamed.js" },
+      ],
+    });
+    const rows = graph.root!.rows;
+    expect(rows.map((r) => [r.array, r.name, r.path, r.target])).toEqual([
+      ["exports.browser", "@acme/badges", "exports.browser[0]", undefined],
+      ["exports.browser", undefined, "exports.browser[1]", undefined],
+    ]);
+    expect(rows[0]!.id).toBe(`${graph.root!.id}#export:browser/@acme/badges`);
+    expect(graph.edgesFrom(graph.root!.id)).toEqual([]);
   });
 });
 
@@ -1891,6 +2161,45 @@ describe("an unwritten slot", () => {
   });
 });
 
+describe("append site of a list under a nested key", () => {
+  const navDef = {
+    kind: "Telo.Definition",
+    metadata: { name: "Nav", module: "acme" },
+    capability: "Telo.Service",
+    schema: {
+      type: "object",
+      properties: {
+        x: {
+          type: "object",
+          properties: {
+            items: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  page: { "x-telo-ref": { kind: "telo.Mount", use: "dependency" } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  const addPathOf = (manifest: Record<string, unknown>) =>
+    fixtureWith([navDef], [{ kind: "acme.Nav", metadata: { name: "nav" }, ...manifest } as never])
+      .nodeById(resourceId("acme.Nav", "nav"))!
+      .ports.find((p) => p.slot === "x.items[].page")!.addPath;
+
+  it("appends after the written items", () => {
+    expect(addPathOf({ x: { items: [{ label: "a" }, { label: "b" }] } })).toBe("x.items[2].page");
+  });
+
+  it("starts at zero for an unwritten list", () => {
+    expect(addPathOf({})).toBe("x.items[0].page");
+  });
+});
+
 describe("ordered arrays a box can be added to", () => {
   it("declares an empty entry list, so the first entry can be added", () => {
     const graph = fixture([
@@ -1898,7 +2207,13 @@ describe("ordered arrays a box can be added to", () => {
     ]);
     const node = graph.nodeById(resourceId("http.Api", "api"))!;
     expect(node.rows).toEqual([]);
-    expect(node.rowArrays).toEqual([{ field: "routes", kind: "entry" }]);
+    expect(node.rowArrays).toEqual([
+      {
+        field: "routes",
+        kind: "entry",
+        addEntries: [{ path: "routes[0]", members: [{ path: "routes[0]", value: {} }], unfilled: [] }],
+      },
+    ]);
     // …and the handler slot is still row-owned, so the box does not offer both
     // a port and an add control for the same list.
     expect(node.ports.find((p) => p.slot === "routes[].handler")!.rowOwned).toBe(true);
@@ -1909,7 +2224,31 @@ describe("ordered arrays a box can be added to", () => {
       { kind: "run.Sequence", metadata: { name: "seq" }, steps: [] } as never,
     ]);
     expect(graph.nodeById(resourceId("run.Sequence", "seq"))!.rowArrays).toEqual([
-      { field: "steps", kind: "step" },
+      {
+        field: "steps",
+        kind: "step",
+        addEntries: [{ path: "steps[0]", members: [{ path: "steps[0]", value: { name: "step1" } }], unfilled: [] }],
+      },
+    ]);
+  });
+
+  it("spells a step list whose property name holds a dot as one quoted key", () => {
+    const dottedDef = {
+      kind: "Telo.Definition",
+      metadata: { name: "Flow", module: "acme" },
+      capability: "Telo.Runnable",
+      schema: {
+        type: "object",
+        properties: { "my.steps": { "x-telo-topology-role": "steps", type: "array", items: stepItems } },
+      },
+    };
+    const graph = fixtureWith([dottedDef], [
+      { kind: "acme.Flow", metadata: { name: "flow" }, "my.steps": [{ name: "first", invoke: ref("cmd", "acme.Command") }] } as never,
+    ]);
+    const node = graph.nodeById(resourceId("acme.Flow", "flow"))!;
+    expect(node.rowArrays.map((array) => array.field)).toEqual(['["my.steps"]']);
+    expect(node.rows.map((row) => ({ path: row.path, array: row.array }))).toEqual([
+      { path: '["my.steps"][0]', array: '["my.steps"]' },
     ]);
   });
 
@@ -1918,7 +2257,7 @@ describe("ordered arrays a box can be added to", () => {
       kind: "Telo.Application",
       metadata: { name: "app" },
     } as never);
-    expect(graph.root!.rowArrays).toEqual([{ field: "targets", kind: "target" }]);
+    expect(graph.root!.rowArrays).toEqual([{ field: "targets", kind: "target", addEntries: [] }]);
   });
 });
 
@@ -1950,6 +2289,22 @@ describe("the boot list", () => {
     expect(boot.every((e) => e.boot)).toBe(true);
   });
 
+  it("draws an Application as one whatever its metadata writes", () => {
+    const written = {
+      kind: "Telo.Application",
+      metadata: {
+        name: "app",
+        xTeloGraphTemplateRoot: { kind: "Telo.Definition", name: "Fake", dispatch: "invoke" },
+      },
+      targets: [ref("migrate", "run.Sequence")],
+    } as never;
+    const graph = fixture([{ kind: "run.Sequence", metadata: { name: "migrate" }, steps: [] } as never], written);
+    expect(graph.root!.display).toBeUndefined();
+    expect(graph.root!.rowArrays).toEqual([{ field: "targets", kind: "target", addEntries: [] }]);
+    expect(graph.root!.rows.map((r) => r.path)).toEqual(["targets[0]"]);
+    expect(graph.edgesFrom(graph.root!.id).map((e) => [e.toName, e.boot])).toEqual([["migrate", true]]);
+  });
+
   it("drops the edge when the reference is removed, leaving the row", () => {
     const graph = fixture(
       [{ kind: "run.Sequence", metadata: { name: "migrate" }, steps: [] } as never],
@@ -1957,6 +2312,90 @@ describe("the boot list", () => {
     );
     expect(graph.edgesFrom(graph.root!.id)).toEqual([]);
     expect(graph.root!.rows).toHaveLength(1);
+  });
+
+  it("labels each boot entry with its built-in branch: start or invoke", async () => {
+    // The real built-in `targets` grammar, on the root and on a `Telo.Target`;
+    // `missing` stays an unresolved `!ref` and keeps its label.
+    const text = `kind: Telo.Application
+metadata: { name: Boot }
+targets:
+  - !ref job
+  - { ref: !ref job, when: !cel "true" }
+  - name: greet
+    invoke: !ref task
+  - !ref missing
+  - !ref stack
+---
+kind: Telo.Definition
+metadata: { name: Job }
+capability: Telo.Runnable
+controllers:
+  - pkg:telo/local/js?path=./nodejs/boot.mjs&local_path=./nodejs/src/index.ts#Job
+schema: { type: object, properties: {} }
+---
+kind: Telo.Definition
+metadata: { name: Task }
+capability: Telo.Invocable
+controllers:
+  - pkg:telo/local/js?path=./nodejs/boot.mjs&local_path=./nodejs/src/index.ts#Task
+schema: { type: object, properties: {} }
+---
+kind: Boot.Job
+metadata: { name: job }
+---
+kind: Boot.Task
+metadata: { name: task }
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets:
+  - { ref: !ref job, when: !cel "true" }
+  - invoke: !ref task
+  - !ref job
+`;
+    const url = "/boot/telo.yaml";
+    const source: ManifestSource = {
+      supports: () => true,
+      async read(at: string) {
+        if (at !== url) throw new Error(`File not found: ${at}`);
+        return { text, source: at };
+      },
+      resolveRelative: (base: string, relative: string) => new URL(relative, `file://${base}`).pathname,
+    };
+    const loaded = await new Loader([source]).loadGraph(url, { desugarImports: true });
+    const manifests = flattenForAnalyzer(loaded);
+    const registry = new AnalysisRegistry();
+    new StaticAnalyzer().analyze(manifests, { moduleDocuments: collectModuleDocuments(loaded) }, registry);
+    const root = manifests.find((m) => m.kind === "Telo.Application")!;
+    const options = { root, entryModule: "Boot" };
+    const graph = registry.analysisOf(manifests).moduleGraph(registry.moduleGraphDeps(manifests, options), options);
+    const labels = (rows: { variant?: string; variantLabel?: string }[]) =>
+      rows.map((r) => [r.variant, r.variantLabel]);
+    expect(labels(graph.root!.rows)).toEqual([
+      ["kind+name", "start"],
+      ["ref", "start"],
+      ["invoke", "invoke"],
+      ["kind+name", "start"],
+      ["kind+name", "start"],
+    ]);
+    const stack = graph.nodes.find((n) => n.name === "stack")!;
+    expect(labels(stack.rows)).toEqual([
+      ["ref", "start"],
+      ["invoke", "invoke"],
+      ["kind+name", "start"],
+    ]);
+    // A bare reference is a row of the list like the others, its edge docked on it.
+    const job = graph.nodes.find((n) => n.name === "job")!.id;
+    expect(stack.rows[2]).toMatchObject({
+      kind: "step",
+      path: "targets[2]",
+      index: 2,
+      target: "job",
+      targetNode: job,
+      dispatch: { path: "targets[2]" },
+    });
+    expect(graph.edgesFrom(stack.id).find((e) => e.path === "targets[2]")?.row).toBe(stack.rows[2]!.id);
   });
 });
 

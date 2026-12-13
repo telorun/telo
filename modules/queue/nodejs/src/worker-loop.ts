@@ -8,6 +8,7 @@ import {
   type CancellationSource,
   type CelDuration,
   type CelTimestamp,
+  type Clock,
   type InvokeContext,
   type InvokeStepRetry,
   type Logger,
@@ -31,9 +32,6 @@ const OUTAGE_BACKOFF_MS = { first: 250, max: 30_000 };
  *  is waited for before the worker stops without it. */
 export const SHUTDOWN_CANCEL_GRACE_MS = 1_000;
 
-/** A local clock that never goes back, for measuring how long a lease is held. */
-const monotonicMs = (): number => performance.now();
-
 /** This delivery of a message, as the handler and the dead-letter handler see it. */
 export interface Delivery {
   readonly messageId: string;
@@ -55,6 +53,9 @@ export interface WorkerPolicy {
  *  resource context; the unit tests supply a fake. */
 export interface WorkerHost {
   readonly store: QueueStore;
+  /** The kernel's clock: every wait, bound and renewal of the loop is armed on it, and a
+   *  lease is measured on its monotonic timeline. */
+  readonly clock: Clock;
   readonly log: Logger;
   read(message: ClaimedMessage): DecodedMessage;
   createCancellationSource(): CancellationSource;
@@ -189,12 +190,12 @@ export class WorkerLoop {
     const pending = [...this.inFlight.values()];
     if (pending.length === 0) return;
     const finished = Promise.all(pending.map((flight) => flight.done)).then(() => true);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disarmGrace = () => {};
     const graceOver = new Promise<false>((resolve) => {
-      timer = setTimeout(() => resolve(false), this.policy.shutdownGraceMs);
+      disarmGrace = this.host.clock.schedule(this.policy.shutdownGraceMs, () => resolve(false));
     });
     const allFinished = await Promise.race([finished, graceOver]);
-    clearTimeout(timer);
+    disarmGrace();
     if (allFinished) return;
     const leftover = [...this.inFlight.values()];
     await Promise.all(
@@ -213,14 +214,14 @@ export class WorkerLoop {
     // The handlers were cancelled: wait for them to return, so none keeps
     // running against resources about to be torn down — bounded, since a
     // handler may ignore its cancellation.
-    let cancelTimer: ReturnType<typeof setTimeout> | undefined;
+    let disarmCancelGrace = () => {};
     const returned = await Promise.race([
       Promise.all(leftover.map((flight) => flight.done)).then(() => true),
       new Promise<false>((resolve) => {
-        cancelTimer = setTimeout(() => resolve(false), SHUTDOWN_CANCEL_GRACE_MS);
+        disarmCancelGrace = this.host.clock.schedule(SHUTDOWN_CANCEL_GRACE_MS, () => resolve(false));
       }),
     ]);
-    clearTimeout(cancelTimer);
+    disarmCancelGrace();
     if (!returned) {
       const still = leftover.filter((flight) => this.inFlight.has(flight.message.claim));
       this.host.log.warn(
@@ -245,7 +246,7 @@ export class WorkerLoop {
       let claimed: readonly ClaimedMessage[];
       // Taken before the call, so a lease is never thought to last longer than
       // the store granted it.
-      const claimedAt = monotonicMs();
+      const claimedAt = this.host.clock.monotonicNow();
       try {
         const outcome = await this.host.store.claim(
           { limit: room, lease: this.policy.lease },
@@ -321,7 +322,7 @@ export class WorkerLoop {
   }
 
   private async handBackUnrun(message: ClaimedMessage): Promise<void> {
-    const flight = new InFlight(message, monotonicMs(), this.policy.leaseMs);
+    const flight = new InFlight(message, this.host.clock.monotonicNow(), this.policy.leaseMs);
     flight.handedBack = true;
     await this.settle(flight, "hand back", (ctx) =>
       this.host.store.release(
@@ -333,13 +334,13 @@ export class WorkerLoop {
   }
 
   /** Wait until woken — a delivery finished, or the worker is stopping — or
-   *  until `ms` has passed. */
+   *  until `ms` has passed: pending work, which keeps the process up. */
   private pause(ms?: number): Promise<void> {
     return new Promise((resolve) => {
-      const timer = ms === undefined ? undefined : setTimeout(done, ms);
+      const disarm = ms === undefined ? undefined : this.host.clock.schedule(ms, done);
       const self = this;
       function done(): void {
-        if (timer) clearTimeout(timer);
+        disarm?.();
         if (self.wake === done) self.wake = undefined;
         resolve();
       }
@@ -501,17 +502,17 @@ export class WorkerLoop {
     const source = this.host.createCancellationSource();
     flight.running(source);
     let timedOut = false;
-    const timer = setTimeout(() => {
+    const disarmTimeout = this.host.clock.schedule(this.policy.timeoutMs, () => {
       timedOut = true;
       source.cancel("queue attempt timeout");
-    }, this.policy.timeoutMs);
+    });
     try {
       const result = await call(deriveContext(base, { cancellation: source.token }));
       return timedOut && !flight.ending ? { ok: false, error: this.timeoutError(flight) } : { ok: true, result };
     } catch (err) {
       return { ok: false, error: timedOut && !flight.ending ? this.timeoutError(flight) : err };
     } finally {
-      clearTimeout(timer);
+      disarmTimeout();
       flight.running(undefined);
       source.dispose();
     }
@@ -560,10 +561,14 @@ export class WorkerLoop {
    */
   private renewLease(flight: InFlight): { stop(): void } {
     const margin = this.policy.leaseMs / 3;
-    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const clock = this.host.clock;
+    // Background, like every timer of the renewal: the handler's own work keeps the process up.
+    let disarmDeadline = () => {};
     const armDeadline = () => {
-      if (deadline) clearTimeout(deadline);
-      deadline = setTimeout(giveUp, Math.max(0, flight.heldUntil - margin - monotonicMs()));
+      disarmDeadline();
+      disarmDeadline = clock.schedule(Math.max(0, flight.heldUntil - margin - clock.monotonicNow()), giveUp, {
+        background: true,
+      });
     };
     const giveUp = () => {
       if (flight.ending || flight.handedBack) return;
@@ -578,19 +583,20 @@ export class WorkerLoop {
     const renew = async () => {
       if (renewing || flight.ending || flight.handedBack) return;
       renewing = true;
-      const startedAt = monotonicMs();
+      const startedAt = clock.monotonicNow();
       const bound = flight.heldUntil - margin - startedAt;
       const source = this.host.createCancellationSource();
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      let disarmBound = () => {};
       try {
         if (bound <= 0) return;
         source.cancelAfter(bound);
         const outcome = await Promise.race([
           this.host.store.renew(flight.message.claim, this.policy.lease, this.host.rootContext(source)),
           new Promise<never>((resolve, reject) => {
-            timer = setTimeout(
-              () => reject(new Error(`the renewal did not answer within ${Math.round(bound)}ms`)),
+            disarmBound = clock.schedule(
               bound,
+              () => reject(new Error(`the renewal did not answer within ${Math.round(bound)}ms`)),
+              { background: true },
             );
           }),
         ]);
@@ -619,17 +625,28 @@ export class WorkerLoop {
           { error: err },
         );
       } finally {
-        clearTimeout(timer);
+        disarmBound();
         source.dispose();
         renewing = false;
       }
     };
     armDeadline();
-    const interval = setInterval(() => void renew(), Math.max(1, this.policy.leaseMs / 3));
+    let disarmRenewal = () => {};
+    const armRenewal = () => {
+      disarmRenewal = clock.schedule(
+        Math.max(1, this.policy.leaseMs / 3),
+        () => {
+          armRenewal();
+          void renew();
+        },
+        { background: true },
+      );
+    };
+    armRenewal();
     return {
       stop: () => {
-        clearInterval(interval);
-        if (deadline) clearTimeout(deadline);
+        disarmRenewal();
+        disarmDeadline();
       },
     };
   }

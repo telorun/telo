@@ -1,0 +1,36 @@
+# A retry policy's `attempts:` is evaluated once, when the sequence is created:
+# the failing target is called the first time and then `variables.retries` times.
+kind: Telo.Application
+metadata: { name: StepFieldRetryAttempts }
+imports: { Assert: ../../../modules/assert }
+variables: { retries: { env: RETRIES, type: integer, default: 2 } }
+targets:
+  - !ref job
+---
+kind: Telo.Sequence
+metadata: { name: doomed }
+steps:
+  - { name: fail, throw: { code: ERR_DOOMED } }
+---
+kind: Assert.Events
+metadata: { name: attempts }
+filter:
+  - { type: "doomed.InvokeRejected" }
+expect:
+  - { event: doomed.InvokeRejected, times: 3 }
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - name: retried
+    try:
+      - name: call
+        invoke: !ref doomed
+        retry: { attempts: !cel "variables.retries", initialDelay: 1, jitter: none }
+    catch:
+      - name: exhausted
+        if: !cel "error.code != 'ERR_DOOMED'"
+        then:
+          - { name: wrongCode, throw: { code: ERR_WRONG_CODE, message: !cel "error.code" } }
+  - name: verify
+    invoke: !ref attempts

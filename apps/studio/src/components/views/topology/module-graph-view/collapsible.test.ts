@@ -58,6 +58,7 @@ describe("which property a slot belongs to", () => {
     expect(propertyOf("notFoundHandler.invoke")).toBe("notFoundHandler");
     expect(propertyOf("connection")).toBe("connection");
     expect(propertyOf("returns[].content.{}.encoder")).toBe("returns");
+    expect(propertyOf('["font.body"]')).toBe('["font.body"]');
   });
 });
 
@@ -135,6 +136,23 @@ describe("what a library root draws", () => {
   it("still marks an application's boot list ordered", () => {
     const app = node("app", { root: true, rowArrays: [{ field: "targets", kind: "target" }] });
     expect(collapsibleProps(app)[0]!.ordered).toBe(true);
+  });
+});
+
+describe("which list draws a trailing add row", () => {
+  it("draws one where the engine states an empty entry, or predates stating it, and none on a step list", () => {
+    const box = node("box", {
+      rowArrays: [
+        { field: "steps", kind: "step", addEntries: [] },
+        { field: "checks", kind: "entry", addEntries: [{ path: "checks[0]", members: [{ path: "checks[0]", value: { level: "warn" } }], unfilled: [] }] },
+        { field: "routes", kind: "entry" },
+      ],
+    });
+    expect(collapsibleProps(box).map((prop) => [prop.key, prop.addsEntry === true])).toEqual([
+      ["steps", false],
+      ["checks", true],
+      ["routes", true],
+    ]);
   });
 });
 
@@ -216,10 +234,19 @@ describe("which branches earn a collapse control", () => {
     expect(isCollapsible(propOf(n))).toBe(false);
   });
 
-  it("offers one once that array has an entry", () => {
+  it("withholds one from an ordered array holding entries, which are blocks always shown", () => {
     const n = node("n", {
       rows: [{ id: "r0", kind: "entry", path: "routes[0]", array: "routes", index: 0, depth: 0 }],
       rowArrays: [{ field: "routes", kind: "entry" }],
+    });
+    expect(isCollapsible(propOf(n))).toBe(false);
+  });
+
+  it("offers one on an export list once it holds an entry", () => {
+    const n = node("lib", {
+      root: true,
+      rows: [{ id: "r0", kind: "export", path: "exports.resources[0]", array: "exports.resources", index: 0, depth: 0 }],
+      rowArrays: [{ field: "exports.resources", kind: "export" }],
     });
     expect(isCollapsible(propOf(n))).toBe(true);
   });
@@ -295,6 +322,13 @@ describe("what disappears when a branch is collapsed", () => {
     expect(drawn.some((e) => e.from === "root")).toBe(false);
     // …and everything the boot list was the only route to goes with them.
     expect(collapsing("root.targets").nodes.has("server")).toBe(false);
+  });
+
+  it("never shuts a step list, whatever the view state says", () => {
+    const root = node("root", { root: true, ownership: "root", rowArrays: [{ field: "targets", kind: "target" }] });
+    const drawn = [edge("root", "server", "targets[]")];
+    const visible = resolveVisibility({ graph: graphOf([root, node("server")], drawn), drawn, isCollapsed: () => true });
+    expect(visible.nodes.has("server")).toBe(true);
   });
 
   it("takes an owned declaration down with its owner", () => {

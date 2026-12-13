@@ -1,0 +1,5 @@
+units:
+  apps/studio: Added
+body: A Studio URL with ?open= is no longer indexed by search engines (X-Robots-Tag and
+  a robots meta tag set noindex), and /robots.txt answers as plain text instead of the
+  app page.

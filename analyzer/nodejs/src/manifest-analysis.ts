@@ -327,7 +327,7 @@ export class ManifestAnalysis {
   }
 
   /**
-   * What the module does, as the `outlineVersion: 1` document: its inputs and
+   * What the module does, as the `outlineVersion: 2` document: its inputs and
    * what reads them, its boot sequence, its entry points with what each can
    * throw and which `catches:` entry renders it, the resources the module
    * reaches and the ones nothing reaches.

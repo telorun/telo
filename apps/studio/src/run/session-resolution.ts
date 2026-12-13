@@ -6,6 +6,7 @@ import {
   type CreateSessionRequest,
   type RunnerConnection,
   type RunnerSession,
+  type RunStatus,
   type SessionDocument,
 } from "./types";
 
@@ -16,8 +17,11 @@ export interface SessionResolutionInput {
   storedSessionId: string | null;
   /** The control plane sign-in's credentials: every session is an account's. */
   credentials: RunnerCredentials;
-  /** What a new session is created with. */
-  create: CreateSessionRequest;
+  /** The workspace its sessions are listed under. */
+  workspace: string;
+  /** What a new session is created with; asked only when one is created, so
+   *  finding or resuming one waits for nothing it needs. */
+  create: () => Promise<Omit<CreateSessionRequest, "workspace">>;
   createOptions: { acceptedTermsVersion?: string };
   /** Whether a suspended or failed session is resumed to be found. Absent,
    *  it is; false leaves it as the control plane holds it, for a Run to
@@ -52,13 +56,14 @@ export async function resolveSession(input: SessionResolutionInput): Promise<Res
     const reached = await reach(connection.session(input.storedSessionId, credentials), resume);
     if (reached) return found(reached);
   }
-  const [newest] = await connection.listSessions(input.create.workspace, credentials);
+  const [newest] = await connection.listSessions(input.workspace, credentials);
   if (newest) {
     const reached = await reach(connection.session(newest.sessionId, credentials), resume);
     if (reached) return found(reached);
   }
 
-  const answer = await connection.createSession(input.create, { ...input.createOptions, credentials });
+  const request = { workspace: input.workspace, ...(await input.create()) };
+  const answer = await connection.createSession(request, { ...input.createOptions, credentials });
   const session = connection.session(answer.sessionId, credentials);
   const document = await session.read();
   return {
@@ -89,17 +94,28 @@ async function resumed(
   resume: boolean,
 ): Promise<SessionDocument> {
   if (!resume) return document;
-  if (document.status.kind !== "suspended" && document.status.kind !== "failed") return document;
-  await resumeSession(session);
-  return { ...document, status: { kind: "starting" } };
+  if (!isDown(document.status)) return document;
+  return { ...document, status: await resumeSession(session) };
 }
 
-/** Resume a session; one whose target no longer takes sessions is
+function isDown(status: RunStatus): boolean {
+  return status.kind === "suspended" || status.kind === "failed";
+}
+
+/** Resume a session, answering its status once asked back. A `409
+ *  not_suspended` is a session another request resumed: it is starting or
+ *  running, as its document says. One whose target no longer takes sessions is
  *  `SessionTargetUnavailableError`, carrying it so it can be started anew. */
-export async function resumeSession(session: RunnerSession): Promise<void> {
+export async function resumeSession(session: RunnerSession): Promise<RunStatus> {
   try {
     await session.resume();
+    return { kind: "starting" };
   } catch (err) {
+    if (err instanceof RunnerRefusal && err.code === "not_suspended") {
+      const { status } = await session.read();
+      // The refusal is the runner's word that it is not suspended.
+      return isDown(status) ? { kind: "starting" } : status;
+    }
     if (err instanceof RunnerRefusal && err.code === "session_target_unavailable") {
       throw new SessionTargetUnavailableError(session, err.message);
     }

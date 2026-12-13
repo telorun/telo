@@ -1,0 +1,12 @@
+units:
+  modules/mcp-client: Fixed
+body: >-
+  Retries and waits run on the application clock, and !cel retry integers no longer
+  crash the backoff.
+
+  - Waits, timeouts and retries run on the application clock (ctx.clock), so a host
+  stepping its time drives them, and housekeeping timers never keep a finished app
+  alive.
+
+  - A retry policy's `attempts` and `factor` written as `!cel` integers no longer crash
+  the request's backoff.

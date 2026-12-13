@@ -1,0 +1,15 @@
+# A step's dispatch target is a literal reference, never computed.
+kind: Telo.Application
+metadata: { name: StepFieldSequenceInvoke }
+targets:
+  - !ref job
+---
+kind: Telo.Sequence
+metadata: { name: job }
+steps:
+  - name: first
+    invoke: !cel "'echo'"
+---
+kind: Telo.Value
+metadata: { name: echo }
+value: 1

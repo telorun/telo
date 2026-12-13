@@ -1354,10 +1354,16 @@ async fn take_report(
     }
     tell_agent_change(tx, host, &row.id, before).await?;
     take_routes(tx, &row, observed).await?;
-    // Running first, so its apps' events follow the status that says where they are served.
+    // `running` carries `sessionUrl`: it is told once that origin is routed to the front, never taken back by a route.
+    let origin = session_host(&row.id, &row.base_domain);
+    let routed = observed
+        .routes
+        .iter()
+        .any(|route| route.host == origin && route.state == SessionRouteState::Programmed);
     if current
         && observed.state == SessionState::Running
         && front.is_some()
+        && routed
         && row.status == STARTING
     {
         tx.run(
@@ -1418,7 +1424,8 @@ async fn take_report(
     Ok(())
 }
 
-/// What the router says of the session's hosts: a `route` event for each port host whose state changed.
+/// What the router says of the session's hosts: a `route` event for the session origin and for each port host whose
+/// state or reason changed.
 async fn take_routes(
     tx: &Tx<'_>,
     row: &SessionRow,
@@ -1434,8 +1441,8 @@ async fn take_routes(
         return Ok(());
     }
     let apps = apps_of(tx, &row.id).await?;
+    let origin = session_host(&row.id, &row.base_domain);
     for route in observed.routes.iter() {
-        let Some(port) = route.port else { continue };
         let state = route_state(&route.state);
         let before = held.iter().find(|held| held["host"] == json!(route.host));
         if before.is_some_and(|before| {
@@ -1443,17 +1450,22 @@ async fn take_routes(
         }) {
             continue;
         }
-        let owner = apps.iter().find(|app| {
-            app.spec()
-                .is_ok_and(|spec| spec.ports.iter().any(|mapping| mapping.port == port))
-        });
-        let event = route_event(
-            owner.map(|app| app.name.as_str()),
-            &route.host,
-            port,
-            state,
-            route.reason.as_deref(),
-        );
+        let event = if route.host == origin {
+            route_event(None, &route.host, None, state, route.reason.as_deref())
+        } else {
+            let Some(port) = route.port else { continue };
+            let owner = apps.iter().find(|app| {
+                app.spec()
+                    .is_ok_and(|spec| spec.ports.iter().any(|mapping| mapping.port == port))
+            });
+            route_event(
+                owner.map(|app| app.name.as_str()),
+                &route.host,
+                Some(port),
+                state,
+                route.reason.as_deref(),
+            )
+        };
         record_event(tx, &row.id, &event).await?;
     }
     tx.run(

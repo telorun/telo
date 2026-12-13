@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata:
+  name: WaitsWithMetrics
+imports:
+  Never: ./never
+metrics:
+  sinks: [!ref points]
+targets:
+  - name: waits
+    invoke: !ref never
+---
+kind: Telo.LogMetricSink
+metadata: { name: points }
+---
+kind: Never.Wait
+metadata: { name: never }

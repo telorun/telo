@@ -125,6 +125,24 @@ describe("call inputs", () => {
     expect(results.map((r) => r.label).sort()).toEqual(["clientIp", "conversationId"]);
   });
 
+  it("offers the target's keys under a list whose property name holds a dot", async () => {
+    const api = {
+      ...API,
+      schema: { type: "object", properties: { "my.routes": (API.schema as Record<string, any>).properties.routes } },
+    } as unknown as ResourceDefinition;
+    const routes = { kind: "Http.Api", metadata: { name: "api", module: "test-app" }, "my.routes": ROUTES.routes } as unknown as ResourceManifest;
+    const r = new AnalysisRegistry();
+    r.registerModuleIdentity("std", "test-http");
+    r.registerModuleIdentity("std", "test-run");
+    r.registerImport("Http", "test-http", ["Api"]);
+    r.registerImport("Run", "test-run", ["Sequence"]);
+    r.registerDefinition(api);
+    r.registerDefinition(SEQUENCE);
+    const text = TEXT.replace("routes:", "my.routes:");
+    const results = await buildCompletions(text, 6, 6, r, undefined, undefined, r.analysisOf([routes, HANDLER]));
+    expect(results.map((result) => result.label).sort()).toEqual(["clientIp", "conversationId", "message"]);
+  });
+
   it("offers nothing without the analysis — the target cannot be resolved", async () => {
     const { registry } = setup();
     expect(await buildCompletions(TEXT, 6, 6, registry)).toEqual([]);

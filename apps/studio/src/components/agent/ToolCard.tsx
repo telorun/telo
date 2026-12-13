@@ -156,7 +156,7 @@ function Arguments({ args }: { args: unknown }) {
   const text = toolHeadline(args);
   if (text === null) return null;
   return (
-    <span className="min-w-0 truncate font-mono text-muted-foreground" title={text}>
+    <span className="min-w-0 truncate font-mono text-muted-foreground" data-tooltip={text}>
       {text}
     </span>
   );

@@ -118,13 +118,17 @@ describe("callsCoReferrers", () => {
     const root = loaded.manifests.find((m) => m.kind === "Telo.Application")!;
     const options = { root, entryModule: "CoReferrerTopology" };
     const graph = registry.analysisOf(loaded.manifests).moduleGraph(registry.moduleGraphDeps(loaded.manifests, options), options);
-    const nameOf = (id: string | undefined) => graph.nodes.find((n) => n.id === id)?.name;
+    // An inline declaration is unnamed: it is told by its holder and the site on it.
+    const nameOf = (id: string | undefined) => {
+      const node = graph.nodes.find((n) => n.id === id);
+      return node?.ownership === "inline" ? `${nameOf(node.owner)}@${node.ownerSite}` : node?.name;
+    };
     expect(
       graph.edges
         .filter((e) => e.coReferrer)
         .map((e) => `${nameOf(e.from)} ${e.slot} → ${nameOf(e.to)} (${e.class})`)
         .sort(),
-    ).toEqual(["announceAll steps[].invoke.topic → onJoined (flow)", "announceNamed topic → onJoined (flow)"]);
+    ).toEqual(["announceAll@steps[1].invoke topic → onJoined (flow)", "announceNamed topic → onJoined (flow)"]);
   }, 120_000);
 });
 

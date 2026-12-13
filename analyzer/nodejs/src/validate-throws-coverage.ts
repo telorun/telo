@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { listRequests } from "./declaration-requests.js";
 import { isKindDocument } from "./kind-declaration.js";
@@ -424,7 +425,7 @@ export function collectCelStrings(value: unknown, path: string): CelString[] {
   }
   if (value !== null && typeof value === "object") {
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      out.push(...collectCelStrings(v, path ? `${path}.${k}` : k));
+      out.push(...collectCelStrings(v, appendConcreteKey(path, k)));
     }
   }
   return out;

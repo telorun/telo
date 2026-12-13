@@ -106,6 +106,7 @@ export class HandedSocket extends Duplex {
     if (this.#timeout > 0) this.#arm();
   }
 
+  // Real time, as `net.Socket`'s own idle timer is for every connection a server accepts itself.
   #arm(): void {
     clearTimeout(this.#timer);
     this.#timer = this.#timeout > 0 ? setTimeout(() => this.emit("timeout"), this.#timeout).unref() : undefined;

@@ -22,6 +22,7 @@ import {
   upsertRowStatements,
   type RowDialect,
 } from "@telorun/sql";
+import type { Clock } from "@telorun/sdk";
 import { CompiledQuery, type Kysely } from "kysely";
 import { typeEntry, widens } from "./postgres-types.js";
 
@@ -51,7 +52,10 @@ const REFERENTIAL_ACTIONS: Record<string, string | undefined> = {
 const SECOND_CONNECTION_TIMEOUT_MS = 30_000;
 
 export class PostgresSchemaDriver implements SchemaDriver {
-  constructor(readonly connection: SqlConnection) {}
+  constructor(
+    readonly connection: SqlConnection,
+    private readonly clock: Clock,
+  ) {}
 
   get #db(): Kysely<any> {
     const db = this.connection.kysely;
@@ -110,9 +114,10 @@ export class PostgresSchemaDriver implements SchemaDriver {
   }
 
   async #requireSecondConnection(schema: string): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let disarm = () => {};
     const starved = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(
+      disarm = this.clock.schedule(
+        SECOND_CONNECTION_TIMEOUT_MS,
         () =>
           reject(
             new Error(
@@ -123,13 +128,12 @@ export class PostgresSchemaDriver implements SchemaDriver {
                 `'pool.max' on the connection this schema references.`,
             ),
           ),
-        SECOND_CONNECTION_TIMEOUT_MS,
       );
     });
     try {
       await Promise.race([this.connection.execute(`SELECT 1`), starved]);
     } finally {
-      if (timer) clearTimeout(timer);
+      disarm();
     }
   }
 

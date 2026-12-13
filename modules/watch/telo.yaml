@@ -14,28 +14,18 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The wait controller reads a duration through the value domain (`isCelDuration`, `durationNanos`), which SDKs before 0.108.0 do not export; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
+  - requires: { telo: ">=unreleased" }
+    reason: A wait's deadline runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 exports: { kinds: [Wait, Publish, Store, MemoryStore] }
 ---
-# Watch.Store — where topic versions and their waiters live. A Telo.Provider: a
-# configured store, referenced by Watch.Wait / Watch.Publish through `store:`.
-# Normative contract: docs/store-contract.md.
-#
-#   raise(topic, version)                         → resolves once applied
-#   wait(topic, after, timeoutMs, cancellation)   → { changed, version }; never
-#                                                   rejects on the timeout or the
-#                                                   cancellation
-#
-# A wake-up signal only: the caller's database stays the source of truth, so a
-# backend may forget a topic and a waiter may return early, and neither is wrong.
+# The method contract a backend implements: docs/store-contract.md.
 kind: Telo.Abstract
 metadata:
   name: Store
   description: >-
-    Holds the latest version of every topic and the callers waiting for it to move:
-    a waiter is released when the version passes its cursor, when its deadline
-    arrives or when its call is cancelled, and raising a version wakes every waiter
-    below it. A store shared across processes wakes a request held in one instance
-    when another raises the version.
+    Holds the latest version of every topic and the callers waiting for it to move.
+    A waiter is released when the version passes its cursor, its deadline arrives or
+    its call is cancelled, and raising a version wakes every waiter below it.
 capability: Telo.Provider
 ---
 kind: Telo.Definition
@@ -45,8 +35,7 @@ metadata:
     Keeps topic versions and their waiters in the running process's memory, waking
     waiters the moment a version is raised. Nothing is shared between instances or
     survives a restart, so it fits single-process applications, development and
-    tests. Beyond a configurable number of topics nobody waits on, the least
-    recently raised are forgotten.
+    tests.
 extends: Self.Store
 controllers: [pkg:telo/local/js?path=./nodejs/watch.mjs&local_path=./nodejs/src/index.ts#MemoryStore]
 schema:
@@ -60,10 +49,7 @@ schema:
       default: 100000
       description: >-
         How many topics nobody is waiting on are remembered; beyond it the least
-        recently raised of them are forgotten. A topic with waiters is never
-        forgotten and does not count. A forgotten topic reads as version 0, which
-        costs a later waiter at most its timeout — never a missed wake-up for a
-        waiter that is already waiting.
+        recently raised of them are forgotten. A topic with waiters is never forgotten.
 ---
 kind: Telo.Definition
 metadata:

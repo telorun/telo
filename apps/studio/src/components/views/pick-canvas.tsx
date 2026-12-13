@@ -4,6 +4,9 @@ import { isModuleRootKind } from "../../application-adapter";
 import { getStepSchema } from "../../schema-utils";
 import { entryListOf } from "./topology/entry-list-model";
 import type { ModuleViewData, ParsedResource, Selection } from "../../model";
+import type { ModuleGraph } from "@telorun/analyzer";
+import type { StructuredModel } from "../../language/structured-model";
+import type { DetailLayout } from "../detail-fields";
 import type { RefResolver } from "../resource-schema-form/ref-candidates";
 import type { ResolvedResourceOption, TypeKindOption } from "../resource-schema-form/types";
 import type { TopologyViewContext, TopologyViewProps } from "./topology/topology-view";
@@ -21,7 +24,10 @@ interface PickCanvasProps {
   typeKinds?: TypeKindOption[];
   /** Narrows `x-telo-ref` candidates by kind satisfaction (abstract refs). */
   registry?: RefResolver | null;
-  onUpdateResource: (kind: string, name: string, fields: Record<string, unknown>) => void;
+  /** The module's contracts and graph the canvas reads; null until its view model is ready. */
+  structuredModel?: StructuredModel | null;
+  moduleGraph?: ModuleGraph | null;
+  onUpdateResource: TopologyViewProps["onUpdateResource"];
   /** Forwarded so a ref slot with no candidates can still create one — the peek
    *  panel renders the same field controls the topology views do. Required for
    *  the same reason it is on the view contract. */
@@ -39,6 +45,9 @@ interface PickCanvasProps {
   onRemoveField?: TopologyViewProps["onRemoveField"];
   onBackgroundClick: () => void;
   hideHeader?: boolean;
+  /** Where the panel's form leaves references and lists to the canvas. With it
+   *  the resource's body views are not drawn beside the form. */
+  layout?: DetailLayout;
 }
 
 /**
@@ -65,6 +74,8 @@ function ResourceEditor({
   resolvedResources,
   typeKinds,
   registry,
+  structuredModel,
+  moduleGraph,
   onUpdateResource,
   onCreateAndLink,
   onSelectResource,
@@ -74,6 +85,7 @@ function ResourceEditor({
   onRemoveField,
   onBackgroundClick,
   hideHeader,
+  layout,
 }: PickCanvasProps) {
   const copy = useSeededFields({ scope: "", host: resource.fields, startSeeded: true });
   const live: ParsedResource = { ...resource, fields: copy.fields };
@@ -83,9 +95,10 @@ function ResourceEditor({
     copy.wrote(next);
   };
 
-  const update = (kind: string, name: string, fields: Record<string, unknown>) => {
+  const update: TopologyViewProps["onUpdateResource"] = (kind, name, fields, place) => {
     if (kind === resource.kind && name === resource.name) write(fields);
-    onUpdateResource(kind, name, fields);
+    if (place) onUpdateResource(kind, name, fields, place);
+    else onUpdateResource(kind, name, fields);
   };
 
   // A structural edit goes to the host as an operation of its own, so the copy
@@ -126,10 +139,10 @@ function ResourceEditor({
   const body = bodyViewFor(ctx, schema);
   const form = TOPOLOGY_VIEWS.find((v) => v.id === FORM_VIEW_ID);
   const base: TopologyViewProps = {
-    moduleGraph: null,
+    moduleGraph: moduleGraph ?? null,
     isEditableModule: () => false,
     viewData,
-    structuredModel: null,
+    structuredModel: structuredModel ?? null,
     refResolver: registry ?? null,
     resource: live,
     schema,
@@ -150,7 +163,13 @@ function ResourceEditor({
     onRemoveField: removeField,
     onBackgroundClick,
     hideHeader,
+    ...(layout ? { schema: layout.schema, sections: layout.sections } : {}),
   };
+
+  if (layout) {
+    const View = TOPOLOGY_VIEWS.find((v) => v.id === FORM_VIEW_ID)?.Component;
+    return View ? <View {...base} /> : null;
+  }
 
   if (!body) {
     const View = resolveView(ctx, undefined)?.Component;

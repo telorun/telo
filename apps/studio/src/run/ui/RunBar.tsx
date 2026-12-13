@@ -40,6 +40,8 @@ export function RunBar({
     liveRunForApp,
     selectedRunForApp,
     isStartingApp,
+    runWaitFor,
+    cancelRunWait,
     blockerForApp,
     stopRun,
     selectRun,
@@ -55,6 +57,7 @@ export function RunBar({
   const shownRun = selectedRunForApp(appPath);
   const dock = dockForApp(appPath);
   const starting = isStartingApp(appPath);
+  const waiting = runWaitFor(appPath) !== null;
   const blocker = blockerForApp(appPath);
   const liveEnd = liveRun ? programEnd(liveRun) : null;
   const elapsed = useElapsed(liveRun?.startedAt ?? null, liveEnd?.endedAt);
@@ -67,7 +70,7 @@ export function RunBar({
     <div className="flex min-w-0 items-center gap-1">
       {controlPlaneName && (
         <span
-          title={`Runs on ${controlPlaneName} — choose where under Run on in the workspace menu`}
+          data-tooltip={`Runs on ${controlPlaneName} — choose where under Run on in the workspace menu`}
           className="flex min-w-0 max-w-40 items-center gap-1 truncate px-1.5 py-0.5 text-xs text-zinc-500 dark:text-zinc-400"
         >
           <Server className="size-3 shrink-0" aria-hidden />
@@ -81,13 +84,13 @@ export function RunBar({
 
       {liveRun ? (
         <>
-          <RunStatusChip status={liveRun.status} ended={liveEnd} />
+          <RunStatusChip run={liveRun} />
           {elapsed && (
             <span className="tabular-nums text-xs text-zinc-500 dark:text-zinc-400">{elapsed}</span>
           )}
         </>
       ) : (
-        shownRun && <RunStatusChip status={shownRun.status} />
+        shownRun && <RunStatusChip run={shownRun} />
       )}
 
       {hasOutput && (
@@ -95,7 +98,7 @@ export function RunBar({
           variant={dock.open ? "secondary" : "ghost"}
           size="icon-xs"
           onClick={() => setDockOpen(appPath, !dock.open)}
-          title={dock.open ? "Hide output" : "Show output"}
+          data-tooltip={dock.open ? "Hide output" : "Show output"}
           aria-label={dock.open ? "Hide output" : "Show output"}
         >
           <PanelBottom />
@@ -103,19 +106,19 @@ export function RunBar({
       )}
 
       <div className="flex shrink-0 items-stretch">
-        {liveRun ? (
+        {waiting || liveRun ? (
           <Button
             variant="default"
             size="xs"
             className="rounded-r-none"
-            onClick={() => void stopRun(liveRun.id)}
+            onClick={() => (waiting ? cancelRunWait(appPath) : liveRun && void stopRun(liveRun.id))}
           >
             <Square className="size-2.5 fill-current" aria-hidden />
             Stop
           </Button>
         ) : (
           <TooltipProvider>
-            <Tooltip>
+            <Tooltip disableHoverableContent>
               {/* A disabled button takes no pointer events, so the trigger is the span around it. */}
               <TooltipTrigger asChild>
                 <span className="inline-flex">
@@ -131,7 +134,7 @@ export function RunBar({
                   </Button>
                 </span>
               </TooltipTrigger>
-              {runNote && <TooltipContent>{runNote}</TooltipContent>}
+              {runNote && <TooltipContent side="bottom" align="end">{runNote}</TooltipContent>}
             </Tooltip>
           </TooltipProvider>
         )}
@@ -142,7 +145,7 @@ export function RunBar({
               size="icon-xs"
               className="rounded-l-none border-l border-l-black/15 dark:border-l-white/15"
               aria-label="Recent runs"
-              title="Recent runs"
+              data-tooltip="Recent runs"
             >
               <ChevronDown />
             </Button>
@@ -170,9 +173,9 @@ export function RunBar({
                   className="justify-between gap-3"
                 >
                   <span className="truncate tabular-nums">
-                    {new Date(run.startedAt).toLocaleTimeString()}
+                    {run.startedAt === null ? "Earlier run" : new Date(run.startedAt).toLocaleTimeString()}
                   </span>
-                  <RunStatusChip status={run.status} ended={programEnd(run)} />
+                  <RunStatusChip run={run} />
                 </DropdownMenuItem>
               ))
             )}

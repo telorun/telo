@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 use telo_templating::{
     expansion_tag_of, parse_ref_source, ref_sentinel_source, ref_sentinel_verdict, ParsedRef, RefVerdict,
     SPLICE_KEY,
@@ -312,10 +313,7 @@ fn first_expansion_construct(value: &Value, path: &mut String) -> Option<(String
         }),
         Value::Object(map) => map.iter().find_map(|(key, item)| {
             path.truncate(length);
-            if !path.is_empty() {
-                path.push('.');
-            }
-            path.push_str(key);
+            *path = append_concrete_key(path, key);
             if key == SPLICE_KEY {
                 return Some((path.clone(), format!("a `{SPLICE_KEY}` splice")));
             }

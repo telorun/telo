@@ -12,21 +12,17 @@ metadata:
     again if a call is rejected. Works with any compliant provider, configured from
     its issuer URL alone, and covers browser, terminal, headless-device and
     machine-to-machine sign-in.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0); also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
+  - requires: { telo: ">=unreleased" }
+    reason: Request deadlines, device polls and redirect waits run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 imports: { Http: ../http-client, KvStore: ../kv-store }
 exports:
   kinds: [AccessToken, Authorization, AuthorizationServer, Callback, Client, ClientCredentials, Credential, DeviceAuthorization, DeviceToken, GrantClear, GrantRead, GrantWrite, RedirectAwait, RedirectListener, TokenExchange, TokenRefresh, TokenSource]
 ---
-# TokenSet — what a token endpoint hands back, declared once and referenced via
-# `$ref: "telo://Self/TokenSet"`. It is the value that flows from an exchange or a
-# device grant into `GrantWrite.tokens`, so writing it twice would make that wiring
-# work only while two literals happened to agree.
-#
-# `expiresAt` is ABSOLUTE (epoch milliseconds), not the lifetime the server
-# reports: a duration stops being meaningful the moment the value is stored.
+# Why the kinds are shaped this way: docs/design.md.
 kind: Telo.JsonSchema
 metadata:
   name: TokenSet
@@ -53,17 +49,6 @@ schema:
         its claims are verified. Do not treat it as proof of identity without
         validating it yourself.
 ---
-# OAuthClient.AuthorizationServer — the remote party, described once.
-#
-# Separate from Client because the cardinality is one-to-many: a CLI registration
-# and a web registration against the same issuer share one server resource and one
-# discovery fetch. It also gives the endpoints only a server can own a home that
-# isn't a client field describing someone else's deployment.
-#
-# Discovery is LAZY and memoized — never at init(). An application that never
-# authenticates must never fetch, and an unreachable authorization server must not
-# stop an application from starting. A full explicit endpoint set skips discovery
-# altogether.
 kind: Telo.Definition
 metadata:
   name: AuthorizationServer
@@ -94,9 +79,8 @@ outputType:
       timeoutMs:
         type: integer
         description: >-
-          The resolved per-request deadline in milliseconds, from `timeout`. Read by
-          every flow that talks to this server, so it is part of what the provider
-          returns rather than something each caller re-derives.
+          The resolved per-request deadline in milliseconds, from `timeout`, read by
+          every flow that talks to this server.
 schema:
   type: object
   additionalProperties: false
@@ -129,10 +113,6 @@ schema:
         document, a token exchange, a device poll — before giving up; `30s` when
         omitted.
 ---
-# OAuthClient.Client — this application's registration at one server.
-#
-# Credentials live here, never on AuthorizationServer: one describes a remote
-# party, the other describes our standing with it.
 kind: Telo.Definition
 metadata:
   name: Client
@@ -160,9 +140,8 @@ schema:
       title: Client Secret
       type: string
       description: >-
-        The secret the server issued, where one exists. Bind it through `secrets:`
-        rather than writing it inline. Public clients (a CLI, a native app, a SPA)
-        have none and rely on PKCE instead.
+        The secret the server issued, where one exists; bind it through `secrets:`.
+        Public clients have none and rely on PKCE instead.
     scopes:
       title: Scopes
       type: array
@@ -194,11 +173,6 @@ schema:
         behaviour (Google's `access_type: offline` and `prompt: consent`, which are
         what make a refresh token come back).
 ---
-# OAuthClient.TokenSource — the stateful half. Nothing else in this module persists.
-#
-# `key` is a DEFAULT, not an identity: a browser-served flow serves many users
-# from one resource, and the account set is a runtime fact. Every operation takes
-# a per-call `key` that overrides it.
 kind: Telo.Definition
 metadata:
   name: TokenSource
@@ -252,11 +226,6 @@ schema:
         How long one refresh may hold its key before another caller may take over;
         `30s` when omitted. Set it above the slowest expected token-endpoint response.
 ---
-# OAuthClient.Authorization — builds the consent URL and records the pending flow.
-#
-# The pending record is ALWAYS written, never an optional behaviour switched by a
-# field: the console flow simply never reads it back (it carries the verifier
-# through `steps.*`) and the TTL expires it. One code path, no branch.
 kind: Telo.Definition
 metadata:
   name: Authorization
@@ -332,13 +301,6 @@ schema:
         How long the user has to finish consenting before the pending request
         expires and their callback is refused; `10m` when omitted.
 ---
-# OAuthClient.RedirectListener — a loopback socket for terminal sign-in.
-#
-# Binds in run(), never init(): init() builds configuration and nothing
-# observable. Listed in a Run.Sequence `targets:`, it is therefore bound BEFORE
-# the steps build the consent URL — so the URL can carry a port that did not
-# exist a moment earlier, and the socket is already accepting while the user
-# reads it.
 kind: Telo.Definition
 metadata:
   name: RedirectListener
@@ -369,10 +331,8 @@ schema:
       maximum: 65535
       x-telo-eval: compile
       description: >-
-        Pin a port, for a provider that demands an exactly-registered redirect URI.
-        Omit — the default — to let the operating system choose a free one, so a
-        sign-in never claims a port a real listener wants or fails because another
-        instance is running.
+        Pin a port, for a provider that demands an exactly-registered redirect URI;
+        omitted, the operating system chooses a free one.
     path:
       title: Path
       type: string
@@ -386,11 +346,6 @@ schema:
       x-telo-eval: compile
       description: What the browser shows after the redirect arrives.
 ---
-# OAuthClient.RedirectAwait — the invocable half of the loopback pair.
-#
-# Two kinds, not one with an `op:` discriminator, and the split is FORCED: a
-# `targets:` slot accepts a Runnable/Service and a step's `invoke:` accepts an
-# Invocable, so no single declared capability satisfies both.
 kind: Telo.Definition
 metadata:
   name: RedirectAwait
@@ -432,8 +387,7 @@ outputType:
         type: [string, "null"]
         description: >-
           The server's refusal code when the user declined or the request was
-          rejected (`access_denied`, …); null on success. A refusal is a legitimate
-          end of the flow, so it is returned rather than thrown.
+          rejected (`access_denied`, …), returned rather than thrown; null on success.
 schema:
   type: object
   additionalProperties: false
@@ -449,14 +403,6 @@ schema:
       x-telo-eval: compile
       description: How long to wait for the user to finish before giving up; `5m` when omitted.
 ---
-# OAuthClient.Callback — the browser-served counterpart to the loopback pair.
-#
-# `authorization: !ref` is what joins the two halves of a browser flow: they run
-# in different requests, share no `steps.*` scope, and may not even be the same
-# instance, so a declared reference is the only thing that can pair them. Reading
-# the store, client and key space THROUGH it removes the failure mode where two
-# resources are pointed at different stores and every callback reports an unknown
-# request.
 kind: Telo.Definition
 metadata:
   name: Callback
@@ -499,11 +445,8 @@ outputType:
       reason:
         type: [string, "null"]
         description: >-
-          Why not, when it was not: `denied` (the user refused), `unknown_state`
-          (no such pending request, or it was already used), `expired` (they took
-          too long), `issuer_mismatch` (the response came from a different server),
-          `issuer_missing` (the server states it identifies itself and did not).
-          Null on success.
+          Why not, when it was not: `denied`, `unknown_state` (no such pending request,
+          or already used), `expired`, `issuer_mismatch` or `issuer_missing`; null on success.
       key: { type: [string, "null"], description: "The grant key written, on success." }
       scope:
         type: [string, "null"]
@@ -549,10 +492,8 @@ inputType:
         type: [string, "null"]
         description: >-
           The issuer from the authorization response, verified against the declared
-          one; null means the response carried none. Required when the server
-          advertises that it sends the parameter — a missing one there is refused
-          rather than silently skipped, since a missing `iss` is exactly what a
-          mix-up attack produces.
+          one; null when the response carried none. Refused as missing when the server
+          advertises that it sends the parameter.
 outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo://Self/TokenSet" } }
 schema:
   type: object
@@ -742,11 +683,6 @@ schema:
       description: The token source whose client polls and whose store holds the result.
       x-telo-ref: { kind: Self.TokenSource, use: dependency }
 ---
-# OAuthClient.AccessToken — a currently-valid token, refreshed inside a skew window.
-#
-# Public for use outside HTTP entirely (a gRPC metadata header, a database
-# connection string). Inside HTTP, prefer Credential, which attaches to the client
-# so there is no unauthenticated request for anything to bypass auth with.
 kind: Telo.Definition
 metadata:
   name: AccessToken

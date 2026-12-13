@@ -1,6 +1,8 @@
+import userEvent from "@testing-library/user-event";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ResourceSchemaForm } from "./index";
+import { openShapes } from "../../test-support/value-shapes";
 
 afterEach(cleanup);
 
@@ -73,5 +75,60 @@ describe("which fields are drawn first, and which at all", () => {
   it("still draws a deprecated field once it holds a value", () => {
     renderForm(schema, { legacyPort: 80 });
     expect(screen.getByText(/Port \(moved\)/)).toBeInTheDocument();
+  });
+});
+
+describe("a tool-written field", () => {
+  const schema = {
+    type: "object",
+    properties: {
+      name: { title: "Name", type: "string" },
+      identity: { title: "Emitted identity", type: "string", readOnly: true },
+    },
+  };
+
+  it("is hidden while unset and drawn once it holds a value", () => {
+    renderForm(schema);
+    expect(screen.queryByText(/Emitted identity/)).toBeNull();
+    cleanup();
+    renderForm(schema, { identity: "x" });
+    expect(screen.getByText(/Emitted identity/)).toBeInTheDocument();
+  });
+});
+
+describe("a list item that is a reference or a gated or inline shape", () => {
+  const schema = {
+    type: "object",
+    properties: {
+      targets: {
+        title: "Targets",
+        type: "array",
+        items: {
+          "x-telo-ref": { kind: ["Acme.Service"], use: "call" },
+          anyOf: [
+            { title: "start", type: "string" },
+            {
+              title: "invoke",
+              type: "object",
+              required: ["invoke"],
+              properties: {
+                invoke: { title: "Invoke", type: "string" },
+                inputs: { title: "Inputs", type: "object", additionalProperties: true },
+              },
+            },
+          ],
+        },
+      },
+    },
+  };
+
+  it("is drawn as the shape the written value matches, with that shape's own fields", async () => {
+    renderForm(schema, { targets: [{ invoke: "writeLine", inputs: { text: "hi" } }] });
+    const shapes = await openShapes(userEvent.setup());
+    expect(shapes.chosen("invoke")).toBe(true);
+    expect(shapes.chosen("start")).toBe(false);
+    await userEvent.keyboard("{Escape}{Escape}");
+    expect(screen.getByRole("textbox", { name: /^Invoke/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Select type kind/)).toBeNull();
   });
 });

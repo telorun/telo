@@ -1,0 +1,67 @@
+# The fields the step engine evaluates per call read the call's own scope: the
+# predicates, a switch, a value, a throw, a dispatch's inputs and when, and a
+# retry policy's `retryAfter` over the failure it decides about.
+kind: Telo.Application
+metadata: { name: StepFieldRuntimeFields }
+targets:
+  - name: call
+    invoke: !ref job
+    inputs: { limit: 2 }
+---
+kind: Telo.Sequence
+metadata: { name: job }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { limit: { type: integer } }, required: [limit] }
+steps:
+  - name: doubled
+    value: !cel "inputs.limit * 2"
+  - name: sized
+    if: !cel "steps.doubled.result > 10"
+    then:
+      - { name: big, value: big }
+    elseif:
+      - if: !cel "steps.doubled.result > 2"
+        then:
+          - { name: medium, value: medium }
+    else:
+      - { name: small, value: small }
+  - name: never
+    while: !cel "inputs.limit < 0"
+    do:
+      - { name: spin, value: 1 }
+  - name: picked
+    switch: !cel "string(inputs.limit)"
+    cases:
+      "2":
+        - { name: two, value: 2 }
+    default:
+      - { name: other, value: 0 }
+  - name: guarded
+    when: !cel "inputs.limit > 0"
+    try:
+      - name: called
+        invoke: !ref failing
+        inputs: { limit: !cel "inputs.limit" }
+        when: !cel "steps.doubled.result == 4"
+        retry:
+          attempts: 1
+          initialDelay: 1h
+          retryAfter: !cel "duration(string(error.data.waitMs) + 'ms')"
+    catch:
+      - name: caught
+        value: !cel "error.code"
+  - name: checked
+    if: !cel "steps.caught.result != 'ERR_ALWAYS'"
+    then:
+      - name: wrong
+        throw: { code: ERR_WRONG, message: !cel "steps.caught.result" }
+---
+kind: Telo.Sequence
+metadata: { name: failing }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { limit: { type: integer } }, required: [limit] }
+steps:
+  - name: fail
+    throw: { code: ERR_ALWAYS, message: !cel "'limit ' + string(inputs.limit)", data: { waitMs: 1 } }

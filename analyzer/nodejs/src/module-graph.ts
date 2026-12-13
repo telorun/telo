@@ -61,20 +61,29 @@ import {
   type WrittenValueContext,
 } from "./written-value.js";
 import {
+  classifyStep,
   nodeIdFor,
   resourceId,
   type CallGraph,
   type CallGraphEdge,
   type ResourceGraphNode,
+  type StepFact,
   type StepGraphNode,
+  type StepPlace,
 } from "./call-graph.js";
+import { declarableBuiltinKinds } from "./builtins.js";
 import { scopeAddress, type ScopeAddress, type ScopeSite } from "./scope-address.js";
 import { celScopeAt, keysUnder, type CelScopeHolder } from "./scope-declarations.js";
 import { walkOwnCelExpressions } from "./scope-members.js";
 import { ScopedNameResolver } from "./scoped-name-resolver.js";
-import { propertySchemas } from "./manifest-navigation.js";
-import { isStepSlot } from "./step-slot.js";
-import { isInlineDeclaration as isInlineDeclarationValue, isResolvedReference } from "./resolved-reference.js";
+import { propertySchemas, resolveLocalRef } from "./manifest-navigation.js";
+import { appendConcreteKey, concretePathBelow, concretePathOf, fieldPathOf, joinConcretePath, navigateConcretePath, parseConcretePath, parseFieldPath } from "@telorun/sdk";
+import { freshStepName, isStepSlot, readStepSlot } from "./step-slot.js";
+import {
+  isInlineDeclaration as isInlineDeclarationValue,
+  isResolvedReference,
+  resolvedReference,
+} from "./resolved-reference.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { findZoneProviders } from "./resolve-zone-containment.js";
 import { isTriggerUse, topFieldOf, type CoReferrerCall, type RefUse } from "./ref-slot.js";
@@ -88,6 +97,15 @@ import { selfForwardPath } from "./template-forward.js";
 import { pointerToPath } from "./resource-rule.js";
 import { branchValue, branchesOf } from "./choice-reading.js";
 import { entryListsOf, rootMatchersOf, type EntryListDeclaration } from "./topology-role.js";
+import {
+  issueKeysOf,
+  newEntrySites,
+  writeSiteMembers,
+  writtenValueAt,
+  type ItemForm,
+  type WriteMember,
+  type WriteSiteJudge,
+} from "./write-site.js";
 
 /** How a node's declaration reached the module, which is what decides where a
  *  view may draw it — an inline child exists nowhere but its parent's YAML, so
@@ -121,13 +139,12 @@ export type EdgeClass = "flow" | "holds" | "shape" | "data";
 /**
  * What a line of a body is.
  *
- * The first three are ORDERED entries of an array — a step, an entry-list item,
- * a boot target — and reordering one is the point of drawing them. The last two
- * are not positions at all: a slot may hold a DECLARATION rather than a name
- * (`invoke: { kind: …, …config }`), and that declaration exists nowhere but the
- * site, so it has no array to sit in and no sibling to be moved past. It is a
- * line of the body because it is a thing the author wrote and has to be able to
- * reach; see {@link isOrderedRow}.
+ * The first four are ORDERED entries of an array — a step, an entry-list item,
+ * a boot target, a repeat — and reordering one is the point of drawing them. A
+ * `reference` row is a template body's dispatch slot (`invoke:` / `provide:`).
+ * `inline` is an older engine's row for a declaration written at a site; this
+ * one draws such a declaration as an `inline` NODE docked on its host row or
+ * port slot, and emits no `inline` row. See {@link isOrderedRow}.
  *
  * `export` is not a position either, for a different reason: a library's
  * `exports.kinds` / `exports.resources` is a SET. Nothing reads an earlier
@@ -139,10 +156,9 @@ export type RowKind = "step" | "entry" | "target" | "repeat" | "inline" | "refer
 /**
  * Rows that are ordered entries of their array.
  *
- * A consumer offering reorder, removal or an index must ask — a declaration
- * written at a dispatch site carries an `index` of 0 and an `array` it shares
- * with its host, both of which are borrowed so it groups into the right branch,
- * and neither of which means what it means on a step.
+ * A consumer offering reorder, removal or an index must ask — a `reference`
+ * row (and an older engine's `inline` row) carries an `index` of 0 and an
+ * `array` that mean nothing like what they mean on a step.
  */
 export function isOrderedRow(row: GraphRow): boolean {
   return row.kind === "step" || row.kind === "entry" || row.kind === "target" || row.kind === "repeat";
@@ -154,11 +170,23 @@ export interface PortSlot {
   path: string;
   /** Referenced resource name, absent for an empty slot. */
   target?: string;
-  /** Node id the name resolves to, absent when it resolves to nothing. */
+  /** Node id the name resolves to, absent when it resolves to nothing; the
+   *  `inline` node when the site holds a declaration. */
   targetNode?: string;
-  /** The site holds an inline declaration rather than a reference; `targetNode`
-   *  is the extracted child. */
+  /** The site holds a declaration rather than a reference; `targetNode` is the
+   *  `inline` node drawn for it. */
   inline?: boolean;
+  /** On a slot this graph synthesized: what is written before a reference
+   *  there, in order. Absent when nothing is. */
+  members?: WriteMember[];
+}
+
+/** Another spelling of a folded list's new entry: where the reference is
+ *  written, what it accepts, and what is written before it. */
+export interface PortAlternative {
+  path: string;
+  refs: string[];
+  members?: WriteMember[];
 }
 
 /** A reference slot the kind declares, filled or not. */
@@ -175,10 +203,20 @@ export interface GraphPort {
   slots: PortSlot[];
   /** Concrete path a new array item would be written at. Array ports only. */
   addPath?: string;
+  /** What is written before a reference at `addPath`, in order. Absent when
+   *  nothing is. */
+  addMembers?: WriteMember[];
+  /** The other spellings of the new entry a folded list of references hides
+   *  (a boot target's invoke step), each judged as `addPath` is. */
+  addAlternatives?: PortAlternative[];
   /** This slot's occupancy is drawn as ROWS rather than as port slots — the
    *  slot sits inside a step body or an entry list, where order is semantic and
    *  the row is the thing a reader manipulates. */
   rowOwned?: boolean;
+  /** The slot may hold a declaration written at the site rather than only a
+   *  reference — the analyzer's own `acceptsInline` answer. Always set here;
+   *  optional for a model an older engine served. */
+  acceptsInline?: boolean;
 }
 
 /** One ordered entry inside a box. */
@@ -239,6 +277,16 @@ export interface GraphRow {
    *  dispatch's `when` — as the step grammar names it; a boot target's guard is
    *  `when`. Where a reader finds the expression: `<path>.<predicateField>`. */
   predicateField?: string;
+  /**
+   * The step arrays this step's grammar variant declares — `then`, `else`,
+   * `elseif[i].then`, `do`, the written `cases.<key>`, `try`, `catch`,
+   * `finally` — read off the step schema, each with the path it is written at
+   * and whether it holds no step. An unwritten branch is listed too (`empty`),
+   * so a row can be dropped into it. Absent for a row with none, and for a
+   * model an older engine served. `addEntries`: the list's new entries, as a
+   * row array's.
+   */
+  branches?: { path: string; empty: boolean; addEntries?: GraphNewEntry[] }[];
   /** This row declares an error branch — a field the kind annotated
    *  `x-telo-error-context`, which is where a raised code is discharged. Found
    *  by the annotation, so a third-party composer's `catches:` is seen too. */
@@ -252,17 +300,20 @@ export interface GraphRow {
    * all. That is exactly the row an editor has something to offer at: it is
    * where a reference is written, and where a new resource would be wired in.
    *
-   * Absent for a row that dispatches nothing by grammar (a pure `value:` step)
-   * and for a declaration row, which IS the thing dispatched to.
+   * Absent for a row that dispatches nothing by grammar (a pure `value:` step).
    */
   dispatch?: {
     path: string;
     refs: string[];
     /** The slot holds a DECLARATION written at the site rather than a reference
-     *  to one elsewhere. A consumer offers different things at the two: nothing
-     *  can be wired into an occupied declaration without destroying it, and a
-     *  declaration is the one thing that can be given a name of its own. */
+     *  to one elsewhere — the `inline` node the row's `targetNode` names. A
+     *  consumer offers different things at the two: nothing can be wired into an
+     *  occupied declaration without destroying it, and a declaration is the one
+     *  thing that can be given a name of its own. */
     inline?: boolean;
+    /** The site may hold a declaration rather than only a reference. Always
+     *  set here; optional for a model an older engine served. */
+    acceptsInline?: boolean;
     /**
      * The row's OTHER sites — the same call, written a different way, under a
      * different constraint.
@@ -280,19 +331,26 @@ export interface GraphRow {
      * should not have to make, and the constraint is the only thing that
      * changes what may be written at all.
      */
-    alternatives?: { path: string; refs: string[] }[];
+    alternatives?: GraphDispatchSite[];
   };
   /** `repeat` rows: the loop a list item is. Identified by its source path
    *  and its ordinal among the list's repeats of that source. */
   repeat?: GraphRepeat;
   /** A step a template repeat emitted: its identity text, in place of a name. */
   emitted?: string;
-  /** `inline` rows: the kind the declaration written at this site names. A
-   *  declaration is not a reference — there is nothing elsewhere to point at,
-   *  which is the whole reason the row has to carry its own identity. */
+  /** An older engine's `inline` row: the kind the declaration names. */
   declares?: string;
-  /** That kind resolved to no definition. */
+  /** An older engine's `inline` row: that kind resolved to no definition. */
   unknownKind?: boolean;
+}
+
+/** One site a row's call may be written at, and what may fill it. */
+export interface GraphDispatchSite {
+  path: string;
+  refs: string[];
+  /** The site may hold a declaration rather than only a reference. Always
+   *  set here; optional for a model an older engine served. */
+  acceptsInline?: boolean;
 }
 
 /** One alternative of a `!if` / `!switch`: the key it is written under
@@ -325,6 +383,45 @@ export interface GraphRepeat {
   as: string;
 }
 
+/** An ordered array a node can hold rows in, whether or not any exist. */
+export interface GraphRowArray {
+  field: string;
+  kind: RowKind;
+  /**
+   * What an entry of this list names, for a list whose entries are plain name
+   * strings rather than references or objects: `resource` — an instance,
+   * `kind` — a kind. An entry is written bare for one the module declares, or
+   * `<Alias>.<Name>` for one reached through the import aliased `<Alias>`;
+   * never as a `!ref`. Absent for every other list.
+   */
+  names?: "resource" | "kind";
+  /**
+   * The list's new entries: one per branch of its item's `oneOf` / `anyOf`, or
+   * one where the item has none, each judged — stated only when every schema
+   * issue its write adds sits at one of its `unfilled` paths. Empty where none
+   * is. Absent from a model built without judging it.
+   */
+  addEntries?: GraphNewEntry[];
+}
+
+/** One way a list's next entry is written. */
+export interface GraphNewEntry {
+  /** Concrete path of the entry (`steps[3]`). */
+  path: string;
+  /** Written in order, the entry itself last: the grammar's fresh name where
+   *  it names every entry, each required member that has one value, and every
+   *  other required member as null. */
+  members: WriteMember[];
+  /** The branch's identity, as a row of the entry reads it: its required keys,
+   *  sorted, joined by `+` (`if+then`). Absent off a union. */
+  variant?: string;
+  /** The branch's `title`, as written — a label, never parsed. */
+  variantLabel?: string;
+  /** Concrete paths written null for the author to fill, in written order;
+   *  empty for a complete entry. */
+  unfilled: string[];
+}
+
 /** A resource, the module root, or a declaration owned by either. */
 export interface GraphNode {
   /** `<kind>\0<name>` for a module-level resource — the call graph's own id, so
@@ -354,9 +451,12 @@ export interface GraphNode {
   /** The kind resolved to no definition at all. */
   unknownKind?: boolean;
   ownership: NodeOwnership;
-  /** Node that owns this declaration — set for `inline` and `scoped`. */
+  /** Node that owns this declaration — set for `inline` and `scoped`. An
+   *  `inline` node's owner is its IMMEDIATE holder: a box, or another `inline`
+   *  node it is written inside. */
   owner?: string;
-  /** Site on the owner that declares it (`/with`, `mounts[0].mount`). */
+  /** Site on the owner that declares it (`/with`, `mounts[0].mount`) — for an
+   *  `inline` node, the concrete path on the owner it is written at. */
   ownerSite?: string;
   /** Module that declared it, when stamped. */
   module?: string;
@@ -377,13 +477,17 @@ export interface GraphNode {
    * offers no way to add the first one. Each is a field name plus what its rows
    * would be.
    */
-  rowArrays: { field: string; kind: RowKind }[];
+  rowArrays: GraphRowArray[];
   /** What invoking this can raise, resolved along its own call graph — the
    *  error contract a caller has to render or let escape. `unbounded` means the
    *  union could not be closed statically, so a catch-all is required. */
   throws?: { codes: string[]; unbounded: boolean };
   /** The module root, which owns `targets` and the module's own config. */
   root?: boolean;
+  /** What a root stands for where it is not the module document itself: a
+   *  template body's root is the definition (`{ kind: "Telo.Definition",
+   *  name }`), while `kind` / `name` stay the boot root's own identity. */
+  display?: { kind: string; name: string };
   /** This box is a declaration-position `!if` / `!switch`. */
   choice?: GraphChoice;
   /** Choices written in this box's fields. */
@@ -485,6 +589,7 @@ export interface GraphKind {
   module?: string;
   /** Non-instantiable: the contract has no default implementation. */
   abstract: boolean;
+  /** Its own capability, else the nearest along `extends`. */
   capability?: string;
   /** Canonical id of the kind this one specializes, when it resolves. */
   extendsId?: string;
@@ -504,6 +609,8 @@ export interface GraphKind {
    *  one. Undefined for a kind this module did not declare, whose gate is its
    *  own library's to state. */
   exported?: boolean;
+  /** A kind of the built-in vocabulary a module may declare (`Telo.<Name>`). */
+  builtin?: true;
 }
 
 export interface ModuleGraph {
@@ -512,7 +619,8 @@ export interface ModuleGraph {
   nodes: GraphNode[];
   edges: GraphEdge[];
   regions: GraphRegion[];
-  /** The kind plane — every kind declaration in scope. */
+  /** The kind plane — every kind declaration in scope, and the built-in
+   *  vocabulary's declarable kinds. */
   kinds: GraphKind[];
   nodeById(id: string): GraphNode | undefined;
   edgesFrom(id: string): GraphEdge[];
@@ -612,7 +720,29 @@ export interface ModuleGraphDeps {
     uses: RefUse[];
     /** The slot's `callsCoReferrers`, when it declares one. */
     callsCoReferrers?: CoReferrerCall;
+    /** The slot, on this resource, may hold a declaration written at the site. */
+    acceptsInline: boolean;
   }[];
+  /** A step of this resource's step bodies may hold a declaration written at
+   *  its dispatch slot. */
+  stepTargetsAcceptInline(resource: ResourceManifest): boolean;
+  /** Each shared-grammar step list the resource's kind declares (`field`), the
+   *  reference slots its invoke step dispatches through, and the field naming
+   *  each step where the grammar requires one — what a new step is written
+   *  with, which the reference reach does not enter. Optional: without it a
+   *  step list states no add site. */
+  stepListSlots?(resource: ResourceManifest): {
+    field: string;
+    nameField?: string;
+    slots: { key: string; refs: string[]; capabilities: string[]; uses: RefUse[] }[];
+  }[];
+  /** The steps a declaration's step bodies hold and the references they write
+   *  — the call graph's own walk, for a declaration written inline at a site,
+   *  which is no node of the call graph. */
+  declarationSteps(declaration: ResourceManifest): {
+    steps: readonly StepFact[];
+    places: readonly StepPlace[];
+  };
   /** Every filled reference site of a resource — its concrete path, the
    *  declared slot (a `refFields` path) it is an occurrence of, and its value. */
   refSites(resource: ResourceManifest): { path: string; fieldPath: string; value: unknown }[];
@@ -625,6 +755,14 @@ export interface ModuleGraphDeps {
   /** What a definition means along `extends`. Optional: without it a
    *  definition is read as written. */
   effectiveKind?(definition: ResourceDefinition): { schema?: Record<string, any>; capability?: string } | undefined;
+  /** The schema issues validating a resource reports — the validation behind
+   *  `SCHEMA_VIOLATION` — and the registered shapes its kind's `$ref`s name,
+   *  which a write site the graph makes up is judged by. Optional: without it
+   *  a site is judged by the fill rule and union selection alone. */
+  writeJudge?: {
+    issues(resource: ResourceManifest): readonly { path: string; message: string }[] | undefined;
+    namedShape(id: string): Record<string, any> | undefined;
+  };
   /** Where the resource holds inline declarations and how its fields are
    *  evaluated — what decides where its CEL sees a scope's members. */
   celScopeHolder(resource: ResourceManifest): CelScopeHolder;
@@ -650,6 +788,10 @@ export interface BuildModuleGraphOptions {
    *  what the instance supplies. Each forwarded top-level field becomes a
    *  `forwarded` node of this kind, named by the field. */
   forwardsOf?: string;
+  /** Set by {@link templateModule} when `root` is a template body's: what the
+   *  root is displayed as, and the one field it dispatches through when it has
+   *  one. Never read off the manifest, which an author writes. */
+  templateRoot?: TemplateRoot;
   /** The configuration the choices are expanded in. A set with no choice
    *  ignores it. */
   configuration?: Readonly<Record<string, unknown>>;
@@ -690,14 +832,15 @@ const canonicalKindOf = (definition: ResourceDefinition | undefined): string | u
   return metadata.module ? `${metadata.module}.${metadata.name}` : metadata.name;
 };
 
-const originOf = (
-  manifest: ResourceManifest,
-): { parentKind: string; parentName: string; pathFromParent: string } | undefined =>
-  (
-    manifest.metadata as
-      | { xTeloOrigin?: { parentKind: string; parentName: string; pathFromParent: string } }
-      | undefined
-  )?.xTeloOrigin;
+interface InlineOrigin {
+  parentKind: string;
+  parentName: string;
+  pathFromParent: string;
+  keysFromParent?: (string | number)[];
+}
+
+const originOf = (manifest: ResourceManifest): InlineOrigin | undefined =>
+  (manifest.metadata as { xTeloOrigin?: InlineOrigin } | undefined)?.xTeloOrigin;
 
 const isForwardedExport = (manifest: ResourceManifest): boolean =>
   (manifest.metadata as { forwardedExport?: boolean } | undefined)?.forwardedExport === true;
@@ -858,9 +1001,16 @@ export function buildModuleGraph(
   const regions: GraphRegion[] = [];
   const byId = new Map<string, GraphNode>();
   const rowIdByPath = new Map<string, string>();
-  /** References found inside inline declarations, resolved once every node
+  /** References written inside inline declarations, resolved once every node
    *  exists — a declaration may name a resource declared later in the file. */
-  const inlineEdgeSeeds = new Map<string, InlineEdgeSeed[]>();
+  const inlineEdgeSeeds: InlineEdgeSeed[] = [];
+  /** Each declaration written inline at a site, by its node id. */
+  const writtenInline = new Map<string, WrittenInline>();
+  /** Each box's inline declarations at any depth, by their path in the box —
+   *  what an edge the box's own walks found inside one is re-homed by. */
+  const inlineSitesByBox = new Map<string, { path: string; node: string }[]>();
+  /** The inline node written at `<holder id>\0<site path>`. */
+  const inlineNodeAt = new Map<string, string>();
 
   const add = (node: GraphNode): GraphNode => {
     nodes.push(node);
@@ -874,27 +1024,34 @@ export function buildModuleGraph(
   // target an ordinary edge rather than a fact a consumer has to fetch from
   // somewhere else.
   let root: GraphNode | undefined;
+  const rootDispatch = options.root ? options.templateRoot?.dispatch : undefined;
   if (options.root) {
     const name = (options.root.metadata?.name as string | undefined) ?? "";
     const module = moduleOf(options.root);
+    const display = options.templateRoot?.display;
     root = add({
       id: resourceId(options.root.kind as string, name),
       kind: options.root.kind as string,
       name,
       ownership: "root",
       ...(module ? { module } : {}),
+      ...(display ? { display } : {}),
       ports: [],
       rows: [],
       // What the module root lists depends on what KIND of root it is. An
       // Application's boot targets are an ordered list it always has, empty or
       // not — but `targets:` is FORBIDDEN on a `Telo.Library`, so stamping it
       // unconditionally drew a library an affordance for a field it may not
-      // have. A library's lists are its public surface instead.
-      rowArrays: isApplicationRoot(options.root)
+      // have. A library's lists are its public surface instead, and a template
+      // body dispatching through one slot has that slot and no list.
+      rowArrays: rootDispatch
+        ? []
+        : isApplicationRoot(options.root)
         ? [{ field: "targets", kind: "target" }]
         : [
-            { field: "exports.kinds", kind: "export" },
-            { field: "exports.resources", kind: "export" },
+            { field: "exports.kinds", kind: "export", names: "kind" },
+            { field: "exports.resources", kind: "export", names: "resource" },
+            { field: "exports.browser", kind: "export" },
           ],
       root: true,
     });
@@ -1088,6 +1245,19 @@ export function buildModuleGraph(
     return paths;
   };
   const callGraphIdOf = (nodeId: string): string => callGraphIdByNode.get(nodeId) ?? nodeId;
+  const stepSources = new Map<string, readonly StepSource[]>();
+  /** A node's steps: the call graph's for a box, its own walk's for an inline
+   *  declaration (recorded when it is minted). */
+  const stepsOfNode = (node: GraphNode): readonly StepSource[] => {
+    let found = stepSources.get(node.id);
+    if (!found) {
+      found = callGraph.steps(callGraphIdOf(node.id)).map((step) => ({ ...step, key: step.id, parentKey: step.parent }));
+      stepSources.set(node.id, found);
+    }
+    return found;
+  };
+  const manifestOfNode = (node: GraphNode): ResourceManifest | undefined =>
+    node.root ? options.root : (writtenInline.get(node.id)?.manifest ?? manifestById.get(node.id));
 
   for (const node of nodes) {
     const manifest = node.root ? options.root : manifestById.get(node.id);
@@ -1096,20 +1266,34 @@ export function buildModuleGraph(
     const schema = kindSchemaOf(deps, definition);
     // The root's rows are its BOOT LIST and nothing else. `targets` carries the
     // step grammar, so the call graph mints a step node for every entry that is
-    // not a bare `!ref` — and `targetRows` already renders every shape an entry
-    // takes, so collecting both listed an inline target twice.
-    node.rows = node.root
-      ? isApplicationRoot(manifest)
-        ? targetRows(node, manifest, rowIdByPath)
-        : exportRows(node, manifest, rowIdByPath)
-      : [
-          ...stepRows(node, callGraph, callGraphIdOf(node.id), rowIdByPath),
-          ...entryRows(node, manifest, schema, rowIdByPath, () => refSitePathsOf(node.id, manifest)),
-        ];
-    if (!node.root) node.rowArrays = declaredRowArrays(schema);
+    // not a bare `!ref` — and `listRows` already renders every shape an entry
+    // takes, so collecting both listed an inline target twice. A step list's
+    // bare references, which the call graph skips, are read by `listRows` too.
+    if (node.root) {
+      node.rows = rootDispatch
+        ? [dispatchRow(node, manifest, rootDispatch, rowIdByPath)]
+        : isApplicationRoot(manifest)
+          ? listRows(node, manifest, "targets", "target", schema, rowIdByPath)
+          : exportRows(node, manifest, rowIdByPath);
+      continue;
+    }
+    node.rowArrays = declaredRowArrays(schema);
+    const minter = new IdMinter();
+    node.rows = [
+      ...withReferenceRows(
+        stepRows(node, stepsOfNode(node), rowIdByPath, minter),
+        node.rowArrays
+          .filter((array) => array.kind === "step")
+          .flatMap((array) =>
+            listRows(node, manifest, array.field, "step", schema, rowIdByPath, minter, isWrittenReference),
+          ),
+      ),
+      ...entryRows(node, manifest, schema, rowIdByPath, () => refSitePathsOf(node.id, manifest)),
+    ];
   }
 
   // --- ports and edges -------------------------------------------------------
+  const entryForms = new WeakMap<Record<string, any>, ItemForm[]>();
   for (const node of nodes) {
     const manifest = node.root ? options.root : manifestById.get(node.id);
     if (!manifest) continue;
@@ -1120,24 +1304,118 @@ export function buildModuleGraph(
     // would otherwise be row-owned only once it had a mount in it, so a fresh
     // server showed both a port and an add control for the same list.
     const rowArrays = new Set(node.rowArrays.map((a) => a.field));
-    node.ports = buildPorts(manifest, deps, rowArrays);
+    // A dispatch root's one slot is its row; the boot root's kind has no other.
+    const schema = kindSchemaOf(deps, deps.definition(node.kind, node.module));
+    node.ports = node.root && rootDispatch ? [] : buildPorts(manifest, deps, rowArrays, schema, stepsOfNode(node));
+    stateEntrySites(node, manifest, deps, schema, entryForms, stepsOfNode(node));
+    if (node.root && options.templateRoot) {
+      // Template expansion extracts a declaration written as a boot target.
+      for (const port of node.ports) if (port.slot === "targets[]") port.acceptsInline = true;
+    }
     const throws = deps.throwsOf?.(manifest);
     if (throws && (throws.codes.length > 0 || throws.unbounded)) node.throws = throws;
-    // A declaration written at a dispatch site hangs under the row that
-    // declares it — see `inlineRows`. After the ports, because a route's
-    // `handler:` is a port slot and its occupancy is what names the site; and
-    // woven rather than appended, so the body stays pre-order, which every
-    // consumer of `parent` relies on.
-    node.rows = weaveInlineRows(
-      node,
-      manifest,
-      callGraph,
-      callGraphIdOf(node.id),
-      deps,
-      rowIdByPath,
-      inlineEdgeSeeds,
-      options.forwardsOf !== undefined && node.ownership !== "enclosing",
-    );
+  }
+
+  // A declaration the loader already extracted (`xTeloOrigin`) is docked at the
+  // site it is written, as one read in place is: its owner's slot holds it.
+  for (const node of nodes) {
+    const owner = node.ownership === "inline" ? node.owner : undefined;
+    const manifest = owner ? manifestById.get(node.id) : undefined;
+    const origin = manifest && originOf(manifest);
+    if (!owner || !origin) continue;
+    const keys = origin.keysFromParent ?? parseConcretePath(origin.pathFromParent);
+    if (!keys) throw new Error(`'${origin.pathFromParent}' is not a concrete path`);
+    const site = concretePathOf(keys);
+    inlineNodeAt.set(`${owner}\0${site}`, node.id);
+    const slot = byId.get(owner)?.ports.flatMap((port) => port.slots).find((s) => s.path === site);
+    if (!slot) continue;
+    delete slot.target;
+    slot.inline = true;
+    slot.targetNode = node.id;
+  }
+
+  // --- declarations written inline at a site ---------------------------------
+  // Each is a node of its own, owned by its immediate holder and docked on the
+  // row or port slot it is written at. After the ports, because a route's
+  // `handler:` is a port slot and its occupancy is what names the site. An
+  // enclosing resource's references resolve in the module's scope, not the
+  // body's, so nothing written in one is drawn.
+  const forwarding = options.forwardsOf !== undefined;
+  const declareInline = (holder: GraphNode, holderManifest: ResourceManifest, box: GraphNode, prefix: string): void => {
+    const sites = inlineSitesOf(holder, holderManifest, stepsOfNode(holder), deps, rowIdByPath);
+    const minter = new IdMinter();
+    for (const site of sites) {
+      const value = site.value;
+      const kind = value.kind as string;
+      const at = joinPath(prefix, site.path);
+      const written = (value.metadata as { name?: unknown } | undefined)?.name;
+      const id = site.row
+        ? inlineIdUnderRow(site.row, site.path)
+        : site.port!.array
+          ? minter.mint(`${holder.id}#inline:${site.port!.slot}/${typeof written === "string" ? written : arrayIndexKey(site.path)}`)
+          : `${holder.id}#inline:${site.path}`;
+      const view = inlineDeclarationView(value, holder.module);
+      const definition = deps.definition(kind, holder.module);
+      const schema = kindSchemaOf(deps, definition);
+      const node = add({
+        id,
+        kind,
+        name: typeof written === "string" ? written : "",
+        ownership: "inline",
+        owner: holder.id,
+        ownerSite: site.path,
+        ports: [],
+        rows: [],
+        rowArrays: declaredRowArrays(schema),
+      });
+      const capability = definition && (deps.effectiveKind?.(definition) ?? definition).capability;
+      if (capability) node.capability = capability as string;
+      const canonical = canonicalKindOf(definition);
+      if (canonical && canonical !== kind) node.canonicalKind = canonical;
+      if (!definition) node.unknownKind = true;
+      if (holder.module) node.module = holder.module;
+      if (holder.external) node.external = true;
+      if (holder.alias) node.alias = holder.alias;
+      writtenInline.set(id, { manifest: view, box: box.id, path: at });
+      inlineNodeAt.set(`${holder.id}\0${site.path}`, id);
+      const boxSites = inlineSitesByBox.get(box.id) ?? [];
+      boxSites.push({ path: at, node: id });
+      inlineSitesByBox.set(box.id, boxSites);
+      regions.push({ id: `${holder.id}#inline:${site.path}`, kind: "inline", owner: holder.id, site: site.path, members: [id] });
+      const slot = holder.ports.flatMap((port) => port.slots).find((s) => s.path === site.path);
+      if (slot) slot.targetNode = id;
+
+      const declared = deps.declarationSteps(view);
+      stepSources.set(id, declared.steps.map((step) => ({ ...step, key: step.path, parentKey: step.parent })));
+      const rowMinter = new IdMinter();
+      node.rows = [
+        ...withReferenceRows(
+          stepRows(node, stepsOfNode(node), rowIdByPath, rowMinter),
+          node.rowArrays
+            .filter((array) => array.kind === "step")
+            .flatMap((array) => listRows(node, view, array.field, "step", schema, rowIdByPath, rowMinter, isWrittenReference)),
+        ),
+        ...entryRows(node, view, schema, rowIdByPath, () => new Set(deps.refSites(view).map((s) => s.path))),
+      ];
+      node.ports = buildPorts(view, deps, new Set(node.rowArrays.map((a) => a.field)), schema, stepsOfNode(node));
+      stateEntrySites(node, view, deps, schema, entryForms, stepsOfNode(node));
+      const throws = deps.throwsOf?.(view);
+      if (throws && (throws.codes.length > 0 || throws.unbounded)) node.throws = throws;
+      inlineEdgeSeeds.push(
+        ...inlineReferences(node, view, stepsOfNode(node), declared.places, deps, forwarding).map((seed) => ({
+          ...seed,
+          box: box.id,
+          at: joinPath(at, seed.path),
+          ...rowOf(node, seed.path, rowIdByPath),
+        })),
+      );
+      declareInline(node, view, box, at);
+    }
+  };
+  for (const node of [...nodes]) {
+    if (node.ownership === "enclosing") continue;
+    const manifest = manifestOfNode(node);
+    if (manifest) declareInline(node, manifest, node, "");
   }
 
   // Alias-qualified names, so a reference across an import boundary resolves.
@@ -1149,7 +1427,8 @@ export function buildModuleGraph(
 
   const byQualifiedName = new Map<string, string>();
   for (const node of nodes) {
-    if (!node.module) continue;
+    // A declaration written inline at a site has no name a reference reaches.
+    if (!node.module || writtenInline.has(node.id)) continue;
     for (const alias of deps.aliasesForModule(node.module)) {
       const key = `${alias}.${node.name}`;
       if (!byQualifiedName.has(key)) byQualifiedName.set(key, node.id);
@@ -1195,6 +1474,8 @@ export function buildModuleGraph(
       projectedId,
     );
     if (!projected) continue;
+    // A dispatch root's one edge is its slot's, minted below as no boot target.
+    if (root && rootDispatch && projected.from === root.id) continue;
     if (edge.moduleCall) {
       // A module call sits in an expression, not at a slot: it leaves from no
       // port, like a data edge, and the resource holds the function it calls —
@@ -1243,7 +1524,7 @@ export function buildModuleGraph(
       ? { holder: addressOfNode(node.owner), field: node.ownerSite ?? "" }
       : undefined;
   const names = new ScopedNameResolver(
-    nodes.filter((node) => !node.root),
+    nodes.filter((node) => !node.root && !writtenInline.has(node.id)),
     { nameOf: (node) => node.name, moduleOf: (node) => node.module, scopeOf: declaringSite },
   );
   const scopesOf = (id: string): { field: string; regions: readonly (readonly string[])[] }[] =>
@@ -1305,30 +1586,30 @@ export function buildModuleGraph(
   // in the file — and against the same name index every other edge uses, so a
   // hold reached through an inline declaration counts exactly as one written at
   // a named resource's own slot.
+  // A name is read where it is written in the box, so a scope of the box holds
+  // for a declaration written inside one.
   const coReferrerCalls: { edge: GraphEdge; call: CoReferrerCall }[] = [];
-  for (const [from, list] of inlineEdgeSeeds) {
-    const fromNode = byId.get(from);
-    for (const seed of list) {
-      const to = seed.forward
-        ? forwardTarget(seed.forward)
-        : (resolveName(seed.toName, fromNode, seed.path) ?? byQualifiedName.get(seed.toName));
-      const edge: GraphEdge = {
-        id: `${from}\0${seed.path}`,
-        from,
-        toName: seed.toName,
-        class: edgeClassOf(seed.uses),
-        use: seed.uses,
-        slot: seed.slot,
-        path: seed.path,
-        row: seed.rowId,
-      };
-      if (to) edge.to = to;
-      edges.push(edge);
-      if (to && seed.callsCoReferrers) coReferrerCalls.push({ edge, call: seed.callsCoReferrers });
-    }
+  for (const seed of inlineEdgeSeeds) {
+    const to = seed.forward
+      ? forwardTarget(seed.forward)
+      : (resolveName(seed.toName, byId.get(seed.box), seed.at) ?? byQualifiedName.get(seed.toName));
+    const edge: GraphEdge = {
+      id: `${seed.from}\0${seed.slot}\0${seed.path}`,
+      from: seed.from,
+      toName: seed.toName,
+      class: edgeClassOf(seed.uses),
+      use: seed.uses,
+      slot: seed.slot,
+      path: seed.path,
+      ...(seed.row ? { row: seed.row } : {}),
+      ...(seed.inputs !== undefined ? { inputs: seed.inputs } : {}),
+    };
+    if (to) edge.to = to;
+    edges.push(edge);
+    if (to && seed.callsCoReferrers) coReferrerCalls.push({ edge, call: seed.callsCoReferrers });
   }
 
-  // An inline declaration is a row, never a call-graph node, so the calls its
+  // An inline declaration is no call-graph node, so the calls its
   // `callsCoReferrers` slot makes are read here, over the boxes drawn, by the
   // definition the call graph's own edges come from.
   if (coReferrerCalls.length > 0) edges.push(...inlineCoReferrerEdges(coReferrerCalls, nodes, edges, deps));
@@ -1375,6 +1656,7 @@ export function buildModuleGraph(
         rowIdByPath,
         rowsByOwner,
         moduleCallNamesOf(moduleCallNames, manifest),
+        (path) => innermostInlineSite(inlineSitesByBox.get(node.id), path)?.node ?? "",
       ),
     );
   }
@@ -1398,6 +1680,16 @@ export function buildModuleGraph(
     );
   }
 
+  if (root && rootDispatch) {
+    const edge = dispatchEdge(
+      root,
+      options.root!,
+      rootDispatch,
+      (name) => names.resolve(name, root.module)?.id ?? byQualifiedName.get(name),
+    );
+    if (edge) edges.push(edge);
+  }
+
   // Where each row's call is WRITTEN, and what may fill it — see
   // `GraphRow.dispatch`. Three shapes, because the grammar has three: a step's
   // slot is declared on its item schema and reachable only through the step
@@ -1405,21 +1697,29 @@ export function buildModuleGraph(
   // IS its own slot. All three are stated even when nothing fills them, since
   // an empty site is exactly the one an editor has something to offer at.
   for (const node of nodes) {
+    const manifest = manifestOfNode(node);
+    // Template expansion extracts a declaration a boot target writes.
+    const stepsAccept =
+      !!manifest && (node.root && options.templateRoot ? true : deps.stepTargetsAcceptInline(manifest));
     const stepSlots = new Map<string, GraphRow["dispatch"]>();
-    const stepSites = new Map<string, { path: string; refs: string[] }[]>();
-    for (const step of callGraph.steps(callGraphIdOf(node.id))) {
-      const first = step.refSlots?.[0];
+    const stepSites = new Map<string, GraphDispatchSite[]>();
+    for (const step of stepsOfNode(node)) {
+      // A slot declared by another branch of the step grammar is no site of this one.
+      const own = step.variant === undefined ? undefined : new Set(step.variant.split("+"));
+      const slots = own ? step.refSlots?.filter((slot) => own.has(slot.key)) : step.refSlots;
+      const first = slots?.[0];
       if (first) {
         stepSlots.set(step.path, {
           path: first.path,
           refs: first.kinds,
-          ...(first.inline ? { inline: true } : {}),
+          ...(first.inline || inlineNodeAt.has(`${node.id}\0${first.path}`) ? { inline: true } : {}),
+          acceptsInline: stepsAccept,
         });
       }
-      if (step.refSlots?.length) {
+      if (slots?.length) {
         stepSites.set(
           step.path,
-          step.refSlots.map((slot) => ({ path: slot.path, refs: slot.kinds })),
+          slots.map((slot) => ({ path: slot.path, refs: slot.kinds, acceptsInline: stepsAccept })),
         );
       }
     }
@@ -1433,10 +1733,11 @@ export function buildModuleGraph(
         const slot = stepSlots.get(row.path);
         if (slot) {
           row.dispatch = withAlternatives(slot, stepSites.get(row.path) ?? []);
+          continue;
         }
-        continue;
       }
-      if (row.kind === "target") {
+      // A bare reference in a step list is no step: its site is the list's own.
+      if (row.kind === "target" || (row.kind === "step" && !row.parent)) {
         const port = node.ports.find((p) => p.slot === `${row.array}[]`);
         if (port) {
           row.dispatch = withAlternatives(
@@ -1444,6 +1745,7 @@ export function buildModuleGraph(
               path: row.path,
               refs: port.refs,
               ...(inlineAt.has(row.path) ? { inline: true } : {}),
+              acceptsInline: port.acceptsInline,
             },
             // A boot target IS a step, and the step walk is what sees the sites
             // the entry's own grammar declares — the bare reference the port
@@ -1458,14 +1760,35 @@ export function buildModuleGraph(
       // written: the port's own slots list only the routes that have one.
       const port = rowOwnedPorts.find((p) => containerArrayOf(p.slot) === row.array);
       if (port) {
-        const path = `${row.path}.${port.slot.slice(port.slot.indexOf("[].") + 3)}`;
+        const path = `${row.path}${port.slot.slice(port.slot.indexOf("[]") + 2)}`;
         row.dispatch = {
           path,
           refs: port.refs,
           ...(inlineAt.has(path) ? { inline: true } : {}),
+          acceptsInline: port.acceptsInline,
         };
       }
     }
+    // A row holding a declaration at its dispatch site is docked by it.
+    for (const row of node.rows) {
+      if (!row.dispatch?.inline) continue;
+      const declared = inlineNodeAt.get(`${node.id}\0${row.dispatch.path}`);
+      if (declared) row.targetNode = declared;
+    }
+  }
+
+  // An edge a box's own walks found inside a declaration written inline in it
+  // — a CEL read, a module call — leaves from that declaration's node.
+  for (const edge of edges) {
+    const site = innermostInlineSite(inlineSitesByBox.get(edge.from), edge.path);
+    if (!site) continue;
+    const path = concretePathBelow(edge.path, site.path)!;
+    edge.id = `${site.node}${edge.id.slice(edge.from.length).replace(`\0${edge.path}`, `\0${path}`)}`;
+    edge.from = site.node;
+    edge.path = path;
+    const row = rowIdByPath.get(`${site.node}\0${path}`) ?? rowAt(rowsByOwner, site.node, path);
+    if (row) edge.row = row;
+    else delete edge.row;
   }
 
   // An enclosing resource is drawn for the references reaching it. Its own were
@@ -1486,7 +1809,8 @@ export function buildModuleGraph(
     const row = edge.row ? rowById.get(edge.row) : undefined;
     if (!row) continue;
     if (edge.to && row.targetNode === undefined) row.targetNode = edge.to;
-    if (row.target === undefined) row.target = edge.toName;
+    // A declaration docked at the row is no reference it names.
+    if (row.target === undefined && !row.dispatch?.inline) row.target = edge.toName;
     if (edge.inputs !== undefined && row.inputs === undefined) {
       // The pointer is relative to the object ENCLOSING the slot, which for a
       // step or an entry is the row itself.
@@ -1586,43 +1910,52 @@ function projectResource(
   return node;
 }
 
-/** Step rows, from the call graph's step nodes. Depth and parent come from the
- *  nesting the call graph already recorded; identity is re-anchored on names. */
+/** A step a row is minted from: the call graph's step node of a box, or a step
+ *  fact of an inline declaration's own walk. `key` / `parentKey` are what
+ *  nesting is recorded by. */
+type StepSource = Pick<
+  StepFact,
+  "path" | "array" | "index" | "step" | "name" | "emitted" | "variant" | "variantLabel" | "predicate" | "predicateField" | "refSlots" | "branches"
+> & { key: string; parentKey?: string };
+
+/** Step rows. Depth and parent come from the nesting the step walk recorded;
+ *  identity is re-anchored on names. */
 function stepRows(
   node: GraphNode,
-  callGraph: CallGraph,
-  callGraphId: string,
+  steps: readonly StepSource[],
   rowIdByPath: Map<string, string>,
+  minter: IdMinter,
 ): GraphRow[] {
-  const steps = callGraph.steps(callGraphId);
   if (steps.length === 0) return [];
-  const minter = new IdMinter();
-  const idByStepPath = new Map<string, string>();
+  const idByStep = new Map<string, string>();
+  const depthByStep = new Map<string, number>();
   const rows: GraphRow[] = [];
 
   for (const step of steps) {
-    const parentId = step.parent ? idByStepPath.get(step.parent) : undefined;
+    const parentId = step.parentKey !== undefined ? idByStep.get(step.parentKey) : undefined;
+    const depth = step.parentKey !== undefined ? (depthByStep.get(step.parentKey) ?? 0) + 1 : 0;
     const anchor = parentId ? `${parentId}/` : `${node.id}#step:`;
     const key = step.name ?? step.emitted ?? `@${contentKey(step.step)}`;
     const id = minter.mint(`${anchor}${key}`);
-    idByStepPath.set(step.id, id);
+    idByStep.set(step.key, id);
+    depthByStep.set(step.key, depth);
     rowIdByPath.set(`${node.id}\0${step.path}`, id);
 
-    const row: GraphRow = {
+    rows.push({
       id,
       kind: "step",
       path: step.path,
       array: step.array,
       index: step.index,
-      depth: depthOf(step, callGraph, callGraphId),
+      depth,
       ...(step.name !== undefined ? { name: step.name } : {}),
       ...(step.emitted !== undefined ? { emitted: step.emitted } : {}),
       ...(step.variant !== undefined ? { variant: step.variant } : {}),
       ...(step.variantLabel !== undefined ? { variantLabel: step.variantLabel } : {}),
       ...(step.predicate !== undefined ? { predicate: step.predicate, predicateField: step.predicateField } : {}),
+      ...(step.branches ? { branches: step.branches.map((b) => ({ ...b })) } : {}),
       ...(parentId ? { parent: parentId } : {}),
-    };
-    rows.push(row);
+    });
   }
   return rows;
 }
@@ -1638,11 +1971,11 @@ function stepRows(
  */
 function withAlternatives(
   primary: NonNullable<GraphRow["dispatch"]>,
-  sites: readonly { path: string; refs: string[] }[],
+  sites: readonly GraphDispatchSite[],
 ): NonNullable<GraphRow["dispatch"]> {
   const key = (refs: readonly string[]) => [...refs].sort().join("\u0000");
   const seen = new Set([key(primary.refs)]);
-  const alternatives: { path: string; refs: string[] }[] = [];
+  const alternatives: GraphDispatchSite[] = [];
   for (const site of sites) {
     if (site.path === primary.path || seen.has(key(site.refs))) continue;
     seen.add(key(site.refs));
@@ -1651,216 +1984,196 @@ function withAlternatives(
   return alternatives.length > 0 ? { ...primary, alternatives } : primary;
 }
 
-/**
- * The rows and edges a DECLARATION written at a dispatch site contributes.
- *
- * `invoke: { kind: Acme.Command, connection: !ref chatDb }` is a resource the
- * manifest genuinely declares, and until now the graph could see none of it: no
- * node, no edge, and a step row identical to one that dispatches nothing. The
- * hold was invisible too, so a connection reached only from inside inline
- * declarations was reported as referenced by nothing.
- *
- * What is emitted is one row for the declaration — named by its kind, addressed
- * at the site, so it can be opened and edited where it was written — and one row
- * per reference it fills, each carrying a real edge. That is what puts the hold
- * back on the graph, and it is why these are rows rather than a label: a
- * reference needs somewhere for its line to leave from.
- *
- * Recursive, because a declaration may hold another; bounded by the manifest,
- * which cannot contain itself.
- */
-function inlineRows(
-  node: GraphNode,
-  site: { path: string; value: Record<string, unknown> },
-  host: { rowId: string; array: string; depth: number; slot: string },
-  deps: ModuleGraphDeps,
-  rowIdByPath: Map<string, string>,
-  out: { rows: GraphRow[]; edges: InlineEdgeSeed[] },
-  forwarding: boolean,
-): void {
-  const kind = site.value.kind as string;
-  const declared = deps.definition(kind, node.module);
-  const id = `${host.rowId}/${lastPathSegment(site.path)}`;
-  const row: GraphRow = {
-    id,
-    kind: "inline",
-    path: site.path,
-    array: host.array,
-    index: 0,
-    depth: host.depth + 1,
-    parent: host.rowId,
-    declares: kind,
-    ...(declared ? {} : { unknownKind: true }),
-  };
-  out.rows.push(row);
-  rowIdByPath.set(`${node.id}\0${site.path}`, id);
-
-  // The declaration's own reference slots and sites, read through its kind's
-  // reach — the same one a named resource's ports come from, so an inline
-  // declaration and an extracted one describe themselves identically.
-  const asManifest = { ...site.value, metadata: { name: id } } as unknown as ResourceManifest;
-  const declarationSites = deps.refSites(asManifest);
-  const declarationPositions = forwarding ? deps.refPositions(asManifest) : [];
-  for (const field of deps.refFields(asManifest)) {
-    const reference = (entryPath: string, target: string, forward?: string[]): void => {
-      const path = `${site.path}.${entryPath}`;
-      const refId = `${id}/${lastPathSegment(entryPath)}`;
-      out.rows.push({
-        id: refId,
-        kind: "reference",
-        name: lastPathSegment(field.path),
-        path,
-        array: host.array,
-        index: 0,
-        depth: row.depth + 1,
-        parent: id,
-        target,
-      });
-      rowIdByPath.set(`${node.id}\0${path}`, refId);
-      out.edges.push({
-        rowId: refId,
-        toName: target,
-        // The slot the OWNER declares, so the branch this edge leaves is the
-        // host's own property — what decides whether it is drawn at all.
-        slot: `${host.slot}.${field.path}`,
-        path,
-        // The DECLARED kind's own slot, exactly as a port's is — `use` is a
-        // property of the slot, and the slot belongs to the kind written here
-        // rather than to the resource hosting it.
-        uses: field.uses,
-        ...(forward ? { forward } : {}),
-        ...(field.callsCoReferrers && !forward ? { callsCoReferrers: field.callsCoReferrers } : {}),
-      });
-    };
-    for (const entry of sitesOf(declarationSites, field.path)) {
-      if (isInlineDeclaration(entry.value)) {
-        inlineRows(
-          node,
-          { path: `${site.path}.${entry.path}`, value: entry.value as Record<string, unknown> },
-          { rowId: id, array: host.array, depth: row.depth, slot: `${host.slot}.${field.path}` },
-          deps,
-          rowIdByPath,
-          out,
-          forwarding,
-        );
-        continue;
-      }
-      const target = refName(entry.value);
-      if (target !== undefined) reference(entry.path, target);
-    }
-    if (!forwarding) continue;
-    for (const forward of forwardsAt(declarationPositions, field.path)) {
-      reference(forward.path, `self.${forward.self.join(".")}`, forward.self);
-    }
-  }
+/** A declaration written inline at a site, as the graph read it. */
+interface WrittenInline {
+  manifest: ResourceManifest;
+  /** The box it is written in, at any depth. */
+  box: string;
+  /** Its concrete path in that box. */
+  path: string;
 }
 
 /**
- * The body with each declaration's rows woven in beneath the row that declares
- * it, keeping the whole list pre-order.
- *
- * Pre-order is not a nicety: every consumer of `parent` — the tree's visibility
- * walk, the geometry, the renderer — settles a parent's verdict before it asks
- * about a child, and appending these at the end would silently break all three.
- *
- * Sites come from two places and neither is optional. A STEP's dispatch slot is
- * recorded by the call graph, which is the only walk that reaches a step's item
- * schema; every other slot — a route's `handler:`, a `mounts[].mount` — is an
- * ordinary field-map entry and is found here.
+ * The declaration an `inline` node stands for, read as a resource of the
+ * module its holder is written in. A name written on it is not carried: it is
+ * no address the declaration is reached by until extraction.
  */
-function weaveInlineRows(
-  node: GraphNode,
+export function inlineDeclarationView(value: Record<string, unknown>, module: string | undefined): ResourceManifest {
+  const { name: _written, ...metadata } = (value.metadata ?? {}) as Record<string, unknown>;
+  return { ...value, metadata: { ...metadata, ...(module ? { module } : {}) } } as unknown as ResourceManifest;
+}
+
+/** One declaration written at a site of a holder, and what hosts it there: the
+ *  row the site sits in, else the port it occupies. */
+interface InlineSite {
+  path: string;
+  value: Record<string, unknown>;
+  row?: GraphRow;
+  port?: GraphPort;
+}
+
+/**
+ * Every declaration written directly at a site of `holder`, keyed by concrete
+ * path — a step's `invoke:` is both a step dispatch slot and a row-owned port
+ * slot, so the two walks overlap.
+ *
+ * A STEP's dispatch slot is recorded by the step walk, the only one reaching a
+ * step's item schema; every other slot — a route's `handler:`, a
+ * `mounts[].mount`, a plain `handler:` — is a port slot.
+ */
+function inlineSitesOf(
+  holder: GraphNode,
   manifest: ResourceManifest,
-  callGraph: CallGraph,
-  callGraphId: string,
+  steps: readonly StepSource[],
   deps: ModuleGraphDeps,
-  rowIdByPath: Map<string, string>,
-  seeds: Map<string, InlineEdgeSeed[]>,
-  forwarding: boolean,
-): GraphRow[] {
-  /**
-   * Sites keyed by their concrete path, because the two walks OVERLAP: a step's
-   * `invoke:` is both a step dispatch slot and a row-owned port slot, so
-   * collecting them into a list emitted every declaration under a step twice —
-   * two rows sharing one id, and two copies of every edge inside it.
-   */
-  // This node's rows as they stand before any declaration is woven in — which
-  // is what a site can be hosted BY. Scoped to the node rather than scanning
-  // every row in the module, and taken once because the weave only ADDS rows
-  // below the ones a site could already have named.
-  const ownRows = rowsByOwnerOf(rowIdByPath).get(node.id) ?? [];
-
-  const sites = new Map<string, { rowId: string; path: string; value: Record<string, unknown>; slot: string }>();
-  const record = (rowId: string, path: string, value: unknown, slot: string): void => {
-    if (!rowId || sites.has(path) || !isInlineDeclaration(value)) return;
-    sites.set(path, { rowId, path, value: value as Record<string, unknown>, slot });
-  };
-
-  for (const step of callGraph.steps(callGraphId)) {
-    for (const site of (step.refSlots ?? []).filter((slot) => slot.inline)) {
-      const rowId = rowIdByPath.get(`${node.id}\0${step.path}`);
-      if (!rowId) continue;
-      record(rowId, site.path, step.step[site.key], `${step.array}[].${site.key}`);
+  rowIdByPath: ReadonlyMap<string, string>,
+): InlineSite[] {
+  const rowById = new Map(holder.rows.map((row) => [row.id, row] as const));
+  const ownRows = new Map([[holder.id, holder.rows]]);
+  const sites = new Map<string, InlineSite>();
+  for (const step of steps) {
+    for (const slot of step.refSlots ?? []) {
+      const value = step.step[slot.key];
+      if (!slot.inline || sites.has(slot.path) || !isInlineDeclaration(value)) continue;
+      const row = rowById.get(rowIdByPath.get(`${holder.id}\0${step.path}`) ?? "");
+      if (row) sites.set(slot.path, { path: slot.path, value: value as Record<string, unknown>, row });
     }
   }
-
-  let manifestSites: RefSite[] | undefined;
-  for (const port of node.ports) {
+  let filled: RefSite[] | undefined;
+  for (const port of holder.ports) {
     if (!port.slots.some((slot) => slot.inline)) continue;
-    for (const entry of sitesOf((manifestSites ??= deps.refSites(manifest)), port.slot)) {
-      // A site on a slot no row owns — a plain `connection:` on a resource — is
-      // left to the port, which already draws it. Only a ROW can host a subtree.
-      const rowId =
-        rowIdByPath.get(`${node.id}\0${entry.path}`) ??
-        rowAt(new Map([[node.id, ownRows]]), node.id, entry.path);
-      if (!rowId) continue;
-      record(rowId, entry.path, entry.value, port.slot);
+    for (const entry of sitesOf((filled ??= deps.refSites(manifest)), port.slot)) {
+      if (sites.has(entry.path) || !isInlineDeclaration(entry.value)) continue;
+      const row = rowById.get(rowIdByPath.get(`${holder.id}\0${entry.path}`) ?? rowAt(ownRows, holder.id, entry.path) ?? "");
+      sites.set(entry.path, { path: entry.path, value: entry.value as Record<string, unknown>, ...(row ? { row } : { port }) });
     }
   }
-
-  if (sites.size === 0) return node.rows;
-
-  const byRow = new Map<string, typeof sites extends Map<string, infer V> ? V[] : never>();
-  for (const site of sites.values()) {
-    byRow.set(site.rowId, [...(byRow.get(site.rowId) ?? []), site]);
-  }
-
-
-
-  const out: GraphRow[] = [];
-  for (const row of node.rows) {
-    out.push(row);
-    for (const site of byRow.get(row.id) ?? []) {
-      const collected = { rows: [] as GraphRow[], edges: [] as InlineEdgeSeed[] };
-      inlineRows(
-        node,
-        { path: site.path, value: site.value },
-        { rowId: row.id, array: row.array, depth: row.depth, slot: site.slot },
-        deps,
-        rowIdByPath,
-        collected,
-        forwarding,
-      );
-      out.push(...collected.rows);
-      if (collected.edges.length > 0) {
-        seeds.set(node.id, [...(seeds.get(node.id) ?? []), ...collected.edges]);
-      }
-    }
-  }
-  return out;
+  return [...sites.values()];
 }
 
-/** A reference found inside a declaration, before its target is resolved. */
+/** An inline node's id under the row hosting it: the row's id plus the site's
+ *  key within the row, or `#inline` when the row's own value is the
+ *  declaration (a template body's boot target). */
+function inlineIdUnderRow(row: GraphRow, path: string): string {
+  const key = path === row.path ? "" : path.slice(row.path.length).replace(/^\./, "");
+  return key ? `${row.id}/${key}` : `${row.id}#inline`;
+}
+
+/** An unnamed declaration's key at an array slot: its index, outermost first.
+ *  Not its content, which changes while the declaration is edited. */
+function arrayIndexKey(path: string): string {
+  return [...path.matchAll(/\[(\d+)\]/g)].map((m) => m[1]).join(".");
+}
+
+function joinPath(prefix: string, path: string): string {
+  return joinConcretePath(prefix, path);
+}
+
+/** The deepest inline declaration of a box holding `path`. */
+function innermostInlineSite(
+  sites: readonly { path: string; node: string }[] | undefined,
+  path: string,
+): { path: string; node: string } | undefined {
+  let best: { path: string; node: string } | undefined;
+  for (const site of sites ?? []) {
+    if (path !== site.path && concretePathBelow(path, site.path) !== undefined && (!best || site.path.length > best.path.length)) best = site;
+  }
+  return best;
+}
+
+/** The row of `node` a site at `path` sits in. */
+function rowOf(node: GraphNode, path: string, rowIdByPath: ReadonlyMap<string, string>): { row?: string } {
+  const row = rowIdByPath.get(`${node.id}\0${path}`) ?? rowAt(new Map([[node.id, node.rows]]), node.id, path);
+  return row ? { row } : {};
+}
+
+/** A reference written inside an inline declaration, before its target is
+ *  resolved. `path` is the declaration's own; `at` the same site in `box`. */
 interface InlineEdgeSeed {
-  rowId: string;
+  from: string;
+  box: string;
+  at: string;
+  row?: string;
   toName: string;
   slot: string;
   path: string;
   uses: RefUse[];
+  inputs?: string;
   /** The `self` path a forward at this site reads, instead of a name. */
   forward?: string[];
   /** The declared kind's slot declares `callsCoReferrers`. */
   callsCoReferrers?: CoReferrerCall;
+}
+
+/**
+ * The references a declaration written inline writes itself: at its own slots
+ * (read through its kind's reach, as a named resource's ports are) and at its
+ * steps' slots, plus each `self.<path>` forward in a template body. A
+ * declaration written inside it is a node of its own and is not read here.
+ */
+function inlineReferences(
+  node: GraphNode,
+  view: ResourceManifest,
+  steps: readonly StepSource[],
+  places: readonly StepPlace[],
+  deps: ModuleGraphDeps,
+  forwarding: boolean,
+): Omit<InlineEdgeSeed, "box" | "at" | "row">[] {
+  const out: Omit<InlineEdgeSeed, "box" | "at" | "row">[] = [];
+  const sites = deps.refSites(view);
+  const positions = forwarding ? deps.refPositions(view) : [];
+  for (const field of deps.refFields(view)) {
+    for (const entry of sitesOf(sites, field.path)) {
+      if (isInlineDeclaration(entry.value)) continue;
+      const target = refName(entry.value);
+      if (target === undefined) continue;
+      out.push({
+        from: node.id,
+        toName: target,
+        slot: field.path,
+        path: entry.path,
+        uses: field.uses,
+        ...(field.callsCoReferrers ? { callsCoReferrers: field.callsCoReferrers } : {}),
+      });
+    }
+    for (const forward of forwardsAt(positions, field.path)) {
+      out.push({
+        from: node.id,
+        toName: `self.${forward.self.join(".")}`,
+        slot: field.path,
+        path: forward.path,
+        uses: field.uses,
+        forward: forward.self,
+      });
+    }
+  }
+  for (const place of places) {
+    out.push({
+      from: node.id,
+      toName: place.toName,
+      slot: place.slot,
+      path: place.path,
+      uses: place.use,
+      ...(place.inputs !== undefined ? { inputs: place.inputs } : {}),
+      ...(place.callsCoReferrers ? { callsCoReferrers: place.callsCoReferrers } : {}),
+    });
+  }
+  if (!forwarding) return out;
+  for (const step of steps) {
+    for (const slot of step.refSlots ?? []) {
+      const self = selfForwardPath(step.step[slot.key]);
+      if (!self) continue;
+      out.push({
+        from: node.id,
+        toName: `self.${self.join(".")}`,
+        slot: appendConcreteKey(`${appendConcreteKey("", topFieldOf(step.array))}[]`, slot.key),
+        path: slot.path,
+        uses: slot.uses,
+        forward: self,
+      });
+    }
+  }
+  return out;
 }
 
 /** The positions at or above one declared slot holding exactly `self.<path>` —
@@ -1905,7 +2218,7 @@ function forwardSitesOf(
       if (!self || byPath.has(slot.path)) continue;
       // Every step slot of one body shares its field-map path, however deeply
       // the step nests — the call graph's own spelling of it.
-      const fieldPath = `${topFieldOf(step.array)}[].${slot.key}`;
+      const fieldPath = appendConcreteKey(`${appendConcreteKey("", topFieldOf(step.array))}[]`, slot.key);
       byPath.set(slot.path, {
         path: slot.path,
         self,
@@ -1915,24 +2228,6 @@ function forwardSitesOf(
     }
   }
   return [...byPath.values()];
-}
-
-/** `steps[0].invoke.connection` → `connection`; `routes[1]` → `routes`. */
-function lastPathSegment(path: string): string {
-  const last = path.split(".").pop() ?? path;
-  return last.replace(/\[\d+\]$/, "").replace(/\[\]$|\{\}$/, "");
-}
-
-/** Nesting depth of a step: how many step parents stand above it. */
-function depthOf(step: StepGraphNode, callGraph: CallGraph, ownerId: string): number {
-  let depth = 0;
-  let current: StepGraphNode | undefined = step;
-  const byId = new Map(callGraph.steps(ownerId).map((s) => [s.id, s] as const));
-  while (current?.parent) {
-    depth++;
-    current = byId.get(current.parent);
-  }
-  return depth;
 }
 
 /** Entry rows: one per item of an `x-telo-topology-role: entries` array. The
@@ -1951,16 +2246,17 @@ function entryRows(
   for (const spec of entryListSpecsOf(schema)) {
     const value = (manifest as Record<string, unknown>)[spec.field];
     if (!Array.isArray(value)) continue;
+    const list = appendConcreteKey("", spec.field);
     const minter = new IdMinter();
     const repeats = new Map<string, number>();
     value.forEach((item, index) => {
       const entry = (item ?? {}) as Record<string, unknown>;
       const repeat = repeatOf(item);
       if (repeat) {
-        const at = `${spec.field}[${index}]`;
+        const at = `${list}[${index}]`;
         const id = minter.mint(`${node.id}#repeat:${spec.field}/${repeatKey(repeat, repeats)}`);
         rowIdByPath.set(`${node.id}\0${at}`, id);
-        rows.push({ id, kind: "repeat", path: at, array: spec.field, index, depth: 0, repeat });
+        rows.push({ id, kind: "repeat", path: at, array: list, index, depth: 0, repeat });
         return;
       }
       // What IDENTIFIES an entry to a reader is the scalars its matcher holds —
@@ -1968,7 +2264,7 @@ function entryRows(
       // also carries the request schema. Taking the schema would put a row's
       // identity at the mercy of an edit to a property it does not show, so a
       // reader loses their selection by editing something else entirely.
-      const path = `${spec.field}[${index}]`;
+      const path = `${list}[${index}]`;
       const match =
         spec.matchers.length > 0
           ? matchOf(entry, spec.matchers, path, { isReferenceSite: (at) => refSites().has(at) })
@@ -1987,7 +2283,7 @@ function entryRows(
         id,
         kind: "entry",
         path,
-        array: spec.field,
+        array: list,
         index,
         depth: 0,
         ...(Object.keys(match).length > 0 ? { match } : {}),
@@ -2029,7 +2325,7 @@ function matchOf(
   for (const field of matchers) {
     const value = record[field];
     if (value === undefined || value === null) continue;
-    const path = at ? `${at}.${field}` : field;
+    const path = appendConcreteKey(at, field);
     if (Array.isArray(value)) {
       out[field] = value.flatMap((item, index) => {
         const element = matchElementOf(item, `${path}[${index}]`, context);
@@ -2048,7 +2344,7 @@ function matchElementOf(value: unknown, path: string, context: WrittenValueConte
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const out: Record<string, WrittenValue> = {};
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    readMatchLeaves(out, key, child, `${path}.${key}`, context, 2);
+    readMatchLeaves(out, key, child, appendConcreteKey(path, key), context, 2);
   }
   return Object.keys(out).length > 0 ? writtenMap(out) : undefined;
 }
@@ -2071,7 +2367,7 @@ function readMatchLeaves(
   }
   if (level > 2 || typeof value !== "object" || Array.isArray(value)) return;
   for (const [childKey, child] of Object.entries(value as Record<string, unknown>)) {
-    readMatchLeaves(out, childKey, child, `${path}.${childKey}`, context, level + 1);
+    readMatchLeaves(out, childKey, child, appendConcreteKey(path, childKey), context, level + 1);
   }
 }
 
@@ -2112,9 +2408,9 @@ function declaredRowArrays(
   schema: Record<string, any> | undefined,
 ): { field: string; kind: RowKind }[] {
   const out: { field: string; kind: RowKind }[] = [];
-  for (const spec of entryListSpecsOf(schema)) out.push({ field: spec.field, kind: "entry" });
+  for (const spec of entryListSpecsOf(schema)) out.push({ field: appendConcreteKey("", spec.field), kind: "entry" });
   for (const [key, propSchema] of propertySchemas(schema ?? {})) {
-    if (isStepSlot(propSchema)) out.push({ field: key, kind: "step" });
+    if (isStepSlot(propSchema)) out.push({ field: appendConcreteKey("", key), kind: "step" });
   }
   return out;
 }
@@ -2142,6 +2438,9 @@ function isApplicationRoot(manifest: ResourceManifest | undefined): boolean {
  * carry a `target`; an exported KIND lives on the kind plane, which is a
  * separate surface with no box to point at, and selecting it there already
  * rings its instances.
+ *
+ * A browser entry is a row named and identified by its `specifier`, with no
+ * target: it is served to a page, and nothing in the module graph names it.
  */
 function exportRows(
   node: GraphNode,
@@ -2178,51 +2477,179 @@ function exportRows(
       });
     });
   }
+  if (Array.isArray(exports.browser)) {
+    exports.browser.forEach((entry, index) => {
+      const written = (entry as { specifier?: unknown } | null)?.specifier;
+      const specifier = typeof written === "string" && written.trim() !== "" ? written.trim() : undefined;
+      const array = "exports.browser";
+      const path = `${array}[${index}]`;
+      const id = minter.mint(`${node.id}#export:browser/${specifier ?? `@${contentKey(entry)}`}`);
+      rowIdByPath.set(`${node.id}\0${path}`, id);
+      rows.push({
+        id,
+        kind: "export" as const,
+        ...(specifier !== undefined ? { name: specifier } : {}),
+        path,
+        array,
+        index,
+        depth: 0,
+      });
+    });
+  }
   return rows;
 }
 
-/** Boot rows: the root's `targets`, which is an ordered step list — a later
- *  target reads an earlier one's result — so it is rows, not a set. */
-function targetRows(
+/**
+ * The rows of a list of boot entries — the root's `targets`, or a step list
+ * whose items may be bare references (a `Telo.Target`'s): ordered, since a later
+ * entry reads an earlier one's result. What each entry IS comes off the kind's
+ * own branches for the list, read as a step's are (`classifyStep`). `only`
+ * picks the entries to mint, the rest being the call graph's step rows.
+ */
+function listRows(
   node: GraphNode,
   manifest: ResourceManifest,
+  field: string,
+  kind: "target" | "step",
+  schema: Record<string, any> | undefined,
   rowIdByPath: Map<string, string>,
+  minter: IdMinter = new IdMinter(),
+  only?: (entry: unknown) => boolean,
 ): GraphRow[] {
-  const targets = (manifest as Record<string, unknown>).targets;
-  if (!Array.isArray(targets)) return [];
-  const minter = new IdMinter();
+  const entries = navigateConcretePath(manifest as Record<string, any>, field);
+  if (!Array.isArray(entries)) return [];
+  const [listKey, ...below] = parseConcretePath(field) ?? [];
+  const listSchema =
+    schema && below.length === 0 ? propertySchemas(schema).find(([key]) => key === listKey)?.[1] : undefined;
+  const itemSchema = schema ? resolveLocalRef(listSchema?.items as Record<string, any> | undefined, schema) : undefined;
+  const anchor = kind === "target" ? "target" : "step";
   const repeats = new Map<string, number>();
-  return targets.map((entry, index) => {
+  const rows: GraphRow[] = [];
+  entries.forEach((entry, index) => {
+    if (only && !only(entry)) return;
     const record = (entry ?? {}) as Record<string, unknown>;
+    const path = `${field}[${index}]`;
     const repeat = repeatOf(entry);
     if (repeat) {
-      const path = `targets[${index}]`;
-      const id = minter.mint(`${node.id}#repeat:targets/${repeatKey(repeat, repeats)}`);
+      const id = minter.mint(`${node.id}#repeat:${field}/${repeatKey(repeat, repeats)}`);
       rowIdByPath.set(`${node.id}\0${path}`, id);
-      return { id, kind: "repeat" as const, path, array: "targets", index, depth: 0, repeat };
+      rows.push({ id, kind: "repeat" as const, path, array: field, index, depth: 0, repeat });
+      return;
     }
     const target =
       refName(entry) ?? refName(record.ref) ?? refName(record.invoke) ?? undefined;
     const name = typeof record.name === "string" ? record.name : undefined;
     const key = name ?? target ?? `@${contentKey(entry)}`;
-    const path = `targets[${index}]`;
-    const id = minter.mint(`${node.id}#target:${key}`);
+    const id = minter.mint(`${node.id}#${anchor}:${key}`);
     rowIdByPath.set(`${node.id}\0${path}`, id);
-    return {
+    // A bare `!ref` still a sentinel names nothing that resolved; it is read as
+    // the reference it stands for, so a broken target keeps its label.
+    const classified =
+      itemSchema && schema
+        ? classifyStep(
+            isRefSentinel(entry) ? { ...resolvedReference("", target ?? "") } : record,
+            itemSchema,
+            schema,
+          )
+        : {};
+    rows.push({
       id,
-      kind: "target" as const,
+      kind,
       path,
-      array: "targets",
+      array: field,
       index,
       depth: 0,
       ...(name !== undefined ? { name } : {}),
       ...(target !== undefined ? { target } : {}),
-      // A boot target's shapes carry no branch titles, so there is no variant
-      // to report — but a GATED one is the same fact a step's `when:` is, and
-      // a target drawn without its guard says it always runs.
+      ...(classified.variant !== undefined ? { variant: classified.variant } : {}),
+      ...(classified.variantLabel !== undefined ? { variantLabel: classified.variantLabel } : {}),
+      // A GATED target is the same fact a step's `when:` is, and a target drawn
+      // without its guard says it always runs.
       ...(guardOf(record) !== undefined ? { predicate: guardOf(record)!, predicateField: "when" } : {}),
-    };
+    });
   });
+  return rows;
+}
+
+/** An entry written as a bare reference, which the step walk makes no step of. */
+function isWrittenReference(entry: unknown): boolean {
+  return isRefSentinel(entry) || isResolvedReference(entry);
+}
+
+/**
+ * Step rows with the list's bare references woven in at their places: each
+ * before the first top-level row of its list written after it, so the body
+ * stays pre-order.
+ */
+function withReferenceRows(steps: GraphRow[], references: readonly GraphRow[]): GraphRow[] {
+  if (references.length === 0) return steps;
+  const out = [...steps];
+  for (const reference of references) {
+    const at = out.findIndex(
+      (row) => row.array === reference.array && !row.parent && row.index > reference.index,
+    );
+    if (at === -1) out.push(reference);
+    else out.splice(at, 0, reference);
+  }
+  return out;
+}
+
+/** A template body's root, as {@link templateModule} describes it. */
+export interface TemplateRoot {
+  display: { kind: string; name: string };
+  dispatch?: DispatchField;
+}
+
+/** The template dispatch slots a root draws as its one row. */
+type DispatchField = "invoke" | "provide";
+
+/** A dispatch root's one row: the field, and the entry it names. Any entry may
+ *  fill it — the kernel dispatches by the method a target has. */
+function dispatchRow(
+  node: GraphNode,
+  manifest: ResourceManifest,
+  field: DispatchField,
+  rowIdByPath: Map<string, string>,
+): GraphRow {
+  const target = refName((manifest as Record<string, unknown>)[field]);
+  const id = `${node.id}#dispatch:${field}`;
+  rowIdByPath.set(`${node.id}\0${field}`, id);
+  return {
+    id,
+    kind: "reference",
+    name: field,
+    path: field,
+    array: field,
+    index: 0,
+    depth: 0,
+    ...(target !== undefined ? { target } : {}),
+    // A dispatch target is a reference to an entry, never a declaration.
+    dispatch: { path: field, refs: [], acceptsInline: false },
+  };
+}
+
+/** The edge from a dispatch root's row to the entry it names. Minted here, as
+ *  an export is: it is a dispatch, never a boot target. */
+function dispatchEdge(
+  root: GraphNode,
+  manifest: ResourceManifest,
+  field: DispatchField,
+  resolve: (name: string) => string | undefined,
+): GraphEdge | undefined {
+  const toName = refName((manifest as Record<string, unknown>)[field]);
+  if (toName === undefined) return undefined;
+  const to = resolve(toName);
+  return {
+    id: `${root.id}\0dispatch\0${field}`,
+    from: root.id,
+    ...(to ? { to } : {}),
+    toName,
+    class: "flow",
+    use: ["call"],
+    slot: field,
+    path: field,
+    row: `${root.id}#dispatch:${field}`,
+  };
 }
 
 /** The `when:` guard on a boot target, as written. */
@@ -2250,9 +2677,12 @@ function buildPorts(
   manifest: ResourceManifest,
   deps: ModuleGraphDeps,
   rowArrays: ReadonlySet<string>,
+  schema: Record<string, any> | undefined,
+  steps: readonly StepSource[],
 ): GraphPort[] {
   const fields = deps.refFields(manifest);
   const filled = deps.refSites(manifest);
+  const judgeSite = writeSiteJudgement(manifest, deps, schema);
 
   // The `anyOf` sub-shapes of one array-of-refs are ONE slot, not three. A boot
   // target may be written bare, as `{ref, when}` or as an inline invoke step, so
@@ -2263,12 +2693,25 @@ function buildPorts(
     fields.filter((f) => isArrayOfRefs(f.path)).map((f) => arrayBaseOf(f.path)),
   );
 
+  // An array of objects holding several ref slots is content (a region of
+  // nodes), not a list of one thing: its unwritten slots are alternatives for
+  // an item that does not exist, so none is a place to draw. An entry list is
+  // not content: its add port is where its first entry is written.
+  const slotsPerArray = new Map<string, number>();
+  for (const field of fields) {
+    const array = objectArrayOf(field.path);
+    if (array !== undefined) slotsPerArray.set(array, (slotsPerArray.get(array) ?? 0) + 1);
+  }
+
   const ports: GraphPort[] = [];
   for (const field of fields) {
-    if ([...arrayRefBases].some((base) => field.path.startsWith(`${base}[].`))) continue;
+    if ([...arrayRefBases].some((base) => itemMemberOf(field.path, base) !== undefined)) continue;
     const uses = field.uses;
     const slots: PortSlot[] = [];
     for (const { value, path } of sitesOf(filled, field.path)) {
+      // A list or a plain value at a slot holding one reference is another
+      // branch of its union, written: `type: integer` beside `type: !ref Enum`.
+      if (!field.path.endsWith("[]") && isOtherBranchValue(value)) continue;
       const target = refName(value);
       const slot: PortSlot = { path };
       if (target !== undefined) slot.target = target;
@@ -2287,10 +2730,30 @@ function buildPorts(
     // offers an affordance and then refuses. The path IS the site for a slot in
     // no array, so it is synthesized here rather than left to every consumer to
     // reconstruct.
-    if (slots.length === 0 && !field.path.includes("[]") && !field.path.includes("{}")) {
-      slots.push({ path: field.path });
+    // A slot of a union branch the written value does not take is no place to
+    // write: `tokens` written as one set has no `tokens[].tokens` to append to.
+    const otherBranch = slots.length === 0 && writtenAsOtherBranch(field.path, manifest);
+    // A site made up here is judged: what it is written with, or withheld when
+    // nothing written with it is valid.
+    if (slots.length === 0 && !otherBranch && !field.path.includes("[]") && !field.path.includes("{}")) {
+      const members = judgeSite(field.path, field.refs);
+      if (members) slots.push({ path: field.path, ...(members.length > 0 ? { members } : {}) });
     }
-    const append = appendPathFor(field.path, manifest);
+    const appendAt = otherBranch ? undefined : appendPathFor(field.path, manifest);
+    const addMembers = appendAt === undefined ? undefined : judgeSite(appendAt, field.refs);
+    const append = addMembers ? appendAt : undefined;
+    // The other spellings of the same new entry a folded list hides.
+    const alternatives: PortAlternative[] = [];
+    if (appendAt !== undefined && isArrayOfRefs(field.path)) {
+      const base = arrayBaseOf(field.path);
+      for (const hidden of fields) {
+        const suffix = itemMemberOf(hidden.path, base);
+        if (suffix === undefined || suffix.includes("[]") || suffix.includes("{}")) continue;
+        const path = `${appendAt}${suffix}`;
+        const members = judgeSite(path, hidden.refs);
+        if (members) alternatives.push({ path, refs: hidden.refs, ...(members.length > 0 ? { members } : {}) });
+      }
+    }
 
     // **A port is a place a value is or could be written; one that is neither is
     // not a port.** The synthesis above deliberately invents no write site for a
@@ -2304,7 +2767,16 @@ function buildPorts(
     // pulls in through `x-telo-schema-from` — and a rail port renders one line
     // per port under its top-level property's name, so the dead one came out as
     // a second, identical, unfillable `notFoundHandler`.
-    if (slots.length === 0 && !append) continue;
+    if (slots.length === 0 && !append && alternatives.length === 0) continue;
+    const array = objectArrayOf(field.path);
+    if (
+      slots.length === 0 &&
+      array !== undefined &&
+      !rowArrays.has(array) &&
+      (slotsPerArray.get(array) ?? 0) > 1
+    ) {
+      continue;
+    }
 
     const port: GraphPort = {
       slot: field.path,
@@ -2313,12 +2785,185 @@ function buildPorts(
       array: field.isArray,
       class: edgeClassOf(uses),
       slots,
+      acceptsInline: field.acceptsInline,
     };
     if (append) port.addPath = append;
+    if (append && addMembers && addMembers.length > 0) port.addMembers = addMembers;
+    if (alternatives.length > 0) port.addAlternatives = alternatives;
     if (rowArrays.has(containerArrayOf(field.path))) port.rowOwned = true;
     ports.push(port);
   }
+  ports.push(...stepListPorts(manifest, deps, steps, ports, judgeSite));
   return ports;
+}
+
+/**
+ * The add site of every shared-grammar step list of a resource — each list its
+ * kind declares and every branch list its steps declare, written or not — as a
+ * row-owned port per list and invoke-step slot: `steps[].invoke` for a list the
+ * kind declares, `steps[1].then[].invoke` for a branch. Its occupancy is the
+ * list's rows, so it has no slots. The reference reach stops at a step body, so
+ * nothing else states these; a list the reach enters (a boot list) keeps its
+ * own ports. Where the grammar names every step, the new step's name is written
+ * first: the first `step<N>` no step of the resource holds.
+ */
+function stepListPorts(
+  manifest: ResourceManifest,
+  deps: ModuleGraphDeps,
+  steps: readonly StepSource[],
+  covered: readonly GraphPort[],
+  judgeSite: (path: string, refs: readonly string[], named?: readonly WriteMember[]) => WriteMember[] | undefined,
+): GraphPort[] {
+  const declared = deps.stepListSlots?.(manifest) ?? [];
+  if (declared.length === 0) return [];
+  const acceptsInline = deps.stepTargetsAcceptInline(manifest);
+  const name = freshStepName(new Set(steps.flatMap((step) => (step.name !== undefined ? [step.name] : []))));
+  const ports: GraphPort[] = [];
+  for (const { field, nameField, slots } of declared) {
+    const fieldPath = appendConcreteKey("", field);
+    if (covered.some((port) => port.slot === `${fieldPath}[]` || itemMemberOf(port.slot, fieldPath) !== undefined)) continue;
+    const lists = new Set([fieldPath]);
+    for (const step of steps) {
+      for (const branch of step.branches ?? []) if (branch.path.startsWith(`${fieldPath}[`)) lists.add(branch.path);
+    }
+    for (const list of lists) {
+      const written = writtenValueAt(manifest as Record<string, unknown>, list);
+      const entry = `${list}[${Array.isArray(written) ? written.length : 0}]`;
+      for (const slot of slots) {
+        const addPath = appendConcreteKey(entry, slot.key);
+        const members = judgeSite(addPath, slot.refs, nameField ? [{ path: appendConcreteKey(entry, nameField), value: name }] : []);
+        if (!members) continue;
+        ports.push({
+          slot: appendConcreteKey(`${list}[]`, slot.key),
+          refs: slot.refs,
+          capabilities: slot.capabilities,
+          array: true,
+          class: edgeClassOf(slot.uses),
+          slots: [],
+          addPath,
+          ...(members.length > 0 ? { addMembers: members } : {}),
+          rowOwned: true,
+          acceptsInline,
+        });
+      }
+    }
+  }
+  return ports;
+}
+
+/** The name a judged write site holds while it is judged. */
+const STAND_IN_NAME = "writeSiteStandIn";
+
+/**
+ * Judges a write site of one resource: the members a reference written at a
+ * concrete path needs before it, or undefined when the site is withheld. With
+ * no kind schema every site is taken as it is, members none.
+ */
+function writeSiteJudgement(
+  manifest: ResourceManifest,
+  deps: ModuleGraphDeps,
+  schema: Record<string, any> | undefined,
+): (path: string, refs: readonly string[], named?: readonly WriteMember[]) => WriteMember[] | undefined {
+  if (!schema) return (path, refs, named) => [...(named ?? [])];
+  const { judge, beforeKeys } = siteJudgeOf(manifest, deps, schema);
+  return (path, refs, named) =>
+    writeSiteMembers(
+      manifest as Record<string, unknown>,
+      path,
+      resolvedReference(refs[0] ?? "", STAND_IN_NAME),
+      judge,
+      beforeKeys,
+      named,
+    );
+}
+
+/**
+ * States the new entries of each row array and of each step row's branch list
+ * (`newEntrySites`): one per branch of the item's union, each named with the
+ * fresh step name where the grammar names every step. The variant is the one
+ * a row of the written entry reads (`classifyStep`, over the list's item
+ * schema as the row walks read it), and an entry whose value that reading
+ * takes for another branch is withheld. With no kind schema nothing is
+ * composed, so every list states none.
+ */
+function stateEntrySites(
+  node: GraphNode,
+  manifest: ResourceManifest,
+  deps: ModuleGraphDeps,
+  schema: Record<string, any> | undefined,
+  forms: WeakMap<Record<string, any>, ItemForm[]>,
+  steps: readonly StepSource[],
+): void {
+  const judged = schema ? siteJudgeOf(manifest, deps, schema) : undefined;
+  const resource = manifest as Record<string, unknown>;
+  const name = freshStepName(new Set(steps.flatMap((step) => (step.name !== undefined ? [step.name] : []))));
+  const entriesOf = (list: string, top: string | undefined): GraphNewEntry[] => {
+    const written = writtenValueAt(resource, list);
+    if (!judged || !schema || (written !== undefined && !Array.isArray(written))) return [];
+    const listSchema = top === undefined ? undefined : propertySchemas(schema).find(([key]) => key === top)?.[1];
+    const itemSchema = resolveLocalRef(listSchema?.items as Record<string, any> | undefined, schema);
+    const nameField = readStepSlot(listSchema)?.name;
+    const path = `${list}[${Array.isArray(written) ? written.length : 0}]`;
+    return newEntrySites(resource, path, judged.judge, judged.beforeKeys, {
+      ...(nameField ? { name: { key: nameField, value: name } } : {}),
+      reference: resolvedReference("", STAND_IN_NAME),
+      forms,
+    }).flatMap((entry) => {
+      const read =
+        itemSchema && entry.value !== null && typeof entry.value === "object" && !Array.isArray(entry.value)
+          ? classifyStep(entry.value as Record<string, unknown>, itemSchema, schema)
+          : undefined;
+      if (read?.variant !== undefined && read.variant !== entry.variant) return [];
+      const variant = read ? read.variant : entry.variant;
+      const variantLabel = read?.variantLabel ?? entry.title;
+      return [
+        {
+          path: entry.path,
+          members: entry.members,
+          ...(variant !== undefined ? { variant } : {}),
+          ...(variant !== undefined && variantLabel !== undefined ? { variantLabel } : {}),
+          unfilled: entry.unfilled,
+        },
+      ];
+    });
+  };
+  for (const array of node.rowArrays) {
+    const [top, ...below] = parseConcretePath(array.field) ?? [];
+    array.addEntries = entriesOf(array.field, below.length === 0 && typeof top === "string" ? top : undefined);
+  }
+  for (const row of node.rows) {
+    if (!row.branches) continue;
+    const top = parseConcretePath(row.path)?.[0];
+    for (const branch of row.branches) branch.addEntries = entriesOf(branch.path, typeof top === "string" ? top : undefined);
+  }
+}
+
+/** A resource's write-site judge, its issues before any write read once. */
+function siteJudgeOf(
+  manifest: ResourceManifest,
+  deps: ModuleGraphDeps,
+  schema: Record<string, any>,
+): { judge: WriteSiteJudge; beforeKeys: () => ReadonlySet<string> | undefined } {
+  const writeJudge = deps.writeJudge;
+  const judge: WriteSiteJudge = {
+    schema,
+    ...(writeJudge
+      ? {
+          namedShape: (id: string) => writeJudge.namedShape(id),
+          issues: (resource: Record<string, unknown>) => writeJudge.issues(resource as ResourceManifest),
+        }
+      : {}),
+  };
+  let before: { keys: ReadonlySet<string> | undefined } | undefined;
+  return { judge, beforeKeys: () => (before ??= { keys: issueKeysOf(judge, manifest as Record<string, unknown>) }).keys };
+}
+
+/** `items[].to` → `items`: the top-level array a slot sits inside as a
+ *  property of its items; undefined for a slot in no such array. */
+function objectArrayOf(path: string): string | undefined {
+  const marker = path.indexOf("[]");
+  if (marker === -1 || path.endsWith("[]") || path.slice(0, marker).includes("{}")) return undefined;
+  return path.slice(0, marker);
 }
 
 /** A top-level array of direct refs (`targets[]`): the trailing `[]` is the
@@ -2344,20 +2989,62 @@ function arrayBaseOf(path: string): string {
  * alone.
  */
 function appendPathFor(path: string, manifest: ResourceManifest): string | undefined {
-  const marker = path.indexOf("[]");
-  if (marker === -1) return undefined;
-  const array = path.slice(0, marker);
-  const suffix = path.slice(marker + 2);
-  if (array.includes("{}") || suffix.includes("[]") || suffix.includes("{}")) return undefined;
-  const existing = (manifest as Record<string, unknown>)[array];
-  return `${array}[${Array.isArray(existing) ? existing.length : 0}]${suffix}`;
+  const segments = parseFieldPath(path);
+  const marker = segments?.findIndex((segment) => typeof segment === "object" && segment.wildcard === "[]") ?? -1;
+  if (!segments || marker === -1) return undefined;
+  if (segments.some((segment, i) => i !== marker && typeof segment === "object")) return undefined;
+  let existing: unknown = manifest;
+  for (const key of segments.slice(0, marker)) existing = isPlainRecord(existing) ? existing[key as string] : undefined;
+  return `${path.slice(0, path.indexOf("[]"))}[${Array.isArray(existing) ? existing.length : 0}]${path.slice(path.indexOf("[]") + 2)}`;
+}
+
+/** The part of field-map `path` below an item of the list `base` (`.handler`,
+ *  `["a.b"]`), or undefined when `path` is not inside one. */
+function itemMemberOf(path: string, base: string): string | undefined {
+  const below = concretePathBelow(path, `${base}[]`);
+  return below === undefined || below === "" || below.startsWith("[]") ? undefined : path.slice(base.length + 2);
+}
+
+/**
+ * Whether the manifest writes, on the way to an unfilled slot, a value of
+ * another shape than the slot's path says: a list where the path walks into an
+ * object, an object or scalar where it walks into a list, or a list or a
+ * plain value at a slot holding one reference. Only the containers above the
+ * slot's first list or map are read; past one the item the slot would sit in
+ * is not determined.
+ */
+function writtenAsOtherBranch(path: string, manifest: ResourceManifest): boolean {
+  const segments = parseFieldPath(path);
+  if (!segments) return false;
+  let value: unknown = manifest;
+  for (let i = 0; i < segments.length; i++) {
+    const segment = segments[i]!;
+    if (typeof segment !== "string") return false;
+    if (!isPlainRecord(value)) return true;
+    value = value[segment];
+    if (value === undefined) return false;
+    const next = segments[i + 1];
+    if (typeof next === "object") return next.wildcard === "[]" ? !Array.isArray(value) : !isPlainRecord(value);
+    if (i === segments.length - 1) return isOtherBranchValue(value);
+  }
+  return false;
+}
+
+/** A value no reference slot holds: a list, or a scalar that is no reference. */
+function isOtherBranchValue(value: unknown): boolean {
+  return Array.isArray(value) || (value !== null && typeof value !== "object");
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The array a slot's occupancy sits in (`routes[].handler` → `routes`,
  *  `targets[]` → `targets`), or the path itself when it is in no array. */
 function containerArrayOf(path: string): string {
-  const marker = path.indexOf("[]");
-  return marker === -1 ? path : path.slice(0, marker);
+  const segments = parseFieldPath(path);
+  const marker = segments?.findIndex((segment) => typeof segment === "object" && segment.wildcard === "[]") ?? -1;
+  return marker === -1 ? path : fieldPathOf(segments!.slice(0, marker));
 }
 
 /** A node's top-level matcher values, and the entry lists whose edges its rows
@@ -2571,7 +3258,8 @@ function buildKindPlane(
       own: !!options.entryModule && module === options.entryModule,
     };
     if (module) kind.module = module;
-    if (typeof record.capability === "string") kind.capability = record.capability;
+    const capability = deps.effectiveKind?.(deps.definition(id, module) ?? declared)?.capability ?? record.capability;
+    if (typeof capability === "string") kind.capability = capability;
     if (extendsName) kind.extendsName = extendsName;
     if (parent && parentName) kind.extendsId = parentModule ? `${parentModule}.${parentName}` : parentName;
     // Only the entry module's gate is in hand — an imported library's
@@ -2579,6 +3267,23 @@ function buildKindPlane(
     // claim about it here would be a guess.
     if (kind.own) kind.exported = exportedKinds.has(name);
     out.push(kind);
+  }
+  // Every module may declare the built-in vocabulary's declarable kinds.
+  for (const definition of declarableBuiltinKinds()) {
+    const name = definition.metadata.name as string;
+    const id = `Telo.${name}`;
+    const capability = (definition as { capability?: unknown }).capability;
+    out.push({
+      id,
+      name,
+      module: "Telo",
+      abstract: false,
+      ...(typeof capability === "string" ? { capability } : {}),
+      instances: instancesByKind.get(id) ?? [],
+      template: false,
+      own: false,
+      builtin: true,
+    });
   }
   return out;
 }
@@ -2609,6 +3314,11 @@ function buildKindPlane(
  * A reference slot holding exactly `self.<path>` forwards what the instance
  * supplies; `options.forwardsOf` is what makes each such field a node.
  *
+ * The root is displayed as the definition (`GraphNode.display`). A definition
+ * dispatching through `invoke:` or `provide:` — written, or by its capability
+ * (`capability`, the inherited one where it writes none) — has that one slot
+ * as its root's row instead of a boot list.
+ *
  * An entry named by CEL (the deprecated form) has no name a reference could
  * reach and none a box could be addressed by, so it is left out.
  */
@@ -2627,6 +3337,7 @@ export function templateModule(
   definition: ResourceManifest,
   moduleDoc?: ResourceManifest,
   moduleResources: readonly ResourceManifest[] = [],
+  capability?: string,
 ): TemplateModule {
   const record = definition as unknown as Record<string, unknown>;
   const metadata = (definition.metadata ?? {}) as Record<string, unknown>;
@@ -2659,8 +3370,16 @@ export function templateModule(
     : record.run !== undefined && record.run !== null
       ? [record.run]
       : [];
+  const dispatch = dispatchFieldOfDefinition(record, capability);
   const moduleName = moduleDoc?.metadata?.name ?? module ?? metadata.name;
   const imports = (moduleDoc as Record<string, unknown> | undefined)?.imports;
+  const templateRoot: TemplateRoot = {
+    display: {
+      kind: definition.kind as string,
+      name: typeof metadata.name === "string" ? metadata.name : "",
+    },
+    ...(dispatch ? { dispatch } : {}),
+  };
   // No module stamp, as the loader leaves an entry module's own doc: the root's
   // id and its call-graph id are then one id, which is what makes its boot
   // references edges at all.
@@ -2668,7 +3387,7 @@ export function templateModule(
     kind: "Telo.Application",
     metadata: { name: moduleName, ...(source ? { source } : {}) },
     ...(imports !== undefined ? { imports } : {}),
-    targets,
+    ...(dispatch ? { [dispatch]: record[dispatch] } : { targets }),
   } as unknown as ResourceManifest;
 
   const entryNames = new Set(resources.map((r) => r.metadata!.name as string));
@@ -2693,8 +3412,23 @@ export function templateModule(
       root,
       ...(module ? { entryModule: module } : {}),
       forwardsOf: module ? `${module}.${kindName}` : kindName,
+      templateRoot,
     },
   };
+}
+
+/** The slot a definition dispatches through as its root's one row: the one it
+ *  writes, else the one its capability dispatches through. */
+function dispatchFieldOfDefinition(
+  record: Record<string, unknown>,
+  capability: string | undefined,
+): DispatchField | undefined {
+  for (const field of ["invoke", "provide"] as const) {
+    if (record[field] !== undefined && record[field] !== null) return field;
+  }
+  if (Array.isArray(record.targets) || (record.run !== undefined && record.run !== null)) return undefined;
+  const declared = capability ?? (typeof record.capability === "string" ? record.capability : undefined);
+  return declared === "Telo.Invocable" ? "invoke" : declared === "Telo.Provider" ? "provide" : undefined;
 }
 
 /** The first declaration a tag's branches write, nested tags followed. */
@@ -2855,6 +3589,9 @@ function dataEdges(
   rowIdByPath: ReadonlyMap<string, string>,
   rowsByOwner: ReadonlyMap<string, readonly { path: string; id: string }[]>,
   moduleNames: ReadonlySet<string>,
+  /** What a read at `path` is deduplicated within: the inline declaration
+   *  holding it, so each declaration keeps its own reads. */
+  readerOf: (path: string) => string,
 ): GraphEdge[] {
   const out: GraphEdge[] = [];
   const seen = new Set<string>();
@@ -2866,7 +3603,7 @@ function dataEdges(
       const to = resolveRead(targetName, path);
       if (!to || to === node.id) continue;
       const read = chain.join(".");
-      const key = `${to}\0${read}`;
+      const key = `${readerOf(path)}\0${to}\0${read}`;
       if (seen.has(key)) continue;
       seen.add(key);
       const edge: GraphEdge = {

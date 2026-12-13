@@ -11,7 +11,7 @@ metadata:
     and Sitemap lines, fetches a site's file with the standard handling of missing,
     failing and redirected responses, and answers whether a URL may be crawled and
     how long to wait between requests.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 imports: { Http: ../http-client }
 exports:
   kinds: [Parse, Fetch, Allows, CrawlDelay]

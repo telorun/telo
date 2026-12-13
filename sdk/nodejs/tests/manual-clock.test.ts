@@ -58,6 +58,17 @@ describe("ManualClock", () => {
       expect(seen).toBe(1);
     });
 
+    it("never counts a background timer, which still fires on advance", () => {
+      const clock = new ManualClock(1_000_000);
+      const fired: string[] = [];
+      clock.schedule(10, () => fired.push("background"), { background: true });
+      expect(clock.timerCount()).toBe(0);
+      clock.schedule(20, () => fired.push("pending"));
+      expect(clock.timerCount()).toBe(1);
+      clock.advance(20);
+      expect(fired).toEqual(["background", "pending"]);
+    });
+
     it("never moves the clock", () => {
       const clock = new ManualClock(1_000_000);
       clock.schedule(10, () => {});

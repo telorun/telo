@@ -137,12 +137,17 @@ export class RuntimeCheckers implements ManifestChecker {
       return;
     }
     checker.process.hold(false);
-    checker.disarmIdle = this.kernel.clock.source.schedule(CHECKER_IDLE_MS, () => {
-      const at = this.idle.indexOf(checker);
-      if (at !== -1) this.idle.splice(at, 1);
-      this.all.delete(checker);
-      void checker.end();
-    });
+    // Background: nothing awaits an idle checker's end.
+    checker.disarmIdle = this.kernel.clock.source.schedule(
+      CHECKER_IDLE_MS,
+      () => {
+        const at = this.idle.indexOf(checker);
+        if (at !== -1) this.idle.splice(at, 1);
+        this.all.delete(checker);
+        void checker.end();
+      },
+      { background: true },
+    );
     this.idle.push(checker);
   }
 

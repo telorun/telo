@@ -1,6 +1,7 @@
 import {
   InvokeError,
   durationMs,
+  type Clock,
   type ResourceContext,
   type ResourceInstance,
   type TextChannel,
@@ -54,6 +55,7 @@ export class ReadUntil implements ResourceInstance<ReadUntilInputs, { text: stri
     private readonly resource: ReadUntilResource,
     private readonly channel: TextChannel,
     private readonly timeoutMs: number,
+    private readonly clock: Clock,
   ) {
     void this.#drain();
   }
@@ -76,7 +78,7 @@ export class ReadUntil implements ResourceInstance<ReadUntilInputs, { text: stri
   }
 
   async #readUntil(until: string): Promise<{ text: string }> {
-    const deadline = Date.now() + this.timeoutMs;
+    const deadline = this.clock.monotonicNow() + this.timeoutMs;
 
     while (true) {
       const at = this.#pending.indexOf(until);
@@ -106,7 +108,7 @@ export class ReadUntil implements ResourceInstance<ReadUntilInputs, { text: stri
           { side: "output", text: this.#pending },
         );
       }
-      const remaining = deadline - Date.now();
+      const remaining = deadline - this.clock.monotonicNow();
       if (remaining <= 0) {
         throw new InvokeError(
           "ERR_CHANNEL_READ_TIMEOUT",
@@ -123,12 +125,12 @@ export class ReadUntil implements ResourceInstance<ReadUntilInputs, { text: stri
   /** Wakes on the next chunk, on the output ending, or on the deadline. */
   async #awaitMore(withinMs: number): Promise<void> {
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(() => {
+      const disarm = this.clock.schedule(withinMs, () => {
         this.#waiting = undefined;
         resolve();
-      }, withinMs);
+      });
       this.#waiting = () => {
-        clearTimeout(timer);
+        disarm();
         this.#waiting = undefined;
         resolve();
       };
@@ -141,7 +143,8 @@ export class ReadUntil implements ResourceInstance<ReadUntilInputs, { text: stri
         this.#pending += chunk;
         this.#waiting?.();
         while (this.#pending.length >= BUFFER_LIMIT) {
-          await new Promise<void>((resolve) => setTimeout(resolve, BACK_PRESSURE_PAUSE_MS));
+          // Background: nothing awaits the pump, so a channel nobody reads keeps nothing up.
+          await new Promise<void>((resolve) => this.clock.schedule(BACK_PRESSURE_PAUSE_MS, resolve, { background: true }));
         }
       }
     } catch (err) {
@@ -182,5 +185,5 @@ export async function create(
   if (timeoutMs === undefined) {
     throw new Error(`Channel.ReadUntil "${resource.metadata.name}": 'timeout' must be a duration`);
   }
-  return new ReadUntil(resource, channel, timeoutMs);
+  return new ReadUntil(resource, channel, timeoutMs, ctx.clock);
 }

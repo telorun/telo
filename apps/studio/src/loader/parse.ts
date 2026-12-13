@@ -1,4 +1,4 @@
-import { isModuleKind, isOciRef } from "@telorun/analyzer";
+import { isModuleKind, isOciRef, METADATA_STAMPS } from "@telorun/analyzer";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isRemoteModule } from "../language/file-uri";
 import type {
@@ -92,6 +92,15 @@ export function remoteLoadError(
   resolvedPath: string,
 ): string | undefined {
   return isRemoteModule(resolvedPath) ? modules.get(resolvedPath)?.loadError : undefined;
+}
+
+/** The metadata keys the module's author wrote: the loader's and the analyzer's
+ *  stamps (`source`, `sourceLine`, `module`, …) are not theirs. */
+function writtenMetadata(metadata: unknown): Record<string, unknown> {
+  if (typeof metadata !== "object" || metadata === null) return {};
+  return Object.fromEntries(
+    Object.entries(metadata).filter(([key]) => !METADATA_STAMPS.has(key)),
+  );
 }
 
 export function buildParsedManifest(filePath: string, docs: ResourceManifest[]): ParsedManifest {
@@ -189,9 +198,18 @@ export function buildParsedManifest(filePath: string, docs: ResourceManifest[]):
   const resourceInputs =
     moduleKind === "Library" ? (moduleMeta?.resources as Record<string, unknown> | undefined) : undefined;
 
+  // Every other top-level field of the module doc, so the module bar can show
+  // and edit what the module root's schema declares beyond the typed members.
+  const documentFields = Object.fromEntries(
+    Object.entries((moduleDoc as Record<string, unknown> | undefined) ?? {}).filter(
+      ([key]) => key !== "kind" && key !== "metadata" && key !== "imports",
+    ),
+  );
+
   const base = {
     filePath,
     metadata: {
+      ...writtenMetadata(moduleDoc?.metadata),
       name:
         (moduleDoc?.metadata.name as string | undefined) ??
         filePath
@@ -199,11 +217,6 @@ export function buildParsedManifest(filePath: string, docs: ResourceManifest[]):
           .pop()
           ?.replace(/\.ya?ml$/, "") ??
         "unknown",
-      version: moduleDoc?.metadata.version as string | undefined,
-      description: moduleDoc?.metadata.description as string | undefined,
-      categories: (moduleDoc?.metadata as Record<string, unknown>)?.categories as
-        | string[]
-        | undefined,
     },
     imports,
     resources,
@@ -213,6 +226,7 @@ export function buildParsedManifest(filePath: string, docs: ResourceManifest[]):
     ...(secrets ? { secrets } : {}),
     ...(exports ? { exports } : {}),
     ...(needs ? { needs } : {}),
+    ...(Object.keys(documentFields).length > 0 ? { documentFields } : {}),
     ...(resourceInputs ? { resourceInputs } : {}),
   };
 

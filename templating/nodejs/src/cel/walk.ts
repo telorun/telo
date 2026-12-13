@@ -1,7 +1,8 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { isTaggedSentinel } from "../sentinel.js";
 
-/** Walks `value` and emits each tagged scalar with its dotted path (e.g.
- *  `routes[0].handler.body`) and the engine that owns it — including engines
+/** Walks `value` and emits each tagged scalar with its concrete path
+ *  (`routes[0].handler.body`, `tokens["font.body"]`) and the engine that owns it — including engines
  *  that produce no diagnostics (`literal`), so routing through the registry
  *  stays generic and a new engine needs no change here. A plain string is
  *  never a value's expression, and compiled values are skipped so a
@@ -29,7 +30,7 @@ export function walkCelExpressions(
     // the array `Object.entries` allocates — this walk runs over every resource
     // a context creates.
     for (const k in value) {
-      walkCelExpressions((value as Record<string, unknown>)[k], path ? `${path}.${k}` : k, cb);
+      walkCelExpressions((value as Record<string, unknown>)[k], appendConcreteKey(path, k), cb);
     }
   }
 }

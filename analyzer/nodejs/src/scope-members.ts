@@ -1,3 +1,5 @@
+import { joinConcretePath } from "@telorun/sdk";
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
@@ -192,7 +194,7 @@ export class ScopeMembers implements ScopeMemberIndex {
     while (current) {
       const index = current.scope.declarations.indexOf(current.declaration);
       const at = `${current.scope.path}[${index}]`;
-      path = path ? (path.startsWith("[") ? `${at}${path}` : `${at}.${path}`) : at;
+      path = path ? (joinConcretePath(at, path)) : at;
       root = current.holder;
       current = members.get(current.holder);
     }
@@ -316,7 +318,7 @@ export function walkOwnCelExpressions(
     isPlainObject(value)
   ) {
     for (const k in value) {
-      walkOwnCelExpressions((value as Record<string, unknown>)[k], path ? `${path}.${k}` : k, cb, isMember);
+      walkOwnCelExpressions((value as Record<string, unknown>)[k], appendConcreteKey(path, k), cb, isMember);
     }
   }
 }

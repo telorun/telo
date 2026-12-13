@@ -1,3 +1,4 @@
+import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { quotingIssue, type QuotedPlace } from "./quoted-place.js";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -190,5 +191,5 @@ export function validateLibraryScopedKindDocuments(
 function joinPath(at: string, path: string): string {
   if (!at) return path;
   if (!path) return at;
-  return path.startsWith("[") ? `${at}${path}` : `${at}.${path}`;
+  return joinConcretePath(at, path);
 }

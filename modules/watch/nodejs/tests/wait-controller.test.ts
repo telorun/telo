@@ -1,5 +1,7 @@
 import {
   ERR_INVOKE_CANCELLED,
+  HOST_CLOCK,
+  type Clock,
   celDurationFromNanos,
   createCancellationSource,
   ManualClock,
@@ -9,6 +11,15 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create as createStore } from "../src/memory-store-controller.js";
 import { create as createWait } from "../src/wait-controller.js";
+
+/** Reads the faked global timers, which vi.useFakeTimers drives. */
+const FAKE_TIMER_CLOCK: Clock = {
+  now: () => Date.now(),
+  monotonicNow: () => Date.now(),
+  schedule: HOST_CLOCK.schedule,
+};
+
+const storeContext = { clock: FAKE_TIMER_CLOCK } as unknown as ResourceContext;
 
 const THIRTY_SECONDS = celDurationFromNanos(30_000_000_000n);
 
@@ -29,7 +40,7 @@ describe("Watch.Wait", () => {
   });
 
   it("releases its waiter and rethrows the cancellation when its call is cancelled", async () => {
-    const store = await createStore({ metadata: { name: "store" } });
+    const store = await createStore({ metadata: { name: "store" } }, storeContext);
     const wait = await createWait(
       { metadata: { name: "wait" }, store, maxTimeout: THIRTY_SECONDS },
       context(),
@@ -49,7 +60,7 @@ describe("Watch.Wait", () => {
   });
 
   it("refuses to wait inside a replayed zone", async () => {
-    const store = await createStore({ metadata: { name: "store" } });
+    const store = await createStore({ metadata: { name: "store" } }, storeContext);
     const wait = await createWait(
       { metadata: { name: "wait" }, store, maxTimeout: THIRTY_SECONDS },
       context([

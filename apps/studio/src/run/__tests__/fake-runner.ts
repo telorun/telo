@@ -27,6 +27,8 @@ export class FakeSession implements RunnerSession {
   readonly runCalls: Array<{ app: string; request: RunAppRequest }> = [];
   readonly stopCalls: string[] = [];
   private readonly listeners = new Set<(event: RunEvent) => void>();
+  /** Every event told, which a new stream replays from its cursor. */
+  private readonly history: RunEvent[] = [];
   private readonly states = new Map<string, { state: "pending" | "ready" | "running"; runId?: string }>();
   private runs = 0;
 
@@ -44,6 +46,7 @@ export class FakeSession implements RunnerSession {
     if (event.type === "app") {
       this.states.set(event.app, event.state === "running" ? { state: "running", runId: event.runId } : { state: "ready" });
     }
+    this.history.push(event);
     for (const listener of [...this.listeners]) listener(event);
   }
 
@@ -80,15 +83,31 @@ export class FakeSession implements RunnerSession {
   /** Each app's open debug stream: call it to deliver a frame. */
   readonly debugStreams = new Map<string, (frame: DebugFrame) => void>();
 
+  /** How many resumes reached the runner. */
+  resumes = 0;
+  /** Set to have another client's resume land just before the next one,
+   *  leaving the session starting or already running. */
+  resumedElsewhere: "starting" | "running" | null = null;
+
   async resume() {
+    this.resumes++;
     if (this.resumeRefusal) throw this.resumeRefusal;
+    const elsewhere = this.resumedElsewhere;
+    this.resumedElsewhere = null;
+    if (elsewhere) this.emit({ type: "status", status: { kind: "starting" } });
+    if (elsewhere === "running") this.up();
+    if (this.status.kind !== "suspended" && this.status.kind !== "failed") {
+      throw new RunnerRefusal(409, "not_suspended", `The session is ${this.status.kind}.`);
+    }
     this.emit({ type: "status", status: { kind: "starting" } });
   }
   async delete() {
     this.deleted = true;
   }
-  debug(app: string, onFrame: (frame: DebugFrame) => void): () => void {
+  readonly debugClosers = new Map<string, (reason: string, notServed?: boolean) => void>();
+  debug(app: string, onFrame: (frame: DebugFrame) => void, onClosed: (reason: string, notServed?: boolean) => void): () => void {
     this.debugStreams.set(app, onFrame);
+    this.debugClosers.set(app, onClosed);
     return () => {
       if (this.debugStreams.get(app) === onFrame) this.debugStreams.delete(app);
     };
@@ -136,16 +155,47 @@ export class FakeSession implements RunnerSession {
     return "";
   }
   async applyWorkspace() {}
+  /** Every event told from now on. */
   subscribe(onEvent: (event: RunEvent) => void) {
-    this.listeners.add(onEvent);
+    return this.stream(onEvent, { value: this.history.length });
+  }
+
+  /** As a client's event stream: what was told after `cursor` is replayed once
+   *  the stream opens, then every event as it is told. */
+  stream(onEvent: (event: RunEvent) => void, cursor: { value: number }) {
+    let open = true;
+    const deliver = (event: RunEvent) => {
+      cursor.value++;
+      onEvent(event);
+    };
+    const replay = this.history.slice(cursor.value);
+    const live = (event: RunEvent) => {
+      if (pending === null) deliver(event);
+      else pending.push(event);
+    };
+    let pending: RunEvent[] | null = [];
+    this.listeners.add(live);
+    void Promise.resolve().then(() => {
+      if (!open) return;
+      for (const event of replay) deliver(event);
+      const told = pending ?? [];
+      pending = null;
+      for (const event of told) deliver(event);
+    });
     return () => {
-      this.listeners.delete(onEvent);
+      open = false;
+      this.listeners.delete(live);
     };
   }
-  io(): SequencedRunIo {
+  /** Each byte channel opened: its app and the output it starts after. */
+  readonly ioOpens: Array<{ app: string; fromSeq: number }> = [];
+  io(app: string, fromSeq: number): SequencedRunIo {
     return {
       lastSeq: () => 0,
-      open: () => ({ send() {}, resize() {}, close() {} }),
+      open: () => {
+        this.ioOpens.push({ app, fromSeq });
+        return { send() {}, resize() {}, close() {} };
+      },
     };
   }
 }
@@ -212,6 +262,8 @@ export class FakeRunner {
     session: (sessionId, credentials) => {
       const held = this.sessions.get(sessionId);
       const runner = this;
+      // One stream cursor per client, as the http client keeps it.
+      const cursor = { value: 0 };
       // Every route asks the credentials, as the http client does, and a
       // session another account holds answers like one that does not exist.
       const guard = async <T>(work: (session: FakeSession) => Promise<T>): Promise<T> => {
@@ -231,14 +283,14 @@ export class FakeRunner {
         workspaceTree: () => guard((s) => s.workspaceTree()),
         readWorkspaceFile: () => guard((s) => s.readWorkspaceFile()),
         applyWorkspace: () => guard((s) => s.applyWorkspace()),
-        subscribe: (onEvent) => (held ? held.subscribe(onEvent) : () => undefined),
-        io: () => held!.io(),
+        subscribe: (onEvent) => (held ? held.stream(onEvent, cursor) : () => undefined),
+        io: (app, fromSeq) => held!.io(app, fromSeq),
         delete: () =>
           guard(async (s) => {
             await s.delete();
             runner.sessions.delete(sessionId);
           }),
-        debug: (app, onFrame) => (held ? held.debug(app, onFrame) : () => undefined),
+        debug: (app, onFrame, onClosed) => (held ? held.debug(app, onFrame, onClosed) : () => undefined),
       };
     },
     };

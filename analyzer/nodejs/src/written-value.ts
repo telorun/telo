@@ -15,6 +15,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 
 export interface TaggedWrittenValue {
@@ -73,7 +74,7 @@ export function writtenValueOf(
   }
   const entries: Record<string, WrittenValue> = {};
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    const written = writtenValueOf(child, path ? `${path}.${key}` : key, context);
+    const written = writtenValueOf(child, appendConcreteKey(path, key), context);
     if (written !== undefined) entries[key] = written;
   }
   return writtenMap(entries);

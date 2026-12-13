@@ -2,6 +2,7 @@ import type { FileNode } from "../../loader";
 import type { ModuleKind, Workspace } from "../../model";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../ui/sheet";
+import { CollapsedRail, CollapseButton } from "./CollapseControls";
 import { FileExplorer } from "./FileExplorer";
 import { SectionDivider } from "./primitives";
 import { WorkspaceTree, type ImportUpgrades } from "./WorkspaceTree";
@@ -29,6 +30,9 @@ interface SidebarProps {
   /** Phone width only, where the sidebar is a drawer over the content. */
   drawerOpen: boolean;
   onDrawerOpenChange: (open: boolean) => void;
+  /** Wide layouts only: the sidebar shrunk to a rail. */
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
 }
 
 export function Sidebar({
@@ -51,11 +55,15 @@ export function Sidebar({
   importUpgrades,
   drawerOpen,
   onDrawerOpenChange,
+  collapsed,
+  onCollapsedChange,
 }: SidebarProps) {
   const isMobile = useIsMobile();
   if (!workspace) return null;
+  if (collapsed && !isMobile) return <CollapsedRail onExpand={() => onCollapsedChange(false)} />;
   const content = (
-    <div className="flex h-full w-56 flex-col overflow-y-auto border-r border-zinc-200 bg-white text-sm max-md:w-full max-md:border-r-0 dark:border-zinc-800 dark:bg-zinc-950">
+    <div className="flex h-full w-56 flex-col border-r border-zinc-200 bg-white text-sm max-md:w-full max-md:border-r-0 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="min-h-0 flex-1 overflow-y-auto">
       <FileExplorer
         rootDir={workspace.rootDir}
         tree={fileTree}
@@ -79,6 +87,8 @@ export function Sidebar({
         onRunModule={onRunModule}
         importUpgrades={importUpgrades}
       />
+      </div>
+      {!isMobile && <CollapseButton onCollapse={() => onCollapsedChange(true)} />}
     </div>
   );
   if (!isMobile) return content;

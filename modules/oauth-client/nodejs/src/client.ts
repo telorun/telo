@@ -1,4 +1,4 @@
-import type { ResourceContext, ResourceInstance } from "@telorun/sdk";
+import type { Clock, ResourceContext, ResourceInstance } from "@telorun/sdk";
 import {
   isAuthorizationServer,
   type AuthorizationServerResource,
@@ -21,11 +21,14 @@ interface ClientManifest {
 
 export class ClientResource implements ResourceInstance {
   private readonly server: AuthorizationServerResource;
+  /** The kernel's clock, which every request deadline and poll wait of the client is armed on. */
+  readonly clock: Clock;
 
   constructor(
     private readonly manifest: ClientManifest,
     ctx: ResourceContext,
   ) {
+    this.clock = ctx.clock;
     this.server = ctx.resolveRef(
       manifest.authorizationServer,
       isAuthorizationServer,

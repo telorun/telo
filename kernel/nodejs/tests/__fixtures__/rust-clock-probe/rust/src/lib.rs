@@ -1,11 +1,12 @@
 //! A controller arming a timer on its context's clock: `invoke` with `arm` (ms) arms
-//! one that sets a flag, and any invoke answers whether the flag is set.
+//! one that sets a flag, as background when `background` is true, and any invoke
+//! answers whether the flag is set.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use telorun_sdk::{controller, Clock, Controller, InvokeContext, ResourceContext, Result, Value};
+use telorun_sdk::{controller, Clock, Controller, InvokeContext, ResourceContext, Result, ScheduleOptions, Value};
 
 pub struct ClockProbe {
     clock: Arc<dyn Clock>,
@@ -22,7 +23,12 @@ impl Controller for ClockProbe {
     fn invoke(&self, input: Value, _ctx: &InvokeContext) -> Result<Value> {
         if let Some(ms) = input.get("arm").and_then(Value::as_u64) {
             let fired = self.fired.clone();
-            self.clock.schedule(Duration::from_millis(ms), Box::new(move || fired.store(true, Ordering::SeqCst)))?;
+            let background = input.get("background").and_then(Value::as_bool).unwrap_or(false);
+            self.clock.schedule(
+                Duration::from_millis(ms),
+                Box::new(move || fired.store(true, Ordering::SeqCst)),
+                ScheduleOptions { background },
+            )?;
         }
         Ok(serde_json::json!({ "fired": self.fired.load(Ordering::SeqCst) }))
     }

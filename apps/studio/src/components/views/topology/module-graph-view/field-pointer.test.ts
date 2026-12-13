@@ -17,6 +17,11 @@ describe("field path → JSON Pointer", () => {
     expect(jsonPointer("steps[0].inputs")).toBe("/steps/0/inputs");
   });
 
+  it("keeps a quoted key holding a dot as one segment", () => {
+    expect(jsonPointer('["font.body"]')).toBe("/font.body");
+    expect(jsonPointer('tokens["font.body"]')).toBe("/tokens/font.body");
+  });
+
   it("escapes a map key that would otherwise re-read as pointer syntax", () => {
     expect(jsonPointer("content.application/json")).toBe("/content/application~1json");
   });

@@ -23,7 +23,7 @@ export async function acquireHost(ctx: ResourceContext, pointer: string): Promis
   if (!entry) {
     const endpoint = need.fields.endpoint as { scheme: string; path?: string };
     const text = String(toPlainJson(endpoint));
-    entry = { connection: HostConnection.open(endpoint, text, String(need.fields.token)), users: 0 };
+    entry = { connection: HostConnection.open(endpoint, text, String(need.fields.token), ctx.clock), users: 0 };
     shared.set(key, entry);
     const created = entry;
     // A failed open reaches every acquirer through its own await; an end nobody asked for is reported once here.

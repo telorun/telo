@@ -26,7 +26,7 @@ export function SelectionChip({
         "flex min-w-0 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-1.5 py-1 text-xs",
         className,
       )}
-      title={selection.text}
+      data-tooltip={selection.text}
     >
       <TextSelect className="size-3.5 shrink-0 text-muted-foreground" />
       <WorkspaceFileLink path={selection.file} line={selection.startLine} className="truncate text-xs">
@@ -42,7 +42,7 @@ export function SelectionChip({
           className="ml-auto"
           onClick={onRemove}
           aria-label={`Leave ${label} out of the message`}
-          title="Leave out of the message"
+          data-tooltip="Leave out of the message"
         >
           <X />
         </Button>

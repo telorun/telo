@@ -18,6 +18,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { isTriggerUse, possibleUses, topFieldOf } from "./ref-slot.js";
 import { refSlotOfEntry } from "./reference-reach.js";
 import { declaredReach } from "./declared-reach.js";
@@ -113,7 +114,7 @@ export function topologyRoleProblems(
       const under = `${at}.${child.keyword}`;
       scan(
         child.schema,
-        child.at === undefined ? under : typeof child.at === "number" ? `${under}[${child.at}]` : `${under}.${child.at}`,
+        child.at === undefined ? under : typeof child.at === "number" ? `${under}[${child.at}]` : appendConcreteKey(under, child.at),
       );
     }
   };

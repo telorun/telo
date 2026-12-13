@@ -52,11 +52,10 @@ Rules that do not bend:
 Run only the checks the brief names — never the whole suite — and read their output. Past five
 minutes your cached context expires and your next turn rewrites all of it, so keep checks narrow.
 
-**Every test command runs capped, in the foreground.** Prefix it with
-`taskset -c 0-3 nice -n 10 timeout -k 10 <seconds>` (four cores, low priority), choosing
-`<seconds>` for that check, at most 580. Call Bash with `timeout` set to `<seconds>` plus 20, in
-milliseconds, and never set `run_in_background`. Exit 124 or 137 means it hit the limit: report it
-under *Checks* as timed out, never as passed, and do not rerun it uncapped.
+**A Bash command is killed at its time limit**: 10 minutes, or the Bash `timeout` you pass (at
+most 1800000 ms). Prefix test commands with `taskset -c 0-3 nice -n 10` (four cores, low priority).
+`Exit code 143` with "Command timed out" means it hit the limit: report it under *Checks* as timed
+out, never as passed, and do not rerun it in a loop.
 
 Then report, tersely, under: *What changed* (by behaviour), *Checks* (each command and its real result),
 *Choices*, *Not done*, *Incidental* (behaviour-free doc or comment errors, with path, lines and

@@ -7,6 +7,7 @@
 //! the kernel registers it have no reader here.
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::residual_schema::residual_entry_schema;
 use crate::schema_in_place_cycle::{in_place_cycle_through, lookup_target, InPlaceGraph, InPlaceHop, InPlaceTarget};
@@ -94,7 +95,7 @@ pub fn module_input_schema_documents(module_document: &Value) -> Vec<SchemaDocum
         let Some(entries) = module_document.get(block).and_then(Value::as_object) else { continue };
         for (name, entry) in entries {
             if entry.is_object() {
-                out.push(SchemaDocument { path: format!("{block}.{name}"), schema: residual_entry_schema(entry) });
+                out.push(SchemaDocument { path: append_concrete_key(block, name), schema: residual_entry_schema(entry) });
             }
         }
     }

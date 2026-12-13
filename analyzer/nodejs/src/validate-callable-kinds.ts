@@ -25,6 +25,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
@@ -786,7 +787,7 @@ function forEachSchemaNode(
         }
         continue;
       }
-      walk(child, at ? `${at}.${key}` : key);
+      walk(child, appendConcreteKey(at, key));
     }
   };
   walk(schema, path);

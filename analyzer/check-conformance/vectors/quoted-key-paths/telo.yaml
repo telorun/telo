@@ -1,0 +1,44 @@
+kind: Telo.Application
+metadata: { name: QuotedKeys }
+---
+kind: Telo.Definition
+metadata: { name: Unrunnable }
+capability: Telo.Invokable
+---
+kind: Telo.Definition
+metadata: { name: Part }
+capability: Telo.Type
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Tokens }
+capability: Telo.Invocable
+controllers: ["pkg:npm/@acme/tokens@1.0.0"]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    font.body:
+      type: object
+      properties:
+        part: { x-telo-ref: { kind: Self.Part, use: dependency } }
+        note: { type: string, x-telo-eval: runtime }
+    rows[0]:
+      type: object
+      properties:
+        part: { x-telo-ref: { kind: Self.Part, use: dependency } }
+        note: { type: string, x-telo-eval: runtime }
+    say "hi":
+      type: object
+      properties:
+        part: { x-telo-ref: { kind: Self.Part, use: dependency } }
+        note: { type: string, x-telo-eval: runtime }
+---
+kind: QuotedKeys.Part
+metadata: { name: Shared }
+---
+kind: QuotedKeys.Tokens
+metadata: { name: tokens }
+font.body: { part: { kind: QuotedKeys.Part, name: Shared }, note: "${{ 'a' }}" }
+rows[0]: { part: { kind: QuotedKeys.Part, name: Shared }, note: "${{ 'b' }}" }
+say "hi": { part: { kind: QuotedKeys.Part, name: Shared }, note: "${{ 'c' }}" }

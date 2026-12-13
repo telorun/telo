@@ -138,8 +138,9 @@ class MemoryJournalStore implements JournalStore, ResourceInstance {
         listeners = new Set();
         this.waiters.set(key, listeners);
       }
+      let disarm = () => {};
       const wake = () => {
-        clearTimeout(timer);
+        disarm();
         unsubscribe();
         const current = this.waiters.get(key);
         if (current) {
@@ -148,8 +149,8 @@ class MemoryJournalStore implements JournalStore, ResourceInstance {
         }
         resolve();
       };
-      // A wait longer than a Node timer can hold ends at its limit; the caller re-waits.
-      const timer = setTimeout(wake, Math.min(Math.max(0, timeoutMs), MAX_TIMER_MS));
+      // A wait longer than a host timer can hold ends at its limit; the caller re-waits.
+      disarm = this.ctx.clock.schedule(Math.min(Math.max(0, timeoutMs), MAX_TIMER_MS), wake);
       listeners.add(wake);
       const unsubscribe = cancellation.onCancelled(wake);
     });

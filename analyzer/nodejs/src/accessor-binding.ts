@@ -16,6 +16,7 @@
  *
  * Browser-safe; re-imported by the kernel.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { isCompiledValue } from "@telorun/sdk";
 import {
@@ -125,7 +126,7 @@ export function accessorFields(
     const prototype = Object.getPrototypeOf(node);
     if (prototype !== Object.prototype && prototype !== null) return;
     for (const [key, child] of Object.entries(node as Record<string, unknown>)) {
-      walk(child, path === "" ? key : `${path}.${key}`, [...keys, key]);
+      walk(child, appendConcreteKey(path, key), [...keys, key]);
     }
   };
   walk(resource, "", []);
@@ -217,7 +218,7 @@ export function accessorProblems(
     const prototype = Object.getPrototypeOf(node);
     if (prototype !== Object.prototype && prototype !== null) return;
     for (const [key, child] of Object.entries(node as Record<string, unknown>)) {
-      walk(child, `${at}.${key}`);
+      walk(child, appendConcreteKey(at, key));
     }
   };
   walk(value, path);
@@ -286,7 +287,7 @@ export function misplacedPaths(
       return;
     }
     if (!isPlainObject(node)) return;
-    for (const [key, child] of Object.entries(node)) walk(child, path === "" ? key : `${path}.${key}`);
+    for (const [key, child] of Object.entries(node)) walk(child, appendConcreteKey(path, key));
   };
   walk(resource, "");
   return out;

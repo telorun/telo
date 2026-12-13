@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isTextRecord, plainScalar } from "@telorun/sdk";
 import { isRefSentinel } from "@telorun/templating";
@@ -455,7 +456,7 @@ export function sharedKeyConflict(
       later,
       first,
       isOwn,
-      `${block}.${key}`,
+      appendConcreteKey(block, key),
       `import '${supplier.alias}' supplies the resource input ${block}.${key} and import ` +
         `'${omitter.alias}' omits it, so the one instantiation would both borrow it and do ` +
         `without it. Supply it at both imports, omit it at both, or make the library ` +
@@ -480,7 +481,7 @@ export function sharedKeyConflict(
         later,
         first,
         isOwn,
-        `${block}.${key}`,
+        appendConcreteKey(block, key),
         `they supply ${block}.${key} as the same text written in '${langs[0]}' and in '${langs[1]}', ` +
           `which are two texts. Write it from modules of one language, or make the library 'lifecycle: isolated'.`,
       );
@@ -490,7 +491,7 @@ export function sharedKeyConflict(
     later,
     first,
     isOwn,
-    `${block}.${key}`,
+    appendConcreteKey(block, key),
     `they supply different values for ${block}.${key}. Make the two imports agree, or ` +
       `make the library 'lifecycle: isolated'.`,
   );

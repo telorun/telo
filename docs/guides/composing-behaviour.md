@@ -73,7 +73,10 @@ Beyond `name`, a step is exactly one of the following.
 ```
 
 `invoke:` takes a `!ref` to an Invocable or Runnable, or an inline `{ kind, … }`
-declaration. `inputs:` is a CEL-templatable map. `retry:` is optional.
+declaration. `inputs:` is a CEL-templatable map. `retry:` is optional. A step's
+`timeout:` and the retry policy's `attempts`, `initialDelay`, `factor`,
+`maxDelay`, `jitter` and `nonRetryable` accept `!cel`, evaluated once at start
+over `variables` and `secrets` — e.g. `timeout: !cel "variables.stepTimeout"`.
 
 ### Value — compute without dispatching
 

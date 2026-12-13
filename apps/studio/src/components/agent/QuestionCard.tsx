@@ -162,7 +162,7 @@ export function QuestionCard({
             size="sm"
             disabled={!answered}
             onClick={send}
-            title={answered ? undefined : "Answer every question first"}
+            data-tooltip={answered ? undefined : "Answer every question first"}
           >
             Send answers
           </Button>

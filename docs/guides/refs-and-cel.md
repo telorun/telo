@@ -267,7 +267,10 @@ which fields accept expressions.
 
 The distinction also has a timing side. Some fields are evaluated **once at
 load** (a server's `port:`), others **on every call** (a route's `inputs:`).
-That is why observed state cannot be read in a startup field: at load time
+A step's `timeout:` and the numbers of a `retry:` policy are of the first kind
+(`timeout: !cel "variables.stepTimeout"`), while a step's `name`, `invoke` and
+the keys of a `switch`'s `cases` are literals that never take a tag. That is
+why observed state cannot be read in a startup field: at load time
 nothing has run yet, and `telo check` says so (`OBSERVED_STATE_IN_STARTUP_FIELD`).
 
 ### Null-safety is enforced

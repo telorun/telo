@@ -45,6 +45,7 @@ export function toCompletionItem(r: CompletionResult): CompletionItem {
     ...(r.sortText ? { sortText: r.sortText } : {}),
     ...(r.filterText ? { filterText: r.filterText } : {}),
     ...(r.retrigger ? { command: { title: "", command: RETRIGGER_COMMAND } } : {}),
+    ...(r.additionalEdits ? { additionalTextEdits: r.additionalEdits } : {}),
   };
 }
 

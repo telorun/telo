@@ -13,6 +13,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { misplacedScopeSlots } from "./declared-reach.js";
 import { openedByCapabilityProblem, scopeAnnotationProblem } from "./scope-annotation.js";
 
@@ -79,7 +80,7 @@ export function scopeOpenedByProblems(
       }
     }
     for (const [key, child] of Object.entries(node)) {
-      if (key !== "x-telo-scope") scan(child, `${at}.${key}`);
+      if (key !== "x-telo-scope") scan(child, appendConcreteKey(at, key));
     }
   };
   scan(schema, "schema");

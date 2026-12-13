@@ -117,7 +117,7 @@ describe("inline step targets are extracted at load", () => {
       [["steps", "1", "then", "0"], "taken", "steps[1].then[0].invoke"],
       [["steps", "1", "elseif", "0", "then", "0"], "alternative", "steps[1].elseif[0].then[0].invoke"],
       [["steps", "1", "else", "0"], "otherwise", "steps[1].else[0].invoke"],
-      [["steps", "2", "cases", "v1.0", "0"], "caseA", "steps[2].cases.v1.0[0].invoke"],
+      [["steps", "2", "cases", "v1.0", "0"], "caseA", 'steps[2].cases["v1.0"][0].invoke'],
       [["steps", "2", "default", "0"], "fallback", "steps[2].default[0].invoke"],
       [["steps", "3", "try", "0"], "attempt", "steps[3].try[0].invoke"],
       [["steps", "3", "catch", "0"], "recover", "steps[3].catch[0].invoke"],

@@ -1,4 +1,4 @@
-import type { VirtualClock } from "@telorun/sdk";
+import type { ScheduleOptions, VirtualClock } from "@telorun/sdk";
 import type { RuntimeLink } from "./runtime-link.js";
 
 /**
@@ -59,11 +59,20 @@ export class ClockServer {
       this.link.refuse(`Clock.Schedule's due is ${JSON.stringify(due)}, which is no finite number`);
       return;
     }
+    const background = payload.background;
+    if (background !== undefined && typeof background !== "boolean") {
+      this.link.refuse(`Clock.Schedule's background is ${JSON.stringify(background)}, which is no boolean`);
+      return;
+    }
     // Due on the child's mirror, which may trail this clock: an overdue timer fires at once.
-    const disarm = this.clock.schedule(Math.max(0, due - this.clock.monotonicNow()), () => {
-      this.armed.delete(timer);
-      if (this.live()) this.link.notify("Clock.Fired", { timer });
-    });
+    const disarm = this.clock.schedule(
+      Math.max(0, due - this.clock.monotonicNow()),
+      () => {
+        this.armed.delete(timer);
+        if (this.live()) this.link.notify("Clock.Fired", { timer });
+      },
+      { background: background === true },
+    );
     this.armed.set(timer, disarm);
   }
 
@@ -90,7 +99,10 @@ export class ClockServer {
 export class ServedClock implements VirtualClock {
   private mirror: { now: number; monotonicNow: number };
   private nextTimer = 0;
-  private readonly timers = new Map<number, () => void>();
+  private readonly timers = new Map<number, { fire: () => void; background: boolean }>();
+  private pending = 0;
+  /** Holds this process's event loop while a pending timer is armed, since its timer runs in the parent. */
+  private hold: ReturnType<typeof setInterval> | undefined;
   private readonly listeners = new Set<{ listener: () => void }>();
 
   constructor(
@@ -108,12 +120,18 @@ export class ServedClock implements VirtualClock {
     return this.mirror.monotonicNow;
   }
 
-  schedule(ms: number, fire: () => void): () => void {
+  schedule(ms: number, fire: () => void, options?: ScheduleOptions): () => void {
     const timer = this.nextTimer++;
-    this.timers.set(timer, fire);
-    this.send("Clock.Schedule", { timer, due: this.mirror.monotonicNow + Math.max(0, ms) });
+    const background = options?.background === true;
+    this.timers.set(timer, { fire, background });
+    if (!background) this.count(1);
+    this.send("Clock.Schedule", {
+      timer,
+      due: this.mirror.monotonicNow + Math.max(0, ms),
+      ...(background ? { background } : {}),
+    });
     return () => {
-      if (this.timers.delete(timer)) this.send("Clock.Disarm", { timer });
+      if (this.take(timer)) this.send("Clock.Disarm", { timer });
     };
   }
 
@@ -141,10 +159,27 @@ export class ServedClock implements VirtualClock {
       this.link.refuse(`Clock.Fired names timer ${JSON.stringify(timer)}, which is no non-negative integer`);
       return;
     }
-    const fire = this.timers.get(timer);
+    const fire = this.take(timer);
     if (!fire) return;
-    this.timers.delete(timer);
     outsideTheLink(fire);
+  }
+
+  private take(timer: number): (() => void) | undefined {
+    const armed = this.timers.get(timer);
+    if (!armed) return undefined;
+    this.timers.delete(timer);
+    if (!armed.background) this.count(-1);
+    return armed.fire;
+  }
+
+  private count(by: number): void {
+    this.pending += by;
+    // Host time only as a handle: the interval never fires within any run's life.
+    if (this.pending > 0) this.hold ??= setInterval(() => {}, 2 ** 30);
+    else if (this.hold) {
+      clearInterval(this.hold);
+      this.hold = undefined;
+    }
   }
 
   private send(type: string, payload: Record<string, unknown>): void {

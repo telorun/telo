@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isTaggedSentinel } from "@telorun/templating";
+import type { ModuleGraph } from "@telorun/analyzer";
+import type { StructuredModel } from "../language/structured-model";
 import type { ModuleDocument, ModuleViewData, Selection } from "../model";
 import { summarizeResource } from "../diagnostics-aggregate";
 import { isRecord } from "../lib/utils";
-import { fieldPointer, readPointer, writePointer } from "../lib/json-pointer";
+import { resolveRef } from "../schema-utils";
+import { fieldPointer, parsePointer, readPointer, writePointer } from "../lib/json-pointer";
 import { useSeededFields } from "./use-seeded-fields";
-import { suggestedResourceName } from "../resource-naming";
+import { declaredNames } from "../resource-naming";
 import {
   celEvalModeAtPointer,
   getCelEvalMode,
+  isInStepBody,
   type CelEvalMode,
 } from "./resource-schema-form/cel-utils";
 import { DiagnosticBadge } from "./diagnostics/DiagnosticBadge";
@@ -25,14 +30,17 @@ import { ResourceSchemaForm } from "./ResourceSchemaForm";
 import {
   findPendingRefCreate,
   inlineResourceKind,
+  refValueText,
   resolvePendingRefCreate,
 } from "./resource-schema-form/ref-candidates";
 import type { ViewProps } from "./views/types";
 import { PickCanvas } from "./views/pick-canvas";
 import { DetailYamlPane } from "./DetailYamlPane";
+import { EditInYamlContext } from "./resource-schema-form/unsupported-field";
 import { canDeleteSelection } from "./resource-delete";
 import { resourceFieldsAt, selectionSchema } from "./selection-schema";
 import { selectionTitle, type SelectionHeading } from "./selection-title";
+import { detailLayout, drawsWholeList, type DetailLayout } from "./detail-fields";
 import { ExtractInlineDialog } from "./ExtractInlineDialog";
 import { RenameResourceDialog } from "./RenameResourceDialog";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
@@ -88,6 +96,11 @@ interface DetailPanelProps {
   viewData: ModuleViewData | null;
   /** Narrows `x-telo-ref` candidates by kind satisfaction (abstract refs). */
   registry: RefResolver | null;
+  /** What the canvas reads of the module, so a step form types its inputs the same. */
+  structuredModel?: StructuredModel | null;
+  moduleGraph?: ModuleGraph | null;
+  /** The module kind's own schema, which answers where its document evaluates CEL. */
+  moduleSchema?: Record<string, unknown>;
   onUpdateResource: (kind: string, name: string, fields: Record<string, unknown>) => void;
   onSelectResource: (kind: string, name: string) => void;
   onSelect: (selection: Selection) => void;
@@ -132,6 +145,35 @@ function sanitizeFields(values: Record<string, unknown>): Record<string, unknown
  * target while the render half still bailed, so the form it was meant to open
  * silently fell back to the whole resource's.
  */
+const SCALAR_TYPES = new Set(["string", "number", "integer", "boolean", "array"]);
+
+/**
+ * A selection whose pointer names a list or a scalar, as a form over its holder
+ * with that property its one control; null when the pointer names an object.
+ */
+export function propertyAt(
+  fields: Record<string, unknown>,
+  selection: Pick<Selection, "pointer" | "schema" | "document">,
+): { pointer: string; schema: Record<string, unknown>; values: Record<string, unknown> } | null {
+  const path = parsePointer(selection.pointer);
+  const key = path.at(-1);
+  if (typeof key !== "string") return null;
+  const value = readPointer(fields, selection.pointer);
+  const declared = resolveRef(selection.schema, selection.document ?? selection.schema);
+  const declaresScalar =
+    isRecord(declared) &&
+    ((typeof declared.type === "string" && SCALAR_TYPES.has(declared.type)) || Array.isArray(declared.enum));
+  // A tagged value (`!cel`, `!interpolate`) is one leaf, drawn by its field's tag editor.
+  if ((isRecord(value) && !isTaggedSentinel(value)) || (value === undefined && !declaresScalar)) return null;
+  const pointer = selection.pointer.slice(0, selection.pointer.lastIndexOf("/"));
+  if (!pointerTarget(fields, pointer)) return null;
+  return {
+    pointer,
+    schema: { type: "object", properties: { [key]: selection.schema } },
+    values: value === undefined ? {} : { [key]: value },
+  };
+}
+
 export function pointerTarget(
   fields: Record<string, unknown>,
   pointer: string,
@@ -161,7 +203,7 @@ function SelectionHeadingView({
       <button
         type="button"
         onClick={onBack}
-        title={`Back to ${heading.resource}`}
+        data-tooltip={`Back to ${heading.resource}`}
         className="shrink-0 truncate rounded text-zinc-500 underline decoration-dotted underline-offset-2 hover:text-amber-700 dark:text-zinc-400 dark:hover:text-amber-300"
       >
         {heading.resource}
@@ -184,6 +226,9 @@ export function DetailPanel({
   canvasResource,
   viewData,
   registry,
+  structuredModel,
+  moduleGraph,
+  moduleSchema,
   readOnly,
   onSourceEdit,
   onExtractInline,
@@ -203,6 +248,11 @@ export function DetailPanel({
   // wants to work, not about what is selected, so re-deriving it per selection
   // would put them back in the form on every click.
   const [mode, setMode] = useState<DetailMode>("form");
+  const editInYaml = useCallback(() => setMode("yaml"), []);
+  const wantsYaml = selection?.yaml === true;
+  useEffect(() => {
+    if (wantsYaml) setMode("yaml");
+  }, [wantsYaml, selection]);
   /** The inline resource whose extraction is being named — its kind, and the
    *  pointer it is written at — or null. Addressed by pointer rather than by
    *  the open selection, because the move is now offered from the SLOT as well
@@ -229,6 +279,16 @@ export function DetailPanel({
       ...(viewData ? moduleDeclarationOptions(viewData.manifest) : []),
     ],
     [viewData],
+  );
+
+  const extractTaken = useMemo(
+    () => [
+      ...new Set([
+        ...(viewData ? declaredNames(viewData.manifest) : []),
+        ...resolvedResources.map((r) => r.name),
+      ]),
+    ],
+    [viewData, resolvedResources],
   );
 
   // Imported `Telo.Type` kinds — the type systems available to instantiate
@@ -281,6 +341,7 @@ export function DetailPanel({
         document: undefined as Record<string, unknown> | undefined,
         values: resource.fields,
         inlineKind: undefined as string | undefined,
+        focus: undefined as string | undefined,
       };
     }
 
@@ -290,6 +351,19 @@ export function DetailPanel({
       selection.resource.name !== resource.name
     ) {
       return null;
+    }
+
+    // A list or scalar is edited as the one property of its holder that it is: the form
+    // edits objects, and the list's own control is reorder, add and remove.
+    const list = propertyAt(resource.fields, selection);
+    if (list) {
+      return {
+        ...selection,
+        ...list,
+        document: selection.document,
+        focus: selection.pointer,
+        inlineKind: undefined as string | undefined,
+      };
     }
 
     const values = pointerTarget(resource.fields, selection.pointer);
@@ -304,7 +378,7 @@ export function DetailPanel({
     const inlineKind = inlineResourceKind(values);
     const inlineSchema = inlineKind ? viewData?.kinds.get(inlineKind)?.schema : undefined;
     if (inlineSchema) {
-      return { ...selection, schema: inlineSchema, document: undefined, values, inlineKind };
+      return { ...selection, schema: inlineSchema, document: undefined, values, inlineKind, focus: undefined };
     }
 
     return {
@@ -312,6 +386,7 @@ export function DetailPanel({
       ...selectionSchema(selection, resource.fields, values, viewData?.schemas),
       values,
       inlineKind: undefined as string | undefined,
+      focus: undefined as string | undefined,
     };
   }, [resource, selection, echoesCanvas, viewData]);
 
@@ -320,6 +395,12 @@ export function DetailPanel({
     // A selection may pin its own CEL mode (an edge's `inputs` form runs at
     // runtime).
     if (selection?.celEval) return selection.celEval;
+
+    // The module root's kind carries only the fields the bar edits; the
+    // module kind's own schema is what the analyzer reads the document by.
+    if (isModuleRootKind(resource.kind)) {
+      return moduleSchema ? celEvalModeAtPointer(moduleSchema, selectionContext?.pointer ?? "") : null;
+    }
 
     // A resource declared inline is authored against its OWN kind, and the
     // analyzer's eval walk stops at that boundary too — the expressions inside
@@ -337,15 +418,18 @@ export function DetailPanel({
       selectionContext?.pointer ?? "",
     );
     if (atPointer) return atPointer;
+    if (isInStepBody(viewData.kinds.get(resource.kind)?.schema, selectionContext?.pointer ?? "")) {
+      return null;
+    }
 
     // Otherwise Providers evaluate at compile time, others not at all.
     const capability = viewData.kinds.get(resource.kind)?.capability;
     return capability === "Telo.Provider" ? "compile" : null;
-  }, [resource, viewData, selection, selectionContext]);
+  }, [resource, viewData, selection, selectionContext, moduleSchema]);
 
   const [hasFormErrors, setHasFormErrors] = useState(false);
   const scopeKey = selectionContext
-    ? `${selectionContext.resource.kind}/${selectionContext.resource.name}#${selectionContext.pointer}`
+    ? `${selectionContext.resource.kind}/${selectionContext.resource.name}#${selectionContext.focus ?? selectionContext.pointer}`
     : null;
   const form = useSeededFields({
     scope: scopeKey,
@@ -493,11 +577,24 @@ export function DetailPanel({
   // here would also make the pane unreachable on the most common route to a
   // resource — focusing it on the canvas.
   if (echoesCanvas && !hasSelection && mode !== "yaml") return null;
+  // A whole list the canvas draws has nothing to show here either.
+  if (
+    selectionContext &&
+    mode !== "yaml" &&
+    drawsWholeList(selectionContext.schema, selectionContext.document, pointerFields)
+  ) {
+    return null;
+  }
 
   const resourceKind = viewData?.kinds.get(resource.kind);
   const resourceSchema = resourceKind?.schema;
   const resourceTopology = resourceKind?.topology;
   const detailSummary = summarizeResource(diagState, filePaths, resource.name);
+  const heading = selectionTitle(
+    resource,
+    selectionContext?.focus ?? selectionContext?.pointer ?? "",
+    resourceSchema,
+  );
   const resourceFile = resource.sourceFile ?? viewData?.manifest.filePath;
 
   // Diagnostics for the form currently shown — each analyzer path is relative
@@ -507,6 +604,49 @@ export function DetailPanel({
   const formDiagnostics: FieldDiagnostic[] = selectionContext
     ? fieldDiagnosticsUnder(detailSummary?.diagnostics ?? [], selectionContext.pointer)
     : [];
+
+  const capabilityOf = (kind: string) => viewData?.kinds.get(kind)?.capability;
+  /** What a call's value names: a declaration's own kind, or the referenced resource's. */
+  const calleeCapability = (value: unknown) => {
+    const inline = inlineResourceKind(value);
+    if (inline) return capabilityOf(inline);
+    const name = refValueText(value);
+    if (!name) return undefined;
+    const named = resolvedResources.find((r) => r.name === name);
+    return (named ?? registry?.importedInstances?.().find((r) => r.name === name))?.capability;
+  };
+  const selectionPath = selectionContext ? parsePointer(selectionContext.pointer) : [];
+  const isEntry =
+    !!selectionContext &&
+    !selectionContext.inlineKind &&
+    !selectionContext.focus &&
+    typeof selectionPath.at(-1) === "number";
+  // The canvas draws references and lists, so a form of an entry or a declaration
+  // leaves them out and groups what is left; whatever the canvas does not draw stays.
+  const layout: DetailLayout | undefined =
+    selectionContext && (isEntry || selectionContext.inlineKind)
+      ? detailLayout({
+          schema: selectionContext.schema,
+          document: selectionContext.document,
+          values: pointerFields,
+          scope: selectionContext.inlineKind ? "resource" : "entry",
+          entryWord: heading.text.replace(/\s+\d+$/, "") || undefined,
+          capability: selectionContext.inlineKind ? capabilityOf(selectionContext.inlineKind) : undefined,
+          calleeCapability,
+          canvasDraws: !!moduleGraph,
+        })
+      : undefined;
+  /** The same split for a whole resource, which has no selection of its own. */
+  const resourceLayout: DetailLayout | undefined =
+    resourceSchema && !selectionContext
+      ? detailLayout({
+          schema: resourceSchema,
+          values: resource.fields,
+          scope: "resource",
+          capability: capabilityOf(resource.kind),
+          canvasDraws: !!moduleGraph,
+        })
+      : undefined;
 
   return (
     <div
@@ -523,17 +663,19 @@ export function DetailPanel({
           : ""
       }`}
     >
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-zinc-100 px-3 dark:border-zinc-800">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-y-1 border-b border-zinc-100 px-3 py-1 dark:border-zinc-800">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SelectionHeadingView
-            heading={selectionTitle(resource, selectionContext?.pointer ?? "", resourceSchema)}
+            heading={heading}
             onBack={() => onSelectResource(resource.kind, resource.name)}
           />
           {/* The kind being EDITED. For an inline declaration that is its own
               kind, not the host's — the host is already named to the left. */}
-          <span className="shrink-0 rounded bg-zinc-100 px-1 text-xs text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-            {selectionContext?.inlineKind ?? resource.kind}
-          </span>
+          {selection?.calledKind !== null && (
+            <span className="shrink-0 rounded bg-zinc-100 px-1 text-xs text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+              {selection?.calledKind ?? selectionContext?.inlineKind ?? resource.kind}
+            </span>
+          )}
           {selectionContext?.inlineKind && !readOnly && (
             <button
               type="button"
@@ -544,7 +686,7 @@ export function DetailPanel({
                   pointer: selectionContext.pointer,
                 })
               }
-              title="Move this declaration to its own resource and reference it here"
+              data-tooltip="Move this declaration to its own resource and reference it here"
               className="flex shrink-0 items-center gap-1 rounded border border-zinc-200 px-1.5 py-0.5 text-xs text-zinc-600 hover:border-amber-300 hover:text-amber-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-amber-700 dark:hover:text-amber-300"
             >
               <FileOutput className="size-3" />
@@ -564,7 +706,7 @@ export function DetailPanel({
                   }),
                 )
               }
-              title="Ask the agent about this resource"
+              data-tooltip="Ask the agent about this resource"
               className="flex shrink-0 items-center gap-1 rounded border border-zinc-200 px-1.5 py-0.5 text-xs text-zinc-600 hover:border-indigo-300 hover:text-indigo-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-indigo-700 dark:hover:text-indigo-300"
             >
               <Sparkles className="size-3" />
@@ -578,7 +720,7 @@ export function DetailPanel({
               <button
                 type="button"
                 onClick={() => setRenaming(true)}
-                title="Rename this resource"
+                data-tooltip="Rename this resource"
                 aria-label="Rename"
                 className="flex shrink-0 items-center rounded border border-zinc-200 p-1 text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-zinc-500 dark:hover:text-zinc-100"
               >
@@ -592,7 +734,7 @@ export function DetailPanel({
             <button
               type="button"
               onClick={onDelete}
-              title="Delete this resource"
+              data-tooltip="Delete this resource"
               aria-label="Delete"
               className="flex shrink-0 items-center rounded border border-zinc-200 p-1 text-zinc-600 hover:border-red-300 hover:text-red-700 dark:border-zinc-700 dark:text-zinc-300 dark:hover:border-red-700 dark:hover:text-red-300"
             >
@@ -633,12 +775,13 @@ export function DetailPanel({
             resource={{ kind: resource.kind, name: resource.name }}
             // The selection's own path when there is one, the whole resource
             // document otherwise — the same scope the form is showing.
-            pointer={selectionContext?.pointer ?? ""}
+            pointer={selectionContext?.focus ?? selectionContext?.pointer ?? ""}
             readOnly={readOnly}
             onSourceEdit={onSourceEdit}
           />
         </div>
       ) : (
+      <EditInYamlContext.Provider value={editInYaml}>
       <div className="flex-1 overflow-y-auto">
         {selectionContext ? (
           <div className="flex flex-col gap-3 p-3">
@@ -646,13 +789,13 @@ export function DetailPanel({
                 itself is what's open. An entry-scoped edit from the module bar
                 (`/variables/dbConnection`) is about one binding, and the boot
                 sequence above it is noise. */}
-            {isModuleRootKind(resource.kind) && selectionContext.pointer === "" && (
+            {isModuleRootKind(resource.kind) && selectionContext.pointer === "" && !selectionContext.focus && (
               <ModuleRootTargetsSummary fields={resource.fields} />
             )}
             <ResourceSchemaForm
               // A field's unfinished text belongs to what it was typed for.
               key={scopeKey}
-              schema={selectionContext.schema}
+              schema={layout?.schema ?? selectionContext.schema}
               document={selectionContext.document}
               schemas={viewData?.schemas}
               resourceFields={
@@ -705,6 +848,7 @@ export function DetailPanel({
               registry={registry}
               flat={isModuleRootKind(resource.kind)}
               fieldDiagnostics={formDiagnostics}
+              layout={layout}
             />
           </div>
         ) : !resourceSchema || !viewData ? (
@@ -720,6 +864,8 @@ export function DetailPanel({
             resolvedResources={resolvedResources}
             typeKinds={typeKinds}
             registry={registry}
+            structuredModel={structuredModel}
+            moduleGraph={moduleGraph}
             onUpdateResource={onUpdateResource}
             onCreateAndLink={onCreateAndLink}
             onSelectResource={onSelectResource}
@@ -729,9 +875,11 @@ export function DetailPanel({
             onRemoveField={readOnly ? undefined : onRemoveField}
             onBackgroundClick={() => undefined}
             hideHeader
+            layout={resourceLayout}
           />
         )}
       </div>
+      </EditInYamlContext.Provider>
       )}
 
       {onRename && (
@@ -750,12 +898,8 @@ export function DetailPanel({
           open
           onOpenChange={(open) => !open && setExtracting(null)}
           kind={extracting.kind}
-          suggestion={suggestedResourceName(
-            extracting.kind,
-            viewData?.kinds.get(extracting.kind)?.capability,
-            resolvedResources.map((r) => r.name),
-          )}
-          taken={resolvedResources.map((r) => r.name)}
+          capability={viewData?.kinds.get(extracting.kind)?.capability}
+          taken={extractTaken}
           onExtract={(name) => {
             setExtracting(null);
             onExtractInline(

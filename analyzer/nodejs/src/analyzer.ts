@@ -1,3 +1,4 @@
+import { appendConcreteKey, concretePathOf, joinConcretePath, parseConcretePath } from "@telorun/sdk";
 import { effectiveStatusSchema, importerDefResolver } from "./extends-resolution.js";
 import { OBSERVED_MAPPING_FIELD } from "./observed-state-mapping.js";
 import { scopedImportIndex, type ScopedImportEntry, type ScopedImportIndex, type ScopedImportReading } from "./scoped-import-index.js";
@@ -372,6 +373,7 @@ import {
   celEvalModeAt,
   celEvalSites,
   concreteEvalPaths,
+  evalPathOfScope,
   governedCelEvalSites,
   kindCelEvalSites,
   NO_CEL_EVAL_SITES,
@@ -498,6 +500,7 @@ import {
   schemaFromFailureDiagnostic,
   schemaFromSiteDiagnostics,
   scopeEntryDiagnostics,
+  scopeEntryKindDiagnostics,
   validateReferences,
   type ReferenceSiteScope,
 } from "./validate-references.js";
@@ -626,7 +629,7 @@ import { textValuesProblems } from "./text-values.js";
 import { scopePathSchema } from "./scope-path-schema.js";
 import { misplacedTextKeys, textKeysProblems } from "./text-keys.js";
 import { celTypeValueKind, schemaValueKind } from "./text-judgement.js";
-import { frozenSchemaCopy, isFrozenSchema } from "./frozen-kind-schema.js";
+import { validationSchemaOf } from "./validation-schema.js";
 import { moduleLangOf } from "./module-lang.js";
 import { isJudgedDeclaration, judgedRelationFinding, relationFindingIdentity, withJudgedWithheld, withJudgementReading } from "./judged-declaration.js";
 import {
@@ -641,6 +644,7 @@ import { withJudgementValidators } from "./validator-cache.js";
 import { isForwardedDeclaration, isForwardedExport, isReExportedCopy } from "./forwarded-declaration.js";
 import { validateThrowsCoverage } from "./validate-throws-coverage.js";
 import { readStepSlot } from "./step-slot.js";
+import { describeValue, writesNonTextKind } from "./document-kind-refusal.js";
 import { carvedResult } from "./step-result-inference.js";
 import { expansionCovers, readExpansionSites, type ExpansionReading } from "./expansion-sites.js";
 import {
@@ -3225,6 +3229,7 @@ function referenceWalkOf(holder: ResourceManifest, scope: Pick<RelationReaderSco
     definition: undefined as ResourceDefinition | undefined,
     sites: [] as (Parameters<NonNullable<ManifestVisitor["onRef"]>>[0] & { keys: (string | number)[] })[],
     scopeEntries: [] as { path: string; refName: string; keys: (string | number)[] }[],
+    scopeKindEntries: [] as { keys: (string | number)[] }[],
     schemaFrom: [] as (Parameters<NonNullable<ManifestVisitor["onSchemaFrom"]>>[0] & { keys: (string | number)[] })[],
   };
   visitManifest(
@@ -3236,6 +3241,7 @@ function referenceWalkOf(holder: ResourceManifest, scope: Pick<RelationReaderSco
       },
       onScope: (e) => {
         for (const entry of e.scopeRefEntries) out.scopeEntries.push({ ...entry, keys: parseKeys(entry.path) });
+        for (const { path } of e.scopeKindEntries) out.scopeKindEntries.push({ keys: parseKeys(path) });
       },
       onRef: (e) => out.sites.push({ ...e, keys: parseKeys(e.concretePath) }),
       onSchemaFrom: (e) => out.schemaFrom.push({ ...e, keys: parseKeys(e.concretePath) }),
@@ -3960,6 +3966,10 @@ function bodyStepInvokeAnchors(subject: BodySubject, scope: RelationReaderScope)
   for (const steps of stepBodiesOf(subject.entry as Record<string, unknown>, kindSchema)) {
     forEachStep(steps, kindSchema, (step, stepPath) => {
       const value = step[steps.invokeField];
+      if (stepInvokeShapeProblem(value)) {
+        out.push({ keys: [...parseKeys(stepPath), steps.invokeField], present: [] });
+        return;
+      }
       if (!isRefSentinel(value)) return;
       const target = refSentinelTarget(value);
       if (!target || (target.alias && target.alias !== "Self")) return;
@@ -3974,7 +3984,13 @@ function bodyStepInvokeAnchors(subject: BodySubject, scope: RelationReaderScope)
  *  outside the reference reach. */
 function bodyStepInvokeChecks(instance: RelationInstance, { identity, value, door }: RelationRuleInput): RelationFinding[] {
   const subject = bodySubjectAt(identity, door.subject(), instance.anchor);
-  if (!subject || !isRefSentinel(value)) return [];
+  if (!subject) return [];
+  const shape = stepInvokeShapeProblem(value);
+  if (shape) {
+    const at = pathText(instance.anchor);
+    return [bodyFinding(identity, door.rootModules, "INVALID_REFERENCE", `the step invoke at '${pathText(instance.anchor.slice(subject.prefix.length))}' on ${subject.label} ${shape}`, at)];
+  }
+  if (!isRefSentinel(value)) return [];
   const target = refSentinelTarget(value);
   if (!target || (target.alias && target.alias !== "Self")) return [];
   const siblings = bodySiblingsOf(door.place(["resources"]), subject.module);
@@ -4010,14 +4026,14 @@ function bodyComputedSlotChecks(instance: RelationInstance, { identity, door }: 
   const bindingsAt = bodyFactsOf.get(door.subject())?.bindingsAt;
   return bodyComputedSlots(subject.entry, door)
     .filter((slot) => slot.path === inner)
-    .filter((slot) => !(slot.tag === "cel" && isBindingForward(slot.source, bindingsAt?.(`${prefix}.${slot.path}`) ?? [])))
+    .filter((slot) => !(slot.tag === "cel" && isBindingForward(slot.source, bindingsAt?.(joinConcretePath(prefix, slot.path)) ?? [])))
     .map((slot) =>
       bodyFinding(
         identity,
         door.rootModules,
         "REF_SLOT_COMPUTED",
         refSlotComputedReason(slot, { at: `on ${subject.label}`, forwardable: true }),
-        `${prefix}.${slot.path}`,
+        joinConcretePath(prefix, slot.path),
       ),
     );
 }
@@ -4282,18 +4298,24 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       return found ? [{ diagnostic: stampedIn("namedShapeReferences", found), judgedAt: pathText(instance.anchor) }] : [];
     },
   },
-  // A scope entry written as a reference rather than declared inline.
+  // A scope entry written as a reference rather than declared inline, or
+  // declared with a kind that is not text.
   scopeEntries: {
-    instances: (region, scope) =>
-      referencesJudged(region.identity)
-        ? uniqueAnchors(referenceWalkOf(region.holder as ResourceManifest, scope).scopeEntries.map((entry) => entry.keys), region)
-        : [],
+    instances: (region, scope) => {
+      if (!referencesJudged(region.identity)) return [];
+      const walk = referenceWalkOf(region.holder as ResourceManifest, scope);
+      return uniqueAnchors([...walk.scopeEntries, ...walk.scopeKindEntries].map((entry) => entry.keys), region);
+    },
     reads: () => ({ places: [] }),
     judge: (instance, { identity, value }) => {
       reportConditionedPass("references");
       const path = pathText(instance.anchor);
-      const refName = isRefSentinel(value) ? value.source : String((value as { name?: unknown } | undefined)?.name);
-      return scopeEntryDiagnostics(identityManifest(identity), [{ path, refName }]).map((diagnostic) => ({ diagnostic: stampedIn("references", diagnostic), judgedAt: path }));
+      const found = writesNonTextKind(value)
+        ? scopeEntryKindDiagnostics(identityManifest(identity), [{ path, kind: value.kind }])
+        : scopeEntryDiagnostics(identityManifest(identity), [
+            { path, refName: isRefSentinel(value) ? value.source : String((value as { name?: unknown } | undefined)?.name) },
+          ]);
+      return found.map((diagnostic) => ({ diagnostic: stampedIn("references", diagnostic), judgedAt: path }));
     },
   },
   // What a kind's `x-telo-schema-from` expressions refuse whatever a resource
@@ -5650,7 +5672,7 @@ function templateTargetChecks(
           identity,
           "TEMPLATE_TARGET_MISMATCH",
           `${path} does not satisfy ${printWrittenKind(targetKind, kindScopeOf(identity))}'s contract: ${issue.message}`,
-          issue.path ? `${path}.${issue.path}` : path,
+          joinConcretePath(path, issue.path),
           false,
           { text: path, mark: "" },
         ),
@@ -5991,8 +6013,8 @@ function bindingsReadPerCall(
   const governed = governedCelEvalSites(definition, defs, defs.shapeLookup);
   const own = celEvalSites(effectiveSchema, defs.shapeLookup);
   return scopes.some((scope) =>
-    concreteEvalPaths(m, scope.replace(/^\$\.?/, "")).some((segments) => {
-      const path = segments.map((segment, i) => (/^\d+$/.test(segment) ? `[${segment}]` : i === 0 ? segment : `.${segment}`)).join("");
+    concreteEvalPaths(m, evalPathOfScope(scope) ?? scope).some((segments) => {
+      const path = concretePathOf(segments);
       return clockInScope(governed ? celEvalModeAt(governed, path) : undefined, own, path);
     }),
   );
@@ -6305,24 +6327,10 @@ function celLeavesOf(
   return out;
 }
 
-const validationSchemas = new WeakMap<object, Record<string, any>>();
-
 /** What a declaration's configuration is validated against: its kind's author
  *  schema, `kind` and `metadata` admitted where it is closed. */
 function validationSchemaOfDefinition(definition: ResourceDefinition, scope: Pick<RelationReaderScope, "defs" | "aliases">): Record<string, any> {
-  const author = authorSchemaOf(definition, scope);
-  let known = validationSchemas.get(author);
-  if (!known) {
-    const admitted =
-      author.additionalProperties === false
-        ? { ...author, properties: { kind: { type: "string" }, metadata: { type: "object" }, ...author.properties } }
-        : author;
-    // Frozen beside a frozen author schema, so the registry's validator cache
-    // holds what it compiles.
-    known = admitted !== author && isFrozenSchema(author) ? frozenSchemaCopy(admitted) : admitted;
-    validationSchemas.set(author, known);
-  }
-  return known;
+  return validationSchemaOf(authorSchemaOf(definition, scope));
 }
 
 /**
@@ -7397,6 +7405,19 @@ function stepInvokePlaces(holder: Record<string, any>, defs: DefinitionLookup, a
   return out;
 }
 
+/** Why an object at a step's `invoke:` is neither a reference nor an inline
+ *  declaration, or undefined when it is one — or a tag, judged as a tag. */
+function stepInvokeShapeProblem(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (isTaggedSentinel(value) || isExpansionSentinel(value) || isResolvedReference(value as Record<string, unknown>)) return undefined;
+  const kind = (value as { kind?: unknown }).kind;
+  if (typeof kind === "string") return undefined;
+  return (
+    "must be `!ref <name>` or an inline declaration `{ kind: <Kind>, … }`; it is " +
+    (writesNonTextKind(value) ? `a mapping whose 'kind' is ${describeValue(kind)}.` : "a mapping with no 'kind'.")
+  );
+}
+
 /**
  * What the step invoke at `path` of `holder` holds: a reference to a declared
  * instance of an executable kind, or an inline declaration of one. A reference
@@ -7443,6 +7464,10 @@ function stepInvokeFindings(holder: ResourceManifest, value: unknown, path: stri
   // (evaluation-context.ts). That is a per-instance property, so the static
   // test only rejects a kind whose declared capability names no entry point.
   if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const shape = stepInvokeShapeProblem(value);
+  if (shape) {
+    return found("INVALID_REFERENCE", `${printedKindOf(holder)}/${resource.name}: the step invoke at '${path}' ${shape}`);
+  }
   const kind = (value as Record<string, unknown>).kind;
   if (typeof kind !== "string" || isExecutableKind(kind, defs, aliases)) return [];
   const capability = defs.effectiveKind(aliases.resolveKind(kind) ?? kind)?.capability;
@@ -7641,7 +7666,7 @@ function declaredCelSlots(
       const schemas = memberSlotSchemas(members);
       for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
         if (!schemas[k]) continue;
-        slots.push(...declaredCelSlots(v, schemas[k]!, path ? `${path}.${k}` : k, schemas[k]!, external));
+        slots.push(...declaredCelSlots(v, schemas[k]!, appendConcreteKey(path, k), schemas[k]!, external));
       }
       return slots;
     }
@@ -7658,7 +7683,7 @@ function declaredCelSlots(
       slots.push(
         ...childSlots(
           v,
-          path ? `${path}.${k}` : k,
+          appendConcreteKey(path, k),
           (conjunct) => [
             (conjunct.schema.properties as Record<string, unknown> | undefined)?.[k],
             ...Object.entries(isSchemaNode(conjunct.schema.patternProperties) ? conjunct.schema.patternProperties : {})
@@ -7685,9 +7710,9 @@ export interface StaticAnalyzerOptions {
  * named entry.
  */
 function writtenBodyEntryPlace(definition: ResourceManifest, path: string): { entry: string; path: string } | undefined {
-  const keys = parseKeys(path);
+  const keys = parseConcretePath(path);
   const entries = (definition as { resources?: unknown }).resources;
-  if (keys[0] !== "resources" || typeof keys[1] !== "number" || !Array.isArray(entries)) return undefined;
+  if (!keys || keys[0] !== "resources" || typeof keys[1] !== "number" || !Array.isArray(entries)) return undefined;
   let node: unknown = entries[keys[1]];
   let at = 2;
   let entry: string | undefined;

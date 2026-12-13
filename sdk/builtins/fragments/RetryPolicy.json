@@ -7,6 +7,7 @@
     "attempts": {
       "title": "Attempts",
       "description": "Re-attempts after the first try. 0 disables retrying.",
+      "x-telo-eval": "compile",
       "type": "integer",
       "minimum": 0,
       "default": 0
@@ -14,6 +15,7 @@
     "initialDelay": {
       "title": "Initial delay",
       "description": "How long to wait before the first re-attempt, at least zero: a duration (`250ms`, `2s`) or an integer number of milliseconds. 250ms when omitted.",
+      "x-telo-eval": "compile",
       "x-telo-type": {
         "name": "Telo.Duration",
         "minimum": "0s"
@@ -22,6 +24,7 @@
     "factor": {
       "title": "Factor",
       "description": "Multiplier applied to the delay after each re-attempt.",
+      "x-telo-eval": "compile",
       "type": "number",
       "minimum": 1,
       "default": 2
@@ -29,6 +32,7 @@
     "maxDelay": {
       "title": "Max delay",
       "description": "Ceiling on the delay between re-attempts, at least zero: a duration (`30s`) or an integer number of milliseconds. 32s when omitted.",
+      "x-telo-eval": "compile",
       "x-telo-type": {
         "name": "Telo.Duration",
         "minimum": "0s"
@@ -37,6 +41,7 @@
     "jitter": {
       "title": "Jitter",
       "description": "`full` picks each delay uniformly from [0, delay], which is what stops work that failed together from re-attempting together.",
+      "x-telo-eval": "compile",
       "type": "string",
       "enum": [
         "none",
@@ -47,6 +52,7 @@
     "nonRetryable": {
       "title": "Non-retryable codes",
       "description": "Error codes that end the loop immediately instead of consuming the budget. The built-in exclusions are the ones decidable without judgement — a cancellation, and the kernel's verdicts on the shape of the call; whether a DOMAIN failure is worth re-attempting only the author knows, and without this every terminal one is retried to exhaustion — for a non-idempotent target, N extra attempts at a side effect.",
+      "x-telo-eval": "compile",
       "type": "array",
       "items": {
         "type": "string"
@@ -99,6 +105,7 @@
     "delay": {
       "title": "Delay",
       "description": "DEPRECATED — write `initialDelay`, which takes a duration. A duration string (`250ms`, `1s`) read as `initialDelay` when that is absent. The pattern is what makes a typo a `telo check` failure instead of a silently different backoff.",
+      "x-telo-eval": "compile",
       "type": "string",
       "pattern": "^[0-9]+(\\.[0-9]+)?\\s*(ms|s|m|h)$"
     }

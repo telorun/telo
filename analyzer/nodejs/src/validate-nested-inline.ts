@@ -1,3 +1,4 @@
+import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { withQuotedPath } from "./quoted-place.js";
 import { abstractKindMessage, isInstantiableDefinition } from "./instantiable-kind.js";
@@ -228,7 +229,7 @@ export function validateNestedInline(
       const ownUnfinished = unfinishedOf(ownVerdict!);
       const unfinishedAt = [...(ownUnfinished ? [{ path: "", unfinished: ownUnfinished }] : []), ...values.unfinished];
       for (const { path: at, unfinished } of unfinishedAt) {
-        const place = at ? `${path}.${at}` : path;
+        const place = joinConcretePath(path, at);
         diagnostics.push(
           withQuotedPath(
             {
@@ -251,7 +252,7 @@ export function validateNestedInline(
               code: "SCHEMA_VIOLATION",
               source: SOURCE,
               message: `${label}: inline ${printWrittenKind(kind, scope)} at '${path}': ${issue.message}`,
-              data: { resource, filePath, path: issue.path ? `${path}.${issue.path}` : path },
+              data: { resource, filePath, path: joinConcretePath(path, issue.path) },
             },
             [
               path,

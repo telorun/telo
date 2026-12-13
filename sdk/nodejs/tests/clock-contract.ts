@@ -46,6 +46,17 @@ export function describeClockContract(name: string, backend: ClockBackend): void
       expect(fired).toEqual(["marker"]);
     });
 
+    it("fires a background timer in due order with the pending ones, and never a disarmed one", async () => {
+      const clock = backend.make();
+      const fired: string[] = [];
+      clock.schedule(20, () => fired.push("pending"));
+      clock.schedule(10, () => fired.push("background"), { background: true });
+      const disarm = clock.schedule(15, () => fired.push("disarmed"), { background: true });
+      disarm();
+      await backend.pass(clock, 30);
+      expect(fired).toEqual(["background", "pending"]);
+    });
+
     it("fires a timer armed while another fires, when it falls due in the same pass", async () => {
       const clock = backend.make();
       const fired: string[] = [];

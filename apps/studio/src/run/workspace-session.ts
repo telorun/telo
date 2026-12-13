@@ -21,6 +21,7 @@ import {
   type RunnerEndpoint,
   type RunnerSession,
   type RunnerTerms,
+  type RunRouteState,
   type RunStatus,
   type SequencedRunIo,
   type SessionAppSpec,
@@ -140,6 +141,14 @@ export class RunWithdrawnError extends Error {
   }
 }
 
+/** Ends a create still waiting for the app set when the session is let go of. */
+class SessionDisposedError extends Error {
+  constructor() {
+    super("The workspace's session was let go of before it was created.");
+    this.name = "SessionDisposedError";
+  }
+}
+
 function teloRefusal(err: TeloVersionRefusedError): string {
   const subject = err.version ? `Telo ${err.version}` : "This telo version";
   return `${err.app ? `'${err.app}': ` : ""}${subject} cannot be run here: ${err.reason}`;
@@ -179,6 +188,8 @@ export class WorkspaceSession {
   private desiredWaiters: Array<() => void> = [];
   private turnActive = false;
   private applying = false;
+  /** A Run's resume is in flight; a second waits on it. */
+  private resuming = false;
   private setProblem: string | null = null;
   /** The last set the runner refused, not sent again until the set changes. */
   private refusedSet: SessionAppSpec[] | null = null;
@@ -202,9 +213,16 @@ export class WorkspaceSession {
   private readonly queued = new Map<string, QueuedRun>();
   /** Apps whose run a recreation ended, to start again once they are ready. */
   private readonly rerun = new Set<string>();
-  /** Runs live when a set or agent change was sent, which ends them, with their
-   *  app; forgotten once the app's new slot is ready. */
-  private readonly replaced = new Map<string, string>();
+  /** Runs live when a set or agent change was sent, which may end them, with
+   *  their app and whether a run it ends is started again; forgotten once the
+   *  runner reports the ending or the app's new slot. */
+  private readonly replaced = new Map<string, { app: string; rerun: boolean }>();
+  /** The run each app's Stop asked to end. */
+  private readonly stopping = new Map<string, string>();
+  /** Apps whose slot is being read from the session's document. */
+  private readonly checkingSlots = new Set<string>();
+  /** Runs a waiting Run was settled as: live already, not started by it. */
+  private readonly joined = new Set<string>();
 
   /** A session whose resume its target refused for good, kept to delete it. */
   private stranded: RunnerSession | null = null;
@@ -213,6 +231,9 @@ export class WorkspaceSession {
   /** Apps whose debug stream ended under a running session: opened again only
    *  once the session is running anew. */
   private readonly debugEnded = new Set<string>();
+  /** The session origin's last `route` state; null while none was told since
+   *  the session last left `running`. */
+  private originRoute: RunRouteState | null = null;
 
   private seeded = false;
   private seeding: Promise<void> | null = null;
@@ -304,13 +325,6 @@ export class WorkspaceSession {
         }
       }
       const acceptedTermsVersion = this.acceptedTerms;
-      // A pod is created for the app set, so the set is known first — with
-      // telo versions exactly when this runner takes them: every later change
-      // to it recreates the pod.
-      while (!this.desiredReady()) {
-        await new Promise<void>((resolve) => this.desiredWaiters.push(resolve));
-        if (this.disposed) return;
-      }
       const eligibility = runnerIdentityEligibility({
         audience: connection.audience,
         identity: this.capabilities?.identity,
@@ -322,10 +336,16 @@ export class WorkspaceSession {
         connection,
         storedSessionId: this.entry.sessionId ?? null,
         credentials: identity.credentials(eligibility.resource),
-        create: {
-          workspace: this.entry.workspace,
-          apps: this.desired ?? [],
-          ...(this.agentWanted ? { agent: this.agentWanted } : {}),
+        workspace: this.entry.workspace,
+        // Only a create waits for the app set (a pod is created for it, with
+        // telo versions exactly when this runner takes them); an existing
+        // session is found, resumed and followed at once.
+        create: async () => {
+          while (!this.desiredReady()) {
+            await new Promise<void>((resolve) => this.desiredWaiters.push(resolve));
+            if (this.disposed) throw new SessionDisposedError();
+          }
+          return { apps: this.desired ?? [], ...(this.agentWanted ? { agent: this.agentWanted } : {}) };
         },
         createOptions: acceptedTermsVersion ? { acceptedTermsVersion } : {},
       });
@@ -342,6 +362,7 @@ export class WorkspaceSession {
       }));
       this.agentApplied = resolved.document.agent;
       this.slots.clear();
+      this.originRoute = null;
       for (const app of resolved.document.apps) {
         this.slots.set(app.name, { state: app.state, ...(app.runId ? { runId: app.runId } : {}) });
       }
@@ -441,10 +462,24 @@ export class WorkspaceSession {
     return true;
   }
 
+  /** Whether a Run of the app waits here, its start not sent yet. */
+  isWaiting(app: string): boolean {
+    return this.queued.has(app);
+  }
+
+  /** Whether a Run was settled as this run, which was live already. */
+  wasJoined(runId: string): boolean {
+    return this.joined.has(runId);
+  }
+
   /** Resolves with the id of the run asked to end, or null when the runner
-   *  runs nothing there. */
+   *  runs nothing there. Its ending is the Stop's, never a change's, so the
+   *  run is not started again. */
   async stop(app: string): Promise<string | null> {
     this.withdraw(app);
+    for (const [runId, replaced] of this.replaced) if (replaced.app === app) this.replaced.delete(runId);
+    const slot = this.slots.get(app);
+    if (slot?.state === "running" && slot.runId !== undefined) this.stopping.set(app, slot.runId);
     return this.liveSession().stopApp(app);
   }
 
@@ -483,6 +518,17 @@ export class WorkspaceSession {
     await session.suspend();
   }
 
+  /** Suspend the session on the runner but keep this controller, so Run
+   *  resumes it and a later `suspend()` finds it already suspended: used before
+   *  a sign-out revokes the credentials the suspend needs. */
+  async suspendSession(): Promise<void> {
+    const session = this.session;
+    const live = this.status?.kind === "running" || this.status?.kind === "starting";
+    if (!session || !live || this.disposed) return;
+    await session.suspend();
+    this.onEvent({ type: "status", status: { kind: "suspended" } });
+  }
+
   /** Let go of the session without telling the runner anything. */
   dispose(): void {
     if (this.disposed) return;
@@ -494,6 +540,9 @@ export class WorkspaceSession {
     this.closeDebugStreams();
     for (const waiting of this.queued.values()) waiting.reject(new RunWithdrawnError());
     this.queued.clear();
+    const waiters = this.desiredWaiters;
+    this.desiredWaiters = [];
+    for (const wake of waiters) wake();
   }
 
   // ---- internals -----------------------------------------------------------
@@ -587,22 +636,32 @@ export class WorkspaceSession {
         this.debugEnded.clear();
       }
       if (event.status.kind !== "running") {
+        this.originRoute = null;
+        this.stopping.clear();
         for (const slot of this.slots.values()) {
           slot.state = "pending";
           delete slot.runId;
         }
       }
+    } else if (event.type === "route" && event.port === undefined) {
+      this.originRoute = event.state;
     } else if (event.type === "progress" && event.app === undefined) {
       if (this.status?.kind === "starting") this.progress = event.message;
     } else if (event.type === "app") {
       const slot: AppSlot =
         event.state === "running" ? { state: "running", runId: event.runId } : { state: "ready" };
       this.slots.set(event.app, slot);
+      if (event.state === "ready") this.stopping.delete(event.app);
       // Ended by the change itself, whatever the process's ending looks like;
-      // an exit code is the program's own and stands.
-      if (event.state === "ready" && event.ended && this.replaced.delete(event.ended.runId)) {
-        if (event.ended.code === undefined) {
-          this.options.listener.runLost(event.app, event.ended.runId);
+      // an exit code is the program's own and stands. Only a run the runner
+      // reports ended is started again: one it kept runs on.
+      const ended = event.state === "ready" ? event.ended : undefined;
+      const replaced = ended ? this.replaced.get(ended.runId) : undefined;
+      if (replaced && ended) {
+        this.replaced.delete(ended.runId);
+        if (ended.code === undefined) {
+          if (replaced.rerun) this.rerun.add(event.app);
+          this.options.listener.runLost(event.app, ended.runId);
           this.changed();
           this.advance();
           return;
@@ -610,7 +669,7 @@ export class WorkspaceSession {
       }
       // A new slot: whatever the change ended there has been told.
       if (event.state === "ready" && !event.ended) {
-        for (const [runId, app] of this.replaced) if (app === event.app) this.replaced.delete(runId);
+        for (const [runId, entry] of this.replaced) if (entry.app === event.app) this.replaced.delete(runId);
       }
       if (event.state === "ready" && !event.ended && this.rerun.delete(event.app)) {
         this.options.listener.rerun(event.app);
@@ -661,13 +720,54 @@ export class WorkspaceSession {
         return;
       }
     }
-    if (this.applying || !this.seeded) return;
+    // A run starts on the set the workspace settled on, never on one it is about to replace.
+    if (this.applying || !this.seeded || !this.desiredReady()) return;
 
     for (const [app, waiting] of [...this.queued]) {
       if (!this.applied.some((a) => a.name === app)) continue;
-      if (this.slots.get(app)?.state !== "ready") continue;
+      const slot = this.slots.get(app);
+      if (slot?.state === "ready") {
+        this.queued.delete(app);
+        void this.startRun(app, waiting);
+      } else if (slot?.state === "running" && slot.runId !== this.stopping.get(app)) {
+        void this.joinLiveRun(app);
+      }
+    }
+  }
+
+  /** A Run waits on an app whose slot runs a run no Stop ends — one live before
+   *  a reload. The session's document settles it, since a replayed event may be
+   *  past: still running, the Run is that run; ready, it starts; otherwise it
+   *  waits on. */
+  private async joinLiveRun(app: string): Promise<void> {
+    const session = this.session;
+    if (!session || this.checkingSlots.has(app)) return;
+    this.checkingSlots.add(app);
+    try {
+      const document = await session.read();
+      if (this.disposed || this.session !== session) return;
+      const now = document.apps.find((a) => a.name === app);
+      const waiting = this.queued.get(app);
+      if (!waiting) return;
+      if (!now) {
+        this.slots.set(app, { state: "pending" });
+        return;
+      }
+      this.slots.set(app, { state: now.state, ...(now.runId !== undefined ? { runId: now.runId } : {}) });
+      if (now.state === "running" && now.runId !== undefined && now.runId !== this.stopping.get(app)) {
+        this.queued.delete(app);
+        this.joined.add(now.runId);
+        waiting.resolve(now.runId);
+      }
+    } catch (err) {
+      const waiting = this.queued.get(app);
+      if (this.disposed || !waiting) return;
       this.queued.delete(app);
-      void this.startRun(app, waiting);
+      waiting.reject(err instanceof Error ? err : new Error(message(err)));
+    } finally {
+      this.checkingSlots.delete(app);
+      this.changed();
+      this.advance();
     }
   }
 
@@ -689,20 +789,28 @@ export class WorkspaceSession {
     }
   }
 
+  /** Resume the session for a waiting Run; one resume at a time. The status
+   *  that asked for it may be a replayed past one, so the session's document
+   *  decides whether it is down: one already starting or running is followed. */
   private async resume(): Promise<void> {
     const session = this.session;
-    if (!session || this.applying) return;
-    this.applying = true;
+    if (!session || this.resuming) return;
+    this.resuming = true;
+    this.changed();
     try {
-      await resumeSession(session);
-      this.status = { kind: "starting" };
+      const { status } = await session.read();
+      if (this.disposed || this.session !== session) return;
+      this.status = status.kind === "suspended" || status.kind === "failed" ? await resumeSession(session) : status;
+      if (this.disposed || this.session !== session) return;
       this.subscribe();
     } catch (err) {
+      if (this.disposed) return;
       if (err instanceof SessionTargetUnavailableError) this.strand(err);
       this.failQueued(err);
     } finally {
-      this.applying = false;
+      this.resuming = false;
       this.changed();
+      this.advance();
     }
   }
 
@@ -715,6 +823,13 @@ export class WorkspaceSession {
         // The container is being replaced; the next `ready` starts it.
         this.slots.set(app, { state: "pending" });
         this.queued.set(app, waiting);
+        this.changed();
+        return;
+      }
+      if (err instanceof RunnerRefusal && err.code === "run_active" && !this.disposed) {
+        // A run this page has not seen is live there: the document settles it.
+        this.queued.set(app, waiting);
+        void this.joinLiveRun(app);
         this.changed();
         return;
       }
@@ -731,9 +846,7 @@ export class WorkspaceSession {
 
   private runningApps(names: (name: string) => boolean): void {
     for (const [app, slot] of this.slots) {
-      if (slot.state !== "running") continue;
-      if (names(app)) this.rerun.add(app);
-      if (slot.runId !== undefined) this.replaced.set(slot.runId, app);
+      if (slot.state === "running" && slot.runId !== undefined) this.replaced.set(slot.runId, { app, rerun: names(app) });
     }
   }
 
@@ -862,7 +975,7 @@ export class WorkspaceSession {
         app,
         status?.kind !== "running" || !this.seeded
           ? "session"
-          : !this.applied.some((a) => a.name === app)
+          : !this.desiredReady() || !this.applied.some((a) => a.name === app)
             ? pending === "turn"
               ? "turn"
               : "app-set"
@@ -942,9 +1055,12 @@ export class WorkspaceSession {
   }
 
   /** One debug stream per applied app while the running session's front
-   *  serves them (`sessionFeatures` names `debug`); a runner that is its own
-   *  front sends them on its event stream instead. A stream that ends is
-   *  opened again at the next change. */
+   *  serves them (`sessionFeatures` names `debug`) and its origin is routed (no
+   *  `route` told, or the last one `programmed`); a runner that is its own
+   *  front sends them on its event stream instead. An app's stream is opened
+   *  once its slot has left `pending` (the front knows it from then on). One
+   *  the front does not serve now is opened again at the next event; one that
+   *  ends otherwise is reported. */
   private followDebugStreams(): void {
     const status = this.status;
     const session = this.session;
@@ -953,8 +1069,12 @@ export class WorkspaceSession {
       session !== null &&
       status?.kind === "running" &&
       status.sessionUrl !== undefined &&
-      (status.sessionFeatures ?? []).includes("debug");
-    const wanted = new Set(served ? this.applied.map((a) => a.name) : []);
+      (status.sessionFeatures ?? []).includes("debug") &&
+      (this.originRoute === null || this.originRoute === "programmed");
+    // The front serves an app's stream once it has told the app's slot (`ready`).
+    const wanted = new Set(
+      served ? this.applied.filter((a) => (this.slots.get(a.name)?.state ?? "pending") !== "pending").map((a) => a.name) : [],
+    );
     for (const [app, stream] of [...this.debugStreams]) {
       if (wanted.has(app)) continue;
       stream.close();
@@ -971,9 +1091,11 @@ export class WorkspaceSession {
           if (this.disposed || this.session !== session) return;
           this.options.listener.event({ type: "debug", app, frame });
         },
-        (reason) => {
+        (reason, notServed) => {
           if (this.debugStreams.get(app) !== stream) return;
           this.debugStreams.delete(app);
+          // The front or its route does not serve the app now: opened again at the next event.
+          if (notServed) return;
           this.debugEnded.add(app);
           if (!this.disposed && this.session === session) {
             this.options.listener.syncFailed(`The debug stream of '${app}' ended: ${reason}`);

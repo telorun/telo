@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: NameNotText }
+targets: []
+---
+kind: Telo.Value
+metadata: { name: 5 }
+value: 1

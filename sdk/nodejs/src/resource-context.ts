@@ -172,7 +172,7 @@ export interface ResourceContext extends ControllerContext {
    * A hold whose lifetime is one *operation* rather than the resource (one per
    * durable run, taken inside `invoke()`) is performed instead and disposed when
    * that operation ends. A hold that is neither placed nor released keeps the
-   * process alive.
+   * application from finishing.
    */
   acquireHold(reason?: string): () => void;
   /**
@@ -309,8 +309,8 @@ export interface ResourceContext extends ControllerContext {
   now(): CelTimestamp;
   /**
    * The kernel's clock as {@link now} reads it: what a controller arms its timers on and
-   * hands the free `createCancellationSource(clock)`. An armed timer never holds the
-   * kernel; an inbound source still takes a kernel hold while it is armed.
+   * hands the free `createCancellationSource(clock)`. An armed timer is pending work until
+   * it fires; housekeeping nothing awaits passes `{ background: true }`.
    */
   readonly clock: Clock;
   /** The root context for runtime-driven inbound work (request, timer, queue

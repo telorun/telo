@@ -18,6 +18,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { accessChains, readSourcesOf } from "./cel-access-chains.js";
@@ -93,7 +94,7 @@ function* memberReads(value: unknown, path: string): Generator<{ path: string; r
   if (!value || typeof value !== "object") return;
   for (const [key, child] of Object.entries(value)) {
     if (path === "" && (key === "kind" || key === "metadata")) continue;
-    yield* memberReads(child, path === "" ? key : `${path}.${key}`);
+    yield* memberReads(child, appendConcreteKey(path, key));
   }
 }
 

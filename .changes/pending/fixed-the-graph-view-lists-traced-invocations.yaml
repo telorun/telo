@@ -1,0 +1,4 @@
+units:
+  packages/debug-ui: Fixed
+body: The Graph view lists traced invocations when spans carry string ids, and its empty
+  state no longer asks for --inspect.

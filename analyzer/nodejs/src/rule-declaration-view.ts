@@ -35,6 +35,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { accessorFields, readsOnlySelf, withAccessorBindings } from "./accessor-binding.js";
@@ -163,7 +164,7 @@ export class RuleDeclarationViews {
       if (path !== "" && isInlineDeclaration(node)) return this.view(node, module, writer);
       let copy: Record<string, unknown> | undefined;
       for (const [key, child] of Object.entries(node)) {
-        const read = walk(child, path === "" ? key : `${path}.${key}`);
+        const read = walk(child, appendConcreteKey(path, key));
         if (read !== child) (copy ??= { ...node })[key] = read;
       }
       return copy ?? node;

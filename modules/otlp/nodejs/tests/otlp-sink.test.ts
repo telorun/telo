@@ -1,4 +1,4 @@
-import { NOOP_LOGGER, type LogRecord, type LoggingHost, type ResourceContext } from "@telorun/sdk";
+import { HOST_CLOCK, NOOP_LOGGER, type LogRecord, type LoggingHost, type ResourceContext } from "@telorun/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { create } from "../src/otlp-sink-controller.js";
 
@@ -7,7 +7,7 @@ function stubContext(): ResourceContext {
     levelFor: () => 9,
     recordDrop: () => {},
   };
-  return { logging, log: NOOP_LOGGER } as unknown as ResourceContext;
+  return { logging, log: NOOP_LOGGER, clock: HOST_CLOCK } as unknown as ResourceContext;
 }
 
 /** A stub context whose `recordDrop` accumulates the reported count. */
@@ -20,7 +20,7 @@ function countingContext(): { ctx: ResourceContext; dropped(): number } {
     },
   };
   return {
-    ctx: { logging, log: NOOP_LOGGER } as unknown as ResourceContext,
+    ctx: { logging, log: NOOP_LOGGER, clock: HOST_CLOCK } as unknown as ResourceContext,
     dropped: () => dropped,
   };
 }

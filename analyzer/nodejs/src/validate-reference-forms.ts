@@ -1,3 +1,4 @@
+import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { withQuotedPath } from "./quoted-place.js";
 import { isTaggedSentinel } from "@telorun/templating";
@@ -256,7 +257,7 @@ export function validateTemplateBodyReferenceForms(
                 data: {
                   resource: { kind: definition.kind, name: meta.name },
                   filePath: meta.source,
-                  path: `${entry.prefix}.${site.path}`,
+                  path: joinConcretePath(entry.prefix, site.path),
                 },
               },
               { text: site.path, relativeTo: entry.prefix },
@@ -275,7 +276,7 @@ export function validateTemplateBodyReferenceForms(
             data: {
               resource: { kind: definition.kind, name: meta.name },
               filePath: meta.source,
-              path: `${entry.prefix}.${site.path}`,
+              path: joinConcretePath(entry.prefix, site.path),
             },
           },
           { text: site.path, relativeTo: entry.prefix },

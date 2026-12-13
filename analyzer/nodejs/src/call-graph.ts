@@ -47,6 +47,7 @@
  */
 import { emittedStepIdentity, stepLabel, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
+import { appendConcreteKey } from "@telorun/sdk";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { nodeIdFor, resourceId } from "./node-identity.js";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -153,9 +154,8 @@ export interface StepGraphNode {
   /** The step value as written. */
   step: Record<string, unknown>;
   /**
-   * Which branch of the step grammar this step IS — the branch's own title
-   * (`invoke`, `if/then/else`, `while/do`, `switch/cases/default`,
-   * `try/catch/finally`, `throw`, `value`).
+   * Which branch of the step grammar this step IS — matched on the `oneOf` /
+   * `anyOf` branch's REQUIRED keys.
    *
    * Matched on the branch's REQUIRED keys, and IS those keys — sorted and
    * joined (`if+then`, `invoke`, `do+while`). A machine identity, so a consumer
@@ -191,6 +191,14 @@ export interface StepGraphNode {
    * is a site an editor can offer to fill, and an edge says nothing about one.
    */
   refSlots?: { key: string; path: string; kinds: string[]; uses: RefUse[]; inline?: boolean }[];
+  /** Every step array this step's grammar variant declares, written or not. */
+  branches?: StepBranch[];
+}
+
+/** A step array nested in a step: where it is written and whether it holds no step. */
+export interface StepBranch {
+  path: string;
+  empty: boolean;
 }
 
 export type CallGraphNode = ResourceGraphNode | StepGraphNode;
@@ -550,6 +558,7 @@ export interface StepFact {
   readonly predicate?: string;
   readonly predicateField?: string;
   readonly refSlots?: NonNullable<StepGraphNode["refSlots"]>;
+  readonly branches?: readonly StepBranch[];
 }
 
 /**
@@ -642,33 +651,25 @@ export interface DeclarationReferences {
  * What a step IS, and what decides whether it runs.
  *
  * Both come off the schema rather than off a keyword list: the variant is the
- * `oneOf` branch whose REQUIRED keys the step carries, and the predicate is the
- * field annotated as one. A composer that declares a step body of its own is
- * therefore described in its own words, and nothing here knows that `while`
- * exists.
+ * `oneOf` / `anyOf` branch whose REQUIRED keys the step carries, and the
+ * predicate is the field annotated as one. A composer that declares a step body
+ * of its own is therefore described in its own words, and nothing here knows
+ * that `while` exists. A boot list's entry is a union of the same kind (a gated
+ * reference, an invoke step), so its rows are described by the same reading.
  *
- * A step matching several branches takes the FIRST — the grammar is a `oneOf`,
- * so more than one match is a manifest the checker rejects, and guessing among
- * them would be a second opinion on a question the checker already answers.
+ * A step matching several branches takes the FIRST — in a `oneOf` more than one
+ * match is a manifest the checker rejects, and guessing among them would be a
+ * second opinion on a question the checker already answers.
  */
-function classifyStep(
+export function classifyStep(
   step: Record<string, unknown>,
   itemSchema: Record<string, any> | undefined,
   rootSchema: Record<string, any>,
 ): { variant?: string; variantLabel?: string; predicate?: string; predicateField?: string } {
   if (!itemSchema) return {};
-  const branches = Array.isArray(itemSchema.oneOf) ? itemSchema.oneOf : [];
-  let variant: string | undefined;
-  let variantLabel: string | undefined;
-  for (const raw of branches) {
-    const branch = resolveLocalRef(raw, rootSchema);
-    const required = Array.isArray(branch?.required) ? (branch.required as string[]) : [];
-    if (required.length === 0 || !required.every((key) => step[key] !== undefined)) continue;
-    // The keys are what the branch IS; the title is what it is called.
-    variant = [...required].sort().join("+");
-    if (typeof branch?.title === "string") variantLabel = branch.title;
-    break;
-  }
+  const matched = matchedVariant(step, itemSchema, rootSchema);
+  const variant = matched?.variant;
+  const variantLabel = matched?.label;
 
   let predicate: string | undefined;
   let predicateField: string | undefined;
@@ -687,6 +688,69 @@ function classifyStep(
     ...(variantLabel ? { variantLabel } : {}),
     ...(predicate ? { predicate, predicateField } : {}),
   };
+}
+
+/** The `oneOf` / `anyOf` branch a step matches: the first whose required keys it carries. */
+function matchedVariant(
+  step: Record<string, unknown>,
+  itemSchema: Record<string, any>,
+  rootSchema: Record<string, any>,
+): { variant: string; label?: string; schema: Record<string, any> } | undefined {
+  const branches = [
+    ...(Array.isArray(itemSchema.oneOf) ? itemSchema.oneOf : []),
+    ...(Array.isArray(itemSchema.anyOf) ? itemSchema.anyOf : []),
+  ];
+  for (const raw of branches) {
+    const branch = resolveLocalRef(raw, rootSchema);
+    const required = Array.isArray(branch?.required) ? (branch.required as string[]) : [];
+    if (!branch || required.length === 0 || !required.every((key) => step[key] !== undefined)) continue;
+    // The keys are what the branch IS; the title is what it is called.
+    return {
+      variant: [...required].sort().join("+"),
+      ...(typeof branch.title === "string" ? { label: branch.title } : {}),
+      schema: branch,
+    };
+  }
+  return undefined;
+}
+
+/**
+ * The step arrays a step's matched grammar variant declares — `branch`, a
+ * `branch-list` entry's, a `case-map`'s written keys — whether they are written
+ * or not, so an editor knows an empty one exists and where it is written.
+ */
+function stepBranches(
+  step: Record<string, unknown>,
+  path: string,
+  itemSchema: Record<string, any> | undefined,
+  rootSchema: Record<string, any>,
+): StepBranch[] {
+  const matched = itemSchema ? matchedVariant(step, itemSchema, rootSchema) : undefined;
+  if (!matched) return [];
+  const out: StepBranch[] = [];
+  const add = (at: string, value: unknown): void => {
+    out.push({ path: at, empty: !Array.isArray(value) || value.length === 0 });
+  };
+  const read = (holder: Record<string, unknown>, schema: Record<string, any>, at: string): void => {
+    for (const [key, propSchema] of propertySchemas(schema)) {
+      const role = topologyRoleOf(propSchema);
+      const value = holder[key];
+      if (role === "branch") add(appendConcreteKey(at, key), value);
+      else if (role === "case-map" && value && typeof value === "object" && !Array.isArray(value)) {
+        for (const [caseKey, arr] of Object.entries(value as Record<string, unknown>)) {
+          if (Array.isArray(arr)) add(appendConcreteKey(appendConcreteKey(at, key), caseKey), arr);
+        }
+      } else if (role === "branch-list" && Array.isArray(value)) {
+        const entrySchema = resolveLocalRef(propSchema.items, rootSchema);
+        if (!entrySchema) continue;
+        value.forEach((entry, i) => {
+          if (entry && typeof entry === "object") read(entry as Record<string, unknown>, entrySchema, `${appendConcreteKey(at, key)}[${i}]`);
+        });
+      }
+    }
+  };
+  read(step, matched.schema, path);
+  return out;
 }
 
 /** A predicate as the author wrote it. A CEL value reaches here as a tagged
@@ -739,7 +803,7 @@ function stepSlotsAt(
     // dispatch that emits no edge.
     refSlots.push({
       key,
-      path: `${path}.${key}`,
+      path: appendConcreteKey(path, key),
       kinds: slot.kinds,
       uses: possibleUses(slot),
       ...(inline ? { inline: true } : {}),
@@ -758,8 +822,8 @@ function stepSlotsAt(
     const { use, unresolved, unresolvedReason, useBy } = resolveUseAtSite(entry, step, key, schemaDefault);
     places.push({
       step: path,
-      path: `${path}.${key}`,
-      slot: `${walk.slotPrefix}.${key}`,
+      path: appendConcreteKey(path, key),
+      slot: appendConcreteKey(walk.slotPrefix, key),
       toName: targetName,
       written,
       kinds: slot.kinds,
@@ -797,7 +861,7 @@ function walkSteps(steps: unknown[], arrayPath: string, parent: string | undefin
       walkSteps(data, path, stepPath, walk);
     } else if (role === "case-map" && data && typeof data === "object" && !Array.isArray(data)) {
       for (const [caseKey, arr] of Object.entries(data as Record<string, unknown>)) {
-        if (Array.isArray(arr)) walkSteps(arr, `${path}.${caseKey}`, stepPath, walk);
+        if (Array.isArray(arr)) walkSteps(arr, appendConcreteKey(path, caseKey), stepPath, walk);
       }
     } else if (role === "branch-list" && Array.isArray(data)) {
       const entrySchema = resolveLocalRef(itemsSchema, walk.rootSchema);
@@ -811,7 +875,7 @@ function walkSteps(steps: unknown[], arrayPath: string, parent: string | undefin
             (entry as Record<string, any>)[subKey],
             subRole,
             subSchema.items as Record<string, any> | undefined,
-            `${path}[${i}].${subKey}`,
+            appendConcreteKey(`${path}[${i}]`, subKey),
             stepPath,
           );
         }
@@ -830,6 +894,7 @@ function walkSteps(steps: unknown[], arrayPath: string, parent: string | undefin
     const path = `${arrayPath}[${index}]`;
     const { variant, variantLabel, predicate, predicateField } = classifyStep(value, walk.itemSchema, walk.rootSchema);
     const { refSlots, places } = stepSlotsAt(path, value, walk);
+    const branches = stepBranches(value, path, walk.itemSchema, walk.rootSchema);
     walk.steps.push({
       path,
       array: arrayPath,
@@ -845,6 +910,7 @@ function walkSteps(steps: unknown[], arrayPath: string, parent: string | undefin
       ...(predicate ? { predicate, predicateField } : {}),
       ...(parent ? { parent } : {}),
       ...(refSlots.length > 0 ? { refSlots } : {}),
+      ...(branches.length > 0 ? { branches } : {}),
     });
     walk.places.push(...places);
 
@@ -852,7 +918,7 @@ function walkSteps(steps: unknown[], arrayPath: string, parent: string | undefin
     for (const [key, propSchema] of propertySchemas(walk.itemSchema)) {
       const role = topologyRoleOf(propSchema);
       if (!role) continue;
-      dispatchRole(value[key], role, propSchema.items as Record<string, any> | undefined, `${path}.${key}`, path);
+      dispatchRole(value[key], role, propSchema.items as Record<string, any> | undefined, appendConcreteKey(path, key), path);
     }
   });
 }
@@ -923,10 +989,11 @@ function stepsOf(
     if (!isStepSlot(propSchema)) continue;
     const value = (manifest as Record<string, unknown>)[key];
     if (!Array.isArray(value)) continue;
-    walkSteps(value, key, undefined, {
+    const list = appendConcreteKey("", key);
+    walkSteps(value, list, undefined, {
       rootSchema: schema,
       itemSchema: resolveLocalRef(propSchema.items as Record<string, any>, schema),
-      slotPrefix: `${key}[]`,
+      slotPrefix: `${list}[]`,
       steps,
       places,
     });
@@ -1337,6 +1404,7 @@ export function buildCallGraph(
       }
       if (fact.parent !== undefined) step.parent = `${node.id}#${fact.parent}`;
       if (fact.refSlots) step.refSlots = [...fact.refSlots];
+      if (fact.branches) step.branches = [...fact.branches];
       nodes.set(step.id, step);
       collected.push(step);
     }

@@ -35,7 +35,7 @@
  * Browser-safe: no Node built-ins.
  */
 import { shownDeclaration } from "./generated-name.js";
-import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import { parseFieldPath, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import type { CallGraph, CallGraphEdge, CallGraphNode, ResourceGraphNode } from "./call-graph.js";
 import { propertySchemas, resolveLocalRef } from "./manifest-navigation.js";
 import { isStepSlot } from "./step-slot.js";
@@ -105,23 +105,19 @@ function schemaNodeAt(
   slotPath: string,
 ): Record<string, any> | undefined {
   if (!rootSchema) return undefined;
+  const segments = parseFieldPath(slotPath);
+  if (!segments) return undefined;
   let current: Record<string, any> | undefined = rootSchema;
-  for (const segment of slotPath.split(".")) {
+  for (const segment of segments) {
     if (!current) return undefined;
-    const bare = segment.replace(/(\[\]|\{\})+$/g, "");
-    let next: Record<string, any> | undefined = propertySchemas(current).find(
-      ([k]) => k === bare,
-    )?.[1];
-    for (const marker of segment.slice(bare.length).match(/\[\]|\{\}/g) ?? []) {
-      next = resolveLocalRef(
-        marker === "[]"
-          ? (next?.items as Record<string, any> | undefined)
-          : (next?.additionalProperties as Record<string, any> | undefined),
-        rootSchema,
-      );
-      if (!next || typeof next !== "object") return undefined;
-    }
-    current = resolveLocalRef(next, rootSchema);
+    const next: unknown =
+      typeof segment === "string"
+        ? propertySchemas(current).find(([k]) => k === segment)?.[1]
+        : typeof segment === "number" || segment.wildcard === "[]"
+          ? current.items
+          : current.additionalProperties;
+    if (!next || typeof next !== "object") return undefined;
+    current = resolveLocalRef(next as Record<string, any>, rootSchema);
   }
   return current;
 }

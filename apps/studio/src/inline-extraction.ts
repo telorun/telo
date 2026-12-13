@@ -1,6 +1,10 @@
 import { makeTaggedSentinel } from "@telorun/templating";
+import { isModuleRootKind, moduleRootResource } from "./application-adapter";
+import { writeRefWrite, type RefWrite } from "./components/views/topology/ref-write";
 import { isRecord } from "./lib/utils";
 import { readPointer, writePointer } from "./lib/json-pointer";
+import { createResourceAfter, setResourceFields } from "./loader/ast-ops";
+import type { Workspace } from "./model";
 import {
   inlineResourceKind,
   parseRefValue,
@@ -52,6 +56,44 @@ export function planInlineExtraction(
       unknown
     >,
   };
+}
+
+/**
+ * Applies an extraction to the workspace: the named document immediately after
+ * its host's own, in the host's file; the slot a reference to it; and, when
+ * given, `fill` — the site a dragged card was dropped on — holding the name
+ * too. One workspace, so the caller persists it as ONE mutation, one undo
+ * entry. Answers why instead when the module does not hold what it names.
+ */
+export function applyInlineExtraction(
+  workspace: Workspace,
+  modulePath: string,
+  host: { kind: string; name: string },
+  pointer: string,
+  name: string,
+  fill?: Omit<RefWrite, "target">,
+): { workspace: Workspace } | { refused: string } {
+  const fieldsOf = (ws: Workspace, of: { kind: string; name: string }) => {
+    const manifest = ws.modules.get(modulePath);
+    if (!manifest) return undefined;
+    const declared =
+      manifest.resources.find((r) => r.kind === of.kind && r.name === of.name) ??
+      (isModuleRootKind(of.kind) ? moduleRootResource(manifest) : undefined);
+    return declared?.fields;
+  };
+  const hostFields = fieldsOf(workspace, host);
+  if (!hostFields) return { refused: `'${host.name}' is not declared in this module.` };
+  const plan = planInlineExtraction(hostFields, pointer, name);
+  if (!plan) return { refused: `'${host.name}' declares nothing inline at ${pointer}.` };
+  let ws = createResourceAfter(workspace, modulePath, host, plan.kind, name, plan.config);
+  if (ws === workspace) return { refused: `The document declaring '${host.name}' could not be found.` };
+  ws = setResourceFields(ws, modulePath, host.kind, host.name, hostFields, plan.hostFields);
+  if (!fill) return { workspace: ws };
+  const fillFields = fieldsOf(ws, fill.source);
+  if (!fillFields) return { refused: `'${fill.source.name}' is not declared in this module.` };
+  const next = structuredClone(fillFields);
+  writeRefWrite(next, fill, fill.asName ? name : makeTaggedSentinel("ref", name));
+  return { workspace: setResourceFields(ws, modulePath, fill.source.kind, fill.source.name, fillFields, next) };
 }
 
 /**

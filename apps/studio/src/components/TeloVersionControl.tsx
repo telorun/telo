@@ -1,6 +1,7 @@
 import {
   describeAcceptance,
   describeAutoMark,
+  describeEngineVersion,
   describeTeloStatus,
   describeVersionMark,
   type VersionMarks,
@@ -28,7 +29,7 @@ export function TeloVersionControl({ language }: { language: TeloLanguage }) {
 
   if (language.kind === "failed") {
     return (
-      <span className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400" title={language.failure}>
+      <span className="flex items-center gap-1 text-xs text-red-600 dark:text-red-400" data-tooltip={language.failure}>
         <AlertTriangle className="size-3.5" />
         Telo unavailable
       </span>
@@ -89,7 +90,7 @@ export function TeloVersionControl({ language }: { language: TeloLanguage }) {
             </SelectItem>
             {current.map((version) => (
               <SelectItem key={version} value={version} description={marks ? "not offered" : undefined}>
-                {version}
+                {describeEngineVersion(version)}
               </SelectItem>
             ))}
             {versionMenuRows(listed, teloVersion === "auto" ? undefined : teloVersion).map((row) => {

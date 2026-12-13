@@ -57,6 +57,7 @@ export interface RoundsHost {
 
 type Where = { round: number; label: string };
 
+// Real time: a benchmark measures the subject's real performance.
 function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
   return new Promise((resolvePromise, reject) => {
     if (signal?.aborted) return reject(signal.reason);
@@ -271,6 +272,7 @@ export class ComparisonRounds {
       const idle = sampleTree(proc.pid, ticks).rssBytes;
       let peak = idle;
       let samplerError: unknown;
+      // Real time: a benchmark measures the subject's real performance.
       const sampler = setInterval(() => {
         try {
           peak = Math.max(peak, sampleTree(proc.pid, ticks).rssBytes);

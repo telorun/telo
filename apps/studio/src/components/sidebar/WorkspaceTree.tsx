@@ -3,6 +3,7 @@ import { Fragment, useMemo, useState } from "react";
 import { hasApplicationImporter, moduleSubtree } from "../../loader";
 import type { ModuleKind, ParsedManifest, Workspace } from "../../model";
 import { useRun } from "../../run";
+import { runDisplayOf, type RunTone } from "../../run/program-end";
 import { sessionUnavailableReason } from "../../run/ui/SessionStatusChip";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import type { BulkUpgrade } from "./useImportUpgrade";
@@ -19,6 +20,14 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { buildModuleForest, flattenModules, type ModuleNode } from "./module-tree";
+
+const RUN_DOT: Record<RunTone, string> = {
+  neutral: "bg-amber-500",
+  live: "bg-emerald-500",
+  good: "bg-emerald-500",
+  bad: "bg-red-500",
+  stopped: "bg-amber-500",
+};
 
 interface WorkspaceTreeProps {
   workspace: Workspace;
@@ -230,7 +239,7 @@ function TreeSection({
               className="max-md:size-9"
               onClick={upgrade.onUpgrade}
               disabled={upgrade.busy}
-              title={`Upgrade ${upgrade.count} outdated ${upgrade.count === 1 ? "import" : "imports"} in ${label.toLowerCase()}`}
+              data-tooltip={`Upgrade ${upgrade.count} outdated ${upgrade.count === 1 ? "import" : "imports"} in ${label.toLowerCase()}`}
               aria-label={`Upgrade imports in ${label.toLowerCase()}`}
             >
               <ArrowUp className="size-3.5" />
@@ -241,7 +250,7 @@ function TreeSection({
           size="icon-xs"
           className="max-md:size-9 max-md:text-base"
           onClick={onAdd}
-          title={addLabel}
+          data-tooltip={addLabel}
         >
           +
         </Button>
@@ -278,6 +287,7 @@ function ModuleRow({ node, active, workspace, onOpen, onDelete, onRun, runUnavai
   // a run in a module you are not looking at is visible.
   const { liveRunForApp } = useRun();
   const liveRun = isLibrary ? null : liveRunForApp(node.manifest.filePath);
+  const liveDisplay = liveRun ? runDisplayOf(liveRun) : null;
 
   const base =
     "flex items-center gap-1.5 px-4 py-0.5 cursor-pointer select-none group max-md:py-0 max-md:pr-1";
@@ -289,15 +299,11 @@ function ModuleRow({ node, active, workspace, onOpen, onDelete, onRun, runUnavai
     <div className={`${base} ${hoverOrActive} ${dim ? "opacity-50" : ""}`} onClick={onOpen}>
       <span className="text-zinc-400">{icon}</span>
       <span className="min-w-0 flex-1 truncate max-md:py-2.5">{node.manifest.metadata.name}</span>
-      {liveRun && (
+      {liveDisplay && (
         <span
-          title={liveRun.status.kind === "running" ? "Running" : "Starting"}
-          aria-label={liveRun.status.kind === "running" ? "Running" : "Starting"}
-          className={`size-1.5 shrink-0 rounded-full ${
-            liveRun.status.kind === "running"
-              ? "bg-emerald-500"
-              : "animate-pulse bg-amber-500"
-          }`}
+          data-tooltip={liveDisplay.label}
+          aria-label={liveDisplay.label}
+          className={`size-1.5 shrink-0 rounded-full ${RUN_DOT[liveDisplay.tone]} ${liveDisplay.pending ? "animate-pulse" : ""}`}
         />
       )}
       <DiagnosticBadge summary={summary} size="sm" />
@@ -308,7 +314,7 @@ function ModuleRow({ node, active, workspace, onOpen, onDelete, onRun, runUnavai
       )}
       {onRun && (
         <TooltipProvider>
-          <Tooltip>
+          <Tooltip disableHoverableContent>
             {/* A disabled button takes no pointer events, so the trigger is the span around it. */}
             <TooltipTrigger asChild>
               <span className="inline-flex">
@@ -326,7 +332,7 @@ function ModuleRow({ node, active, workspace, onOpen, onDelete, onRun, runUnavai
                 </Button>
               </span>
             </TooltipTrigger>
-            <TooltipContent>
+            <TooltipContent side="right" align="start">
               {runUnavailable
                 ? `Can't run: the workspace's session is unavailable — ${runUnavailable}`
                 : "Run"}
@@ -342,7 +348,7 @@ function ModuleRow({ node, active, workspace, onOpen, onDelete, onRun, runUnavai
           e.stopPropagation();
           onDelete();
         }}
-        title="Delete module"
+        data-tooltip="Delete module"
       >
         ×
       </Button>

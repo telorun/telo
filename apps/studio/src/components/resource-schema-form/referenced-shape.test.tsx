@@ -10,6 +10,7 @@ import type { ModuleViewData } from "../../model";
 import { buildModuleViewData } from "../../view-data";
 import { celEvalModeAtPointer } from "./cel-utils";
 import { ResourceSchemaForm } from "./index";
+import { openShapes } from "../../test-support/value-shapes";
 
 afterEach(cleanup);
 
@@ -141,9 +142,10 @@ describe("a field shaped by another module's schema", () => {
     expect(screen.getByText("(array)")).toBeTruthy();
     expect(screen.getByDisplayValue("404")).toBeTruthy();
     // A reference slot offers what the shape's OWN module names by its alias.
-    expect(screen.getByRole("option", { name: "AcmeDispatch.Cookie:session" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "session (AcmeDispatch.Cookie)" })).toBeTruthy();
     // A union, through a shape of the dispatch module's own.
-    expect(screen.getByRole("tab", { name: "Limited", selected: true })).toBeTruthy();
+    expect((await openShapes(userEvent.setup(), 1)).chosen("Limited")).toBe(true);
+    await userEvent.keyboard("{Escape}{Escape}");
     expect(screen.getByDisplayValue("3")).toBeTruthy();
     // A JSON Schema position lists the declared property.
     expect(screen.getByDisplayValue("reason")).toBeTruthy();

@@ -1,0 +1,4 @@
+units:
+  apps/studio: Fixed
+body: A boot step's arguments panel labels its chip with the called kind as written
+  (Console.WriteLine) instead of Telo.Application.

@@ -32,6 +32,10 @@ export interface FetchEventStreamOptions {
    *  the stream, and the caller says why in its own words. */
   onRefused(response: Response): Promise<void> | void;
   onFailure(failure: EventStreamFailure): void;
+  /** Attempts in a row that deliver nothing before the stream is given up as
+   *  `lost` (6 when left out); `Infinity` for a stream its caller closes once
+   *  it is no longer wanted. */
+  giveUpAfter?: number;
 }
 
 export interface FetchEventStream {
@@ -45,8 +49,9 @@ const MAX_FAILED_ATTEMPTS = 6;
 /** Answers a fronting proxy gives while the upstream is (re)starting. */
 const TRANSIENT_STATUSES = new Set([502, 503, 504]);
 
+/** Doubling from 250 ms to at most 5 s, with up to 20 % added at random. */
 function reconnectDelay(failedAttempts: number): number {
-  return Math.min(250 * 2 ** failedAttempts, 5000);
+  return Math.min(250 * 2 ** failedAttempts, 5000) * (1 + Math.random() * 0.2);
 }
 
 export function openFetchEventStream(options: FetchEventStreamOptions): FetchEventStream {
@@ -57,6 +62,7 @@ export function openFetchEventStream(options: FetchEventStreamOptions): FetchEve
     closed = true;
     abort.abort();
   };
+  const giveUpAfter = options.giveUpAfter ?? MAX_FAILED_ATTEMPTS;
   const fail = (failure: EventStreamFailure) => {
     close();
     options.onFailure(failure);
@@ -70,8 +76,12 @@ export function openFetchEventStream(options: FetchEventStreamOptions): FetchEve
       try {
         const res = await options.connect(abort.signal);
         if (!res.ok && !TRANSIENT_STATUSES.has(res.status)) {
-          close();
-          await options.onRefused(res);
+          // Closing aborts the fetch and with it the unread body the refusal is read from.
+          try {
+            await options.onRefused(res);
+          } finally {
+            close();
+          }
           return;
         }
         if (!res.ok) await res.body?.cancel();
@@ -103,7 +113,7 @@ export function openFetchEventStream(options: FetchEventStreamOptions): FetchEve
       }
       if (closed) return;
       failedAttempts = delivered ? 0 : failedAttempts + 1;
-      if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
+      if (failedAttempts >= giveUpAfter) {
         fail({ kind: "lost" });
         return;
       }

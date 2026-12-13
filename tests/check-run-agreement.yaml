@@ -33,6 +33,7 @@ metadata: { name: CheckRunAgreementTest, version: 1.0.0 }
 imports: { Assert: ../modules/assert }
 targets:
   - !ref unionTagShape
+  - !ref quotedKeyEvalCoversItsKeyAlone
   - !ref unionTagShapeAtRuntime
   - !ref dispatchObjectForm
   - !ref dispatchObjectFormAtRuntime
@@ -278,6 +279,8 @@ targets:
   - !ref callableDataTemplateRefused
   - !ref callableDataTemplateModuleAtRuntime
   - !ref callableDataTemplateLateAtRuntime
+  - !ref callableDataTemplateLifted
+  - !ref callableDataTemplateLiftedAtRuntime
   - !ref callableDataTemplateForward
   - !ref callableDataTemplateForwardAtRuntime
   - !ref callableStepInvoke
@@ -305,6 +308,7 @@ targets:
   - !ref refSlotComputedRootKind
   - !ref templateForwardInvalid
   - !ref templateForwardInvalidAtRuntime
+  - !ref celUnderAdditionalPropertiesRuns
   - !ref throwsCeiling
   - !ref throwsCeilingAtRuntime
   - !ref capabilityRoster
@@ -551,12 +555,18 @@ targets:
   - !ref needSharedConflictAtRuntime
   - !ref needLibraryEnvKeyRejected
   - !ref needLibraryEnvKeyRejectedAtRuntime
+  - !ref needSensitiveNonTextAtRuntime
+  - !ref needSensitiveNotTrueAtRuntime
   - !ref needEnvNameCollision
   - !ref needEnvNameCollisionAtRuntime
   - !ref observesOnSink
   - !ref observesOnSinkAtRuntime
   - !ref observesOnTemplate
   - !ref observesOnTemplateAtRuntime
+  - !ref observesInheritedByTemplate
+  - !ref observesInheritedByTemplateAtRuntime
+  - !ref observesInheritedBySink
+  - !ref observesInheritedBySinkAtRuntime
   - !ref completedWhenNotBoolean
   - !ref completedWhenNotBooleanAtRuntime
   - !ref completedWhenNotBooleanInShape
@@ -644,6 +654,9 @@ targets:
   - !ref moduleDeclarationDuplicateImported
   - !ref moduleDeclarationMissingImported
   - !ref partialNotFound
+  - !ref kindNotText
+  - !ref nameNotText
+  - !ref declarationNotText
   - !ref importSourceFailures
   - !ref reservedApplicationName
   - !ref reservedLibraryName
@@ -904,10 +917,13 @@ targets:
   - !ref delegatedLoopsReferenceAtRuntime
   - !ref kindUndeclared
   - !ref kindUndeclaredInLibrary
+  - !ref scopeOpenedByInvalid
+  - !ref scopeOpenedByInvalidAtRuntime
   - !ref scopeInputsUndeclaredField
   - !ref scopeInputsNotOpenedByDispatch
   - !ref scopeInputsRunDefaults
   - !ref scopeInputsRunRefusesEmpty
+  - !ref scopeInputsRunRefusesEmptyNamed
   - !ref libraryMigrationFailed
   - !ref libraryMigrationFailedInLibrary
   - !ref libraryMigrationSuppliedFallback
@@ -988,6 +1004,27 @@ targets:
   - !ref libraryShapeTransitive
   - !ref libraryShapeTransitiveInstances
   - !ref libraryShapeTransitiveMisfit
+  - !ref stepFieldBootName
+  - !ref stepFieldTargetName
+  - !ref stepFieldSequenceName
+  - !ref stepFieldSequenceInvoke
+  - !ref stepFieldLoopName
+  - !ref stepFieldCatchName
+  - !ref stepFieldProviderName
+  - !ref stepFieldBaseName
+  - !ref stepFieldSequenceTimeout
+  - !ref stepFieldTargetTimeout
+  - !ref stepFieldBootTimeout
+  - !ref stepFieldRetryAttempts
+  - !ref stepFieldProviderBody
+  - !ref stepFieldTimeoutInputs
+  - !ref stepFieldRuntimeFields
+  - !ref stepFieldLoopItem
+  - !ref stepFieldBootResults
+  - !ref stepFieldUnknownRoot
+  - !ref stepFieldLegacyStepContext
+  - !ref bootTargetInline
+  - !ref bootTargetDurationLiterals
 ---
 # The two legacy spellings a published artifact may carry. DEPRECATIONS, not
 # errors: the kernel still reads them, so refusing them statically would be the
@@ -4518,7 +4555,7 @@ expect:
     - code: UNRESOLVED_REFERENCE
       message: "Reach.ViaRecursion (RefSlotReach.ViaRecursion)/viaRecursion: reference at 'node.next.target' → resource 'nosuch' not found"
     - code: UNRESOLVED_REFERENCE
-      message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at 'target.slot' → resource 'nosuch' not found"
+      message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at '[\"target.slot\"]' → resource 'nosuch' not found"
 ---
 kind: Assert.Manifest
 metadata: { name: refSlotReachUnresolvedDefsAtRuntime }
@@ -4529,7 +4566,7 @@ expect:
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootAnyOf (RefSlotReach.ViaRootAnyOf)/viaRootAnyOf: reference at 'target' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootMap (RefSlotReach.ViaRootMap)/viaRootMap: reference at 'missing' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRecursion (RefSlotReach.ViaRecursion)/viaRecursion: reference at 'node.next.target' → resource 'nosuch' not found" }
-    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at 'target.slot' → resource 'nosuch' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at '[\"target.slot\"]' → resource 'nosuch' not found" }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at '$defs.Route.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'anyOf[0].properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'additionalProperties.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
@@ -4544,7 +4581,7 @@ expect:
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootAnyOf (RefSlotReach.ViaRootAnyOf)/viaRootAnyOf: reference at 'target' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootMap (RefSlotReach.ViaRootMap)/viaRootMap: reference at 'missing' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRecursion (RefSlotReach.ViaRecursion)/viaRecursion: reference at 'node.next.target' → resource 'nosuch' not found" }
-    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at 'target.slot' → resource 'nosuch' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at '[\"target.slot\"]' → resource 'nosuch' not found" }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at '$defs.Route.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'anyOf[0].properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'additionalProperties.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
@@ -4559,7 +4596,7 @@ expect:
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootAnyOf (RefSlotReach.ViaRootAnyOf)/viaRootAnyOf: reference at 'target' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootMap (RefSlotReach.ViaRootMap)/viaRootMap: reference at 'missing' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRecursion (RefSlotReach.ViaRecursion)/viaRecursion: reference at 'node.next.target' → resource 'nosuch' not found" }
-    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at 'target.slot' → resource 'nosuch' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at '[\"target.slot\"]' → resource 'nosuch' not found" }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at '$defs.Route.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'anyOf[0].properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'additionalProperties.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
@@ -4574,7 +4611,7 @@ expect:
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootAnyOf (RefSlotReach.ViaRootAnyOf)/viaRootAnyOf: reference at 'target' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootMap (RefSlotReach.ViaRootMap)/viaRootMap: reference at 'missing' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRecursion (RefSlotReach.ViaRecursion)/viaRecursion: reference at 'node.next.target' → resource 'nosuch' not found" }
-    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at 'target.slot' → resource 'nosuch' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at '[\"target.slot\"]' → resource 'nosuch' not found" }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at '$defs.Route.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'anyOf[0].properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'additionalProperties.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
@@ -4589,7 +4626,7 @@ expect:
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootAnyOf (RefSlotReach.ViaRootAnyOf)/viaRootAnyOf: reference at 'target' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRootMap (RefSlotReach.ViaRootMap)/viaRootMap: reference at 'missing' → resource 'nosuch' not found" }
     - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaRecursion (RefSlotReach.ViaRecursion)/viaRecursion: reference at 'node.next.target' → resource 'nosuch' not found" }
-    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at 'target.slot' → resource 'nosuch' not found" }
+    - { code: UNRESOLVED_REFERENCE, message: "Reach.ViaDottedKey (RefSlotReach.ViaDottedKey)/viaDottedKey: reference at '[\"target.slot\"]' → resource 'nosuch' not found" }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at '$defs.Route.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'anyOf[0].properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
     - { code: ARGUMENT_MAP_DEFAULT_INVALID, message: "The argument map of the reference slot at 'additionalProperties.properties.handler' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'." }
@@ -6080,15 +6117,14 @@ expect:
   runFails: "ERR_LIBRARY_ENV_KEY_REJECTED"
 ---
 # A sensitive need-type field must hold text, since its value is redacted by its
-# text. Refused at the library (`needs-diagnostics.yaml`), at the import a
-# consumer reaches it through, and by the kernel at load.
+# text. Refused at the library (`needs-diagnostics.yaml`), by a consumer's check
+# at the library's own file, and by the kernel at load.
 kind: Assert.Manifest
 metadata: { name: needSensitiveNonTextAtRuntime }
 source: ./__fixtures__/needs/agreement/sensitive-non-text/telo.yaml
 expect:
   errors:
-    - code: SENSITIVE_ANNOTATION_INVALID
-      message: "Imported library 'SensitiveNonText', reached through import 'Lib'"
+    - { code: SENSITIVE_ANNOTATION_INVALID, message: "'x-telo-sensitive' on a need-type field requires a string field, or a value type written as text: the value is redacted by replacing its text wherever it is printed, which a \"object\" value has none of. Declare the field 'type: string', or remove the mark." }
   runFails: "ERR_SENSITIVE_ANNOTATION_INVALID"
 ---
 # …and the mark is `true`, since anything else reads as "not sensitive".
@@ -6097,8 +6133,7 @@ metadata: { name: needSensitiveNotTrueAtRuntime }
 source: ./__fixtures__/needs/agreement/sensitive-not-true/telo.yaml
 expect:
   errors:
-    - code: SENSITIVE_ANNOTATION_INVALID
-      message: "Imported library 'SensitiveNotTrue', reached through import 'Lib': 'x-telo-sensitive' must be `true`"
+    - { code: SENSITIVE_ANNOTATION_INVALID, message: "'x-telo-sensitive' must be `true`; got \"yes\". It is a marker, not a level — a value other than `true` reads as \"not sensitive\"." }
   runFails: "ERR_SENSITIVE_ANNOTATION_INVALID"
 ---
 # Each environment name is read for one value. Decided at the root: statically
@@ -6172,7 +6207,10 @@ expect:
 kind: Assert.Manifest
 metadata: { name: observesInheritedByTemplateAtRuntime }
 source: ./__fixtures__/needs/consume/consumers/abstract-template.yaml
-expect: { errors: [], runFails: "ERR_X_TELO_REF_INVALID_OBSERVES" }
+expect:
+  errors:
+    - { code: X_TELO_REF_INVALID_OBSERVES, message: "Telo.Definition 'Facade': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Store', declares 'observes', but its instances are served by the kernel's template controller, which has no code to report an observation. Observe in a kind whose controller opens the fulfilment (a Telo.Provider)." }
+  runFails: "ERR_X_TELO_REF_INVALID_OBSERVES"
 ---
 kind: Assert.Manifest
 metadata: { name: observesInheritedBySink }
@@ -6185,7 +6223,10 @@ expect:
 kind: Assert.Manifest
 metadata: { name: observesInheritedBySinkAtRuntime }
 source: ./__fixtures__/needs/consume/consumers/abstract-sink.yaml
-expect: { errors: [], runFails: "ERR_X_TELO_REF_INVALID_OBSERVES" }
+expect:
+  errors:
+    - { code: X_TELO_REF_INVALID_OBSERVES, message: "Telo.Definition 'Writer': x-telo-ref at 'schema.properties.access', inherited from Telo.Abstract 'Recorder', declares 'observes', but kind capability 'Telo.Sink' has no moment the observation is due — only Telo.Provider, Telo.Service, Telo.Runnable, Telo.Invocable kinds observe. Hold a resource of a kind that opens the fulfilment and observes at its own slot (a Telo.Provider) instead." }
+  runFails: "ERR_X_TELO_REF_INVALID_OBSERVES"
 ---
 # `completedWhen` names a boolean sibling of a slot pairing an `inputs:` map —
 # refused statically at the kind or named shape, a dependency's at the import
@@ -6967,6 +7008,46 @@ expect:
     - code: PARTIAL_NOT_FOUND
       message: "The partial './absent.yaml' cannot be read: nothing exists at file://"
   runFails: "[PARTIAL_NOT_FOUND] The partial './absent.yaml' cannot be read: nothing exists at file://"
+---
+# A document whose `kind:` is not text names no kind any reader can resolve: the
+# loader refuses it at its `kind:` and drops it, and the kernel refuses the load.
+kind: Assert.Manifest
+metadata: { name: kindNotText }
+source: ./__fixtures__/check-run-agreement/module-declaration/kind-not-text.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: "'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; this document's kind is the number 5, so the document is not loaded."
+  runFails: "[SCHEMA_VIOLATION] 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; this document's kind is the number 5, so the document is not loaded."
+---
+# Every reader keys a declaration by its name, so a document whose
+# `metadata.name` is not text is refused by the loader and dropped.
+kind: Assert.Manifest
+metadata: { name: nameNotText }
+source: ./__fixtures__/check-run-agreement/module-declaration/name-not-text.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: "'metadata.name' must be the document's name written as text, such as 'orders'; this document's name is the number 5, so the document is not loaded."
+  runFails: "[SCHEMA_VIOLATION] 'metadata.name' must be the document's name written as text, such as 'orders'; this document's name is the number 5, so the document is not loaded."
+---
+# A declaration written inside another names a kind as text: a scope member or a
+# template body entry whose kind is not, and a step's invoke that is neither a
+# reference nor an inline declaration, are refused where they are written.
+kind: Assert.Manifest
+metadata: { name: declarationNotText }
+source: ./__fixtures__/check-run-agreement/declaration-not-text.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: "Telo.Sequence/seq: at 'with[0].kind', 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; it is the number 5, so the scope entry declares nothing."
+    - code: INVALID_REFERENCE
+      message: "Telo.Sequence/seq: the step invoke at 'steps[0].invoke' must be `!ref <name>` or an inline declaration `{ kind: <Kind>, … }`; it is a mapping whose 'kind' is the number 5."
+    - code: INVALID_REFERENCE
+      message: "Telo.Sequence/seq: the step invoke at 'steps[1].invoke' must be `!ref <name>` or an inline declaration `{ kind: <Kind>, … }`; it is a mapping with no 'kind'."
+    - code: SCHEMA_VIOLATION
+      message: "Telo.Definition/Op: 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; the 'resources:' entry's kind is the boolean true, so no template instance can create it."
+  runFails: "[SCHEMA_VIOLATION] Telo.Sequence/seq: at 'with[0].kind', 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; it is the number 5, so the scope entry declares nothing."
 ---
 # An import whose source fails is worded by Telo from one closed set of kinds,
 # never the operating system's error text.
@@ -9466,16 +9547,15 @@ expect:
     - code: SCOPE_OPENED_BY_INVALID
       message: "Telo.Definition 'Holder' declares `x-telo-scope` at 'schema.properties.members.x-telo-scope' that it cannot honour"
 ---
-# …and at the import reaching it, since the kernel refuses the kind when the
-# import registers it.
+# …and by a consumer's check at the library's own file, since the kernel refuses
+# the kind when the import registers it.
 kind: Assert.Manifest
 metadata: { name: scopeOpenedByInvalidAtRuntime }
 source: ./__fixtures__/check-run-agreement/scope-opened-by-invalid/telo.yaml
 expect:
   errors:
-    - code: SCOPE_OPENED_BY_INVALID
-      message: "reached through import 'Lib': Telo.Definition 'Holder' declares `x-telo-scope` at 'schema.properties.members.x-telo-scope' that it cannot honour"
-  runFails: "[SCOPE_OPENED_BY_INVALID] Imported library 'ScopeOpenedByInvalidLib', reached through import 'Lib': Telo.Definition 'Holder' declares `x-telo-scope` at 'schema.properties.members.x-telo-scope' that it cannot honour"
+    - { code: SCOPE_OPENED_BY_INVALID, message: "Telo.Definition 'Holder' declares `x-telo-scope` at 'schema.properties.members.x-telo-scope' that it cannot honour: `openedBy` takes only `dispatch`, not \"call\"." }
+  runFails: "Telo.Definition 'Holder' declares `x-telo-scope` at 'schema.properties.members.x-telo-scope' that it cannot honour: `openedBy` takes only `dispatch`, not \"call\". [ERR_SCOPE_OPENED_BY_INVALID]"
 ---
 # A `with:` member's creation-time field reads the opening call's `inputs`,
 # typed by the holder's input contract: an undeclared field is refused where it
@@ -10499,3 +10579,192 @@ expect:
   errors:
     - { code: SCHEMA_VIOLATION, message: "One.Priced (LibraryShapeTransitiveLib.Priced)/priced: /price/amount must be string" }
   runFails: "[SCHEMA_VIOLATION] One.Priced (LibraryShapeTransitiveLib.Priced)/priced: /price/amount must be string"
+---
+# A step's name, its dispatch reference and a boot entry's name are literals:
+# an expression there is refused by `telo check` and by the load, at its own
+# place and with nothing else reported, wherever the step body sits: an
+# Application boot entry's name…
+kind: Assert.Manifest
+metadata: { name: stepFieldBootName }
+source: ./__fixtures__/check-run-agreement/step-field-boot-name.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Telo.Application/StepFieldBootName: CEL at 'targets[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag." }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Telo.Application/StepFieldBootName: CEL at 'targets[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
+---
+# …a `Telo.Target` entry's name,
+kind: Assert.Manifest
+metadata: { name: stepFieldTargetName }
+source: ./__fixtures__/check-run-agreement/step-field-target-name.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Telo.Target/stack: CEL at 'targets[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag." }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Telo.Target/stack: CEL at 'targets[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
+---
+# …a sequence step's name,
+kind: Assert.Manifest
+metadata: { name: stepFieldSequenceName }
+source: ./__fixtures__/check-run-agreement/step-field-sequence-name.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Telo.Sequence/job: CEL at 'steps[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag." }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Telo.Sequence/job: CEL at 'steps[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
+---
+# …a sequence step's dispatch reference,
+kind: Assert.Manifest
+metadata: { name: stepFieldSequenceInvoke }
+source: ./__fixtures__/check-run-agreement/step-field-sequence-invoke.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Telo.Sequence/job: CEL at 'steps[0].invoke' is never evaluated — the field is read as written. Write a literal in place of the !cel tag." }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Telo.Sequence/job: CEL at 'steps[0].invoke' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
+---
+# …a step name in a loop's body, whose region binds `item`,
+kind: Assert.Manifest
+metadata: { name: stepFieldLoopName }
+source: ./__fixtures__/check-run-agreement/step-field-loop-name.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Run.Iteration/each: CEL at 'steps[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag." }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Run.Iteration/each: CEL at 'steps[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
+---
+# …a step name in `catch:`, which binds `error`,
+kind: Assert.Manifest
+metadata: { name: stepFieldCatchName }
+source: ./__fixtures__/check-run-agreement/step-field-catch-name.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Telo.Sequence/job: CEL at 'steps[0].catch[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag." }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Telo.Sequence/job: CEL at 'steps[0].catch[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
+---
+# …a step name in a provider's step body, beneath its implicit compile root,
+kind: Assert.Manifest
+metadata: { name: stepFieldProviderName }
+source: ./__fixtures__/check-run-agreement/step-field-provider-name.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Self.Pipeline (StepFieldProviderName.Pipeline)/pipeline: CEL at 'steps[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag." }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Self.Pipeline (StepFieldProviderName.Pipeline)/pipeline: CEL at 'steps[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
+---
+# …and a step name in a `base:` child's step body, beneath its own fields' root.
+kind: Assert.Manifest
+metadata: { name: stepFieldBaseName }
+source: ./__fixtures__/check-run-agreement/step-field-base-name.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Self.Labelled (StepFieldBaseName.Labelled)/labelled: CEL at 'steps[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag." }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Self.Labelled (StepFieldBaseName.Labelled)/labelled: CEL at 'steps[0].name' is never evaluated — the field is read as written. Write a literal in place of the !cel tag."
+---
+# A step's `timeout:` and retry policy are evaluated once, when their holder is
+# created, over the startup scope: a sequence step's timeout reads a variable…
+kind: Assert.Manifest
+metadata: { name: stepFieldSequenceTimeout }
+source: ./__fixtures__/check-run-agreement/step-field-sequence-timeout.yaml
+expect:
+  errors: []
+  runFails: "Step 'wait' exceeded its timeout of 100ms and was cancelled"
+---
+# …a `Telo.Target` entry's,
+kind: Assert.Manifest
+metadata: { name: stepFieldTargetTimeout }
+source: ./__fixtures__/check-run-agreement/step-field-target-timeout.yaml
+expect:
+  errors: []
+  runFails: "Step 'wait' exceeded its timeout of 100ms and was cancelled"
+---
+# …and an Application boot entry's, evaluated at load in the root scope.
+kind: Assert.Manifest
+metadata: { name: stepFieldBootTimeout }
+source: ./__fixtures__/check-run-agreement/step-field-boot-timeout.yaml
+expect:
+  errors: []
+  runFails: "Step 'wait' exceeded its timeout of 100ms and was cancelled"
+---
+# `retry.attempts` read from a variable: the failing target is called the first
+# time and then twice more.
+kind: Assert.Manifest
+metadata: { name: stepFieldRetryAttempts }
+source: ./__fixtures__/check-run-agreement/step-field-retry-attempts.yaml
+expect: { errors: [], runs: true }
+---
+# A provider's creation-time root stops at its step body: a step's predicate there
+# is left to the step engine, so the provider is created.
+kind: Assert.Manifest
+metadata: { name: stepFieldProviderBody }
+source: ./__fixtures__/check-run-agreement/step-field-provider-body.yaml
+expect: { errors: [], runs: true }
+---
+# A creation-time step field sees no call: `inputs` is unknown there, at check and
+# at load.
+kind: Assert.Manifest
+metadata: { name: stepFieldTimeoutInputs }
+source: ./__fixtures__/check-run-agreement/step-field-timeout-inputs.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Sequence/job: !cel: unknown identifier 'inputs' — nothing by that name is in scope here." }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Telo.Sequence/job: !cel: unknown identifier 'inputs' — nothing by that name is in scope here."
+---
+# The fields the step engine evaluates per call keep their scope: predicates, a
+# switch, a value, a throw, a dispatch's inputs and when, `retry.retryAfter` over
+# `error`…
+kind: Assert.Manifest
+metadata: { name: stepFieldRuntimeFields }
+source: ./__fixtures__/check-run-agreement/step-field-runtime-fields.yaml
+expect: { errors: [], runs: true }
+---
+# …a loop's `item` in a step's predicate…
+kind: Assert.Manifest
+metadata: { name: stepFieldLoopItem }
+source: ./__fixtures__/check-run-agreement/step-field-loop-item.yaml
+expect: { errors: [], runs: true }
+---
+# …and an earlier boot entry's result in a later entry's `when:` and `inputs:`.
+kind: Assert.Manifest
+metadata: { name: stepFieldBootResults }
+source: ./__fixtures__/check-run-agreement/step-field-boot-results.yaml
+expect: { errors: [], runs: true }
+---
+# A root nothing binds in a step's predicate is still unknown, at check and at load.
+kind: Assert.Manifest
+metadata: { name: stepFieldUnknownRoot }
+source: ./__fixtures__/check-run-agreement/step-field-unknown-root.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Sequence/job: !cel: unknown identifier 'request' — nothing by that name is in scope here." }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Telo.Sequence/job: !cel: unknown identifier 'request' — nothing by that name is in scope here."
+---
+# A list declared with the legacy `x-telo-step-context` is a region over its whole
+# subtree: an expression anywhere in its items is accepted and runs.
+kind: Assert.Manifest
+metadata: { name: stepFieldLegacyStepContext }
+source: ./__fixtures__/check-run-agreement/step-field-legacy-step-context.yaml
+expect: { errors: [], runs: true }
+---
+# An inline declaration in a boot entry's `invoke:` is refused at check and at
+# load, `retry:` or not: a boot entry only names a resource.
+kind: Assert.Manifest
+metadata: { name: bootTargetInline }
+source: ./__fixtures__/check-run-agreement/boot-target-inline.yaml
+expect:
+  errors:
+    - { code: INVALID_REFERENCE, message: "'targets[0].invoke' holds an inline declaration of Telo.Value, but this slot only names a resource" }
+    - { code: INVALID_REFERENCE, message: "'targets[1].invoke' holds an inline declaration of Telo.Value, but this slot only names a resource" }
+  runFails: "[INVALID_REFERENCE] Telo.Application/BootTargetInline: 'targets[1].invoke' holds an inline declaration of Telo.Value"
+---
+# A boot entry's duration literals (`timeout: 5s`, a retry delay) are read as
+# durations at load, as they are in a resource.
+kind: Assert.Manifest
+metadata: { name: bootTargetDurationLiterals }
+source: ./__fixtures__/check-run-agreement/boot-target-duration-literals.yaml
+expect: { errors: [], runs: true }
+---
+# A schema property named `font.body` with `x-telo-eval` covers that key alone:
+# the expression under the nested `font: { body }` beside it is never evaluated,
+# refused at `font.body` while the dotted key's own site is `["font.body"]`.
+kind: Assert.Manifest
+metadata: { name: quotedKeyEvalCoversItsKeyAlone }
+source: ./__fixtures__/quoted-key-eval/nested-cel.yaml
+expect:
+  errors:
+    - { code: CEL_IN_NON_EVAL_FIELD, message: "Kinds.Echo (QuotedKeyKinds.Echo)/echo: CEL at 'font.body' is never evaluated" }
+  runFails: "[CEL_IN_NON_EVAL_FIELD] Kinds.Echo (QuotedKeyKinds.Echo)/echo: CEL at 'font.body' is never evaluated"

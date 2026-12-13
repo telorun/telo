@@ -13,13 +13,13 @@ describe("selectionTitle", () => {
   it("names a boot step's arguments", () => {
     const r = app([{ invoke: call, inputs: { output: "Hi" } }]);
     expect(selectionTitle(r, "/targets/0/inputs").text).toBe(
-      "Boot step 1 · Console.writeLine · arguments",
+      "Target 1 · Console.writeLine · arguments",
     );
   });
 
   it("names the step itself, with a bare reference as its target", () => {
     expect(selectionTitle(app([call, call]), "/targets/1").text).toBe(
-      "Boot step 2 · Console.writeLine",
+      "Target 2 · Console.writeLine",
     );
   });
 

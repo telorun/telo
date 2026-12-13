@@ -1,13 +1,10 @@
-import {
-  isSameModuleVersion,
-  parseVersionedRef,
-  type ModuleGraph,
-} from "@telorun/analyzer";
+import { isSameModuleVersion, parseVersionedRef } from "@telorun/analyzer";
 import { describeRemedy } from "@telorun/ide-support";
 import { ArrowUp, ChevronLeft, ExternalLink, GitBranch, Plus, Settings2 } from "lucide-react";
 import { compareKinds } from "../../kind-picker-groups";
 import { useMemo, useState } from "react";
 import { useIsMobile } from "../../../hooks/useIsMobile";
+import { useRelays } from "../../../hooks/useRelays";
 import type { StructuredModel } from "../../../language/structured-model";
 import {
   bindingEntrySchema,
@@ -32,22 +29,20 @@ import { useModuleVersions } from "../../sidebar/useModuleVersions";
 import { useUpgradeTargets } from "../../sidebar/useUpgradeTargets";
 import { ImportLookupNotice } from "../../sidebar/ImportLookupNotice";
 import { useVersionCompatibility } from "../../sidebar/useVersionCompatibility";
-import { BootSection } from "./BootSection";
+import { EXPORTS_FIELD } from "./module-graph-view/exports-node";
 import { LoggingSection } from "./LoggingSection";
+import { BOOT_FIELD } from "./boot-targets";
+import { rootFieldSections } from "./module-root-fields";
+import { RootFieldSections } from "./RootFieldSections";
 import { Chip, isSelected, type ChipMenu, type ChipMenuItem } from "./ModuleBarChip";
 import { Section } from "./ModuleBarSection";
 import {
   bindingChips,
   bindingNameError,
-  exportCandidates,
-  exportChips,
   freshBindingName,
   withBinding,
-  withExport,
   withoutBinding,
-  withoutExport,
   type BindingBlock,
-  type ExportGroup,
 } from "./module-declarations";
 
 /**
@@ -65,9 +60,11 @@ import {
  * full editor — version upgrades — and cannot drift from this, because both
  * write through the same operations.
  *
- * The module root is not drawn on the canvas, so everything it declares is
- * reached from here — the Application's boot sequence and its `logging:` block
- * included.
+ * What the module root declares is reached from here: its imports, variables,
+ * secrets, ports and `logging:` block have sections of their own, and every other
+ * property of the module kind's schema gets a generic one. The list the canvas
+ * draws as a node — an Application's `targets`, a Library's `exports` — is not
+ * here.
  */
 export function ModuleBar({
   viewData,
@@ -85,23 +82,13 @@ export function ModuleBar({
   onUpdateResource,
   onCreateResourceOfKind,
   onSelect,
-  moduleGraph,
   structuredModel,
-  onMoveField,
-  onRemoveField,
-  onSelectResource,
 }: {
   viewData: ModuleViewData;
   /** The synthesized module-root resource — what every edit writes through. */
   root: ParsedResource;
-  /** What the boot entries resolve to, and which resources may be booted. */
-  moduleGraph: ModuleGraph | null;
-  /** The module kind's own schema (the real `targets` / `logging` shapes) and a
-   *  boot step's argument contract. */
+  /** The module kind's own schema, for the real `logging` shape. */
   structuredModel: StructuredModel | null;
-  onMoveField?: (target: { kind: string; name: string }, pointer: string, toIndex: number) => void;
-  onRemoveField?: (target: { kind: string; name: string }, pointer: string) => void;
-  onSelectResource: (kind: string, name: string) => void;
   readOnly: boolean;
   hubUrl: string | undefined;
   manifestCacheUrl: string | undefined;
@@ -127,6 +114,9 @@ export function ModuleBar({
   // Phone width: the canvas gets the screen, and the rail opens OVER it.
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(!isMobile);
+  // Each chip's callbacks keep their identity, so a chip whose entry did not
+  // change is not drawn again when the module is.
+  const relay = useRelays();
   // The same lookups the imports view uses, so an import added here is gated on
   // compatibility exactly as one added there — an import pinned at a version
   // this runtime cannot host is a manifest that fails at the load gate seconds
@@ -178,15 +168,19 @@ export function ModuleBar({
   const write = (next: Record<string, unknown>) => onUpdateResource(root.kind, root.name, next);
 
   // The module kind's REAL schema, from the built-in the engine resolved: the
-  // synthesized root kind declares only what the root form edits, while a boot
-  // entry and the logging block are edited against the shapes the checker
-  // validates them by.
+  // synthesized root kind declares only what the root form edits, while the
+  // logging block is edited against the shape the checker validates it by.
   const moduleSchema = structuredModel?.moduleRootSchema();
 
   // The kinds each import brings in, keyed by the alias they arrive under —
   // which is the import row's own name, so a row can offer what importing it
   // made available. Read off the same `viewData.kinds` the create-resource
   // modal picks from, so the two surfaces can never offer different kinds.
+  const dedicated = new Set(["imports", "variables", "secrets"]);
+  if (isApplication) for (const field of ["ports", "logging"]) dedicated.add(field);
+  dedicated.add(isApplication ? BOOT_FIELD : EXPORTS_FIELD);
+  const genericSections = rootFieldSections(moduleSchema, fields, dedicated);
+
   const kindsByAlias = useMemo(() => {
     const byAlias = new Map<string, AvailableKind[]>();
     for (const kind of viewData.kinds.values()) {
@@ -232,18 +226,18 @@ export function ModuleBar({
     if (best) {
       out.push({
         key: "upgrade",
-        icon: <ArrowUp className="size-4" />,
+        icon: UPGRADE_ICON,
         title: upgradeActionTitle(imp.name, best.version, targets.get(imp.name)?.heldBack),
-        onClick: () => void upgrade.selectVersion(imp, best),
+        onClick: relay(`import:${imp.name}:upgrade`, () => void upgrade.selectVersion(imp, best)),
         tone: "alert",
       });
     }
     if (imp.resolvedPath && !imp.loadError) {
       out.push({
         key: "open",
-        icon: <ExternalLink className="size-3.5" />,
+        icon: OPEN_ICON,
         title: `Open ${imp.resolvedPath}`,
-        onClick: () => onOpenModule(imp.resolvedPath!),
+        onClick: relay(`import:${imp.name}:open`, () => onOpenModule(imp.resolvedPath!)),
       });
     }
     return out;
@@ -301,16 +295,16 @@ export function ModuleBar({
                 ? `${version.version} declares a requirement that cannot be read`
                 : undefined,
           disabled: upgrade.submitting,
-          onSelect: () => void upgrade.selectVersion(imp, version),
+          onSelect: relay(`import:${imp.name}:version:${version.version}`, () => void upgrade.selectVersion(imp, version)),
         });
       }
     }
     return {
       key: "versions",
       title: versionPickerTitle(imp.name, ref.version, heldBack),
-      icon: <GitBranch className="size-3.5" />,
+      icon: VERSIONS_ICON,
       label: "Versions",
-      onOpenChange: (open) => open && upgrade.loadVersions(imp),
+      onOpenChange: relay(`import:${imp.name}:versions`, (open: boolean) => open && upgrade.loadVersions(imp)),
       items,
     };
   };
@@ -324,13 +318,13 @@ export function ModuleBar({
       out.push({
         key: "kinds",
         title: `Create a resource from ${imp.name}`,
-        icon: <Plus className="size-4" />,
+        icon: CREATE_ICON,
         items: kinds.map((kind) => ({
           key: kind.fullKind,
           label: kind.kindName,
           detail: kind.capability.replace("Telo.", ""),
           description: kind.description,
-          onSelect: () => onCreateResourceOfKind(kind.fullKind),
+          onSelect: relay(`import:${imp.name}:create:${kind.fullKind}`, () => onCreateResourceOfKind(kind.fullKind)),
         })),
       });
     }
@@ -363,16 +357,20 @@ export function ModuleBar({
         key={chip.name}
         chip={chip}
         active={isSelected(selection, root, `/${block}/${chip.name}`)}
-        onOpen={() => selectEntry(block, chip.name)}
+        onOpen={relay(`${block}:${chip.name}:open`, () => selectEntry(block, chip.name))}
         onRename={
           readOnly
             ? undefined
             : {
-                validate: (next) => bindingNameError(fields, block, chip.name, next),
-                commit: (next) => renameEntry(block, chip.name, next),
+                validate: relay(`${block}:${chip.name}:validate`, (next: string) =>
+                  bindingNameError(fields, block, chip.name, next),
+                ),
+                commit: relay(`${block}:${chip.name}:rename`, (next: string) => renameEntry(block, chip.name, next)),
               }
         }
-        onRemove={readOnly ? undefined : () => write(withoutBinding(fields, block, chip.name))}
+        onRemove={
+          readOnly ? undefined : relay(`${block}:${chip.name}:remove`, () => write(withoutBinding(fields, block, chip.name)))
+        }
       />
     ));
 
@@ -380,7 +378,7 @@ export function ModuleBar({
     <button
       className="flex h-full w-6 shrink-0 items-center justify-center border-r border-zinc-200 text-zinc-400 hover:text-zinc-600 max-md:w-9 dark:border-zinc-800"
       onClick={() => setOpen(true)}
-      title="Show module declarations"
+      data-tooltip="Show module declarations"
       aria-label="Show module declarations"
     >
       <Settings2 className="size-4" />
@@ -408,6 +406,8 @@ export function ModuleBar({
       // edge — a section's add button, a chip's remove. `scrollbar-gutter` is no
       // help: the spec fixes it at zero for overlay scrollbars, so it reserves
       // space only on the platforms that never had the problem.
+      // Drawn over the canvas below the phone boundary; a revealed node keeps clear of it.
+      data-canvas-overlay
       className="flex h-full w-56 shrink-0 flex-col overflow-y-auto border-r border-zinc-200 bg-white pr-1.5 max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-20 max-md:w-72 max-md:max-w-[85%] max-md:shadow-xl dark:border-zinc-800 dark:bg-zinc-950"
     >
       <div className="flex items-center justify-between px-2 py-1.5">
@@ -421,7 +421,7 @@ export function ModuleBar({
           <button
             className="flex items-center justify-center text-zinc-400 hover:text-zinc-600 max-md:size-8"
             onClick={() => setOpen(false)}
-            title="Collapse"
+            data-tooltip="Collapse" aria-label="Collapse"
           >
             <ChevronLeft className="size-3.5" />
           </button>
@@ -463,7 +463,7 @@ export function ModuleBar({
           <button
             className="mb-1 block w-full rounded bg-amber-50 px-1.5 py-1 text-left text-[10px] leading-tight text-amber-700 dark:bg-amber-950 dark:text-amber-300"
             onClick={upgrade.dismissNotices}
-            title="Dismiss"
+            data-tooltip="Dismiss"
           >
             {upgrade.submitError ?? upgrade.pinNotice}
           </button>
@@ -485,13 +485,13 @@ export function ModuleBar({
             // primary click. An import authored as a standalone `Telo.Import`
             // document is not part of the root's fields (see
             // `inlineImportEntries`), so there is nothing for the panel to edit.
-            onOpen={imp.inline ? () => selectImport(imp) : undefined}
+            onOpen={imp.inline ? relay(`import:${imp.name}:open-entry`, () => selectImport(imp)) : undefined}
             active={isSelected(selection, root, `/imports/${imp.name}`)}
             // An available upgrade holds the cluster open: it is information the
             // row is reporting, not an affordance that merely exists.
             alert={!readOnly && !!targets.get(imp.name)?.best}
             actions={importActions(imp)}
-            onRemove={readOnly ? undefined : () => onRemoveImport(imp.name)}
+            onRemove={readOnly ? undefined : relay(`import:${imp.name}:remove`, () => onRemoveImport(imp.name))}
             // Declaring an import and using it are one gesture here: the kinds
             // it exports are exactly the kinds this module gained, and the only
             // thing a create flow would still ask for is a name it can derive.
@@ -516,9 +516,8 @@ export function ModuleBar({
         {bindingSection("secrets")}
       </Section>
 
-      {/* Ports are Application-only; a Library declares its public surface
-          instead. Two different blocks, so two different sections rather than
-          one that changes meaning with the module kind. */}
+      {/* Ports are Application-only; a Library's public surface is the canvas's
+          Exports node. */}
       {isApplication ? (
         <>
           <Section
@@ -528,19 +527,6 @@ export function ModuleBar({
           >
             {bindingSection("ports")}
           </Section>
-          <BootSection
-            root={root}
-            moduleGraph={moduleGraph}
-            structuredModel={structuredModel}
-            moduleSchema={moduleSchema}
-            readOnly={readOnly}
-            selection={selection}
-            onWrite={write}
-            onMoveField={onMoveField}
-            onRemoveField={onRemoveField}
-            onSelect={onSelect}
-            onSelectResource={onSelectResource}
-          />
           <LoggingSection
             root={root}
             moduleSchema={moduleSchema}
@@ -548,73 +534,23 @@ export function ModuleBar({
             onSelect={onSelect}
           />
         </>
-      ) : (
-        <>
-          <ExportSection
-            title="Exported kinds"
-            group="kinds"
-            manifest={manifest}
-            fields={fields}
-            readOnly={readOnly}
-            onWrite={write}
-          />
-          <ExportSection
-            title="Exported resources"
-            group="resources"
-            manifest={manifest}
-            fields={fields}
-            readOnly={readOnly}
-            onWrite={write}
-          />
-        </>
-      )}
+      ) : null}
 
+      <RootFieldSections
+        sections={genericSections}
+        root={root}
+        moduleSchema={moduleSchema}
+        readOnly={readOnly}
+        selection={selection}
+        onSelect={onSelect}
+      />
     </div>
     </>
   );
 }
 
-/** A Library's public surface. Unlike a binding, an entry is a NAME the module
- *  already declares elsewhere, so adding one is a pick from what exists rather
- *  than a form — which is also what stops an export naming nothing. */
-function ExportSection({
-  title,
-  group,
-  manifest,
-  fields,
-  readOnly,
-  onWrite,
-}: {
-  title: string;
-  group: ExportGroup;
-  manifest: ModuleViewData["manifest"];
-  fields: Record<string, unknown>;
-  readOnly: boolean;
-  onWrite: (next: Record<string, unknown>) => void;
-}) {
-  const candidates = exportCandidates(manifest, fields, group);
-  return (
-    <Section
-      title={title}
-      addTitle={`Export ${group === "kinds" ? "a kind" : "an instance"}`}
-      addMenu={
-        readOnly || candidates.length === 0
-          ? undefined
-          : candidates.map((name) => ({
-              name,
-              onSelect: () => onWrite(withExport(fields, group, name)),
-            }))
-      }
-    >
-      {exportChips(fields, group).map((chip) => (
-        <Chip
-          key={chip.detail ?? chip.name}
-          chip={chip}
-          onRemove={
-            readOnly ? undefined : () => onWrite(withoutExport(fields, group, chip.detail ?? chip.name))
-          }
-        />
-      ))}
-    </Section>
-  );
-}
+// Of fixed identity, so a chip's actions compare equal from render to render.
+const UPGRADE_ICON = <ArrowUp className="size-4" />;
+const OPEN_ICON = <ExternalLink className="size-3.5" />;
+const VERSIONS_ICON = <GitBranch className="size-3.5" />;
+const CREATE_ICON = <Plus className="size-4" />;

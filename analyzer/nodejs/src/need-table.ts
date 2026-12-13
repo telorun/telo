@@ -1,3 +1,5 @@
+import { joinConcretePath } from "@telorun/sdk";
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { expansionTagLabel } from "@telorun/templating";
 import type { AnalysisFamily } from "./analysis-families.js";
@@ -830,7 +832,7 @@ function anchoredAt(imp: NeedGraphImport, report: Report): Report {
   const anchor = imp.anchor;
   if (!anchor) return report;
   return (module, code, message, at) =>
-    report(module, code, message, { ...at, manifest: anchor.manifest, resource: anchor.resource, path: `${anchor.path}.${at.path}` });
+    report(module, code, message, { ...at, manifest: anchor.manifest, resource: anchor.resource, path: joinConcretePath(anchor.path, at.path) });
 }
 
 /** `report`, each finding held where `held` — an import's presence — is too. */
@@ -862,7 +864,7 @@ function checkParameters(
   // module file named by location where the parameter is a host path.
   let tagRefused = false;
   for (const { at, sentinel } of taggedParameters(need.parameters, "")) {
-    const where = at ? `${path}.${at}` : path;
+    const where = joinConcretePath(path, at);
     if (!isModulePathSentinel(sentinel)) {
       report(
         module,
@@ -949,14 +951,14 @@ function checkParameters(
       "NEED_PARAMETERS_INVALID",
       `Need '${need.name}': parameters do not satisfy need type ${quotedNeedType(need)} — ` +
         `${issue.path ? `at '${issue.path}': ` : ""}${issue.message}.`,
-      { path: issue.path ? `${path}.${issue.path}` : path },
+      { path: joinConcretePath(path, issue.path) },
     );
     return;
   }
   if (!need.type || !isGeneratedSecretType(need.type)) return;
   for (const refusal of generatedParameterRefusals(need.type, needParametersWithDefaults(shape, need.parameters))) {
     report(module, "NEED_PARAMETERS_INVALID", `Need '${need.name}': ${refusal.message}.`, {
-      path: `${path}.${refusal.path}`,
+      path: joinConcretePath(path, refusal.path),
     });
   }
 }
@@ -973,7 +975,7 @@ function taggedParameters(
     value.forEach((item, i) => taggedParameters(item, `${at}[${i}]`, out));
   } else if (value !== null && typeof value === "object") {
     for (const [key, item] of Object.entries(value)) {
-      taggedParameters(item, at ? `${at}.${key}` : key, out);
+      taggedParameters(item, appendConcreteKey(at, key), out);
     }
   }
   return out;
@@ -1082,7 +1084,7 @@ function checkEnvBindings(
       "NEED_FIELD_UNDECLARED",
       `Need '${need.name}': 'env:' binds field '${field}', which need type ${quotedNeedType(need)} does ` +
         `not declare. Fields: ${list(Object.keys(shape.fields))}.`,
-      { path: `${path}.${field}` },
+      { path: appendConcreteKey(path, field) },
     );
   }
   const unbound = shape.required.filter((field) => field in shape.fields && !(field in need.env!));
@@ -1215,7 +1217,7 @@ function fieldsFindingsHeld<T>(
       message:
         `${subject}: field '${key}' is not declared by need type ${shown}. Fields: ` +
         `${list(Object.keys(shape.fields))}.`,
-      path: `${at}.${key}`,
+      path: appendConcreteKey(at, key),
       held,
     });
   }
@@ -1272,7 +1274,7 @@ export function fieldSupplyFindings(
       if (standIns.has("")) continue;
       const outcome = validateAgainstSchema(value, schema);
       if (!outcome.finished) {
-        out.push({ code: SCHEMA_NESTING_EXCEEDED, message: schemaNestingExceededMessage(subject, `field '${field}'`, outcome), path: `${path}.${field}` });
+        out.push({ code: SCHEMA_NESTING_EXCEEDED, message: schemaNestingExceededMessage(subject, `field '${field}'`, outcome), path: appendConcreteKey(path, field) });
         continue;
       }
       const [issue] = outcome.issues;
@@ -1280,7 +1282,7 @@ export function fieldSupplyFindings(
       out.push({
         code: valueTypeRefusalCode(issue) ?? "SCHEMA_VIOLATION",
         message: `${subject}: field '${field}' ${issue.message.replace(/^\/\s*/, "")}.`,
-        path: `${path}.${field}`,
+        path: appendConcreteKey(path, field),
       });
       continue;
     }
@@ -1291,14 +1293,14 @@ export function fieldSupplyFindings(
         contains: hostContainsAt(schema),
       });
       if (mismatch) {
-        out.push({ code: mismatch.code, message: `${hostPathSubject} field '${field}' ${mismatch.text}`, path: `${path}.${field}` });
+        out.push({ code: mismatch.code, message: `${hostPathSubject} field '${field}' ${mismatch.text}`, path: appendConcreteKey(path, field) });
       }
       continue;
     }
     if (findDynamicLeaf(written)) continue;
     const outcome = validateAgainstSchema(written, schema);
     if (!outcome.finished) {
-      out.push({ code: SCHEMA_NESTING_EXCEEDED, message: schemaNestingExceededMessage(subject, `field '${field}'`, outcome), path: `${path}.${field}` });
+      out.push({ code: SCHEMA_NESTING_EXCEEDED, message: schemaNestingExceededMessage(subject, `field '${field}'`, outcome), path: appendConcreteKey(path, field) });
       continue;
     }
     const [issue] = outcome.issues;
@@ -1308,7 +1310,7 @@ export function fieldSupplyFindings(
       message:
         `${subject}: field '${field}' does not match need type ${shown} — ` +
         `${issue.message.replace(/^\/\s*/, "")}.`,
-      path: `${path}.${field}`,
+      path: appendConcreteKey(path, field),
     });
   }
   return out;
@@ -1340,7 +1342,7 @@ export function generatedValueFindings(
     out.push({
       code: "NEED_VALUE_INVALID",
       message: `${subject} (type ${shown}): ${describe(field)} ${rule}.`,
-      path: `${path}.${field}`,
+      path: appendConcreteKey(path, field),
     });
   }
   return out;
@@ -2345,7 +2347,7 @@ function referencesOf(
     const feed = needsFeedOf(type);
     const holder = manifest.metadata?.name;
     for (const site of sitesOf(view)) {
-      const at = prefix ? `${prefix}.${site.path}` : site.path;
+      const at = joinConcretePath(prefix, site.path);
       const nested = (value: unknown, path: string) => {
         if (!isInlineDeclaration(value)) return;
         const inline = value as unknown as ResourceManifest;

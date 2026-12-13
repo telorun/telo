@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata:
+  name: HourDelay
+imports:
+  Timer: ../../..
+targets:
+  - name: waits
+    invoke: !ref pause
+    inputs: { duration: 1h, value: done }
+---
+kind: Timer.Delay
+metadata: { name: pause }

@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 /**
  * The derivation marker a `sdk/builtins` source entry writes in place of a list
  * the capability roster determines — `{ "$roster": "declarable" | "throwsAllowed" }`.
@@ -27,6 +28,6 @@ export function refuseRosterMarkers(node: unknown, where: string, path = ""): vo
           `the analyzer's \`prepare\` do).`,
       );
     }
-    refuseRosterMarkers(value, where, path ? `${path}.${key}` : key);
+    refuseRosterMarkers(value, where, appendConcreteKey(path, key));
   }
 }

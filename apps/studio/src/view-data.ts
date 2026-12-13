@@ -1,11 +1,7 @@
 import { declarableBuiltinKinds } from "@telorun/analyzer";
 import { moduleRootKind, moduleRootResource } from "./application-adapter";
-import {
-  getAvailableKinds,
-  getImportedConfig,
-  normalizePath,
-  resolveCapability,
-} from "./loader";
+import { declaredKindReading, getAvailableKinds, getImportedConfig, normalizePath } from "./loader";
+import type { EngineKinds } from "./language/kind-schema-store";
 import type {
   AvailableKind,
   ModuleSourceFile,
@@ -18,9 +14,34 @@ import { moduleParseError } from "./yaml-document";
 
 let builtinKinds: AvailableKind[] | undefined;
 
-/** The kinds the built-in vocabulary lets a module declare, as the analyzer
- *  registers them: no import brings them in, so they are read from it. */
-function builtinAvailableKinds(): AvailableKind[] {
+/** The kinds the built-in vocabulary lets a module declare: the engine's when
+ *  its model lists them, each with what a new one is written with; else the
+ *  bundled analyzer's, written with no members. */
+function builtinAvailableKinds(engineKinds?: EngineKinds | null): AvailableKind[] {
+  const listed = [...(engineKinds ?? [])].filter(([, kind]) => kind.builtin);
+  if (listed.length === 0) return bundledBuiltinKinds();
+  return listed.map(([id, kind]) => {
+    // Its description, categories and topology, and its schema until the
+    // engine's arrives, are the bundled definition's where it has one.
+    const bundled = bundledBuiltinKinds().find((known) => known.fullKind === id);
+    return {
+      fullKind: id,
+      alias: "Telo",
+      kindName: kind.name,
+      capability: kind.capability,
+      topology: bundled?.topology,
+      schema: kind.schema ?? bundled?.schema ?? {},
+      categories: bundled?.categories ?? [],
+      description: bundled?.description,
+      builtin: true,
+      ...(kind.newDeclaration ? { newDeclaration: kind.newDeclaration } : {}),
+    };
+  });
+}
+
+/** The kinds the bundled analyzer's built-in vocabulary lets a module declare:
+ *  no import brings them in, so they are read from it. */
+function bundledBuiltinKinds(): AvailableKind[] {
   return (builtinKinds ??= declarableBuiltinKinds().map((definition) => {
     const name = definition.metadata.name as string;
     const metadata = definition.metadata as { description?: string; categories?: string[] };
@@ -42,19 +63,21 @@ function builtinAvailableKinds(): AvailableKind[] {
  * Builds the stable view data contract from application state.
  *
  * Merges the built-in kinds, imported kinds (from `getAvailableKinds`) and locally-defined kinds
- * (from `Telo.Definition` resources in the manifest) into a single map.
+ * (from `Telo.Definition` resources in the manifest) into a single map. A kind's
+ * capability and schema are the engine's (`engineKinds`) where it says them.
  */
 export function buildModuleViewData(
   workspace: Workspace,
   manifest: ParsedManifest,
+  engineKinds?: EngineKinds | null,
 ): ModuleViewData {
   const kinds = new Map<string, AvailableKind>();
   const schemas = workspaceSchemas(workspace);
 
-  for (const kind of builtinAvailableKinds()) kinds.set(kind.fullKind, kind);
+  for (const kind of builtinAvailableKinds(engineKinds)) kinds.set(kind.fullKind, kind);
 
   // Imported kinds
-  for (const kind of getAvailableKinds(workspace, manifest)) {
+  for (const kind of getAvailableKinds(workspace, manifest, engineKinds)) {
     kinds.set(kind.fullKind, kind);
   }
 
@@ -66,14 +89,10 @@ export function buildModuleViewData(
       fullKind,
       alias: resource.module ?? manifest.metadata.name,
       kindName: resource.name,
-      capability: resolveCapability(workspace, manifest, resource.fields),
-      topology: typeof resource.fields.topology === "string" ? resource.fields.topology : undefined,
       // Read in this module's own alias scope, exactly as an imported kind's is
       // — a local kind's constraints are alias-qualified too.
-      schema: schemas.kindSchema(
-        manifest,
-        (resource.fields.schema ?? {}) as Record<string, unknown>,
-      ),
+      ...declaredKindReading(workspace, manifest, resource, engineKinds),
+      topology: typeof resource.fields.topology === "string" ? resource.fields.topology : undefined,
       categories: resource.categories ?? manifest.metadata.categories ?? [],
       description: resource.description,
     });
@@ -104,7 +123,7 @@ export function buildModuleViewData(
  *  first, then partials in deterministic (alphabetical) order. Skips files
  *  that aren't tracked in `workspace.documents` (shouldn't happen under
  *  normal load, but defensively so we don't crash the source view). */
-function collectSourceFiles(workspace: Workspace, manifest: ParsedManifest): ModuleSourceFile[] {
+export function collectSourceFiles(workspace: Workspace, manifest: ParsedManifest): ModuleSourceFile[] {
   const ownerKey = normalizePath(manifest.filePath);
   const partialKeys = new Set<string>();
   for (const r of manifest.resources) {

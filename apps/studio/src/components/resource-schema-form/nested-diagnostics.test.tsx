@@ -66,7 +66,7 @@ describe("where a nested diagnostic renders", () => {
         schema={schema}
         values={values}
         onChange={() => undefined}
-        fieldDiagnostics={[diagnostic("routes.0.status", "status must be 100-599")]}
+        fieldDiagnostics={[diagnostic("routes[0].status", "status must be 100-599")]}
       />,
     );
     // The nearest input to the message is the one it names — `status`, holding
@@ -83,7 +83,7 @@ describe("where a nested diagnostic renders", () => {
         schema={schema}
         values={values}
         onChange={() => undefined}
-        fieldDiagnostics={[diagnostic("routes.0.status", "status must be 100-599")]}
+        fieldDiagnostics={[diagnostic("routes[0].status", "status must be 100-599")]}
       />,
     );
     // The dot is what says "something below here" once the message has moved
@@ -115,7 +115,7 @@ describe("where a nested diagnostic renders", () => {
         schema={schema}
         values={values}
         onChange={() => undefined}
-        fieldDiagnostics={[diagnostic("routes.0.status", "only here")]}
+        fieldDiagnostics={[diagnostic("routes[0].status", "only here")]}
       />,
     );
     expect(screen.getAllByText("only here")).toHaveLength(1);
@@ -129,7 +129,7 @@ describe("where a nested diagnostic renders", () => {
         schema={schema}
         values={values}
         onChange={() => undefined}
-        fieldDiagnostics={[diagnostic("routes.0.path.deeper.still", "unreachable path")]}
+        fieldDiagnostics={[diagnostic("routes[0].path.deeper.still", "unreachable path")]}
       />,
     );
     expect(screen.getByText("unreachable path")).toBeInTheDocument();
@@ -178,12 +178,12 @@ describe("how a field's diagnostic reads", () => {
     expect(screen.queryByText("telo-analyzer")).not.toBeInTheDocument();
   });
 
-  it("puts the message ahead of the help text", () => {
+  it("keeps the help text behind its icon, so the message is the text beside the field", () => {
     const { container } = renderWithError();
     const text = container.textContent ?? "";
-    expect(text.indexOf("CEL_SYNTAX_ERROR")).toBeLessThan(
-      text.indexOf("Attach this mount only"),
-    );
+    expect(text).toContain("CEL_SYNTAX_ERROR");
+    expect(text).not.toContain("Attach this mount only");
+    expect(screen.getByRole("button", { name: "About When" })).toBeInTheDocument();
   });
 
   it("colours the control the diagnostic is about", () => {
@@ -194,15 +194,21 @@ describe("how a field's diagnostic reads", () => {
 });
 
 describe("the spelling an analyzer path arrives in", () => {
-  it("matches a bracketed array index against the form's own dotted path", () => {
-    // What the analyzer actually writes for a CEL diagnostic inside an array.
-    // Read as one segment (`mounts[0]`), it matched no scope and no field, so
-    // the message was dropped on the way in — visible in the YAML pane, absent
-    // from the form.
+  it("reads an analyzer path through the concrete path grammar", () => {
     expect(toSegments("mounts[0].when")).toEqual(["mounts", "0", "when"]);
-    expect(toSegments("/mounts/0")).toEqual(["mounts", "0"]);
-    expect(toSegments("variables.dbUrl.env")).toEqual(["variables", "dbUrl", "env"]);
-    expect(toSegments("exports.resources/0")).toEqual(["exports", "resources", "0"]);
+    expect(toSegments('variables["db.url"].env')).toEqual(["variables", "db.url", "env"]);
+  });
+
+  it("renders one under a key holding a dot at that key's field", () => {
+    render(
+      <ResourceSchemaForm
+        schema={schema}
+        values={{ ...values, variables: { "db.url": { env: "DB_URL" } } }}
+        onChange={() => undefined}
+        fieldDiagnostics={[diagnostic('variables["db.url"].env', "names no variable")]}
+      />,
+    );
+    expect(screen.getByText("names no variable")).toBeInTheDocument();
   });
 
   it("renders one written in bracket notation at its field", () => {
@@ -220,14 +226,14 @@ describe("the spelling an analyzer path arrives in", () => {
 
 describe("matching a diagnostic to a field", () => {
   const all = [
-    diagnostic("routes.0.status", "a"),
-    diagnostic("routes.0", "b"),
+    diagnostic("routes[0].status", "a"),
+    diagnostic("routes[0]", "b"),
     diagnostic("variables.dbUrl.env", "c", DiagnosticSeverity.Warning),
   ];
 
   it("separates what a node says from what it marks", () => {
-    expect(diagnosticsAt(all, "routes.0").map((d) => d.diagnostic.message)).toEqual(["b"]);
-    expect(diagnosticsUnder(all, "routes.0").map((d) => d.diagnostic.message)).toEqual([
+    expect(diagnosticsAt(all, "routes[0]").map((d) => d.diagnostic.message)).toEqual(["b"]);
+    expect(diagnosticsUnder(all, "routes[0]").map((d) => d.diagnostic.message)).toEqual([
       "a",
       "b",
     ]);

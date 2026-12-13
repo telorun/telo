@@ -11,6 +11,9 @@ metadata:
     notification-area icon whose menu items run actions, and ask the desktop shell
     to quit. Works against any desktop shell that supplies the desktop host need.
 requires: { telo: ">=0.133.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: The host handshake's deadline runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-handshake.
 files: [assets/default-tray-icon.png]
 exports: { kinds: [Window, TrayIcon, ShowWindow, Quit] }
 ---

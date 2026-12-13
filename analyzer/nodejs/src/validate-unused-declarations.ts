@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import {
   celExpressionsOf,
@@ -96,7 +97,7 @@ export function validateUnusedDeclarations(manifests: ResourceManifest[]): Analy
         code: "UNUSED_DECLARATION",
         source: SOURCE,
         message: `${ns}.${name} is declared but never referenced in any CEL expression.`,
-        data: { filePath, path: `${ns}.${name}` },
+        data: { filePath, path: appendConcreteKey(ns, name) },
       });
     }
   }

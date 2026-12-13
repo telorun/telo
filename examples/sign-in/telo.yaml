@@ -558,11 +558,7 @@ children:
                   source: !ref notesSource
                   model: !ref Note
                   sort: { by: { property: updatedAt, direction: descending } }
-                  layout:
-                    kind: Ui.TableLayout
-                    columns:
-                      - text
-                      - updatedAt
+                  layout: { kind: Ui.TableLayout, columns: [text, updatedAt] }
                   empty: { type: text, text: No notes yet., style: muted }
                   create: { to: { kind: Ui.OpenPage, page: !ref newNotePage } }
                   edit: { to: { kind: Ui.OpenPage, page: !ref notePage, pathParams: { id: !cel "row.id" } } }
@@ -602,16 +598,7 @@ metadata: { name: ui }
 title: Notes
 theme: !ref UiReact.defaultTheme
 pages: [!ref notesPage, !ref newNotePage, !ref notePage]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Notes
-        navigation:
-          items:
-            - { type: page, page: !ref notesPage }
+layout: { kind: Ui.PageLayout }
 ---
 kind: Telo.OpenUrl
 metadata: { name: openUi }

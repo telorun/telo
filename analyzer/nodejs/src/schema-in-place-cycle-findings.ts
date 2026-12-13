@@ -18,6 +18,9 @@
  *
  * Browser-safe.
  */
+import { joinConcretePath } from "@telorun/sdk";
+import { concretePathOf } from "@telorun/sdk";
+import { appendConcreteKey } from "@telorun/sdk";
 import { parseCanonicalTypeSchemaId, type ResourceManifest } from "@telorun/sdk";
 import type { KindDocumentScope } from "./document-findings.js";
 import { kindDeclarationOf } from "./kind-declaration.js";
@@ -286,7 +289,7 @@ const SCHEMA_COMPILE_ERROR = "SCHEMA_COMPILE_ERROR";
 function danglingReferenceProblems(name: string, documents: readonly SchemaDocument[]) {
   return danglingLocalReferences(documents).map((reference: DanglingLocalReference) => ({
     code: SCHEMA_COMPILE_ERROR,
-    path: `${reference.path}${reference.keys.map((key) => (typeof key === "number" ? `[${key}]` : `.${key}`)).join("")}.$ref`,
+    path: appendConcreteKey(joinConcretePath(reference.path, concretePathOf(reference.keys)), "$ref"),
     message:
       `'${name}': the schema at '${reference.path}' does not compile: its $ref '${reference.ref}' names no node of it. ` +
       `A '#' reference is read from the root of '${reference.path}', which is a schema of its own.`,

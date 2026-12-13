@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { offeredValueTags } from "./value-tag";
 import { ValueTagField } from "./value-tag-field";
+import { getByTooltip } from "../../test-support/tooltip-queries";
 
 afterEach(cleanup);
 
@@ -28,13 +29,13 @@ describe("ValueTagField", () => {
   it("falls through to the ordinary widget for an untagged value", () => {
     renderField("plain string");
     expect(screen.getByTestId("plain")).toBeDefined();
-    expect(screen.getByTitle("How this value is written").textContent).toContain("value");
+    expect(getByTooltip(document.body, "How this value is written").textContent).toContain("value");
   });
 
   it("edits a tagged value's source, and shows which tag it carries", () => {
     renderField(makeTaggedSentinel("literal", "Hello ${{ x }}"));
     expect(screen.getByDisplayValue("Hello ${{ x }}")).toBeDefined();
-    expect(screen.getByTitle("How this value is written").textContent).toContain("!literal");
+    expect(getByTooltip(document.body, "How this value is written").textContent).toContain("!literal");
     // The tagged editor replaces the ordinary widget rather than sitting beside
     // it — the value under a tag is not the value the widget was built for.
     expect(screen.queryByTestId("plain")).toBeNull();
@@ -92,7 +93,7 @@ describe("ValueTagField", () => {
         <input data-testid="plain" />
       </ValueTagField>,
     );
-    expect(screen.getByTitle("How this value is written").textContent).toContain("!cel");
+    expect(getByTooltip(document.body, "How this value is written").textContent).toContain("!cel");
     rerender(
       <ValueTagField
         options={EVAL_STRING}
@@ -105,5 +106,25 @@ describe("ValueTagField", () => {
       </ValueTagField>,
     );
     expect(screen.getByTestId("plain")).toBeDefined();
+  });
+
+  it("carries a literal into the tag it is switched to, and back", async () => {
+    const user = userEvent.setup();
+    const toCel = renderField("Hello from the canvas!");
+    await user.click(getByTooltip(document.body, "How this value is written"));
+    await user.click(await screen.findByText("!cel"));
+    expect(toCel).toHaveBeenCalledWith(makeTaggedSentinel("cel", '"Hello from the canvas!"'));
+    cleanup();
+
+    const toText = renderField("some text");
+    await user.click(getByTooltip(document.body, "How this value is written"));
+    await user.click(await screen.findByText("!interpolate"));
+    expect(toText).toHaveBeenCalledWith(makeTaggedSentinel("interpolate", "some text"));
+    cleanup();
+
+    const toValue = renderField(makeTaggedSentinel("cel", '"Edited"'));
+    await user.click(getByTooltip(document.body, "How this value is written"));
+    await user.click(await screen.findByText("value"));
+    expect(toValue).toHaveBeenCalledWith("Edited");
   });
 });

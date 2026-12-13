@@ -1,4 +1,4 @@
-import { createCancellationSource, ManualClock, InvokeError, NEVER_CANCELLED } from "@telorun/sdk";
+import { createCancellationSource, HOST_CLOCK, ManualClock, InvokeError, NEVER_CANCELLED } from "@telorun/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EngineLostError, RecognitionPool, type PoolEngine } from "../src/recognition-pool.js";
 
@@ -46,6 +46,7 @@ function pool(options: { size?: number; queueLimit?: number; maxRunMs?: number; 
     size: options.size ?? 1,
     queueLimit: options.queueLimit ?? 10,
     maxRunMs: options.maxRunMs ?? 60_000,
+    clock: HOST_CLOCK,
     startEngine,
     fail,
     log,

@@ -1,0 +1,11 @@
+units:
+  packages/editor-protocol: Fixed
+body: >-
+  Reference slots under dotted keys are writable, and a failed view model is reported.
+
+  - A key holding `.`, `[`, `]` or `"` is one quoted key in concrete paths
+  (`tokens["font.body"]`), so a reference slot under it is a module-graph port with a
+  write site instead of withheld.
+
+  - `telo/viewModel` fails with `RequestFailed` and the reason while an owner's last
+  load or analysis failed, and `telo/viewModelChanged` announces that failure.

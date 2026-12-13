@@ -15,18 +15,11 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0)."
+  - requires: { telo: ">=unreleased" }
+    reason: Arms its claim renewal on the kernel clock, which an older runtime does not provide, so the controller fails.
 imports: { KvStore: ../kv-store }
 exports: { kinds: [Once] }
 ---
-# Idempotency.Once — the at-most-once decorator. Two durations, deliberately
-# distinct:
-#   claimTtl — how long ONE caller may hold the key while its body runs. Bounded
-#              so a process that dies mid-body frees the key instead of wedging
-#              it forever; renewed on a heartbeat while the body is in flight.
-#   ttl      — how long a COMPLETED result is remembered and replayed.
-# Branch on `state`: `fresh` (this call ran the body), `replayed` (a stored
-# result), `in-flight` (another caller owns the key right now — the body did NOT
-# run and there is no result yet).
 kind: Telo.Definition
 metadata:
   name: Once
@@ -39,10 +32,8 @@ capability: Telo.Invocable
 controllers: [pkg:telo/local/js?path=./nodejs/idempotency.mjs&local_path=./nodejs/src/index.ts#once]
 throws:
   codes:
-    # An absent or empty `key` is rejected by `inputType` below, as the kernel's
-    # ambient ERR_INPUT_INVALID. It is not declared here: this kind's union lists
-    # what the kind itself raises, and a contract violation is raised for every
-    # kind alike.
+    # An absent or empty `key` is the ambient ERR_INPUT_INVALID, raised for every
+    # kind alike, so it is not declared here.
     ERR_CLAIM_LOST:
       description: >-
         The body ran but its claim had lapsed, so the result could not be
@@ -58,11 +49,8 @@ inputType:
         type: string
         minLength: 1
         description: >-
-          The idempotency key — a DETERMINISTIC id for the logical operation (a
-          request id, an order id), so a retry targets the same key. `minLength`
-          makes a literal empty key a `telo check` error and an empty value at
-          invoke time an inputType failure, rather than silently merging
-          unrelated calls onto one record.
+          The idempotency key: a deterministic id for the logical operation (a
+          request id, an order id), so a retry targets the same key.
       inputs:
         type: object
         description: Inputs forwarded to the wrapped body when this call claims the key, held to that body's input contract.
@@ -81,11 +69,8 @@ outputType:
         type: string
         enum: [fresh, replayed, in-flight]
         description: >-
-          `fresh` — this call claimed the key and ran the body. `replayed` — the
-          key was already settled; `result` is the stored value. `in-flight` —
-          another caller holds the key; the body did not run and there is no
-          result. Distinguishing the last two is why `executed` alone is not
-          enough: both report `executed: false`.
+          `fresh` when this call ran the body, `replayed` when `result` is the stored
+          value, `in-flight` when another caller holds the key and there is no result yet.
       result:
         description: The body's result — freshly produced, or replayed from the store. Absent while `in-flight`. Typed by the body's output contract.
         x-telo-value-schema-from: /invoke/outputType
@@ -106,31 +91,23 @@ schema:
       x-telo-type: { name: Telo.Duration, minimum: 0s }
       x-telo-eval: compile
       description: >-
-        How long one caller may hold the key while its body runs. Set it comfortably above the body's worst-case duration: the controller
-        renews it on a heartbeat, but if the process dies the key frees only
-        after this window. Too short and a slow body can be run twice; unbounded
-        and a crashed holder would wedge the key forever.
+        How long one caller may hold the key while its body runs, renewed while it
+        runs; a crashed holder frees the key after it. Set it above the body's
+        worst-case duration, or a slow body can run twice.
     ttl:
       title: TTL
       x-telo-type: { name: Telo.Duration, minimum: 0s }
       x-telo-eval: compile
       description: >-
-        How long a completed result is remembered and replayed. After it
-        lapses the key is new again and the operation may run once more — set it
-        to at least the window in which a caller could retry.
+        How long a completed result is remembered and replayed; set it to at least
+        the window in which a caller could retry.
     invoke:
       title: Invoke
       description: The wrapped body run at most once per key.
       type: object
       x-telo-ref: { kind: Telo.Executable, use: call }
-      # The claim makes this region genuinely re-runnable, so it EARNS
-      # `idempotent` rather than asserting it: a second pass finds the settled
-      # result and replays it instead of executing the body again. That is what
-      # lets a consumer collapse the whole region to one record.
-      #
-      # `noSuspend` alongside, and required by neither attribute — declared
-      # because it is true: the claim is a bounded lease on the key, renewed on a
-      # heartbeat only while this process runs the body.
+      # `idempotent` is earned: a second pass replays the settled result instead
+      # of running the body again.
       x-telo-provides-zone:
         idempotent: >-
           the claim settles the key with this body's result, so a second

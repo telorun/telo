@@ -153,6 +153,22 @@ fn a_construct_this_reader_cannot_hold_is_held_back_and_reported_on_stderr_while
     assert_eq!(stdout(&alone), "");
 }
 
+#[test]
+fn a_boot_entry_retried_as_a_step_is_a_host_refusal() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "retry.yaml",
+        b"kind: Telo.Application\nmetadata: { name: Retries }\ntargets:\n  - invoke: !ref greeter\n    retry: { attempts: 2 }\n---\nkind: Telo.Definition\nmetadata: { name: Greeter }\ncapability: Telo.Invocable\n---\nkind: Self.Greeter\nmetadata: { name: greeter }\n",
+    );
+    let output = telo(dir.path(), &["check", "retry.yaml"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        "[ERR_UNSUPPORTED_MANIFEST_FEATURE] 'retry.yaml', document 1, line 5, column 12: targets[0].retry declares a step's `retry:`; this kernel does not run the step grammar yet\n"
+    );
+}
+
 /// A library renaming `beforeMigrations:` to `prepare:` on its `Schema` kind.
 const MIGRATING_LIBRARY: &str = "kind: Telo.Library\nmetadata: { name: Store }\nexports: { kinds: [Schema] }\nmigrations:\n  STORE_BEFORE_RENAMED:\n    reason: Renamed.\n    rules:\n      - { rewrite: Self.Schema, match: { type: object, required: [beforeMigrations] }, move: { /beforeMigrations: /prepare } }\n---\nkind: Telo.Definition\nmetadata: { name: Schema }\ncapability: Telo.Provider\ncontrollers: [pkg:cargo/acme-store?local_path=./rust#schema]\nschema: { type: object, properties: { prepare: { type: array } }, additionalProperties: false }\n";
 

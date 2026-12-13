@@ -1,0 +1,19 @@
+# A boot entry reads an earlier entry's result in its `when:` and `inputs:`.
+kind: Telo.Application
+metadata: { name: StepFieldBootResults }
+targets:
+  - name: first
+    invoke: !ref echo
+    inputs: { n: 1 }
+  - name: second
+    invoke: !ref echo
+    inputs: { n: !cel "steps.first.result + 1" }
+    when: !cel "steps.first.result == 1"
+---
+kind: Telo.Value
+metadata: { name: echo }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { n: { type: integer } }, required: [n] }
+outputType: { kind: Telo.JsonSchema, schema: { type: integer } }
+value: !cel "inputs.n"

@@ -96,6 +96,11 @@ export async function searchHubModules(
   return (data.hits ?? []).filter((h) => h.module?.ref && !h.module.builtin);
 }
 
+/** The chips a card shows, and the ones past `max` it folds into "+N more". */
+export function foldChips<T>(chips: readonly T[], max = 6): { shown: T[]; hidden: T[] } {
+  return { shown: chips.slice(0, max), hidden: chips.slice(max) };
+}
+
 /** A hit's matches as chips: each kind once, each ready-made instance by its
  *  own name. */
 export function matchChips(hit: HubModuleHit): { name: string; instance: boolean }[] {
@@ -131,6 +136,15 @@ export function hubClient(hubUrl: string | undefined): HubClient {
 export function importSourceForHit(hit: HubModuleHit): string {
   const { ref, version } = hit.module;
   return version ? `${ref}@${version}` : ref;
+}
+
+/** The directory a hit the hub indexed from its own disk names, relative to the
+ *  hub's working directory (`./modules/console` → `modules/console`);
+ *  `undefined` for a published module. Such a ref is no import source: it means
+ *  nothing beside the importing file. */
+export function hubLocalPath(hit: HubModuleHit): string | undefined {
+  const { ref } = hit.module;
+  return ref.startsWith("./") ? ref.slice(2).replace(/\/+$/, "") : undefined;
 }
 
 function errText(err: unknown): string {

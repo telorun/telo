@@ -10,7 +10,7 @@ metadata:
     rule groups, their saved versions, leases and each series' pending and firing
     state. Any number of replicas lease groups, so a group is evaluated once per
     interval and a restart neither drops nor repeats alerts.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Before this release a kernel does not key a zone on a store to the store's connection, so an event handler's statements run outside the change's transaction."

@@ -1,4 +1,5 @@
 import Editor, { type OnMount } from "@monaco-editor/react";
+import { Maximize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useCelFieldSource } from "../../language/cel-field-context";
@@ -9,6 +10,8 @@ import {
   type CelFieldBinding,
 } from "../../language/cel-field-provider";
 import { useMonacoTheme } from "../../theme/color-mode";
+import { defineTeloThemes, teloThemeName } from "../views/source/monaco-theme";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { useOwnedEditorText } from "../use-owned-editor-text";
 import { useControlName } from "./field-naming";
 import type { CelFieldTarget } from "./types";
@@ -24,6 +27,8 @@ interface CelExpressionEditorProps {
   /** The site this expression is written at — what its scope is resolved for. */
   target: CelFieldTarget & { path: string };
   className?: string;
+  /** The editor opened from the expand button: tall, and with no button of its own. */
+  large?: boolean;
 }
 
 const LINE_HEIGHT = 19;
@@ -39,6 +44,8 @@ const PADDING_X = 8;
 /** Lines shown before the box stops growing and scrolls. */
 const MAX_LINES = 8;
 const MAX_HEIGHT = LINE_HEIGHT * MAX_LINES + PADDING_Y * 2;
+/** The expanded editor's fixed height. */
+const LARGE_HEIGHT = 360;
 
 /**
  * A tagged scalar holding CEL — a `!cel` body, or text with `${{ }}` holes —
@@ -58,13 +65,17 @@ export function CelExpressionEditor({
   onBlur,
   target,
   className,
+  large = false,
 }: CelExpressionEditorProps) {
-  const monacoTheme = useMonacoTheme();
+  const monacoTheme = teloThemeName(useMonacoTheme());
   const owned = useOwnedEditorText(value, onValueChange);
   const name = useControlName();
-  const [height, setHeight] = useState(LINE_HEIGHT + PADDING_Y * 2);
+  const [height, setHeight] = useState(large ? LARGE_HEIGHT : LINE_HEIGHT + PADDING_Y * 2);
+  const [expanded, setExpanded] = useState(false);
   const onBlurRef = useRef(onBlur);
   onBlurRef.current = onBlur;
+  const latest = useRef({ tag, onValueChange });
+  latest.current = { tag, onValueChange };
   const uriRef = useRef<string | undefined>(undefined);
   const source = useCelFieldSource();
   const binding: CelFieldBinding | undefined = source
@@ -99,13 +110,22 @@ export function CelExpressionEditor({
       uriRef.current = model.uri.toString();
       bindCelField(model.uri.toString(), bindingRef.current);
       monaco.editor.setModelLanguage(model, CEL_FIELD_LANGUAGE_ID);
+      // A value's line break is `\n` wherever the browser runs; Monaco would write the platform's.
+      model.setEOL(monaco.editor.EndOfLineSequence.LF);
     }
     owned.attach(editor);
-    editor.onDidBlurEditorWidget(() => onBlurRef.current?.());
+    editor.onDidBlurEditorWidget(() => {
+      // Trailing breaks mean nothing to an expression; text, where `!interpolate` is, keeps its own.
+      const text = editor.getValue();
+      const trimmed = text.replace(/\s+$/, "");
+      if (latest.current.tag === "cel" && trimmed !== text) latest.current.onValueChange(trimmed);
+      onBlurRef.current?.();
+    });
     const fit = () =>
       setHeight(
         Math.min(MAX_HEIGHT, Math.max(LINE_HEIGHT + PADDING_Y * 2, editor.getContentHeight())),
       );
+    if (large) return;
     fit();
     editor.onDidContentSizeChange(fit);
   };
@@ -116,14 +136,16 @@ export function CelExpressionEditor({
       // paints its own interior, so the frame is what is left to say it.
       data-cel-box=""
       className={cn(
-        "overflow-hidden rounded border border-violet-300 bg-violet-50/50 dark:border-violet-700 dark:bg-violet-950/30",
+        "flex items-start overflow-hidden rounded border border-violet-300 bg-violet-50/50 dark:border-violet-700 dark:bg-violet-950/30",
         className,
       )}
     >
+      <div className="min-w-0 flex-1">
       <Editor
         height={height}
         language={CEL_FIELD_LANGUAGE_ID}
         theme={monacoTheme}
+        beforeMount={defineTeloThemes}
         defaultValue={value}
         onChange={owned.onChange}
         onMount={handleMount}
@@ -131,11 +153,12 @@ export function CelExpressionEditor({
           minimap: { enabled: false },
           ariaLabel: name,
           fontSize: 13,
-          lineNumbers: "off",
+          "semanticHighlighting.enabled": true,
+          lineNumbers: large ? "on" : "off",
           folding: false,
           glyphMargin: false,
           lineDecorationsWidth: PADDING_X,
-          lineNumbersMinChars: 0,
+          lineNumbersMinChars: large ? 3 : 0,
           overviewRulerLanes: 0,
           padding: { top: PADDING_Y, bottom: PADDING_Y },
           scrollBeyondLastLine: false,
@@ -150,9 +173,40 @@ export function CelExpressionEditor({
           quickSuggestions: true,
           suggestOnTriggerCharacters: true,
           tabSize: 2,
-          fixedOverflowWidgets: true,
+          // Fixed to the viewport, which a dialog's own transform would move: inside
+          // the expanded editor its widgets stay in the editor instead.
+          fixedOverflowWidgets: !large,
         }}
       />
+      </div>
+      {!large && (
+        <>
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            aria-label={`Expand ${name ?? "expression"}`}
+            data-tooltip="Edit in a larger editor"
+            className="m-0.5 shrink-0 rounded p-1 text-violet-500 hover:bg-violet-100 hover:text-violet-700 dark:text-violet-400 dark:hover:bg-violet-900/50"
+          >
+            <Maximize2 className="size-3.5" />
+          </button>
+          <Dialog open={expanded} onOpenChange={setExpanded}>
+            <DialogContent className="sm:max-w-3xl">
+              <DialogHeader>
+                <DialogTitle className="text-sm">{name ?? "Expression"}</DialogTitle>
+              </DialogHeader>
+              <CelExpressionEditor
+                large
+                tag={tag}
+                value={value}
+                onValueChange={onValueChange}
+                onBlur={onBlur}
+                target={target}
+              />
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
     </div>
   );
 }

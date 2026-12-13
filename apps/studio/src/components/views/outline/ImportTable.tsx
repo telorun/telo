@@ -60,14 +60,14 @@ export function ImportTable({ viewData, hubUrl, manifestCacheUrl, onOpenModule, 
                 <td className="py-1.5 pr-3 text-xs font-medium">{imp.name}</td>
                 <td className="max-w-64 py-1.5 pr-3 text-xs">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate" title={imp.source}>
+                    <span className="truncate" data-tooltip={imp.source}>
                       {imp.source}
                     </span>
                     {outdated && (
                       <Badge
                         variant="outline"
                         className="shrink-0 border-amber-500/40 text-amber-600 dark:text-amber-400"
-                        title={outdatedTitle(target?.newest, target?.best?.version, target?.heldBack ?? null)}
+                        data-tooltip={outdatedTitle(target?.newest, target?.best?.version, target?.heldBack ?? null)}
                       >
                         Outdated
                       </Badge>
@@ -82,7 +82,7 @@ export function ImportTable({ viewData, hubUrl, manifestCacheUrl, onOpenModule, 
                     // nothing left the author guessing which import was missing.
                     <span
                       className="flex items-center gap-1 text-amber-600 dark:text-amber-400"
-                      title={imp.loadError}
+                      data-tooltip={imp.loadError}
                     >
                       <TriangleAlert className="size-3.5 shrink-0" />
                       <span className="truncate">Unresolved</span>
@@ -92,7 +92,7 @@ export function ImportTable({ viewData, hubUrl, manifestCacheUrl, onOpenModule, 
                       type="button"
                       onClick={() => onOpenModule(imp.resolvedPath!)}
                       className="block max-w-full truncate text-left text-blue-600 hover:underline dark:text-blue-400"
-                      title={`Open ${imp.resolvedPath}`}
+                      data-tooltip={`Open ${imp.resolvedPath}`}
                     >
                       {imp.resolvedPath}
                     </button>

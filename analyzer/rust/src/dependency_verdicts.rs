@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use telorun_sdk_core::manifest_path::append_concrete_key;
 use telo_templating::is_tagged_sentinel;
 
 use crate::analyzer::analyze;
@@ -351,7 +352,7 @@ fn collect_found_stamps(value: &Value, file: &str, path: &str, out: &mut Vec<Val
         }
         Value::Object(map) => {
             for key in object_keys(map) {
-                collect_found_stamps(&map[key], file, &format!("{path}.{key}"), out);
+                collect_found_stamps(&map[key], file, &append_concrete_key(path, key), out);
             }
         }
         _ => {}
@@ -648,9 +649,9 @@ mod tests {
         );
         let graph = load_graph(&ManifestLoader::new(vec![Box::new(Stamping(files))]), "/app/telo.yaml").expect("graph loads");
         let stamps = json!([
-            ["/app/lib/telo.yaml", ".2.logo", "file", "89504e47"],
-            ["/app/lib/telo.yaml", ".10", "directory", "", "index.html=0"],
-            ["/app/lib/telo.yaml", ".items[0]", "file", "6869"]
+            ["/app/lib/telo.yaml", "2.logo", "file", "89504e47"],
+            ["/app/lib/telo.yaml", "10", "directory", "", "index.html=0"],
+            ["/app/lib/telo.yaml", "items[0]", "file", "6869"]
         ]);
         let surface = TELO_RUNNING_SURFACE.as_str();
         let text = serde_json::to_string(&json!([3, surface, [], [["/app/lib/telo.yaml", lib]], [], stamps, []])).unwrap();

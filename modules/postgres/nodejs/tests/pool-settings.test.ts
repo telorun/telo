@@ -1,4 +1,4 @@
-import type { ResourceContext } from "@telorun/sdk";
+import { ManualClock, type ResourceContext } from "@telorun/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { create } from "../src/connection-controller.js";
 
@@ -29,7 +29,7 @@ vi.mock("pg", async () => {
   return { Pool, Client: class {} };
 });
 
-function testContext(): ResourceContext {
+function testContext(clock: ManualClock): ResourceContext {
   const chain = (steps: Array<() => Promise<{ result: unknown }>>): any => ({
     effect: (_reason: string, body: () => Promise<{ result: unknown }>) => chain([...steps, body]),
     perform: async () => {
@@ -38,6 +38,7 @@ function testContext(): ResourceContext {
   });
   return {
     log: { debug() {} },
+    clock,
     effect: (_reason: string, body: () => Promise<{ result: unknown }>) => chain([body]),
     resolveNeed: () => ({ fields: { url: "postgres://app:secret@db.internal:5432/app" } }),
     verifyNeed() {},
@@ -66,8 +67,8 @@ describe.each([
   ["int64s computed by CEL", computed],
 ])("pool settings written as %s", (_, pool) => {
   it("configure the pool and the liveness sweep", async () => {
-    vi.useFakeTimers();
-    const ctx = testContext();
+    const clock = new ManualClock(0);
+    const ctx = testContext(clock);
     const connection = await create({ metadata: { name: "db", module: "App" }, pool }, ctx);
     await connection.init(ctx).perform();
 
@@ -80,7 +81,7 @@ describe.each([
       maxLifetimeSeconds: 60,
     });
     // An empty pool below `min: 2` is topped up by one probe per missing connection.
-    await vi.advanceTimersByTimeAsync(200);
+    clock.advance(200);
     expect(opened[0]!.query).toHaveBeenCalledTimes(2);
   });
 });

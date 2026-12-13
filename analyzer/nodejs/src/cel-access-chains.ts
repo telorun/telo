@@ -18,6 +18,7 @@ import {
   moduleCallNames as qualifiedCallNames,
   walkCelExpressions,
 } from "@telorun/templating";
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { parseCelSource } from "./cel-environment.js";
 
@@ -109,7 +110,7 @@ export function moduleCallSites(
     }
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) return;
-    for (const [key, child] of Object.entries(value)) visit(child, path ? `${path}.${key}` : key);
+    for (const [key, child] of Object.entries(value)) visit(child, appendConcreteKey(path, key));
   };
   visit(manifest, "");
   return out;

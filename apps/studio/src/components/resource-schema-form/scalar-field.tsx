@@ -40,12 +40,14 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur, target }
       <select
         {...naming}
         value={selected}
-        onChange={(e) => onValueChange(e.target.value || undefined)}
+        onChange={(e) => onValueChange(e.target.value)}
         onBlur={onBlur}
         disabled={readOnly}
         className={INPUT_CLASS}
       >
-        <option value="">(unset)</option>
+        <option value="" disabled>
+          Select…
+        </option>
         {options.map((option) => (
           <option key={option} value={option}>
             {option}
@@ -56,12 +58,18 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur, target }
   }
 
   if (kind === "boolean") {
+    // An unset boolean is not `false`: it shows the schema's default, else nothing.
+    const unset = typeof value !== "boolean";
+    const effective = unset ? prop.default === true : value;
     return (
       <label className="inline-flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
         <input
           {...naming}
           type="checkbox"
-          checked={Boolean(value)}
+          ref={(el) => {
+            if (el) el.indeterminate = unset && prop.default === undefined;
+          }}
+          checked={effective}
           onChange={(e) => onValueChange(e.target.checked)}
           onBlur={onBlur}
           disabled={readOnly}
@@ -70,8 +78,10 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur, target }
         {/* The VALUE, not a guess at what the field means. "Enabled" read as a
             second label beside the field's own, and was wrong wherever the
             field is not a feature flag — a `when:` predicate above all. */}
-        <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
-          {String(Boolean(value))}
+        <span
+          className={`font-mono text-xs ${unset ? "italic text-zinc-400 dark:text-zinc-500" : "text-zinc-500 dark:text-zinc-400"}`}
+        >
+          {unset ? (prop.default === undefined ? "unset" : `default: ${String(prop.default)}`) : String(value)}
         </span>
       </label>
     );
@@ -85,17 +95,13 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur, target }
         value={typeof value === "number" || typeof value === "string" ? String(value) : ""}
         onChange={(e) => {
           const raw = e.target.value;
-          // Cleared number → explicit YAML null. v1 canvas never emits
-          // `undefined` for backspace-clears, per null-vs-missing-key
-          // convention: cleared inputs should not silently delete the
-          // key. Null is the nearest-empty representation for a
-          // non-string field.
+          // An emptied number is unset, never `null`, which no number schema takes.
           if (raw === "") {
-            onValueChange(null);
+            onValueChange(undefined);
             return;
           }
           const parsed = Number(raw);
-          onValueChange(Number.isFinite(parsed) ? parsed : null);
+          onValueChange(Number.isFinite(parsed) ? parsed : undefined);
         }}
         onBlur={onBlur}
         disabled={readOnly}
@@ -122,10 +128,7 @@ export function ScalarField({ prop, value, kind, onValueChange, onBlur, target }
       {...naming}
       type="text"
       value={typeof value === "string" ? value : value == null ? "" : String(value)}
-      // Cleared text → "" (not undefined). Per the v1 null-vs-missing-key
-      // convention, only the deferred "remove field" affordance should
-      // produce a key deletion; a backspace-clear preserves the key as
-      // an explicit empty string.
+      // Emptied text stays "" — a real value; only Clear removes the key.
       onChange={(e) => onValueChange(e.target.value)}
       onBlur={onBlur}
       disabled={readOnly}

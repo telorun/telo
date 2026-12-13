@@ -695,6 +695,55 @@ async fn an_open_request_waits_for_the_routing_before_it_and_is_classified_by_wh
 }
 
 #[tokio::test]
+async fn a_session_runs_once_its_origin_is_routed_and_a_route_after_changes_no_status() {
+    let running = started(Options::default()).await;
+    let admin = running.admin().await;
+    let (mut agent, _) = session_target(&admin, "eu-1", 4).await;
+    let ana = Holder::of(&running, "ana@example.com").await;
+    let id = text(&ana.create("shop", shop()).await.ok(), "sessionId");
+    let origin = format!("{id}.eu-1.example.com");
+    let why = "The session router is not started yet.";
+    let route_origin = |agent: &FakeAgent, state: SessionRouteState| {
+        let reason = (state == SessionRouteState::Pending).then(|| why.to_owned());
+        agent.script().lock().unwrap().session_origin = (state, reason);
+    };
+    let status = |document: Value| document["status"]["kind"].clone();
+
+    // Its front is up, its origin not routed yet: still starting, the origin's route told with why and no port.
+    route_origin(&agent, SessionRouteState::Pending);
+    step(&mut agent).await;
+    let mut stream = Stream::open(&ana, &id, 0).await;
+    let seen = stream.until("route", "pending").await;
+    seen.iter().for_each(conforms_event);
+    assert_eq!(
+        seen.last().unwrap(),
+        &json!({ "type": "route", "host": origin, "state": "pending", "reason": why })
+    );
+    assert_eq!(status(ana.call(Method::GET, &format!("sessions/{id}"), None).await.ok()), "starting");
+
+    // The next report says it is routed: the route, then `running`.
+    route_origin(&agent, SessionRouteState::Programmed);
+    agent.report().await.unwrap();
+    let seen = stream.until("status", "running").await;
+    seen.iter().for_each(conforms_event);
+    let routed = json!({ "type": "route", "host": origin, "state": "programmed" });
+    assert_eq!(seen.iter().rev().nth(1), Some(&routed), "{seen:?}");
+
+    // Unrouted again and routed again, after `running`: each only a route, the session running throughout.
+    route_origin(&agent, SessionRouteState::Pending);
+    agent.report().await.unwrap();
+    assert_eq!(status(ana.call(Method::GET, &format!("sessions/{id}"), None).await.ok()), "running");
+    route_origin(&agent, SessionRouteState::Programmed);
+    agent.report().await.unwrap();
+    let after = stream.until("route", "programmed").await;
+    after.iter().for_each(conforms_event);
+    assert_eq!(
+        after,
+        vec![json!({ "type": "route", "host": origin, "state": "pending", "reason": why }), routed]
+    );
+}
+
+#[tokio::test]
 async fn a_failed_workload_fails_the_session_with_why_and_a_resume_rebuilds_it() {
     let running = started(Options::default()).await;
     let admin = running.admin().await;

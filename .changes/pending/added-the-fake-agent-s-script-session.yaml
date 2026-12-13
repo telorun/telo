@@ -1,0 +1,4 @@
+units:
+  packages/agent-protocol: Added
+body: The fake agent's `Script.session_origin` sets the route state and reason it
+  reports for a running session's origin host.

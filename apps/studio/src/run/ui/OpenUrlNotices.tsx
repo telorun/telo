@@ -33,7 +33,7 @@ export function OpenUrlNotices({ appPath }: { appPath: string }) {
             className="ml-auto"
             variant="ghost"
             size="icon-xs"
-            title="Dismiss"
+            data-tooltip="Dismiss"
             aria-label="Dismiss"
             onClick={() => answerOpenUrl(notice.id, { open: false })}
           >

@@ -2,18 +2,24 @@ import { useEffect, useRef } from "react";
 
 import { CanvasAddon } from "@xterm/addon-canvas";
 import { FitAddon } from "@xterm/addon-fit";
-import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 
 import { openExternalReported } from "../../external-link";
+import { terminalLinkTarget } from "../open-url-request";
+import type { RunnerEndpoint } from "../types";
 import type { TerminalBuffer } from "../terminal-buffer";
+import { terminalLinkProvider } from "./terminal-links";
 
 interface TerminalViewProps {
   terminal: TerminalBuffer;
   /** True once the run has reached a terminal status. The terminal stays
    *  visible (so the user can scroll the final output) but input is detached. */
   inputDisabled: boolean;
+  /** The run's endpoints while it is live; a loopback URL links only through one. */
+  endpoints: readonly RunnerEndpoint[];
+  /** The address the runner was reached on, completing a host-less endpoint. */
+  runnerBaseUrl: () => string | null;
 }
 
 /** xterm.js host for a run's PTY byte transcript. Mounts the terminal
@@ -22,10 +28,12 @@ interface TerminalViewProps {
  *  streams live bytes — so re-mounting or selecting a past run re-renders its
  *  output without re-opening the (single-shot) transport. xterm owns
  *  rendering, scrollback, selection, and ANSI parsing. */
-export function TerminalView({ terminal, inputDisabled }: TerminalViewProps) {
+export function TerminalView({ terminal, inputDisabled, endpoints, runnerBaseUrl }: TerminalViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const dataDisposerRef = useRef<(() => void) | null>(null);
+  const linkContext = useRef({ endpoints, runnerBaseUrl });
+  linkContext.current = { endpoints, runnerBaseUrl };
 
   useEffect(() => {
     const host = containerRef.current;
@@ -46,10 +54,16 @@ export function TerminalView({ terminal, inputDisabled }: TerminalViewProps) {
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    // xterm calls `window.open` for a linkified URL rather than clicking an
-    // anchor, so the delegated document handler never sees it — a URL an app
-    // printed to its own log needs this handler to be openable at all.
-    term.loadAddon(new WebLinksAddon((event, uri) => openExternalReported(uri)));
+    // xterm opens a linkified URL itself rather than through an anchor, so the
+    // delegated document handler never sees it. A loopback URL is a link only
+    // where the run routes its port, and opens the address Studio builds for it.
+    term.registerLinkProvider(
+      terminalLinkProvider(
+        term,
+        (url) => terminalLinkTarget(url, linkContext.current.endpoints, linkContext.current.runnerBaseUrl()),
+        openExternalReported,
+      ),
+    );
 
     term.open(host);
     // Canvas renderer is a meaningful perf win for large scrollback writes

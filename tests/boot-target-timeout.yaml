@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata:
+  name: BootTargetTimeoutTest
+  version: 1.0.0
+  description: |
+    A boot entry's own `timeout:` cancels the target it bounds: an hour-long wait
+    behind a 100ms bound ends the run with ERR_STEP_TIMEOUT instead of waiting.
+imports: { Assert: ../modules/assert }
+targets:
+  - !ref bootTargetTimeout
+---
+kind: Assert.Manifest
+metadata: { name: bootTargetTimeout }
+source: ./__fixtures__/boot-target-timeout/app.yaml
+# The run's stderr carries the failure's message, ERR_STEP_TIMEOUT's wording.
+expect: { errors: [], runFails: "Step 'bounded' exceeded its timeout of 100ms and was cancelled" }

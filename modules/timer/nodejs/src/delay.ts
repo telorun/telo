@@ -1,4 +1,4 @@
-import type { ControllerContext, InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import type { Clock, ControllerContext, InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
 import { ERR_INVOKE_CANCELLED, InvokeError, durationMs } from "@telorun/sdk";
 
 interface DelayResource {
@@ -26,14 +26,17 @@ function parseDuration(raw: unknown, name: string): number {
 }
 
 /**
- * Wait a duration, then complete. The wait honors the invocation's cancellation
- * token: if the call is cancelled (client disconnect, deadline) the timer is
- * cleared and the call rejects with ERR_INVOKE_CANCELLED rather than holding the
- * timer — and the work behind it — alive. `value` is echoed through unchanged so
- * the delay composes mid-pipeline.
+ * Wait a duration on the kernel's clock, then complete. The wait is pending work
+ * until it fires, and honors the invocation's cancellation token: if the call is
+ * cancelled (client disconnect, deadline) the timer is disarmed and the call
+ * rejects with ERR_INVOKE_CANCELLED. `value` is echoed through unchanged so the
+ * delay composes mid-pipeline.
  */
 class TimerDelay implements ResourceInstance<DelayInputs, DelayOutputs> {
-  constructor(private readonly resource: DelayResource) {}
+  constructor(
+    private readonly resource: DelayResource,
+    private readonly clock: Clock,
+  ) {}
 
   async invoke(inputs: DelayInputs, ctx?: InvokeContext): Promise<DelayOutputs> {
     const name = this.resource.metadata.name;
@@ -41,14 +44,14 @@ class TimerDelay implements ResourceInstance<DelayInputs, DelayOutputs> {
     const token = ctx?.cancellation;
 
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const disarm = this.clock.schedule(ms, () => {
         unsubscribe?.();
         resolve();
-      }, ms);
+      });
       // `onCancelled` fires synchronously if the token is already cancelled, so
       // an already-cancelled call clears the timer and rejects immediately.
       const unsubscribe = token?.onCancelled((reason) => {
-        clearTimeout(timer);
+        disarm();
         reject(
           new InvokeError(
             ERR_INVOKE_CANCELLED,
@@ -68,9 +71,6 @@ class TimerDelay implements ResourceInstance<DelayInputs, DelayOutputs> {
 
 export function register(_ctx: ControllerContext): void {}
 
-export async function create(
-  resource: DelayResource,
-  _ctx: ResourceContext,
-): Promise<TimerDelay> {
-  return new TimerDelay(resource);
+export async function create(resource: DelayResource, ctx: ResourceContext): Promise<TimerDelay> {
+  return new TimerDelay(resource, ctx.clock);
 }

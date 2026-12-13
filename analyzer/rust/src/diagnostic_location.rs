@@ -4,6 +4,7 @@
 //! parent's key, the line its document starts on, then the file's start.
 
 use telo_templating::expansion_tag_of;
+use telorun_sdk_core::manifest_path::{concrete_path_of, parse_concrete_path};
 
 use crate::loaded_types::LoadedGraph;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, Position, PositionIndex, Range};
@@ -129,8 +130,11 @@ pub fn locate_diagnostic(graph: &LoadedGraph, d: &AnalysisDiagnostic) -> Option<
 }
 
 /// `path`, then each shorter parent: `routes[0].handler` → `routes[0].handler`,
-/// `routes[0]`, `routes`.
+/// `routes[0]`, `routes`. A path off the grammar is cut at its last `.` or `[`.
 fn parent_paths(path: &str) -> Vec<String> {
+    if let Some(keys) = parse_concrete_path(path) {
+        return (1..=keys.len()).rev().map(|end| concrete_path_of(&keys[..end])).collect();
+    }
     let mut out = Vec::new();
     let mut current = path.to_string();
     while !current.is_empty() {
@@ -153,6 +157,7 @@ mod tests {
     fn walks_a_path_up_to_its_parents() {
         assert_eq!(parent_paths("routes[0].handler"), ["routes[0].handler", "routes[0]", "routes"]);
         assert_eq!(parent_paths("kind"), ["kind"]);
+        assert_eq!(parent_paths("tokens[\"font.body\"].size"), ["tokens[\"font.body\"].size", "tokens[\"font.body\"]", "tokens"]);
     }
 
     fn at(line: usize, character: usize) -> Range {

@@ -89,27 +89,33 @@
         "$ref": "telo://manifest#/$defs/ModuleSources"
       },
       "layers": {
-        "$ref": "telo://manifest#/$defs/LayerIndex"
+        "$ref": "telo://manifest#/$defs/LayerIndex",
+        "readOnly": true
       },
       "filesIntegrity": {
-        "type": "string"
+        "type": "string",
+        "readOnly": true
       },
       "imports": {
         "$ref": "telo://manifest#/$defs/ModuleImports"
       },
       "exports": {
+        "title": "Exports",
+        "description": "What an importer may use from this library: the kinds it may declare, the instances it may reference, and the browser entries it serves.",
         "type": "object",
         "properties": {
           "kinds": {
+            "title": "Kinds",
+            "description": "The kinds an importer may declare, each a kind's name: bare for one this library declares, `<Alias>.<Kind>` to re-export one an import provides.",
             "type": "array",
-            "title": "Exported kinds",
             "items": {
               "type": "string"
             }
           },
           "resources": {
+            "title": "Resources",
+            "description": "The instances an importer may reference, each a resource's name: bare for one this library declares, `<Alias>.<name>` to re-export one an import provides.",
             "type": "array",
-            "title": "Exported resources",
             "items": {
               "type": "string",
               "not": {
@@ -117,6 +123,39 @@
                   "variables",
                   "secrets"
                 ]
+              }
+            }
+          },
+          "browser": {
+            "title": "Browser entries",
+            "description": "The ES modules this library serves to a browser, each built from its source and imported by a page under its specifier.",
+            "items": {
+              "title": "Browser entry",
+              "properties": {
+                "specifier": {
+                  "title": "Specifier",
+                  "description": "The import-map key a page imports the entry by, and the name a resource refers to it by. One entry per specifier."
+                },
+                "path": {
+                  "title": "Path",
+                  "description": "The built file, relative to the module root."
+                },
+                "source": {
+                  "title": "Source",
+                  "description": "The file the entry is built from, relative to the module root. Required in a source checkout; a published module ships the built file."
+                },
+                "abi": {
+                  "title": "ABI",
+                  "description": "The host contract the entry was written against, as `<family>-<version>` (`ui-1`)."
+                },
+                "external": {
+                  "title": "External",
+                  "description": "Bare specifiers the page supplies through its import map, so they are not bundled into the entry."
+                },
+                "exports": {
+                  "title": "Exports",
+                  "description": "The export names a resource may name from this entry."
+                }
               }
             }
           },
@@ -192,7 +231,8 @@
         "additionalProperties": false
       },
       "requires": {
-        "$ref": "telo://manifest#/$defs/Requires"
+        "$ref": "telo://manifest#/$defs/Requires",
+        "readOnly": true
       },
       "restrictions": {
         "$ref": "telo://manifest#/$defs/Restrictions"

@@ -69,11 +69,11 @@ export function ScalarArrayField({
     <SchemaScopeContext.Provider value={scope}>
       <div className="flex flex-col gap-2">
         {entries.map((entry, index) => (
-          <div key={`${fieldPath}.${index}`} className="flex items-start gap-2">
+          <div key={`${fieldPath}[${index}]`} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <FieldControl
                 rootFieldName={rootFieldName}
-                fieldPath={`${fieldPath}.${index}`}
+                fieldPath={`${fieldPath}[${index}]`}
                 prop={itemSchema}
                 value={entry}
                 onValueChange={(next) => {
@@ -90,7 +90,7 @@ export function ScalarArrayField({
                 onMoveDeclaration={onMoveDeclaration}
                 celTarget={celTarget}
                 fieldDiagnostics={fieldDiagnostics}
-                addressPath={`${addressPath ?? fieldPath}.${index}`}
+                addressPath={`${addressPath ?? fieldPath}[${index}]`}
                 typeKinds={typeKinds}
                 registry={registry}
                 accessibleName={`${label ?? rootFieldName} item ${index + 1}`}
@@ -101,7 +101,7 @@ export function ScalarArrayField({
               onClick={() => onValueChange(entries.filter((_, rowIndex) => rowIndex !== index))}
               onBlur={() => onFieldBlur?.(rootFieldName)}
               className="mt-1 rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/40"
-              title="Remove item"
+              data-tooltip="Remove item"
               aria-label={`Remove item ${index + 1}`}
             >
               <TrashIcon className="size-3" />

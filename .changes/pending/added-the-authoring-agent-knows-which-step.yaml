@@ -1,0 +1,4 @@
+units:
+  apps/authoring-agent: Added
+body: The authoring agent knows which step fields take an expression, per call or once
+  at start, and that a step's `name` and `invoke` are literals.

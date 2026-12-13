@@ -10,7 +10,7 @@ metadata:
     every replica sees a user who signed up, was renamed, disabled or deleted, or
     changed a password, at the next login. Users are created, read, listed with a
     cursor, changed and deleted at run time, and an identifier is held by one user.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { Identity: { source: ../identity, reexport: true }, IdentitySql: ../identity-sql, Postgres: ../postgres }
 exports: { kinds: [UserTable, UserStore] }
 ---

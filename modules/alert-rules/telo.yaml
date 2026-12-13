@@ -11,6 +11,9 @@ metadata:
     any number of replicas, with pending and firing state that survives restarts,
     no-data and error handling, alert limits and resends to alert managers.
 requires: { telo: ">=0.144.0" }
+restrictions:
+  - requires: { telo: ">=unreleased" }
+    reason: The evaluator's next pass runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run between passes.
 # One instance per application, so every import reaches the same kinds and shapes.
 lifecycle: shared
 lang: en

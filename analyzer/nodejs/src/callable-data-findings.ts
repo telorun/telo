@@ -25,6 +25,7 @@
  *
  * Browser-safe.
  */
+import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
 import { callableReferenceNotDataMessage, isNativeCallableKind } from "./callable-data-slot.js";
@@ -834,7 +835,7 @@ class CallableData<T> {
     return callableDataDiagnostic(`${callableLabel(definition)}: ${callableReferenceNotDataMessage(holder, site.path, this.notData(finding, read))}`, {
       resource: { kind: definition.kind, name: nameOf(definition) },
       filePath: (definition.metadata as { source?: string } | undefined)?.source,
-      path: `${at}.${site.path}`,
+      path: joinConcretePath(at, site.path),
     });
   }
 

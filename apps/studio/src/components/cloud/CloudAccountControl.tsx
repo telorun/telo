@@ -38,7 +38,7 @@ export function CloudAccountControl() {
           variant="ghost"
           size="sm"
           onClick={cloud.retrySession}
-          title={`Telo Cloud could not be reached: ${session.message}. Click to retry.`}
+          data-tooltip={`Telo Cloud could not be reached: ${session.message}. Click to retry.`}
         >
           <CloudOff />
           Cloud unreachable
@@ -50,7 +50,7 @@ export function CloudAccountControl() {
             <Button
               variant="ghost"
               size="icon-sm"
-              title={`Telo Cloud account: ${displayName(session.identity)}`}
+              data-tooltip={`Telo Cloud account: ${displayName(session.identity)}`}
               aria-label="Telo Cloud account"
             >
               <Cloud />

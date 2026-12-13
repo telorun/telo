@@ -20,6 +20,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey, concretePathOf, joinConcretePath, type ConcretePathKey } from "@telorun/sdk";
 import { isJsonPointer } from "./ref-slot.js";
 import { closedContractLacks, readInputContract } from "./holder-members.js";
 import { resolveSchemaReference } from "./schema-reference.js";
@@ -121,11 +122,12 @@ export function passesProblems(schema: unknown, name: string, reading: PassesRea
   const judge = (annotation: Schema, annotationPath: string, located: Located, ancestors: readonly Place[]): void => {
     const passes = annotation.passes;
     if (passes === undefined) return;
+    const passesPath = appendConcreteKey(appendConcreteKey(annotationPath, "x-telo-ref"), "passes");
     const refuse = (member: string | undefined, value: unknown, reason: string): void => {
       const quoted = member === undefined ? `passes: ${JSON.stringify(value)}` : `passes.${member}: ${writtenPassesLocation(value)}`;
       problems.push({
         code: PASSES_CODE,
-        path: `${annotationPath}.x-telo-ref.passes${member === undefined ? "" : `.${member}`}`,
+        path: member === undefined ? passesPath : appendConcreteKey(passesPath, member),
         message: `${name}: x-telo-ref at '${describe(located)} declares '${quoted}', but ${reason}.`,
       });
     };
@@ -193,9 +195,12 @@ export function passesProblems(schema: unknown, name: string, reading: PassesRea
       return;
     }
     const inner = (suffix: string): Located =>
-      located.inside ? { at: located.at, inside: { shape: located.inside.shape, path: `${located.inside.path}${suffix}` } } : { at: `${path}${suffix}` };
-    const child = (next: unknown, suffix: string): void => {
-      if (isSchema(next)) visit({ ...place, node: next }, `${path}${suffix}`, inner(suffix), [...here, { ...place, node: next }]);
+      located.inside
+        ? { at: located.at, inside: { shape: located.inside.shape, path: joinConcretePath(located.inside.path, suffix) } }
+        : { at: joinConcretePath(path, suffix) };
+    const child = (next: unknown, keys: readonly ConcretePathKey[]): void => {
+      const suffix = concretePathOf(keys);
+      if (isSchema(next)) visit({ ...place, node: next }, joinConcretePath(path, suffix), inner(suffix), [...here, { ...place, node: next }]);
     };
     if (typeof node.$ref === "string") {
       const target = resolveSchemaReference(node.$ref, place.root, (id) => reading.shapes?.(id, place.module)?.schema);
@@ -207,15 +212,16 @@ export function passesProblems(schema: unknown, name: string, reading: PassesRea
         visit(next, path, entered, [...here.slice(0, -1), next]);
       }
     }
-    if (isSchema(node.properties)) for (const [key, value] of Object.entries(node.properties)) child(value, `.properties.${key}`);
-    if (isSchema(node.patternProperties)) for (const [key, value] of Object.entries(node.patternProperties)) child(value, `.patternProperties.${key}`);
-    child(node.additionalProperties, ".additionalProperties");
-    if (Array.isArray(node.items)) node.items.forEach((item: unknown, i: number) => child(item, `.items[${i}]`));
-    else child(node.items, ".items");
+    if (isSchema(node.properties)) for (const [key, value] of Object.entries(node.properties)) child(value, ["properties", key]);
+    if (isSchema(node.patternProperties)) for (const [key, value] of Object.entries(node.patternProperties)) child(value, ["patternProperties", key]);
+    child(node.additionalProperties, ["additionalProperties"]);
+    if (Array.isArray(node.items)) node.items.forEach((item: unknown, i: number) => child(item, ["items", i]));
+    else child(node.items, ["items"]);
     for (const key of ["anyOf", "oneOf", "allOf"] as const) {
       if (!Array.isArray(node[key])) continue;
       node[key].forEach((branch: unknown, i: number) => {
-        if (isSchema(branch)) visit({ ...place, node: branch }, `${path}.${key}[${i}]`, inner(`.${key}[${i}]`), [...here.slice(0, -1), { ...place, node: branch }]);
+        const suffix = concretePathOf([key, i]);
+        if (isSchema(branch)) visit({ ...place, node: branch }, joinConcretePath(path, suffix), inner(suffix), [...here.slice(0, -1), { ...place, node: branch }]);
       });
     }
   };

@@ -1,4 +1,5 @@
 import { isSchemaFragment, manifestFragmentOf, readRefSlot } from "@telorun/analyzer";
+import { useState } from "react";
 import { pointerToConcretePath, pointerToKeys } from "../../lib/concrete-path";
 import { fieldPointer } from "../../lib/json-pointer";
 import { ArrayObjectField } from "./array-object-field";
@@ -29,8 +30,16 @@ import { ReferenceSelectField } from "./reference-select-field";
 import { ScalarField } from "./scalar-field";
 import { TypeField } from "./type-field";
 import { isValueOrReferenceSlot, ValueOrReferenceField } from "./value-or-reference-field";
+import { withScopeMembers } from "./scope-members";
 import { resolveField, SchemaScopeContext, useSchemaScope, type ResolvedField } from "./schema-scope";
-import { branchDescends, branchIndexOf, UnionField, unionBranches } from "./union-field";
+import {
+  branchDescends,
+  branchIndexOf,
+  UnionField,
+  unionBranches,
+  unionShapes,
+  type UnionShapes,
+} from "./union-field";
 import type {
   CelFieldTarget,
   JsonSchemaProperty,
@@ -49,7 +58,37 @@ function isPickableRefSlot(prop: JsonSchemaProperty): boolean {
   return (readRefSlot(prop)?.kinds.length ?? 0) > 0;
 }
 
+/** A shape that only names a resource: text, or a `{ kind, name }` object. */
+function isReferenceForm(branch: JsonSchemaProperty): boolean {
+  if (branch.type === "string") return true;
+  const members = branch.properties;
+  return branch.type === "object" && !!members && "kind" in members && "name" in members;
+}
+
+/** A union whose reference annotation sits on the node itself but which also
+ *  admits shapes that are not references (a gated entry, an inline step): the
+ *  slot is a choice of shapes, not one reference picker. */
+function mixesReferenceAndShapes(
+  prop: JsonSchemaProperty,
+  branches: JsonSchemaProperty[],
+): boolean {
+  return (
+    prop["x-telo-ref"] !== undefined && branches.length > 0 && branches.some((b) => !isReferenceForm(b))
+  );
+}
+
+/** A description's first sentence, which is what a form row has room for; the
+ *  rest is in its tooltip. A full stop inside `code` or a name is not an end. */
+function firstSentence(text: string): string {
+  const end = /[.!?](?=\s)/.exec(text);
+  return end ? text.slice(0, end.index + 1) : text;
+}
+
 interface FieldControlProps {
+  /** The caller draws the description as an icon beside its label. */
+  helpInLabel?: boolean;
+  /** An object or map is drawn without its collapsible header — an argument map. */
+  bare?: boolean;
   rootFieldName: string;
   /**
    * This field's render identity — the key errors are tracked under and rows
@@ -121,6 +160,7 @@ interface FieldControlProps {
 
 export function inferType(prop: JsonSchemaProperty): string {
   if (prop.type) return prop.type;
+  if (prop.properties) return "object";
   const oneOfTypes = (prop.oneOf ?? []).map((x) => x.type).filter(Boolean);
   if (oneOfTypes.length === 1) return oneOfTypes[0] as string;
   return "string";
@@ -128,7 +168,8 @@ export function inferType(prop: JsonSchemaProperty): string {
 
 /** The type a field's label names: each type a union's branches take, else the
  *  field's own; none where its shape could not be read. */
-export function fieldKindLabel({ prop, root, problem }: ResolvedField): string | undefined {
+export function fieldKindLabel({ prop: written, root, problem }: ResolvedField): string | undefined {
+  const prop = withScopeMembers(written);
   if (problem && !isSchemaFragmentSlot(prop)) return undefined;
   const branches = unionBranches(prop, root);
   if (branches.length === 0) return typeNames(prop).join(" | ");
@@ -226,10 +267,14 @@ export function FieldControl({
   flat,
   asBranch,
   accessibleName,
+  helpInLabel,
+  bare,
 }: FieldControlProps) {
   const scope = useSchemaScope();
   const controlId = controlIdOf(useFieldIdPrefix(), fieldPath);
-  const { prop, root: schemaRoot, problem } = resolveField(writtenProp, scope);
+  const resolvedField = resolveField(writtenProp, scope);
+  const { root: schemaRoot, problem } = resolvedField;
+  const prop = withScopeMembers(resolvedField.prop);
   // An item is read where the list is, with no object holding it.
   const itemField = prop.items
     ? resolveField(prop.items, { ...scope, root: schemaRoot, holder: undefined })
@@ -241,12 +286,16 @@ export function FieldControl({
   const fieldConcretePath = pointerToConcretePath(fieldPointerOf);
   const onBlur = () => onFieldBlur?.(rootFieldName);
   const evalMode = getCelEvalMode(prop, rootCelEval);
+  // The branch the author picked in a union, for a value no branch selects alone.
+  const [pickedShape, setPickedShape] = useState<number | undefined>(undefined);
 
   // Set by the branches that render child FieldControls of their own. Assigned
   // during render and read straight after, so it is a fact about this render
   // rather than state — which is what lets the branch decide it instead of a
   // second copy of the branch conditions below.
   let descends = false;
+  // Set by a union, whose shapes the value's menu offers.
+  let shapes: UnionShapes | undefined;
 
   function renderInner() {
     // A slot pointing at the shared JSON Schema fragment holds author-written
@@ -262,7 +311,10 @@ export function FieldControl({
 
     if (problem) return <UnresolvedShapeField problem={problem} />;
 
-    if (isPickableRefSlot(prop)) {
+    const branches = unionBranches(prop, schemaRoot);
+    const mixedUnion = mixesReferenceAndShapes(prop, branches);
+
+    if (isPickableRefSlot(prop) && !mixedUnion) {
       // A slot unioning a CLOSED value branch with a reference branch is one
       // control, and it is asked first: the reference/inline toggle below fires
       // on "some branch is `type: object`", which a reference branch satisfies,
@@ -322,23 +374,33 @@ export function FieldControl({
       );
     }
 
-    const branches = unionBranches(prop, schemaRoot);
     if (branches.length > 0) {
       descends = branchDescends(branches[branchIndexOf(branches, value, schemaRoot)]);
+      shapes = unionShapes({
+        branches,
+        value,
+        root: schemaRoot,
+        picked: pickedShape,
+        setPicked: setPickedShape,
+        onValueChange,
+        resolvedResources,
+        registry,
+      });
       return (
         <UnionField
+          shapes={shapes}
           branches={branches}
-          value={value}
-          onValueChange={onValueChange}
-          root={schemaRoot}
-          resolvedResources={resolvedResources}
-          registry={registry}
+          tabs={tagOptions.length === 0}
           renderBranch={(branch) => (
             <FieldControl
               rootFieldName={rootFieldName}
               fieldPath={fieldPath}
               addressPath={address}
-              prop={branch}
+              prop={
+                mixedUnion && isReferenceForm(branch)
+                  ? { ...branch, "x-telo-ref": prop["x-telo-ref"] }
+                  : branch
+              }
               value={value}
               onValueChange={onValueChange}
               onFieldBlur={onFieldBlur}
@@ -414,6 +476,7 @@ export function FieldControl({
           label={label}
           required={required}
           flat={flat}
+          bare={bare}
         />
       );
     }
@@ -471,6 +534,7 @@ export function FieldControl({
           label={label}
           required={required}
           flat={flat}
+          bare={bare}
         />
       );
     }
@@ -479,7 +543,7 @@ export function FieldControl({
       return <JsonSchemaField value={value} onValueChange={onValueChange} onBlur={onBlur} />;
     }
 
-    if (kind === "array" && items && !["object", "array"].includes(inferType(items))) {
+    if (kind === "array" && items) {
       descends = true;
       return (
         <ScalarArrayField
@@ -506,7 +570,7 @@ export function FieldControl({
     }
 
     if (kind === "array") {
-      return <UnsupportedField fieldPath={fieldPath} />;
+      return <UnsupportedField label={typeof prop.title === "string" ? prop.title : fieldPath} />;
     }
 
     return (
@@ -521,6 +585,19 @@ export function FieldControl({
     );
   }
 
+  // Offered tags, not the eval mode, decide whether the field gets a picker: an
+  // `!include-bytes` slot need not be CEL-eligible at all, and gating on eval
+  // would leave a byte slot with no way to author it.
+  // A field whose shape could not be read offers none: they follow its type.
+  const tagOptions =
+    problem && !isSchemaFragmentSlot(prop)
+      ? []
+      : offeredValueTags(
+          prop,
+          evalMode,
+          isAccessorField(prop, rootCelEval),
+          moduleFilesLegalAt(celTarget?.resource, scope.resource, fieldConcretePath),
+        );
   const rendered = (
     <ControlNamingProvider value={{ id: controlId, name: accessibleName, label }}>
       {renderInner()}
@@ -544,26 +621,15 @@ export function FieldControl({
   const own = descends
     ? diagnosticsAt(fieldDiagnostics, address)
     : diagnosticsUnder(fieldDiagnostics, address);
-  // Offered tags, not the eval mode, decide whether the field gets a picker: an
-  // `!include-bytes` slot need not be CEL-eligible at all, and gating on eval
-  // would leave a byte slot with no way to author it.
-  // A field whose shape could not be read offers none: they follow its type.
-  const tagOptions =
-    problem && !isSchemaFragmentSlot(prop)
-      ? []
-      : offeredValueTags(
-          prop,
-          evalMode,
-          isAccessorField(prop, rootCelEval),
-          moduleFilesLegalAt(celTarget?.resource, scope.resource, fieldConcretePath),
-        );
   const wrapped = tagOptions.length > 0 ? (
     <ValueTagField
+      corner={bare}
       options={tagOptions}
       evalMode={evalMode}
       value={value}
       onValueChange={onValueChange}
       onBlur={onBlur}
+      shapes={shapes}
       // This field's own address: the form's scope plus where the field sits in
       // it. Composed here because `fieldPath` is this component's to know.
       celTarget={
@@ -580,7 +646,8 @@ export function FieldControl({
 
   // Self-headed fields render their own description inside the collapsible
   // trigger; everything else gets a description row below.
-  const showDescription = !ownsDescription(prop, evalMode) && typeof prop.description === "string";
+  const showDescription =
+    !helpInLabel && !ownsDescription(prop, evalMode) && typeof prop.description === "string";
 
   // Colour the control itself, and only for a LEAF: a container's `own` holds
   // just what names it exactly, and a descendant selector there would paint
@@ -603,7 +670,12 @@ export function FieldControl({
           of sight. */}
       {own.length > 0 && <FieldDiagnostics diagnostics={own} />}
       {showDescription && (
-        <span className="text-xs text-zinc-400 dark:text-zinc-500">{prop.description}</span>
+        <span
+          className="text-xs text-zinc-400 dark:text-zinc-500"
+          data-tooltip={firstSentence(String(prop.description)) === prop.description ? undefined : String(prop.description)}
+        >
+          {firstSentence(String(prop.description))}
+        </span>
       )}
     </div>
   );

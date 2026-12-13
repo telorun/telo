@@ -19,10 +19,12 @@
  * Nothing here reports a diagnostic. The pass keeps every check it ever had;
  * what moved is the answer both halves need first.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import { emittedStepIdentity } from "@telorun/sdk";
-import { rootReferences, type CelEnvironment, type CheckAssumption } from "@telorun/cel";
+import { emittedStepIdentity, joinConcretePath } from "@telorun/sdk";
+import { rootReferences, type CelEnvironment, type CelNode, type CheckAssumption } from "@telorun/cel";
 import { STEP_GUARD_KEPT_ROOTS, stepGuardsAt } from "./step-guards.js";
+import { unrunStepReads, type UnrunStepRead } from "./step-run-order.js";
 import { AliasResolver, type ModuleScopes } from "./alias-resolver.js";
 import { bindingContextProperties, BINDINGS_ANNOTATION } from "./cel-bindings.js";
 import {
@@ -126,7 +128,7 @@ import {
   type StepFact,
   type StepResultAlternative,
 } from "./step-result-inference.js";
-import { bodyForPath, bodyReferrersOf, templateBodies, withTemplateSelf } from "./template-body.js";
+import { bodyForPath, bodyReferrersOf, pathBelowBody, scopeBelowBody, templateBodies, withTemplateSelf } from "./template-body.js";
 import { withCaughtData } from "./caught-member.js";
 import { scopeReadAt } from "./scoped-name-resolver.js";
 import { scopeMemberNamed, scopeMemberOf } from "./scope-members.js";
@@ -317,12 +319,13 @@ export function buildStepContextSchema(
       produce(name, { dispatch: () => dispatchResult(invoke, stepPath) });
       continue;
     }
-    produce(name, { value: s[valueField!], at: `${stepPath}.${valueField}` });
+    produce(name, { value: s[valueField!], at: appendConcreteKey(stepPath, valueField!) });
   }
 
   /** What a dispatching step's result is: its target's contract. */
   function dispatchResult(invoke: Record<string, any>, stepPath: string): Record<string, any> {
-    const invokedKind = invoke.kind as string | undefined;
+    // A non-text `kind` is no declaration; the slot's schema check reports it.
+    const invokedKind = typeof invoke.kind === "string" ? invoke.kind : undefined;
     const invokedName = invoke.name as string | undefined;
     // A named `!ref` carries the target's own manifest (which may narrow the
     // contract for this one instance); an inline `{ kind, ... }` step IS the
@@ -1170,7 +1173,7 @@ export class CelScopeResolver {
       if (!scope) continue;
       // The regions the body's own site there is read under: the definition's,
       // then the entry kind's rebased under the entry, `self` merged in.
-      const full = `${scope.prefix}.${path}`;
+      const full = joinConcretePath(scope.prefix, path);
       const regions = contextChainAt(
         [
           ...sub.kindContexts,
@@ -1507,6 +1510,18 @@ export class CelScopeResolver {
     return out;
   }
 
+  /** The reads of `steps` in `expressions`, written at `path`, that no execution
+   *  order of the step body holding it satisfies. */
+  unrunStepReadsAt(source: CelSiteRef["source"], path: string, expressions: readonly CelNode[]): UnrunStepRead[] {
+    const inBody = this.bodyScopes.length > 0 ? bodyForPath(this.bodyScopes, path) : undefined;
+    return unrunStepReads(
+      inBody ? inBody.manifest : (source as Record<string, any>),
+      inBody ? inBody.schema : this.authorSchema,
+      inBody ? pathBelowBody(path, inBody.prefix) : path,
+      expressions,
+    );
+  }
+
   /**
    * The step guards enclosing `site` as assumptions: each condition with whether
    * it held, and the chains that may denote another value at the site — what
@@ -1521,11 +1536,10 @@ export class CelScopeResolver {
     const walk = stepGuardsAt(
       inBody ? inBody.manifest : (m as Record<string, any>),
       inBody ? inBody.schema : this.authorSchema,
-      inBody ? site.path.slice(inBody.prefix.length + 1) : site.path,
+      inBody ? pathBelowBody(site.path, inBody.prefix) : site.path,
       new Set((inBody ? inBody.errorScopes : this.errorScopes).keys()),
     );
     if (!walk || walk.guards.length === 0) return undefined;
-    const prefix = inBody ? `${inBody.prefix}.` : "";
     const loopsAtSite = this.inputs.loopBindingsAt?.(m, site.path);
     const out: CheckAssumption[] = [];
     for (const guard of walk.guards) {
@@ -1535,7 +1549,7 @@ export class CelScopeResolver {
       }
       const rebound = [...guard.rebound];
       if (loopsAtSite) {
-        const atGuard = this.inputs.loopBindingsAt?.(m, `${prefix}${guard.at}`);
+        const atGuard = this.inputs.loopBindingsAt?.(m, inBody ? joinConcretePath(inBody.prefix, guard.at) : guard.at);
         for (const [name, binding] of Object.entries(loopsAtSite)) {
           if (atGuard?.[name] !== binding) rebound.push(name);
         }
@@ -1557,7 +1571,7 @@ export class CelScopeResolver {
   private delegationAt(path: string): { name: string | undefined; shape: CelEnvironmentShape | undefined } {
     const body = this.bodyScopes.length > 0 ? bodyForPath(this.bodyScopes, path) : undefined;
     const name = body
-      ? delegatedSiteAt(body.sites, path.slice(body.prefix.length + 1))?.environment
+      ? delegatedSiteAt(body.sites, pathBelowBody(path, body.prefix))?.environment
       : delegatedSiteAt(this.kindSites, path)?.environment;
     return { name, shape: name === undefined ? undefined : this.inputs.defs.environment(name) };
   }
@@ -1613,7 +1627,7 @@ export class CelScopeResolver {
       !parameterScope &&
       !delegated &&
       (inBody
-        ? clockInScope(celEvalModeAt(inBody.sites, path.slice(inBody.prefix.length + 1)))
+        ? clockInScope(celEvalModeAt(inBody.sites, pathBelowBody(path, inBody.prefix)))
         : clockInScope(site.mode, this.kindSites, path) || (site.mode === "compile" && createdPerScopeRun(m)));
     const stepContext = parameterScope || delegated ? undefined : inBody ? inBody.stepContext : this.stepContext;
     const errorScopes = parameterScope || delegated
@@ -1626,7 +1640,7 @@ export class CelScopeResolver {
       const base = matched ?? { type: "object", properties: {}, additionalProperties: true };
       const declaredInputs = inBody ? inBody.inputsSchema : this.inputsSchema;
       const argumentSites = inBody ? inBody.argumentSites : this.argumentSites;
-      const localPath = inBody ? path.slice(inBody.prefix.length + 1) : path;
+      const localPath = inBody ? pathBelowBody(path, inBody.prefix) : path;
       const argumentsBound =
         argumentSites !== undefined && celEvalModeAt(argumentSites, localPath) !== "compile";
       matched = {
@@ -1711,7 +1725,7 @@ export class CelScopeResolver {
     // the enclosing definition, and it is substituted below rather than left as
     // an annotation the rebased root would misread.
     const body = inBody;
-    const localPath = body ? path.slice(body.prefix.length + 1) : path;
+    const localPath = body ? pathBelowBody(path, body.prefix) : path;
     const rootManifest = body ? body.manifest : (m as Record<string, any>);
     const rootForResolver = body
       ? rootManifest
@@ -1725,11 +1739,7 @@ export class CelScopeResolver {
 
     // Each region resolves against the item its own scope names.
     const localScopeOf = (scope: string | undefined) =>
-      body && scope?.startsWith(`${body.scopePrefix}.`)
-        ? `$.${scope.slice(body.scopePrefix.length + 1)}`
-        : body
-          ? undefined
-          : scope;
+      body ? (scope === undefined ? undefined : scopeBelowBody(scope, body.scopePrefix)) : scope;
     const resolveRegion = (schema: Record<string, any>, scope: string | undefined) => {
       const localScope = localScopeOf(scope);
       const own =
@@ -1988,7 +1998,7 @@ export class CelScopeResolver {
     const inBody = this.bodyScopes.length > 0 ? bodyForPath(this.bodyScopes, path) : undefined;
     const stepContext = inBody ? inBody.stepContext : this.stepContext;
     if (!stepContext) return undefined;
-    return this.stepsAt(stepContext, inBody ? path.slice(inBody.prefix.length + 1) : path, inBody);
+    return this.stepsAt(stepContext, inBody ? pathBelowBody(path, inBody.prefix) : path, inBody);
   }
 
   /** A computed producer's fact, judged once in the environment of its own
@@ -2012,7 +2022,7 @@ export class CelScopeResolver {
         body ? { ...ctx, scope: `${body.scopePrefix}${ctx.scope.slice(1)}` } : ctx,
       );
       const innermost = regions[regions.length - 1];
-      const path = body ? `${body.prefix}.${producer.at}` : producer.at;
+      const path = body ? joinConcretePath(body.prefix, producer.at) : producer.at;
       const scope = this.scopeFor({
         source: this.current!,
         path,
@@ -2106,12 +2116,9 @@ export class CelScopeResolver {
     const pointer = readRelativePointer(pointed);
     if (!pointer) return undefined;
     const m = site.source;
-    const prefix = body ? `${body.prefix}.` : "";
-    const localPath = body ? site.path.slice(prefix.length) : site.path;
+    const localPath = body ? pathBelowBody(site.path, body.prefix) : site.path;
     const localScope = body
-      ? scope.startsWith(`${body.scopePrefix}.`)
-        ? `$.${scope.slice(body.scopePrefix.length + 1)}`
-        : undefined
+      ? scopeBelowBody(scope, body.scopePrefix)
       : scope;
     const root = body ? body.manifest : (m as Record<string, any>);
     if (!localScope) return undefined;
@@ -2127,7 +2134,7 @@ export class CelScopeResolver {
         ? written.source.trim()
         : undefined;
     if (chain === undefined && computed === undefined) return undefined;
-    const full = `${prefix}${target}`;
+    const full = body ? joinConcretePath(body.prefix, target) : target;
     if (this.itemsInProgress.has(full)) return undefined;
     const regions = contextChainAt(body ? body.contexts : this.kindContexts, target).map((ctx) =>
       body ? { ...ctx, scope: `${body.scopePrefix}${ctx.scope.slice(1)}` } : ctx,

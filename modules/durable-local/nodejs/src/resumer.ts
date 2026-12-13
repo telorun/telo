@@ -98,17 +98,22 @@ export class ResumerController {
 
     return this.ctx
       // A service that is polling holds the kernel: an app whose only job is to
-      // recover interrupted runs must not exit the moment its targets return.
+      // recover interrupted runs is not finished when its targets return.
       .effect("kernel hold", async () => ({
         result: undefined,
         inverse: this.ctx.acquireHold("resuming interrupted durable runs"),
       }))
       .effect("sweep timer", async () => {
-        const timer = setInterval(() => void this.sweep(), interval);
-        // Never hold the process open for the timer ALONE — the hold above is
-        // what keeps the app alive.
-        timer.unref?.();
-        return { result: undefined, inverse: () => clearInterval(timer) };
+        // The next sweep is pending work on the kernel's clock: it keeps the process up.
+        let disarm = () => {};
+        const arm = () => {
+          disarm = this.ctx.clock.schedule(interval, () => {
+            arm();
+            void this.sweep();
+          });
+        };
+        arm();
+        return { result: undefined, inverse: () => disarm() };
       })
       .effect("wake subscription", async () => {
         // A journal that cannot push subscribes to nothing, so there is nothing

@@ -6,6 +6,7 @@ import {
   FrameReader,
   FrameRefusal,
   InvokeError,
+  type Clock,
   type Frame,
 } from "@telorun/sdk";
 
@@ -58,7 +59,12 @@ export class HostConnection {
   }
 
   /** Dials the host and completes the handshake; refuses a wrong token or generation. */
-  static async open(endpoint: { scheme: string; path?: string }, endpointText: string, token: string): Promise<HostConnection> {
+  static async open(
+    endpoint: { scheme: string; path?: string },
+    endpointText: string,
+    token: string,
+    clock: Clock,
+  ): Promise<HostConnection> {
     const socket = await new Promise<net.Socket>((resolve, reject) => {
       const s = net.connect({ path: socketPathOf(endpoint) });
       s.once("connect", () => resolve(s));
@@ -69,13 +75,14 @@ export class HostConnection {
       );
     });
     const connection = new HostConnection(socket, endpointText);
-    let timer: NodeJS.Timeout | undefined;
+    let disarm = () => {};
     try {
       const answer = connection.request("Host.Hello", { generation: GENERATION, token });
       // A timeout abandons this promise; closing the connection then rejects it, observed by the race.
       answer.catch(() => undefined);
       const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(
+        disarm = clock.schedule(
+          HANDSHAKE_TIMEOUT_MS,
           () =>
             reject(
               new InvokeError(
@@ -83,7 +90,6 @@ export class HostConnection {
                 `the desktop host at ${endpointText} accepted the connection but never answered Host.Hello within ${HANDSHAKE_TIMEOUT_MS} ms`,
               ),
             ),
-          HANDSHAKE_TIMEOUT_MS,
         );
       });
       const hello = await Promise.race([answer, timeout]);
@@ -97,7 +103,7 @@ export class HostConnection {
       connection.close();
       throw err;
     } finally {
-      clearTimeout(timer);
+      disarm();
     }
     return connection;
   }

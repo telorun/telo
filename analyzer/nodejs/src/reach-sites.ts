@@ -3,11 +3,12 @@
  * schema-from sites of one resource's data, the positions above them and the
  * shape classes a varying walk reads. Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey, joinConcretePath } from "@telorun/sdk";
 import { followSchemaReferences, type NamedShapeLookup } from "./schema-reference.js";
 import { isSchemaOnlySlot, readRefSlot, type RefSlot } from "./ref-slot.js";
 import type { StepSlot } from "./step-slot.js";
 import { isShallowMember } from "./shallow-member.js";
-import { ITEMS, MAP_VALUES, atReachRoot, classedExpansionsAt, declare, enclosingDeclarations, entryAlternatives, entryDeclarations, expansionsAt, holdsItems, joinKey, locationIn, patternKey, patternText, reachOfSchema, refSlotOfEntry, sameSegment, samePattern, shapeLookupIn, stopEnclosing, unionMember, type Enclosing, type Pattern, type PatternSegment, type SchemaFromResolver, type SchemaReach, type ShapeResolver, type VaryingShapes } from "./reference-reach.js";
+import { ITEMS, MAP_VALUES, atReachRoot, classedExpansionsAt, declare, enclosingDeclarations, entryAlternatives, entryDeclarations, expansionsAt, holdsItems, locationIn, patternKey, patternText, reachOfSchema, refSlotOfEntry, sameSegment, samePattern, shapeLookupIn, stopEnclosing, unionMember, type Enclosing, type Pattern, type PatternSegment, type SchemaFromResolver, type SchemaReach, type ShapeResolver, type VaryingShapes } from "./reference-reach.js";
 import type { RefFieldEntry, SchemaFromFieldEntry, ScopeFieldEntry } from "./reference-field-map.js";
 
 /** A reference slot at a concrete site, with where it was declared. */
@@ -472,7 +473,7 @@ export function enumerateSites(
       const rel = relativeFieldPath(declaredPath, prefix);
       if (rel === undefined) continue;
       for (const found of resolveSites(at0, rel, prefix, reach)) {
-        const path = joinConcrete(base, found.path);
+        const path = joinConcretePath(base, found.path);
         const keys = [...baseKeys, ...found.keys];
         if (at.steps.length > 0 || at.refs.length > 0) {
           const site = siteAt(path, keys, found);
@@ -521,7 +522,7 @@ export function enumerateSites(
       const rel = relativeFieldPath(declaredPath, prefix);
       if (rel === undefined) continue;
       for (const found of resolveSites(at0, rel, prefix, reach)) {
-        const path = joinConcrete(base, found.path);
+        const path = joinConcretePath(base, found.path);
         const keys = [...baseKeys, ...found.keys];
         if (keepStops && (stop.scopes.length > 0 || (withSchemaFrom && stop.schemaFrom.length > 0))) {
           const site = siteAt(path, keys, found);
@@ -689,7 +690,7 @@ export function reachPositions(
         const id = JSON.stringify([...baseKeys, ...found.keys]);
         if (positions.has(id)) continue;
         positions.set(id, {
-          path: joinConcrete(base, found.path),
+          path: joinConcretePath(base, found.path),
           value: found.value,
           fieldPath: patternText(fieldKeys),
           fieldKeys,
@@ -725,7 +726,7 @@ export function reachPositions(
       for (const found of resolveSites(at0, rel, prefix, reach)) {
         if (!found.value || typeof found.value !== "object" || onData.has(found.value)) continue;
         onData.add(found.value);
-        const path = joinConcrete(base, found.path);
+        const path = joinConcretePath(base, found.path);
         const keys = [...baseKeys, ...found.keys];
         for (const to of at.recurse) walk(reach, to, found, path, keys, patternBase);
         onData.delete(found.value);
@@ -756,7 +757,7 @@ export function reachPositions(
             anchored,
             [],
             found,
-            joinConcrete(base, found.path),
+            joinConcretePath(base, found.path),
             [...baseKeys, ...found.keys],
             anchoredBase,
           );
@@ -821,7 +822,7 @@ function resolveSites(start: Site, rel: Pattern, prefix: Pattern, reach: SchemaR
         if (entry == null) continue;
         next.push({
           value: entry,
-          path: joinKey(site.path, segment),
+          path: appendConcreteKey(site.path, segment),
           keys: [...site.keys, segment],
           holder: site.value as Record<string, unknown>,
           key: segment,
@@ -835,7 +836,7 @@ function resolveSites(start: Site, rel: Pattern, prefix: Pattern, reach: SchemaR
           if (entry == null || declared?.has(key)) continue;
           next.push({
             value: entry,
-            path: joinKey(site.path, key),
+            path: appendConcreteKey(site.path, key),
             keys: [...site.keys, key],
             holder: site.value as Record<string, unknown>,
             key,
@@ -873,11 +874,4 @@ function relativeFieldPath(pattern: Pattern, prefix: Pattern): Pattern | undefin
     if (!sameSegment(pattern[i]!, prefix[i]!)) return undefined;
   }
   return pattern.slice(prefix.length);
-}
-
-/** A concrete path `rel` below `base`, in the dotted display spelling. */
-function joinConcrete(base: string, rel: string): string {
-  if (!base) return rel;
-  if (!rel) return base;
-  return rel.startsWith("[") ? `${base}${rel}` : `${base}.${rel}`;
 }

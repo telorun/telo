@@ -22,9 +22,13 @@ sidebar_label: Timer.Delay
 | --- | --- | --- |
 | `value` | any | The input `value`, returned after the delay (`null` when omitted). |
 
+## Time
+
+The wait runs on the kernel's clock (`ctx.clock`), so a host stepping the application's time (`KernelOptions.clock`) completes it on an advance with no real waiting, and a shifted clock (`TELO_HOST_CLOCK_START`) moves it with everything else. The wait is pending work: while it runs the process stays up, so a run whose only remaining work is a delay finishes it rather than ending early.
+
 ## Cancellation
 
-The wait honors the invocation's cancellation token. If the call is cancelled while waiting — a client disconnecting from an HTTP request, or a deadline elapsing — the pending timer is cleared and the call fails with `ERR_INVOKE_CANCELLED`, rather than holding the timer (and the work behind it) alive until the duration runs out.
+The wait honors the invocation's cancellation token. If the call is cancelled while waiting — a client disconnecting from an HTTP request, or a deadline elapsing — the pending timer is disarmed and the call fails with `ERR_INVOKE_CANCELLED`, rather than holding the timer (and the work behind it) alive until the duration runs out.
 
 ## Examples
 

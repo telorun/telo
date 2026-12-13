@@ -15,6 +15,10 @@
       "due": {
         "description": "When it falls due on the monotonic timeline: the sender's monotonic reading plus the delay, at least zero.",
         "type": "number"
+      },
+      "background": {
+        "description": "Nothing awaits the timer, so it never keeps the serving end's run pending (a stepping host's count of pending timers excludes it). Default false.",
+        "type": "boolean"
       }
     },
     "required": [

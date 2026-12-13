@@ -18,6 +18,9 @@ export interface TeloProtocolCapability {
   /** The engine serves `telo/viewModel`, `telo/celCompletion` and `telo/knownValues` and sends
    *  `telo/viewModelChanged`. */
   viewModel?: boolean;
+  /** The engine serves `telo/kindSchema` and gives each kind of a view model's
+   *  `moduleGraph` its `schemaDigest`. */
+  kindSchema?: boolean;
 }
 
 /** The file a module directory is read as: `telo/read` of a directory answers
@@ -43,6 +46,7 @@ export const TeloMethod = {
   viewModel: "telo/viewModel",
   celCompletion: "telo/celCompletion",
   knownValues: "telo/knownValues",
+  kindSchema: "telo/kindSchema",
   viewModelChanged: "telo/viewModelChanged",
 } as const;
 export type TeloMethod = (typeof TeloMethod)[keyof typeof TeloMethod];
@@ -201,8 +205,8 @@ export interface KnownValuesParams {
   owner: string;
   /** The resource the field belongs to. */
   resource: { kind: string; name: string };
-  /** The field's key path within the resource: a property or map key as a string, a list index as a number (`["routes", 0, "inputs", "action"]`). */
-  path: (string | number)[];
+  /** Concrete path of the field within the resource (`routes[0].inputs.action`, `tokens["font.body"]`). */
+  path: string;
 }
 export interface KnownValueItem {
   value: string;
@@ -211,6 +215,28 @@ export interface KnownValueItem {
 }
 /** Empty when the field has none or the engine is not analysing `owner`. */
 export type KnownValuesResult = KnownValueItem[];
+
+/** `telo/kindSchema`: the schema a structured form draws a kind's resource
+ *  with, fetched by its digest rather than carried in every view model. */
+export interface KindSchemaParams {
+  owner: string;
+  /** The canonical kind (`<module>.<Name>`), a `moduleGraph.kinds[].id`. */
+  kind: string;
+}
+/** The kind's author-facing schema — a merge-form `extends` child's parents
+ *  merged in, a `base:` child's own — self-contained, every shape it reaches
+ *  linked into its `$defs`; `newDeclaration`, the fields a new declaration of
+ *  the kind is written with beside `kind` and `metadata` (absent: none);
+ *  `digest` is a content hash of `schema` and `newDeclaration` together, equal
+ *  to the kind's `schemaDigest`. `null` when the engine is not analysing
+ *  `owner`, or neither a module of its closure nor the built-in vocabulary
+ *  declares `kind`. */
+export type KindSchemaResult = {
+  kind: string;
+  digest: string;
+  schema: JsonSchema;
+  newDeclaration?: Record<string, unknown>;
+} | null;
 
 /** The members of an LSP `CompletionItem` an engine sets. */
 export interface CompletionItem {
@@ -239,6 +265,7 @@ export interface TeloEngineRequests {
   "telo/viewModel": [ViewModelParams, ViewModelResult];
   "telo/celCompletion": [CelCompletionParams, CelCompletionResult];
   "telo/knownValues": [KnownValuesParams, KnownValuesResult];
+  "telo/kindSchema": [KindSchemaParams, KindSchemaResult];
 }
 
 // --- The view model ---------------------------------------------------------
@@ -450,7 +477,8 @@ export interface ModuleGraphData {
 export type NodeOwnership = string;
 /** `flow` | `holds` | `shape` | `data`. */
 export type EdgeClass = string;
-/** `step` | `entry` | `target` | `repeat` | `inline` | `reference` | `export`. */
+/** `step` | `entry` | `target` | `repeat` | `reference` | `export`; `inline`
+ *  from an engine that predates `inline` nodes. */
 export type RowKind = string;
 
 export interface GraphNodeData {
@@ -461,16 +489,36 @@ export interface GraphNodeData {
   canonicalKind?: string;
   unknownKind?: boolean;
   ownership: NodeOwnership;
+  /** An `inline` node's immediate holder — a box or another `inline` node. */
   owner?: string;
+  /** Where on `owner` it is declared; for an `inline` node, the concrete path
+   *  of the site it is written at. */
   ownerSite?: string;
   module?: string;
   external?: boolean;
   alias?: string;
   ports: GraphPortData[];
   rows: GraphRowData[];
-  rowArrays: { field: string; kind: RowKind }[];
+  /** `names`, on a list whose entries are plain name strings: `resource` |
+   *  `kind` — what an entry names, written bare for the module's own or
+   *  `<Alias>.<Name>` through an import, never as a `!ref`. `addEntries`: the
+   *  list's new entries, one per branch of its item's union or one, each
+   *  judged; empty where none is; absent from an engine that predates it.
+   *  `addEntry` is stated only by such an older engine: where the list's next
+   *  entry is written with no reference in it, `null` where none is valid. */
+  rowArrays: {
+    field: string;
+    kind: RowKind;
+    names?: string;
+    addEntries?: GraphNewEntryData[];
+    addEntry?: { path: string; members: GraphWriteMemberData[] } | null;
+  }[];
   throws?: { codes: string[]; unbounded: boolean };
   root?: boolean;
+  /** What a root stands for where it is not the module document: a template
+   *  body's root is the definition, `{ kind: "Telo.Definition", name }`. Absent
+   *  from an engine that predates it. */
+  display?: { kind: string; name: string };
   choice?: GraphChoice;
   choices?: GraphChoice[];
   family?: GraphRepeat;
@@ -482,9 +530,53 @@ export interface GraphPortData {
   capabilities: string[];
   array: boolean;
   class: EdgeClass;
-  slots: { path: string; target?: string; targetNode?: string; inline?: boolean }[];
+  /** `targetNode` of a slot holding a declaration (`inline`) is the `inline`
+   *  node drawn for it; `members`, on a slot the engine synthesized, is what is
+   *  written before a reference there. */
+  slots: { path: string; target?: string; targetNode?: string; inline?: boolean; members?: GraphWriteMemberData[] }[];
   addPath?: string;
+  /** What is written before a reference at `addPath`, in order. */
+  addMembers?: GraphWriteMemberData[];
+  /** The other spellings of the new entry a folded list of references hides. */
+  addAlternatives?: GraphPortAlternativeData[];
   rowOwned?: boolean;
+  /** The slot may hold a declaration written at the site. Absent from an
+   *  engine that predates it. */
+  acceptsInline?: boolean;
+}
+
+/** A value written beside a new reference, at its concrete path. */
+export interface GraphWriteMemberData {
+  path: string;
+  value: unknown;
+}
+
+/** One way a list's next entry is written: `members` in order, the entry
+ *  itself last; `variant` the union branch's identity as a row of the written
+ *  entry reads it (its required keys, sorted, joined by `+`) and `variantLabel`
+ *  its title, both absent off a union; `unfilled` the paths written null for
+ *  the author to fill, empty for a complete entry. */
+export interface GraphNewEntryData {
+  path: string;
+  members: GraphWriteMemberData[];
+  variant?: string;
+  variantLabel?: string;
+  unfilled: string[];
+}
+
+/** Another spelling of a folded list's new entry. */
+export interface GraphPortAlternativeData {
+  path: string;
+  refs: string[];
+  members?: GraphWriteMemberData[];
+}
+
+/** A site a row's call may be written at. `acceptsInline`: the site may hold a
+ *  declaration; absent from an engine that predates it. */
+export interface GraphDispatchSiteData {
+  path: string;
+  refs: string[];
+  acceptsInline?: boolean;
 }
 
 export interface GraphRowData {
@@ -503,13 +595,20 @@ export interface GraphRowData {
   variant?: string;
   variantLabel?: string;
   predicate?: string;
+  /** The step arrays the row's grammar variant declares, written or not: the
+   *  path each is written at, whether it holds no step and its new entries
+   *  (`addEntries`, as a row array's). Absent from an engine that predates it;
+   *  `addEntries` too. */
+  branches?: { path: string; empty: boolean; addEntries?: GraphNewEntryData[] }[];
   catches?: boolean;
-  dispatch?: {
-    path: string;
-    refs: string[];
+  /** `inline`: the site holds a declaration — the `inline` node `targetNode`
+   *  names. */
+  dispatch?: GraphDispatchSiteData & {
     inline?: boolean;
-    alternatives?: { path: string; refs: string[] }[];
+    alternatives?: GraphDispatchSiteData[];
   };
+  /** An older engine's `inline` row: the kind declared, and that it resolved
+   *  to nothing. */
   declares?: string;
   unknownKind?: boolean;
   /** `repeat` rows: the loop the list item is. */
@@ -553,6 +652,7 @@ export interface GraphKindData {
   name: string;
   module?: string;
   abstract: boolean;
+  /** Its own, else the nearest along `extends` (an older engine: its own only). */
   capability?: string;
   extendsId?: string;
   extendsName?: string;
@@ -560,6 +660,13 @@ export interface GraphKindData {
   template: boolean;
   own: boolean;
   exported?: boolean;
+  /** A kind of the built-in vocabulary a module may declare (`Telo.<Name>`),
+   *  listed in every model by an engine that lists them. */
+  builtin?: true;
+  /** The digest `telo/kindSchema` answers for the kind, on the owner's
+   *  `moduleGraph` of an engine advertising `kindSchema`; it changes exactly
+   *  when that schema or the kind's `newDeclaration` does. */
+  schemaDigest?: string;
 }
 
 // --- Diagnostic.data -------------------------------------------------------

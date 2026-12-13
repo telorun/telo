@@ -1,6 +1,16 @@
 import { isRefSentinel, makeTaggedSentinel } from "@telorun/templating";
+import { checkName } from "@telorun/analyzer";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { planInlineExtraction, planReferenceInlining } from "./inline-extraction";
+import { engineModel } from "./components/views/topology/module-graph-view/__tests__/todo-starter";
+import { declaredNames, suggestedResourceName } from "./resource-naming";
+import { applyInlineExtraction, planInlineExtraction, planReferenceInlining } from "./inline-extraction";
+import { astToResourceManifests, buildResourceDocIndex } from "./loader/ast-ops";
+import { buildParsedManifest } from "./loader/parse";
+import { normalizePath } from "./loader/paths";
+import type { Workspace } from "./model";
+import { parseModuleDocument, serializeModuleDocument } from "./yaml-document";
 
 const hostFields = {
   port: 8080,
@@ -125,4 +135,121 @@ describe("planReferenceInlining", () => {
     })!;
     expect(folded.hostFields).toEqual(hostFields);
   });
+});
+
+const APP = "/ws/acme/telo.yaml";
+
+/** A workspace holding one module file, as the editor loads it. */
+function workspaceOf(text: string): Workspace {
+  const documents = new Map([[normalizePath(APP), parseModuleDocument(APP, text)]]);
+  const modules = new Map([[APP, buildParsedManifest(APP, astToResourceManifests(APP, documents, []))]]);
+  return {
+    rootDir: "/ws",
+    modules,
+    importGraph: new Map(),
+    importedBy: new Map(),
+    documents,
+    resourceDocIndex: buildResourceDocIndex(modules, documents),
+  };
+}
+
+const fileOf = (workspace: Workspace): string =>
+  serializeModuleDocument(workspace.documents.get(normalizePath(APP))!.loaded.documents);
+
+const module = `kind: Telo.Application
+metadata:
+  name: Acme
+targets:
+  - !ref main
+---
+kind: Acme.Sequence
+metadata:
+  name: main
+steps:
+  - name: load
+    invoke:
+      kind: Acme.Request
+      url: https://acme.test/users
+---
+kind: Acme.Server
+metadata:
+  name: other
+`;
+
+describe("applyInlineExtraction", () => {
+  it("writes the document right after its host, in its host's file, and the reference in the slot", () => {
+    const applied = applyInlineExtraction(workspaceOf(module), APP, { kind: "Acme.Sequence", name: "main" }, "/steps/0/invoke", "fetchUser");
+    expect("workspace" in applied && fileOf(applied.workspace)).toBe(`---
+kind: Telo.Application
+metadata:
+  name: Acme
+targets:
+  - !ref main
+
+---
+kind: Acme.Sequence
+metadata:
+  name: main
+steps:
+  - name: load
+    invoke: !ref fetchUser
+
+---
+kind: Acme.Request
+metadata:
+  name: fetchUser
+url: https://acme.test/users
+
+---
+kind: Acme.Server
+metadata:
+  name: other
+`);
+  });
+
+  it("fills the site the card was dropped on in the same workspace", () => {
+    const applied = applyInlineExtraction(
+      workspaceOf(module),
+      APP,
+      { kind: "Acme.Sequence", name: "main" },
+      "/steps/0/invoke",
+      "server",
+      { source: { kind: "Telo.Application", name: "Acme" }, concretePath: "targets[1]" },
+    );
+    const file = "workspace" in applied ? fileOf(applied.workspace) : "";
+    expect(file).toContain("targets:\n  - !ref main\n  - !ref server\n");
+    expect(file).toContain("invoke: !ref server\n");
+    expect(file).toContain("kind: Acme.Request\nmetadata:\n  name: server\n");
+  });
+});
+
+describe("the proposed name of an extracted starter card", () => {
+  const todo = readFileSync(resolve(process.cwd(), "../../starters/apps/todo/telo.yaml"), "utf8")
+    .replace("pages: [", "other: { kind: Ui.DesignTokens }\npages: [");
+
+  it("is written as a valid resource, and the next extraction proposes the next suffix", async () => {
+    let workspace = workspaceOf(todo);
+    const propose = () =>
+      suggestedResourceName("Ui.DesignTokens", "Telo.Provider", declaredNames(workspace.modules.get(APP)!));
+    const host = { kind: "UiReact.App", name: "ui" };
+
+    const first = propose();
+    expect(first).toBe("designTokens");
+
+    const applied = applyInlineExtraction(workspace, APP, host, "/tokens", first);
+    if (!("workspace" in applied)) throw new Error(applied.refused);
+    workspace = applied.workspace;
+    expect(workspace.modules.get(APP)!.resources.some((r) => r.name === first && r.kind === "Ui.DesignTokens")).toBe(true);
+
+    // The real analyzer, over the starter's checkout with the written app text.
+    const { diagnostics } = await engineModel(fileOf(workspace));
+    const aboutName = diagnostics.filter(
+      (d) => (d.data as { resource?: { name?: string } } | undefined)?.resource?.name === first,
+    );
+    expect(aboutName).toEqual([]);
+
+    const second = propose();
+    expect(second).toBe("designTokens1");
+    expect("workspace" in applyInlineExtraction(workspace, APP, host, "/other", second)).toBe(true);
+  }, 120000);
 });

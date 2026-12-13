@@ -1,0 +1,19 @@
+kind: Telo.Library
+metadata:
+  name: QuotedKeyKinds
+  version: 1.0.0
+  description: Fixture kind whose schema names a property holding a dot beside an object holding a same-named member, returning both when invoked.
+exports: { kinds: [Echo] }
+---
+kind: Telo.Definition
+metadata:
+  name: Echo
+  description: Returns its dotted field, evaluated when it is invoked, and its nested field as written.
+capability: Telo.Invocable
+controllers: [pkg:telo/local/js?path=./echo.mjs#Echo]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    font.body: { type: string, x-telo-eval: runtime }
+    font: { type: object, properties: { body: { type: string } } }

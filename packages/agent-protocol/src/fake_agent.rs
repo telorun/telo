@@ -101,8 +101,10 @@ pub struct Script {
     /// Every session's workload: `Succeeds` runs it, `Fails` reports it `failed` with the outcome's message,
     /// `Waits` leaves it `starting`.
     pub sessions: Scripted,
-    /// How the router stands for every port host of a running session; its origin's host is always programmed.
+    /// How the router stands for every port host of a running session.
     pub session_routes: SessionRouteState,
+    /// How the router stands for a running session's origin host, and why.
+    pub session_origin: (SessionRouteState, Option<String>),
     /// How the router stands for every host of a present share.
     pub share_routes: SessionRouteState,
     /// Why a running session's agent is not given to its front; none gives it, and says nothing.
@@ -131,6 +133,7 @@ impl Default for Script {
             certificates_ready: true,
             sessions: Scripted::Succeeds,
             session_routes: SessionRouteState::Programmed,
+            session_origin: (SessionRouteState::Programmed, None),
             share_routes: SessionRouteState::Programmed,
             session_agent: None,
         }
@@ -900,12 +903,14 @@ impl FakeAgent {
                 add("forward", id, Reported::Forward(forward))?;
             }
         }
-        let (scripted, routes, share_routes, agent) = {
+        let (scripted, routes, origin, share_routes, agent) = {
             let script = self.scripted();
-            (script.sessions.clone(), script.session_routes.clone(), script.share_routes.clone(), script.session_agent.clone())
+            let origin = script.session_origin.clone();
+            (script.sessions.clone(), script.session_routes.clone(), origin, script.share_routes.clone(), script.session_agent.clone())
         };
         for (id, held) in &self.sessions {
-            add("session", id, Reported::Session(Box::new(observed_session(held, &scripted, &routes, agent.as_ref()))))?;
+            let observed = observed_session(held, &scripted, &routes, &origin, agent.as_ref());
+            add("session", id, Reported::Session(Box::new(observed)))?;
         }
         for (id, item) in &self.shares {
             let DesiredShare::Present(share) = item else { continue };
@@ -1999,9 +2004,15 @@ fn observed_volume((item, relation): &(DesiredVolume, Relation)) -> ObservedVolu
 }
 
 /// How the ledger's generation stands to the desired state's.
-/// What a report says of a session: its state by the script, its front while it runs, every host routed, and
+/// What a report says of a session: its state by the script, its front while it runs, every host as routed, and
 /// `agent` of a running one naming an agent.
-fn observed_session(held: &HeldSession, scripted: &Scripted, routes: &SessionRouteState, agent: Option<&ObservedSessionAgent>) -> ObservedSession {
+fn observed_session(
+    held: &HeldSession,
+    scripted: &Scripted,
+    routes: &SessionRouteState,
+    origin: &(SessionRouteState, Option<String>),
+    agent: Option<&ObservedSessionAgent>,
+) -> ObservedSession {
     let mut observed = ObservedSession {
         session_id: held.item.id().to_owned(),
         generation: held.item.generation(),
@@ -2035,10 +2046,15 @@ fn observed_session(held: &HeldSession, scripted: &Scripted, routes: &SessionRou
             let route = |host: &str, port: Option<u16>| ObservedSessionRoute {
                 host: host.to_owned(),
                 port,
-                state: if port.is_some() { routes.clone() } else { SessionRouteState::Programmed },
+                state: routes.clone(),
                 reason: None,
             };
-            observed.routes.push(route(&present.host, None));
+            observed.routes.push(ObservedSessionRoute {
+                host: present.host.clone(),
+                port: None,
+                state: origin.0.clone(),
+                reason: origin.1.clone(),
+            });
             observed.agent = present.agent.as_ref().and(agent.cloned());
             for app in &present.apps {
                 for port in &app.ports {

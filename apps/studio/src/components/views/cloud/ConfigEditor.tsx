@@ -99,7 +99,7 @@ export function ConfigEditor({
         <ul className="divide-y divide-border rounded-lg border border-border">
           {entries.map((entry) => (
             <li key={entry.key} className="flex items-center gap-2 px-2 py-1">
-              <code className="w-48 shrink-0 truncate" title={entry.key}>
+              <code className="w-48 shrink-0 truncate" data-tooltip={entry.key}>
                 {entry.key}
               </code>
               {entry.isSecret ? (
@@ -108,7 +108,7 @@ export function ConfigEditor({
                   Secret — never shown
                 </span>
               ) : (
-                <code className="min-w-0 flex-1 truncate" title={entry.value ?? ""}>
+                <code className="min-w-0 flex-1 truncate" data-tooltip={entry.value ?? ""}>
                   {entry.value}
                 </code>
               )}
@@ -130,7 +130,7 @@ export function ConfigEditor({
                     variant="ghost"
                     size="icon-xs"
                     disabled={busy}
-                    title={`Remove ${entry.key}`}
+                    data-tooltip={`Remove ${entry.key}`}
                     aria-label={`Remove ${entry.key}`}
                     onClick={() =>
                       void change(() => api.deleteConfig(projectId, environmentId, entry.key))

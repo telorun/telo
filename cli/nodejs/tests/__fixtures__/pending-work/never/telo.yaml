@@ -1,0 +1,26 @@
+kind: Telo.Library
+metadata:
+  name: Never
+  version: 1.0.0
+exports:
+  kinds: [Wait, Abandon]
+---
+kind: Telo.Definition
+metadata:
+  name: Wait
+capability: Telo.Invocable
+controllers:
+  - pkg:telo/local/js?path=./never.mjs#wait
+schema:
+  type: object
+  additionalProperties: false
+---
+kind: Telo.Definition
+metadata:
+  name: Abandon
+capability: Telo.Runnable
+controllers:
+  - pkg:telo/local/js?path=./never.mjs#abandon
+schema:
+  type: object
+  additionalProperties: false

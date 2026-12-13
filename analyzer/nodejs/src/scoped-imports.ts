@@ -1,3 +1,4 @@
+import { concretePathOf } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { expansionTagLabel, expansionTagOf, type ExpansionSentinel } from "@telorun/templating";
 import { KERNEL_BUILTINS } from "./builtins.js";
@@ -49,9 +50,7 @@ export interface ScopedImportSite {
 /** The member's place inside its top-level holder (`with[0]`, `with.then[0]`,
  *  `then.with[0]`). */
 export function scopedMemberPath(place: readonly (string | number)[]): string {
-  let out = "";
-  for (const key of place) out += typeof key === "number" ? `[${key}]` : out.length === 0 ? key : `.${key}`;
-  return out;
+  return concretePathOf(place);
 }
 
 /** The instance path of a scoped import reached from an instance at `importer`. */

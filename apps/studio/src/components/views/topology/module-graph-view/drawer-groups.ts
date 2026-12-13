@@ -9,19 +9,16 @@ import { isImportedInstance, type OffCanvas } from "./off-canvas";
  * it is. **Providers** and **types** are off the canvas because nothing draws a
  * line to them — a hold collapses to the name in its holder's picker, and a
  * `shape` slot names a type with no runtime relation at all (see
- * `off-canvas.ts`). **Kinds** and **resources** are listed because they were
- * declared somewhere else: an imported kind has no instance here to draw, and an
- * imported instance is one this module reaches but did not write, so the drawer
- * is the index of what this module borrows.
+ * `off-canvas.ts`).
  *
- * All four have LEFT the canvas, and selecting any of them rings what reaches
- * it — the ring is what stands in for the line.
+ * Both have LEFT the canvas, and selecting either rings what reaches it — the
+ * ring is what stands in for the line.
  *
- * **Imported kinds and instances are filed under the import's alias**, never
- * mixed with this module's own groups. **A module's own kinds are listed only
- * when the drawer IS the canvas.** A module that declares kinds and no
- * instances has no other surface at all, so its own are listed there rather than
- * leaving it a blank panel.
+ * **What an import brings is not listed**: an application importing a few
+ * libraries holds hundreds of their kinds and instances, which buries what the
+ * module declares. **A module's own kinds are listed only when the drawer IS the
+ * canvas.** A module that declares kinds and no instances has no other surface at
+ * all, so its own are listed there rather than leaving it a blank panel.
  */
 export interface DrawerGroups {
   /** Held, never run — off the canvas. */
@@ -31,16 +28,6 @@ export interface DrawerGroups {
   /** This module's own kinds — listed only when there is no canvas to put
    *  anything else on. */
   kinds: GraphKind[];
-  /** What each imported module contributes — its kinds and the instances it
-   *  declared that this module reaches — filed under the import's alias. */
-  imports: ImportGroup[];
-}
-
-export interface ImportGroup {
-  /** The alias this module writes the import with. */
-  alias: string;
-  kinds: GraphKind[];
-  resources: GraphNode[];
 }
 
 export interface DrawerGroupsInput {
@@ -48,6 +35,9 @@ export interface DrawerGroupsInput {
   offCanvas: OffCanvas;
   /** True when the module declares no boxes, so this drawer is the canvas. */
   sole: boolean;
+  /** List the module's own kinds even where there is a canvas: a Library's
+   *  Exports node names kinds the drawer opens on. */
+  ownKinds?: boolean;
 }
 
 /** The alias each declaring module is imported under, read off the instances
@@ -60,32 +50,12 @@ function aliasesByModule(graph: ModuleGraph): Map<string, string> {
   return aliases;
 }
 
-const moduleOfKind = (kind: GraphKind): string => {
-  if (kind.module) return kind.module;
-  const dot = kind.id.lastIndexOf(".");
-  return dot > 0 ? kind.id.slice(0, dot) : kind.id;
-};
-
-export function drawerGroups({ graph, offCanvas, sole }: DrawerGroupsInput): DrawerGroups {
+export function drawerGroups({ graph, offCanvas, sole, ownKinds }: DrawerGroupsInput): DrawerGroups {
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  const aliases = aliasesByModule(graph);
-  const groups = new Map<string, ImportGroup>();
-  const groupFor = (module: string | undefined): ImportGroup => {
-    const key = module ?? "";
-    let group = groups.get(key);
-    if (!group) {
-      group = { alias: (module && aliases.get(module)) || module || "imports", kinds: [], resources: [] };
-      groups.set(key, group);
-    }
-    return group;
-  };
-  for (const kind of graph.kinds) if (!kind.own) groupFor(moduleOfKind(kind)).kinds.push(kind);
-  for (const node of [...offCanvas.imported].sort(byName)) groupFor(node.module).resources.push(node);
   return {
     providers: [...offCanvas.providers].sort(byName),
     types: [...offCanvas.types].sort(byName),
-    kinds: sole ? graph.kinds.filter((kind) => kind.own) : [],
-    imports: [...groups.values()].sort((a, b) => a.alias.localeCompare(b.alias)),
+    kinds: sole || ownKinds ? graph.kinds.filter((kind) => kind.own) : [],
   };
 }
 
@@ -138,17 +108,11 @@ export function isEmpty(groups: DrawerGroups): boolean {
   return (
     groups.providers.length === 0 &&
     groups.types.length === 0 &&
-    groups.kinds.length === 0 &&
-    groups.imports.length === 0
+    groups.kinds.length === 0
   );
 }
 
 /** How many rows the drawer holds, for the count on its closed handle. */
 export function groupTotal(groups: DrawerGroups): number {
-  return (
-    groups.providers.length +
-    groups.types.length +
-    groups.kinds.length +
-    groups.imports.reduce((sum, group) => sum + group.kinds.length + group.resources.length, 0)
-  );
+  return groups.providers.length + groups.types.length + groups.kinds.length;
 }

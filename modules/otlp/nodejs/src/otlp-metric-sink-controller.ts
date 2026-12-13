@@ -154,11 +154,11 @@ export class OtlpMetricSink implements MetricSinkInstance {
 
   #sleep(ms: number): Promise<void> {
     return new Promise((resolve) => {
-      const timer = setTimeout(done, ms);
-      (timer as { unref?: () => void }).unref?.();
+      // Background: nothing awaits a retry of an export.
+      const disarm = this.ctx.clock.schedule(ms, done, { background: true });
       this.#wake = done;
       function done() {
-        clearTimeout(timer);
+        disarm();
         resolve();
       }
     });
@@ -188,7 +188,8 @@ export class OtlpMetricSink implements MetricSinkInstance {
     const gzipBody = this.#compression === "gzip";
     const body = gzipBody ? await gzipped(raw) : raw;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.#timeoutMs);
+    // Background: the request's own socket keeps the process up while it runs.
+    const disarm = this.ctx.clock.schedule(this.#timeoutMs, () => controller.abort(), { background: true });
     try {
       const response = await fetch(this.config.endpoint, {
         method: "POST",
@@ -211,7 +212,7 @@ export class OtlpMetricSink implements MetricSinkInstance {
     } catch (err) {
       return { kind: "retry", reason: err instanceof Error ? `${err.name}: ${err.message}` : String(err) };
     } finally {
-      clearTimeout(timer);
+      disarm();
     }
   }
 

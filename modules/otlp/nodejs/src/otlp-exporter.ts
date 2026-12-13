@@ -2,6 +2,7 @@ import {
   DEFAULT_BUFFER_POLICY,
   integerInput,
   RuntimeError,
+  type Clock,
   type SinkBufferPolicy,
 } from "@telorun/sdk";
 import { slotMs } from "./duration-slot.js";
@@ -56,13 +57,15 @@ export function bufferPolicyOf(config: OtlpExportConfig, sinkId: string): SinkBu
 /** POST one OTLP/JSON body. Resolves to why the export failed, or `undefined`
  *  when the collector accepted it — the caller decides what a failure costs. */
 export async function postOtlp(
+  clock: Clock,
   endpoint: string,
   headers: Record<string, string>,
   timeoutMs: number,
   payload: unknown,
 ): Promise<string | undefined> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // Background: the request's own socket keeps the process up while it runs.
+  const disarm = clock.schedule(timeoutMs, () => controller.abort(), { background: true });
   try {
     const response = await fetch(endpoint, {
       method: "POST",
@@ -74,6 +77,6 @@ export async function postOtlp(
   } catch (err) {
     return err instanceof Error ? `${err.name}: ${err.message}` : String(err);
   } finally {
-    clearTimeout(timer);
+    disarm();
   }
 }

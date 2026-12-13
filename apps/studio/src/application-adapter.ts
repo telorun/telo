@@ -341,7 +341,10 @@ export function moduleRootKind(manifest: ParsedManifest): AvailableKind {
  *  are shared by both kinds, while `targets` / `ports` / `logging` are
  *  Application-only and `exports` is the Library's counterpart to them. */
 export function moduleRootResource(manifest: ParsedManifest): ParsedResource {
-  const fields: Record<string, unknown> = { metadata: manifest.metadata };
+  const fields: Record<string, unknown> = {
+    ...manifest.documentFields,
+    metadata: manifest.metadata,
+  };
   const imports = inlineImportEntries(manifest);
   if (imports) fields.imports = imports;
   if (manifest.variables) fields.variables = manifest.variables;

@@ -18,6 +18,7 @@ function open(
   const reruns: string[] = [];
   const lost: string[] = [];
   const events: RunEvent[] = [];
+  const failed: string[] = [];
   const session = new WorkspaceSession({
     workspaceKey: "/ws",
     entry,
@@ -26,9 +27,9 @@ function open(
     termsAccepted: () => true,
     saveEntry: (next) => saved.push(next),
     bridge,
-    listener: { changed() {}, event: (e) => events.push(e), runLost: (_app, runId) => lost.push(runId), rerun: (name) => reruns.push(name), syncFailed() {} },
+    listener: { changed() {}, event: (e) => events.push(e), runLost: (_app, runId) => lost.push(runId), rerun: (name) => reruns.push(name), syncFailed: (reason) => failed.push(reason) },
   });
-  return { session, saved, reruns, lost, events };
+  return { session, saved, reruns, lost, events, failed };
 }
 
 describe("a workspace's session", () => {
@@ -129,6 +130,75 @@ describe("a workspace's session", () => {
     expect(reruns).toEqual(["api"]);
   });
 
+  /** A session whose app `api` runs `run-1`, left by a page that was then
+   *  reloaded: the stored entry the next page opens it with. */
+  async function runningBeforeReload(runner: FakeRunner) {
+    const first = open(runner, "manual");
+    first.session.setDesired([app("api")], true, false);
+    await first.session.open();
+    runner.sessions.get("s1")!.up();
+    await settle();
+    await first.session.run("api", { env: {}, io: "tty" });
+    first.session.dispose();
+    return { stored: first.saved.at(-1)!, fake: runner.sessions.get("s1")! };
+  }
+
+  it("starts nothing again after a set change the runner kept a run through, whatever its replayed history says", async () => {
+    const runner = new FakeRunner();
+    const { stored, fake } = await runningBeforeReload(runner);
+    // A runner that keeps an unchanged app's run, reporting no ending.
+    fake.setApps = async (apps) => {
+      fake.setAppsCalls.push(apps);
+      fake.apps = apps;
+    };
+
+    const reloaded = open(runner, "manual", stored);
+    reloaded.session.setDesired([app("api", [8080])], true, false);
+    await reloaded.session.open();
+    await settle();
+
+    expect(fake.setAppsCalls).toEqual([[app("api", [8080])]]);
+    expect(reloaded.reruns).toEqual([]);
+    expect(fake.runCalls).toHaveLength(1);
+  });
+
+  it("settles a Run of an app running a run live before the reload as that run", async () => {
+    const runner = new FakeRunner();
+    const { stored, fake } = await runningBeforeReload(runner);
+
+    const reloaded = open(runner, "manual", stored);
+    reloaded.session.setDesired([app("api")], true, false);
+    await reloaded.session.open();
+    await settle();
+
+    expect(await reloaded.session.run("api", { env: {}, io: "tty" })).toBe("run-1");
+    expect(reloaded.session.wasJoined("run-1")).toBe(true);
+    expect(fake.runCalls).toHaveLength(1);
+  });
+
+  it("starts a Run pressed after Stop once the stopped run's slot is ready, not as the stopped run", async () => {
+    const runner = new FakeRunner();
+    const { session } = open(runner, "manual");
+    session.setDesired([app("api")], true, false);
+    await session.open();
+    const fake = runner.sessions.get("s1")!;
+    fake.up();
+    await settle();
+    await session.run("api", { env: {}, io: "tty" });
+    // The runner answers the Stop before it reports the run's ending.
+    fake.stopApp = async (name) => {
+      fake.stopCalls.push(name);
+      return "run-1";
+    };
+    await session.stop("api");
+
+    const started = session.run("api", { env: {}, io: "tty" });
+    await settle();
+    expect(session.state.waiting.get("api")).toBe("app");
+    fake.emit({ type: "app", app: "api", state: "ready", ended: { runId: "run-1", signal: "SIGTERM" } });
+    expect(await started).toBe("run-2");
+  });
+
   it("is created again when the stored one is gone, and resumed when it was suspended", async () => {
     const runner = new FakeRunner();
     const first = open(runner, "manual");
@@ -149,6 +219,29 @@ describe("a workspace's session", () => {
     await third.session.open();
     expect(runner.creates).toHaveLength(2);
     expect(third.saved.at(-1)?.sessionId).toBe("s2");
+  });
+
+  it("finds, resumes and follows its stored session before the app set settles, and starts a waiting Run once it has", async () => {
+    const runner = new FakeRunner();
+    const first = open(runner, "manual");
+    first.session.setDesired([app("api")], true, false);
+    await first.session.open();
+    const fake = runner.sessions.get("s1")!;
+    fake.status = { kind: "suspended" };
+
+    const reloaded = open(runner, "manual", first.saved.at(-1)!);
+    const started = reloaded.session.run("api", { env: {}, io: "tty" });
+    await reloaded.session.open();
+    expect(reloaded.session.state).toMatchObject({ phase: "live", sessionId: "s1" });
+    expect(fake.resumes).toBe(1);
+    fake.up();
+    await settle();
+    expect(reloaded.events).toContainEqual({ type: "status", status: { kind: "running" } });
+    expect(reloaded.session.state.waiting.get("api")).toBe("app-set");
+
+    reloaded.session.setDesired([app("api")], true, false);
+    expect(await started).toBe("run-1");
+    expect(runner.creates).toHaveLength(1);
   });
 
   it("contacts nothing while no one is signed in to its control plane, and says so", async () => {
@@ -195,6 +288,16 @@ describe("a workspace's session", () => {
       status: { kind: "running", sessionUrl: "https://s1.apps.test", sessionFeatures: ["workspace", "io", "debug"] },
     });
     await settle();
+    expect(fake.debugStreams.size).toBe(0);
+    fake.emit({ type: "status", status: { kind: "suspended" } });
+    fake.emit({
+      type: "status",
+      status: { kind: "running", sessionUrl: "https://s1.apps.test", sessionFeatures: ["workspace", "io", "debug"] },
+    });
+    await settle();
+    expect(fake.debugStreams.size).toBe(0);
+    fake.emit({ type: "app", app: "api", state: "ready" });
+    await settle();
     const frame = { kind: "event", timestamp: "2026-12-06T10:15:02Z" } as never;
     fake.debugStreams.get("api")!(frame);
     expect(events.at(-1)).toEqual({ type: "debug", app: "api", frame });
@@ -202,6 +305,59 @@ describe("a workspace's session", () => {
     fake.emit({ type: "status", status: { kind: "suspended" } });
     await settle();
     expect(fake.debugStreams.size).toBe(0);
+  });
+
+  it("keeps the debug streams closed while the session's origin is not routed, and opens them once it is", async () => {
+    const runner = new FakeRunner();
+    const { session } = open(runner, "manual");
+    session.setDesired([app("api")], true, false);
+    await session.open();
+    const fake = runner.sessions.get("s1")!;
+    fake.emit({ type: "app", app: "api", state: "ready" });
+    fake.emit({
+      type: "status",
+      status: { kind: "running", sessionUrl: "https://s1.apps.test", sessionFeatures: ["workspace", "io", "debug"] },
+    });
+    await settle();
+    expect(fake.debugStreams.has("api")).toBe(true);
+
+    fake.emit({ type: "route", host: "s1.apps.test", state: "pending", reason: "The session router is not started yet." });
+    await settle();
+    expect(fake.debugStreams.has("api")).toBe(false);
+
+    fake.emit({ type: "route", host: "s1.apps.test", state: "programmed" });
+    await settle();
+    expect(fake.debugStreams.has("api")).toBe(true);
+  });
+
+  it("opens a debug stream the front does not serve now again at the next event, saying nothing, and reports any other ending in words", async () => {
+    const runner = new FakeRunner();
+    const { session, failed } = open(runner, "manual");
+    session.setDesired([app("api")], true, false);
+    await session.open();
+    const fake = runner.sessions.get("s1")!;
+    fake.emit({ type: "app", app: "api", state: "ready" });
+    fake.emit({
+      type: "status",
+      status: { kind: "running", sessionUrl: "https://s1.apps.test", sessionFeatures: ["workspace", "io", "debug"] },
+    });
+    await settle();
+    fake.debugStreams.get("api")!({ kind: "event", timestamp: "2026-12-06T10:15:02Z" } as never);
+
+    // Served, then answered `404 host_unrouted`: not an ending.
+    const first = fake.debugClosers.get("api")!;
+    first("Nothing is routed at this host.", true);
+    await settle();
+    expect(failed).toEqual([]);
+    expect(fake.debugClosers.get("api")).toBe(first);
+
+    fake.emit({ type: "route", host: "s1.apps.test", state: "programmed" });
+    await settle();
+    expect(fake.debugClosers.get("api")).not.toBe(first);
+
+    fake.debugClosers.get("api")!("The debug stream of 'api' failed: boom.");
+    await settle();
+    expect(failed).toEqual(["The debug stream of 'api' ended: The debug stream of 'api' failed: boom."]);
   });
 
   it("leaves a suspended session suspended on open when resume is manual, and wakes it for a Run", async () => {
@@ -224,6 +380,57 @@ describe("a workspace's session", () => {
     await settle();
     expect(runner.sessions.get("s1")!.status.kind).toBe("starting");
   });
+
+  it("sends one resume for a reload's open and a Run waiting on it, whatever the replayed history says", async () => {
+    const runner = new FakeRunner();
+    const first = open(runner, "manual");
+    first.session.setDesired([app("api")], true, false);
+    await first.session.open();
+    const fake = runner.sessions.get("s1")!;
+    fake.up();
+    await settle();
+    await first.session.suspend();
+
+    const reloaded = open(runner, "manual", first.saved.at(-1)!);
+    reloaded.session.setDesired([app("api")], true, false);
+    const started = reloaded.session.run("api", { env: {}, io: "tty" });
+    await reloaded.session.open();
+    await settle();
+    expect(fake.resumes).toBe(1);
+    expect(reloaded.session.state.waiting.get("api")).toBe("session");
+
+    fake.up();
+    expect(await started).toBe("run-1");
+    expect(fake.resumes).toBe(1);
+  });
+
+  it.each(["starting", "running"] as const)(
+    "keeps a Run waiting when its resume is answered not_suspended because the session is %s, and starts it",
+    async (state) => {
+      const runner = new FakeRunner();
+      const first = open(runner, "manual");
+      first.session.setDesired([app("api")], true, false);
+      await first.session.open();
+      const fake = runner.sessions.get("s1")!;
+      fake.status = { kind: "suspended" };
+      first.session.dispose();
+
+      const again = open(runner, "manual", { ...first.saved.at(-1)!, resume: "manual" });
+      again.session.setDesired([app("api")], true, false);
+      await again.session.open();
+      fake.resumedElsewhere = state;
+      const started = again.session.run("api", { env: {}, io: "tty" });
+      await settle();
+      expect(fake.resumes).toBe(1);
+
+      if (state === "starting") {
+        expect(again.session.state.waiting.get("api")).toBe("session");
+        fake.up();
+      }
+      expect(await started).toBe("run-1");
+      expect(fake.resumes).toBe(1);
+    },
+  );
 
   it("does not read the workspace on a replayed running status while the runner reports the session starting", async () => {
     const runner = new FakeRunner();

@@ -15,6 +15,7 @@
  *
  * Browser-safe.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { EMITTED_STEP_MEMBER, schemaPattern } from "@telorun/sdk";
 import {
@@ -744,7 +745,7 @@ function pathOf(keys: readonly (string | number)[]): string {
   let out = "";
   for (const key of keys) {
     if (typeof key === "number") out += `[${key}]`;
-    else out += out.length === 0 ? key : `.${key}`;
+    else out = appendConcreteKey(out, key);
   }
   return out;
 }

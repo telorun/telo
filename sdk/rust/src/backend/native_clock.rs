@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::{Clock, ControllerError, Disarm, Fire, Result, Timestamp};
+use crate::{Clock, ControllerError, Disarm, Fire, Result, ScheduleOptions, Timestamp};
 
 #[derive(Default)]
 struct Armed {
@@ -105,7 +105,10 @@ impl Clock for NativeClock {
         Ok(origin().elapsed())
     }
 
-    fn schedule(&self, delay: Duration, fire: Fire) -> Result<Disarm> {
+    // A synchronous kernel's caller blocks on what it awaits, so every timer is already
+    // pending work and `background` changes nothing here.
+    #[allow(unused_variables)]
+    fn schedule(&self, delay: Duration, fire: Fire, options: ScheduleOptions) -> Result<Disarm> {
         let timers = timers()?.clone();
         let due = Instant::now().checked_add(delay).ok_or_else(|| {
             ControllerError::new("ERR_CLOCK_UNAVAILABLE", "the delay is past the end of the monotonic timeline")

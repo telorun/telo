@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 /**
  * A module's **native files** — the `native:` block on a `Telo.Library` or
  * `Telo.Application` doc, naming each platform-specific file the runtime does
@@ -177,7 +178,7 @@ export function readNativeEntries(ownerJson: unknown): NativeEntries {
           kind: "invalid",
           index,
           origin: at,
-          path: `${at}.${key}`,
+          path: appendConcreteKey(at, key),
           message: `${at}: '${key}' must not be empty.`,
         });
       }

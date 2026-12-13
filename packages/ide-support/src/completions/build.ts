@@ -17,6 +17,7 @@ import { detectContext, lookupRefSlot, navigateSchema } from "./detect-context.j
 import { familyIndexCompletions } from "./family-index.js";
 import { importSourceCompletions } from "./import-source.js";
 import { moduleFileCompletions, moduleFileEntry, narrowedNames } from "./module-file-completions.js";
+import { newDeclarationEdit, startsDeclaration } from "./new-declaration-edits.js";
 import { describeKnownValue, knownValuesOf } from "./known-value-offers.js";
 import { valueTagCompletions } from "./value-tag-completions.js";
 import { propKeyCompletions } from "./prop-keys.js";
@@ -130,11 +131,25 @@ function refConstrainedKinds(
   );
 }
 
+/** Whether the map at `yamlPath` of a `docKind` document is a declaration: a
+ *  top-level document, or the inline declaration a reference slot takes. Any
+ *  other nested `kind:` key (a resource input, an annotation) is not. */
+function isDeclarationSite(registry: AnalysisRegistry, docKind: string | undefined, yamlPath: string[] | undefined): boolean {
+  if (!yamlPath || yamlPath.length === 0) return true;
+  const schema = docKind ? registry.effectiveKind(docKind)?.schema : undefined;
+  return !!schema && !!lookupRefSlot(schema, yamlPath, (from) => registry.resolveSchemaFrom(from, docKind!));
+}
+
+/** The kinds a `kind:` value may name. On a declaration with nothing written
+ *  beyond its `kind` and `metadata`, each also writes what a new declaration
+ *  of that kind is written with. */
 function kindCompletions(
   registry: AnalysisRegistry | undefined,
   docKind: string | undefined,
   yamlPath: string[] | undefined,
   replaceRange: ReplaceRange,
+  text: string,
+  container: AstMap | undefined,
 ): CompletionResult[] {
   let kinds: Iterable<string>;
   if (registry && docKind && yamlPath && yamlPath.length > 0) {
@@ -145,15 +160,40 @@ function kindCompletions(
   } else {
     kinds = ["Telo.Application", "Telo.Library", "Telo.Definition"];
   }
+  const scaffolds =
+    !!registry && !!container && startsDeclaration(text, container) && isDeclarationSite(registry, docKind, yamlPath);
   const seen = new Set<string>();
   const results: CompletionResult[] = [];
   for (const kind of kinds) {
     if (seen.has(kind)) continue;
     seen.add(kind);
+    const members = scaffolds ? registry!.newDeclaration(kind) : undefined;
+    let edit = members ? newDeclarationEdit(text, container!, members) : undefined;
+    // With no line after the declaration the members land at the end of the
+    // kind's own range, which an additional edit must not touch: write them with it.
+    // A host re-indents the continuation lines of inserted text by the leading
+    // whitespace of the line it lands on, so the members are indented relative to it.
+    let merged = !!edit && edit.range.start.line <= replaceRange.end.line;
+    // Something after the kind on its line (a comment) would end up after the members.
+    if (merged && (text.split("\n")[replaceRange.end.line] ?? "").slice(replaceRange.end.character).trim() !== "") {
+      edit = undefined;
+      merged = false;
+    }
+    if (merged) {
+      const leading = /^[ \t]*/.exec(text.split("\n")[replaceRange.start.line] ?? "")![0].length;
+      edit = newDeclarationEdit(text, container!, members!, leading);
+    }
     // Replace the whole existing kind scalar so a pick of `Sql.Connection`
     // over `Sql.Co|nnection` leaves no `nnection` suffix and no `Sql.` prefix
     // duplication (VS Code's default word range stops at the last `.`).
-    results.push({ label: kind, kind: "class", detail: "Telo resource kind", replaceRange });
+    results.push({
+      label: kind,
+      kind: "class",
+      detail: "Telo resource kind",
+      replaceRange,
+      ...(merged ? { insertText: kind + edit!.newText, filterText: kind } : {}),
+      ...(edit && !merged ? { additionalEdits: [edit] } : {}),
+    });
   }
   return results;
 }
@@ -240,7 +280,7 @@ export async function buildCompletions(
   const ctx = detectContext(text, line, character, astDocs);
   if (!ctx) return [];
   if (ctx.type === "kind") {
-    return kindCompletions(registry, ctx.docKind, ctx.yamlPath, ctx.replaceRange);
+    return kindCompletions(registry, ctx.docKind, ctx.yamlPath, ctx.replaceRange, text, ctx.container);
   }
   if (ctx.type === "capability") return capabilityCompletions();
   if (ctx.type === "value-tag") return valueTagCompletions(ctx, registry);

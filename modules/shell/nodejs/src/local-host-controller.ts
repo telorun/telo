@@ -1,4 +1,11 @@
-import { SEVERITY, type InvokeContext, type Logger, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
+import {
+  SEVERITY,
+  type Clock,
+  type InvokeContext,
+  type Logger,
+  type ResourceContext,
+  type ResourceInstance,
+} from "@telorun/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { resolve as resolvePath } from "node:path";
 import type {
@@ -19,6 +26,8 @@ interface SpawnSpec {
   timeoutMs?: number;
   stdin?: string;
   command: string;
+  /** The kernel's clock, which the timeout is armed on. */
+  clock: Clock;
 }
 
 interface LocalHostManifest {
@@ -127,13 +136,17 @@ function runBuffered(spec: SpawnSpec): Promise<BufferedResult> {
     let stderr = "";
     let timedOut = false;
     let cancelled = false;
-    const timer = spec.timeoutMs
-      ? setTimeout(() => {
-          timedOut = true;
-          killChild(child);
-        }, spec.timeoutMs)
+    // Background: the child process keeps the process up while it runs.
+    const disarm = spec.timeoutMs
+      ? spec.clock.schedule(
+          spec.timeoutMs,
+          () => {
+            timedOut = true;
+            killChild(child);
+          },
+          { background: true },
+        )
       : undefined;
-    timer?.unref?.();
     const onAbort = () => {
       cancelled = true;
       killChild(child);
@@ -141,7 +154,7 @@ function runBuffered(spec: SpawnSpec): Promise<BufferedResult> {
     if (spec.signal?.aborted) onAbort();
     else spec.signal?.addEventListener("abort", onAbort, { once: true });
     const cleanup = () => {
-      if (timer) clearTimeout(timer);
+      disarm?.();
       spec.signal?.removeEventListener("abort", onAbort);
     };
     child.stdout?.setEncoding("utf8");
@@ -200,13 +213,17 @@ function runStream(spec: SpawnSpec): AsyncIterable<StreamPart> {
       };
       let timedOut = false;
       let cancelled = false;
-      const timer = spec.timeoutMs
-        ? setTimeout(() => {
-            timedOut = true;
-            killChild(child);
-          }, spec.timeoutMs)
+      // Background: the child process keeps the process up while it runs.
+      const disarm = spec.timeoutMs
+        ? spec.clock.schedule(
+            spec.timeoutMs,
+            () => {
+              timedOut = true;
+              killChild(child);
+            },
+            { background: true },
+          )
         : undefined;
-      timer?.unref?.();
       const onAbort = () => {
         cancelled = true;
         killChild(child);
@@ -249,7 +266,7 @@ function runStream(spec: SpawnSpec): AsyncIterable<StreamPart> {
         // Early termination (consumer break/return, a downstream throw, the
         // enclosing sequence failing) lands here without `close` having fired —
         // tear down the whole process group and clear timer/abort listener.
-        if (timer) clearTimeout(timer);
+        disarm?.();
         spec.signal?.removeEventListener("abort", onAbort);
         killChild(child);
       }
@@ -264,6 +281,7 @@ class LocalShellHost implements ShellHost, ResourceInstance {
     private readonly baseEnv: Record<string, string | null>,
     private readonly hostEnv: Record<string, string>,
     private readonly log: Logger,
+    private readonly clock: Clock,
   ) {}
 
   snapshot(): Record<string, unknown> {
@@ -282,6 +300,7 @@ class LocalShellHost implements ShellHost, ResourceInstance {
       timeoutMs: options.timeoutMs,
       stdin: options.stdin,
       command: label,
+      clock: this.clock,
     };
     if (this.log.enabled(SEVERITY.debug)) {
       this.log.debug("Running command", {
@@ -351,5 +370,6 @@ export async function create(
     resource.env ?? {},
     hostEnv,
     ctx.log,
+    ctx.clock,
   );
 }

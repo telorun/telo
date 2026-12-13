@@ -11,10 +11,12 @@ metadata:
     once per series and instant, rolled up into coarser resolutions as it ages,
     expired past retention, and capped per metric. A maintenance service does the
     rollups and retention on the database clock from any number of replicas.
-requires: { telo: ">=0.144.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Before this release a kernel does not key a zone on a store to the store's connection, so a purge handler's statements run outside the purge's transaction and on a single-connection database never finish."
+  - requires: { telo: ">=unreleased" }
+    reason: The maintenance service's next pass runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run between passes.
 imports: { Sql: ../sql, Metrics: ../metrics, DomainEvents: ../domain-events }
 exports:
   kinds: [Store, Maintenance]

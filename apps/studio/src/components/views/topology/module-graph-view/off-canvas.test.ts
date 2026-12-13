@@ -1,6 +1,6 @@
 import type { GraphEdge, GraphNode, ModuleGraph } from "@telorun/analyzer";
 import { describe, expect, it } from "vitest";
-import { nodesReaching, offCanvasNodes } from "./off-canvas";
+import { isImportedInstance, nodesReaching, offCanvasNodes } from "./off-canvas";
 
 const node = (id: string, over: Partial<GraphNode> = {}): GraphNode =>
   ({
@@ -100,6 +100,21 @@ describe("what leaves the canvas", () => {
     const off = offCanvasNodes(graph, [edge("app", "writeLine", { boot: true })]);
     expect(off.imported.map((n) => n.id)).toEqual(["writeLine"]);
     expect([...off.ids]).toEqual(["writeLine"]);
+  });
+
+  it("keeps an imported instance a targets entry names, and still takes the rest", () => {
+    const graph = graphOf(
+      [
+        node("app", { root: true, ownership: "root" }),
+        node("writeLine", { capability: "Telo.Invocable", external: true, module: "console" }),
+        node("readLine", { capability: "Telo.Invocable", external: true, module: "console" }),
+      ],
+      [],
+    );
+    const off = offCanvasNodes(graph, [], new Set(["writeLine"]));
+    expect(off.imported.map((n) => n.id)).toEqual(["readLine"]);
+    expect(isImportedInstance(graph.nodes[1], new Set(["writeLine"]))).toBe(false);
+    expect(isImportedInstance(graph.nodes[2], new Set(["writeLine"]))).toBe(true);
   });
 
   it("never takes an imported declaration owned by another box", () => {

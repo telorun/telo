@@ -1,4 +1,4 @@
-import type { CheckDiagnostic, ResourceContext, Runnable, RuntimeIsolation } from "@telorun/sdk";
+import type { CheckDiagnostic, Clock, ResourceContext, Runnable, RuntimeIsolation } from "@telorun/sdk";
 
 interface ExpectError {
   code?: string;
@@ -41,6 +41,7 @@ const RUN_TIMEOUT_MS = 120_000;
  * before anything else.
  */
 async function runToExit(
+  clock: Clock,
   runtime: ResourceContext["runtime"],
   source: string,
   isolation: RuntimeIsolation | undefined,
@@ -52,10 +53,10 @@ async function runToExit(
     for await (const chunk of stream) if (keep) text += chunk;
     return text;
   };
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let disarm = () => {};
   try {
     const timeout = new Promise<"timeout">((resolve) => {
-      timer = setTimeout(() => resolve("timeout"), RUN_TIMEOUT_MS);
+      disarm = clock.schedule(RUN_TIMEOUT_MS, () => resolve("timeout"));
     });
     const settled = await Promise.race([
       Promise.all([drain(run.stdout, keepStdout), drain(run.stderr, true), run.exitCode]),
@@ -65,8 +66,9 @@ async function runToExit(
     const [stdout, stderr, exitCode] = settled;
     return { exitCode, stdout, stderr, timedOut: false };
   } finally {
-    if (timer) clearTimeout(timer);
-    await run.cancel("assert.manifest finished").catch(() => {});
+    disarm();
+    // Safe after the child finished; a rejection is the child's teardown failing.
+    await run.cancel("assert.manifest finished");
   }
 }
 
@@ -219,7 +221,7 @@ export async function create(
       // nothing about running, so a fixture meant to prove a fix works says
       // `runs: true`.
       if (manifest.expect.runFails !== undefined) {
-        const { exitCode, stderr, timedOut } = await runToExit(ctx.runtime, resolvedUrl, manifest.isolation);
+        const { exitCode, stderr, timedOut } = await runToExit(ctx.clock, ctx.runtime, resolvedUrl, manifest.isolation);
         if (timedOut) {
           failures.push(
             `expected the run to fail with "${manifest.expect.runFails}" — it was still ` +
@@ -245,6 +247,7 @@ export async function create(
       const expectedStdout = manifest.expect.stdout;
       if (manifest.expect.runs || expectedStdout !== undefined) {
         const { exitCode, stdout, stderr, timedOut } = await runToExit(
+          ctx.clock,
           ctx.runtime,
           resolvedUrl,
           manifest.isolation,

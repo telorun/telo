@@ -57,6 +57,9 @@ The host sends a standard `initialize`. The engine answers:
   [engine-served requests](#engine-served-requests-host--engine) and sends
   [`telo/viewModelChanged`](#teloviewmodelchanged-engine--host-notification).
   Absent, a host sends neither request.
+- `capabilities.experimental.telo.kindSchema: true` — the engine serves
+  [`telo/kindSchema`](#telokindschema) and gives each kind of a view model's
+  `moduleGraph` its `schemaDigest`. Absent, a host reads kind schemas itself.
 - The standard capabilities it serves: full text sync, completion, hover,
   definition, rename with `prepareRename`, signature help, `semanticTokens/full`
   (the legend is in the capabilities), `codeAction` (quick fixes),
@@ -160,23 +163,24 @@ not appear here.
 ## `telo/viewModelChanged` (engine → host notification)
 
 `{ owner, revision }` — sent after each analysis of an owner module (beside
-`telo/requirements`) and when the engine stops analysing an owner. `owner` is
-the owner's canonical URI; `revision` is an integer that increases with every
-send for that owner. A host holding a view model for `owner` at a lower
-revision asks for it again; after an owner is dropped, `telo/viewModel` answers
-`null`.
+`telo/requirements`), when an owner's load or analysis fails, and when the
+engine stops analysing an owner. `owner` is the owner's canonical URI;
+`revision` is an integer that increases with every send for that owner. A host
+holding a view model for `owner` at a lower revision asks for it again; after
+an owner is dropped, `telo/viewModel` answers `null`.
 
 ## Engine-served requests (host → engine)
 
 Sent by a host, served by an engine, and only to an engine advertising
-`viewModel`. Each names an `owner` and is routed to the engine the host chose
+`viewModel` (`telo/kindSchema`: `kindSchema`). Each names an `owner` and is routed to the engine the host chose
 for that owner, like the owner's documents.
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `telo/viewModel` | `{ owner, configuration? }` | the owner's [view model](#the-view-model), or `null` when the engine is not analysing `owner`. |
+| `telo/viewModel` | `{ owner, configuration? }` | the owner's [view model](#the-view-model), or `null` when the engine is not analysing `owner`. When the owner's last load or analysis failed, the request fails with a JSON-RPC error (`RequestFailed`, `-32803`) whose message is the reason, until an analysis succeeds. |
 | `telo/celCompletion` | `{ owner, resource: { kind, name }, path, tag, text, offset }` | LSP `CompletionItem[]` for a CEL value typed into a structured form field, which is not document text yet; `[]` when the engine is not analysing `owner`. |
 | `telo/knownValues` | `{ owner, resource: { kind, name }, path }` | `{ value, description? }[]`: the names the analyzer holds a literal at that field to, each with its description as text; `[]` when the field has none or the engine is not analysing `owner`. |
+| `telo/kindSchema` | `{ owner, kind }` | `{ kind, digest, schema, newDeclaration? }` for the canonical `kind` (a `moduleGraph.kinds[].id`), or `null` when the engine is not analysing `owner` or nothing it reads declares `kind`. |
 
 `telo/celCompletion` answers what completion inside that value would offer were
 it written in the document: `path` is the field's concrete path within the
@@ -185,10 +189,45 @@ without its `!` (`cel`, `interpolate`), `text` the value without its tag and
 `offset` the cursor's offset into `text`. A `textEdit` range is a
 line/character range in `text`.
 
-`telo/knownValues`'s `path` is the field's key path within the resource, a
-property or map key as a string and a list index as a number
-(`["routes", 0, "inputs", "action"]`), so a map key holding a dot stays one
-key. The list is open: a value outside it is still legal when computed.
+### `telo/kindSchema`
+
+`schema` is the kind's **author-facing schema**, what a form draws one of its
+resources with: a kind extending another without `base:` takes its parent's
+properties merged under its own (to any depth), a `base:` child only its own,
+as `telo check` reads them. It is **self-contained**: every reference leaving
+it — a named shape or a kind of any module, a JSON Pointer into one, an
+`x-telo-schema-from` anchored at a kind — is rewritten to a local
+`#/$defs/<key>` and what it names hoisted there, resolved in the module
+declaring the schema it is written in; a reference naming nothing loaded stays
+as written. Every kind or evaluation environment an `x-telo-*` annotation
+names, in the kind's schema and in every hoisted `$defs` document, is canonical
+(`<Module>.<Name>`) as resolved in the module that wrote it; a name resolving
+to nothing stays as written. A declarable built-in kind's `schema` is the one
+the built-in vocabulary declares.
+
+`newDeclaration` is what a new declaration of the kind is written with beside
+`kind` and `metadata`: the members of `schema` a new resource cannot be valid
+without and that have one value to start from (an empty list, a constant, an
+object built the same way), judged against the kind as `telo check` judges a
+resource. A host writes them, in order, after `kind` and `metadata.name` of a
+named declaration, or after `kind` of an inline one, and composes none of its
+own. The field is additive: absent, a host writes no members.
+
+`digest` is a content hash of `schema` and `newDeclaration` together, so a
+schema held from one engine is never paired with another engine's members, and
+it equals the kind's `schemaDigest` in the view model of the same analysis. A
+host caches answers by digest and asks again only for a digest it does not
+hold, so a model re-sent per revision carries no schema and an edit leaving a
+kind's schema alone costs no request.
+
+`telo/knownValues`'s `path` is the field's concrete path within the resource
+(`routes[0].inputs.action`). The list is open: a value outside it is still
+legal when computed.
+
+Every `path` in this protocol — these params, a diagnostic's `data.path`, the
+view model's places — is spelled by Telo's manifest path grammar,
+`sdk/manifest-path/README.md`: a key holding `.`, `[`, `]`, `"`, `*`, `(`, `)`
+or `|` is a quoted key in brackets (`tokens["font.body"]`).
 
 ## The view model
 
@@ -271,9 +310,30 @@ A **module graph** is `{ root?, nodes, edges, regions, kinds }`:
   canonical), `unknownKind?`, `ownership` (`root`, `named`, `inline`, `scoped`,
   `imported`, `injected`, `enclosing`, `forwarded`), `owner?` / `ownerSite?`
   (the node and site declaring an owned declaration), `module?`, `external?`,
-  `alias?`, `ports`, `rows`, `rowArrays` (`{ field, kind }` per array the kind
-  can hold rows in), `throws?` (`{ codes, unbounded }`), `root?`, `choice?`,
-  `choices?` and `family?`. A declaration-position `!if` / `!switch` is ONE node
+  `alias?`, `ports`, `rows`, `rowArrays` (`{ field, kind, names?, addEntries? }`
+  per array the kind can hold rows in; `names` — `resource` or `kind` — on a
+  list whose entries are plain name strings says what an entry names, written
+  bare for the module's own or `<Alias>.<Name>` through an import, never as a
+  `!ref`; `addEntries` lists the list's new entries, one per branch of its
+  item's `oneOf` / `anyOf` (or one where the item has none), each
+  `{ path, members, variant?, variantLabel?, unfilled }`: `members` written in
+  order with the entry itself last — the fresh step name where the grammar
+  names every step, each required member that has one value, every other
+  required member as `null` — `variant` the branch's identity as a row of the
+  written entry reads it (its required keys, sorted, joined by `+`, `if+then`)
+  and `variantLabel` its title, both absent off a union, and `unfilled` the
+  paths written `null` for the author to fill, empty for a complete entry; an
+  entry is stated only when every schema finding its write adds sits at one of
+  its `unfilled` paths, so `[]` means none is. A boot list offers its object
+  spellings (`{ ref }`, an invoke step), never the bare reference its port's
+  site writes. An "empty" entry is the one whose `unfilled` holds the site the
+  list's port writes a reference at. An engine that predates `addEntries`
+  states `addEntry` instead — `{ path, members }`, or `null` where no entry is
+  valid — and one older still neither, whose host appends an empty entry),
+  `throws?` (`{ codes, unbounded }`), `root?`, `display?` (`{ kind, name }`,
+  what a root stands for where it is not the module document — a template
+  body's root is the definition, `Telo.Definition` and its name; absent from an
+  engine that predates it), `choice?`, `choices?` and `family?`. A declaration-position `!if` / `!switch` is ONE node
   identified by its name: `choice` is `{ path: "", tag, alternatives, selected }`
   (an alternative is `{ key, kind? }` — `then`, `else`, `default` or a case key,
   `absent` for an `!if` with no `else:`; `selected` the key the drawn
@@ -281,21 +341,58 @@ A **module graph** is `{ root?, nodes, edges, regions, kinds }`:
   never its `id`. `choices` lists the choices written in the node's fields (the
   same shape, `path` the written field path). `family` (`{ source, as }`) marks
   a `!for-each` at a declaration position of a template body: one node under
-  the family's name, with no node per element;
+  the family's name, with no node per element. A declaration written at a site
+  (`invoke: { kind: …, … }`, at any depth) is an `inline` node with its own
+  ports, rows, row arrays and throws: `owner` is its immediate holder (a node,
+  or another `inline` node), `ownerSite` the concrete path on it, and its id is
+  its host row's id plus the site's key within the row (`/invoke`, or `#inline`
+  when the row's own value is the declaration), else `<owner>#inline:<path>` at
+  a port slot outside an array — never an index the loader names it by. Edges
+  written inside it leave from it. It is docked on its site: the host row's
+  `targetNode` names it with `dispatch.inline` set, a port slot's `targetNode`
+  with `inline` set;
 - a **port** is a reference slot the kind declares, filled or not: `slot` (its
   field-map path), `refs` (accepted constraints, canonical), `capabilities`,
-  `array`, `class`, `slots` (`{ path, target?, targetNode?, inline? }` per
-  occupancy), `addPath?` and `rowOwned?`;
+  `array`, `class`, `slots` (`{ path, target?, targetNode?, inline?, members? }`
+  per occupancy), `addPath?`, `addMembers?`, `addAlternatives?`, `rowOwned?`
+  and `acceptsInline?` (the slot may hold a declaration written at the site;
+  absent from an engine that predates it). The engine states every site it
+  makes up — `addPath`, the path of a slot it synthesizes for an unwritten
+  value, and each of `addAlternatives` (`{ path, refs, members? }`, the other
+  spellings of the new entry a folded list of references hides, such as a boot
+  target's `invoke` step) — together with what is written there: `addMembers`
+  and a slot's `members` are `{ path, value }` entries a host writes, in order,
+  before the reference, in the same edit (a tagged union's tag, a required
+  empty list). Paths are concrete (`navigation.items[2].type`): a key is
+  written after a `.`, an index in brackets, and a key holding `.`, `[`, `]`
+  or `"` (or an empty one) as a JSON string in brackets
+  (`tokens["font.body"]`); a port's `slot` is spelled the same way, with `[]`
+  for every item of a list and a `{}` segment for every key of a map. An empty
+  list is omitted. A site no value makes valid is not stated, and a port left with
+  neither a slot nor a site is not emitted. A model from an engine that
+  predates the members carries none, and a host writes the reference alone. A
+  host ignores any member of these shapes it does not know;
 - a **row** is an ordered entry of a node: `id`, `kind` (`step`, `entry`,
-  `target`, `repeat`, `inline`, `reference`, `export`), `name?`, `path`, `array`,
+  `target`, `repeat`, `reference`, `export`; `inline` from an engine that
+  predates `inline` nodes), `name?`, `path`, `array`,
   `index`, `depth`, `parent?`, `target?`, `targetNode?`, `inputs?`, `match?`,
-  `variant?`, `variantLabel?`, `predicate?`, `catches?`, `dispatch?`
-  (`{ path, refs, inline?, alternatives? }`, where the call is written and
-  what may fill it), `declares?`, `unknownKind?`, `repeat?` and `emitted?`. A
+  `variant?`, `variantLabel?`, `predicate?`, `branches?` (`{ path, empty,
+  addEntries? }` per step array the row's grammar variant declares, written or
+  not, `addEntries` as a row array's), `catches?`, `dispatch?`
+  (`{ path, refs, inline?, acceptsInline?, alternatives? }`, where the call is
+  written and what may fill it, each alternative `{ path, refs,
+  acceptsInline? }`), `declares?` / `unknownKind?` (an older engine's `inline`
+  row), `repeat?` and `emitted?`. A
   `repeat` row is a `!for-each` in a list (`{ source, as }`), identified by its
   source and its ordinal among the list's repeats of that source; `emitted` is
   the identity text of a step a repeat emitted, which carries it in place of a
-  `name`;
+  `name`. A boot target row carries `variant` / `variantLabel` read off its
+  entry's branch as a step row does, and so does a step list's bare reference,
+  a row of its list like the others; a library's `exports.browser` entry is
+  an `export` row named by its `specifier`, with no `target`. A template body
+  dispatching through `invoke:` / `provide:` has, as its root's only row, a
+  `reference` row named by the field, with `dispatch` `{ path, refs: [] }`
+  (any entry may fill it) and an edge to the entry it names;
 - an **edge** is a reference site, classed: `id`, `from`, `to?`, `toName`,
   `class` (`flow`, `holds`, `shape`, `data`), `use` (the slot's declared uses:
   `schema`, `dependency`, `call`, `detached`, `trigger.inbound`,
@@ -305,8 +402,17 @@ A **module graph** is `{ root?, nodes, edges, regions, kinds }`:
   `owner`, `site`, `members`, and for a zone `attributes?` (attribute → the
   author's reason) and `boundaries?` (`{ from, toName, escaping }`);
 - a **kind** is a kind declaration in scope: `id` (canonical), `name`,
-  `module?`, `abstract`, `capability?`, `extendsId?`, `extendsName?`,
-  `instances` (node ids), `template`, `own` and `exported?`.
+  `module?`, `abstract`, `capability?` (its own, else the nearest along
+  `extends`; an engine predating `kindSchema` gives its own only),
+  `extendsId?`, `extendsName?`, `instances` (node ids), `template`, `own`,
+  `exported?`, `builtin?` and, on the owner's `moduleGraph` of an engine
+  advertising `kindSchema`, `schemaDigest` (the digest
+  [`telo/kindSchema`](#telokindschema) answers for it). Every kind the engine's
+  built-in vocabulary lets a module declare is listed too, as `Telo.<Name>`
+  with `module` `Telo`, `builtin: true` and `own: false`, its `instances` the
+  module's own; an engine predating this lists none, and the field is
+  additive. A kind is looked up by `id`, never by `name` alone, since a
+  module may declare a kind of a built-in's name.
 
 ## `Diagnostic.data`
 

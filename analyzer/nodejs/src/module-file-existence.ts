@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { defaultRegistry, isTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
 import { HOST_MEDIA_HEAD_LENGTH, hostContainsOf, type HostEntryKind } from "@telorun/sdk";
 import { BUILTIN_DOCUMENT_FILES } from "./builtin-entries/index.js";
@@ -176,7 +177,7 @@ function walkSentinels(
     return;
   }
   if (value !== null && typeof value === "object" && !(value as { __compiled?: unknown }).__compiled) {
-    for (const [k, v] of Object.entries(value)) walkSentinels(v, path ? `${path}.${k}` : k, cb);
+    for (const [k, v] of Object.entries(value)) walkSentinels(v, appendConcreteKey(path, k), cb);
   }
 }
 

@@ -10,7 +10,7 @@ metadata:
     API with language, recency and safe-search settings and returns ranked results
     with title, URL, snippet and publication date, paging with an opaque cursor. No
     API key; the instance is reached through a configurable HTTP client.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { WebSearch: { source: ../web-search, reexport: true }, Http: ../http-client }
 exports: { kinds: [WebSearchEngine] }
 ---

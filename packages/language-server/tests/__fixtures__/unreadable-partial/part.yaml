@@ -1,0 +1,3 @@
+kind: Telo.Value
+metadata: { name: answer }
+value: 42

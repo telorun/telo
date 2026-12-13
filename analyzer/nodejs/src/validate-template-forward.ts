@@ -1,3 +1,5 @@
+import { joinConcretePath } from "@telorun/sdk";
+import { concretePathOf } from "@telorun/sdk";
 import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
@@ -81,8 +83,8 @@ export function templateForwardComparison(
     declared,
     target,
     path: declaredIn(definition.schema as Record<string, any> | undefined, forward.self)
-      ? `schema.${forward.self.map((key) => `properties.${key}`).join(".")}`
-      : `${prefix}.${at}`,
+      ? concretePathOf(["schema", ...forward.self.flatMap((key) => ["properties", key])])
+      : joinConcretePath(prefix, at),
     message: (issues) =>
       `Telo.Definition/${name}: '${selfPath}' is forwarded by '!cel "self.${selfPath}"' ` +
       `into the ${printWrittenKind(entry.kind, kindScopeOf(definition))} entry '${typeof entryName === "string" ? entryName : prefix}' ` +

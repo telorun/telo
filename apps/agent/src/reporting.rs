@@ -410,7 +410,8 @@ impl Reporting {
     }
 
     /// A session as a report says it: nothing of one removed that nobody asks about; one the driver has not taken
-    /// up yet is starting, or absent once its absent item is the ledger's.
+    /// up yet is starting, or absent once its absent item is the ledger's. A view is said under the generation it was
+    /// observed at, never the one held: until the driver applied that, the control plane takes it as not current.
     fn session(&self, id: &str, head: &Head) -> Option<ObservedSession> {
         let view = self.driver.session(id);
         if !head.present && !head.listed {
@@ -427,6 +428,7 @@ impl Reporting {
             agent: None,
         };
         if let Some(view) = view {
+            observed.generation = view.generation;
             observed.state = view.state;
             observed.message = view.message;
             observed.front = view.front;
@@ -922,6 +924,7 @@ mod tests {
         bench.context.holdings.take(&desired).await.unwrap();
         let reporting = bench.start().await;
         let view = crate::driver::SessionView {
+            generation: 1,
             state: telo_agent_protocol::SessionState::Absent,
             message: None,
             front: Some(telo_agent_protocol::ObservedFront {
@@ -950,6 +953,65 @@ mod tests {
         // Let go of, they are not said again.
         bench.driver.1.borrow_mut().insert("k3x9q2".into(), crate::driver::SessionView { events: Vec::new(), ..view });
         assert!(reporting.next(false).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_session_s_view_is_said_under_the_generation_it_was_seen_at_never_a_later_one_held() {
+        let bench = Bench::new(0).await;
+        let item = |generation: u64, created_at: &str, suspended: bool| -> telo_agent_protocol::DesiredSession {
+            serde_json::from_value(json!({
+                "state": "present", "sessionId": "k3x9q2", "generation": generation, "owner": "acc_0000000001",
+                "origin": "https://k3x9q2.apps.example.com", "host": "k3x9q2.apps.example.com",
+                "createdAt": created_at, "suspended": suspended,
+                "authority": { "issuer": "https://apps.example.com", "keys": [], "origins": [] },
+                "reloadsPerMinute": 120, "apps": [], "agent": null,
+            }))
+            .unwrap()
+        };
+        let mut desired = listing(0, "2", false);
+        desired.features = vec![SESSIONS_FEATURE.into()];
+        // Running at generation 1; its suspend (2) is not taken up yet when its resume (3) arrives.
+        for held in [item(1, "2026-12-06T10:00:00Z", false), item(2, "2026-12-06T10:00:00Z", true), item(3, "2026-12-06T10:05:00Z", false)] {
+            desired.sessions = Some(vec![held]);
+            bench.context.holdings.take(&desired).await.unwrap();
+        }
+        let reporting = bench.start().await;
+        reporting.take(&desired).await;
+        let origin = telo_agent_protocol::ObservedSessionRoute {
+            host: "k3x9q2.apps.example.com".into(),
+            port: None,
+            state: telo_agent_protocol::SessionRouteState::Programmed,
+            reason: None,
+        };
+        let seen = crate::driver::SessionView {
+            generation: 1,
+            state: telo_agent_protocol::SessionState::Running,
+            message: None,
+            front: Some(telo_agent_protocol::ObservedFront {
+                generation: 2,
+                features: vec!["workspace".into()],
+                instance: "a".repeat(32),
+                expires_at: "2026-12-06T16:00:00Z".into(),
+            }),
+            events: Vec::new(),
+            routes: vec![origin],
+            agent: None,
+        };
+        bench.driver.1.borrow_mut().insert("k3x9q2".into(), seen.clone());
+        let session = |next: Option<Next>| next.unwrap().observed.sessions.unwrap().remove(0);
+        let said = session(reporting.next(true).await.unwrap());
+        assert_eq!((said.generation, said.state), (1, telo_agent_protocol::SessionState::Running));
+        // Once the resume is taken up, its view is said under its generation.
+        let starting = crate::driver::SessionView {
+            generation: 3,
+            state: telo_agent_protocol::SessionState::Starting,
+            front: None,
+            routes: Vec::new(),
+            ..seen
+        };
+        bench.driver.1.borrow_mut().insert("k3x9q2".into(), starting);
+        let said = session(reporting.next(true).await.unwrap());
+        assert_eq!((said.generation, said.state), (3, telo_agent_protocol::SessionState::Starting));
     }
 
     #[tokio::test]

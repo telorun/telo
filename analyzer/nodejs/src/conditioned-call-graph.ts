@@ -35,6 +35,7 @@
  *
  * Browser-safe.
  */
+import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { isCompiledValue } from "@telorun/sdk";
 import { isRefSentinel, isTaggedSentinel } from "@telorun/templating";
@@ -947,7 +948,7 @@ export class ConditionedCallGraph {
     return {
       resource: { kind: root.kind as string, name: root.metadata?.name as string },
       filePath: (root.metadata as { source?: string } | undefined)?.source,
-      path: prefix === "" ? path : path === "" ? prefix : `${prefix}.${path}`,
+      path: joinConcretePath(prefix, path),
     };
   }
 

@@ -1,6 +1,6 @@
 import { parseLoadedFile, splitIntegrity, type LoadedFile } from "@telorun/analyzer";
 import { defaultCustomTags, isTaggedSentinel } from "@telorun/templating";
-import { Document, isDocument, isMap, isNode, isScalar, isSeq, Pair, YAMLMap } from "yaml";
+import { Document, isDocument, isMap, isNode, isScalar, isSeq, Pair, Scalar, visit, YAMLMap } from "yaml";
 import type { ModuleDocument } from "./model";
 
 /** Parses file text into a ModuleDocument. Wraps the analyzer's
@@ -46,7 +46,8 @@ export function serializeModuleDocument(docs: Document[]): string {
     for (const d of docs) {
       if (d.directives) d.directives.docStart = true;
     }
-    return docs.map(String).join("\n");
+    // No folding, as `telo format`: an edit never re-wraps a line it did not touch.
+    return docs.map((d) => d.toString({ lineWidth: 0 })).join("\n");
   } finally {
     for (let i = 0; i < docs.length; i++) {
       const d = docs[i];
@@ -122,6 +123,17 @@ export type EditOp =
   | { op: "relocate"; pointer: string; toPointer: string; toIndex: number }
   | { op: "setTag"; pointer: string; tag: string | null };
 
+/** A tagged value with a line break is written as a block, which reads as the lines
+ *  it is; a quoted scalar would fold each break into blank lines and a `\n`. One
+ *  that is back to a single line is quoted again. */
+function styleTaggedLines(node: unknown): void {
+  if (!isScalar(node) || !isTaggedSentinel(node.value)) return;
+  const multiline = node.value.source.includes("\n");
+  const block = node.type === "BLOCK_LITERAL" || node.type === "BLOCK_FOLDED";
+  if (multiline && !block) node.type = "BLOCK_LITERAL";
+  else if (!multiline && node.type === "BLOCK_LITERAL") node.type = "QUOTE_DOUBLE";
+}
+
 /** Applies a single EditOp to `docs[docIndex]` in place, then returns a
  *  spread copy of `docs` so React consumers see a new outer reference.
  *
@@ -148,6 +160,7 @@ export function applyEdit(docs: Document[], docIndex: number, op: EditOp): Docum
       if (node && isScalar(node) && sameLeafJsType(node.value, op.value)) {
         // In-place mutation: preserves Scalar.tag, .comment, .commentBefore.
         node.value = op.value as never;
+        styleTaggedLines(node);
       } else {
         // Structural replace via setIn drops the tag along with the old node;
         // capture and reapply so explicit `!cel` / `!literal` markers on
@@ -160,11 +173,20 @@ export function applyEdit(docs: Document[], docIndex: number, op: EditOp): Docum
         const crossesSentinel =
           (isScalar(node) && isTaggedSentinel(node.value)) || isTaggedSentinel(op.value);
         const existingTag = !crossesSentinel && isScalar(node) ? node.tag : undefined;
-        doc.setIn(path, toYamlNodeIfCollection(doc, op.value));
+        // A plain value replacing a tagged leaf gets a fresh scalar: `setIn` would
+        // write it into the old node and keep its `!cel` over text that is no CEL.
+        const leavesSentinel =
+          isScalar(node) &&
+          isTaggedSentinel(node.value) &&
+          (op.value === null || typeof op.value !== "object");
+        const siblingsFlow = newEntryFlow(doc, path);
+        doc.setIn(path, leavesSentinel ? new Scalar(op.value) : toYamlNodeIfCollection(doc, op.value));
+        if (siblingsFlow) flowEntry(doc.getIn(path, true));
         if (existingTag) {
           const next = doc.getIn(path, true);
           if (next && isScalar(next)) next.tag = existingTag;
         }
+        styleTaggedLines(doc.getIn(path, true));
       }
       break;
     }
@@ -198,9 +220,17 @@ export function applyEdit(docs: Document[], docIndex: number, op: EditOp): Docum
       // map-add that setIn covers naturally (creating missing parent nodes).
       const last = path[path.length - 1];
       if (last === "-") {
-        doc.addIn(path.slice(0, -1), toYamlNodeIfCollection(doc, op.value));
+        const seqPath = path.slice(0, -1);
+        const siblingsFlow = newEntryFlow(doc, [...seqPath, Number.MAX_SAFE_INTEGER]);
+        doc.addIn(seqPath, toYamlNodeIfCollection(doc, op.value));
+        if (siblingsFlow) {
+          const seq = doc.getIn(seqPath, true);
+          if (isSeq(seq)) flowEntry(seq.items[seq.items.length - 1]);
+        }
       } else {
+        const siblingsFlow = newEntryFlow(doc, path);
         doc.setIn(path, toYamlNodeIfCollection(doc, op.value));
+        if (siblingsFlow) flowEntry(doc.getIn(path, true));
       }
       break;
     }
@@ -314,6 +344,29 @@ export function applyEdit(docs: Document[], docIndex: number, op: EditOp): Docum
   }
 
   return [...docs];
+}
+
+/** True when `path` names a NEW entry of a list whose existing entries are all
+ *  flow collections: such an entry is written in the style of its siblings. */
+function newEntryFlow(doc: Document, path: (string | number)[]): boolean {
+  const index = path[path.length - 1];
+  if (typeof index !== "number") return false;
+  const seq = doc.getIn(path.slice(0, -1), true);
+  if (!isSeq(seq) || index < seq.items.length || seq.items.length === 0) return false;
+  return seq.items.every((item) => (isMap(item) || isSeq(item)) && item.flow === true);
+}
+
+/** Draws a collection and everything nested in it in flow style. */
+function flowEntry(node: unknown): void {
+  if (!isMap(node) && !isSeq(node)) return;
+  visit(node, {
+    Map: (_, map) => {
+      map.flow = true;
+    },
+    Seq: (_, seq) => {
+      seq.flow = true;
+    },
+  });
 }
 
 /** `Document.setIn` / `addIn` treat a plain JS object or array as an opaque
@@ -488,6 +541,18 @@ export function addResourceDocument(
 ): Document[] {
   const content: Record<string, unknown> = { kind, metadata: { name }, ...fields };
   return [...docs, newTeloDocument(content)];
+}
+
+/** Inserts a new resource document at `index` of the stream. */
+export function insertResourceDocument(
+  docs: Document[],
+  index: number,
+  kind: string,
+  name: string,
+  fields: Record<string, unknown>,
+): Document[] {
+  const content: Record<string, unknown> = { kind, metadata: { name }, ...fields };
+  return [...docs.slice(0, index), newTeloDocument(content), ...docs.slice(index)];
 }
 
 /**

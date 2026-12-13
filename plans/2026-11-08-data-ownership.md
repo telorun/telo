@@ -1,7 +1,7 @@
 ---
 status: draft
 priority: high
-depends-on: [2026-10-29-per-invocation-scope-configuration.md, 2026-11-08-keyed-routers.md]
+depends-on: [2026-10-29-per-invocation-scope-configuration.md, 2026-11-08-keyed-pools.md]
 packages: [analyzer, kernel, sdk, ide-support, http-server, kv-store, cache, sql, postgres, sqlite, sql-repository, crud, blob, queue, vector-store, record-stream, graph, broadcast, authoring-agent, hub]
 ---
 

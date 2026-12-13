@@ -1,0 +1,100 @@
+kind: Telo.Application
+metadata:
+  name: McpClientRetryCelTest
+  version: 1.0.0
+  description: A retry policy whose `attempts` and `factor` are CEL integers re-attempts a request the gateway refused once.
+imports:
+  Mcp: ../../mcp-server
+  McpClient: ../
+  Http: ../../http-server
+  RateLimit: ../../rate-limit
+  Cache: ../../cache
+  CacheMemory: ../../cache-memory
+  Run: ../../run
+  Assert: ../../assert
+variables:
+  attempts: { env: TELO_TEST_RETRY_ATTEMPTS, type: integer, default: 2 }
+  factor: { env: TELO_TEST_RETRY_FACTOR, type: integer, default: 2 }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [ !ref testRun ]
+---
+kind: Run.Value
+metadata: { name: pingImpl }
+value: { pong: true }
+---
+kind: Mcp.Tools
+metadata: { name: ListedTools }
+entries:
+  - name: ping
+    description: Synthetic ping.
+    argumentsSchema: { type: object, properties: {}, additionalProperties: false }
+    handler: !ref pingImpl
+    inputs: {}
+    result:
+      content:
+        - { type: text, text: pong }
+---
+kind: Mcp.HttpEndpoint
+metadata: { name: mcpRetried }
+serverInfo: { name: telo-test-retried, version: 1.0.0 }
+tools: [ !ref ListedTools ]
+---
+# The first request of a key is the only one the limit allows, so a gateway that
+# refuses exactly the requests this allows fails once and then admits everything.
+kind: CacheMemory.Store
+metadata: { name: mem }
+---
+kind: RateLimit.Guard
+metadata: { name: firstOnly }
+store: !ref mem
+limit: 1
+window: "60s"
+---
+kind: McpClient.HttpClient
+metadata: { name: retrying }
+url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+clientInfo: { name: telo-test, version: 1.0.0 }
+retry:
+  attempts: !cel "variables.attempts"
+  factor: !cel "variables.factor"
+  initialDelay: 10ms
+  jitter: none
+---
+kind: McpClient.ToolsList
+metadata: { name: listRetrying }
+client: !ref retrying
+---
+kind: Telo.Sequence
+metadata: { name: testRun }
+with:
+  - kind: Http.Server
+    metadata: { name: retriedServer }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - path: /mcp
+        mount: !ref mcpRetried
+        guard:
+          invoke:
+            kind: Telo.Sequence
+            steps:
+              - name: take
+                invoke: !ref firstOnly
+                inputs: { key: retried }
+              - name: gateway
+                if: !cel "steps.take.result.allowed"
+                then:
+                  - name: refuse
+                    throw: { code: ERR_GATEWAY_UNAVAILABLE, message: "gateway unavailable" }
+          catches:
+            - when: !cel "error.code == 'ERR_GATEWAY_UNAVAILABLE'"
+              status: 503
+targets: [ !ref retriedServer ]
+steps:
+  - name: listWithRetry
+    inputs: {}
+    invoke: !ref listRetrying
+  - name: verifyRetried
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.listWithRetry.result.tools[0].name"
+      expected: ping

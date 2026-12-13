@@ -1,5 +1,6 @@
 import { localRefName, refSentinelTarget } from "./ref-sentinel-target.js";
-import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import { concretePathBelow, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
+import { scopeOfEvalPath } from "./eval-paths.js";
 import { isRefSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
@@ -159,6 +160,22 @@ export function pathInBody(path: string, prefix: string): boolean {
   return (
     path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`)
   );
+}
+
+/** The part of `path` below the body at `prefix`, which holds it. */
+export function pathBelowBody(path: string, prefix: string): string {
+  if (path === prefix) return "";
+  const below = concretePathBelow(path, prefix);
+  if (below === undefined) throw new Error(`'${path}' is not inside the template body entry at '${prefix}'`);
+  return below;
+}
+
+/** A body's scope (`$.resources[0].x`) as the entry kind's own (`$.x`), or
+ *  undefined for one outside the body. */
+export function scopeBelowBody(scope: string, scopePrefix: string): string | undefined {
+  if (scope === scopePrefix) return "$";
+  const below = concretePathBelow(scope, scopePrefix);
+  return below === undefined ? undefined : scopeOfEvalPath(below);
 }
 
 /** The body a CEL path belongs to, or undefined for a path in the definition's

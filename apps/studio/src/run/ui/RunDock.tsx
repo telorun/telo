@@ -13,11 +13,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "../../components/ui/button";
 import { RUN_DOCK_MIN_HEIGHT, useRun } from "../context";
-import type { RunBlocker, RunRecord } from "../context";
+import type { PreRunWait, RunBlocker, RunRecord } from "../context";
 import type { RunWait, WorkspaceSessionState } from "../workspace-session";
 import { OpenUrlNotices } from "./OpenUrlNotices";
 import { RunOutput } from "./RunOutput";
-import { programEnd } from "../program-end";
+import { endedOutsideProgram, programEnd } from "../program-end";
 import { RunStatusChip } from "./RunStatusChip";
 import { describeTeloAlignment, staleRunVersion, teloAlignment } from "../telo-alignment";
 import { useElapsed } from "./use-elapsed";
@@ -47,6 +47,7 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
     selectedRunForApp,
     liveRunForApp,
     blockerForApp,
+    runWaitFor,
     dockForApp,
     dockHasContent,
     setDockOpen,
@@ -61,6 +62,7 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
   const run = selectedRunForApp(appPath);
   const live = liveRunForApp(appPath);
   const blocker = blockerForApp(appPath);
+  const preRunWait = runWaitFor(appPath);
   const sessionApp = appNameOf(appPath);
   const dock = dockForApp(appPath);
   const liveEnd = live ? programEnd(live) : null;
@@ -147,7 +149,7 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
       >
         <ChevronUp className="size-3" aria-hidden />
         <span className="font-medium">{headline}</span>
-        {run && !blocker && <RunStatusChip status={run.status} ended={programEnd(run)} />}
+        {run && !blocker && <RunStatusChip run={run} />}
         {elapsed && <span className="tabular-nums text-zinc-500">{elapsed}</span>}
         <span className="flex-1" />
         <span className="text-zinc-400 dark:text-zinc-500">Show output</span>
@@ -178,7 +180,7 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
         <span className="whitespace-nowrap text-xs font-medium text-zinc-600 dark:text-zinc-300">
           {headline}
         </span>
-        {run && !blocker && <RunStatusChip status={run.status} ended={programEnd(run)} />}
+        {run && !blocker && <RunStatusChip run={run} />}
         {elapsed && (
           <span className="tabular-nums text-xs text-zinc-500 dark:text-zinc-400">{elapsed}</span>
         )}
@@ -187,13 +189,14 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
             href={inspectUrl}
             target="_blank"
             rel="noreferrer"
-            title="Open inspection UI"
+            data-tooltip="Open inspection UI"
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
           >
             <Bug size={13} aria-hidden />
             Inspect
           </a>
         )}
+        {preRunWait && <WaitLine text={preRunWaitText(preRunWait, editedTelo)} />}
         {wait && session && <RunWaitNote wait={wait} session={session} />}
         {(run?.status.kind === "starting" || run?.status.kind === "queued") && run.progress && (
           <span className="min-w-0 truncate text-xs text-zinc-500 dark:text-zinc-400">
@@ -201,12 +204,12 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
           </span>
         )}
         {session && sessionApp !== null && <AppSetNote session={session} />}
-        {run && <RunGenerations runs={run.runs} lost={run.status.kind === "ended"} />}
+        {run && <RunGenerations runs={run.runs} over={endedOutsideProgram(run)} />}
         {run && <RunTeloVersions run={run} />}
         {run && <StaleRunVersion run={run} editedTelo={editedTelo} />}
         <div className="ml-auto flex min-w-0 items-center gap-2">
           {explainFailure && (
-            <Button size="sm" variant="ghost" onClick={explainFailure} title="Ask the agent to explain this failure">
+            <Button size="sm" variant="ghost" onClick={explainFailure} data-tooltip="Ask the agent to explain this failure">
               <Sparkles size={13} aria-hidden />
               Explain this failure
             </Button>
@@ -216,7 +219,7 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
             variant="ghost"
             size="icon-xs"
             onClick={() => setDockMaximized(appPath, !dock.maximized)}
-            title={dock.maximized ? "Restore" : "Maximize"}
+            data-tooltip={dock.maximized ? "Restore" : "Maximize"}
             aria-label={dock.maximized ? "Restore output" : "Maximize output"}
           >
             {dock.maximized ? <Minimize2 /> : <Maximize2 />}
@@ -225,7 +228,7 @@ export function RunDock({ appPath, appName, editedTelo, onOpenConfig }: RunDockP
             variant="ghost"
             size="icon-xs"
             onClick={() => setDockOpen(appPath, false)}
-            title="Hide output"
+            data-tooltip="Hide output"
             aria-label="Hide output"
           >
             <ChevronDown />
@@ -252,6 +255,14 @@ function blockerHeadline(blocker: RunBlocker): string {
   }
 }
 
+/** Why a Run waits before anything is started. */
+function preRunWaitText(wait: PreRunWait, editedTelo: string | undefined): string {
+  if (wait === "analysis") return "Waiting for the telo engine to analyse this application…";
+  return editedTelo === undefined
+    ? "Waiting for the telo version to resolve…"
+    : "Waiting for the telo engine to analyse the workspace's applications…";
+}
+
 /** Why a Run has not started yet. */
 function RunWaitNote({ wait, session }: { wait: RunWait; session: WorkspaceSessionState }) {
   const text =
@@ -264,8 +275,12 @@ function RunWaitNote({ wait, session }: { wait: RunWait; session: WorkspaceSessi
         : wait === "app-set"
           ? "Not in the session yet: it runs once the session's applications are updated."
           : "Waiting for the application's container…";
+  return <WaitLine text={text} />;
+}
+
+function WaitLine({ text }: { text: string }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400" title={text}>
+    <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400" data-tooltip={text}>
       <Clock size={12} className="shrink-0" aria-hidden />
       <span className="truncate">{text}</span>
     </span>
@@ -280,7 +295,7 @@ function AppSetNote({ session }: { session: WorkspaceSessionState }) {
       <span
         role="alert"
         className="inline-flex min-w-0 items-center gap-1 text-[11px] font-medium text-red-700 dark:text-red-400"
-        title={session.appSet.problem}
+        data-tooltip={session.appSet.problem}
       >
         <TriangleAlert size={12} className="shrink-0" aria-hidden />
         <span className="truncate">The session's applications could not be updated: {session.appSet.problem}</span>
@@ -295,16 +310,17 @@ function AppSetNote({ session }: { session: WorkspaceSessionState }) {
         ? "Application changes pending — applied once the session is up"
         : "Updating the session's applications…";
   return (
-    <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400" title={text}>
+    <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400" data-tooltip={text}>
       <Clock size={12} className="shrink-0" aria-hidden />
       <span className="truncate">{text}</span>
     </span>
   );
 }
 
-/** `lost`: the run ended with its session, so a generation the runner closed as
- *  failed is not the program's failure. */
-function RunGenerations({ runs, lost }: { runs: RunRecord["runs"]; lost: boolean }) {
+/** `over`: a generation the runner closed as failed is then not the program's
+ *  failure, and reads as the record does. */
+function RunGenerations({ runs, over }: { runs: RunRecord["runs"]; over: "ended" | "stopped" | null }) {
+  const lost = over !== null;
   const entries = Object.values(runs);
   if (entries.length === 0) return null;
   return (
@@ -313,7 +329,7 @@ function RunGenerations({ runs, lost }: { runs: RunRecord["runs"]; lost: boolean
         <span
           key={run.app}
           className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-zinc-500 dark:text-zinc-400"
-          title={
+          data-tooltip={
             run.phase === "failed"
               ? run.reason
               : run.phase === "completed"
@@ -344,9 +360,7 @@ function RunGenerations({ runs, lost }: { runs: RunRecord["runs"]; lost: boolean
                 : "running"
               : run.phase === "completed"
                 ? `exit ${run.code}`
-                : lost
-                  ? "ended"
-                  : "failed"}
+                : (over ?? "failed")}
           </span>
         </span>
       ))}
@@ -369,7 +383,7 @@ function RunTeloVersions({ run }: { run: RunRecord }) {
     return (
       <span
         className="whitespace-nowrap text-[11px] text-zinc-500 dark:text-zinc-400"
-        title={`Asked to run on telo ${run.requestedTelo}.`}
+        data-tooltip={`Asked to run on telo ${run.requestedTelo}.`}
       >
         telo {run.requestedTelo}
       </span>
@@ -391,7 +405,7 @@ function RunTeloVersions({ run }: { run: RunRecord }) {
                 ? "font-medium text-amber-700 dark:text-amber-400"
                 : "text-zinc-500 dark:text-zinc-400")
             }
-            title={describeTeloAlignment(alignment)}
+            data-tooltip={describeTeloAlignment(alignment)}
           >
             {mismatch && <TriangleAlert size={12} aria-hidden />}
             {apps.length > 1 && <span>{app}</span>}
@@ -420,7 +434,7 @@ function StaleRunVersion({ run, editedTelo }: { run: RunRecord; editedTelo?: str
     <span
       role="alert"
       className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-amber-700 dark:text-amber-400"
-      title={
+      data-tooltip={
         `This run was started on telo ${stale.running}, and the module is now edited against ` +
         `telo ${stale.edited}. Run again to move it to ${stale.edited}.`
       }
@@ -450,11 +464,11 @@ function WatchControls({ run }: { run: RunRecord }) {
   return (
     <>
       {problem && (
-        <span className="min-w-0 max-w-64 truncate text-[11px] text-red-600 dark:text-red-400" title={problem}>
+        <span className="min-w-0 max-w-64 truncate text-[11px] text-red-600 dark:text-red-400" data-tooltip={problem}>
           {problem}
         </span>
       )}
-      <Button size="sm" variant="ghost" disabled={busy} title="Re-run with no file change" onClick={reload}>
+      <Button size="sm" variant="ghost" disabled={busy} data-tooltip="Re-run with no file change" onClick={reload}>
         <RotateCw size={13} aria-hidden />
         Reload
       </Button>

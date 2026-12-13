@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createCancellationSource, ManualClock, type ResourceContext } from "@telorun/sdk";
+import { createCancellationSource, HOST_CLOCK, ManualClock, type ResourceContext } from "@telorun/sdk";
 import { McpHttpClient } from "../src/http-client-controller.js";
 
 const URL = "http://mcp.example.com/mcp";
 const RETRY = { attempts: 2, initialDelay: 1, jitter: "none" as const };
 
-const ctx = { log: { warn: vi.fn() } } as unknown as ResourceContext;
+const ctx = { log: { warn: vi.fn() }, clock: HOST_CLOCK } as unknown as ResourceContext;
 
 function reset(): never {
   const err = new TypeError("fetch failed");

@@ -44,6 +44,7 @@ import {
   type ExpansionSentinel,
 } from "@telorun/templating";
 import { branchKeys, branchValue } from "./choice-reading.js";
+import { concretePathOf, parseConcretePath } from "@telorun/sdk";
 import {
   Alternatives,
   heldNode,
@@ -998,25 +999,17 @@ function startsWith(keys: Keys, prefix: Keys): boolean {
   return prefix.length <= keys.length && prefix.every((key, i) => keys[i] === key);
 }
 
-/** `["routes", 0, "handler"]` → `routes[0].handler`. A key that is no
- *  identifier is written as `['…']`, so a spliced key holding a dot stays one. */
+/** `["routes", 0, "handler"]` → `routes[0].handler`. A key a bare spelling
+ *  cannot hold is written as `["…"]`, so a key holding a dot stays one. */
 export function pathText(keys: Keys): string {
-  let out = "";
-  for (const key of keys) {
-    if (typeof key === "number") out += `[${key}]`;
-    else out += out.length === 0 ? key : `.${key}`;
-  }
-  return out;
+  return concretePathOf(keys);
 }
 
-/** `a.b[0].c` → `["a", "b", 0, "c"]`; a splice key `...` is the segment
- *  `pathText` writes for it (`a....[0]`). */
+/** `a.b[0].c` → `["a", "b", 0, "c"]` (`sdk/manifest-path/README.md`). A
+ *  path off the grammar is a defect in whatever produced it. */
 export function parseKeys(path: string): Key[] {
-  const keys: Key[] = [];
-  for (const match of path.matchAll(/(\.\.\.)(?=[.[]|$)|([^.[\]]+)|\[(\d+)\]/g)) {
-    if (match[3] !== undefined) keys.push(Number(match[3]));
-    else keys.push(match[1] ?? match[2]!);
-  }
+  const keys = parseConcretePath(path);
+  if (!keys) throw new Error(`'${path}' is not a concrete path`);
   return keys;
 }
 

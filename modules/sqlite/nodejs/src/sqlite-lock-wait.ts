@@ -36,6 +36,7 @@ class LockWaitingConnection implements DatabaseConnection {
       } catch (err) {
         if (!isDatabaseBusy(err) || Date.now() >= deadline) throw err;
       }
+      // Real time: the connection holding the lock decides when it is free, not the kernel's clock.
       await new Promise((resolve) => setTimeout(resolve, delay));
       delay = Math.min(delay * 2, MAX_RETRY_DELAY_MS);
     }

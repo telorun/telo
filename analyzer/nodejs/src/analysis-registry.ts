@@ -31,20 +31,29 @@ import {
 import { type ContractDirection, type DefResolver } from "./extends-resolution.js";
 import { projectionModules, resolveContract, resolveNamedShape } from "./invocation-contract.js";
 import { judgeWithoutShapes } from "./schema-validation.js";
+import { judgeComparison } from "./schema-judge.js";
+import { validationSchemaOf } from "./validation-schema.js";
+import { newDeclarationMembers } from "./write-site.js";
+import { refSentinelTarget } from "./ref-sentinel-target.js";
+import { resolvedReference } from "./resolved-reference.js";
+import { issuesOf, unfinishedOf } from "./schema-comparison.js";
 import type { NamedContractShape } from "./validate-value-schema-location.js";
 import { createResolveCtx, resolveThrowsUnion } from "./resolve-throws-union.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { refSlotOfEntry } from "./reference-reach.js";
 import { type ReachPosition, type ReachSite } from "./reach-sites.js";
 import { canonicalShapeSchema, registeredDefinitionForms, resolveSchemaTypeRefs as resolveSchemaTypeRefsIn } from "./resolve-schema-type-refs.js";
-import { cloneForMutation } from "./normalize-inline-resources.js";
+import { acceptsInline, cloneForMutation } from "./normalize-inline-resources.js";
+import { declarationReferences } from "./call-graph.js";
 import { frozenSchemaCopy, isFrozenSchema } from "./frozen-kind-schema.js";
 import { inheritSchemaPlace, inheritSchemaPlaces } from "./schema-provenance.js";
 import type { AnalysisContext } from "./types.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import type { LoadedGraph } from "./loaded-types.js";
-import { possibleUses, type RefSlot } from "./ref-slot.js";
+import { possibleUses, readRefSlot, type RefSlot } from "./ref-slot.js";
+import { propertySchemas } from "./manifest-navigation.js";
+import { invokeStepBranchOf, readStepSlot } from "./step-slot.js";
 import { producedOutputContract, referenceOutputRefusal } from "./validate-reference-output.js";
 import { celScopeHolderOf } from "./validate-observed-state.js";
 
@@ -88,6 +97,9 @@ export interface AnalysisRegistryScope {
  * Wraps AliasResolver and DefinitionRegistry into a single domain-level interface
  * so callers never touch the raw registries directly.
  */
+/** What a whole-resource schema validation reports, as a write site reads it. */
+type WriteIssues = readonly { path: string; message: string }[];
+
 export class AnalysisRegistry {
   private readonly defs: DefinitionRegistry;
   private readonly aliases: AliasResolver;
@@ -97,6 +109,10 @@ export class AnalysisRegistry {
   /** Each definition's governed eval sites, as the last analysis left the
    *  definition — read on every editor question, so walked once per analysis. */
   private governedSites = new WeakMap<ResourceDefinition, CelEvalSites | null>();
+  /** The schema issues of each resource a module graph's write sites were
+   *  judged with, by validation schema and resource content — kept across
+   *  graph rebuilds, since a rebuild judges mostly unchanged resources. */
+  private writeJudgements = new WeakMap<object, Map<string, { issues: WriteIssues | undefined }>>();
 
   /** Set on a {@link forConfiguration} view: the named shapes it reads. */
   private readonly configuredShapes?: NamedShapeLookup;
@@ -708,8 +724,38 @@ export class AnalysisRegistry {
             capabilities: this.capabilitiesForRefs(kinds),
             uses: [...new Set(entries.flatMap((entry) => possibleUses(refSlotOfEntry(entry))))],
             ...(callsCoReferrers ? { callsCoReferrers } : {}),
+            acceptsInline: entries.some((entry) => acceptsInline(resource.kind, entry)),
           };
         });
+      },
+      // The extraction pass takes a step's declared target unless the holder is
+      // a system kind, whose slots opt in one by one.
+      stepTargetsAcceptInline: (resource) => acceptsInline(resource.kind, {}),
+      stepListSlots: (resource) => {
+        const schema = this.defs.effectiveSchemaOf(
+          this.resolveDefinitionIn(resource.kind, (resource.metadata as { module?: string } | undefined)?.module),
+        ) as Record<string, any> | undefined;
+        if (!schema) return [];
+        return propertySchemas(schema).flatMap(([field, propSchema]) => {
+          const branch = invokeStepBranchOf(propSchema, schema);
+          if (!branch) return [];
+          const slots = propertySchemas(branch).flatMap(([key, slotSchema]) => {
+            const slot = readRefSlot(slotSchema);
+            return slot && slot.kinds.length > 0
+              ? [{ key, refs: slot.kinds, capabilities: this.capabilitiesForRefs(slot.kinds), uses: possibleUses(slot) }]
+              : [];
+          });
+          const nameField = readStepSlot(propSchema)?.name;
+          return [{ field, ...(nameField ? { nameField } : {}), slots }];
+        });
+      },
+      declarationSteps: (declaration) => {
+        const { steps, stepPlaces } = declarationReferences(declaration, this.defs, {
+          aliases: this.aliases,
+          aliasesByModule: this.aliasesByModule,
+          shapes: this.shapeLookup,
+        });
+        return { steps, places: stepPlaces };
       },
       refPositions: (resource) => this.referencePositionsOf(resource),
       refSites: (resource) =>
@@ -720,6 +766,7 @@ export class AnalysisRegistry {
         ),
       definition: (kind, module) => this.resolveDefinitionIn(kind, module),
       effectiveKind: (definition) => this.defs.effectiveKindOf(definition),
+      writeJudge: this.writeJudge,
       celScopeHolder: (resource) =>
         celScopeHolderOf(resource, this.defs, this.aliases, this.aliasesByModule, this.configuredShapes).holder,
       aliasesForModule: (module) => this.aliases.aliasesFor(module),
@@ -756,6 +803,61 @@ export class AnalysisRegistry {
    *  registers its definitions again. */
   dropCompiledValidators(): void {
     this._context().definitions?.dropCompiledValidators();
+    this.writeJudgements = new WeakMap();
+  }
+
+  /** What a write the module graph or a new declaration makes up is judged
+   *  by: a resource's schema issues against its kind, and the registered shapes. */
+  private readonly writeJudge = {
+    issues: (resource: ResourceManifest): WriteIssues | undefined => {
+      const module = (resource.metadata as { module?: string } | undefined)?.module;
+      const schema = this.defs.effectiveSchemaOf(this.resolveDefinitionIn(resource.kind, module));
+      return schema ? this.writeIssues(resource, validationSchemaOf(schema as Record<string, any>)) : undefined;
+    },
+    namedShape: (id: string) => this.defs.schemaForId(id),
+  };
+
+  /**
+   * The members a new declaration of `kind` is written with beside `kind` and
+   * `metadata` (`newDeclarationMembers`), composed from `schema` — the kind's
+   * author-facing schema, its effective one when absent — and judged as a
+   * module-graph write site is. Undefined for a kind with no schema.
+   */
+  newDeclaration(kind: string, schema?: Record<string, any>): Record<string, unknown> | undefined {
+    const authored = schema ?? this.effectiveKind(kind)?.schema;
+    if (!authored) return undefined;
+    return newDeclarationMembers(kind, authored, {
+      namedShape: this.writeJudge.namedShape,
+      issues: (resource) => this.writeJudge.issues(resource as unknown as ResourceManifest),
+    });
+  }
+
+  /** The schema issues validating `resource` against `schema` reports, as a
+   *  declaration's own schema check validates it, or undefined when the
+   *  validation cannot finish; memoized by the schema and the resource's
+   *  content. */
+  private writeIssues(resource: ResourceManifest, schema: Record<string, any>): WriteIssues | undefined {
+    let judged = this.writeJudgements.get(schema);
+    if (!judged) this.writeJudgements.set(schema, (judged = new Map()));
+    const content = JSON.stringify(resource, (member, value: unknown) =>
+      typeof value === "bigint" ? `\u0000bigint:${value}` : value,
+    );
+    const known = judged.get(content);
+    if (known) return known.issues;
+    // CEL leaves by their stand-ins, plain literals decoded, creation defaults filled.
+    const verdict = judgeComparison(
+      {
+        kind: "value",
+        value: withReferencesRead(resource),
+        schema,
+        substitute: { decode: true },
+        defaults: "creation",
+      },
+      this.defs,
+    );
+    const issues = unfinishedOf(verdict) ? undefined : issuesOf(verdict);
+    judged.set(content, { issues });
+    return issues;
   }
 
   /** {@link effectiveKind} for a definition this registry holds. */
@@ -898,7 +1000,9 @@ export class AnalysisRegistry {
       const moduleName = kind.slice(0, dot);
       const typeName = kind.slice(dot + 1);
       for (const alias of this.aliases.aliasesFor(moduleName)) {
-        out.add(`${alias}.${typeName}`);
+        const spelled = `${alias}.${typeName}`;
+        // A kind the import's `exports.kinds` withholds is not offered.
+        if (this.aliases.resolveKind(spelled) === kind) out.add(spelled);
       }
     }
     return Array.from(out);
@@ -938,4 +1042,16 @@ function withFrozenSchema(definition: ResourceDefinition): ResourceDefinition {
   const schema = (definition as { schema?: unknown }).schema;
   if (!schema || typeof schema !== "object" || isFrozenSchema(schema)) return definition;
   return inheritSchemaPlace({ ...definition, schema: frozenSchemaCopy(schema) } as ResourceDefinition, definition);
+}
+
+/** `value` with each `!ref` written in it read as the reference the analysis
+ *  validates in its place. */
+function withReferencesRead(value: unknown): unknown {
+  const target = refSentinelTarget(value);
+  if (target) return resolvedReference("", target.name, target.alias, target.indexes);
+  if (Array.isArray(value)) return value.map(withReferencesRead);
+  if (value === null || typeof value !== "object") return value;
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, member]) => [key, withReferencesRead(member)]));
 }

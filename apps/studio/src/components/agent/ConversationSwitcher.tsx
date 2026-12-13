@@ -209,7 +209,7 @@ export function ConversationSwitcher() {
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-between gap-1 px-1.5" title={heading}>
+          <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-between gap-1 px-1.5" data-tooltip={heading}>
             <span className="truncate text-sm font-medium">{heading}</span>
             <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
           </Button>

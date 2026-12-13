@@ -34,6 +34,7 @@ import {
   type ValueTypeMemberArgument,
   type ValueTypeParameter,
 } from "@telorun/sdk";
+import { appendConcreteKey } from "@telorun/sdk";
 import { re2Pattern } from "@telorun/cel";
 import { distance } from "./levenshtein.js";
 import { isInSchemaRegion } from "./schema-region.js";
@@ -377,7 +378,7 @@ function walk(
     walk(
       child,
       manifest,
-      path ? `${path}.${key}` : key,
+      appendConcreteKey(path, key),
       [...segments, key],
       seen,
       issues,

@@ -12,7 +12,7 @@ import type { ViewProps } from "../types";
 import { RegionErrorBoundary } from "../../RegionErrorBoundary";
 import { Button } from "../../ui/button";
 import { ModuleGraphView } from "./module-graph-view/ModuleGraphView";
-import { TemplateCanvas } from "./module-graph-view/TemplateCanvas";
+import { extractFromDetailPanel, TemplateCanvas } from "./module-graph-view/TemplateCanvas";
 import { ConfigurationPicker } from "./ConfigurationPicker";
 import { ModuleBar } from "./ModuleBar";
 import { PreviewNotice } from "./PreviewNotice";
@@ -65,6 +65,7 @@ export function TopologyView({
   onExtractInline,
   onInlineReference,
   onRequestAddImport,
+  onFindModule,
   onRenameField,
   onRemoveImport,
   onUpgradeImport,
@@ -148,6 +149,24 @@ export function TopologyView({
     moduleGraph?.kinds.find((kind) => kind.id === template.kindId)?.own === true &&
     (!template.module || isEditableModule(template.module));
 
+  // The panel's extract on a declaration inside a template body writes the
+  // body, as the template canvas does; any other selection writes a document.
+  const extractFromPanel = useCallback<ViewProps["onExtractInline"]>(
+    (host, pointer, name) => {
+      const kind = moduleGraph?.kinds.find((k) => k.template && k.own && k.name === host.name);
+      const target = template?.name === host.name ? template : kind ? templateGraphFor(kind.id) : null;
+      const editable = !readOnly && !!kind && (!target?.module || isEditableModule(target.module));
+      if (
+        target &&
+        extractFromDetailPanel(target, editable, viewData, host, pointer, name, onUpdateResource)
+      ) {
+        return;
+      }
+      onExtractInline(host, pointer, name);
+    },
+    [moduleGraph, template, templateGraphFor, readOnly, isEditableModule, viewData, onUpdateResource, onExtractInline],
+  );
+
   const hostViewportFor = topology.viewportFor;
   const hostViewportChange = topology.onViewportChange;
   const viewportFor = useCallback(
@@ -187,10 +206,12 @@ export function TopologyView({
           // Neither is offered where nothing may be written.
           onCreateResource: readOnly ? undefined : onCreateResource,
           onRequestAddImport: readOnly ? undefined : onRequestAddImport,
+          onFindModule: readOnly ? undefined : onFindModule,
           onMoveField,
           onRelocateField,
           onRemoveField,
           onExtractInline,
+          onInlineReference,
           onBackgroundClick: onClearSelection,
           onOpenTemplate: openTemplate,
         }
@@ -200,7 +221,7 @@ export function TopologyView({
     <div className="relative flex h-full min-w-0 flex-1 overflow-hidden">
       {/* Module chrome, not canvas content: what a module DECLARES is true
           whichever resource is selected. The module root is not a box, so its
-          boot sequence and `logging:` are reached here too. */}
+          `logging:` is reached here too. */}
       <ModuleBar
         viewData={viewData}
         root={moduleRootResource(viewData.manifest)}
@@ -217,11 +238,7 @@ export function TopologyView({
         onUpdateResource={onUpdateResource}
         onCreateResourceOfKind={onCreateResourceOfKind}
         onSelect={onSelect}
-        moduleGraph={moduleGraph}
         structuredModel={structuredModel}
-        onMoveField={onMoveField}
-        onRemoveField={onRemoveField}
-        onSelectResource={onSelectResource}
       />
       {/* `min-w-0` so an oversized canvas clips rather than pushing the row
           wider; the floor that keeps the content from being squeezed to nothing
@@ -234,7 +251,8 @@ export function TopologyView({
             onPick={onPickConfiguration}
           />
         ) : null}
-        <div className="relative flex min-h-0 flex-1">
+        {/* Keyed by module: another module's canvas opens at its own viewport. */}
+        <div key={viewData.manifest.filePath} className="relative flex min-h-0 flex-1">
           <RegionErrorBoundary region="graph" resetKey={openKind}>
           {canvasProps && viewModelStatus.state !== "ready" ? (
             <StructuredModelNotice
@@ -265,7 +283,7 @@ export function TopologyView({
               </div>
             )
           ) : canvasProps ? (
-            <ModuleGraphView {...canvasProps} />
+            <ModuleGraphView {...canvasProps} drawsModuleRoot />
           ) : (
             <div
               className="flex h-full flex-1 items-center justify-center bg-zinc-50 dark:bg-zinc-900"
@@ -292,9 +310,12 @@ export function TopologyView({
         canvasResource={null}
         viewData={viewData}
         registry={structuredModel}
+        structuredModel={structuredModel}
+        moduleGraph={moduleGraph}
+        moduleSchema={structuredModel?.moduleRootSchema()}
         readOnly={readOnly}
         onSourceEdit={onSourceEdit}
-        onExtractInline={onExtractInline}
+        onExtractInline={extractFromPanel}
         onInlineReference={onInlineReference}
         onUpdateResource={onUpdateResource}
         onSelectResource={onSelectResource}

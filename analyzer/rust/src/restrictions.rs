@@ -10,6 +10,7 @@
 use std::cmp::Ordering;
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::module_version_order::{compare_module_versions, parse_module_version};
 use crate::requires_block::{object_keys, read_requirement_map, RequirementPlace, RequiresBlock, RequiresIssue};
@@ -83,7 +84,7 @@ fn read_entry(item: &Value, index: usize, declaring: Option<&str>) -> (Option<Re
     for key in object_keys(entry) {
         if !ENTRY_KEYS.contains(&key) {
             issues.push(issue(
-                format!("{path}.{key}"),
+                append_concrete_key(&path, key),
                 format!("'{path}.{key}' is not a restriction key; an entry holds {}.", entry_keys_text()),
             ));
         }

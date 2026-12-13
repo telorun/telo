@@ -1,0 +1,21 @@
+# A step's `timeout:` is evaluated at creation, where no call's `inputs` exist.
+kind: Telo.Application
+metadata: { name: StepFieldTimeoutInputs }
+targets:
+  - name: call
+    invoke: !ref job
+    inputs: { bound: 100ms }
+---
+kind: Telo.Sequence
+metadata: { name: job }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, properties: { bound: { x-telo-type: Telo.Duration } }, required: [bound] }
+steps:
+  - name: first
+    invoke: !ref echo
+    timeout: !cel "inputs.bound"
+---
+kind: Telo.Value
+metadata: { name: echo }
+value: 1

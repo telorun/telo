@@ -2,6 +2,7 @@ import react from "@vitejs/plugin-react";
 import path from "path";
 import { defineConfig } from "vite";
 import { bundledEnginePlugin } from "./vite-bundled-engine";
+import { checkoutFilesPlugin } from "./vite-checkout-files";
 
 export default defineConfig({
   plugins: [
@@ -11,6 +12,7 @@ export default defineConfig({
       },
     }),
     bundledEnginePlugin(),
+    checkoutFilesPlugin(path.resolve(__dirname, "../..")),
   ],
   resolve: {
     alias: {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ModuleViewData, ParsedResource } from "../../model";
 import { PickCanvas } from "./pick-canvas";
 import type { TopologyViewProps } from "./topology/topology-view";
+import { getAllByTooltip } from "../../test-support/tooltip-queries";
 
 // The list is dragged with a pointer, which jsdom lays nothing out for: the
 // body's own handlers are reached as it is handed them.
@@ -72,7 +73,7 @@ function ui(
   );
 }
 
-type PickCanvasHandler = (kind: string, name: string, fields: Record<string, unknown>) => void;
+type PickCanvasHandler = TopologyViewProps["onUpdateResource"];
 
 const server = (fields: Record<string, unknown>, name = "server") =>
   ({ kind: "Acme.Server", name, fields }) as ParsedResource;
@@ -130,7 +131,7 @@ describe("a resource with an entry list in the detail panel", () => {
   it("does not bring back an entry removed before the host has re-derived the resource", () => {
     const remove = vi.fn();
     const update = canvas({ mounts: [{ path: "/a" }, { path: "/b" }] }, vi.fn(), remove);
-    fireEvent.click(screen.getAllByTitle("Remove this entry")[0]);
+    fireEvent.click(getAllByTooltip(document.body, "Remove this entry")[0]);
     expect(remove).toHaveBeenCalledWith({ kind: "Acme.Server", name: "server" }, "/mounts/0");
 
     typeListen(":8080");
@@ -202,5 +203,14 @@ describe("a resource with an entry list in the detail panel", () => {
       listen: ":8080",
       mounts: [{ path: "/b", mounts: [{ path: "/a" }] }],
     });
+  });
+});
+
+describe("a write the body makes with a placement", () => {
+  it("reaches the host with the placement it was given", () => {
+    const update = canvas({});
+    const place = { pointer: "/resources/2", toIndex: 1 };
+    act(() => body.props?.onUpdateResource("Acme.Server", "server", { listen: ":1" }, place));
+    expect(update).toHaveBeenLastCalledWith("Acme.Server", "server", { listen: ":1" }, place);
   });
 });

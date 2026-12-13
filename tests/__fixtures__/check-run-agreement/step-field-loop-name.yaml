@@ -1,0 +1,13 @@
+# A step name inside a loop's body is a literal, though the body binds `item`.
+kind: Telo.Application
+metadata: { name: StepFieldLoopName }
+imports: { Run: ../../../modules/run }
+targets:
+  - !ref each
+---
+kind: Run.Iteration
+metadata: { name: each }
+collection: !cel "[1, 2]"
+steps:
+  - name: !cel "'each' + string(item)"
+    value: !cel "item"

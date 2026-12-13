@@ -107,4 +107,19 @@ describe("a session reached with the signed-in identity", () => {
     expect(sent(2).proof).toMatchObject({ nonce: "n-1" });
     expect(tokens.issued).toBe(1);
   });
+
+  it("retries every concurrent request whose first proof carried no nonce, each judged by its own proof", async () => {
+    const nonceRequired = () =>
+      new Response(JSON.stringify({ code: "use_dpop_nonce" }), {
+        status: 401,
+        headers: { "www-authenticate": 'DPoP error="use_dpop_nonce"', "dpop-nonce": "n-1" },
+      });
+    const ok = () => new Response(null, { status: 202 });
+    const { session, sent } = await setUp(120_000, nonceRequired(), nonceRequired(), ok(), ok());
+    await Promise.all([session.reload("api"), session.suspend()]);
+    expect(sent(0).proof).not.toHaveProperty("nonce");
+    expect(sent(1).proof).not.toHaveProperty("nonce");
+    expect(sent(2).proof).toMatchObject({ nonce: "n-1" });
+    expect(sent(3).proof).toMatchObject({ nonce: "n-1" });
+  });
 });

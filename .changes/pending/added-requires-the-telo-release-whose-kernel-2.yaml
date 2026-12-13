@@ -1,0 +1,10 @@
+units:
+  modules/assert: Added
+  modules/durable-local: Added
+  modules/postgres: Added
+  modules/record-stream-sql: Added
+  modules/tesseract: Added
+  modules/test: Added
+body: Requires the telo release whose kernel-clock waits keep an application running; an
+  older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending
+  mid-wait.

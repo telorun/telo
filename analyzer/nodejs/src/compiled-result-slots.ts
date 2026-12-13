@@ -1,3 +1,4 @@
+import { concretePathOf } from "@telorun/sdk";
 import {
   collectProperties,
   fittingUnionBranches,
@@ -136,7 +137,5 @@ function holdsExpression(value: unknown, isExpression: (node: unknown) => boolea
 
 /** `tracing.sinks[0].when` — how a message names a path. */
 export function formatSlotPath(segments: readonly (string | number)[]): string {
-  return segments
-    .map((s, i) => (typeof s === "number" ? `[${s}]` : i === 0 ? s : `.${s}`))
-    .join("");
+  return concretePathOf(segments);
 }

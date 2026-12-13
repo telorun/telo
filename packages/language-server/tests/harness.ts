@@ -103,6 +103,8 @@ export class HarnessHost {
   /** Protocol messages that did not validate against the closed schema, and
    *  `file:` URIs the engine sent in a non-canonical spelling. */
   readonly violations: string[] = [];
+  /** Paths whose `telo/read` the host refuses, with the error message. */
+  readonly readFailures = new Map<string, string>();
 
   private nextId = 1;
   private readonly pending = new Map<number | string, (m: Message) => void>();
@@ -257,6 +259,8 @@ export class HarnessHost {
         }
         let path = pathOf(params.uri);
         if (existsSync(path) && statSync(path).isDirectory()) path = join(path, "telo.yaml");
+        const failure = this.readFailures.get(path);
+        if (failure !== undefined) throw new Error(failure);
         if (!existsSync(path)) return null;
         return { uri: uri(path), text: readFileSync(path, "utf8") };
       }

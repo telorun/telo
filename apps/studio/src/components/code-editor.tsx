@@ -3,6 +3,7 @@ import type { languages } from "monaco-editor";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useMonacoTheme } from "../theme/color-mode";
+import { defineTeloThemes, teloThemeName } from "./views/source/monaco-theme";
 import { useOwnedEditorText } from "./use-owned-editor-text";
 
 interface CodeEditorProps {
@@ -69,7 +70,7 @@ export function CodeEditor({
   useEffect(() => {
     onBlurRef.current = onBlur;
   }, [onBlur]);
-  const monacoTheme = useMonacoTheme();
+  const monacoTheme = teloThemeName(useMonacoTheme());
   const owned = useOwnedEditorText(value, onValueChange);
 
   type Editor = Parameters<OnMount>[0];
@@ -80,6 +81,8 @@ export function CodeEditor({
 
   const handleMount: OnMount = (editor, monaco) => {
     editor.onDidBlurEditorWidget(() => onBlurRef.current?.());
+    // A field's line break is `\n` wherever the browser runs; a projected document keeps its own.
+    if (!path) editor.getModel()?.setEOL(monaco.editor.EndOfLineSequence.LF);
     owned.attach(editor);
     setHandles({ editor, monaco });
     onReadyRef.current?.(editor, monaco);
@@ -105,6 +108,7 @@ export function CodeEditor({
       <Editor
         height={height}
         theme={monacoTheme}
+        beforeMount={defineTeloThemes}
         {...(path ? { path, keepCurrentModel: true } : {})}
         defaultValue={value}
         onChange={owned.onChange}
@@ -112,6 +116,7 @@ export function CodeEditor({
         options={{
           minimap: { enabled: false },
           fontSize: 12,
+          "semanticHighlighting.enabled": true,
           wordWrap: "off",
           scrollBeyondLastLine: false,
           automaticLayout: true,

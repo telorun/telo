@@ -161,10 +161,11 @@ export class DeployClient {
     const body =
       request.body === undefined ? undefined : isBinary ? (request.body as unknown as BodyInit) : JSON.stringify(request.body);
     for (let attempt = 0; ; attempt++) {
-      let response = await this.attempt(method, url, request, body, extra, isBinary);
-      if (await this.credentials.retry?.(response)) {
+      const first = await this.attempt(method, url, request, body, extra, isBinary);
+      let response = first.response;
+      if (await this.credentials.retry?.(response, first.sent)) {
         await response.body?.cancel();
-        response = await this.attempt(method, url, request, body, extra, isBinary);
+        response = (await this.attempt(method, url, request, body, extra, isBinary)).response;
       }
       if (response.ok || tolerate.includes(response.status)) return response;
       if (attempt === 0 && RETRIED_STATUSES.has(response.status) && !request.signal?.aborted) {
@@ -186,22 +187,24 @@ export class DeployClient {
     body: BodyInit | undefined,
     extra: Record<string, string>,
     isBinary: boolean,
-  ): Promise<Response> {
+  ): Promise<{ response: Response; sent: Record<string, string> }> {
+    const sent = await this.credentials.headers({ method, url });
     const headers: Record<string, string> = {
       accept: "application/json",
       ...(body !== undefined && !isBinary ? { "content-type": "application/json" } : {}),
       ...(request.ifMatch !== undefined ? { "if-match": request.ifMatch } : {}),
       ...(request.idempotencyKey !== undefined ? { "idempotency-key": request.idempotencyKey } : {}),
       ...extra,
-      ...(await this.credentials.headers({ method, url })),
+      ...sent,
     };
-    return this.fetchImpl(url, {
+    const response = await this.fetchImpl(url, {
       method,
       headers,
       redirect: "error",
       ...(body !== undefined ? { body } : {}),
       ...(request.signal ? { signal: request.signal } : {}),
     });
+    return { response, sent };
   }
 }
 

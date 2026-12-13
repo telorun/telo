@@ -1,8 +1,9 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import { isRecord } from "../../lib/utils";
 import { getCelEvalMode, type CelEvalMode } from "./cel-utils";
 import { buildMemberDefaultValue } from "./default-value";
 import { FieldControl, fieldKindLabel, ownsLabel } from "./field-control";
-import { controlIdOf, useFieldIdPrefix } from "./field-naming";
+import { childControlIdOf, useFieldIdPrefix } from "./field-naming";
 import { orderedFields } from "./field-order";
 import { resolveField, SchemaScopeContext, useSchemaScope } from "./schema-scope";
 import type { RefResolver } from "./ref-candidates";
@@ -95,7 +96,7 @@ export function ArrayObjectField({
         const scope = { ...listScope, holder: entryValue };
         return (
           <div
-            key={`${fieldPath}.${index}`}
+            key={`${fieldPath}[${index}]`}
             className="rounded border border-zinc-200 p-2 dark:border-zinc-700"
           >
             <div className="mb-2 flex items-center justify-between">
@@ -103,7 +104,7 @@ export function ArrayObjectField({
                 Item {index + 1}
                 {/* Which ITEM, before the fields inside it — a list of ten rows
                     is otherwise a search for the one that is wrong. */}
-                <SeverityDot diagnostics={fieldDiagnostics} fieldPath={`${address}.${index}`} />
+                <SeverityDot diagnostics={fieldDiagnostics} fieldPath={`${address}[${index}]`} />
               </span>
               <button
                 type="button"
@@ -135,10 +136,10 @@ export function ArrayObjectField({
                   const itemOwnsLabel = ownsLabel(itemProp, getCelEvalMode(itemProp, rootCelEval));
 
                   return (
-                    <div key={`${fieldPath}.${index}.${itemName}`} className="flex flex-col gap-1">
+                    <div key={appendConcreteKey(`${fieldPath}[${index}]`, itemName)} className="flex flex-col gap-1">
                       {!itemOwnsLabel && (
                         <label
-                          htmlFor={controlIdOf(idPrefix, `${fieldPath}.${index}.${itemName}`)}
+                          htmlFor={childControlIdOf(idPrefix, `${fieldPath}[${index}]`, itemName)}
                           className="text-xs font-medium text-zinc-600 dark:text-zinc-400"
                         >
                           {itemLabel}
@@ -150,13 +151,13 @@ export function ArrayObjectField({
                           ) : null}
                           <SeverityDot
                             diagnostics={fieldDiagnostics}
-                            fieldPath={`${address}.${index}.${itemName}`}
+                            fieldPath={appendConcreteKey(`${address}[${index}]`, itemName)}
                           />
                         </label>
                       )}
                       <FieldControl
                         rootFieldName={rootFieldName}
-                        fieldPath={`${fieldPath}.${index}.${itemName}`}
+                        fieldPath={appendConcreteKey(`${fieldPath}[${index}]`, itemName)}
                         prop={writtenItemProp}
                         value={itemValue}
                         onValueChange={(next) => {
@@ -174,7 +175,7 @@ export function ArrayObjectField({
                         onMoveDeclaration={onMoveDeclaration}
                         celTarget={celTarget}
                         fieldDiagnostics={fieldDiagnostics}
-                        addressPath={`${address}.${index}.${itemName}`}
+                        addressPath={appendConcreteKey(`${address}[${index}]`, itemName)}
                         typeKinds={typeKinds}
                         registry={registry}
                         label={itemLabel}

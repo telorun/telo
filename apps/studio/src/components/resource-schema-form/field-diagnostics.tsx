@@ -1,3 +1,6 @@
+import { parseConcretePath as parseKeys } from "@telorun/sdk";
+import { pointerToKeys } from "../../lib/concrete-path";
+import { parseConcretePath } from "../../lib/concrete-path";
 import type { DiagnosticSeverity, NormalizedDiagnostic } from "@telorun/ide-support";
 import { Sparkles } from "lucide-react";
 import { fixDiagnosticPrompt, useAgentCompose } from "../../agent";
@@ -33,7 +36,7 @@ export interface FieldDiagnostic {
  * field could claim it, which is why the YAML pane showed one the form did not.
  */
 export function toSegments(path: string): string[] {
-  return path.split(/[./[\]]/).filter((s) => s.length > 0);
+  return parseConcretePath(path).map(String);
 }
 
 /** The diagnostics of a located list that fall under `pointer`, positioned
@@ -43,12 +46,14 @@ export function fieldDiagnosticsUnder(
   located: readonly { diagnostic: NormalizedDiagnostic; filePath?: string }[],
   pointer: string,
 ): FieldDiagnostic[] {
-  const scope = toSegments(pointer);
+  const scope = pointerToKeys(pointer).map(String);
   const out: FieldDiagnostic[] = [];
   for (const { diagnostic, filePath } of located) {
     const path = (diagnostic.data as { path?: string } | undefined)?.path;
     if (!path) continue;
-    const segments = toSegments(path);
+    // A place no concrete path spells (`controllers[0]?architecture`) names no field.
+    const segments = parseKeys(path)?.map(String);
+    if (!segments) continue;
     if (!startsWith(segments, scope)) continue;
     out.push({ segments: segments.slice(scope.length), diagnostic, filePath });
   }

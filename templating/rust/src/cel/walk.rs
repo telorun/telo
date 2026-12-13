@@ -1,8 +1,9 @@
 //! Walks a manifest value for its tagged scalars — `walk.ts`.
 //!
-//! Emits each tagged scalar with its dotted path (e.g. `routes[0].handler.body`) and the
-//! engine that owns it — including engines that produce no diagnostics (`literal`), so routing
-//! through the registry stays generic and a new engine needs no change here. A plain string is
+//! Emits each tagged scalar with its concrete path (`routes[0].handler.body`,
+//! `tokens["font.body"]`) and the engine that owns it — including engines that produce no
+//! diagnostics (`literal`), so routing through the registry stays generic and a new engine
+//! needs no change here. A plain string is
 //! never a value's expression, and a precompiled object (`__compiled`) is skipped so it is not
 //! re-walked.
 //!
@@ -11,6 +12,7 @@
 //! live instance's cyclic graph, has no twin: a `serde_json::Value` holds no instance.
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::sentinel::tagged_sentinel_parts;
 
@@ -32,8 +34,7 @@ pub fn walk_cel_expressions(value: &Value, path: &str, callback: &mut dyn FnMut(
             Value::Object(members) if !is_compiled(members) => {
                 let entries: Vec<_> = members.iter().collect();
                 for (key, member) in entries.into_iter().rev() {
-                    let at = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
-                    work.push((member, at));
+                    work.push((member, append_concrete_key(&path, key)));
                 }
             }
             _ => {}

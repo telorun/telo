@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata:
+  name: UnsupportedBootStepFields
+  version: 1.0.0
+  description: |
+    A boot entry re-attempted and bounded as a step is. This kernel runs no step
+    grammar, so the load must fail naming each field rather than run the entry
+    once, unbounded.
+imports:
+  Console: ../../../../../modules/console
+targets:
+  - invoke: !ref Console.writeLine
+    inputs: { output: "Hello from Telo!" }
+    retry: { attempts: 2 }
+  - invoke: !ref Console.writeLine
+    inputs: { output: "Hello again" }
+    timeout: 5s

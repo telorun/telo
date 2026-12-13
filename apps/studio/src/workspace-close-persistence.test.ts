@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { INITIAL_STATE } from "./editor-state";
 import type { Workspace } from "./model";
-import { forgetWorkspaceRoot, loadPersistedState, saveState } from "./storage";
+import { forgetWorkspaceRoot, loadClosedWorkspaceView, loadPersistedState, saveState } from "./storage";
 import { LOCAL_PREFIXES } from "./storage-keys";
 
 /** A closed workspace stays closed across a reload. Two things pull the other
@@ -43,5 +43,33 @@ describe("closing a workspace", () => {
     saveState(open);
     saveState(INITIAL_STATE);
     expect(loadPersistedState()?.rootDir).toBe("/workspace");
+  });
+});
+
+describe("the tabs of a closed workspace", () => {
+  const tabs = [
+    { type: "module", path: "/workspace/cli/telo.yaml" },
+    { type: "module", path: "/workspace/todos/telo.yaml" },
+    { type: "module", path: "/workspace/lib/telo.yaml" },
+  ] as const;
+  const withTabs = { ...open, openTabs: [...tabs], activeTabId: tabs[1].path, activeModulePath: tabs[1].path };
+
+  it("come back, in order with the same one active, when that workspace is opened again", () => {
+    saveState(withTabs);
+    forgetWorkspaceRoot();
+    saveState(INITIAL_STATE);
+
+    expect(loadClosedWorkspaceView("/workspace")).toMatchObject({
+      openTabs: tabs,
+      activeTabId: tabs[1].path,
+      activeModulePath: tabs[1].path,
+    });
+  });
+
+  it("are not offered to another workspace", () => {
+    saveState(withTabs);
+    forgetWorkspaceRoot();
+
+    expect(loadClosedWorkspaceView("/elsewhere")).toBeNull();
   });
 });

@@ -17,6 +17,7 @@ use std::collections::{BTreeSet, HashSet, VecDeque};
 
 use serde_json::{Map, Value};
 use telo_templating::tagged_sentinel_parts;
+use telorun_sdk_core::manifest_path::{append_concrete_key, parse_concrete_path, ConcretePathKey};
 use telorun_sdk_core::value_type::{host_contains_of, host_media_head_length};
 
 use crate::builtins::builtin_entries;
@@ -149,11 +150,7 @@ pub fn collect_local_module_file_diagnostics<'s>(
 }
 
 /// One step from a value to a member of it.
-#[derive(Clone, Debug)]
-enum Segment {
-    Key(String),
-    Index(usize),
-}
+type Segment = ConcretePathKey;
 
 /// One file claim of a tagged value, where it is written.
 struct Found {
@@ -388,7 +385,7 @@ fn collect_claims(file: &LoadedFile) -> Vec<Found> {
         }
         if kind == Some(IMPORT) {
             for (at, value) in import_input_values(manifest) {
-                let segments = at.split('.').map(|key| Segment::Key(key.to_string())).collect();
+                let segments = parse_concrete_path(&at).expect("an import input's path is a concrete path");
                 walk_sentinels(value, &at, segments, &mut collect);
             }
             continue;
@@ -401,7 +398,7 @@ fn collect_claims(file: &LoadedFile) -> Vec<Found> {
     found
 }
 
-/// Every tagged value beneath `value`, depth first in written order, with its dotted path and
+/// Every tagged value beneath `value`, depth first in written order, with its concrete path and
 /// the steps reaching it. A compiled expression is opaque.
 fn walk_sentinels(
     value: &Value,
@@ -427,8 +424,7 @@ fn walk_sentinels(
                 for (key, member) in members.iter().rev() {
                     let mut steps = segments.clone();
                     steps.push(Segment::Key(key.clone()));
-                    let at = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
-                    work.push((member, at, steps));
+                    work.push((member, append_concrete_key(&path, key), steps));
                 }
             }
             _ => {}

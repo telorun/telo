@@ -498,3 +498,38 @@ fn the_apps_run_while_the_agent_s_runtime_cannot_be_had_here_and_the_agent_once_
         bench.fronts.stop(SESSION).await.unwrap();
     });
 }
+
+#[test]
+fn a_resume_taken_before_its_suspend_is_never_seen_running_at_its_generation_with_the_front_before() {
+    local(async {
+        let bench = Bench::new().await;
+        let agent = bench.agent().await;
+        let created = now_minus(60);
+        bench.take(&agent, vec![bench.item(1, &created, None, 0)]).await;
+        let view = until(&agent, "running", |view| view.state == SessionState::Running).await;
+        let (before, generation) = (view.front.unwrap().instance, view.generation);
+        assert_eq!(generation, 1);
+        // Its suspend and, at once, its resume: another lifetime.
+        let mut suspended = bench.item(2, &created, None, 0);
+        suspended["suspended"] = json!(true);
+        bench.take(&agent, vec![suspended]).await;
+        bench.take(&agent, vec![bench.item(3, &now_minus(0), None, 0)]).await;
+        let began = Instant::now();
+        loop {
+            let view = agent.view(SESSION).unwrap();
+            let front = view.front.as_ref().map(|front| front.instance.clone());
+            if view.generation == 3 && view.state == SessionState::Running {
+                assert_ne!(front.as_deref(), Some(before.as_str()), "{view:?}");
+                break;
+            }
+            // The front before is let go of once its events are answered.
+            if let (Some(instance), Some(last)) = (front, view.events.last()) {
+                agent.answered(SESSION, &instance, last.seq);
+            }
+            assert!(began.elapsed() < WITHIN, "running again: {view:?}");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert_eq!(*bench.fronts.starts.borrow(), 2);
+        bench.fronts.stop(SESSION).await.unwrap();
+    });
+}

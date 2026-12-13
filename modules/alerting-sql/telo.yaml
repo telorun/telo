@@ -11,7 +11,7 @@ metadata:
     deliveries in a named queue table. Every change and the handlers it
     announces share one transaction, and any number of replicas lease groups
     and claim deliveries without flushing or sending twice.
-requires: { telo: ">=0.133.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Before this release a kernel does not key a zone on a store to the store's connection, so an event handler's statements run outside the change's transaction."

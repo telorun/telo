@@ -5031,6 +5031,15 @@ to `telo.run/next/`: a module's bytes must not depend on which release publishes
   / `UNTAGGED_INTERPOLATION`). Text that is literally `${{` is `!literal`.
   Only `!interpolate` produces a string, so never use it at an integer,
   boolean or host-path field — use `!cel` there.
+- STEP FIELDS: evaluated PER CALL are `if`, `elseif[].if`, `while`, `switch`,
+  `value`, `throw`, `when`, `inputs` and `retry.retryAfter`. Evaluated ONCE AT
+  START (variables and secrets only, never `inputs` / `steps`) are an invoke
+  step's `timeout` and the retry policy's `attempts`, `initialDelay`, `factor`,
+  `maxDelay`, `jitter`, `nonRetryable`, wherever a retry policy sits
+  (`timeout: !cel "variables.stepTimeout"`). `name`, `invoke` / `ref` and the
+  keys of `cases` are LITERALS: a tag there is `CEL_IN_NON_EVAL_FIELD`, as is
+  one on a plain field of a `Telo.Application` / `Telo.Library` document
+  (`metadata.description: !interpolate …`).
 - A PREDICATE is a boolean expression: a step's `when:`, `if:`,
   `elseif[].if` and `while:`, a boot target's `when:`, and a sink entry's
   `when:`. Nothing is read by truthiness — a string `"false"` is not false —

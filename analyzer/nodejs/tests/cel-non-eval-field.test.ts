@@ -49,6 +49,17 @@ describe("CEL in a non-eval field", () => {
     expect((diagnostics[0].data as { path?: string }).path).toBe("field");
   });
 
+  it("flags an !interpolate in an Application's metadata, which nothing evaluates", () => {
+    const app = {
+      kind: "Telo.Application",
+      metadata: { name: "App", description: makeTaggedSentinel("interpolate", "v ${{ 1 }}") },
+    } as unknown as ResourceManifest;
+    const diagnostics = new StaticAnalyzer()
+      .analyze(withSyntheticPositions([app]))
+      .filter((d) => d.code === "CEL_IN_NON_EVAL_FIELD");
+    expect(diagnostics.map((d) => (d.data as { path?: string }).path)).toEqual(["metadata.description"]);
+  });
+
   it("does not flag a field annotated x-telo-context", () => {
     const def = makeKind("Test.Thing", {
       type: "integer",

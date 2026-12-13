@@ -277,7 +277,7 @@ export function AgentPanel({ className }: { className?: string }) {
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize the agent panel"
-        title="Drag to resize — double-click to reset"
+        data-tooltip="Drag to resize — double-click to reset"
       />
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         {agent.features.conversations ? (
@@ -292,14 +292,14 @@ export function AgentPanel({ className }: { className?: string }) {
           size="icon-xs"
           onClick={startOver}
           disabled={agent.locked || !agent.conversationId}
-          title="New conversation"
+          data-tooltip="New conversation" aria-label="New conversation"
         >
           <SquarePen className="size-4" />
         </Button>
-        <Button variant="ghost" size="icon-xs" onClick={() => setShowSettings((s) => !s)} title="Agent settings">
+        <Button variant="ghost" size="icon-xs" onClick={() => setShowSettings((s) => !s)} data-tooltip="Agent settings" aria-label="Agent settings">
           <ChevronDown className={cn("size-4 transition-transform", showSettings && "rotate-180")} />
         </Button>
-        <Button variant="ghost" size="icon-xs" onClick={agent.togglePanel} title="Close panel">
+        <Button variant="ghost" size="icon-xs" onClick={agent.togglePanel} data-tooltip="Close panel" aria-label="Close panel">
           <X className="size-4" />
         </Button>
       </header>
@@ -497,7 +497,7 @@ export function AgentPanel({ className }: { className?: string }) {
                   size="icon-sm"
                   onClick={() => filePicker.current?.click()}
                   disabled={!canAttach}
-                  title={
+                  data-tooltip={
                     attachmentLimits
                       ? `Attach files — up to ${attachmentLimits.maxPerMessage} per message, ${formatBytes(attachmentLimits.maxBytes)} each. Files can also be dropped on the panel or pasted.`
                       : agent.identity?.state === "known"
@@ -513,7 +513,7 @@ export function AgentPanel({ className }: { className?: string }) {
             {agent.locked && (
               <span
                 className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground"
-                title="Editing is paused while the agent works."
+                data-tooltip="Editing is paused while the agent works."
               >
                 <Loader size={12} className="shrink-0" />
                 <span className="truncate">
@@ -533,7 +533,7 @@ export function AgentPanel({ className }: { className?: string }) {
                 size="icon-sm"
                 onClick={agent.stop}
                 disabled={agent.status === "stopping"}
-                title="Stop (Esc)"
+                data-tooltip="Stop (Esc)"
                 aria-label="Stop"
                 className="ml-auto rounded-full"
               >
@@ -546,7 +546,7 @@ export function AgentPanel({ className }: { className?: string }) {
               className={agent.locked ? "rounded-full" : "ml-auto rounded-full"}
               onClick={agent.submitComposer}
               disabled={!hasMessage(agent.composer) || hold !== null || !canCompose}
-              title={
+              data-tooltip={
                 hold === "uploading"
                   ? "Waiting for the files to upload"
                   : hold === "failed"

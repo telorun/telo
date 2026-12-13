@@ -3,6 +3,7 @@ import {
   isCancellationError,
   isRetryable,
   retryAfterMs,
+  retryAttempts,
   retryBackoffMs,
   toPlainJson,
   type InvokeStepRetry,
@@ -145,7 +146,7 @@ export class McpHttpClient {
     }
     const token = invokeCtx?.cancellation;
     if (token?.isCancelled) throw cancelledError(this.describe(inputs), token);
-    const attempts = this.manifest.retry?.attempts ?? 0;
+    const attempts = retryAttempts(this.manifest.retry);
     for (let resend = 0; ; resend++) {
       try {
         return await this.invokeOnce(inputs, token);
@@ -191,14 +192,15 @@ export class McpHttpClient {
     );
     await new Promise<void>((resolve, reject) => {
       if (token?.isCancelled) return reject(cancelledError(this.describe(inputs), token));
+      let disarm = () => {};
       const unsubscribe = token?.onCancelled(() => {
-        clearTimeout(timer);
+        disarm();
         reject(cancelledError(this.describe(inputs), token));
       });
-      const timer = setTimeout(() => {
+      disarm = this.ctx.clock.schedule(delay, () => {
         unsubscribe?.();
         resolve();
-      }, delay);
+      });
     });
   }
 

@@ -13,6 +13,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { joinConcretePath } from "@telorun/sdk";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import type { CelEnvironment, CelNode } from "@telorun/cel";
 import { CEL_ENGINE, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
@@ -440,7 +441,7 @@ export class CatchLadder {
           ownPath: arrayPath,
           scopeResolver: this.scopeResolverOf(anchor),
           handler: isScope ? undefined : siblingData[catchesFor],
-          ...(isScope ? {} : { handlerPath: parentPath ? `${parentPath}.${catchesFor}` : catchesFor }),
+          ...(isScope ? {} : { handlerPath: joinConcretePath(parentPath, catchesFor) }),
           isScope,
           raises,
         };

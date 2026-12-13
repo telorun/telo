@@ -1,8 +1,10 @@
+import { concretePathBelow } from "@telorun/sdk";
 import {
   parseToAst,
   readRefSlot,
   refSlotAnnotation,
   type AstDocument,
+  type AstMap,
   type CelSegment,
   type RefSlot,
 } from "@telorun/analyzer";
@@ -25,6 +27,8 @@ export type CompletionCtx =
        *  existing scalar (e.g. `Sql.Co|nnection` + `Sql.Connection` → no
        *  suffix left behind). */
       replaceRange: ReplaceRange;
+      /** The map the `kind:` is written in. */
+      container?: AstMap;
     }
   | { type: "capability" }
   | {
@@ -315,7 +319,10 @@ export function fieldSchemaAt(
 /** `concretePath` relative to the resource map at `resourceConcrete`. */
 function relativeConcretePath(concretePath: string, resourceConcrete: string): string {
   if (!resourceConcrete) return concretePath;
-  return concretePath.slice(resourceConcrete.length).replace(/^\./, "");
+  if (concretePath === resourceConcrete) return "";
+  const below = concretePathBelow(concretePath, resourceConcrete);
+  if (below === undefined) throw new Error(`'${concretePath}' is not inside '${resourceConcrete}'`);
+  return below;
 }
 
 /** Merge multiple peeled schema branches into one node for completion purposes.
@@ -452,8 +459,9 @@ export function detectContext(
     const prefix = resolved.prefix ?? "";
 
     if (key === "kind") {
-      if (parentPath.length === 0) return { type: "kind", replaceRange };
-      if (docKind) return { type: "kind", docKind, yamlPath: parentPath, replaceRange };
+      const container = resolved.container ? { container: resolved.container } : {};
+      if (parentPath.length === 0) return { type: "kind", replaceRange, ...container };
+      if (docKind) return { type: "kind", docKind, yamlPath: parentPath, replaceRange, ...container };
       return undefined;
     }
 

@@ -18,7 +18,7 @@ export function register(): void {}
  * one tries again, since until a pass succeeds expired points only cost space.
  */
 class Sweeper implements ResourceInstance {
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private disarm: (() => void) | undefined;
   private pass: Promise<void> | undefined;
   /** The in-flight pass's cancellation, cancelled when the loop stops. */
   private passSource: CancellationSource | undefined;
@@ -46,8 +46,8 @@ class Sweeper implements ResourceInstance {
           result: undefined,
           inverse: async () => {
             this.stopped = true;
-            if (this.timer) clearTimeout(this.timer);
-            this.timer = undefined;
+            this.disarm?.();
+            this.disarm = undefined;
             this.passSource?.cancel(`${this.describe} stopped`);
             await this.pass;
           },
@@ -61,8 +61,9 @@ class Sweeper implements ResourceInstance {
 
   private schedule(delayMs: number): void {
     if (this.stopped) return;
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
+    // Pending work: the Service runs for this loop, so its next pass keeps the process up.
+    this.disarm = this.ctx.clock.schedule(delayMs, () => {
+      this.disarm = undefined;
       const source = this.ctx.createCancellationSource();
       this.passSource = source;
       this.pass = this.sweep(this.ctx.rootContext({ cancellation: source })).finally(() => {
@@ -71,7 +72,7 @@ class Sweeper implements ResourceInstance {
         this.pass = undefined;
         this.schedule(this.store.maintenanceIntervalMs());
       });
-    }, delayMs);
+    });
   }
 
   /** Each purge is announced inside the transaction removing it, so a handler's

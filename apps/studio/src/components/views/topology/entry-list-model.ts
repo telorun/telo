@@ -1,4 +1,4 @@
-import { entryListsOf, isRefSlot } from "@telorun/analyzer";
+import { entryListsOf, isRefSlot, isStepSlot } from "@telorun/analyzer";
 import { inlineResourceKind } from "../../resource-schema-form/ref-candidates";
 import { isRecord } from "../../../lib/utils";
 import { refTargetName } from "./ref-target-name";
@@ -94,6 +94,9 @@ export interface EntryRow {
 export function entryListOf(kindSchema: Record<string, unknown>): EntryList | null {
   const declared = entryListsOf(kindSchema)[0];
   if (!declared || !isRecord(declared.items)) return null;
+  // A step body is read by its own grammar, never as a list of entries.
+  const properties = kindSchema.properties;
+  if (isRecord(properties) && isStepSlot(properties[declared.field])) return null;
   const handler = declared.handlers[0] ?? refSlotField(declared.items);
   if (!handler) return null;
   return { name: declared.field, itemSchema: declared.items, handler, matchers: declared.matchers };
@@ -103,7 +106,7 @@ export function entryListOf(kindSchema: Record<string, unknown>): EntryList | nu
  * The item property a kind declaring no `handler` role dispatches through.
  *
  * The DECLARED role wins; a ref slot is the fallback. Two spellings, one answer
- * — the `x-telo-step-context` precedent: a kind that names its own handler is
+ * — a kind that names its own handler is
  * describing its own manifest, while the fallback is what keeps an artifact
  * published before the role was written on it readable. The fallback takes the
  * first ref slot, which is arbitrary but stable; a kind with two is exactly the

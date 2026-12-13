@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sessionUnavailableReason } from "../ui/SessionStatusChip";
+import { sessionRetryable, sessionUnavailableReason } from "../ui/SessionStatusChip";
 import type { WorkspaceSessionState } from "../workspace-session";
 
 function session(patch: Partial<WorkspaceSessionState>): WorkspaceSessionState {
@@ -21,5 +21,17 @@ describe("why a workspace's session cannot run an application", () => {
   it("is null while the session can run", () => {
     expect(sessionUnavailableReason(session({ status: { kind: "running" } }))).toBeNull();
     expect(sessionUnavailableReason(session({ status: { kind: "suspended" } }))).toBeNull();
+  });
+});
+
+describe("when trying the session again is offered", () => {
+  it("is not offered while signed out, where Sign In is the remedy", () => {
+    expect(sessionRetryable(session({ phase: "signed-out", problem: null }))).toBe(false);
+  });
+
+  it("is offered for a failed session and a failed status, not for a healthy one", () => {
+    expect(sessionRetryable(session({ phase: "failed", problem: "runner unreachable" }))).toBe(true);
+    expect(sessionRetryable(session({ status: { kind: "failed", message: "x" } }))).toBe(true);
+    expect(sessionRetryable(session({ status: { kind: "running" } }))).toBe(false);
   });
 });

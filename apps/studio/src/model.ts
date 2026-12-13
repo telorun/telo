@@ -31,6 +31,9 @@ export interface AvailableKind {
   topology?: string;
   /** Self-contained: a shape another module declares is in its `$defs`. */
   schema: Record<string, unknown>;
+  /** What a new declaration of the kind is written with beside `kind` and
+   *  `metadata`, as the module's engine answers it; absent: nothing. */
+  newDeclaration?: Record<string, unknown>;
   /** Effective category labels — the kind's own, else its module's. */
   categories: string[];
   /** The kind doc's `metadata.description`, when it has one. */
@@ -56,6 +59,8 @@ interface BaseParsedManifest {
      *  its module's. The hub derives match slugs from these; nothing in the
      *  editor does, since it only ever compares labels within one workspace. */
     categories?: string[];
+    /** Every other key the module wrote (`title`, `homepage`, …). */
+    [key: string]: unknown;
   };
   imports: ParsedImport[];
   resources: ParsedResource[];
@@ -74,6 +79,9 @@ interface BaseParsedManifest {
    *  the module declares by name without writing a resource document. Read so a
    *  reference picker can offer those names; never written back from here. */
   needs?: Record<string, unknown>;
+  /** Every top-level field of the module doc but `kind`, `metadata` and `imports`,
+   *  as written — what the module root's generic fields are read and edited from. */
+  documentFields?: Record<string, unknown>;
   resourceInputs?: Record<string, unknown>;
   /** A Library's public surface: the kinds importers may reference and the
    *  ready-made instances they may `!ref`. Read from the module doc so the
@@ -395,4 +403,10 @@ export interface Selection {
    *  default. An edge's `inputs` selection sets `"runtime"` so every input field
    *  offers a CEL-expression toggle. */
   celEval?: "compile" | "runtime" | "accessor" | "delegated";
+  /** The kind the detail header's chip names when it is not the resource's own:
+   *  a boot step's arguments name the called kind, `null` when it is unresolved. */
+  calledKind?: string | null;
+  /** Opens in the detail panel's YAML pane: the schema holds nothing a form
+   *  could draw controls for. */
+  yaml?: true;
 }

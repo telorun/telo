@@ -114,6 +114,23 @@ describe("eval paths below maps, lists and a recursive $ref", () => {
     expect(concreteEvalPaths(value, "fields.a")).toEqual([["fields", "a"]]);
   });
 
+  it("spells a property name the bare form cannot hold quoted, covering only its own key", () => {
+    const quoted = {
+      type: "object",
+      properties: {
+        "*": { "x-telo-eval": "runtime" },
+        "font.body": { "x-telo-eval": "compile" },
+        tokens: { type: "object", additionalProperties: { type: "object", properties: { when: { "x-telo-eval": "runtime" } } } },
+      },
+    };
+    const paths = buildEvalPaths(quoted);
+    expect(paths).toEqual({ compile: ['["font.body"]'], runtime: ['["*"]', "tokens.*.when"] });
+    expect(["other", '["*"]', "font.body"].map((target) => evalPathCovers('["*"]', target))).toEqual([false, true, false]);
+    expect(["font.body", '["font.body"]'].map((target) => evalPathCovers('["font.body"]', target))).toEqual([false, true]);
+    expect(evalPathCovers("tokens.*.when", 'tokens["a.b"].when')).toBe(true);
+    expect(concreteEvalPaths({ "font.body": 1, font: { body: 2 } }, '["font.body"]')).toEqual([["font.body"]]);
+  });
+
   it("walks only plain containers, and only under the pattern's literal prefix", () => {
     class Instance {
       selector = "not configuration";

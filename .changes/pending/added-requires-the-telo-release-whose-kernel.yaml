@@ -1,0 +1,22 @@
+units:
+  modules/timer: Added
+  modules/scheduler: Added
+  modules/rendezvous: Added
+  modules/watch: Added
+  modules/queue: Added
+  modules/queue-sql: Added
+  modules/record-stream: Added
+  modules/alerting: Added
+  modules/alert-rules: Added
+  modules/metrics-sql: Added
+  modules/http-client: Added
+  modules/oauth-client: Added
+  modules/mcp-client: Added
+  modules/channel: Added
+  modules/console: Added
+  modules/crawl: Added
+  modules/container: Added
+  modules/desktop: Added
+body: Requires the telo release whose kernel-clock waits keep an application running; an
+  older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME instead of ending
+  mid-wait.

@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { scopeResolverForModule, type AliasResolver } from "./alias-resolver.js";
@@ -571,7 +572,7 @@ export function forEachRetriedDispatch(
         return;
       }
       for (const key of ["try", "catch", "finally", "then", "else", "do", "default"]) {
-        if (Array.isArray(step[key])) walk(step[key], invokeField, `${at}.${key}`, origin);
+        if (Array.isArray(step[key])) walk(step[key], invokeField, appendConcreteKey(at, key), origin);
       }
       if (Array.isArray(step.elseif)) {
         step.elseif.forEach((branch: any, b: number) => {

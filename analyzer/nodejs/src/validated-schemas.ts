@@ -8,6 +8,7 @@
  *
  * Browser-safe.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { instanceDeclaresSignature, isCallableKind } from "./callable-signature.js";
 import type { DefResolver } from "./extends-resolution.js";
@@ -97,7 +98,7 @@ export function moduleInputSchemaDocuments(moduleDoc: ResourceManifest): SchemaD
     const entries = (moduleDoc as unknown as Record<string, unknown>)[block];
     if (!isObject(entries)) continue;
     for (const [name, entry] of Object.entries(entries)) {
-      if (isObject(entry)) out.push({ path: `${block}.${name}`, schema: residualEntrySchema(entry) });
+      if (isObject(entry)) out.push({ path: appendConcreteKey(block, name), schema: residualEntrySchema(entry) });
     }
   }
   return out;

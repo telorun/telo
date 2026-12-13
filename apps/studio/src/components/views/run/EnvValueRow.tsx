@@ -76,7 +76,7 @@ export function EnvValueRow(props: EnvValueRowProps) {
         <span className="text-[10px] text-zinc-500">{props.label}</span>
         <span className="flex-1" />
         {source !== undefined ? (
-          <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400" title="The file this value comes from">
+          <span className="font-mono text-[10px] text-zinc-500 dark:text-zinc-400" data-tooltip="The file this value comes from">
             {source}
           </span>
         ) : (

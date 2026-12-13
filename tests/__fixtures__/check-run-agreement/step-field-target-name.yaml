@@ -1,0 +1,15 @@
+# A `Telo.Target` entry's name is a literal, as an Application boot entry's is.
+kind: Telo.Application
+metadata: { name: StepFieldTargetName }
+targets:
+  - !ref stack
+---
+kind: Telo.Target
+metadata: { name: stack }
+targets:
+  - name: !cel "'boot'"
+    invoke: !ref echo
+---
+kind: Telo.Value
+metadata: { name: echo }
+value: 1

@@ -303,7 +303,7 @@ class Visit implements ResourceInstance<VisitInputs, VisitResult> {
     const name = frontier.settings().name ?? getRefIdentity(frontier)?.name;
     if (!name) throw new RuntimeError("ERR_REF_UNRESOLVED", `${this.label}: the frontier has no name.`);
     this.bound = {
-      state: new CrawlState(store, `crawl/${name}`),
+      state: new CrawlState(store, `crawl/${name}`, ctx.clock),
       request: resolveInvocableDispatcher(resource.request, ctx, describe("request")),
       robots: resolveInvocableDispatcher(resource.robots, ctx, describe("robots")),
       sitemap: resolveInvocableDispatcher(resource.sitemap, ctx, describe("sitemap")),

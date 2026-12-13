@@ -136,7 +136,7 @@ export function buildKernelGlobalsIndex(
     ),
   );
   const openResources = { type: "object", additionalProperties: true };
-  const byModule = new Map<string, Record<string, any>>();
+  const byModule = new WeakMap<object, Map<string, Record<string, any>>>();
 
   // A scope run's `resources` holds the module's readings plus that run's own
   // members — never an enclosing scope's, which only `!ref` reaches.
@@ -211,11 +211,15 @@ export function buildKernelGlobalsIndex(
         return site ? withScope(site) : entrySchema;
       }
       const instance = importPathOf(m);
+      // Keyed by the stamp too: a re-exported copy carries its declaring
+      // library's stamp under the re-exporter's module name.
+      let byStamp = byModule.get(stamped);
+      if (!byStamp) byModule.set(stamped, (byStamp = new Map()));
       const key = instance ? `${meta?.module ?? ""}\0${instance.join("/")}` : (meta?.module ?? "");
-      const cached = byModule.get(key);
+      const cached = byStamp.get(key);
       if (cached) return cached;
       const schema = globalsSchema(blocksOf(stamped, narrowing?.(meta?.module, instance)), openResources);
-      byModule.set(key, schema);
+      byStamp.set(key, schema);
       return schema;
     }
   };
@@ -341,8 +345,8 @@ interface GlobalsBlocks {
 
 function globalsBlocks(doc: ModuleGlobals | Record<string, any> | undefined): GlobalsBlocks {
   return {
-    variables: buildSchemaMapSchema(moduleInputBlock(doc, "variables") as Record<string, any> | undefined),
-    secrets: buildSchemaMapSchema(moduleInputBlock(doc, "secrets") as Record<string, any> | undefined),
+    variables: buildSchemaMapSchema(moduleInputBlock(doc, "variables") as Record<string, any> | undefined, doc !== undefined),
+    secrets: buildSchemaMapSchema(moduleInputBlock(doc, "secrets") as Record<string, any> | undefined, doc !== undefined),
     ports: buildPortsSchema(doc),
     module: buildModuleSchema(doc),
   };
@@ -635,16 +639,19 @@ function buildPortsSchema(doc: unknown): Record<string, any> {
  *  on top of an otherwise-standard JSON Schema property schema; those keys are
  *  stripped via `residualEntrySchemaMap` so CEL sees the coerced shape, not
  *  the env-binding wrapper. Library entries are pure JSON Schema property
- *  schemas and pass through the same call unchanged. Falls back to an open map
- *  when the module declares no variables/secrets. */
+ *  schemas and pass through the same call unchanged. An absent block
+ *  is closed and empty when a module document exists, open without one. */
 function buildSchemaMapSchema(
   schemaMap: Record<string, any> | null | undefined,
+  declared: boolean,
 ): Record<string, any> {
   const props = residualEntrySchemaMap(schemaMap);
   // An entry declaring `default: null` may be absent: CEL reads it as nullable.
   for (const name of Object.keys(props)) props[name] = inputValueSchema(schemaMap![name]);
   if (Object.keys(props).length === 0) {
-    return { type: "object", additionalProperties: true };
+    return declared
+      ? { type: "object", properties: {}, additionalProperties: false }
+      : { type: "object", additionalProperties: true };
   }
   return withEntryDocuments(
     liftFragmentDefs({

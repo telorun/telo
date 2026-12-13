@@ -1,3 +1,4 @@
+import { appendConcreteKey } from "@telorun/sdk";
 import {
   buildLineOffsets,
   offsetToPosition,
@@ -59,8 +60,7 @@ export interface ResolvedCursor {
    *  region and a step's identity are all resolved per item — so it is what a
    *  CEL site is looked up by. */
   concretePath?: string;
-  /** Value slot: the same address as keys and indices as written, so a map key
-   *  holding a dot stays one key (`concretePath` cannot tell it from two). */
+  /** Value slot: the same address as keys and indices as written. */
   concreteKeys?: (string | number)[];
   /** Set when the cursor sits inside a CEL body (closed or open). The CEL
    *  segment plus the cursor's document offset — what completion and hover
@@ -188,7 +188,7 @@ type Descent =
 
 /** Append one key segment to a concrete path (`routes[0]` + `handler`). */
 function joinKey(concrete: string, key: string): string {
-  return concrete ? `${concrete}.${key}` : key;
+  return appendConcreteKey(concrete, key);
 }
 
 function descend(

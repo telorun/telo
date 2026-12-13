@@ -26,6 +26,7 @@ import {
   parkRun,
 } from "./durable-suspension.js";
 import type { OpenZoneAttributes } from "./zone-attribute.js";
+import { integerInput } from "./bigint-json.js";
 import { isCelDuration } from "./cel-value-identity.js";
 import { durationMs, tryParseDurationMs } from "./duration.js";
 import { fileStepResult, stepLabel } from "./emitted-step.js";
@@ -56,11 +57,11 @@ import { getRefIdentity, type ResourceInstance } from "./resource-instance.js";
  */
 export interface InvokeStepRetry {
   /** Re-attempts after the first try. 0 (or absent) disables retrying. */
-  attempts?: number;
+  attempts?: number | bigint;
   /** Wait before the first re-attempt: a duration, or integer milliseconds. */
   initialDelay?: unknown;
   /** Multiplier applied to the delay after each re-attempt. */
-  factor?: number;
+  factor?: number | bigint;
   /** Ceiling on the delay between re-attempts: a duration, or integer milliseconds. */
   maxDelay?: unknown;
   /** `full` picks each delay uniformly from [0, delay], decorrelating a fleet
@@ -428,7 +429,7 @@ function instanceBehind(
  *   - **Cancellation.** The invocation has been asked to stop; re-issuing it
  *     ignores that.
  *   - **A contract violation**, and a **resolution failure** — the target does not
- *     exist, or cannot be invoked. {@link isAmbientContractErrorCode} names the
+ *     exist, cannot be invoked, or is no reference. {@link isAmbientContractErrorCode} names the
  *     first set; {@link UNRETRYABLE_CODES} adds the second. Both are the KERNEL's
  *     verdict on the shape of the call rather than on the work, so they are a
  *     property of the manifest and every re-attempt fails identically — a budget
@@ -458,7 +459,7 @@ async function withStepRetry<T>(
   dispatch: (ctx: InvokeContext | undefined) => Promise<T>,
 ): Promise<T> {
   const policy = step.retry;
-  const attempts = policy?.attempts ?? 0;
+  const attempts = retryAttempts(policy);
   if (!policy || attempts <= 0) return dispatch(invokeCtx);
 
   const jitter = policy.jitter ?? "full";
@@ -543,8 +544,30 @@ async function withStepRetry<T>(
  */
 export function retryBackoffMs(policy: InvokeStepRetry, resend: number): number {
   const initial = policyDelayMs(policy.initialDelay, "initialDelay") ?? parseDuration(policy.delay) ?? 250;
-  const factor = policy.factor ?? 2;
-  return Math.min(retryMaxDelayMs(policy), initial * Math.pow(factor, resend));
+  return Math.min(retryMaxDelayMs(policy), initial * Math.pow(retryFactor(policy), resend));
+}
+
+/** The policy's re-attempt count: an expression evaluated at creation yields a
+ *  CEL integer (a bigint), a literal a number. Anything else is refused. */
+export function retryAttempts(policy: Pick<InvokeStepRetry, "attempts"> | undefined): number {
+  const value = policy?.attempts;
+  if (value === undefined) return 0;
+  const attempts = integerInput(value);
+  if (attempts === undefined || attempts < 0) {
+    throw new RuntimeError("ERR_INVALID_VALUE", "retry.attempts must be a non-negative integer.");
+  }
+  return attempts;
+}
+
+/** The policy's backoff multiplier: a number, or a CEL integer or double. */
+export function retryFactor(policy: Pick<InvokeStepRetry, "factor">): number {
+  const value = policy.factor;
+  if (value === undefined) return 2;
+  const factor = Number(value);
+  if (!Number.isFinite(factor) || factor < 1) {
+    throw new RuntimeError("ERR_INVALID_VALUE", "retry.factor must be a number of at least 1.");
+  }
+  return factor;
 }
 
 /** The policy's ceiling on any one wait, in milliseconds. */
@@ -632,7 +655,7 @@ function describeProduced(value: unknown): string {
 /** Kernel verdicts on the CALL rather than on the work, beyond the ambient
  *  contract set. A dispatch that cannot resolve its target is a manifest defect;
  *  re-issuing it re-resolves the same name against the same registry. */
-const UNRETRYABLE_CODES = new Set(["ERR_RESOURCE_NOT_FOUND", "ERR_RESOURCE_NOT_INVOKABLE"]);
+const UNRETRYABLE_CODES = new Set(["ERR_RESOURCE_NOT_FOUND", "ERR_RESOURCE_NOT_INVOKABLE", "ERR_REF_UNRESOLVED"]);
 
 /**
  * Whether re-issuing the call that failed with `err` is capable of a different
@@ -859,11 +882,14 @@ async function dispatch(
   } else {
     const ref = referenceIn(raw);
     if (!ref) {
-      // An object without the marker is an inline declaration, which the step
-      // engine registers and replaces with a reference before any dispatch.
+      // An inline declaration reaches here only where nothing extracts one.
+      const kind = (raw as { kind?: unknown } | null)?.kind;
       throw new RuntimeError(
         "ERR_REF_UNRESOLVED",
-        "A step's 'invoke' must be a `!ref` to an executable resource or an inline declaration of one.",
+        typeof kind === "string"
+          ? `A step's 'invoke' holds an inline declaration of ${kind}, which is not accepted here — ` +
+              "declare it as its own resource and reference it with `!ref <name>`."
+          : "A step's 'invoke' must be a `!ref` to an executable resource.",
       );
     }
     if (ref.alias && ref.alias !== "Self") {

@@ -16,6 +16,7 @@
  * Browser-safe: no Node built-ins.
  */
 
+import { appendConcreteKey } from "@telorun/sdk";
 import { emittedStepIdentity } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { manifestFragmentOf } from "./manifest-schemas.js";
@@ -183,7 +184,7 @@ export function stepGuardsAt(
     } else if ((key === "try" || key === "catch" || key === "finally") && "try" in step) {
       guard(step.when, true, `${stepAt}.when`, [step.try, step.catch, step.finally]);
       next = step[key];
-      nextAt = `${stepAt}.${key}`;
+      nextAt = appendConcreteKey(stepAt, key);
     } else {
       break;
     }

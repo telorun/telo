@@ -46,7 +46,7 @@ describe("FileExplorer new folder", () => {
     const user = userEvent.setup();
     const { onCreateFolder } = renderExplorer();
 
-    await user.click(screen.getByTitle("New folder"));
+    await user.click(screen.getByRole("button", { name: "New folder" }));
     const input = screen.getByPlaceholderText("folder-name");
     expect(input).toHaveFocus();
 

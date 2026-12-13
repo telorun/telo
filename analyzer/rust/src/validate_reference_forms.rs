@@ -17,6 +17,7 @@
 //! with no reference-form finding beside it.
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use telo_templating::is_tagged_sentinel;
 
@@ -114,7 +115,7 @@ pub fn find_invalid_reference_forms(
                 continue;
             }
             if let Some(child_schema) = properties.get(key).or(additional) {
-                let at = Place { path: key.clone(), pointer: format!("/{}", escape_pointer(key)) };
+                let at = Place { path: append_concrete_key("", key), pointer: format!("/{}", escape_pointer(key)) };
                 let walk = Walk { kind_declares_name };
                 walk.visit(child, child_schema, schema, &at, &mut found, 0);
             }
@@ -185,8 +186,7 @@ impl Place {
     }
 
     fn key(&self, key: &str) -> Place {
-        let path = if self.path.is_empty() { key.to_string() } else { format!("{}.{key}", self.path) };
-        Place { path, pointer: format!("{}/{}", self.pointer, escape_pointer(key)) }
+        Place { path: append_concrete_key(&self.path, key), pointer: format!("{}/{}", self.pointer, escape_pointer(key)) }
     }
 }
 

@@ -1,0 +1,164 @@
+[
+  {
+    "name": "root key",
+    "keys": [
+      "port"
+    ],
+    "path": "port"
+  },
+  {
+    "name": "nested keys",
+    "keys": [
+      "routes",
+      0,
+      "request",
+      "schema"
+    ],
+    "path": "routes[0].request.schema"
+  },
+  {
+    "name": "index at root",
+    "keys": [
+      2,
+      "a"
+    ],
+    "path": "[2].a"
+  },
+  {
+    "name": "nested indices",
+    "keys": [
+      "a",
+      0,
+      1
+    ],
+    "path": "a[0][1]"
+  },
+  {
+    "name": "empty",
+    "keys": [],
+    "path": ""
+  },
+  {
+    "name": "dotted key",
+    "keys": [
+      "tokens",
+      "font.body"
+    ],
+    "path": "tokens[\"font.body\"]"
+  },
+  {
+    "name": "dotted key at root",
+    "keys": [
+      "font.body"
+    ],
+    "path": "[\"font.body\"]"
+  },
+  {
+    "name": "key after quoted key",
+    "keys": [
+      "font.body",
+      "size"
+    ],
+    "path": "[\"font.body\"].size"
+  },
+  {
+    "name": "bracket key",
+    "keys": [
+      "a",
+      "b[0]"
+    ],
+    "path": "a[\"b[0]\"]"
+  },
+  {
+    "name": "quote in key",
+    "keys": [
+      "a",
+      "say \"hi\""
+    ],
+    "path": "a[\"say \\\"hi\\\"\"]"
+  },
+  {
+    "name": "star key",
+    "keys": [
+      "a",
+      "*"
+    ],
+    "path": "a[\"*\"]"
+  },
+  {
+    "name": "parenthesis key",
+    "keys": [
+      "f(x)"
+    ],
+    "path": "[\"f(x)\"]"
+  },
+  {
+    "name": "pipe key",
+    "keys": [
+      "a|b"
+    ],
+    "path": "[\"a|b\"]"
+  },
+  {
+    "name": "empty key",
+    "keys": [
+      "a",
+      ""
+    ],
+    "path": "a[\"\"]"
+  },
+  {
+    "name": "braces key",
+    "keys": [
+      "m",
+      "{}"
+    ],
+    "path": "m[\"{}\"]"
+  },
+  {
+    "name": "braces inside key stay bare",
+    "keys": [
+      "m",
+      "{x}"
+    ],
+    "path": "m.{x}"
+  },
+  {
+    "name": "splice key",
+    "keys": [
+      "resources",
+      "...",
+      "kind"
+    ],
+    "path": "resources.....kind"
+  },
+  {
+    "name": "spaces and unicode stay bare",
+    "keys": [
+      "a b",
+      "ünï"
+    ],
+    "path": "a b.ünï"
+  },
+  {
+    "name": "backslash key",
+    "keys": [
+      "a\\b"
+    ],
+    "path": "a\\b"
+  },
+  {
+    "name": "control character in quoted key",
+    "keys": [
+      "a.\n"
+    ],
+    "path": "[\"a.\\n\"]"
+  },
+  {
+    "name": "digits key",
+    "keys": [
+      "0"
+    ],
+    "path": "0"
+  }
+]

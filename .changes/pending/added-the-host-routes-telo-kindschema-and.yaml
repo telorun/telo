@@ -1,0 +1,10 @@
+units:
+  packages/language-host: Added
+body: >-
+  The host routes telo/kindSchema and names engine versions for a picker.
+
+  - describeEngineVersion(version) is exported: the words a picker shows for an engine
+  identity, "X (local)" for an unreleased build, before any version mark is read.
+
+  - The router routes telo/kindSchema to an owner's engine advertising
+  experimental.telo.kindSchema and answers supportsKindSchema(owner).

@@ -32,7 +32,7 @@ import {
   valueSchemaHostOf,
   type ResolvedContract,
 } from "./invocation-contract.js";
-import { assignConcretePath, navigateConcretePath } from "./manifest-path.js";
+import { assignConcretePath, navigateConcretePath } from "@telorun/sdk";
 import { visitManifest } from "./manifest-visitor.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { enclosingProperty, fedMembers, siteRefEntry, type FedMember, type ReachSite } from "./reach-sites.js";

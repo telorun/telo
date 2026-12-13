@@ -10,6 +10,7 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 use telorun_cel_value::{es_number, CelValue};
+use telorun_sdk_core::manifest_path::append_concrete_key;
 use telorun_sdk_core::value_type::{value_types, X_TELO_TYPE};
 
 use crate::ajv_runtime::SchemaError;
@@ -27,13 +28,13 @@ pub const LISTED_ENUM_VALUES: usize = 20;
 /// The most nearest values one refusal names.
 const SUGGESTED_ENUM_VALUES: usize = 5;
 
-/// A schema validation issue with a dotted-path pointer to the offending field.
+/// A schema validation issue with a concrete-path pointer to the offending field.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SchemaIssue {
     pub message: String,
-    /// Dotted path to the field (`config.handler`); empty means the root.
+    /// Concrete path to the field (`config.handler`, `tokens["font.body"]`); empty means the root.
     pub path: String,
-    /// The same place as a JSON Pointer, lossless where the dotted path is not.
+    /// The same place as a JSON Pointer.
     pub pointer: Option<String>,
     /// The keyword that produced it.
     pub keyword: Option<String>,
@@ -212,26 +213,20 @@ fn describe_actual(error: &SchemaError) -> String {
     format!(" (got {kind})")
 }
 
-/// `ajvErrorToPath`: an instance path as the dotted path a position index keys on, a
+/// `ajvErrorToPath`: an instance path as the concrete path a position index keys on, a
 /// `required` finding's missing property appended.
 pub fn error_path(error: &SchemaError) -> String {
     let mut result = String::new();
     for part in error.instance_path.split('/').filter(|p| !p.is_empty()) {
-        if part.bytes().all(|b| b.is_ascii_digit()) {
-            result.push_str(&format!("[{part}]"));
-        } else if result.is_empty() {
-            result.push_str(&unescape_segment(part));
+        result = if part.bytes().all(|b| b.is_ascii_digit()) {
+            format!("{result}[{part}]")
         } else {
-            result.push_str(&format!(".{}", unescape_segment(part)));
-        }
+            append_concrete_key(&result, &unescape_segment(part))
+        };
     }
     if error.keyword == "required" {
         if let Some(missing) = missing_property(error) {
-            if result.is_empty() {
-                result = missing;
-            } else {
-                result.push_str(&format!(".{missing}"));
-            }
+            result = append_concrete_key(&result, &missing);
         }
     }
     result

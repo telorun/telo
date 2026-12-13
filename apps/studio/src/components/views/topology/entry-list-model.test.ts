@@ -1,4 +1,4 @@
-import { Loader, type ManifestSource } from "@telorun/analyzer";
+import { builtinDocumentSchema, Loader, type ManifestSource } from "@telorun/analyzer";
 import { makeTaggedSentinel } from "@telorun/templating";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -48,8 +48,7 @@ describe("entry list model", () => {
   });
 
   it("falls back to a ref slot for items published before the handler role", () => {
-    // Two spellings, one answer — the `x-telo-step-context` precedent. Without
-    // it every already-published entry list would stop rendering.
+    // Two spellings, one answer. Without it every already-published entry list would stop rendering.
     const legacy = {
       properties: {
         list: {
@@ -63,6 +62,21 @@ describe("entry list model", () => {
       },
     };
     expect(entryListOf(legacy)).toMatchObject({ name: "list", handler: "target" });
+  });
+
+  it("reads a boot `targets:` list and any step body as steps, never as entries", () => {
+    expect(entryListOf(builtinDocumentSchema("Application") as Record<string, unknown>)).toBeNull();
+    const steps = (items: Record<string, unknown>) => ({
+      properties: {
+        list: {
+          "x-telo-topology-role": "entries",
+          type: "array",
+          items: { ...items, properties: { target: { "x-telo-ref": { kind: "Telo.Mount", use: "dependency" } } } },
+        },
+      },
+    });
+    expect(entryListOf(steps({ "x-telo-fragment": "Step" }))).toBeNull();
+    expect(entryListOf(steps({ anyOf: [{ "x-telo-fragment": "InvokeStep" }] }))).toBeNull();
   });
 
   it("shows a matcher a third-party router declares behind a local $defs reference", () => {

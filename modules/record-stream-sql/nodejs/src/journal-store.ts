@@ -417,8 +417,9 @@ class SqlJournalStore implements JournalStore, ResourceInstance {
         listeners = new Set();
         this.waiters.set(key, listeners);
       }
+      let disarm = () => {};
       const done = () => {
-        clearTimeout(timer);
+        disarm();
         unsubscribe();
         const current = this.waiters.get(key);
         if (current) {
@@ -427,8 +428,8 @@ class SqlJournalStore implements JournalStore, ResourceInstance {
         }
         resolve();
       };
-      // A pause longer than a Node timer can hold ends at its limit; the loop re-polls.
-      const timer = setTimeout(done, Math.min(ms, MAX_TIMER_MS));
+      // A pause longer than a host timer can hold ends at its limit; the loop re-polls.
+      disarm = this.ctx.clock.schedule(Math.min(ms, MAX_TIMER_MS), done);
       listeners.add(done);
       const unsubscribe = cancellation.onCancelled(done);
     });

@@ -22,4 +22,20 @@ describe("a Rust controller's timer on the kernel's clock", () => {
       await kernel.teardown();
     }
   }, 600_000);
+
+  it("arms it as pending work, or as background when asked", async () => {
+    const clock = new ManualClock(Date.UTC(2030, 0, 1));
+    const kernel = new Kernel({ sources: [new LocalFileSource()], env: {}, clock });
+    await kernel.load(FIXTURE);
+    await kernel.boot();
+    try {
+      const before = clock.timerCount();
+      await kernel.invoke("Acme.ClockProbe.probe", { arm: 60_000, background: true });
+      expect(clock.timerCount()).toBe(before);
+      await kernel.invoke("Acme.ClockProbe.probe", { arm: 60_000 });
+      expect(clock.timerCount()).toBe(before + 1);
+    } finally {
+      await kernel.teardown();
+    }
+  }, 600_000);
 });

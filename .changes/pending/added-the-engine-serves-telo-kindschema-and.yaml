@@ -1,0 +1,14 @@
+units:
+  packages/language-server: Added
+body: >-
+  The engine serves telo/kindSchema, and telo/knownValues reads a path string.
+
+
+  - Breaking: telo/knownValues reads path as a concrete path string and refuses text off
+  the grammar with InvalidParams.
+
+  - The engine serves telo/kindSchema (advertised as experimental.telo.kindSchema): each
+  kind's inherited, self-contained schema, with its schemaDigest on moduleGraph.kinds.
+
+  - telo/kindSchema also answers the declarable Telo.* kinds and carries newDeclaration,
+  the required lists and objects a new declaration starts with.

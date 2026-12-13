@@ -26,6 +26,8 @@ export const LOCAL_KEYS = {
    *  address). */
   acceptedTerms: "telo-studio:accepted-terms",
   colorMode: "telo-studio:color-mode",
+  /** Whether the explorer sidebar is collapsed to a rail: `"true"` or absent. */
+  sidebarCollapsed: "telo-studio:sidebar-collapsed:v1",
   previewNoticeDismissed: "telo-studio:preview-notice-dismissed:v1",
   agentSettings: "telo-studio:agent:settings:v1",
   /** The last catalog of telo versions read from the engine registry, for
@@ -63,6 +65,14 @@ export const LOCAL_PREFIXES = {
   /** "Always open this app" answers: the tail is `<workspace key>:<app name>`,
    *  both URI-encoded. */
   openApp: "telo-studio:open-app:v1:",
+  /** The runs a workspace's run history was cleared of, `{ sessionId, runIds }`,
+   *  hidden when the session's replayed history names them again; the tail is
+   *  the workspace key, URI-encoded. */
+  clearedRuns: "telo-studio:cleared-runs:v1:",
+  /** The runs the user stopped, `{ sessionId, runIds }`, read as stopped when
+   *  the session's replay reports their ending; the tail is the workspace key,
+   *  URI-encoded. */
+  stoppedRuns: "telo-studio:stopped-runs:v1:",
   /** Auto resolutions of each module's telo version, one entry per workspace root. */
   engineResolutions: "telo-studio:engine-resolutions:v1:",
 } as const;

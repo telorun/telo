@@ -1,4 +1,4 @@
-import type { CancellationToken, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import type { CancellationToken, Clock, ResourceContext, ResourceInstance } from "@telorun/sdk";
 import type { WatchSignal, WatchStore } from "./watch-store-contract.js";
 
 /** The longest delay a Node timer holds; a longer wait re-arms until its deadline. */
@@ -35,7 +35,10 @@ class MemoryWatchStore implements WatchStore, ResourceInstance {
   private readonly idle = new Map<string, Topic>();
   private readonly maxTopics: number;
 
-  constructor(resource: MemoryStoreResource) {
+  constructor(
+    resource: MemoryStoreResource,
+    private readonly clock: Clock,
+  ) {
     this.maxTopics = resource.maxTopics;
   }
 
@@ -81,22 +84,23 @@ class MemoryWatchStore implements WatchStore, ResourceInstance {
     this.idle.delete(topic);
 
     return new Promise<WatchSignal>((resolve) => {
-      const deadline = Date.now() + timeoutMs;
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = this.clock.monotonicNow() + timeoutMs;
+      let disarm = () => {};
       let unsubscribe = () => {};
       let settled = false;
+      // Pending work: the wait awaits it.
       const arm = () => {
-        timer = setTimeout(() => {
-          if (Date.now() >= deadline) waiter.settle(false);
+        disarm = this.clock.schedule(Math.min(deadline - this.clock.monotonicNow(), MAX_TIMER_MS), () => {
+          if (this.clock.monotonicNow() >= deadline) waiter.settle(false);
           else arm();
-        }, Math.min(deadline - Date.now(), MAX_TIMER_MS));
+        });
       };
       const waiter: Waiter = {
         after,
         settle: (changed) => {
           if (settled) return;
           settled = true;
-          clearTimeout(timer);
+          disarm();
           unsubscribe();
           entry.waiters.delete(waiter);
           if (entry.waiters.size === 0) this.markIdle(topic, entry);
@@ -130,6 +134,6 @@ class MemoryWatchStore implements WatchStore, ResourceInstance {
   }
 }
 
-export async function create(resource: MemoryStoreResource): Promise<MemoryWatchStore> {
-  return new MemoryWatchStore(resource);
+export async function create(resource: MemoryStoreResource, ctx: ResourceContext): Promise<MemoryWatchStore> {
+  return new MemoryWatchStore(resource, ctx.clock);
 }

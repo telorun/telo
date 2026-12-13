@@ -75,7 +75,7 @@ describe("telo describe", () => {
     expect(status).toBe(0);
     expect(stdout).not.toContain("local-dev-token");
     const outline = JSON.parse(stdout);
-    expect(outline.outlineVersion).toBe(1);
+    expect(outline.outlineVersion).toBe(2);
     expect(outline.inputs.find((i: any) => i.name === "webhookToken")).toEqual({
       block: "secrets",
       name: "webhookToken",

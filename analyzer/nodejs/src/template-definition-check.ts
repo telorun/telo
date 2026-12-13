@@ -35,7 +35,8 @@
 import { listRequests } from "./declaration-requests.js";
 import { formatType, STRING, typesEqual, type CelType } from "@telorun/cel";
 import type { ResourceManifest } from "@telorun/sdk";
-import { isCompiledValue } from "@telorun/sdk";
+import { isCompiledValue, parseFieldPath } from "@telorun/sdk";
+import { evalPathAsFieldPath, evalPathOfScope } from "./eval-paths.js";
 import {
   CEL_ENGINE,
   celEngine,
@@ -818,10 +819,11 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
       const entryDefinition = registry.resolve(scope?.resolveKind(entry.kind) ?? entry.kind) ?? registry.resolve(entry.kind);
       const schema = entryDefinition ? (registry.effectiveSchemaOf(entryDefinition) as Record<string, any> | undefined) : undefined;
       if (!schema) return false;
-      const local = keys.slice(2).filter((k) => typeof k === "string").join(".");
+      const local = keys.slice(2).find((k) => typeof k === "string");
       for (const context of extractContextsFromSchema(schema, registry.shapeLookup)) {
-        const at = context.scope.replace(/^\$\.?/, "").replace(/\[\*\]/g, "");
-        if (!local.startsWith(at.split(".")[0] ?? "")) continue;
+        const scopePath = evalPathAsFieldPath(evalPathOfScope(context.scope) ?? "");
+        const first = scopePath === undefined ? undefined : parseFieldPath(scopePath)?.[0];
+        if (typeof first === "string" && local !== first) continue;
         if (Object.hasOwn(context.schema.properties ?? {}, name)) return true;
       }
       // The entry's own named bindings (`x-telo-bindings-from`) are read by bare

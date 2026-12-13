@@ -10,7 +10,7 @@ metadata:
     dot-product or euclidean distance. It lives in its own table inside a database the
     application already uses and provisions the extension, table and approximate
     nearest-neighbour index on start-up.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { VectorStore: { source: ../vector-store, reexport: true }, Sql: ../sql }
 exports: { kinds: [Store] }
 ---

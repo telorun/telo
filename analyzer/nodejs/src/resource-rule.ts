@@ -52,7 +52,7 @@ import { readRuleMessage, ruleReadPrograms, type RuleMessage } from "./rule-cond
 import { declarationIdentityOf, isBoundDeclaration, isComparableTag, unboundFailureOf } from "./rule-binding-marks.js";
 import { isStepSlot } from "./step-slot.js";
 import type { PeerBindingFailure } from "./peer-binding.js";
-import type { ResourceDefinition } from "@telorun/sdk";
+import { appendConcreteKey, concretePathOf, joinConcretePath, type ResourceDefinition } from "@telorun/sdk";
 import { authorSchemaChain, type DefResolver } from "./extends-resolution.js";
 import { RESOURCE_RULES_ANNOTATION } from "./rule-inheritance.js";
 
@@ -453,7 +453,7 @@ interface PointerPlace {
 /** A key or index appended to a diagnostic path. */
 function joinPath(base: string, key: string | number): string {
   if (typeof key === "number" || /^\d+$/.test(key)) return `${base}[${key}]`;
-  return base === "" ? key : `${base}.${key}`;
+  return appendConcreteKey(base, key);
 }
 
 /** The deepest a repeated group is followed into a value. A manifest is a tree,
@@ -545,10 +545,7 @@ export function resolvePointer(value: unknown, pointer: string): unknown {
  *  (`foreignKeys[0].references`), so `data.path` is one grammar throughout. */
 export function pointerToPath(pointer: string): string {
   const segments = pointerSegments(pointer) ?? [];
-  return segments.reduce<string>((acc, segment) => {
-    if (/^\d+$/.test(segment)) return `${acc}[${segment}]`;
-    return acc === "" ? segment : `${acc}.${segment}`;
-  }, "");
+  return concretePathOf(segments.map((segment) => (/^\d+$/.test(segment) ? Number(segment) : segment)));
 }
 
 /**
@@ -597,7 +594,7 @@ function subjectsOf(collection: unknown, base: string): RuleSubject[] | undefine
   }
   if (isObject(collection)) {
     return Object.entries(collection).map(([key, value]) => ({
-      path: `${base}.${key}`,
+      path: appendConcreteKey(base, key),
       value,
       key,
     }));
@@ -670,7 +667,7 @@ export function findDynamicLeaf(value: unknown, base = "", whole = false, identi
     const deep = whole || isBoundDeclaration(value);
     if (typeof value.kind === "string" && base !== "" && !deep) return undefined;
     for (const [key, child] of Object.entries(value)) {
-      const found = findDynamicLeaf(child, base === "" ? key : `${base}.${key}`, deep, identity);
+      const found = findDynamicLeaf(child, appendConcreteKey(base, key), deep, identity);
       if (found) return found;
     }
     return undefined;
@@ -750,7 +747,7 @@ export function readNodes(
           else current.forEach((item, index) => walk(item, chain, i + 1, `${path}[${index}]`));
         } else if (isObject(current) && !whole) {
           for (const [key, item] of Object.entries(current)) {
-            walk(item, chain, i + 1, `${path}.${key}`);
+            walk(item, chain, i + 1, appendConcreteKey(path, key));
           }
         }
         return;
@@ -761,7 +758,7 @@ export function readNodes(
         path = `${path}[${segment}]`;
       } else if (isObject(current)) {
         current = current[segment];
-        path = `${path}.${segment}`;
+        path = appendConcreteKey(path, segment);
       } else {
         current = undefined;
       }
@@ -801,9 +798,7 @@ export function findDynamicRead(
     const own = dynamicNode(read.node, "") !== undefined;
     const path = own
       ? read.path
-      : leaf.path.startsWith("[")
-        ? `${read.path}${leaf.path}`
-        : `${read.path}.${leaf.path}`;
+      : joinConcretePath(read.path, leaf.path);
     return { path, what: leaf.what };
   }
   return undefined;

@@ -1,0 +1,4 @@
+units:
+  apps/studio: Added
+body: A reference picked on a canvas box (a connection, an entry of a list of tables)
+  has an Edit button that opens the resource it names.

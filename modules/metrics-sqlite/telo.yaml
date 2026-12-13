@@ -11,7 +11,7 @@ metadata:
     once, query with PromQL semantics, roll old points up into coarser
     resolutions and expire them past retention. One import gives the instruments,
     the store, the queries and the maintenance service.
-requires: { telo: ">=0.145.0" }
+requires: { telo: ">=unreleased" }
 imports: { MetricsSql: { source: ../metrics-sql, reexport: true }, Metrics: { source: ../metrics, reexport: true }, SQLite: ../sqlite }
 exports: { kinds: [SeriesTable, PointTable, Store] }
 ---

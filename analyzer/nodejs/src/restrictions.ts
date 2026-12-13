@@ -26,6 +26,7 @@
  * the whole range, answered by `validate-requires.ts`. Browser-safe.
  */
 
+import { appendConcreteKey } from "@telorun/sdk";
 import { compareModuleVersions, parseModuleVersion } from "./module-version-order.js";
 import { readRequirementMap, type RequiresBlock, type RequiresIssue } from "./requires-block.js";
 import { parseVersionRange, rangeAccepts, upperBound, type VersionRange } from "./version-range.js";
@@ -92,7 +93,7 @@ function readEntry(
   for (const key of Object.keys(entry)) {
     if (!(ENTRY_KEYS as readonly string[]).includes(key)) {
       issues.push({
-        path: `${path}.${key}`,
+        path: appendConcreteKey(path, key),
         message:
           `'${path}.${key}' is not a restriction key; an entry holds ` +
           `${ENTRY_KEYS.map((k) => `'${k}'`).join(", ")}.`,

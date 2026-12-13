@@ -11,6 +11,7 @@
  * Browser-safe.
  */
 
+import { appendConcreteKey } from "@telorun/sdk";
 import { CEL_ENVIRONMENT_KIND } from "./cel-environment-document.js";
 import { isRefSentinel, isTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
 
@@ -58,7 +59,7 @@ export function refSentinelsIn(
       return;
     }
     for (const [key, child] of Object.entries(node as Record<string, unknown>)) {
-      walk(child, `${at}.${key}`);
+      walk(child, appendConcreteKey(at, key));
     }
   };
   walk(value, path);

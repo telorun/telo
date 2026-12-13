@@ -35,6 +35,7 @@ import type { AliasResolver } from "./alias-resolver.js";
 import { auditFlagsOf, renderChain } from "./callable-flags.js";
 import { parseCelSource, valueBrandHint } from "./cel-environment.js";
 import { delegatedLoopBindings } from "./delegated-scope.js";
+import { unrunStepReadMessage } from "./step-run-order.js";
 import { chainNodeOf, slotOriginsOf, type SlotOrigin } from "./cel-slot-origin.js";
 import { forwardedSchemaOf } from "./cel-schema-node.js";
 import { accessChains } from "./cel-access-chains.js";
@@ -46,6 +47,7 @@ import type { CelOccurrenceFacts } from "./cel-site-solve.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import {
   celEvalModeAt,
+  stepBodyAt,
   kindCelEvalSites,
   NO_CEL_EVAL_SITES,
   type CelEvalMode,
@@ -253,6 +255,9 @@ export class CelJudge {
   sites: CelEvalSites = NO_CEL_EVAL_SITES;
   /** Whether the non-eval-field rule applies to the entered declaration. */
   ruleApplies = false;
+  /** Whether the entered declaration's kind is declared in the entry's own
+   *  modules, where its author can annotate a field. */
+  ownKind = false;
   /** The author-facing schema of the entered declaration. */
   unboundSchema: Record<string, any> | undefined;
   /** The entered declaration's accessor fields, by concrete path, each with
@@ -270,15 +275,17 @@ export class CelJudge {
     this.stepContextSchema = w.celScope.stepContextSchema;
     this.errorScopes = w.celScope.errorContextScopes;
     this.unboundSchema = definition ? w.validationSchemaFor(definition) : undefined;
-    // The non-eval-field check only applies to runtime resource instances:
-    // structural / templating kinds (capability `Telo.Template`, or no
-    // definition) carry CEL the kernel evaluates by other rules. The
-    // capability is INHERITED along `extends` — an inheritance kind writes
-    // none of its own.
+    // The non-eval-field check applies to resource instances and to the module
+    // documents, whose evaluated fields their built-in schema annotates; the
+    // other structural kinds (kind documents, `Telo.Import`) carry CEL the
+    // kernel evaluates by other rules. The capability is INHERITED along
+    // `extends` — an inheritance kind writes none of its own.
     const effective = w.defs.effectiveKindOf(definition);
     const capability = effective ? effective.capability : definition?.capability;
     const schema = effective ? effective.schema : definition?.schema;
-    this.ruleApplies = !!schema && capability !== undefined && capability !== "Telo.Template";
+    this.ruleApplies =
+      !!schema && capability !== undefined && (capability !== "Telo.Template" || isModuleKind(m.kind as string));
+    this.ownKind = definition !== undefined && w.rootModules.has(definition.metadata?.module as string);
     // The INHERITANCE-RESOLVED schema, not the kind's own: without `base:`, an
     // `extends` child is authored against merge(parent, own), so a CEL-bearing
     // field the parent declares is a legal field on the child and the kernel
@@ -422,7 +429,9 @@ export class CelJudge {
         source: SOURCE,
         ...quotedAt(
           `${printedKindOf(m)}/${resource.name}: CEL at '`,
-          `' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !${engineName} tag.`,
+          this.ownKind && stepBodyAt(this.sites, path) === undefined
+            ? `' is never evaluated — the field has no x-telo-eval / x-telo-context annotation, so its value is read as a literal. Annotate the field as a CEL slot or remove the !${engineName} tag.`
+            : `' is never evaluated — the field is read as written. Write a literal in place of the !${engineName} tag.`,
           { resource, filePath, path },
         ),
       });
@@ -523,6 +532,16 @@ export class CelJudge {
       }
     }
 
+    const trees = expressions.flatMap((x) => parseCelSource(x, moduleCallNamesOf(w.moduleCallNames, m))?.root ?? []);
+    for (const read of w.celScope.unrunStepReadsAt(m, path, trees)) {
+      diagnostics.push({
+        severity: DiagnosticSeverity.Error,
+        code: "STEP_RESULT_UNAVAILABLE",
+        source: SOURCE,
+        message: `${printedKindOf(m)}/${resource.name}: !${engineName}: ${unrunStepReadMessage(read)}`,
+        data: { resource, filePath, path },
+      });
+    }
     const siteRef: CelSiteRef = {
       source: m,
       path,

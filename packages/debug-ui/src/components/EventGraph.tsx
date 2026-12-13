@@ -194,7 +194,7 @@ const NO_EXPANSION: ReadonlySet<string> = new Set();
  * invocation. Selecting a node opens its inputs → outputs.
  */
 export function EventGraph({ events, resolveUrl }: EventGraphProps) {
-  const [traceId, setTraceId] = useState<number | null>(null);
+  const [traceId, setTraceId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   // Drill-down stack of owner ids: clicking a templated resource pushes it and
@@ -266,7 +266,7 @@ export function EventGraph({ events, resolveUrl }: EventGraphProps) {
     [graph, present],
   );
 
-  const selectTrace = (id: number | null) => {
+  const selectTrace = (id: string | null) => {
     setTraceId(id);
     setSelectedNodeId(null);
     setDrilldown([]);
@@ -494,9 +494,9 @@ function NestedGraphPane({
   );
 }
 
-function countSubtree(trace: ReturnType<typeof deriveInvocations>, rootId: number): number {
+function countSubtree(trace: ReturnType<typeof deriveInvocations>, rootId: string): number {
   let n = 0;
-  const visit = (id: number) => {
+  const visit = (id: string) => {
     n += 1;
     for (const c of trace.childrenOf.get(id) ?? []) visit(c);
   };
@@ -511,9 +511,9 @@ function TraceList({
   onSelect,
 }: {
   roots: Invocation[];
-  childCount: (id: number) => number;
-  activeId: number | null;
-  onSelect: (id: number | null) => void;
+  childCount: (id: string) => number;
+  activeId: string | null;
+  onSelect: (id: string | null) => void;
 }) {
   return (
     <aside className="tdbg-trace-list">
@@ -526,7 +526,7 @@ function TraceList({
       </button>
       {roots.length === 0 ? (
         <div className="tdbg-trace-empty">
-          No traced invocations yet. Run with <code>--inspect</code> to capture traces.
+          No traced invocations yet — each call appears here as the app makes it.
         </div>
       ) : (
         [...roots].reverse().map((r) => {

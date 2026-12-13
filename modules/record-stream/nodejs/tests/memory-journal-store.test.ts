@@ -1,8 +1,8 @@
-import { celTimestampFromMillis, createCancellationSource, ManualClock, type ResourceContext } from "@telorun/sdk";
+import { HOST_CLOCK, celTimestampFromMillis, createCancellationSource, ManualClock, type ResourceContext } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { create } from "../src/memory-journal-store.js";
 
-const clock = { now: () => celTimestampFromMillis(Date.now()) } as unknown as ResourceContext;
+const clock = { now: () => celTimestampFromMillis(Date.now()), clock: HOST_CLOCK } as unknown as ResourceContext;
 
 const waiters = (store: object) => (store as unknown as { waiters: Map<string, unknown> }).waiters;
 

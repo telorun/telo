@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata:
+  name: DetachedWait
+imports:
+  Never: ./never
+targets:
+  - !ref abandon
+---
+kind: Never.Abandon
+metadata: { name: abandon }

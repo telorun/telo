@@ -36,6 +36,11 @@ import {
  * What a reader wants of one is its name and what reaches it, which is what the
  * drawer row and its ring say. The reference itself is not lost: a row states
  * the name it dispatches to, and a held slot states the name it holds.
+ *
+ * **The exception is an imported instance a `targets:` entry starts or
+ * invokes.** The module itself runs it, so leaving it in the drawer would show
+ * an empty canvas for a working app. It is drawn as a box, read-only and
+ * labelled by its import alias, carrying the boot badge.
  */
 
 /** Capabilities whose resources are ambient — held and read rather than run. */
@@ -63,8 +68,9 @@ export interface OffCanvas {
  * the way an ambient hold is, and that has to be known without the drawn set
  * this function is otherwise given.
  */
-export function isImportedInstance(node: GraphNode): boolean {
+export function isImportedInstance(node: GraphNode, booted?: ReadonlySet<string>): boolean {
   if (node.root || node.ownership === "inline" || node.ownership === "scoped") return false;
+  if (booted?.has(node.id)) return false;
   return !!node.external;
 }
 
@@ -74,11 +80,17 @@ export function isImportedInstance(node: GraphNode): boolean {
  * An OWNED declaration is never here: an inline or `with:`-scoped resource is
  * drawn inside its owner and has nowhere else to be. Nor is the module root.
  *
+ * `booted` is the ids a `targets:` entry names; an imported one of them stays.
+ *
  * Imported first: an imported instance is filed under what it borrows from,
  * whatever its capability, so one instance does not change group according to
  * whether something happens to call it.
  */
-export function offCanvasNodes(graph: ModuleGraph, drawn: readonly GraphEdge[]): OffCanvas {
+export function offCanvasNodes(
+  graph: ModuleGraph,
+  drawn: readonly GraphEdge[],
+  booted?: ReadonlySet<string>,
+): OffCanvas {
   const touched = new Set<string>();
   for (const edge of drawn) {
     touched.add(edge.from);
@@ -90,7 +102,7 @@ export function offCanvasNodes(graph: ModuleGraph, drawn: readonly GraphEdge[]):
   const imported: GraphNode[] = [];
   for (const node of graph.nodes) {
     if (node.root || node.ownership === "inline" || node.ownership === "scoped") continue;
-    if (isImportedInstance(node)) {
+    if (isImportedInstance(node, booted)) {
       imported.push(node);
       continue;
     }

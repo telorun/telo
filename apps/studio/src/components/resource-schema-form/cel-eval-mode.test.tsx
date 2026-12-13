@@ -1,9 +1,12 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
+import { declarableBuiltinKinds } from "@telorun/analyzer";
 import { celEvalModeAtPointer, getCelEvalMode } from "./cel-utils";
+import type { JsonSchemaProperty } from "./types";
 import { ResourceSchemaForm } from "./index";
 import { offeredValueTags } from "./value-tag";
+import { getAllByTooltip, queryByTooltip } from "../../test-support/tooltip-queries";
 
 afterEach(cleanup);
 
@@ -27,11 +30,13 @@ describe("getCelEvalMode", () => {
     expect(getCelEvalMode({ "x-telo-step-context": { invoke: "invoke" } })).toBe("runtime");
   });
 
-  it("reads a step body as runtime-evaluated", () => {
+  it("reads a step body as a boundary, whatever encloses it", () => {
     // The stamp sits on the array's ITEMS — the array is the slot.
-    expect(getCelEvalMode({ type: "array", items: { "x-telo-fragment": "Step" } })).toBe(
-      "runtime",
-    );
+    const body = { type: "array", items: { "x-telo-fragment": "Step" } };
+    expect(getCelEvalMode(body)).toBeNull();
+    expect(getCelEvalMode(body, "runtime")).toBeNull();
+    expect(getCelEvalMode({ ...body, "x-telo-context": { type: "object" } })).toBeNull();
+    expect(getCelEvalMode({ type: "string" }, getCelEvalMode(body, "compile"))).toBeNull();
   });
 
   it("lets an explicit annotation win inside a region", () => {
@@ -132,7 +137,7 @@ describe("a predicate inside a CEL region", () => {
         onChange={() => undefined}
       />,
     );
-    const pickers = screen.getAllByTitle("How this value is written");
+    const pickers = getAllByTooltip(document.body, "How this value is written");
     // One for the row's `when`, one for its `value` — everything in the region.
     expect(pickers.length).toBeGreaterThanOrEqual(2);
     expect(pickers[0].textContent).toContain("value");
@@ -150,7 +155,7 @@ describe("a predicate inside a CEL region", () => {
         rootCelEval={celEvalModeAtPointer(choiceSchema, "/choices/0")}
       />,
     );
-    expect(screen.getAllByTitle("How this value is written").length).toBeGreaterThanOrEqual(2);
+    expect(getAllByTooltip(document.body, "How this value is written").length).toBeGreaterThanOrEqual(2);
   });
 
   it("offers only the tags that can satisfy the slot", () => {
@@ -173,7 +178,7 @@ describe("a predicate inside a CEL region", () => {
         onChange={() => undefined}
       />,
     );
-    expect(screen.queryByTitle("How this value is written")).toBeNull();
+    expect(queryByTooltip(document.body, "How this value is written")).toBeNull();
   });
 });
 
@@ -203,7 +208,7 @@ describe("an accessor field", () => {
         rootCelEval="compile"
       />,
     );
-    const pickers = screen.getAllByTitle("How this value is written");
+    const pickers = getAllByTooltip(document.body, "How this value is written");
     expect(pickers).toHaveLength(1);
 
     await userEvent.click(pickers[0]);
@@ -223,6 +228,93 @@ describe("an accessor field", () => {
       />,
     );
     expect(celEvalModeAtPointer(schema, "/value/label")).toBe("accessor");
-    expect(screen.queryByTitle("How this value is written")).toBeNull();
+    expect(queryByTooltip(document.body, "How this value is written")).toBeNull();
+  });
+});
+
+// What the form offers beside each field of a step, walked as the form walks
+// it: node by node, each field's mode defaulting from its parent's.
+type Schema = Record<string, any>;
+
+function sequenceSchema(): Schema {
+  const sequence = declarableBuiltinKinds().find(
+    (kind) => (kind.metadata as { name?: string }).name === "Sequence",
+  ) as { schema: Schema } | undefined;
+  return sequence!.schema;
+}
+
+/** A loop kind's body: the region anchored on the list, the items the shared
+ *  step grammar. */
+function loopSchema(): Schema {
+  const { $defs } = sequenceSchema();
+  return {
+    type: "object",
+    $defs,
+    properties: {
+      steps: {
+        type: "array",
+        "x-telo-context": { type: "object", properties: { item: {} } },
+        items: { $ref: "#/$defs/telo:Step", "x-telo-fragment": "Step" },
+      },
+    },
+  };
+}
+
+function formTagsAt(root: Schema, path: string[]) {
+  const defs = root.$defs ?? {};
+  const resolve = (node: Schema): Schema => {
+    let current = node;
+    while (typeof current.$ref === "string" && current.$ref.startsWith("#/$defs/")) {
+      current = { ...defs[current.$ref.slice("#/$defs/".length)], ...current, $ref: undefined };
+    }
+    return current;
+  };
+  const child = (node: Schema, key: string): Schema => {
+    if (/^\d+$/.test(key)) return node.items;
+    const holders = [node, ...(node.oneOf ?? []), ...(node.anyOf ?? [])].map(resolve);
+    return holders.find((holder) => holder.properties?.[key])!.properties[key];
+  };
+  let node = root;
+  let mode: ReturnType<typeof getCelEvalMode> = null;
+  for (const key of path) {
+    node = child(resolve(node), key);
+    mode = getCelEvalMode(node as JsonSchemaProperty, mode);
+  }
+  const field = resolve(node) as JsonSchemaProperty;
+  return {
+    mode,
+    tags: offeredValueTags(field, mode, false, false).map((tag) => tag.id),
+  };
+}
+
+const positions: Array<[string, () => Schema, string[]]> = [
+  ["a top-level Sequence", sequenceSchema, ["steps", "0"]],
+  ["a loop kind's body", loopSchema, ["steps", "0"]],
+  ["a catch: body", sequenceSchema, ["steps", "0", "catch", "0"]],
+];
+
+describe.each(positions)("a step in %s", (_label, schemaOf, at) => {
+  const tagsOf = (...field: string[]) => formTagsAt(schemaOf(), [...at, ...field]);
+
+  it("offers no tag on its name and its invoke", () => {
+    expect(tagsOf("name")).toMatchObject({ mode: null, tags: expect.not.arrayContaining(["cel"]) });
+    expect(tagsOf("invoke").mode).toBeNull();
+    expect(tagsOf("invoke").tags).not.toContain("cel");
+  });
+
+  it("offers a per-call expression on if, when and inputs", () => {
+    for (const field of ["if", "when", "inputs"]) {
+      const { mode, tags } = tagsOf(field);
+      expect(mode, field).toBe("runtime");
+      if (field !== "inputs") expect(tags, field).toContain("cel");
+    }
+  });
+
+  it("offers an at-start expression on timeout and the retry policy, per call on retryAfter", () => {
+    expect(tagsOf("timeout").mode).toBe("compile");
+    expect(tagsOf("timeout").tags).toContain("cel");
+    expect(tagsOf("retry", "attempts")).toMatchObject({ mode: "compile" });
+    expect(tagsOf("retry", "attempts").tags).toContain("cel");
+    expect(tagsOf("retry", "retryAfter").mode).toBe("runtime");
   });
 });

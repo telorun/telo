@@ -14,6 +14,8 @@ requires: { telo: ">=0.133.0" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "Needs the SDK's `durationMs` (0.129.0), which an older runtime lacks so the controller fails to load, and a `d` / `w` duration literal at a `Telo.Duration` slot (0.130.0); also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
+  - requires: { telo: ">=unreleased" }
+    reason: Its next fire runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run between fires.
 exports: { kinds: [Interval, Cron] }
 ---
 # Schedule.Interval — fire the body every `every`. The first tick lands one
@@ -55,11 +57,8 @@ schema:
       title: When
       type: boolean
       description: >-
-        Optional CEL boolean evaluated before each fire. A false gate SKIPS the
-        tick entirely — no dispatch, no lease or idempotency claim, no trace
-        event — and the timer re-arms as normal. It is a skip, not an error.
-        Complements the schedule: the period says when to consider firing,
-        `when` says whether the current state warrants it.
+        Optional condition evaluated before each fire. A false gate skips the tick
+        entirely, with no dispatch, and the schedule re-arms.
       x-telo-context: { type: object, properties: {} }
 ---
 # Schedule.Cron — fire the body on a cron expression, in `timezone` (UTC by
@@ -112,7 +111,6 @@ schema:
       title: When
       type: boolean
       description: >-
-        Optional CEL boolean evaluated before each fire. A false gate SKIPS the
-        tick entirely and the schedule re-arms. Cron expresses the calendar;
-        `when` gates on state the calendar cannot see.
+        Optional condition evaluated before each fire. A false gate skips the tick
+        entirely, with no dispatch, and the schedule re-arms.
       x-telo-context: { type: object, properties: {} }

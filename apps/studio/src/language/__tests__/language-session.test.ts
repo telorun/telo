@@ -1,5 +1,7 @@
 import { sha512Integrity } from "@telorun/language-host";
 import { afterEach, expect, it } from "vitest";
+import { CheckoutFiles } from "../../loader/checkout-files";
+import type { CheckoutFileChange } from "../../loader/checkout-files-route";
 import type { LanguageSessionOptions } from "../language-session";
 import { writeTeloVersionSetting } from "../language-storage";
 import { fakeEngineSpawner, MemoryStorage } from "./fake-engine";
@@ -138,4 +140,22 @@ it("serves nothing to a model outside the manifest documents, and never opens it
     (selector as Array<{ language: string; scheme: string }>).some((f) => f.language === "yaml" && f.scheme === "inmemory");
   expect([...providers.values()].filter((p) => selects(p.selector))).toEqual([]);
   expect(providers.size).toBe(2);
+});
+
+it("tells the engines when a checkout file they read changes", async () => {
+  const { monaco } = fakeMonaco();
+  const { spawner, received } = fakeEngineSpawner({ textDocumentSync: 1 }, {}, undefined, [{ globPattern: "**/*.yaml" }]);
+  const reported: Array<(change: CheckoutFileChange) => void> = [];
+  const hot = { on: (_event: string, handler: (change: CheckoutFileChange) => void) => void reported.push(handler) };
+  const checkout = new CheckoutFiles("/telo", async () => new Response(null, { status: 404 }), hot);
+  await start({ monaco, spawner, checkout });
+  monaco.editor.createModel("kind: Telo.Application\n", "yaml", monaco.Uri.parse("file:///ws/app/telo.yaml"));
+
+  // A change is sent only once the engine's watcher reached the editor.
+  const sent = () => received.find((m) => m.method === "workspace/didChangeWatchedFiles");
+  await until(() => {
+    for (const report of reported) report({ path: "/telo/modules/console/telo.yaml", change: "changed" });
+    return sent() !== undefined;
+  }, "the change");
+  expect(sent()!.params).toEqual({ changes: [{ uri: "file:///telo/modules/console/telo.yaml", type: 2 }] });
 });

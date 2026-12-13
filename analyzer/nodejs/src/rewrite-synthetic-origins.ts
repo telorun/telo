@@ -1,3 +1,5 @@
+import { appendConcreteKey } from "@telorun/sdk";
+import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { OriginIndex } from "./placement.js";
 import { printedKindOf } from "./kind-spelling.js";
@@ -59,7 +61,7 @@ export function syntheticOrigins(manifests: readonly ResourceManifest[]): Origin
       let root: { kind?: string; name?: string } = data.resource;
 
       while (origin) {
-        accumPath = accumPath ? `${origin.pathFromParent}.${accumPath}` : origin.pathFromParent;
+        accumPath = joinConcretePath(origin.pathFromParent, accumPath);
         root = { kind: origin.parentKind, name: origin.parentName };
         current = named().get(origin.parentName);
         origin = readOrigin(current);
@@ -170,7 +172,7 @@ export function formatSegments(segments: Segment[]): string {
   let out = "";
   for (const segment of segments) {
     if (typeof segment === "number") out += `[${segment}]`;
-    else out += out ? `.${segment}` : segment;
+    else out = appendConcreteKey(out, segment);
   }
   return out;
 }

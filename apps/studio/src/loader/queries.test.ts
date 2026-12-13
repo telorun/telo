@@ -7,7 +7,6 @@ import type {
   Workspace,
 } from "../model";
 import {
-  canonicalizeSchemaRefs,
   getAvailableKinds,
   firstWorkspaceModule,
   getImportedConfig,
@@ -147,7 +146,7 @@ describe("getAvailableKinds", () => {
   });
 });
 
-describe("canonicalizeSchemaRefs", () => {
+describe("an imported kind's reference constraints", () => {
   /** postgres declares `Schema.connection` pointing at its OWN `Connection`,
    *  written `Self.Connection` — an alias private to postgres's manifest. */
   function postgresWorkspace() {
@@ -215,16 +214,6 @@ describe("canonicalizeSchemaRefs", () => {
     // own text, so the diagnostic still names what they wrote.
     expect(schema.properties.run["x-telo-ref"]).toBe("Telo.Executable");
     expect(schema.properties.gone["x-telo-ref"]).toBe("Missing.Kind");
-  });
-
-  it("returns the same object when nothing needs rewriting", () => {
-    const { workspace, manifest } = postgresWorkspace();
-    const declaring = workspace.modules.get("/pg/telo.yaml")!;
-    const plain = { type: "object", properties: { ledger: { type: "string" } } };
-
-    // Structural sharing: this runs for every kind of every module on every
-    // render, and most schema nodes are not ref slots.
-    expect(canonicalizeSchemaRefs(workspace, declaring, plain)).toBe(plain);
   });
 
   it("never mutates the parsed manifest it read from", () => {

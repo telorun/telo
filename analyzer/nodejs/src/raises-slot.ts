@@ -21,6 +21,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { appendConcreteKey } from "@telorun/sdk";
 import { resolveSchemaPointer } from "./manifest-navigation.js";
 import type { ReadReporter } from "./read-place.js";
 import { schemaChildren } from "./value-schema-slot.js";
@@ -79,7 +80,7 @@ export function raiseSites(schema: unknown, data: unknown): RaiseSite[] {
         if (!isObject(child) || value[key] === undefined) continue;
         const codes = readRaises(child);
         if (codes) out.push({ holder: path, codes });
-        walk(child, value[key], path ? `${path}.${key}` : key);
+        walk(child, value[key], appendConcreteKey(path, key));
       }
     }
   };

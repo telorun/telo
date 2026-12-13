@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata:
+  name: Waits
+imports:
+  Never: ./never
+targets:
+  - name: waits
+    invoke: !ref never
+---
+kind: Never.Wait
+metadata: { name: never }
