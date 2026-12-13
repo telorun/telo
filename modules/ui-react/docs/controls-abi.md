@@ -1257,7 +1257,10 @@ An expectation names the exact intents reported since the last one, where the
 focus is, which element the focused one names as its `aria-activedescendant`
 (or that it names none), which element describes another through
 `aria-describedby` (or that none does), what is drawn and what is not,
-attributes, text, and what is drawn outside the application. The interpreter applies each intent to the prop it
+attributes, text, and what is drawn outside the application. A scene's
+expectation that does not hold yet is looked at again for up to two seconds
+before it fails, since a scene's timers race real time on a loaded host; a
+vector's is looked at once. The interpreter applies each intent to the prop it
 sets, as the renderer would, unless the vector holds that prop; after every
 step it also holds the control to its documented parts and states, to the
 semantics on the element carrying `id`, and to drawing its overlay parts
