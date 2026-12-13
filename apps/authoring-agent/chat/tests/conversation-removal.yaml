@@ -26,8 +26,8 @@ metadata:
     whose window ended before it changed leaves it whole, and one whose window
     ends after removes it, its turns and their keys.
 imports:
-  Run: ../../../../modules/run
-  Mcp: ../../../../modules/mcp-client
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Mcp: oci://ghcr.io/telorun/mcp-client@0.19.0#sha256-FjfxV63UyDjMN3oCQLLmuXZa2X8ZPKKHn44fNuDH7oE
   Chat:
     source: ../
     resources:
@@ -38,15 +38,15 @@ imports:
     variables:
       workspaceDir: !cel "variables.libraryScratch.joinPath('workspace')"
       modelEndpoint: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
-  App: ../../../../modules/app
-  Fs: ../../../../modules/fs
-  HttpClient: ../../../../modules/http-client
-  Sse: ../../../../modules/sse-codec
-  Stream: ../../../../modules/stream
-  SQLite: ../../../../modules/sqlite
-  RecordStreamSql: ../../../../modules/record-stream-sql
-  Timer: ../../../../modules/timer
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.9.0#sha256-1EGTkUxbjolRvY86K0vJfH-bGBzKfj5Ku806K5HnCzU
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  Sse: oci://ghcr.io/telorun/sse-codec@0.17.0#sha256-kwpxh1yEZvQzp7n63LLiZC_ZBLVPUHKOc6ayHUkXpnw
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  SQLite: oci://ghcr.io/telorun/sqlite@0.18.0#sha256-071EA-UWuRN0U7NMldDgAdpH700uweSB0w8hr-5Zl0I
+  RecordStreamSql: oci://ghcr.io/telorun/record-stream-sql@0.13.0#sha256-LCtLguHx2hNMKr7ifHZQJ4oNlvIcPtpRhYN7b4kRSLI
+  Timer: oci://ghcr.io/telorun/timer@0.10.2#sha256-lvr37Gwu_KwkdbYQcA9tytLCYRhieu9aWouRGsyilaQ
+  Assert: oci://ghcr.io/telorun/assert@0.24.0#sha256-ZHdVFpPpsuoWKKMKPtSfQrBmuV2V-LMFHktEfAFAEyY
 variables:
   scratch:
     env: CHAT_TEST_CONVERSATION_REMOVAL_SCRATCH

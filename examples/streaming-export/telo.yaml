@@ -12,16 +12,16 @@ requires:
   # 0.133.0: `Telo.OpenUrl`.
   telo: ">=0.133.0"
 imports:
-  Http: ../../modules/http-server
-  Multipart: ../../modules/multipart
-  Ndjson: ../../modules/ndjson-codec
-  Sse: ../../modules/sse-codec
-  Codec: ../../modules/codec
-  Stream: ../../modules/stream
-  SQLite: ../../modules/sqlite
-  Run: ../../modules/run
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0
+  Multipart: oci://ghcr.io/telorun/multipart@0.5.2#sha256-6W4QV3--q4nNE3FJK40HcBI2SXAzVKbYaCvOZhOd2-c
+  Ndjson: oci://ghcr.io/telorun/ndjson-codec@0.12.0#sha256-Obtb3Lri9I_Tlg_vdDjonYh6YO3TvM5tsOMQlgyNS-k
+  Sse: oci://ghcr.io/telorun/sse-codec@0.17.0#sha256-kwpxh1yEZvQzp7n63LLiZC_ZBLVPUHKOc6ayHUkXpnw
+  Codec: oci://ghcr.io/telorun/codec@0.10.0#sha256-x-pgYzmVk5rbU60Jhv7TKvE9GGNHaHRvzrfug_65BmM
+  Stream: oci://ghcr.io/telorun/stream@0.15.3#sha256-bchbFeaPdJeaApYnbSL-iW6wqtDfW4QSyxjOYfJifhQ
+  SQLite: oci://ghcr.io/telorun/sqlite@0.18.0#sha256-071EA-UWuRN0U7NMldDgAdpH700uweSB0w8hr-5Zl0I
+  Run: oci://ghcr.io/telorun/run@0.35.2#sha256-S7HjuPLIl2hb9AzbJIYOjsrPoMBpTZhh_v6pWMP7MpM
+  Ui: oci://ghcr.io/telorun/ui@0.21.0#sha256-LRrzAcNuS0mzwo4GOtTItMyibo4t5X1ErT1SC01D4ow
+  UiReact: oci://ghcr.io/telorun/ui-react@0.22.0#sha256-ZEe2CDGFRbpffTy8oMx09eo_SGUeM5R45rA2txAQkAw
 targets:
   - !ref migrate
   - !ref server

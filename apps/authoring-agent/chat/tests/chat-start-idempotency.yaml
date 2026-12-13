@@ -23,11 +23,11 @@ metadata:
     (a dummy key, or no network), which is not what is under test — the message
     is the turn's first record, journaled before the model is reached.
 imports:
-  App: ../../../../modules/app
-  Fs: ../../../../modules/fs
-  HttpClient: ../../../../modules/http-client
-  SQLite: ../../../../modules/sqlite
-  Assert: ../../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.9.0#sha256-1EGTkUxbjolRvY86K0vJfH-bGBzKfj5Ku806K5HnCzU
+  Fs: oci://ghcr.io/telorun/fs@0.16.2#sha256-w1-38hRaaCsR8qWZgZGQOXNyRIg-dNQIvQcDi11s6ig
+  HttpClient: oci://ghcr.io/telorun/http-client@0.26.0#sha256-ddK68qPchYUXKhYiwKhyjh9KdKDbr58plwgAf3u5LsU
+  SQLite: oci://ghcr.io/telorun/sqlite@0.18.0#sha256-071EA-UWuRN0U7NMldDgAdpH700uweSB0w8hr-5Zl0I
+  Assert: oci://ghcr.io/telorun/assert@0.24.0#sha256-ZHdVFpPpsuoWKKMKPtSfQrBmuV2V-LMFHktEfAFAEyY
 variables:
   # This test's own workspaces, emptied before each run.
   scratch:

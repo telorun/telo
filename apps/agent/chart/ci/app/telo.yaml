@@ -1,6 +1,6 @@
 kind: Telo.Application
 metadata: { name: Probe, version: 1.0.0 }
-imports: { Http: ../../../../../modules/http-server }
+imports: { Http: oci://ghcr.io/telorun/http-server@0.50.0#sha256-se7Cz7C1gTAHY-wfPtWl_8sr1NdpJyJ7L2Ihr55aQz0 }
 ports: { http: { env: PORT, protocol: http, default: 8080 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 targets:
