@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 - 2026-12-13
+### Added
+* Re-exports the conversation operations, so an application imports this module alone and writes them under its alias.
+
 ## 0.6.3 - 2026-11-29
 ### Fixed
 * Reads the current instant from the kernel clock, so its expiries, leeways, wake times and stored timestamps follow TELO_HOST_CLOCK_START like the rest of the application.

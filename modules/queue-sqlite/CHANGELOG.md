@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 - 2026-12-13
+### Added
+* Re-exports the queue operations and the transactional enqueue, so an application imports this module alone and writes Enqueue, Worker, Stats, TransactionalEnqueue and the rest under its alias.
+### Fixed
+* Docs name the transactional enqueue by its new kind, `QueueSql.TransactionalEnqueue`, instead of the removed `QueueSql.Enqueue`.
+
 ## 0.8.0 - 2026-12-07
 ### Added
 * Requires the unreleased telo floor: an outbox enqueue or idempotency claim on a store's own database connection now joins the store's transaction, as the zone rules of this release describe.

@@ -1,4 +1,0 @@
-units:
-  modules/pdf: Fixed
-body: Loading the pdf module under Bun no longer replaces the process-wide navigator,
-  which made os.availableParallelism() return undefined for every other module.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-13
+### Added
+* identity is now the lookup, store and verifier split. Added Identity.UserLookup and Identity.UserStore abstracts, the Identity.User shape, Identity.PasswordVerifier (ordered lookups and a hasher, an Auth.PasswordVerifier), the operations CreateUser, GetUser, ListUsers, UpdateUser, SetPassword and DeleteUser, the @telorun/identity code specifier carrying the lookup and store method contract, and ERR_IDENTITY_* codes. Breaking: Identity.DeclaredUsers is now a Telo.Provider extending Identity.UserLookup, no longer an invocable password verifier; it loses hasher, roles and scopes, and its keys must be in the normal form of Auth.normalizeIdentifier (IDENTITY_IDENTIFIER_NOT_NORMALIZED). Wrap declared users in an Identity.PasswordVerifier that holds the hasher, and assign roles with Authz.DeclaredAssignments.
+* Identity.MemoryUserStore is a user store held in memory: one process, lost at exit, each replica holding its own users, for development, tests and single-instance applications. identity runs the user store contract suite against it.
+
 ## 0.2.1 - 2026-11-09
 ### Fixed
 * `requires.telo` now holds the measured floor, raised to the highest floor among the workspace modules this module imports.

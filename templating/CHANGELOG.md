@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.145.0 - 2026-12-13
+### Added
+* Added conformance vectors for the core catalog function normalize(text, form), run by both the Node and Rust engines.
+
 ## 0.144.0 - 2026-12-07
 ### Added
 * A dispatched module function (a `ModuleCallDispatch` entry) is handed the calling evaluation's cost budget as its third argument, so a CEL body it evaluates is charged to the same budget.

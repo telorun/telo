@@ -1,3 +1,0 @@
-units:
-  apps/control-plane: Fixed
-body: A `control-plane.sh` / Compose upgrade keeps every `.env` line it did not write.

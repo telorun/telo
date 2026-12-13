@@ -1,5 +1,0 @@
-units:
-  apps/control-plane: Added
-body: Passes a build diagnostic's location to the deployment error and answers the
-  feature diagnosticLocations; a runtime lists the release's cli file of every operating
-  system.

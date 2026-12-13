@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 - 2026-12-13
+### Added
+* An inline field in a layout written at a `CrudUi.Admin`, or in a named layout it references, is forwarded with it and judged against the collection's update shape: `telo check` reports one the shape does not declare, or whose control its property cannot be entered with, at the entry, naming the listing that calls it, and the listing refuses it again when first read.
+
 ## 0.14.0 - 2026-12-07
 ### Added
 * CrudUi.Admin no longer takes `relations`: write them on its source, a CrudUi.CollectionSource, which inherits `relations` and a `basePath` that may be a path template or a collection endpoint. The admin hands its source straight to the listing and the filter bar, and a page variable read in the source's templated address is checked against the page placing the admin. Breaking: an admin written with `relations` is rewritten at load (CRUD_UI_ADMIN_RELATIONS_MOVED) into an inline source, and `telo migrate` writes it back.

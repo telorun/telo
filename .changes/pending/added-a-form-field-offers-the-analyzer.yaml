@@ -1,4 +1,0 @@
-units:
-  apps/studio: Added
-body: A form field offers the analyzer's known values as a picker with their
-  descriptions; any other value can still be typed

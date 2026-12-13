@@ -1,5 +1,0 @@
-units:
-  packages/deploy-protocol: Added
-body: Environment.suspendedReason (requested, restored, finished), a resume row in the
-  deployment table for an environment its target reports finished, and
-  recorded_value_erased among resume's refusals.

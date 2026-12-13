@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 - 2026-12-13
+### Added
+* Re-exports the vector-store operations (Record, Match, Removal), so an application imports this module alone and writes them under its alias.
+
 ## 0.9.3 - 2026-11-08
 ### Fixed
 * Documentation links now point at telo.run pages and hub module pages instead of the repository tree.

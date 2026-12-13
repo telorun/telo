@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+### Added
+* A registry on a loopback address (localhost, a name under .localhost, 127.0.0.0/8, [::1], with or without a port) is reached over plain HTTP, as the Rust crate already did; every other registry stays HTTPS. The client follows redirects itself and refuses one to plain HTTP off this machine. New subpath export @telorun/oci-client/in-memory-registry: an in-memory OCI registry for tests, with its contract suite.
+* The Rust crate resolves `localhost` and every name beneath it to 127.0.0.1 and ::1 without a resolver call (RFC 6761), in the egress guard and in `OciClient`'s requests; `localhost_agent(config)` builds any other blocking ureq agent on the same rule, and `localhost_addresses(host)` is the rule itself.
+* The Rust crate speaks plain HTTP to every loopback registry: localhost, *.localhost, 127.0.0.0/8 and ::1, a trailing dot and case ignored.
+
 ## 0.2.0 - 2026-12-05
 ### Added
 * New package @telorun/oci-client and its Rust crate telorun-oci-client: the OCI registry client Telo's tools share. It answers a registry's bearer or basic challenge with the Docker credentials of the host it asks, refuses non-public hosts under TELO_EGRESS=public-only, reads manifests, tags and digests, pushes blobs and manifests, streams a blob while holding it to its digest, and asks one endpoint: the registry itself or a mirror of it, with ns on every request. The crate is the read half: one state machine that does no I/O, driven blocking over ureq (OciClient, the default feature) or over tokio and telorun-http-transport (AsyncOciClient, feature tokio), where dropping a pull ends it. It also answers a manifest's bytes as served with their media type, HEAD requests and tags.

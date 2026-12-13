@@ -1,6 +1,0 @@
-units:
-  kernel: Added
-body: A kind whose `x-telo-ref` `passes` names a location that is malformed, climbs
-  above the kind, reaches nothing the kind's schema or `inputType` declares, or a member
-  key a slot kind's closed `inputType` lacks is refused when it registers, as
-  `ERR_X_TELO_REF_INVALID_PASSES`.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+### Added
+* The module re-exports the container contract's kinds: `Docker.Instance`, `Docker.Port` and `Docker.LogReady` are written under its own alias, so an application configuring a container imports `docker` alone.
+### Fixed
+* The docs describe session containers as served by the Telo agent's docker driver, not by the removed runners.
+
 ## 0.2.3 - 2026-11-09
 ### Fixed
 * The telo requirement that static checking cannot see is now a `restrictions:` entry carrying its reason, and `requires.telo` holds the measured floor.

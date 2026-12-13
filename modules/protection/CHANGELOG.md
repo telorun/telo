@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-13
+### Added
+* `Protection.PasswordThrottle` keys its budget on the SHA-256 of `Auth.normalizeIdentifier(identifier)` instead of the raw identifier, so `ALICE`, `Alice` and a fullwidth spelling spend one budget. The wrapped checker still receives the identifier as presented.
+
 ## 0.4.0 - 2026-11-24
 ### Added
 * The password throttle's docs now point at `Http.Server`'s `authentication.throttle` for per-client-address limiting, which bounds refused credentials per address before any verifier runs, beside this kind's per-account bound.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 - 2026-12-13
+### Added
+* Re-exports the Once guard, so an application imports this module alone and writes it under its alias.
+
 ## 0.7.0 - 2026-12-07
 ### Added
 * Requires the unreleased telo floor: an outbox enqueue or idempotency claim on a store's own database connection now joins the store's transaction, as the zone rules of this release describe.

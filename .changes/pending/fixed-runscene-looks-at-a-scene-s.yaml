@@ -1,4 +1,0 @@
-units:
-  modules/ui-react: Fixed
-body: runScene looks at a scene's unmet expectation again for up to two seconds before
-  it fails, so a scene no longer fails on a loaded host while its timers catch up.
