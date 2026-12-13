@@ -1,8 +1,0 @@
-units:
-  apps/authoring-agent: Fixed
-body: "The authoring agent knows what starts a resource whose status it reads: a
-  `targets:` entry, a service or runnable that is itself started, or a handler, a
-  mounted router or another resource that is neither invoking, calling or triggering it.
-  A service or runnable nothing starts (a `Telo.Target` among them) starts nothing, and
-  starting another resource of the same name (a `with:` member, another library's) does
-  not count."

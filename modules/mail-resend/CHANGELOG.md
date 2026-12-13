@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-13
+### Added
+* Re-export the mail contract's shapes (Message, SendResult, Address, Recipients, Attachment) under this module's alias, so an application sending through Resend imports this module alone. The mailbox functions and the default sender are typed by the shared Address and Recipients shapes.
+* The module marks its `mail` import `reexport: true`, so a shape the contract names is re-exported under the module's alias once it declares one.
+
 ## 0.3.0 - 2026-12-07
 ### Fixed
 * Requires the next telo release, which its HTTP client dependency now needs: redirects are followed before success is judged and network failures carry declared codes.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+### Added
+* `MetricsUi.ExpressionField` states its rule once over the model it is called with, so it is judged in a form, a prompt, an object field and a listing's inline fields alike; the code `METRICS_UI_EXPRESSION_PROPERTY_INVALID` is unchanged.
+
 ## 0.2.0 - 2026-12-07
 ### Added
 * A form or prompt enters one object property through `Ui.ObjectField`: a nested field list over a model of its own, validated, held unsaved, reset and given a 400's issues at `/body/<property>/<rest>` as one record, every field-fit check firing one level down; `UI_FIELD_MODEL_MISMATCH` refuses a model its property does not admit, and the wire field gains `type: object`.

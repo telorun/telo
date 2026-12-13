@@ -1,5 +1,0 @@
-units:
-  modules/metrics-ui: Added
-body: "`MetricsUi.ExpressionField` states its rule once over the model it is called
-  with, so it is judged in a form, a prompt, an object field and a listing's inline
-  fields alike; the code `METRICS_UI_EXPRESSION_PROPERTY_INVALID` is unchanged."

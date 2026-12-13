@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+### Added
+* The module re-exports the `auth` contract's shapes its verifier names (`SignaturePresentation`, `VerifierOutput`, …), so typing against them needs no import of `auth`.
+
 ## 0.2.1 - 2026-11-29
 ### Fixed
 * Reads the current instant from the kernel clock, so its expiries, leeways, wake times and stored timestamps follow TELO_HOST_CLOCK_START like the rest of the application.

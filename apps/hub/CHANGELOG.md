@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.36.0 - 2026-12-13
+### Added
+* Ingest reads the `reexports` member of `telo module manifest --json` and registers every owner it names; `get_kinds` on a backend answers a re-exported kind from its owner at the version the backend pins (`re-exported from`, `, definition not indexed` until the owner is indexed) and on an owner's kind says `re-exported by`; `search_resources` hits carry `reexportedBy` and `find_implementations` rows `reexportsFrom`. Ingest revision 14 re-reads every version; a library that re-exports while the CLI reports no `reexports` fails its ingest with INGEST_REEXPORTS_MISSING.
+* The build-ui guide covers inline fields and writes ordered by the paths they name, and no longer mentions `concurrency` on `Ui.Mutation`.
+* The design-library and write-integration-tests guides teach reexport: true: a backend re-exports its contracts' selection instead of hand-listing kinds, and tests import the backend alone.
+### Fixed
+* The integration-test guide says a Studio session where it said a runner session: where a test finds the container engine a session gives it.
+* The library design guide's outbox example uses `QueueSql.TransactionalEnqueue`, renamed from `QueueSql.Enqueue`.
+
 ## 0.35.0 - 2026-12-07
 ### Added
 * The build-ui authoring guide teaches the collection source and endpoint model: screens name a Ui.CollectionSource, relations name a Ui.CollectionEndpoint, and a collection's label and query.search are the default for how a related record is shown and searched.

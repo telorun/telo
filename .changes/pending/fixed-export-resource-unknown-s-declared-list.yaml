@@ -1,7 +1,0 @@
-units:
-  analyzer: Fixed
-body: "`EXPORT_RESOURCE_UNKNOWN`'s \"Declared: …\" list no longer names a generated name
-  or a scope member, and its \"Did you mean\" no longer suggests a scope member, which
-  no export can name. Where resources of several kinds carry one referrer rule whose
-  condition does not compile, `REFERRER_RULE_INVALID` names the kind of the first such
-  declaration in written order."

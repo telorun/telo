@@ -1,7 +1,0 @@
-units:
-  sdk: Added
-body: 'Controller protocol: `Session.Open` carries `clock` — `{ mode: "host", offsetMs
-  }` or `{ mode: "served", now, monotonicNow }` — in place of `clockOffsetMs`, and a
-  served session carries the `Clock.Moved`, `Clock.Schedule`, `Clock.Disarm` and
-  `Clock.Fired` messages on either carrier. The generation stays 11; no carrier speaks
-  it yet.'

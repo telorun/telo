@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-13
+### Added
+* Re-exports the blob operations (Put, Get, Head, Delete), so an application imports this module alone and writes them under its alias.
+
 ## 0.3.3 - 2026-11-09
 ### Fixed
 * `requires.telo` now holds the measured floor, raised to the highest floor among the workspace modules this module imports.

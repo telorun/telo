@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2026-12-13
+### Added
+* The transactional pair is renamed: `QueueSql.TransactionalEnqueue` and `QueueSql.TransactionalEnqueueMany` replace `QueueSql.Enqueue` and `QueueSql.EnqueueMany`. Breaking: the old kind names are no longer declared and stay unoccupied, so a plain enqueue can never take an outbox's place. The migration `QUEUE_SQL_ENQUEUE_RENAMED` rewrites a declaration in the old spelling under any import alias, and `telo migrate` writes it back; a third-party kind that `extends:` an old name is `EXTENDS_UNKNOWN_TARGET`.
+
 ## 0.6.0 - 2026-12-07
 ### Added
 * `QueueSql.Enqueue` and `QueueSql.EnqueueMany` require any `atomic` zone keyed on the queue's connection instead of a `Sql.Transaction` zone, so an outbox enqueue in a domain-event handler joins a store's change when the store enlists that connection. An enqueue outside such a zone is still refused at check, at load and at a call.

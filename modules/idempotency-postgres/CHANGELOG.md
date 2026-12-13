@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2026-12-13
+### Added
+* Re-exports the Once guard, so an application imports this module alone and writes it under its alias.
+
 ## 0.6.0 - 2026-12-07
 ### Added
 * Requires the next telo release: a module it imports now declares grammar only that release reads, so older runtimes refuse it at load.

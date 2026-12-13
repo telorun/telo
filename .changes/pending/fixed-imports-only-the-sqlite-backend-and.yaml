@@ -1,3 +1,0 @@
-units:
-  blueprints/agent-app: Fixed
-body: Imports only the SQLite backend and writes the query and command kinds under its alias.

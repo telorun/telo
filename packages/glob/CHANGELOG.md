@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.5 - 2026-12-13
+### Fixed
+* The test-only serde_json pin moves to 1.0.157; nothing the crate ships changes.
+
 ## 0.4.0 - 2026-11-15
 ### Added
 * The Telo glob has a Rust twin, `telorun-glob` (`packages/glob/rust`), answering the same conformance suite as this package.

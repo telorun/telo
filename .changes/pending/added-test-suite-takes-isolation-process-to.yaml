@@ -1,5 +1,0 @@
-units:
-  modules/test: Added
-body: "Test.Suite takes isolation: process to run each test in an OS process of its own;
-  under either isolation concurrency defaults to the available cores minus one, at least
-  1."

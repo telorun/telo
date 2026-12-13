@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 - 2026-12-13
+### Added
+* Routes telo/knownValues to the engine serving the owner
+
 ## 0.6.0 - 2026-11-27
 ### Added
 * Exports the editor protocol generations the router speaks as ROUTER_SPEAKS, so a host reading the engine catalog asks for the same ones.

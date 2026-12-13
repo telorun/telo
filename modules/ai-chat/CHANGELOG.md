@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 - 2026-12-13
+### Added
+* The module re-exports the conversation contract's shapes (`Spec`, `TurnStarted`, `ConversationSummary`, `ConversationPage`, `EntryPage`, `Attachment`), so typing against them needs no import of `conversation`.
+### Fixed
+* The cancellation sources a controller makes for its own work (a run of tool calls or content resolutions, a draft session, a journal reader or sink, the turn runner's shutdown) run on the kernel's clock, `ctx.clock`, the clock `ctx.now()` reads, instead of the host's real time.
+
 ## 0.11.0 - 2026-12-07
 ### Added
 * Requires the telo release in which a port declares its application `protocol`, `transport` and `exposure` and may be supplied `0`, since the HTTP server it imports needs it.

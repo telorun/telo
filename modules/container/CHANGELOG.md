@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 - 2026-12-13
+### Added
+* The container docs cover session containers on the Kubernetes driver: the engine a session is given there is a `tcp://` address, and a container runs with no capabilities as a numeric user other than 0, so a `user` that is a name or root is refused and an image that runs only as root does not start.
+### Fixed
+* The docs describe session containers as served by the Telo agent's docker driver, not by the removed runners.
+
 ## 0.2.3 - 2026-11-09
 ### Fixed
 * The telo requirement that static checking cannot see is now a `restrictions:` entry carrying its reason, and `requires.telo` holds the measured floor.

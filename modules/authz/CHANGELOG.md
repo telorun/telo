@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-13
+### Added
+* Authz.Permissions, Authz.DeclaredRoles, Authz.DeclaredAssignments and Authz.RbacPolicy decide a request from permissions, roles and assignments written in the manifest, keyed by issuer and subject and never from the roles a token asserts; a mistyped permission, role or literal action fails telo check. Authz.Authorize checks an action inside a handler, Authz.GetEffectivePermissions lists what a caller holds, Authz.CelPolicy gains rbac and the rule root effective, and the @telorun/authz code specifier carries the role and assignment lookup contracts.
+* Role and assignment stores: `Authz.RoleStore` and `Authz.AssignmentStore` abstracts with the operations `CreateRole`, `GetRole`, `ListRoles`, `UpdateRole`, `DeleteRole`, `Assign`, `Unassign` and `ListAssignments`, the `Authz.Role`, `Authz.Actor` and `Authz.Assignment` shapes, and the store contracts in `@telorun/authz`. Role writes and `Assign` are bounded by what the administrator holds under the policy; `AUTHZ_PERMISSIONS_MISMATCH` and `AUTHZ_STORE_OUTSIDE_POLICY` refuse a miswired store at check.
+
 ## 0.2.1 - 2026-11-09
 ### Fixed
 * `requires.telo` now holds the measured floor, raised to the highest floor among the workspace modules this module imports.

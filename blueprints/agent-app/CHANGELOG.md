@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 - 2026-12-13
+### Fixed
+* Imports only the SQLite backend and writes the query and command kinds under its alias.
+
 ## 0.14.0 - 2026-12-07
 ### Added
 * Requires the telo release in which a port declares its application `protocol`, `transport` and `exposure` and may be supplied `0`, since the HTTP server it imports needs it.

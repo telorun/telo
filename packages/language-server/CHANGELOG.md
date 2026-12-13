@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.145.0 - 2026-12-13
+### Added
+* Serves telo/knownValues: the analyzer's known values at a form field, each with its description
+
 ## 0.142.0 - 2026-11-29
 ### Added
 * `!path` is offered, completed and highlighted at an accessor field, a delegated field is offered exactly the roots and functions its evaluator supplies, and the quick fix rewriting a chain behind `!cel` to `!path` replaces the written tag.

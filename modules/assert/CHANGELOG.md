@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0 - 2026-12-13
+### Added
+* Assert.Manifest takes isolation: process, under which its run deadline ends even a fixture stuck on its thread by ending the fixture's process.
+
 ## 0.23.2 - 2026-12-05
 ### Fixed
 * `Assert.Manifest` gives a `runs` / `runFails` fixture 120s before cancelling it, up from 30s: the bound is wall-clock time shared with every test of the process, and a fixture that refuses in a second was cancelled under a busy suite.

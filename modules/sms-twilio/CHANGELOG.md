@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-13
+### Added
+* Re-export the sms contract's shapes (Message, SendResult, PhoneNumber) under this module's alias, so an application sending through Twilio imports this module alone. The default sender is typed by the shared PhoneNumber shape.
+* The module marks its `sms` import `reexport: true`, so a shape the contract names is re-exported under the module's alias once it declares one.
+
 ## 0.3.0 - 2026-12-07
 ### Fixed
 * Requires the next telo release, which its HTTP client dependency now needs: redirects are followed before success is judged and network failures carry declared codes.

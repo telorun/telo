@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-13
+### Added
+* Re-exports the broadcast operations (Publish, Subscription), so an application imports this module alone and writes them under its alias.
+
 ## 0.3.0 - 2026-11-19
 ### Added
 * Requires the telo release that applies library migrations, since the SQL module it imports now declares the `beforeMigrations:` → `prepare:` rename as a migration of its own.
