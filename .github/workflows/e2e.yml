@@ -24,19 +24,22 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run; a manual run is never cancelled.
+concurrency:
+  group: e2e-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  # `pnpm run test:e2e:hub` — the same command a developer runs — stands up a
-  # fresh discovery-hub stack (db=pgvector, storage, embedder, hub, and hub-web on
-  # its production target) under a compose project of its own, waits for the
-  # hub's first tracking pass, runs `apps/hub/test-suite-e2e.yaml` then
-  # `apps/hub-web/test-suite-e2e.yaml`, and tears the stack down. The hub suite's
-  # integration tests run against the stack's own db, through the `DB_*` the
-  # command supplies — this job sets none. The embedder is
-  # a self-hosted embeddinggemma-300m sidecar, so the suite exercises the full
-  # semantic (vector) ranking path, not just lexical.
-  hub:
-    name: Hub E2E
+  # Decides once which suites this change reaches, so a suite it does not reach is skipped
+  # by its job-level `if:` (which a required check accepts) instead of holding a runner.
+  # FAIL OPEN: a suite is skipped only on an explicit `false`; a failed or missing answer runs it.
+  changes:
+    name: Select E2E suites
     runs-on: ubuntu-latest
+    outputs:
+      hub: ${{ steps.hub.outputs.run }}
+      live: ${{ steps.live.outputs.run }}
+      charts: ${{ steps.charts.outputs.run }}
 
     steps:
       - name: Checkout code
@@ -71,18 +74,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Gated on what the hub stack is made of, same reasoning and same shape
-      # as the job below: this job always runs and always reports, and what it
-      # skips is the build and the compose stack.
-      #
-      # The runtime IS in the trigger set here, unlike below: the hub container
+      # The runtime IS in the trigger set here, unlike the charts': the hub container
       # mounts this checkout and runs its CLI, so a change to the runtime is a
       # change to the hub. `modules/` is not — the hub and hub-web pin
       # PUBLISHED modules. hub-web, the compose files and the command that
       # drives the stack are not manifests, so they are matched by path beside
       # what `telo changed` walks.
       - name: Decide whether the hub changed
-        id: changed
+        id: hub
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           BASE_REF: ${{ github.base_ref }}
@@ -92,8 +92,6 @@ jobs:
           [ "$EVENT_NAME" = "pull_request" ] || run
           git fetch --no-tags origin "$BASE_REF" || true
           base="origin/$BASE_REF"
-          # FAIL OPEN: only a diff that was taken and an explicit empty
-          # `affected` list skip.
           changed=$(git diff --name-only "$base...HEAD") || run
           if grep -qE '^((kernel|analyzer|sdk|templating|cel|cli|apps/hub|apps/hub-web)/|(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|scripts/hub-e2e\.mjs|\.github/workflows/e2e\.yml)$)' <<<"$changed"; then run; fi
           affected=$(pnpm run --silent telo changed \
@@ -103,21 +101,122 @@ jobs:
           echo "run=false" >> "$GITHUB_OUTPUT"
           echo "No hub or runtime changes — skipping the hub e2e suite." >> "$GITHUB_STEP_SUMMARY"
 
+      # `telo changed` walks the same relative-`imports:` edges `telo release`
+      # propagates a version bump along, so a change to a module `chat` imports
+      # by relative path is caught the same way release would attribute it —
+      # without building anything.
+      - name: Decide whether a live example changed
+        id: live
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          # The key is optional: without it (a fork, or a repository that never
+          # set the secret) the suite is skipped.
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "run=false" >> $GITHUB_OUTPUT
+            echo "No ANTHROPIC_API_KEY secret — skipping the live suite." >> $GITHUB_STEP_SUMMARY
+            exit 0
+          fi
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "run=true" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          git fetch --no-tags origin "$BASE_REF" || true
+          affected=$(pnpm run --silent telo changed \
+               examples/chat/telo.yaml examples/chat/tests/live/uses-a-hub-tool.yaml \
+               examples/test-suite-live.yaml .github/workflows/e2e.yml \
+               --base "origin/$BASE_REF" -o json | jq '.affected | length') || true
+          if [ "$affected" = "0" ]; then
+            echo "run=false" >> $GITHUB_OUTPUT
+            echo "No live example changes — skipping the live suite." >> $GITHUB_STEP_SUMMARY
+          else
+            echo "run=true" >> $GITHUB_OUTPUT
+          fi
+
+      # Only a diff that was taken and reaches none of the images the charts job builds,
+      # the script or this workflow skips.
+      - name: Decide whether the agent chart changed
+        id: charts
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          run() { echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "$EVENT_NAME" = "pull_request" ] || run
+          git fetch --no-tags origin "$BASE_REF" || true
+          changed=$(git diff --name-only "origin/$BASE_REF...HEAD") || run
+          # The agent and control plane images (the router, the Rust crates they link, the studio the control plane
+          # serves) and the runtime image (the CLI and every workspace package its build reaches).
+          if grep -qE '^(apps/(agent|control-plane|router|studio)/|packages/(sessions|agent-protocol|http-transport|process-containment|application-archive|deploy-protocol|release-signature|oci-client|secret-seed|glob|runner-protocol|share-tunnel|debug-ui|debug-wire|editor-protocol|ide-support|osv)/|(cli|kernel|analyzer|sdk|cel|templating|message-format|release)/|modules/(http-server|http-dispatch|http-signature|auth|codec|rate-limit)/|Cargo\.(toml|lock)$|pnpm-lock\.yaml$|scripts/chart-e2e\.mjs$|\.github/workflows/e2e\.yml$)' <<<"$changed"; then run; fi
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          echo "No agent or control plane changes — skipping the agent chart installs." >> "$GITHUB_STEP_SUMMARY"
+
+  # `pnpm run test:e2e:hub` — the same command a developer runs — stands up a
+  # fresh discovery-hub stack (db=pgvector, storage, embedder, hub, and hub-web on
+  # its production target) under a compose project of its own, waits for the
+  # hub's first tracking pass, runs `apps/hub/test-suite-e2e.yaml` then
+  # `apps/hub-web/test-suite-e2e.yaml`, and tears the stack down. The hub suite's
+  # integration tests run against the stack's own db, through the `DB_*` the
+  # command supplies — this job sets none. The embedder is
+  # a self-hosted embeddinggemma-300m sidecar, so the suite exercises the full
+  # semantic (vector) ranking path, not just lexical.
+  hub:
+    name: Hub E2E
+    runs-on: ubuntu-latest
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.hub != 'false' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b # v2.4.1
+        with:
+          version: 10.28.2
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - name: Setup pnpm cache
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Check hub manifest
-        if: steps.changed.outputs.run == 'true'
         run: pnpm run check apps/hub/telo.yaml
 
       # The hub container mounts the checkout and runs its CLI, both for the hub
       # itself and for every origin read. This build is kept as a compile check
       # for the host-side e2e suites.
       - name: Build workspace packages
-        if: steps.changed.outputs.run == 'true'
         run: pnpm -r run build
 
       # On failure the suites' output and the stack's logs are in `e2e-logs/`;
       # `--debug` writes each suite's event log (`.telo.debug.jsonl`) beside it.
       - name: Run hub e2e
-        if: steps.changed.outputs.run == 'true'
         run: pnpm run test:e2e:hub
 
       - name: Upload logs on failure
@@ -140,6 +239,8 @@ jobs:
   live-examples:
     name: Live example conversations
     runs-on: ubuntu-latest
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.live != 'false' }}
 
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -164,52 +265,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Gated on the live tests' own dependency graphs rather than skipped
-      # by a workflow-level `paths:` filter: a job that never starts never
-      # reports, and a required check that never reports blocks the merge it
-      # was meant to guard. This job always runs and always reports; what it
-      # skips is the expensive part.
-      #
-      # `telo changed` walks the same relative-`imports:` edges `telo release`
-      # propagates a version bump along, so a change to a module `chat` imports
-      # by relative path is caught the same way release would attribute it —
-      # without building anything.
-      - name: Decide whether a live example changed
-        id: changed
-        shell: bash
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          # The key is optional: without it (a fork, or a repository that never
-          # set the secret) the job passes and runs nothing.
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "run=false" >> $GITHUB_OUTPUT
-            echo "No ANTHROPIC_API_KEY secret — skipping the live suite." >> $GITHUB_STEP_SUMMARY
-            exit 0
-          fi
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "run=true" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-          git fetch --no-tags origin "$BASE_REF" || true
-          # FAIL OPEN: only an explicit empty `affected` list skips. A crash, a
-          # bad flag or a missing toolchain yields no list, and treating that as
-          # "nothing changed" turns a broken gate into a silently disabled test
-          # — the one outcome worse than paying for a run.
-          affected=$(pnpm run --silent telo changed \
-               examples/chat/telo.yaml examples/chat/tests/live/uses-a-hub-tool.yaml \
-               examples/test-suite-live.yaml .github/workflows/e2e.yml \
-               --base "origin/$BASE_REF" -o json | jq '.affected | length') || true
-          if [ "$affected" = "0" ]; then
-            echo "run=false" >> $GITHUB_OUTPUT
-            echo "No live example changes — skipping the live suite." >> $GITHUB_STEP_SUMMARY
-          else
-            echo "run=true" >> $GITHUB_OUTPUT
-          fi
-
       - name: Run the live example suite
-        if: steps.changed.outputs.run == 'true'
         shell: bash
         run: |
           set -o pipefail
@@ -256,6 +312,8 @@ jobs:
     name: Charts (kind, ${{ matrix.shape }}${{ matrix.ipFamily == 'ipv6' && ', ipv6' || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.charts != 'false' }}
 
     strategy:
       fail-fast: false
@@ -288,29 +346,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # FAIL OPEN, like the jobs above: only a diff that was taken and reaches none of the images
-      # the job builds, the script or this workflow skips.
-      - name: Decide whether the agent chart changed
-        id: changed
-        shell: bash
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          EVENT_NAME: ${{ github.event_name }}
-        run: |
-          run() { echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; }
-          [ "$EVENT_NAME" = "pull_request" ] || run
-          git fetch --no-tags origin "$BASE_REF" || true
-          changed=$(git diff --name-only "origin/$BASE_REF...HEAD") || run
-          # The agent and control plane images (the router, the Rust crates they link, the studio the control plane
-          # serves) and the runtime image (the CLI and every workspace package its build reaches).
-          if grep -qE '^(apps/(agent|control-plane|router|studio)/|packages/(sessions|agent-protocol|http-transport|process-containment|application-archive|deploy-protocol|release-signature|oci-client|secret-seed|glob|runner-protocol|share-tunnel|debug-ui|debug-wire|editor-protocol|ide-support|osv)/|(cli|kernel|analyzer|sdk|cel|templating|message-format|release)/|modules/(http-server|http-dispatch|http-signature|auth|codec|rate-limit)/|Cargo\.(toml|lock)$|pnpm-lock\.yaml$|scripts/chart-e2e\.mjs$|\.github/workflows/e2e\.yml$)' <<<"$changed"; then run; fi
-          echo "run=false" >> "$GITHUB_OUTPUT"
-          echo "No agent or control plane changes — skipping the agent chart installs (${{ matrix.shape }})." >> "$GITHUB_STEP_SUMMARY"
-
       # One registry the control plane and every node reach by the same name, `kind-registry:5000`:
       # a deployed application runs on an image the control plane resolves through it.
       - name: Start the registry
-        if: steps.changed.outputs.run == 'true'
         # TLS under an authority of this run's own: the control plane speaks plain HTTP to a loopback registry only.
         # Docker pushes to 127.0.0.1 without asking for a trusted certificate.
         run: |
@@ -350,13 +388,12 @@ jobs:
 
       # An IPv6-only cluster needs the runner's own IPv6 on.
       - name: Enable IPv6 on the runner
-        if: steps.changed.outputs.run == 'true' && matrix.ipFamily == 'ipv6'
+        if: matrix.ipFamily == 'ipv6'
         run: |
           sudo sysctl -w net.ipv6.conf.all.disable_ipv6=0 net.ipv6.conf.default.disable_ipv6=0 net.ipv6.conf.all.forwarding=1
 
       # A shape whose network enforces nothing: kindnet enforces NetworkPolicy, flannel does not.
       - name: Create the kind cluster
-        if: steps.changed.outputs.run == 'true'
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
           version: v0.27.0
@@ -365,7 +402,7 @@ jobs:
           wait: ${{ matrix.shape == 'unenforced' && '0s' || '120s' }}
 
       - name: Install a CNI that enforces nothing
-        if: steps.changed.outputs.run == 'true' && matrix.shape == 'unenforced'
+        if: matrix.shape == 'unenforced'
         # Flannel delegates to the reference `bridge` plugin, which kind's node image does not ship, and its daemon
         # needs the host's br_netfilter module.
         run: |
@@ -378,7 +415,6 @@ jobs:
           kubectl wait --for=condition=ready node --all --timeout=240s
 
       - name: Let the nodes pull from the registry
-        if: steps.changed.outputs.run == 'true'
         run: |
           docker network connect kind kind-registry || true
           for node in $(kind get nodes --name telo); do
@@ -406,7 +442,7 @@ jobs:
       # network's IPv6 gateway, answers every name with an address under 64:ff9b::/96 (even one with an AAAA of its
       # own, which the runner cannot route), and tayga translates that prefix to IPv4, masqueraded out of the runner.
       - name: Give the IPv6-only cluster NAT64 and DNS64
-        if: steps.changed.outputs.run == 'true' && matrix.ipFamily == 'ipv6'
+        if: matrix.ipFamily == 'ipv6'
         shell: bash
         run: |
           set -euo pipefail
@@ -493,7 +529,6 @@ jobs:
       # the successor is applied by and a failed update put back by); the broken agent is in a repository of
       # its own, so no node can pull it by the digest the broken release names.
       - name: Build and load the images
-        if: steps.changed.outputs.run == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -531,19 +566,17 @@ jobs:
 
       # The script signs and bundles the self-update's releases with the repository's release tooling.
       - name: Build the release tooling
-        if: steps.changed.outputs.run == 'true' && matrix.shape == 'ingress'
+        if: matrix.shape == 'ingress'
         run: pnpm --filter "@telorun/release-signature..." --filter "@telorun/oci-client..." run build
 
       # Every host a configuration answers at resolves here, and port 443 leads to the script's port-forward (19443),
       # so the CLI and the script reach a control plane by its address, as a person does.
       - name: Make the configurations' hosts resolve here
-        if: steps.changed.outputs.run == 'true'
         run: |
           echo "127.0.0.1 control-plane.e2e.test telo.apps.e2e.test cp.apps.e2e.test studio.other.e2e.test" | sudo tee -a /etc/hosts
           sudo iptables -t nat -A OUTPUT -d 127.0.0.1 -p tcp --dport 443 -j REDIRECT --to-ports 19443
 
       - name: Install every configuration of the chart
-        if: steps.changed.outputs.run == 'true'
         shell: bash
         run: |
           options=(--agent-image telo-agent:e2e --control-plane-image telo-control-plane:e2e --runtime-image kind-registry:5000/telo:e2e --runtime-ca "$RUNNER_TEMP/registry-tls/ca.crt")
@@ -558,7 +591,7 @@ jobs:
           node scripts/chart-e2e.mjs all --shape "${{ matrix.shape }}" "${options[@]}"
 
       - name: Show the cluster on failure
-        if: failure() && steps.changed.outputs.run == 'true'
+        if: failure()
         run: |
           kubectl get pods,deployments,networkpolicies,pvc,validatingadmissionpolicies -A -o wide || true
           for namespace in telo-agent acme-agent telo-e2e-cp telo; do

@@ -291,6 +291,9 @@ jobs:
   # - `unit_mode` / `unit_build_args` / `unit_test_args`: the workspace
   #   packages whose unit tests run — the changed ones and their dependents —
   #   as pnpm `--filter` pairs, empty for a full run;
+  # - `unit_shards`: the Linux unit jobs, each `{ name, build, test }` — on a full run the
+  #   every other package in one, the analyzer and the kernel in the other (first, so a
+  #   selected run, index 0 too, shares its caches with the superset);
   # - `integration_mode` / `integration_args`: the Postgres suite's tests;
   # - `package_integration`, `suites`, `rust`: `true` or `false` for the
   #   package integration tests, the example / starter / blueprint suites with
@@ -310,6 +313,7 @@ jobs:
       unit_mode: ${{ steps.packages.outputs.unit_mode }}
       unit_build_args: ${{ steps.packages.outputs.unit_build_args }}
       unit_test_args: ${{ steps.packages.outputs.unit_test_args }}
+      unit_shards: ${{ steps.unit-shards.outputs.unit_shards }}
       package_integration: ${{ steps.packages.outputs.package_integration }}
       suites: ${{ steps.packages.outputs.suites }}
       rust: ${{ steps.packages.outputs.rust }}
@@ -589,6 +593,31 @@ jobs:
             || full "The selection script returned no answer"
           emit "$json"
 
+      # A full run splits the Linux unit tests in two: the analyzer and the kernel, the two
+      # slowest, beside every other package. A selection never reaches either (they are
+      # runtime), so it stays one job. FAIL OPEN: an unknown mode splits as a full run.
+      - name: Split the package unit tests into jobs
+        id: unit-shards
+        if: always()
+        shell: bash
+        env:
+          MODE: ${{ steps.packages.outputs.unit_mode }}
+          BUILD: ${{ steps.packages.outputs.unit_build_args }}
+          TEST: ${{ steps.packages.outputs.unit_test_args }}
+        run: |
+          case "$MODE" in
+            none) shards='[]' ;;
+            selected) shards=$(jq -cn --argjson build "$BUILD" --argjson test "$TEST" '[{name:"selected packages",build:$build,test:$test}]') ;;
+            *) shards=$(jq -cn '[
+                 {name:"other packages",
+                  build:[],
+                  test:["--filter","!@telorun/monorepo","--filter","!@telorun/analyzer","--filter","!@telorun/kernel"]},
+                 {name:"analyzer, kernel",
+                  build:["--filter","@telorun/analyzer...","--filter","@telorun/kernel..."],
+                  test:["--filter","@telorun/analyzer","--filter","@telorun/kernel"]}]') ;;
+          esac
+          echo "unit_shards=$shards" >> "$GITHUB_OUTPUT"
+
       # The Postgres suite's tests, by the same rule as the root suite's: a
       # full manifest run is a full run here, otherwise only what the diff
       # reaches.
@@ -806,11 +835,17 @@ jobs:
           key: ${{ steps.staged.outputs.key }}
           paths: ${{ steps.staged.outputs.paths }}
 
+  # Split across jobs (see `select`); `unit-required` keeps the required check's name.
   unit:
-    name: "Linux: package unit tests"
+    name: "Linux: package unit tests (${{ matrix.unit.name }})"
     runs-on: ubuntu-latest
     needs: select
     if: needs.select.outputs.unit_mode != 'none'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        unit: ${{ fromJSON(needs.select.outputs.unit_shards) }}
 
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -855,7 +890,7 @@ jobs:
         id: staged
         uses: $/.github/actions/restore-staged-files
         with:
-          scope: ${{ github.job }}
+          scope: ${{ github.job }}-${{ strategy.job-index }}
 
       # The kernel's napi-loader test and several module tests run a real
       # `cargo build` of fixture crates. Persist the Rust target/ across runs
@@ -868,6 +903,7 @@ jobs:
           # caches by default. Without naming it every run rebuilds each napi
           # controller and its dependency tree from cold — minutes on Windows.
           cache-directories: .telo/cache/cargo
+          key: ${{ strategy.job-index }}
 
       # Package unit tests resolve sibling workspace packages to their built
       # dist/, so the build must run before vitest.
@@ -881,17 +917,17 @@ jobs:
       - name: Build for Node.js
         shell: bash
         env:
-          BUILD_ARGS: ${{ needs.select.outputs.unit_build_args }}
+          BUILD_ARGS: ${{ toJSON(matrix.unit.build) }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$BUILD_ARGS")
           pnpm -r "${args[@]}" run build
 
       # Package tests run one at a time (`--workspace-concurrency=1`): each vitest run sizes its pool to the runner.
       - name: Run package unit tests
-        if: needs.select.outputs.unit_mode == 'full' || (needs.select.outputs.unit_mode == 'selected' && needs.select.outputs.unit_test_args != '[]')
+        if: needs.select.outputs.unit_mode != 'selected' || toJSON(matrix.unit.test) != '[]'
         shell: bash
         env:
-          TEST_ARGS: ${{ needs.select.outputs.unit_test_args }}
+          TEST_ARGS: ${{ toJSON(matrix.unit.test) }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$TEST_ARGS")
           pnpm -r "${args[@]}" --workspace-concurrency=1 test
@@ -902,6 +938,24 @@ jobs:
         with:
           key: ${{ steps.staged.outputs.key }}
           paths: ${{ steps.staged.outputs.paths }}
+
+  # The required status check of the main ruleset keeps this name, whatever the unit tests
+  # split into: it fails unless every unit job succeeded or was skipped.
+  unit-required:
+    name: "Linux: package unit tests"
+    runs-on: ubuntu-latest
+    needs: [select, unit]
+    if: always()
+
+    steps:
+      - name: Require the unit jobs
+        shell: bash
+        env:
+          SELECT: ${{ needs.select.result }}
+          UNIT: ${{ needs.unit.result }}
+        run: |
+          [ "$SELECT" = success ] || { echo "select: $SELECT"; exit 1; }
+          case "$UNIT" in success|skipped) ;; *) echo "unit: $UNIT"; exit 1 ;; esac
 
   # The tests split across shards (see `select`), one job each. `scope` carries the job
   # index so no two shards save the same staged-files cache key.
@@ -1266,11 +1320,19 @@ jobs:
         with:
           scope: ${{ github.job }}
 
-      # The HOST runner in these tests is `cli/nodejs/bin/telo.mjs`, which
-      # imports `dist/` — the container runners build their own copy inside the
-      # image, but this one needs the workspace built first.
+      # Only what the integration tests read: every package with a `test:integration`, what it
+      # depends on, and the host CLI (`cli/nodejs/bin/telo.mjs`, which imports `dist/`) the
+      # kernel's test runs; the container runners build their own copy inside the image.
       - name: Build for Node.js
-        run: pnpm -r run build
+        shell: bash
+        run: |
+          args=(--filter "@telorun/cli...")
+          while IFS= read -r name; do args+=(--filter "$name..."); done < <(
+            pnpm -r ls --depth -1 --json | jq -r --arg root "$PWD" '.[].path | select(. != $root)' | while IFS= read -r dir; do
+              jq -r 'select(.scripts["test:integration"]) | .name' "$dir/package.json"
+            done)
+          [ "${#args[@]}" -gt 2 ] || { echo "No package has a test:integration script"; exit 1; }
+          pnpm "${args[@]}" run build
 
       # Anonymous pulls are limited per IP, and a hosted runner shares its IP
       # with everyone else's jobs. A fork's pull request holds no secrets and
