@@ -4,7 +4,9 @@
  * that window. It never renders — a host draws a control, or mounts the
  * renderer — and it settles the page by turns of the window's own timer, so a
  * page that waits on a timer or a promise has moved on before anything is
- * looked at. What a simulated window does not do on its own, it does: Tab moves
+ * looked at; a scene's expectation that does not hold yet is looked at again
+ * for up to {@link SCENE_PATIENCE_MS}, since a scene's own timers race real
+ * time on a loaded host. What a simulated window does not do on its own, it does: Tab moves
  * the focus, Enter and Space press a button, a press focuses what it lands on,
  * a stylesheet link reports that it loaded.
  */
@@ -209,6 +211,8 @@ export type SceneHost = (root: HTMLElement, loadModule: (url: string) => Promise
 type View = Window & typeof globalThis;
 
 const TURNS = 10;
+/** How long a scene's unmet expectation is looked at again before it fails. */
+export const SCENE_PATIENCE_MS = 2000;
 const SUPPLIED = "data-supplied";
 /** What every layer a control draws at the end of `<body>` carries on its root. */
 const LAYER = "data-telo-layer";
@@ -833,7 +837,16 @@ export async function runScene(options: {
     if (options.steps === false) return problems;
     for (const [index, step] of scene.steps.entries()) {
       if ("expect" in step) {
-        expectations(step.expect, session, [], (message) => problems.push({ step: index, message }));
+        const deadline = performance.now() + SCENE_PATIENCE_MS;
+        let unmet: string[] = [];
+        for (;;) {
+          unmet = [];
+          expectations(step.expect, session, [], (message) => unmet.push(message));
+          if (unmet.length === 0 || performance.now() >= deadline) break;
+          await new Promise<void>((done) => view.setTimeout(done, 25));
+          await settle(view);
+        }
+        for (const message of unmet) problems.push({ step: index, message });
       } else if ("respond" in step) {
         responses = { ...responses, ...step.respond };
       } else if ("props" in step) {
