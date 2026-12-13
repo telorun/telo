@@ -1716,7 +1716,8 @@ jobs:
           SUITE_ARGS: ${{ needs.select.outputs.args }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$SUITE_ARGS")
-          args+=(--isolation process --concurrency 6)
+          # One per core: the runner's 7 GB do not hold more of the heaviest tests at once.
+          args+=(--isolation process --concurrency 3)
           pnpm run test:node "${args[@]}"
 
       - name: Run the example test suites (Node)
